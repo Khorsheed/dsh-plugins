@@ -1,0 +1,3 @@
+- insert:
+    - id: room-multi-host-probe
+      name: '@khorsheed/dsh-room-multi-host-probe'

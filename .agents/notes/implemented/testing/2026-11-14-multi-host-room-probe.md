@@ -1,0 +1,29 @@
+# Agent Note: Isolated multi-host Room feasibility probe
+
+Status: implemented
+
+## Problem
+
+The collaboration client risks duplicating the native frontend while tracking a fast-moving host. We need evidence that one frontend can read and write separate hosts through native typed clients and reuse an existing plugin component before choosing a larger architecture.
+
+## Decision
+
+Keep an unpublished experiment under `packages/room/dev/multi-host-probe`. It starts two isolated loopback hosts on ports 3196 and 3197 with the same SessionId, three independent Connection/Registry/Gateway client roots, and separate authenticated non-owner test Peers. The original GameTab receives a connection-bound API object. A small discussion view exercises the existing Room journal through the [host-authorized discussion input](../architecture/2026-11-09-room-authorized-discussion-input.md).
+
+No shared global transport is retargeted. The adapter uses an explicit method allowlist, fixed host/actor identity, server-derived authors and host-specific credentials. A lab-only NDJSON feed forwards game changes and discussion revisions. Runtime data and credentials stay under ignored `lib/`; the runner stops only its own child processes. This is not installed into the production profile and changes no upstream host source.
+
+## Alternatives considered
+
+Embedding a remote page would not test native component reuse or host-scoped service identity. Rebuilding the complete collaboration client would spend effort before establishing the central seam. Using a mock game store would not prove that existing game writes and subscriptions work with the real Gateway.
+
+## Consequences
+
+The experiment is not a shipped collaboration package. It imports the internal GameTab source because no public component export exists. Its credentials and change feed are experiment adapters, not production membership or native Session streaming. Several GameTab actions deliberately fail as outside the probe. Game localStorage keys remain project-only; equal project IDs across hosts still need a namespace design.
+
+No model runs: Agent dispatch/build/test, concurrent file-write conflicts, cold recovery, TLS/OAuth, plugin-version negotiation and the complete native timeline remain separate acceptance gates. A passing probe supports a small host-scoped client composition, not a claim that arbitrary native plugins are multi-host safe.
+
+## Testing
+
+The repository build and Room's 63 files / 741 tests pass on the local rc.3 host baseline. `pnpm test` inside the experiment drives actual Chromium contexts and records each verified assertion in ignored `lib/results.json`; a failed run must not be reported as a successful browser acceptance. The test intentionally stops its local host, so reruns require a fresh runner.
+
+The browser acceptance passed all eight groups against `0.2.2-rc.3-38a6a5c`: equal SessionIds across isolated hosts, two human authors, original GameTab cloud saving and peer refresh, delayed writes retaining their connection across actor-pane remount, wrong-host/management denial, no remote-page embedding, UI sending after local-host loss plus phone-width cloud access, and zero page exceptions. This verifies game design writes and human discussion only. A probe bug matched `game/changes` as a perpetual notification stream and exhausted browser connections; exact route matching fixed it, and the acceptance now explicitly checks the unary changes call.

@@ -1,0 +1,75 @@
+import { spawn, type ChildProcess } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+import { homedir } from 'node:os'
+import { once } from 'node:events'
+
+const repo = resolve(import.meta.dirname, '../../../..')
+const harness = process.env.DSH_HARNESS ?? join(homedir(), 'code/deepseek-harness')
+const plugin = import.meta.dirname
+await mkdir(join(plugin, 'lib/runs'), { recursive: true })
+const runRoot = await mkdtemp(join(plugin, 'lib/runs/run-'))
+const hosts = [
+  { id: 'local', origin: 'http://127.0.0.1:3196/', actors: [{ name: 'Alice', token: randomBytes(32).toString('hex') }] },
+  { id: 'cloud', origin: 'http://127.0.0.1:3197/', actors: ['Alice', 'Bob'].map(name => ({ name, token: randomBytes(32).toString('hex') })) },
+]
+const children: ChildProcess[] = []
+const runtime: any = { runRoot, hosts, processes: {} }
+let closing = false
+async function stop() {
+  if (closing) return; closing = true
+  for (const child of children) {
+    if (child.exitCode !== null || !child.pid) continue
+    try { process.kill(-child.pid, 'SIGTERM') } catch { child.kill('SIGTERM') }
+  }
+}
+process.on('SIGTERM', () => void stop())
+process.on('SIGINT', () => void stop())
+
+try {
+  for (const host of hosts) {
+    const home = join(runRoot, host.id)
+    const profile = join(home, 'profiles/probe')
+    const projectRoot = join(home, 'workspace')
+    await mkdir(profile, { recursive: true }); await mkdir(projectRoot, { recursive: true })
+    const packages = {
+      '@khorsheed/dsh-room': join(repo, 'packages/room'),
+      '@khorsheed/dsh-game': join(repo, 'packages/game'),
+      '@khorsheed/dsh-room-multi-host-probe': plugin,
+    }
+    await writeFile(join(profile, 'package.json'), JSON.stringify({ name: `probe-${host.id}`, private: true, dependencies: Object.fromEntries(Object.entries(packages).map(([name, path]) => [name, `link:${path}`])), dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', ...Object.keys(packages)] } } }))
+    await writeFile(join(profile, 'pnpm-workspace.yaml'), 'packages:\n  - .\nnodeLinker: hoisted\nautoInstallPeers: false\n')
+    await writeFile(join(profile, 'cordis.patch.yml'), '[]\n')
+    const patch = join(profile, 'probe.patch.yml')
+    await writeFile(patch, `- insert:\n    - id: credentials\n      name: '@deepseek-ai/dsh-credentials-local'\n      config:\n        path: ${JSON.stringify(join(home, 'credentials.yaml'))}\n    - id: game\n      name: '@khorsheed/dsh-game'\n      config:\n        stateRoot: ${JSON.stringify(join(home, 'game-state'))}\n    - id: ui-settings-models\n      name: '@deepseek-ai/dsh-client-ui-settings-models'\n      config:\n        credentialOnboarding: false\n`)
+    const configFile = join(home, 'probe-config.json')
+    await writeFile(configFile, JSON.stringify({ ...host, projectRoot, hosts }), { mode: 0o600 })
+    const install = spawn('pnpm', ['install'], { cwd: profile, stdio: ['ignore', 'pipe', 'pipe'] })
+    let installation = ''; install.stdout?.on('data', x => { installation += x }); install.stderr?.on('data', x => { installation += x })
+    const [code] = await once(install, 'exit'); if (code !== 0) throw new Error(installation)
+    const child = spawn(process.execPath, [join(harness, 'apps/cli/lib/bin.js'), '--profile', 'probe', '--patch', patch, '--host', '127.0.0.1', '--port', new URL(host.origin).port, '--no-open'], {
+      cwd: repo, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, DSH_HOME: home, DSH_MULTI_HOST_PROBE_CONFIG: configFile },
+    })
+    children.push(child)
+    const state = runtime.processes[host.id] = { pid: child.pid, home, projectRoot, origin: host.origin, url: undefined }
+    const log: string[] = []
+    const output = (chunk: Buffer) => {
+      const text = chunk.toString(); log.push(text)
+      const token = /[?&]token=([A-Za-z0-9_-]+)/.exec(text)?.[1]
+      if (token) state.url = `${host.origin}?token=${token}`
+      process.stdout.write(`[${host.id}] ${text.replace(/token=[^\s&]+/g, 'token=<redacted>')}`)
+    }
+    child.stdout?.on('data', output); child.stderr?.on('data', output)
+    const deadline = Date.now() + 120_000
+    while (!state.url && Date.now() < deadline) {
+      if (child.exitCode !== null) throw new Error(`${host.id} exited: ${log.join('').replace(/token=[^\s&]+/g, 'token=<redacted>')}`)
+      await new Promise(resolve => setTimeout(resolve, 250))
+    }
+    if (!state.url) throw new Error(`${host.id}: launch timed out`)
+  }
+  await writeFile(join(plugin, 'lib/runtime.json'), JSON.stringify(runtime), { mode: 0o600 })
+  console.log('Ready: isolated hosts 3196 / 3197. Authentication is saved privately in lib/runtime.json.')
+  await Promise.all(children.map(child => once(child, 'exit')))
+} catch (error) { console.error(String(error).replace(/token=[^\s&]+/g, 'token=<redacted>')); await stop(); process.exitCode = 1 }
