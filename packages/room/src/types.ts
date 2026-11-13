@@ -24,6 +24,7 @@ export type RoomJsonValue = null | boolean | number | string | RoomJsonValue[] |
  * needed. `version` gates future payload evolution.
  */
 export interface RoomCreatedEvent {
+  readonly routing?: { readonly mode: 'discussion' }
   readonly version: 1
 }
 
@@ -145,6 +146,8 @@ export interface RoomMemberRemovedEvent {
 export interface RoomDispatchEvent {
   /** The human message's admitted attachments, re-sent with the text on a retry. */
   readonly attachments?: readonly RoomDispatchAttachment[]
+  /** Exact native human message association; absent in older/local dispatches. */
+  readonly userMessage?: RoomUserMessageRef
   /** Goal work/report correlation, absent for ordinary chat. */
   readonly plan?: { readonly goalId: string; readonly taskId?: string; readonly attemptId?: string }
   /** Fingerprint of the original human request, independent of later roster/role changes. */
@@ -1192,6 +1195,8 @@ export interface RoomDeskOpenedEvent {
  * design note).
  */
 export interface RoomState {
+  /** Explicit member-routed discussion; absent on ordinary local Rooms. */
+  readonly routing?: { readonly mode: 'discussion' }
   /** All question cards with their outcomes (inline blocks in run cards and replies). */
   readonly askLog?: readonly RoomAsk[]
   readonly executions?: readonly RoomExecution[]
@@ -1558,6 +1563,8 @@ export interface RoomPostParsed {
 /** postMessage receipt. */
 export interface RoomPostReceipt {
   readonly parsed: RoomPostParsed
+  /** Present for member-routed discussion writes and their retries. */
+  readonly userMessage?: RoomUserMessageRef
   /** Seq of the appended journal event. */
   readonly seq: number
 }
@@ -1916,3 +1923,29 @@ export interface RoomPrepareMemberRequest {
 export type RoomPrepareMemberResult =
   | { readonly ok: true; readonly value: { readonly childSessionId: string } }
   | { readonly ok: false; readonly error: RoomFailure }
+
+export interface RoomDiscussionAuthor {
+  readonly source: string
+  readonly id: string
+  readonly displayName?: string
+}
+
+export interface RoomUserMessageRef {
+  readonly id: string
+  readonly seq: number
+}
+
+export interface RoomDiscussionProvenance {
+  readonly requestId: string
+  readonly requestSignature: string
+  readonly author?: RoomDiscussionAuthor
+}
+
+/** The host caller authenticates authorship and authorizes every Agent ID. */
+export interface RoomDiscussionRequest {
+  readonly author?: RoomDiscussionAuthor
+  readonly sessionId: SessionId
+  readonly requestId: string
+  readonly text: string
+  readonly agentIds?: readonly string[]
+}

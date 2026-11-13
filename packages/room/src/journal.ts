@@ -481,7 +481,9 @@ export function replay(events: readonly SessionEvent[]): RoomState {
   const links = replayLinks(events)
   // Interrupted rounds a message already continues (M9: at most once each).
   const continued = events.flatMap(event => event.type === 'room/dispatch' ? event.data.continues ?? [] : [])
+  const routing = events.find(event => event.type === 'room/created')?.data.routing
   return {
+    ...routing === undefined ? {} : { routing },
     ...continued.length === 0 ? {} : { continued: [...new Set(continued)] },
     ...helps.length === 0 ? {} : { helps },
     ...links.linked.length === 0 ? {} : { linked: links.linked },

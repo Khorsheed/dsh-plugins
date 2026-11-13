@@ -1093,7 +1093,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
    * @param sessionId - the session to write.
    * @returns the live session plus replayed state, or the rejection.
    */
-  async ensureRoom(sessionId: SessionId): Promise<RoomLoad> {
+  async ensureRoom(sessionId: SessionId, options?: { routing: { mode: 'discussion' } }): Promise<RoomLoad> {
     const live = this.ctx.sessions.get(sessionId)
     if (live === undefined) {
       const cold = await this.loadCold(sessionId)
@@ -1101,7 +1101,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       return this.ensureLive(sessionId)
     }
     if (!isRoomLog(live.snapshotEvents())) {
-      live.append('room/created', { version: 1 })
+      live.append('room/created', { version: 1, ...options === undefined ? {} : { routing: options.routing } })
       live.append('room/member-added', { name: MAIN_AGENT_MEMBER, kind: 'main-agent', invitedBy: 'human' })
       await this.ctx.sessions.flush(live)
     }
@@ -1984,6 +1984,77 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     // What queued behind the rounds this message continued goes out after it.
     if (continues.length > 0) await this.engine.recover(loaded.session)
     return { ok: true, value: { parsed: { targets, text }, seq: dispatch.seq } }
+  }
+
+  /** Host-only: the caller authenticates the author and every explicit member ID. */
+  async postDiscussionMessage(request: import('./types.ts').RoomDiscussionRequest): Promise<RoomPostMessageResult> {
+    const loaded = await this.ensureLive(request.sessionId)
+    if (!loaded.ok) return { ok: false, error: loaded.error }
+    if (loaded.state.routing?.mode !== 'discussion') return { ok: false, error: { code: 'not-a-room' } }
+    if (request.text.trim() === '') return { ok: false, error: { code: 'empty-text' } }
+    if (request.requestId.trim() === '' || request.requestId.length > 128) return { ok: false, error: { code: 'request-conflict' } }
+    const author = request.author
+    if (author !== undefined && (
+      author === null || typeof author !== 'object' ||
+      typeof author.source !== 'string' || author.source.trim() === '' || author.source.length > 128 ||
+      typeof author.id !== 'string' || author.id.trim() === '' || author.id.length > 256 ||
+      (author.displayName !== undefined && (typeof author.displayName !== 'string' || author.displayName.length > 256))
+    )) return { ok: false, error: { code: 'request-conflict' } }
+    const trustedAuthor = author === undefined ? undefined : {
+      source: author.source, id: author.id,
+      ...author.displayName === undefined ? {} : { displayName: author.displayName },
+    }
+    const targetIds = [...new Set(request.agentIds ?? [])].sort()
+    const signature = createHash('sha256').update(JSON.stringify([
+      request.text, targetIds,
+      ...trustedAuthor === undefined ? [] : [trustedAuthor.source, trustedAuthor.id],
+    ])).digest('hex')
+    const events = loaded.session.snapshotEvents()
+    const previous = events.find(event => event.type === 'room/dispatch' && event.data.id === request.requestId)
+    if (previous?.type === 'room/dispatch') {
+      if (previous.data.requestSignature !== signature) return { ok: false, error: { code: 'request-conflict' } }
+      await this.ctx.sessions.flush(loaded.session)
+      await this.engine.recover(loaded.session)
+      return { ok: true, value: {
+        parsed: { targets: previous.data.targets, text: previous.data.text }, seq: previous.seq,
+        ...previous.data.userMessage === undefined ? {} : { userMessage: previous.data.userMessage },
+      } }
+    }
+    const nativeMessage = events.find(event => event.type === 'user/message' &&
+      'roomDiscussion' in event.data.source &&
+      (event.data.source.roomDiscussion as import('./types.ts').RoomDiscussionProvenance)?.requestId === request.requestId)
+    if (nativeMessage?.type === 'user/message' && 'roomDiscussion' in nativeMessage.data.source &&
+      (nativeMessage.data.source.roomDiscussion as import('./types.ts').RoomDiscussionProvenance).requestSignature !== signature) {
+      return { ok: false, error: { code: 'request-conflict' } }
+    }
+    const members = targetIds.map(id => loaded.state.members.find(member => memberId(events, member) === id))
+    if (members.some(member => member === undefined)) return { ok: false, error: { code: 'member-not-found' } }
+    const message = createUserMessage({
+      content: [{ type: 'text', text: request.text }],
+      source: { kind: 'user', roomDiscussion: {
+        requestId: request.requestId, requestSignature: signature,
+        ...trustedAuthor === undefined ? {} : { author: trustedAuthor },
+      } },
+    })
+    const userEvent = nativeMessage?.type === 'user/message' ? nativeMessage
+      : loaded.session.append('user/message', message, { surfaceOp: 'append' })
+    const userMessage = { id: userEvent.data.id, seq: userEvent.seq }
+    const targets = members.map(member => member!.name)
+    const dispatch = loaded.session.append('room/dispatch', {
+      id: request.requestId, requestSignature: signature, targets, targetIds, userMessage, text: request.text, origin: 'human',
+    })
+    await this.ctx.sessions.flush(loaded.session)
+    const attribution = trustedAuthor === undefined ? '' : `协作者 ${(trustedAuthor.displayName ?? trustedAuthor.id).replace(/[\r\n]+/g, ' ')}：`
+    for (const member of members) {
+      if (member!.kind === 'main-agent') {
+        this.engine.directMessages.add(String(message.id))
+        this.engine.dispatch(loaded.session, member!.name, attribution, { dispatchSeq: dispatch.seq, direct: message, targetId: memberId(events, member!) })
+      } else {
+        const prompt = attribution === '' ? request.text : `${attribution}\n${request.text}`
+        this.engine.dispatch(loaded.session, member!.name, prompt, { dispatchSeq: dispatch.seq, targetId: memberId(events, member!) })
+      }
+    }
+    return { ok: true, value: { parsed: { targets, text: request.text }, seq: dispatch.seq, userMessage } }
   }
 
   /**
