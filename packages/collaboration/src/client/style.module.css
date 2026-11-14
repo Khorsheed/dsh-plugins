@@ -1,0 +1,28 @@
+.top { width: 100%; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.nativeActions { display: flex; align-items: center; gap: 8px; }
+.nativeActions > :first-child { flex: 1; }
+.picker { padding: 4px 0; }
+.picker select { width: 100%; min-width: 0; padding: 8px; border-radius: 8px; background: var(--dsw-alias-bg-layer-1, transparent); color: var(--dsw-alias-label-primary, inherit); border: 1px solid var(--dsw-alias-border-l2, #ddd); }
+.picker select { color-scheme: inherit; }
+.picker option { background: var(--dsw-alias-bg-layer-1, Canvas); color: var(--dsw-alias-label-primary, CanvasText); }
+.picker p { font-size: var(--dsh-panel-text-caption, 12px); }
+.dialog { box-sizing: border-box; padding: 22px; width: min(680px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; border: 1px solid var(--dsw-alias-border-l2, #ddd); border-radius: 16px; color: var(--dsw-alias-label-primary, #222); background: var(--dsw-alias-bg-layer-1, white); }
+.dialog::backdrop { background: var(--dsw-alias-bg-mask-1, rgb(0 0 0 / 30%)); }
+.close { float: right; font-size: var(--dsh-panel-text-title, 20px); background: transparent; border: 0; cursor: pointer; color: inherit; }
+.panel { min-width: 0; font-size: var(--dsh-panel-text-body, 13px); }
+.content { padding: 12px; }
+.content p { color: var(--dsw-alias-label-secondary, #777); line-height: 1.6; }
+.form { display: grid; gap: 12px; }
+.form label { display: grid; gap: 6px; }
+.content input { width: 100%; box-sizing: border-box; padding: 9px; color: inherit; background: var(--dsw-alias-bg-layer-1, transparent); border: 1px solid var(--dsw-alias-border-l2, #ddd); border-radius: 8px; font: inherit; }
+.content button { padding: 8px 12px; border-radius: 8px; color: inherit; background: var(--dsw-alias-interactive-bg-hover, #eee); border: 0; cursor: pointer; font: inherit; }
+.content button:disabled { opacity: .5; cursor: default; }
+.list { display: grid; gap: 12px; margin-top: 18px; }
+.card { display: grid; gap: 8px; border: 1px solid var(--dsw-alias-border-l2, #ddd); border-radius: 10px; padding: 12px; }
+.address { overflow-wrap: anywhere; color: var(--dsw-alias-label-secondary, #777); font-size: var(--dsh-panel-text-caption, 12px); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+@container dsh-panel (max-width: 560px) {
+  .content { padding: 8px 0; }
+  .card { border-inline: 0; border-radius: 0; padding-inline: 0; }
+  .actions button { min-height: 40px; }
+}

@@ -4,10 +4,10 @@
 
 ## 概览
 
-- 包总数:**46**
-- 自挂载 bundle(`dsh.bundle.patch`):**42**
+- 包总数:**47**
+- 自挂载 bundle(`dsh.bundle.patch`):**43**
 - 组合组件(不自挂载,`dsh.composition.component`):**4** — `source-plane-library` 3、`sub-profile-patch` 1
-- 带浏览器半边(`dsh.client`):**31**
+- 带浏览器半边(`dsh.client`):**32**
 - 整合 profile(默认安装单元):**1** — `eval`
 
 **安装单元是 profile,不是单包。** 单包安装是高级路径:自挂载包 `dsh plugin add <pkg>` 即可,
@@ -29,6 +29,7 @@
 | `@khorsheed/dsh-client-ui-agent-nav` | `packages/client-ui-agent-nav` | 0.1.0 | composition | source-plane-library | — | 0.2.0-rc.1 | — |
 | `@khorsheed/dsh-client-ui-content-preview` | `packages/client-ui-content-preview` | 0.1.1 | composition | source-plane-library | — | 0.1.5-rc.1 | — |
 | `@khorsheed/dsh-client-ui-panel-kit` | `packages/client-ui-panel-kit` | 0.1.0 | composition | source-plane-library | — | 0.1.5-rc.1 | — |
+| `@khorsheed/dsh-collaboration` | `packages/collaboration` | 0.1.0 | bundle | — | web | 0.2.2-rc.3 | — |
 | `@khorsheed/dsh-context-guard` | `packages/context-guard` | 0.2.8 | bundle | — | web | 0.1.2-rc.1 | eval |
 | `@khorsheed/dsh-context-lens` | `packages/context-lens` | 0.1.2 | bundle | — | web | 0.2.0-rc.1 | — |
 | `@khorsheed/dsh-datasets` | `packages/datasets` | 0.2.0 | bundle | — | web | 0.2.0-rc.2 | — |

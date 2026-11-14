@@ -1,0 +1,3 @@
+- insert:
+    - id: collaboration
+      name: '@khorsheed/dsh-collaboration'

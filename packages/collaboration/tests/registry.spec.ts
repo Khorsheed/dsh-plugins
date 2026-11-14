@@ -1,0 +1,64 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { MachineRegistry } from '../src/registry.ts'
+import { registryHandler } from '../src/index.ts'
+
+const roots: string[] = []
+async function setup() {
+  const parent = join(import.meta.dirname, '../lib/test-registry')
+  await mkdir(parent, { recursive: true })
+  const root = await mkdtemp(join(parent, 'case-')); roots.push(root)
+  return { root, store: new MachineRegistry(root) }
+}
+afterEach(async () => { await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true }))) })
+
+describe('entry-owned machine registry', () => {
+  it('keeps stable entry and target identities across rename and restart', async () => {
+    const { store, root } = await setup(), original = await store.read()
+    const renamed = await store.update({ revision: 0, action: 'rename', id: original.entry.id, name: 'Team entry' })
+    const added = await store.update({ revision: renamed.revision, action: 'add', name: 'Cloud', address: 'https://dev.example.test/' })
+    const targetId = added.machines[0]!.id
+    await store.update({ revision: added.revision, action: 'rename', id: targetId, name: 'Game host' })
+    const restored = await new MachineRegistry(root).read()
+    expect(restored.entry).toEqual({ id: original.entry.id, name: 'Team entry' })
+    expect(restored.machines[0]).toEqual({ id: targetId, name: 'Game host', address: 'https://dev.example.test/' })
+    expect((await stat(join(root, 'registry.json'))).mode & 0o777).toBe(0o600)
+  })
+  it('rejects stale competing edits rather than losing a saved change', async () => {
+    const { store } = await setup(); await store.read()
+    const results = await Promise.allSettled(['One', 'Two'].map(name => store.update({ revision: 0, action: 'add', name, address: `https://${name.toLowerCase()}.example.test/` })))
+    expect(results.map(r => r.status)).toEqual(['fulfilled', 'rejected'])
+    expect((await store.read()).machines.map(m => m.name)).toEqual(['One'])
+    await store.update({ revision: 1, action: 'add', name: 'Two', address: 'https://two.example.test/' })
+    expect((await store.read()).machines).toHaveLength(2)
+  })
+  it('keeps credential links out of persistence and error messages', async () => {
+    const { store, root } = await setup(); await store.read()
+    for (const address of ['https://dev.example.test/?token=DO_NOT_STORE', 'https://u:DO_NOT_STORE@dev.example.test/', 'javascript:DO_NOT_STORE']) {
+      await expect(store.update({ revision: 0, action: 'add', name: 'Cloud', address })).rejects.toMatchObject({ code: 'invalid-address' })
+    }
+    expect(await readFile(join(root, 'registry.json'), 'utf8')).not.toContain('DO_NOT_STORE')
+    expect((await store.read()).revision).toBe(0)
+  })
+  it('does not overwrite damaged storage with an empty registry', async () => {
+    const { store, root } = await setup(); await writeFile(join(root, 'registry.json'), '{damaged')
+    await expect(store.read()).rejects.toMatchObject({ code: 'storage-unavailable' })
+    await expect(store.update({ revision: 0, action: 'add', name: 'Cloud', address: 'https://dev.example.test/' })).rejects.toThrow()
+    expect(await readFile(join(root, 'registry.json'), 'utf8')).toBe('{damaged')
+  })
+  it('cannot remove the entry and deduplicates targets by origin', async () => {
+    const { store } = await setup(), initial = await store.read()
+    await expect(store.update({ revision: 0, action: 'remove', id: initial.entry.id })).rejects.toThrow()
+    await store.update({ revision: 0, action: 'add', name: 'Cloud', address: 'https://dev.example.test/a' })
+    await expect(store.update({ revision: 1, action: 'add', name: 'Duplicate', address: 'https://dev.example.test/b' })).rejects.toMatchObject({ code: 'duplicate' })
+  })
+  it('rejects cancelled requests before reading or changing entry state', async () => {
+    const { store, root } = await setup(), handler = registryHandler(store), signal = new AbortController().signal
+    expect(await handler('state', {}, AbortSignal.abort())).toMatchObject({ ok: false, error: { code: 'cancelled' } })
+    await expect(stat(join(root, 'registry.json'))).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(await handler('state', {}, signal)).toMatchObject({ ok: true, value: { revision: 0 } })
+    expect(await handler('update', { revision: 0, action: 'add', name: 'Cloud', address: 'https://dev.example.test/' }, AbortSignal.abort())).toMatchObject({ ok: false })
+    expect((await store.read()).machines).toEqual([])
+  })
+})

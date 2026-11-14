@@ -1,0 +1,53 @@
+{
+  "name": "@khorsheed/dsh-room-multi-host-probe",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "start": "tsx run.mts",
+    "test": "tsx verify.mts",
+    "start:agent": "tsx run.mts --agent",
+    "test:agent": "tsx verify-agent.mts",
+    "start:native": "tsx run.mts --native",
+    "test:native": "tsx verify-native.mts",
+    "start:page": "tsx run.mts --page",
+    "test:page": "tsx verify-page.mts",
+    "start:switch": "tsx run.mts --switch",
+    "test:switch": "tsx verify-switch.mts",
+    "start:catalog": "tsx run.mts --catalog",
+    "test:catalog": "tsx verify-catalog.mts",
+    "start:selector": "tsx run.mts --selector",
+    "test:selector": "tsx verify-selector.mts",
+    "start:conversation": "PROBE_AGENT_PROVIDER=kimi tsx run.mts --selector --agent",
+    "test:conversation": "tsx verify-conversation.mts",
+    "test:member": "tsx verify-member.mts",
+    "start:entry": "tsx run.mts --entry",
+    "start:entry-cloud": "tsx run.mts --entry --entry-cloud",
+    "test:entry": "tsx verify-entry.mts",
+    "start:local-only": "tsx run.mts --local-only",
+    "test:local-only": "tsx verify-local-only.mts",
+    "start:connections": "tsx run.mts --connections",
+    "test:connections": "tsx verify-connections.mts"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-primitives",
+        "@khorsheed/dsh-game"
+      ]
+    }
+  }
+}

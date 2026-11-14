@@ -201,6 +201,8 @@ export const NO_OWN_PATCH: ReadonlyArray<string> = [
  * declare-and-degrade pattern and be added here deliberately.
  */
 export const ALLOWED_EDGES: Readonly<Record<string, ReadonlyArray<string>>> = {
+  // Connection manager reuses the shared adaptive panel, inlined at build time.
+  'collaboration': ['@khorsheed/dsh-client-ui-panel-kit'],
   // The delegation tool folded into each provider as its `./tool` composition
   // entry at the 2026-09-30 family fold (the retired shared
   // local-agent-tool-subagent package); the factory lives in the core's
