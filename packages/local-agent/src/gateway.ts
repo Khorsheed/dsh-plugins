@@ -72,13 +72,13 @@ export default class LocalAgentGateway extends TypertRemoteService {
    * @param signal - Remote-owned cancellation, including browser disconnects.
    * @returns bounded incremental updates; final content remains in session history.
    */
-  @Remote({ mode: 'stream' })
+  @Remote({ mode: 'stream', resources: { session: (childSessionId: string) => SessionId(childSessionId) } })
   followMemberOutput(childSessionId: string, signal: AbortSignal): AsyncIterable<LocalAgentStreamFrame> {
     return this.ctx.localAgent.liveStreams.follow(childSessionId, signal)
   }
 
   /** Shared browser stream: adding visible members does not consume more HTTP connections. */
-  @Remote({ mode: 'stream' })
+  @Remote({ mode: 'stream', resources: { session: (requests: readonly LocalAgentMemberFeedRequest[]) => requests.map(request => SessionId(request.memberId)) } })
   followMembers(requests: readonly LocalAgentMemberFeedRequest[], signal: AbortSignal): AsyncIterable<LocalAgentMemberFeedEvent> {
     return mergeMemberFeeds(requests, (request, signal) => this.memberFeed(request, signal), signal)
   }
@@ -114,7 +114,7 @@ export default class LocalAgentGateway extends TypertRemoteService {
    * @param refresh - bypass the discovery TTL.
    * @returns source-labelled discovery state, or null for an unavailable broker.
    */
-  @Remote('modelDirectory')
+  @Remote({ name: 'modelDirectory', resources: { session: (_name: string, childSessionId: string | undefined) => childSessionId === undefined ? undefined : SessionId(childSessionId) } })
   async modelDirectory(name: string, childSessionId: string | undefined, refresh: boolean): Promise<LocalAgentModelDirectory | null> {
     const broker = this.directoryBroker(name, childSessionId)
     return await broker?.modelDirectory?.(childSessionId, refresh) ?? null
@@ -127,7 +127,7 @@ export default class LocalAgentGateway extends TypertRemoteService {
    * @param signal - Remote-owned cancellation.
    * @returns directory baselines and subsequent snapshots.
    */
-  @Remote({ mode: 'stream' })
+  @Remote({ mode: 'stream', resources: { session: (_name: string, childSessionId: string | undefined) => childSessionId === undefined ? undefined : SessionId(childSessionId) } })
   async *followModelDirectory(name: string, childSessionId: string | undefined, signal: AbortSignal): AsyncIterable<LocalAgentModelDirectory> {
     const broker = this.directoryBroker(name, childSessionId)
     if (broker?.followModelDirectory !== undefined) yield* broker.followModelDirectory(childSessionId, signal)
@@ -138,14 +138,14 @@ export default class LocalAgentGateway extends TypertRemoteService {
   }
 
   /** Resolve directory ownership from the recorded member, never a UI provider guess. */
-  @Remote('memberDirectory')
+  @Remote({ name: 'memberDirectory', resources: { session: (childSessionId: string) => SessionId(childSessionId) } })
   async memberDirectory(childSessionId: string, refresh: boolean): Promise<LocalAgentModelDirectory | null> {
     const record = this.ctx.localAgent.getDelegation(childSessionId) ?? this.ctx.localAgent.memberBinding?.(childSessionId)
     const broker = record === undefined ? undefined : this.ctx.localAgent.harnessForProvider(record.provider)?.modelBroker
     return await broker?.modelDirectory?.(childSessionId, refresh) ?? null
   }
 
-  @Remote({ mode: 'stream' })
+  @Remote({ mode: 'stream', resources: { session: (childSessionId: string) => SessionId(childSessionId) } })
   async *followMemberDirectory(childSessionId: string, signal: AbortSignal): AsyncIterable<LocalAgentModelDirectory> {
     const record = this.ctx.localAgent.getDelegation(childSessionId) ?? this.ctx.localAgent.memberBinding?.(childSessionId)
     const broker = record === undefined ? undefined : this.ctx.localAgent.harnessForProvider(record.provider)?.modelBroker
@@ -185,7 +185,7 @@ export default class LocalAgentGateway extends TypertRemoteService {
    * @param childSessionId - the member's dsh child session.
    * @returns the occupancy, or null when the session is not a family member.
    */
-  @Remote('memberContext')
+  @Remote({ name: 'memberContext', resources: { session: (childSessionId: string) => SessionId(childSessionId) } })
   async memberContext(childSessionId: string): Promise<LocalAgentMemberContext | null> {
     return (await this.ctx.localAgent.memberContext(childSessionId)) ?? null
   }
@@ -232,7 +232,7 @@ export default class LocalAgentGateway extends TypertRemoteService {
    * @param childSessionId - the dsh child session id being viewed.
    * @returns the delegation view, or null for a non-member session.
    */
-  @Remote('memberOf')
+  @Remote({ name: 'memberOf', resources: { session: (childSessionId: string) => SessionId(childSessionId) } })
   memberOf(childSessionId: string): LocalAgentDelegationView | null {
     const registry = this.ctx.localAgent
     const record = registry.getDelegation(childSessionId)
@@ -393,7 +393,7 @@ export default class LocalAgentGateway extends TypertRemoteService {
    * @param childSessionId - the dsh child session id of the member.
    * @returns the status, or null.
    */
-  @Remote('memberTools')
+  @Remote({ name: 'memberTools', resources: { session: (childSessionId: string) => SessionId(childSessionId) } })
   async memberTools(childSessionId: string): Promise<LocalAgentMemberToolsStatus | null> {
     const registry = this.ctx.localAgent
     return typeof registry.memberToolsStatus === 'function' ? await registry.memberToolsStatus(childSessionId) : null
@@ -407,7 +407,7 @@ export default class LocalAgentGateway extends TypertRemoteService {
    * @param childSessionId - the dsh child session id of the member.
    * @returns the tasks, or null.
    */
-  @Remote('memberBackgroundTasks')
+  @Remote({ name: 'memberBackgroundTasks', resources: { session: (childSessionId: string) => SessionId(childSessionId) } })
   async memberBackgroundTasks(childSessionId: string): Promise<LocalAgentBackgroundTasks | null> {
     const registry = this.ctx.localAgent
     return typeof registry.memberBackgroundTasks === 'function' ? await registry.memberBackgroundTasks(childSessionId) : null
@@ -420,7 +420,7 @@ export default class LocalAgentGateway extends TypertRemoteService {
    * @param childSessionId - the dsh child session id of the member.
    * @returns the calls, or null.
    */
-  @Remote('memberSubagentCalls')
+  @Remote({ name: 'memberSubagentCalls', resources: { session: (childSessionId: string) => SessionId(childSessionId) } })
   async memberSubagentCalls(childSessionId: string): Promise<LocalAgentSubagentCalls | null> {
     const registry = this.ctx.localAgent
     return typeof registry.memberSubagentCalls === 'function' ? await registry.memberSubagentCalls(childSessionId) : null
@@ -436,13 +436,13 @@ export default class LocalAgentGateway extends TypertRemoteService {
    * @param options - the user's confirmation, when given.
    * @returns when it happens, or why it cannot.
    */
-  @Remote('reloadMemberTools')
+  @Remote({ name: 'reloadMemberTools', resources: { session: (childSessionId: string) => SessionId(childSessionId) } })
   async reloadMemberTools(childSessionId: string, options?: LocalAgentMemberToolsReloadOptions): Promise<LocalAgentMemberToolsReload> {
     const registry = this.ctx.localAgent
     return typeof registry.reloadMemberTools === 'function' ? registry.reloadMemberTools(childSessionId, options) : { ok: false, reason: 'unsupported' }
   }
 
-  @Remote('memberModel')
+  @Remote({ name: 'memberModel', resources: { session: (childSessionId: string) => SessionId(childSessionId) } })
   async memberModel(childSessionId: string): Promise<LocalAgentModelInfo | null> {
     const registry = this.ctx.localAgent
     const observed = registry.getDelegation(childSessionId)
@@ -474,7 +474,7 @@ export default class LocalAgentGateway extends TypertRemoteService {
    *   (the member then follows the settings layer again).
    * @returns `{ ok: true }` once applied, or a structured error.
    */
-  @Remote('setMemberModel')
+  @Remote({ name: 'setMemberModel', resources: { session: (childSessionId: string) => SessionId(childSessionId) } })
   async setMemberModel(childSessionId: string, model?: string): Promise<LocalAgentPromptResult> {
     const registry = this.ctx.localAgent
     const record = registry.getDelegation(childSessionId)
@@ -494,27 +494,27 @@ export default class LocalAgentGateway extends TypertRemoteService {
     return { ok: true }
   }
 
-  @Remote('memberConfiguration')
+  @Remote({ name: 'memberConfiguration', resources: { session: (childSessionId: string) => SessionId(childSessionId) } })
   async memberConfiguration(childSessionId: string): Promise<LocalAgentMemberControlState> {
     return this.ctx.localAgent.memberConfiguration(childSessionId)
   }
 
-  @Remote('selectMemberConfiguration')
+  @Remote({ name: 'selectMemberConfiguration', resources: { session: (childSessionId: string) => SessionId(childSessionId) } })
   async selectMemberConfiguration(childSessionId: string, requestId: string, expectedRevision: number, selection: LocalAgentMemberConfiguration): Promise<LocalAgentControlReceipt> {
     return this.ctx.localAgent.selectMemberConfiguration(childSessionId, requestId, expectedRevision, selection)
   }
 
-  @Remote('cancelMemberConfiguration')
+  @Remote({ name: 'cancelMemberConfiguration', resources: { session: (childSessionId: string) => SessionId(childSessionId) } })
   async cancelMemberConfiguration(childSessionId: string, requestId: string, expectedRevision: number): Promise<LocalAgentControlReceipt> {
     return this.ctx.localAgent.cancelMemberConfiguration(childSessionId, requestId, expectedRevision)
   }
 
-  @Remote('retryMemberConfiguration')
+  @Remote({ name: 'retryMemberConfiguration', resources: { session: (childSessionId: string) => SessionId(childSessionId) } })
   async retryMemberConfiguration(childSessionId: string, expectedRevision: number): Promise<void> {
     await this.ctx.localAgent.retryMemberConfiguration(childSessionId, expectedRevision)
   }
 
-  @Remote({ mode: 'stream' })
+  @Remote({ mode: 'stream', resources: { session: (childSessionId: string) => SessionId(childSessionId) } })
   followMemberConfiguration(childSessionId: string, signal: AbortSignal): AsyncIterable<LocalAgentMemberControlState> {
     return this.ctx.localAgent.followMemberConfiguration(childSessionId, signal)
   }
@@ -534,16 +534,16 @@ export default class LocalAgentGateway extends TypertRemoteService {
    *   (unknown member, parent not live, resume in flight) for the composer to
    *   render inline — raw exceptions never cross the wire.
    */
-  @Remote('promptMember')
+  @Remote({ name: 'promptMember', resources: { session: (childSessionId: string) => SessionId(childSessionId) } })
   async promptMember(childSessionId: string, text: string, requestId?: string): Promise<LocalAgentPromptResult> {
     try { return { ok: true, requestId: this.ctx.localAgent.enqueueMemberInput(childSessionId, text, requestId ?? randomUUID()) } }
     catch (error) { return { ok: false, error: String(error) } }
   }
 
-  @Remote('memberInbox')
+  @Remote({ name: 'memberInbox', resources: { session: (childSessionId: string) => SessionId(childSessionId) } })
   memberInbox(childSessionId: string): LocalAgentMemberInbox { return this.ctx.localAgent.readMemberInbox(childSessionId) }
 
-  @Remote('controlMemberInbox')
+  @Remote({ name: 'controlMemberInbox', resources: { session: (childSessionId: string) => SessionId(childSessionId) } })
   controlMemberInbox(childSessionId: string, action: 'pause' | 'resume' | 'cancel' | 'reconcile', requestId?: string, outcome?: 'done' | 'cancelled', evidence?: string): LocalAgentPromptResult {
     try {
       this.ctx.localAgent.readMemberInbox(childSessionId)
@@ -564,7 +564,7 @@ export default class LocalAgentGateway extends TypertRemoteService {
    * @param childSessionId - the dsh child session id of the member.
    * @returns whether an in-flight run was found and signalled.
    */
-  @Remote('stopMember')
+  @Remote({ name: 'stopMember', resources: { session: (childSessionId: string) => SessionId(childSessionId) } })
   stopMember(childSessionId: string): boolean {
     return this.ctx.localAgent.cancel(childSessionId)
   }

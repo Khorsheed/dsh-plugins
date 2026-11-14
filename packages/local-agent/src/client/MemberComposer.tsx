@@ -15,6 +15,7 @@
  * machine; Stop goes to `stopMember`.
  */
 import { requestId } from './request-id.ts'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, KeyboardEvent, ReactNode } from 'react'
 import { IconChevronDownOutlineMedium } from './icons.tsx'
@@ -102,7 +103,8 @@ export interface MemberComposerInjected {
 /** Full chain props after the member selector accepts the owner currency. */
 export type MemberComposerProps =
   PropsRuntime<'conversation.composer'> & { matched: MemberComposerMatch } & PropsLocale<typeof NS> & MemberComposerInjected & {
-    /** Native global access hook; optional for compositions predating that standard seat. */
+    /** Native session access hook; global fallback supports earlier compositions. */
+    useSessionAccess?: (sessionId: SessionId, action: 'localAgentGateway/promptMember' | 'localAgentGateway/stopMember' | 'localAgentGateway/setMemberModel') => boolean
     useRemoteAccess?: (action: 'localAgentGateway/promptMember' | 'localAgentGateway/stopMember' | 'localAgentGateway/setMemberModel') => boolean
   }
 
@@ -174,12 +176,15 @@ export function resetMembershipCache(): void {
  * @returns the composer, the neutral checking state while probing, or the
  *   read-only panel when not a member.
  */
-export function MemberComposer({ matched, useSession, useProjection, useRemoteAccess, memberOf, promptMember, stopMember, activeDelegations, memberModel, setMemberModel, runningBackgroundTasks, renderMemberConfiguration, renderMemberInbox, renderMemberTools, t }: MemberComposerProps) {
+export function MemberComposer({ matched, useSession, useProjection, useSessionAccess, useRemoteAccess, memberOf, promptMember, stopMember, activeDelegations, memberModel, setMemberModel, runningBackgroundTasks, renderMemberConfiguration, renderMemberInbox, renderMemberTools, t }: MemberComposerProps) {
   const [membership, setMembership] = useState<Membership>(() => membershipCache.get(matched.childSessionId))
   const [probeFailed, setProbeFailed] = useState(false)
-  const canPrompt = useRemoteAccess?.('localAgentGateway/promptMember') !== false
-  const canStop = useRemoteAccess?.('localAgentGateway/stopMember') !== false
-  const canConfigure = useRemoteAccess?.('localAgentGateway/setMemberModel') !== false
+  const globalPrompt = useRemoteAccess?.('localAgentGateway/promptMember')
+  const globalStop = useRemoteAccess?.('localAgentGateway/stopMember')
+  const globalConfigure = useRemoteAccess?.('localAgentGateway/setMemberModel')
+  const canPrompt = (useSessionAccess?.(matched.childSessionId as SessionId, 'localAgentGateway/promptMember') ?? globalPrompt) !== false
+  const canStop = (useSessionAccess?.(matched.childSessionId as SessionId, 'localAgentGateway/stopMember') ?? globalStop) !== false
+  const canConfigure = (useSessionAccess?.(matched.childSessionId as SessionId, 'localAgentGateway/setMemberModel') ?? globalConfigure) !== false
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   const inputRequest = useRef<{ child: string; text: string; id: string }>()

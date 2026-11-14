@@ -211,6 +211,19 @@ describe('MemberComposer', () => {
     expect(promptMember).not.toHaveBeenCalled()
   })
 
+  it('uses the child grant even when a global endpoint is available', async () => {
+    const useSessionAccess = vi.fn(() => false)
+    render(<MemberComposer {...props({ useSessionAccess, useRemoteAccess: () => true } as any)} />)
+    expect(await screen.findByText(zh['member.noSendPermission'])).toBeTruthy()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(useSessionAccess).toHaveBeenCalledWith(expect.any(String), 'localAgentGateway/promptMember')
+  })
+
+  it('allows a scoped child grant without a global grant', async () => {
+    render(<MemberComposer {...props({ useSessionAccess: () => true, useRemoteAccess: () => false } as any)} />)
+    expect(await screen.findByRole('textbox')).toBeTruthy()
+  })
+
   it('serves a re-entered member session from the cache — first frame writable, no re-probe', async () => {
     const first = render(<MemberComposer {...props()} />)
     await screen.findByRole('textbox')

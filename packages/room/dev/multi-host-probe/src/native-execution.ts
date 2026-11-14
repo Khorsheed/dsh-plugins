@@ -20,25 +20,14 @@ export function nativeExecutionBindings(config: any, principal: any, sessionId: 
 }
 
 
-/** Child-scoped lab calls; these plugin endpoints currently resolve globally. */
+/** Child-scoped lab calls use the member endpoints' declared session resources. */
 export function nativeMemberBindings(config: any, principal: any, sharedChildren: () => string[]) {
   if (!config.agentMode || !config.selectorMode) return []
-  const member = ({ args }: any) => !args || sharedChildren().includes(args.childSessionId)
-    ? { kind: 'allow' } : { kind: 'deny', reason: 'unshared-member' }
   const canRun = config.actors.some((actor: any) => actor.name === principal.actor && actor.canRun)
-  return [
-    {
-      role: { name: 'native-member-read', resource: 'global', actions: ['memberOf', 'memberModel', 'memberContext', 'memberInbox', 'memberConfiguration', 'memberDirectory', 'memberBackgroundTasks', 'memberTools', 'followMemberOutput', 'followMemberConfiguration'].map(name => `localAgentGateway/${name}`) },
-      resource: { kind: 'global' }, condition: member,
-    },
-    {
-      role: { name: 'native-member-feed', resource: 'global', actions: ['localAgentGateway/followMembers'] }, resource: { kind: 'global' },
-      condition: ({ args }: any) => !args || Array.isArray(args.requests) && args.requests.every((request: any) => sharedChildren().includes(request.memberId))
-        ? { kind: 'allow' } : { kind: 'deny', reason: 'unshared-member-feed' },
-    },
-    ...(canRun ? [{
-      role: { name: 'native-member-send', resource: 'global', actions: ['localAgentGateway/promptMember', 'localAgentGateway/stopMember', 'localAgentGateway/controlMemberInbox'] },
-      resource: { kind: 'global' }, condition: member,
-    }] : []),
-  ]
+  const reads = ['memberOf', 'memberModel', 'memberContext', 'memberInbox', 'memberConfiguration', 'memberDirectory', 'memberBackgroundTasks', 'memberTools', 'followMemberOutput', 'followMemberConfiguration', 'followMembers']
+  const writes = canRun ? ['promptMember', 'stopMember', 'controlMemberInbox'] : []
+  return sharedChildren().map(childId => ({
+    role: { name: 'native-member', resource: 'session', actions: [...reads, ...writes].map(name => `localAgentGateway/${name}`) },
+    resource: { kind: 'session', id: childId },
+  }))
 }

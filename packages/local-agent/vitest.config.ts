@@ -7,6 +7,10 @@ import { dshTestConfig } from '../../build/vitest.ts'
 // The host does not path-map this internal class in its public source aliases.
 export default mergeConfig(dshTestConfig(), {
   resolve: { alias: {
+    '@deepseek-ai/dsh-experimental-liveshare/src': join(
+      process.env['DSH_HARNESS'] ?? join(homedir(), 'code/deepseek-harness'),
+      'packages/experimental/liveshare/src',
+    ),
     '@deepseek-ai/dsh-api-session-controller/src/history.ts': join(
       process.env['DSH_HARNESS'] ?? join(homedir(), 'code/deepseek-harness'),
       'packages/api/session-controller/src/history.ts',
