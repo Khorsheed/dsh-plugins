@@ -327,6 +327,8 @@ export type LocalAgentUnrecorded =
  * `turn/start`; written once per `executionId`).
  */
 export interface LocalAgentExecutionStartEvent {
+  /** Original participant grant, rechecked before execution and retained for attribution. */
+  readonly authority?: LocalAgentExecutionAuthority
   phase: 'start'
   executionId: string
   caller: LocalAgentExecutionCaller
@@ -424,6 +426,8 @@ export interface LocalAgentUnrecordedDeclaration {
  * and — only when the caller recorded them — cause and task.
  */
 export interface LocalAgentExecutionIntent {
+  /** Original participant grant, rechecked before execution and retained for attribution. */
+  readonly authority?: LocalAgentExecutionAuthority
   /** The ledger row's execution id, reused by the records; absent = the recorder mints one. */
   readonly executionId?: string
   readonly caller: LocalAgentExecutionCaller
@@ -1036,6 +1040,8 @@ export interface LocalAgentDelegationView {
  * inbox grew into it). Every member execution has one, whoever asked.
  */
 export interface LocalAgentMemberInput {
+  /** Original participant grant, rechecked before execution and retained for attribution. */
+  readonly authority?: LocalAgentExecutionAuthority
   /** The execution id (the `local-agent/execution` records' `executionId`); a pre-ledger inbox row keeps its request id. */
   id: string
   /** Who submitted it. Pre-ledger inbox rows read as `composer`. */
@@ -1892,7 +1898,17 @@ export interface LocalAgentExecutionSettlement {
  * has a delegation record → continuation), queues it in the member's ledger,
  * admits it, and records it.
  */
+/** Captured only by host code from a trusted Gateway invocation; serialized JSON retains issuer vocabulary. */
+export interface LocalAgentExecutionAuthority {
+  readonly principal: string
+  readonly action: string
+  readonly sessionId: string
+  readonly args: string
+}
+
 export interface LocalAgentExecutionRequest {
+  /** Original participant grant, rechecked before execution and retained for attribution. */
+  readonly authority?: LocalAgentExecutionAuthority
   readonly parentSessionId: string
   readonly provider: string
   readonly member: {

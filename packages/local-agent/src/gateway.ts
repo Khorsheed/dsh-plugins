@@ -8,6 +8,7 @@
  * @module @khorsheed/dsh-local-agent/gateway
  */
 
+import { executionAuthority } from './participant-authority.ts'
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import { SessionId } from '@deepseek-ai/dsh-session'
@@ -536,7 +537,7 @@ export default class LocalAgentGateway extends TypertRemoteService {
    */
   @Remote({ name: 'promptMember', resources: { session: (childSessionId: string) => SessionId(childSessionId) } })
   async promptMember(childSessionId: string, text: string, requestId?: string): Promise<LocalAgentPromptResult> {
-    try { return { ok: true, requestId: this.ctx.localAgent.enqueueMemberInput(childSessionId, text, requestId ?? randomUUID()) } }
+    try { return { ok: true, requestId: this.ctx.localAgent.enqueueMemberInput(childSessionId, text, requestId ?? randomUUID(), executionAuthority(this.ctx.invocation, childSessionId, 'localAgentGateway/promptMember', { childSessionId, text, ...requestId === undefined ? {} : { requestId } })) } }
     catch (error) { return { ok: false, error: String(error) } }
   }
 

@@ -1674,7 +1674,17 @@ export class DispatchEngine {
     const { prompt, carried, heldCarried } = assemblePrompt(room, member, cursor, text, relayIds, dispatchSeq)
     if (direct !== undefined && prompt.trim() !== '') this.directExtras.set(String(direct.id), prompt.trim())
     const before = room.snapshotEvents().at(-1)?.seq ?? -1
-    const message = direct ?? createUserMessage({ content: [{ type: 'text', text: prompt }], source: roomSource() })
+    const entry = dispatchSeq === undefined ? undefined : room.snapshotEvents().find(event => event.seq === dispatchSeq)
+    const authority = entry?.type === 'room/dispatch' ? entry.data.authority : undefined
+    if (authority !== undefined) {
+      const access = this.ctx.get('remoteAccess') as { decide(request: object): { kind: string } } | undefined
+      if (access?.decide({ principal: JSON.parse(authority.principal), action: authority.action,
+        resources: [{ kind: 'session', id: room.id }], args: JSON.parse(authority.args) }).kind !== 'allow') {
+        throw new Error('Participant access was revoked or is unavailable')
+      }
+    }
+    const message = direct ?? createUserMessage({ content: [{ type: 'text', text: prompt }],
+      source: authority === undefined ? roomSource() : { kind: 'user', principal: JSON.parse(authority.principal) } })
     // A report reaching an agent mid-turn joins that turn at its next step:
     // as its own turn it would make the agent answer a second time, after
     // the turn that was already waiting for it.
@@ -1765,6 +1775,9 @@ export class DispatchEngine {
       heldCarried = assembled.heldCarried
       return [{ type: 'text', text: assembled.prompt }]
     }
+    const origin = room.snapshotEvents().find(event => event.seq === dispatchSeq)
+    const authority = origin?.type === 'room/dispatch' ? origin.data.authority : undefined
+    if (authority !== undefined && facade.participantExecutionVersion !== 1) throw new Error('This local-agent core cannot authorize participant execution')
     const { cause, task } = executionFacts(room.snapshotEvents(), room.id, dispatchSeq, relayIds)
     // The creation identity matters to a first round only; the core ignores it
     // for a continuation. A prepared member keeps its prepared identity and
@@ -1797,6 +1810,7 @@ export class DispatchEngine {
         input,
         operation: compacting ? 'compact' : 'prompt',
         caller: 'room',
+        ...authority === undefined ? {} : { authority },
         ...cause === undefined ? {} : { cause },
         ...task === undefined ? {} : { task },
         // One delivery is one execution: a retry or a recovery replay of the

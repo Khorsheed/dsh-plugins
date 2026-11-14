@@ -144,6 +144,8 @@ export interface RoomMemberRemovedEvent {
  * log.
  */
 export interface RoomDispatchEvent {
+  /** Original Gateway grant; external execution revalidates it at admission. */
+  readonly authority?: import('@khorsheed/dsh-local-agent/types').LocalAgentExecutionAuthority
   /** The human message's admitted attachments, re-sent with the text on a retry. */
   readonly attachments?: readonly RoomDispatchAttachment[]
   /** Exact native human message association; absent in older/local dispatches. */

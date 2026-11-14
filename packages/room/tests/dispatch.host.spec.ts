@@ -83,7 +83,7 @@ async function bootRoom(options: { liveAgent?: boolean } = {}): Promise<Bench> {
     resume: vi.fn(),
     cancel: vi.fn(() => false),
   }
-  const localAgentStub: Record<string, unknown> = withRunEntry({ ...facade }, ctx)
+  const localAgentStub: Record<string, unknown> = withRunEntry({ ...facade, participantExecutionVersion: 1 }, ctx)
   ctx.provide('localAgent', localAgentStub as never)
   await ctx.plugin(SessionStore)
   await ctx.plugin(RoomService)

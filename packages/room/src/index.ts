@@ -1979,7 +1979,8 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       ...this.continuesFor(loaded.session, targets),
     ])]
     const dispatch = loaded.session.append('room/dispatch', {
-      id: request.requestId ?? randomUUID(), requestSignature, targets, text, origin: 'human', task: filed.task, messageId: String(human.id),
+      id: request.requestId ?? randomUUID(), requestSignature, targets, text, origin: 'human',
+      ...principal === undefined ? {} : { authority: { principal: JSON.stringify(principal), action: 'room/postMessage', sessionId: request.sessionId, args: JSON.stringify({ request }) } }, task: filed.task, messageId: String(human.id),
       ...continues.length === 0 ? {} : { continues },
       ...admitted.records.length === 0 ? {} : { attachments: admitted.records },
       targetIds: targets.map(name => memberId(loaded.session.snapshotEvents(), loaded.state.members.find(member => member.name === name)!)),

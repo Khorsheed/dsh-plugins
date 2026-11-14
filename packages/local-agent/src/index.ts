@@ -17,6 +17,9 @@
  * @module @khorsheed/dsh-local-agent
  */
 
+import { assertExecutionAuthority } from './participant-authority.ts'
+export { participantMessageSource } from './participant-authority.ts'
+import type { LocalAgentExecutionAuthority } from './types.ts'
 import { COMPACT_COMMAND, isCompactCommand } from './types.ts'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -1231,6 +1234,7 @@ export const SETTLEMENT_REPORT_WAIT_MS = 2_000
 
 /** One queued execution as the core runs it: `run`'s request, or a start/resume/compact wrapper call. */
 interface ExecutionPlan {
+  readonly authority?: LocalAgentExecutionAuthority | undefined
   readonly parentSessionId: string
   readonly provider: string
   readonly childSessionId: string
@@ -1320,6 +1324,8 @@ function memberExecutionRead(childSessionId: string, events: readonly SessionEve
 }
 
 export class LocalAgentRegistry {
+  /** Room probes this before forwarding participant work to an older core. */
+  readonly participantExecutionVersion: 1 = 1
   private readonly preparedMembers: PreparedMembers
   private readonly preparations = new Map<string, { signature: string; promise: Promise<string> }>()
   readonly memberInbox: MemberInbox
@@ -1431,12 +1437,12 @@ export class LocalAgentRegistry {
     return record
   }
 
-  enqueueMemberInput(childSessionId: string, text: string, requestId: string): string {
+  enqueueMemberInput(childSessionId: string, text: string, requestId: string, authority?: LocalAgentExecutionAuthority): string {
     const record = this.requireInboxMember(childSessionId)
     this.requireLiveParent(record.parentSessionId)
     // The members-page composer goes through the same entry as every other
     // caller; its request id is the execution's key.
-    this.memberInbox.enqueue(childSessionId, text, requestId, row => { this.submitExecution(this.composerPlan(childSessionId, row.text, row.key)) })
+    this.memberInbox.enqueue(childSessionId, text, requestId, row => { this.submitExecution(this.composerPlan(childSessionId, row.text, row.key, authority)) }, authority)
     return requestId
   }
   resumeMemberInbox(childSessionId: string): void {
@@ -1757,7 +1763,7 @@ export class LocalAgentRegistry {
     // The member execution ledger. A composer row replayed after a restart
     // (its in-memory dispatcher is gone) runs from its stored text here.
     this.memberInbox = new MemberInbox(join(homesRoot, '.member-inbox'), async (childSessionId, row, signal, admitted) => {
-      return await this.dispatchExecution(this.composerPlan(childSessionId, row.text ?? '', row.key), row.id, signal, admitted)
+      return await this.dispatchExecution(this.composerPlan(childSessionId, row.text ?? '', row.key, row.authority), row.id, signal, admitted)
     }, error => this.ctx.logger.warn(`localAgent: member inbox failed: ${String(error)}`), this.processes, {
       // A members-page round a restart cut off continues on its own, except
       // the member whose own round requested the restart (the guard's record).
@@ -3532,6 +3538,7 @@ export class LocalAgentRegistry {
       input: request.input,
       operation: request.operation ?? 'prompt',
       caller: request.caller ?? 'api',
+      authority: request.authority,
       cause: request.cause,
       task: request.task,
       key: request.key,
@@ -3581,6 +3588,7 @@ export class LocalAgentRegistry {
     try {
       ledger.submit(memberId, {
         id: executionId, caller: plan.caller,
+        ...plan.authority === undefined ? {} : { authority: plan.authority },
         ...plan.key === undefined ? {} : { key: plan.key },
         ...plan.text === undefined ? {} : { text: plan.text },
         ...plan.preview === undefined ? {} : { preview: plan.preview },
@@ -3719,18 +3727,21 @@ export class LocalAgentRegistry {
   private async dispatchExecution(plan: ExecutionPlan, executionId: string, ledgerSignal: AbortSignal, admitted: () => void): Promise<SubagentRun> {
     const signal = plan.signal === undefined ? ledgerSignal : AbortSignal.any([ledgerSignal, plan.signal])
     signal.throwIfAborted()
+    assertExecutionAuthority(this.ctx, plan.authority)
     const prompt = (typeof plan.input === 'function' ? [...await plan.input()] : plan.input) as ContentBlock[]
     signal.throwIfAborted()
     const childSessionId = plan.childSessionId
     const execution: LocalAgentExecutionIntent = {
       executionId,
       caller: plan.caller,
+      ...plan.authority === undefined ? {} : { authority: plan.authority },
       ...plan.operation === 'compact' ? { operation: 'compact' as const } : {},
       ...plan.callerRef === undefined ? {} : { callerRef: plan.callerRef },
       ...plan.cause === undefined ? {} : { cause: plan.cause },
       ...plan.task === undefined ? {} : { task: plan.task },
     }
     const onAdmitted = async (): Promise<void> => {
+      assertExecutionAuthority(this.ctx, plan.authority)
       admitted()
       await plan.options?.onAdmitted?.()
       if (plan.on?.admitted === undefined) return
@@ -3781,7 +3792,7 @@ export class LocalAgentRegistry {
   }
 
   /** A composer row as an execution plan (a fresh submission, or a row replayed after a restart). */
-  private composerPlan(childSessionId: string, text: string, key: string | undefined): ExecutionPlan {
+  private composerPlan(childSessionId: string, text: string, key: string | undefined, authority?: LocalAgentExecutionAuthority): ExecutionPlan {
     const record = this.requireInboxMember(childSessionId)
     return {
       parentSessionId: record.parentSessionId,
@@ -3793,6 +3804,7 @@ export class LocalAgentRegistry {
       // in the queue, then runs as the compaction round instead of a prompt.
       operation: isCompactCommand(text) ? 'compact' : 'prompt',
       caller: 'composer',
+      ...authority === undefined ? {} : { authority },
       cause: { kind: 'human', sessionId: record.parentSessionId, via: 'member-composer' },
       text,
       ...key === undefined ? {} : { key, callerRef: key },

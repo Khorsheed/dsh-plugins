@@ -230,6 +230,23 @@ describe('LocalAgentGateway member channel', () => {
     return h
   }
 
+  it('refuses a queued participant prompt after its grant is revoked before provider admission', async () => {
+    const h = await mountMember()
+    h.enterParent(PARENT)
+    let allowed = true
+    h.ctx.provide('remoteAccess', { decide: () => ({ kind: allowed ? 'allow' : 'deny' }) } as never)
+    h.registry.memberInbox.pause(CHILD)
+    h.registry.enqueueMemberInput(CHILD, 'never execute after revoke', 'participant-revoke', {
+      principal: JSON.stringify({ kind: 'participant-fixture', subject: 'alice' }),
+      action: 'localAgentGateway/promptMember', sessionId: CHILD, args: JSON.stringify({ childSessionId: CHILD }),
+    })
+    allowed = false
+    h.registry.resumeMemberInbox(CHILD)
+    await vi.waitFor(() => expect(h.registry.readMemberInbox(CHILD).messages[0]?.status).toBe('failed'))
+    expect(h.requests).toHaveLength(0)
+    await h.ctx.fiber.dispose()
+  })
+
   it('memberOf returns the delegation view for a recorded member', async () => {
     const h = await mountMember()
     expect(h.gateway.memberOf(CHILD)).toEqual({

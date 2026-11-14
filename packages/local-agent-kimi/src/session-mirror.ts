@@ -14,7 +14,7 @@ import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { TokenUsage } from '@deepseek-ai/dsh-llm'
 import type { Session, SessionEventMap } from '@deepseek-ai/dsh-session'
 import { localAgentStreamRecords, type LocalAgentModelBlock, type LocalAgentToolCalls } from '@khorsheed/dsh-local-agent/types'
-import { appendMirrorStep, appendRequestHeaderIfChanged, ownSelfRounds, persistChildSession, type MirrorBlock, type MirrorSource } from '@khorsheed/dsh-local-agent'
+import { participantMessageSource, appendMirrorStep, appendRequestHeaderIfChanged, ownSelfRounds, persistChildSession, type MirrorBlock, type MirrorSource } from '@khorsheed/dsh-local-agent'
 import { addTokenUsage, readKimiTranscript, sumUsageRecords, type KimiRetriedAttempt, type KimiStepTiming, type KimiTranscriptLine } from './session-view.ts'
 
 // The tool-call id brand is compile-time only; take the field type from the
@@ -22,8 +22,8 @@ import { addTokenUsage, readKimiTranscript, sumUsageRecords, type KimiRetriedAtt
 type ToolCallEventCallId = SessionEventMap['tool/call']['callId']
 
 /** One user-role message event. */
-function userEvent(text: string) {
-  return createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } })
+function userEvent(text: string, session: Session) {
+  return createUserMessage({ content: [{ type: 'text', text }], source: participantMessageSource(session) })
 }
 
 /** The mirror source for a message the kimi route writes: the observed model, or `unobserved`. */
@@ -512,7 +512,7 @@ export async function mirrorKimiSessionDelta(
       // Skip the wire's copy of the same prompt — scoped to THIS turn so two
       // rounds with identical prompts still fold independently.
       if (userAlreadyAppended(childSession, turn, head.text)) continue
-      childSession.append('user/message', userEvent(head.text), { surfaceOp: 'append' })
+      childSession.append('user/message', userEvent(head.text, childSession), { surfaceOp: 'append' })
       texts.push(head.text)
       carryUsage = usage
       continue

@@ -157,6 +157,7 @@ export class OpenExecution {
       phase: 'start',
       executionId: this.executionId,
       caller: admission.execution?.caller ?? 'api',
+      ...admission.execution?.authority === undefined ? {} : { authority: structuredClone(admission.execution.authority) },
       ...admission.execution?.callerRef === undefined ? {} : { callerRef: admission.execution.callerRef },
       operation: admission.operation,
       ...admission.execution?.cause === undefined ? {} : { cause: structuredClone(admission.execution.cause) },

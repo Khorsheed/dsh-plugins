@@ -33,7 +33,7 @@ import { closeSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, r
 import { join } from 'node:path'
 import type { SubagentRun } from '@deepseek-ai/dsh-subagent'
 import { startedBeforePreviousProcess, type HostProcesses } from './host-process.ts'
-import type { LocalAgentExecutionCaller, LocalAgentMemberInbox, LocalAgentMemberInput } from './types.ts'
+import type { LocalAgentExecutionAuthority, LocalAgentExecutionCaller, LocalAgentMemberInbox, LocalAgentMemberInput } from './types.ts'
 
 /** Run one ledger row: called when the row reaches the head of its member's queue. */
 export type LedgerDispatch = (signal: AbortSignal, admitted: () => void, row: LocalAgentMemberInput) => Promise<SubagentRun>
@@ -179,7 +179,8 @@ export class MemberInbox {
     const now = Date.now()
     const key = `restart-continue:${cut.at(-1)!.id}`
     if (state.messages.some(row => row.key === key)) return
-    const row: LocalAgentMemberInput = { id: randomUUID(), caller: 'composer', key, text: MEMBER_RESTART_CONTINUE_TEXT, preview: MEMBER_RESTART_CONTINUE_PREVIEW, status: 'queued', createdAt: now, updatedAt: now }
+    const authority = cut.at(-1)!.authority
+    const row: LocalAgentMemberInput = { ...authority === undefined ? {} : { authority: structuredClone(authority) }, id: randomUUID(), caller: 'composer', key, text: MEMBER_RESTART_CONTINUE_TEXT, preview: MEMBER_RESTART_CONTINUE_PREVIEW, status: 'queued', createdAt: now, updatedAt: now }
     const head = state.messages.findIndex(entry => entry.status === 'queued')
     if (head < 0) state.messages.push(row)
     else state.messages.splice(head, 0, row)
@@ -282,13 +283,14 @@ export class MemberInbox {
    * row without one runs through the composer dispatch); `final` hears its
    * terminal status.
    */
-  submit(memberId: string, row: { id: string; key?: string; caller: LocalAgentExecutionCaller; text?: string; preview?: string; operation?: 'compact' }, pending: Pending = {}): LocalAgentMemberInput {
+  submit(memberId: string, row: { id: string; key?: string; authority?: LocalAgentExecutionAuthority; caller: LocalAgentExecutionCaller; text?: string; preview?: string; operation?: 'compact' }, pending: Pending = {}): LocalAgentMemberInput {
     if (this.closed) throw new Error('Member inbox is closed')
     const state = this.read(memberId)
     if (state.messages.some(existing => existing.id === row.id || (row.key !== undefined && existing.key === row.key))) throw new Error('Member execution id or key already exists')
     if (state.messages.filter(existing => existing.status === 'queued').length >= QUEUE_LIMIT) throw new Error(`Member inbox has reached its ${QUEUE_LIMIT} queued input limit`)
     const now = Date.now()
     const accepted: LocalAgentMemberInput = {
+      ...row.authority === undefined ? {} : { authority: structuredClone(row.authority) },
       id: row.id, caller: row.caller, status: 'queued', createdAt: now, updatedAt: now,
       ...row.key === undefined ? {} : { key: row.key },
       ...row.text === undefined ? {} : { text: row.text },
@@ -443,11 +445,12 @@ export class MemberInbox {
     })().catch(this.onError)
   }
   /** Composer input (the members page): dedup by request id, then one ledger row. */
-  enqueue(memberId: string, text: string, requestId: string, submit: (row: { text: string; key: string }) => void): LocalAgentMemberInput {
+  enqueue(memberId: string, text: string, requestId: string, submit: (row: { text: string; key: string }) => void, authority?: LocalAgentExecutionAuthority): LocalAgentMemberInput {
     if (this.closed) throw new Error('Member inbox is closed')
     if (text.trim() === '' || requestId.trim() === '') throw new Error('Member input and request ID must be non-empty')
     const previous = this.read(memberId).messages.find(row => row.key === requestId || (row.caller === 'composer' && row.id === requestId))
     if (previous !== undefined) {
+      if (JSON.stringify(previous.authority) !== JSON.stringify(authority)) throw new Error('Member input request ID was already used by another authority')
       if (previous.text !== text) throw new Error('Member input request ID was already used for different text')
       return previous
     }

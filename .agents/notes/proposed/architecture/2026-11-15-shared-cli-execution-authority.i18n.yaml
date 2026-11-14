@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/proposed/architecture/2026-11-15-shared-cli-execution-authority.md
-.agents/notes/proposed/architecture/2026-11-15-shared-cli-execution-authority.md: 8838293861c40ff07677af308ef7e9ad320fb9aa
-.agents/notes/proposed/architecture/2026-11-15-shared-cli-execution-authority.zh.md: 4a0a2f0277eb4ec450cb509002e84c8447b90959
+.agents/notes/proposed/architecture/2026-11-15-shared-cli-execution-authority.md: 95b9a86246087503302d0cb49f231c97a79ac240
+.agents/notes/proposed/architecture/2026-11-15-shared-cli-execution-authority.zh.md: 81424193510d6f9b7647224e210bf81cfaac69e9

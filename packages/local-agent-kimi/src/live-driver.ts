@@ -61,6 +61,7 @@ import {
 } from '@deepseek-ai/dsh-subagent'
 import type { SubprocessHandle, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
 import {
+  participantMessageSource,
   appendMirrorContent,
   appendMirrorStep,
   closeMirrorTurn,
@@ -2540,7 +2541,7 @@ export class KimiAcpLiveDriver {
       openMirrorTurn(childSession, turn, 'live')
       childSession.append('user/message', createUserMessage({
         content: [{ type: 'text', text: task }],
-        source: { kind: 'user' },
+        source: participantMessageSource(childSession),
       }), { surfaceOp: 'append' })
       turnOpened = true
     })()
