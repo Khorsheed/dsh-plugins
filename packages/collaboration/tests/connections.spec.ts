@@ -105,4 +105,19 @@ describe('connection preferences and authorization boundaries', () => {
     expect(store.canRemove('entry')).toBe(false)
     expect(storage.getItem(STORAGE_KEY)).toBe('[]')
   })
+  it('uses entry-managed routing for isolated targets and rejects stale destinations', () => {
+    const store = new Connections(memory()), open = vi.fn(), fallback = vi.fn(), legacy = vi.fn()
+    store.registerAdapter(adapter({ open: legacy }))
+    store.setManaged({ entryId: 'entry', currentId: 'cloud', open,
+      destinations: [{ id: 'cloud', name: 'Cloud', address }, { id: 'entry', name: 'Entry', address: 'http://localhost:4296/' }],
+      add: async () => {}, rename: async () => {}, remove: async () => {},
+    })
+    expect(store.getSnapshot()).toMatchObject({ entryId: 'entry', currentId: 'cloud' })
+    store.open('entry', fallback)
+    expect(open).toHaveBeenCalledWith('entry')
+    expect(legacy).not.toHaveBeenCalled(); expect(fallback).not.toHaveBeenCalled()
+    expect(() => store.open('removed', fallback)).toThrow('连接已移除')
+    expect(open).toHaveBeenCalledTimes(1)
+  })
+
 })

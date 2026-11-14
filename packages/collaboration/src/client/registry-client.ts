@@ -15,6 +15,8 @@ export async function loadRegistry(connections: Connections, signal: AbortSignal
     if (signal.aborted) return
     connections.setManaged({
       entryId: state.entry.id,
+      currentId: state.entry.id,
+      open: id => location.assign(id === state.entry.id ? '/' : '/api/collaboration.open?id=' + encodeURIComponent(id)),
       destinations: [{ ...state.entry, address: location.origin + '/' }, ...state.machines],
       add: (name, address) => update({ action: 'add', name, address }),
       rename: (id, name) => update({ action: 'rename', id, name }),
@@ -37,4 +39,17 @@ export async function loadRegistry(connections: Connections, signal: AbortSignal
     }
   }
   state = await call('state', {}); publish()
+}
+
+/** A remote view can navigate through the entry but cannot administer it. */
+export async function loadView(connections: Connections, signal: AbortSignal): Promise<void> {
+  const response = await fetch('__entry/state', { signal })
+  if (!response.ok) throw Error('开发机连接已失效，请返回入口重新打开。')
+  const state = await response.json()
+  const manage = async () => { location.assign(state.entryOrigin + '/collaboration/return/' + state.entryId) }
+  connections.setManaged({
+    entryId: state.entryId, currentId: state.currentId, destinations: state.destinations,
+    open: id => location.assign(state.entryOrigin + '/collaboration/return/' + encodeURIComponent(id)),
+    add: manage, rename: manage, remove: manage,
+  })
 }

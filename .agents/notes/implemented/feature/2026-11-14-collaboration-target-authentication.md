@@ -14,7 +14,7 @@ Only the target-issued cookie, its origin and expiry are retained as an opaque g
 
 The UI distinguishes authenticated access from a fully integrated workspace. It explicitly describes this as administration of one's own host, including sessions, files and settings, not a Room invitation. Disconnect deletes this entry's credential copy, without claiming to revoke other browser logins or remove remote data. An expired or rejected credential requires authorization again; a network failure preserves the stored credential for retry. The original target's authentication remains authoritative. A missing credential provider leaves native UI and registry reads available while authorization and destination removal report unavailable.
 
-The isolated runner now also supports port 4297 (`COLLABORATION_DEV_TARGET=1`), loading only the official base and web-app bundles. Neither the target nor upstream source receives a collaboration/probe patch. Port 4296 remains the development entry. Production 3080 and retained composition demos are unchanged.
+The isolated runner now also supports port 4297 (`COLLABORATION_DEV_TARGET=1`), loading the official base and web-app bundles by default. The real-agent acceptance preparation adds normal Room/local-agent packages; the target receives no collaboration/probe patch and upstream source remains unchanged. Port 4296 remains the development entry. Production 3080 and retained composition demos are unchanged.
 
 ## Alternatives considered
 
@@ -32,4 +32,4 @@ The original five browser groups still pass. Four additional browser/native-host
 
 ## Consequences
 
-Target authorization is a formal implementation slice, not a complete same-window delivery. Current address navigation still opens the target's own page and does not carry the entry extension or use this stored grant for the browser. Remote native page/module/stream composition, target isolation and real-model conversation are the next integrated gate in the [development plan](../../proposed/architecture/2026-11-14-shared-project-native-journey.md#delivery-and-user-acceptance). No user acceptance invitation, production deployment or publication occurs at this stage. Root-mounted native hosts are supported for authentication; path-mounted deployments, shared-member authorization, public Relay and Desktop remain pending.
+This owner-authentication slice now supplies the [integrated native carrier](2026-11-14-collaboration-native-carrier.md), which retains the entry selector on targets without installing the plugin there. Its local two-host acceptance includes ordinary real-model conversation, native settings, target file isolation and existing Room promotion/member continuation. Human participant permissions, public Relay/domain routing, path-mounted deployments and Desktop remain separate gates. No production deployment or publication occurs.

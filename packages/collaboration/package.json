@@ -56,7 +56,7 @@
     },
     "compat": {
       "minHost": "0.2.2-rc.3",
-      "notes": "Browser connection management, native owner authentication for root-mounted targets, and full-document navigation. Saved addresses do not authorize access. Integrated remote workspaces, path-mounted targets, Relay login, remote membership administration and Desktop remain unverified."
+      "notes": "Browser owner management through a loopback HTTP entry and root-mounted native targets, with isolated same-window workspaces and native conversations. Saved addresses do not authorize access. Public/TLS entry routing, path-mounted targets, Relay login, participant administration and Desktop remain unverified."
     }
   },
   "scripts": {
@@ -64,7 +64,11 @@
     "test": "vitest run",
     "dev": "tsx dev/start.mts",
     "test:development": "tsx dev/verify.mts",
-    "test:access": "tsx dev/verify-access.mts"
+    "test:access": "tsx dev/verify-access.mts",
+    "test:journey": "tsx dev/verify-journey.mts",
+    "test:conversation": "tsx dev/verify-conversation.mts",
+    "test:member": "tsx dev/verify-member.mts",
+    "test:control": "tsx dev/verify-control.mts"
   },
   "peerDependencies": {
     "@deepseek-ai/dsh-credentials": "^0.2.2-rc.1",

@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { MachineRegistry, RegistryError } from './registry.ts'
 import { TargetAccess } from './target-access.ts'
+import { installPageCarrier } from './page-carrier.ts'
 
 export interface Config { stateRoot?: string }
 /** Exact Connection fetch routes admit only native owner Peers. */
@@ -20,9 +21,11 @@ export function registryHandler(registry: MachineRegistry) {
 export function apply(ctx: any, config: Config = {}): void {
   const root = config.stateRoot ?? (process.env.DSH_HOME ? join(process.env.DSH_HOME, 'state', 'collaboration') : join(process.cwd(), '.dsh-collaboration'))
   let access: TargetAccess | undefined
+  let pages: ReturnType<typeof installPageCarrier> | undefined
   const registry = new MachineRegistry(root, async id => {
     if (!access) throw new RegistryError('credentials-unavailable', '凭据服务暂不可用，请稍后移除连接。')
     await access.forget(id)
+    pages?.revoke(id)
   })
   // Serialize authorization and metadata mutations so removal cannot race a
   // pending login and leave that login stored after the destination is gone.
@@ -32,6 +35,7 @@ export function apply(ctx: any, config: Config = {}): void {
   }
   ctx.inject(['connection', 'webServer'], (scope: any) => {
     if (!scope.connection?.fetch?.register) return
+    if (scope.webServer?.register && scope.webServer?.registerUpgrade) pages = installPageCarrier(scope, registry, () => access)
     scope.inject(['credentials'], (child: any) => {
       const current = new TargetAccess(registry, child.credentials)
       access = current
@@ -55,12 +59,25 @@ export function apply(ctx: any, config: Config = {}): void {
           if (!access) throw new RegistryError('credentials-unavailable', '入口凭据服务暂不可用。')
           if (body?.method === 'check') return access.check(body.id, signal)
           if (body?.method === 'authorize') return access.authorize(body.id, body.loginUrl, signal)
-          if (body?.method === 'disconnect') return access.disconnect(body.id)
+          if (body?.method === 'disconnect') {
+            const result = await access.disconnect(body.id); pages?.revoke(body.id); return result
+          }
           throw new RegistryError('invalid-action', '不支持的连接操作。')
         })
         return Response.json({ ok: true, value }, { headers })
       } catch (error) {
         return Response.json({ ok: false, error: error instanceof RegistryError ? { code: error.code, message: error.message } : { code: 'access-unavailable', message: '连接操作未完成，请重试。' } }, { headers })
+      }
+    } })
+    scope.connection.fetch.register({ path: '/api/collaboration.open', methods: ['GET'], requestBody: 'buffered', fetch: async (request: Request) => {
+      try {
+        if (!pages) throw Error('Page carrier unavailable')
+        const host = request.headers.get('host')
+        const origin = `${scope.webServer.protocol}//${host}`
+        const destination = await pages.open(new URL(request.url).searchParams.get('id') ?? '', origin)
+        return new Response(null, { status: 303, headers: { location: destination, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } })
+      } catch (error) {
+        return new Response(error instanceof RegistryError ? error.message : '无法打开开发机，请返回入口检查连接。', { status: 409, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } })
       }
     } })
     scope.on('webserver/index-inject', (table: any[], peer: any) => {

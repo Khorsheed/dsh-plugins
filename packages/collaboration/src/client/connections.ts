@@ -16,9 +16,13 @@ export interface ConnectionSnapshot {
   destinations: readonly Destination[]
   statuses: Readonly<Record<string, ConnectionStatus>>
   descriptions: readonly string[]
+  currentId?: string
+  entryId?: string
 }
 export interface ManagedConnections {
   entryId: string
+  currentId?: string
+  open?(id: string): void
   destinations: readonly Destination[]
   add(name: string, address: string): Promise<void>
   rename(id: string, name: string): Promise<void>
@@ -62,7 +66,7 @@ export class Connections {
   readonly subscribe = (listener: () => void): (() => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener) } }
   private publish(): void {
     const all = this.managed?.destinations ?? [...this.saved, ...[...this.adapters.values()].flatMap(adapter => adapter.destinations ?? [])]
-    this.snapshot = { destinations: all.filter((d, i) => all.findIndex(other => other.id === d.id) === i), statuses: { ...this.statuses }, descriptions: [...this.adapters.values()].flatMap(a => a.description ? [a.description] : []) }
+    this.snapshot = { destinations: all.filter((d, i) => all.findIndex(other => other.id === d.id) === i), statuses: { ...this.statuses }, ...(this.managed ? { entryId: this.managed.entryId } : {}), descriptions: [...this.adapters.values()].flatMap(a => a.description ? [a.description] : []), ...(this.managed?.currentId ? { currentId: this.managed.currentId } : {}) }
     for (const listener of this.listeners) listener()
   }
   setManaged(value: ManagedConnections): void {
@@ -150,6 +154,7 @@ export class Connections {
   }
   open(id: string, navigate: (address: string) => void): void {
     const destination = this.destination(id)
+    if (this.managed?.open) { this.managed.open(id); return }
     const adapter = [...this.adapters.values()].find(a => a.accepts(destination))
     if (adapter) adapter.open(destination)
     else navigate(destination.address)

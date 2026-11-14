@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { PanelRoot, PanelHeader } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import { Connections, type ConnectionAdapter, type ConnectionState } from './connections.ts'
 import css from './style.module.css'
-import { loadRegistry } from './registry-client.ts'
+import { loadRegistry, loadView } from './registry-client.ts'
 
 export interface CollaborationUi {
   connections: Connections
@@ -25,12 +25,13 @@ export function apply(ctx: any): void {
   const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } }
   const setManaging = (value: boolean) => { managing = value; for (const listener of listeners) listener() }
   const entryMode = (globalThis as any).__DSH_COLLABORATION_ENTRY__ === true
-  let registryStatus = entryMode ? 'loading' : 'legacy'
+  const viewMode = !!(globalThis as any).__DSH_COLLABORATION_VIEW__
+  let registryStatus = entryMode || viewMode ? 'loading' : 'legacy'
   let registryError = ''
   ctx.effect(() => {
-    if (!entryMode) return
+    if (!entryMode && !viewMode) return
     const controller = new AbortController()
-    void loadRegistry(connections, controller.signal).then(() => { registryStatus = 'ready' }).catch(error => {
+    void (viewMode ? loadView : loadRegistry)(connections, controller.signal).then(() => { registryStatus = 'ready' }).catch(error => {
       registryStatus = 'error'; registryError = error instanceof Error ? error.message : '入口配置暂不可用。'
     }).finally(() => { if (!controller.signal.aborted) for (const listener of listeners) listener() })
     return () => controller.abort()
@@ -79,6 +80,7 @@ export function apply(ctx: any): void {
     }
     if (status === 'loading') return <PanelRoot><p role="status">正在读取入口配置…</p></PanelRoot>
     if (status === 'error') return <PanelRoot><p role="alert">{registryError} 请刷新后重试。</p></PanelRoot>
+    if (viewMode) return <PanelRoot><p>开发机连接由入口统一管理；当前工作区、对话和设置属于所选开发机。</p><button onClick={() => { const entry = snapshot.destinations.find(d => d.id === snapshot.entryId); if (entry) open(entry.id) }}>返回入口管理连接</button></PanelRoot>
     return <PanelRoot className={css.panel}>
       <div className={css.content} data-collaboration-manager>
         <p>{entryMode ? '连接配置保存在此入口宿主。保存地址不会授予目标访问权限。' : '手动添加的地址保存于此浏览器；入口提供的开发机由入口管理。保存地址不会授予访问权限，请在目标页面完成登录。'}</p>
@@ -129,7 +131,7 @@ export function apply(ctx: any): void {
   function Picker({ wide = true }: { wide?: boolean }) {
     const snapshot = useSyncExternalStore(connections.subscribe, connections.getSnapshot)
     const [error, setError] = useState('')
-    const current = snapshot.destinations.find(d => new URL(d.address).origin === location.origin)
+    const current = snapshot.destinations.find(d => snapshot.currentId ? d.id === snapshot.currentId : new URL(d.address).origin === location.origin)
     return <div className={css.picker} data-collaboration-picker>
       <select aria-label="切换开发机" value={current?.id ?? ''} onChange={e => {
         if (e.target.value === 'manage') { ui.openManager(); return }

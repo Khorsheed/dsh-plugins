@@ -52,6 +52,13 @@ export class TargetAccess {
     return value as Grant
   }
 
+  /** Host-only carrier input. Never return this through a browser endpoint. */
+  async carrier(id: string): Promise<{ origin: string; cookie: string; expiresAt: number }> {
+    const machine = await this.machine(id), grant = await this.grant(machine)
+    if (!grant) throw new RegistryError('sign-in-required', '目标需要重新授权，请返回入口配置连接。')
+    return { origin: grant.origin, cookie: grant.cookie, expiresAt: grant.expiresAt }
+  }
+
   private async probe(grant: Grant, signal: AbortSignal): Promise<ConnectionStatus> {
     // A 200 landing page alone does not prove that DSH accepted this identity.
     const rpcId = randomUUID()
@@ -64,7 +71,7 @@ export class TargetAccess {
     if (!response.ok) { await response.body?.cancel(); return { state: 'unavailable', detail: '目标宿主暂不可用，请稍后检查连接。' } }
     const result = await response.json()
     if (result?.type !== 'server-response' || result.rpcId !== rpcId || result.result?.ok !== true || !Array.isArray(result.result.value?.items)) return unsupported()
-    return { state: 'authenticated', detail: '目标认证有效；同窗口工作区接入尚在开发中。' }
+    return { state: 'authenticated', detail: '目标认证有效，可以打开原生工作区。' }
   }
 
   async check(id: unknown, signal: AbortSignal): Promise<ConnectionStatus> {

@@ -33,7 +33,7 @@ The proposed journeys are:
 
 ### Formal development boundary
 
-The user prefers hands-on testing after an integrated development slice rather than more capability demos. Continue in the existing collaboration worktree and provision a separate development/acceptance instance. Retain the entry fixtures as comparisons; production 3080 stays unchanged. This records the next delivery, not an already provisioned acceptance environment.
+The user prefers hands-on testing after an integrated development slice rather than more capability demos. Continue in the existing collaboration worktree and provision a separate development/acceptance instance. Retain the entry fixtures as comparisons; production 3080 stays unchanged. The isolated 4296 entry and 4297 target are now provisioned for the first browser acceptance gate.
 
 The reported `credentials/set: access denied (no-allow)` is explained by the fixture policy: provider-list reads are granted, credential writes are not. This rejects saving before provider validation and does not establish whether the API key is valid. An editable form that subsequently rejects the operation is also an integration gap.
 
@@ -54,7 +54,7 @@ Development now proceeds by integrated deliveries, with the following gates. The
 
 ### Current host seams
 
-Implementation progress: the [authenticated entry registry](../../implemented/feature/2026-11-14-collaboration-entry-registry.md) runs on 4296. Entry persistence, cross-browser configuration, owner credential-save permission and ordinary New Session opening pass internal acceptance. [Native target authentication](../../implemented/feature/2026-11-14-collaboration-target-authentication.md) also passes against a stock 4297 target with no collaboration installation. Remote native page composition and the full real-model conversation journey remain incomplete; the user has not been asked to test this partial build.
+Implementation progress: the [authenticated entry registry](../../implemented/feature/2026-11-14-collaboration-entry-registry.md) runs on 4296. Entry persistence, cross-browser configuration, owner credential-save permission and ordinary New Session opening pass internal acceptance. [Native target authentication](../../implemented/feature/2026-11-14-collaboration-target-authentication.md) also passes against a stock 4297 target with no collaboration installation. The [integrated native carrier](../../implemented/feature/2026-11-14-collaboration-native-carrier.md) now retains the entry selector on target pages and passes ordinary real-model conversation, target file isolation, refresh, existing Room promotion/member continuation and owner settings checks. This local browser build is the first hands-on gate; independent human participation and public routing remain later gates.
 
 Audit target: upstream host `38a6a5c965a`, version `0.2.2-rc.3`.
 

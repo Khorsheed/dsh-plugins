@@ -78,7 +78,7 @@ try {
   assert.ok(html.includes('__DSH_BOOT__'))
   assert.equal(html.includes('@khorsheed/dsh-collaboration'), false)
   const profile = JSON.parse(await readFile(target.home + '/profiles/collaboration-dev/package.json', 'utf8'))
-  assert.deepEqual(profile.dsh.profile.bundles, ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'])
+  assert.ok(!profile.dsh.profile.bundles.some((id: string) => id.includes('collaboration') || id.includes('probe')))
   pass('persisted target-issued grant survives entry refresh and loads native HTML from a target with no collaboration plugin')
 
   const rpc = async (method: string, args: object) => {

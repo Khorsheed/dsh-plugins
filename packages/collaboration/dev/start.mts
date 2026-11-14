@@ -21,7 +21,7 @@ await appendFile(patch, `- id: workspace-controller\n  config:\n    documentsDir
 const install = spawn('pnpm', ['install'], { cwd: profile, stdio: 'ignore' })
 if ((await once(install, 'exit'))[0] !== 0) throw Error('Development profile install failed')
 const log = await open(join(root, 'host.log'), 'a', 0o600)
-const child = spawn(process.execPath, [join(harness, 'apps/cli/lib/bin.js'), '--profile', 'collaboration-dev', '--patch', patch, '--host', '127.0.0.1', '--port', String(port), '--no-open'], { cwd: pkg, env: { ...process.env, DSH_HOME: home }, stdio: ['ignore', 'pipe', 'pipe'] })
+const child = spawn(process.execPath, [join(harness, 'apps/cli/lib/bin.js'), '--profile', 'collaboration-dev', '--patch', patch, '--host', '127.0.0.1', '--port', String(port), '--no-open'], { cwd: pkg, env: { ...process.env, PATH: `${process.env.COLLABORATION_AGENT_BIN ?? join(homedir(), '.kimi-code/bin')}:${process.env.PATH ?? ''}`, DSH_HOME: home }, stdio: ['ignore', 'pipe', 'pipe'] })
 let saved = false
 const consume = async (data: Buffer) => {
   const text = data.toString(), token = /[?&]token=([A-Za-z0-9_-]+)/.exec(text)?.[1]
