@@ -8,9 +8,11 @@ The collaboration client risks duplicating the native frontend while tracking a 
 
 ## Decision
 
-Keep an unpublished experiment under `packages/room/dev/multi-host-probe`. It starts two isolated loopback hosts on ports 3196 and 3197 with the same SessionId, three independent Connection/Registry/Gateway client roots, and separate authenticated non-owner test Peers. The original GameTab receives a connection-bound API object. A small discussion view exercises the existing Room journal through the [host-authorized discussion input](../architecture/2026-11-09-room-authorized-discussion-input.md).
+Keep an unpublished experiment under `packages/room/dev/multi-host-probe`. Its default run starts two isolated loopback hosts on ports 3196 and 3197 with the same SessionId, three independent Connection/Registry/Gateway client roots, and separate authenticated non-owner test Peers. The original GameTab receives a connection-bound API object. A small discussion view exercises the existing Room journal through the [host-authorized discussion input](../architecture/2026-11-09-room-authorized-discussion-input.md).
 
 No shared global transport is retargeted. The adapter uses an explicit method allowlist, fixed host/actor identity, server-derived authors and host-specific credentials. A lab-only NDJSON feed forwards game changes and discussion revisions. Runtime data and credentials stay under ignored `lib/`; the runner stops only its own child processes. This is not installed into the production profile and changes no upstream host source.
+
+An explicit `start:agent` mode mounts the existing local-agent core and selected Codex/Kimi provider in the cloud fixture. It copies the configured endpoint credential and ordered model list into the isolated scoped home and removes the copied credential on shutdown. Alice and Bob may target only Builder; a Viewer identity cannot enqueue execution. The existing Room engine owns the queue and child-session continuation. A small monitor reads real execution edges, tool metadata and replies; it introduces neither a scheduler nor synthetic model outputs.
 
 ## Alternatives considered
 
@@ -20,10 +22,14 @@ Embedding a remote page would not test native component reuse or host-scoped ser
 
 The experiment is not a shipped collaboration package. It imports the internal GameTab source because no public component export exists. Its credentials and change feed are experiment adapters, not production membership or native Session streaming. Several GameTab actions deliberately fail as outside the probe. Game localStorage keys remain project-only; equal project IDs across hosts still need a namespace design.
 
-No model runs: Agent dispatch/build/test, concurrent file-write conflicts, cold recovery, TLS/OAuth, plugin-version negotiation and the complete native timeline remain separate acceptance gates. A passing probe supports a small host-scoped client composition, not a claim that arbitrary native plugins are multi-host safe.
+The default run calls no model. The opt-in run tests two humans sharing one Agent and project; it does not establish safety for multiple Agents writing simultaneously. Cold recovery, TLS/OAuth, plugin-version negotiation and the complete native timeline remain separate acceptance gates. A passing probe supports a small host-scoped client composition, not a claim that arbitrary native plugins are multi-host safe.
 
 ## Testing
 
 The repository build and Room's 63 files / 741 tests pass on the local rc.3 host baseline. `pnpm test` inside the experiment drives actual Chromium contexts and records each verified assertion in ignored `lib/results.json`; a failed run must not be reported as a successful browser acceptance. The test intentionally stops its local host, so reruns require a fresh runner.
 
 The browser acceptance passed all eight groups against `0.2.2-rc.3-38a6a5c`: equal SessionIds across isolated hosts, two human authors, original GameTab cloud saving and peer refresh, delayed writes retaining their connection across actor-pane remount, wrong-host/management denial, no remote-page embedding, UI sending after local-host loss plus phone-width cloud access, and zero page exceptions. This verifies game design writes and human discussion only. A probe bug matched `game/changes` as a perpetual notification stream and exhausted browser connections; exact route matching fixed it, and the acceptance now explicitly checks the unary changes call.
+
+`test:agent` separately checks real queued edits, live visibility in two browser contexts, fixed authorship, retry deduplication and the immutable fixture test. Independent Node and Chromium checks verify final game behavior. The first Codex attempt reached its configured endpoint but returned `usage_limit_exceeded` with zero model calls; do not count that as successful Codex editing. After incorporating the latest local main, Room's 63 files / 743 tests pass.
+
+The real-Agent acceptance passed with `kimi-code/k3-256k`: two completed executions share one child session; both viewers observe 18 tool call/result events while work is running; the final game retains Alice's color and Bob's scoring behavior. Node and Chromium independently verify behavior, the check script hash is unchanged, and retry adds no execution. Serialization is proved by durable `local-agent/execution` edges (`start/end/start/end`) correlated to the two dispatch sequences. Room's UI start/elapsed projections have different admission/settle boundaries and produced a false overlap alarm when added; they are not the serialization oracle.

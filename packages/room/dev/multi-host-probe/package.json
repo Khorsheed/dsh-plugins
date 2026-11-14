@@ -5,7 +5,7 @@
   "type": "module",
   "main": "lib/index.js",
   "exports": { ".": "./lib/index.js", "./client": "./lib/client.js", "./package.json": "./package.json" },
-  "scripts": { "build": "tsdown", "start": "tsx run.mts", "test": "tsx verify.mts" },
+  "scripts": { "build": "tsdown", "start": "tsx run.mts", "test": "tsx verify.mts", "start:agent": "tsx run.mts --agent", "test:agent": "tsx verify-agent.mts" },
   "dsh": {
     "bundle": { "patch": "cordis.patch.yml" },
     "client": { "platform": "web", "inject": ["@deepseek-ai/dsh-api-remotes", "@deepseek-ai/dsh-client-ui-layout", "@deepseek-ai/dsh-client-ui-primitives", "@khorsheed/dsh-game"] }

@@ -2,6 +2,7 @@ import { readFile, mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import type { Context } from '@deepseek-ai/cordis'
+import { installAgentProbe } from './agent-probe.ts'
 
 export const inject = ['room', 'gameStore', 'agents', 'sessions', 'connection', 'typertGateway', 'remoteAccess', 'webServer']
 const sessionId = SessionId('11111111-1111-4111-8111-111111111111')
@@ -48,6 +49,7 @@ async function start(ctx: Context): Promise<void> {
   let revision = 0
   const listeners = new Set<() => void>()
   const changed = () => { revision++; for (const listener of listeners) listener() }
+  const agentProbe = config.agentMode ? await installAgentProbe(ctx, promoted.session, project.project, changed, config.agentProvider) : undefined
   const unsubscribe = ctx.gameStore.subscribe(changed)
   const shared = ctx.connection.createSharedFetchHandler('/api')
   const off = ctx.webServer.register({ kind: 'prefix', path: '/multi-host-probe', handler: async (req, res) => {
@@ -93,12 +95,15 @@ async function start(ctx: Context): Promise<void> {
         send(promoted.session.snapshotEvents().filter((event: any) => event.type === 'user/message').map((event: any) => ({ id: event.data.id, text: event.data.content.filter((part: any) => part.type === 'text').map((part: any) => part.text).join(''), author: event.data.source.roomDiscussion?.author?.displayName }))); return
       }
       if (url.pathname === '/multi-host-probe/trace') { send(traces); return }
+      if (url.pathname === '/multi-host-probe/agent-state') { send(agentProbe ? await agentProbe.snapshot() : { ok: false, error: 'agent-probe-disabled' }); return }
       let body = ''; for await (const chunk of req) { body += chunk; if (body.length > 256_000) throw new Error('body too large') }
       if (req.method !== 'POST') { send({ error: 'method' }, 405); return }
       const payload = JSON.parse(body)
       if (url.pathname === '/multi-host-probe/discussion') {
         if (payload.sessionId !== sessionId) { send({ error: 'wrong-room' }, 403); return }
-        const result = await ctx.room.postDiscussionMessage({ sessionId, requestId: payload.requestId, text: payload.text, agentIds: [], author: { source: 'multi-host-probe', id: actor.name, displayName: actor.name } })
+        if (payload.runAgent && (!agentProbe || actor.canRun !== true)) { send({ error: 'execution-denied' }, 403); return }
+        if (payload.agentIds !== undefined && (!payload.runAgent || !Array.isArray(payload.agentIds) || payload.agentIds.length !== 1 || payload.agentIds[0] !== agentProbe?.targetId)) { send({ error: 'target-denied' }, 403); return }
+        const result = await ctx.room.postDiscussionMessage({ sessionId, requestId: payload.requestId, text: payload.text, agentIds: payload.runAgent ? [agentProbe!.targetId] : [], author: { source: 'multi-host-probe', id: actor.name, displayName: actor.name } })
         traces.push({ actor: actor.name, action: 'discussion', host: id, text: payload.text })
         changed(); send(result); return
       }

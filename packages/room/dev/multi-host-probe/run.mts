@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { once } from 'node:events'
@@ -8,14 +8,19 @@ import { once } from 'node:events'
 const repo = resolve(import.meta.dirname, '../../../..')
 const harness = process.env.DSH_HARNESS ?? join(homedir(), 'code/deepseek-harness')
 const plugin = import.meta.dirname
+const agentMode = process.argv.includes('--agent')
+const agentProvider = process.env.PROBE_AGENT_PROVIDER ?? 'codex'
+if (!['codex', 'kimi'].includes(agentProvider)) throw new Error('Probe supports codex or kimi')
+const credentialSource = process.env.PROBE_AGENT_HOME ?? join(homedir(), '.dsh/local-agent', agentProvider)
 await mkdir(join(plugin, 'lib/runs'), { recursive: true })
 const runRoot = await mkdtemp(join(plugin, 'lib/runs/run-'))
 const hosts = [
   { id: 'local', origin: 'http://127.0.0.1:3196/', actors: [{ name: 'Alice', token: randomBytes(32).toString('hex') }] },
-  { id: 'cloud', origin: 'http://127.0.0.1:3197/', actors: ['Alice', 'Bob'].map(name => ({ name, token: randomBytes(32).toString('hex') })) },
+  { id: 'cloud', origin: 'http://127.0.0.1:3197/', actors: (agentMode ? ['Alice', 'Bob', 'Viewer'] : ['Alice', 'Bob']).map(name => ({ name, token: randomBytes(32).toString('hex'), canRun: agentMode && name !== 'Viewer' })) },
 ]
 const children: ChildProcess[] = []
-const runtime: any = { runRoot, hosts, processes: {} }
+const runtime: any = { runRoot, hosts, agentMode, agentProvider, processes: {} }
+const copiedCredentials: string[] = []
 let closing = false
 async function stop() {
   if (closing) return; closing = true
@@ -23,6 +28,7 @@ async function stop() {
     if (child.exitCode !== null || !child.pid) continue
     try { process.kill(-child.pid, 'SIGTERM') } catch { child.kill('SIGTERM') }
   }
+  await Promise.all(copiedCredentials.map(path => rm(path, { force: true })))
 }
 process.on('SIGTERM', () => void stop())
 process.on('SIGINT', () => void stop())
@@ -33,10 +39,21 @@ try {
     const profile = join(home, 'profiles/probe')
     const projectRoot = join(home, 'workspace')
     await mkdir(profile, { recursive: true }); await mkdir(projectRoot, { recursive: true })
-    const packages = {
+    const packages: Record<string, string> = {
       '@khorsheed/dsh-room': join(repo, 'packages/room'),
       '@khorsheed/dsh-game': join(repo, 'packages/game'),
       '@khorsheed/dsh-room-multi-host-probe': plugin,
+    }
+    if (agentMode && host.id === 'cloud') {
+      packages['@khorsheed/dsh-local-agent'] = join(repo, 'packages/local-agent')
+      packages[`@khorsheed/dsh-local-agent-${agentProvider}`] = join(repo, `packages/local-agent-${agentProvider}`)
+      const scopedHome = join(home, 'local-agent', agentProvider)
+      await mkdir(scopedHome, { recursive: true })
+      const credential = await readFile(join(credentialSource, 'endpoint-auth.json'), 'utf8')
+      if (!JSON.parse(credential).apiKey) throw new Error('Probe needs the existing provider endpoint credential')
+      const destination = join(scopedHome, 'endpoint-auth.json')
+      await writeFile(destination, credential, { mode: 0o600 }); copiedCredentials.push(destination)
+      await writeFile(join(scopedHome, 'models.json'), await readFile(join(credentialSource, 'models.json')), { mode: 0o600 })
     }
     await writeFile(join(profile, 'package.json'), JSON.stringify({ name: `probe-${host.id}`, private: true, dependencies: Object.fromEntries(Object.entries(packages).map(([name, path]) => [name, `link:${path}`])), dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', ...Object.keys(packages)] } } }))
     await writeFile(join(profile, 'pnpm-workspace.yaml'), 'packages:\n  - .\nnodeLinker: hoisted\nautoInstallPeers: false\n')
@@ -44,7 +61,7 @@ try {
     const patch = join(profile, 'probe.patch.yml')
     await writeFile(patch, `- insert:\n    - id: credentials\n      name: '@deepseek-ai/dsh-credentials-local'\n      config:\n        path: ${JSON.stringify(join(home, 'credentials.yaml'))}\n    - id: game\n      name: '@khorsheed/dsh-game'\n      config:\n        stateRoot: ${JSON.stringify(join(home, 'game-state'))}\n    - id: ui-settings-models\n      name: '@deepseek-ai/dsh-client-ui-settings-models'\n      config:\n        credentialOnboarding: false\n`)
     const configFile = join(home, 'probe-config.json')
-    await writeFile(configFile, JSON.stringify({ ...host, projectRoot, hosts }), { mode: 0o600 })
+    await writeFile(configFile, JSON.stringify({ ...host, projectRoot, hosts, agentMode: agentMode && host.id === 'cloud', agentProvider }), { mode: 0o600 })
     const install = spawn('pnpm', ['install'], { cwd: profile, stdio: ['ignore', 'pipe', 'pipe'] })
     let installation = ''; install.stdout?.on('data', x => { installation += x }); install.stderr?.on('data', x => { installation += x })
     const [code] = await once(install, 'exit'); if (code !== 0) throw new Error(installation)
@@ -68,6 +85,9 @@ try {
       await new Promise(resolve => setTimeout(resolve, 250))
     }
     if (!state.url) throw new Error(`${host.id}: launch timed out`)
+    const ready = await fetch(new URL('multi-host-probe/messages', host.origin), { headers: { authorization: `Bearer ${host.actors[0]!.token}` }, signal: AbortSignal.timeout(15_000) })
+    if (!ready.ok) throw new Error(`${host.id}: probe route did not activate (HTTP ${ready.status})`)
+    await ready.arrayBuffer()
   }
   await writeFile(join(plugin, 'lib/runtime.json'), JSON.stringify(runtime), { mode: 0o600 })
   console.log('Ready: isolated hosts 3196 / 3197. Authentication is saved privately in lib/runtime.json.')

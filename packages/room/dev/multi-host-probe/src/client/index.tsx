@@ -75,19 +75,21 @@ async function connect(host: any, actor: any, modules: any[]) {
   void pump()
   return {
     key: `${host.id}:${actor.name}`, host: host.id, actor: actor.name, ctx, api, room,
+    canRun: actor.canRun === true, agentEnabled: host.actors.some((actor: any) => actor.canRun),
     get online() { return online }, get revision() { return revision },
     get listenerCount() { return listeners.size },
     get notifications() { return notifications },
     subscribe(listener: (id: string) => void) { listeners.add(listener); return () => { listeners.delete(listener) } },
     notify,
     async messages() { const r = await request('messages'); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() },
-    async post(text: string, requestId = crypto.randomUUID()) {
+    async post(text: string, requestId = crypto.randomUUID(), runAgent = false) {
       if (!online) throw new Error('Host offline; draft retained')
-      const r = await request('discussion', { method: 'POST', body: JSON.stringify({ sessionId, requestId, text }) })
+      const r = await request('discussion', { method: 'POST', body: JSON.stringify({ sessionId, requestId, text, runAgent }) })
       if (!r.ok) throw new Error(`HTTP ${r.status}`)
       return r.json()
     },
     async trace() { return (await request('trace')).json() },
+    async agentSnapshot() { return (await request('agent-state')).json() },
     async dispose() { controller.abort(); listeners.clear(); await ctx.fiber.dispose() },
   }
 }
@@ -98,16 +100,18 @@ function Pane({ scope }: { scope: Awaited<ReturnType<typeof connect>> }) {
   const [draft, setDraft] = useState('')
   const [error, setError] = useState('')
   const [roomState, setRoomState] = useState<any>()
+  const [agentState, setAgentState] = useState<any>()
   useEffect(() => scope.subscribe(() => setRevision(n => n + 1)), [scope])
   useEffect(() => {
     let active = true
     void scope.messages().then(value => { if (active) setMessages(value) }).catch(() => {})
     void scope.room.getState({ sessionId }).then((value: any) => { if (active) setRoomState(value) }).catch(() => {})
+    if (scope.agentEnabled) void scope.agentSnapshot().then(value => { if (active) setAgentState(value) }).catch(() => {})
     return () => { active = false }
   }, [scope, revision])
-  const submit = async () => {
+  const submit = async (runAgent = false) => {
     const submitted = draft
-    try { const result = await scope.post(submitted); if (!result.ok) throw new Error(JSON.stringify(result)); setDraft(current => current === submitted ? '' : current); setError('') }
+    try { const result = await scope.post(submitted, crypto.randomUUID(), runAgent); if (!result.ok) throw new Error(JSON.stringify(result)); setDraft(current => current === submitted ? '' : current); setError('') }
     catch (e) { setError(String(e)) }
   }
   return <section className={css.pane} data-scope={scope.key} data-revision={revision}>
@@ -116,7 +120,14 @@ function Pane({ scope }: { scope: Awaited<ReturnType<typeof connect>> }) {
     <div className={css.messages}>{messages.map(message => <p key={message.id}><b>{message.author}</b>：{message.text}</p>)}</div>
     <textarea aria-label={`${scope.key} 消息`} value={draft} onChange={event => setDraft(event.target.value)} />
     <button onClick={() => void submit()} disabled={!scope.online || !draft.trim()}>发送讨论</button>
+    {scope.canRun && <button onClick={() => void submit(true)} disabled={!scope.online || !draft.trim()}>交给 Builder</button>}
     <p role="status">{error}</p>
+    {agentState?.ok && <div data-agent-monitor>
+      <p data-agent-run-state>Builder：{agentState.runs?.find((run: any) => run.member === 'Builder')?.state ?? 'idle'} · {agentState.executions?.length ?? 0} 次执行</p>
+      <p data-agent-tools>{agentState.toolEvents?.length ?? 0} 条真实工具事件</p>
+      <ol>{agentState.toolEvents?.slice(-6).map((event: any) => <li key={event.seq}>{event.type} · {event.name}</li>)}</ol>
+      {agentState.speeches?.map((speech: any, i: number) => <p key={i} data-agent-reply>{speech.text}</p>)}
+    </div>}
     <div className={css.game}><GameTab {...{
       sessionId, t, api: scope.api, touch: scope.notify, subscribeSessionEvents: scope.subscribe,
       insertDraft: (_: unknown, text: string) => { setDraft(text); return true }, insertRef: () => false, go: () => {},
@@ -128,7 +139,7 @@ function Probe({ scopes }: { scopes: Awaited<ReturnType<typeof connect>>[] }) {
   const [cloudActor, setCloudActor] = useState('Alice')
   return <main className={css.root}>
     <h1>本地与云端 · 同页连接验证</h1>
-    <p>真实 Room、游戏服务与游戏面板。实验身份；未连接模型；云端由本机第二个独立进程模拟。</p>
+    <p>真实 Room、游戏服务与游戏面板。实验身份；{scopes.some(scope => scope.canRun) ? '已启用真实 Agent 执行' : '未连接模型'}；云端由本机第二个独立进程模拟。</p>
     <label>云端成员 <select aria-label="云端成员" value={cloudActor} onChange={event => setCloudActor(event.target.value)}><option>Alice</option><option>Bob</option></select></label>
     <div className={css.columns}><Pane key="local" scope={scopes[0]!} /><Pane key={cloudActor} scope={scopes.find(scope => scope.host === 'cloud' && scope.actor === cloudActor)!} /></div>
   </main>
