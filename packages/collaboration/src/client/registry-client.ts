@@ -19,6 +19,13 @@ export async function loadRegistry(connections: Connections, signal: AbortSignal
       add: (name, address) => update({ action: 'add', name, address }),
       rename: (id, name) => update({ action: 'rename', id, name }),
       remove: id => update({ action: 'remove', id }),
+      access: async (id, method, loginUrl, checkSignal) => {
+        const response = await fetch('/api/collaboration.access', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ method, id, loginUrl }), signal: checkSignal ? AbortSignal.any([signal, checkSignal]) : signal })
+        if (!response.ok) throw Error(response.status === 401 || response.status === 403 ? '请重新登录入口宿主。' : '连接服务暂不可用。')
+        const result = await response.json()
+        if (!result.ok) throw Error(result.error.message)
+        return result.value
+      },
     })
   }
   const update = async (patch: object) => {

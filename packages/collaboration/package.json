@@ -56,16 +56,18 @@
     },
     "compat": {
       "minHost": "0.2.2-rc.3",
-      "notes": "Browser connection management and full-document navigation. Saved addresses do not authorize access. Authentication stays on the destination host; Relay login, remote membership administration and Desktop remain unverified."
+      "notes": "Browser connection management, native owner authentication for root-mounted targets, and full-document navigation. Saved addresses do not authorize access. Integrated remote workspaces, path-mounted targets, Relay login, remote membership administration and Desktop remain unverified."
     }
   },
   "scripts": {
     "build": "tsc -b tsconfig.json && tsdown",
     "test": "vitest run",
     "dev": "tsx dev/start.mts",
-    "test:development": "tsx dev/verify.mts"
+    "test:development": "tsx dev/verify.mts",
+    "test:access": "tsx dev/verify-access.mts"
   },
   "peerDependencies": {
+    "@deepseek-ai/dsh-credentials": "^0.2.2-rc.1",
     "@deepseek-ai/dsh-host-webserver": "^0.2.2-rc.1",
     "@deepseek-ai/dsh-client-connection": "^0.2.2-rc.1",
     "@deepseek-ai/dsh-client-ui-layout": "^0.2.2-rc.1",

@@ -4,12 +4,14 @@ import { once } from 'node:events'
 import { join, resolve } from 'node:path'
 import { homedir } from 'node:os'
 
-const pkg = resolve(import.meta.dirname, '..'), root = join(pkg, 'lib/development')
+const target = process.env.COLLABORATION_DEV_TARGET === '1'
+const port = target ? 4297 : 4296
+const pkg = resolve(import.meta.dirname, '..'), root = join(pkg, target ? 'lib/development-target' : 'lib/development')
 const home = join(root, 'instance'), profile = join(home, 'profiles/collaboration-dev')
 const harness = process.env.DSH_HARNESS ?? join(homedir(), 'code/deepseek-harness')
 await mkdir(profile, { recursive: true })
 const initialize = async (path: string, value: string) => { try { await writeFile(path, value, { flag: 'wx' }) } catch (e: any) { if (e.code !== 'EEXIST') throw e } }
-await initialize(join(profile, 'package.json'), JSON.stringify({ name: 'collaboration-development', private: true, dependencies: { '@khorsheed/dsh-collaboration': 'link:' + pkg }, dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@khorsheed/dsh-collaboration'] } } }))
+await initialize(join(profile, 'package.json'), JSON.stringify({ name: 'collaboration-development', private: true, dependencies: target ? {} : { '@khorsheed/dsh-collaboration': 'link:' + pkg }, dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', ...(target ? [] : ['@khorsheed/dsh-collaboration'])] } } }))
 await writeFile(join(profile, 'pnpm-workspace.yaml'), 'packages:\n  - .\nnodeLinker: hoisted\nautoInstallPeers: false\n')
 await initialize(join(profile, 'cordis.patch.yml'), '[]\n')
 const patch = join(root, 'development.patch.yml')
@@ -19,15 +21,15 @@ await appendFile(patch, `- id: workspace-controller\n  config:\n    documentsDir
 const install = spawn('pnpm', ['install'], { cwd: profile, stdio: 'ignore' })
 if ((await once(install, 'exit'))[0] !== 0) throw Error('Development profile install failed')
 const log = await open(join(root, 'host.log'), 'a', 0o600)
-const child = spawn(process.execPath, [join(harness, 'apps/cli/lib/bin.js'), '--profile', 'collaboration-dev', '--patch', patch, '--host', '127.0.0.1', '--port', '4296', '--no-open'], { cwd: pkg, env: { ...process.env, DSH_HOME: home }, stdio: ['ignore', 'pipe', 'pipe'] })
+const child = spawn(process.execPath, [join(harness, 'apps/cli/lib/bin.js'), '--profile', 'collaboration-dev', '--patch', patch, '--host', '127.0.0.1', '--port', String(port), '--no-open'], { cwd: pkg, env: { ...process.env, DSH_HOME: home }, stdio: ['ignore', 'pipe', 'pipe'] })
 let saved = false
 const consume = async (data: Buffer) => {
   const text = data.toString(), token = /[?&]token=([A-Za-z0-9_-]+)/.exec(text)?.[1]
   await log.appendFile(text.replace(/token=[^\s&]+/g, 'token=<redacted>'))
   if (token && !saved) {
     saved = true
-    await writeFile(join(root, 'runtime.json'), JSON.stringify({ home, pid: child.pid, url: `http://127.0.0.1:4296/?token=${token}` }), { mode: 0o600 })
-    console.log('Development host ready on 4296; native login URL is stored privately in lib/development/runtime.json.')
+    await writeFile(join(root, 'runtime.json'), JSON.stringify({ home, pid: child.pid, url: `http://127.0.0.1:${port}/?token=${token}` }), { mode: 0o600 })
+    console.log(`Development host ready on ${port}; native login URL is stored privately in its development runtime.json.`)
   }
 }
 child.stdout!.on('data', data => { void consume(data) }); child.stderr!.on('data', data => { void consume(data) })

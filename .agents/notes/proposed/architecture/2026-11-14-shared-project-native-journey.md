@@ -41,9 +41,20 @@ The first integrated delivery covers a persistent entry-owned registry and entry
 
 Before inviting the user back, independently verify authorized credential save/use, a clear unavailable state for ordinary participants, ordinary Session create/send/refresh, switching without credential or draft crossover, and existing Room tool-based promotion/member continuation. Keep the Room blank-reuse defect explicit until resolved through a supported contract. Real Relay acceptance remains pending a reachable service; local integration does not replace it.
 
+### Delivery and user acceptance
+
+Development now proceeds by integrated deliveries, with the following gates. The 4296 entry and stock 4297 target are internal development instances; the user is not asked to test each implementation slice.
+
+| Stage | Implementation and internal gate | User acceptance |
+| --- | --- | --- |
+| 1. Entry and authorization | Durable names/targets, native target-issued credentials, private storage, authentication checks and disconnect. Implemented; no plugin on the target. | No separate manual acceptance. |
+| 2. Native cross-host journey | Compose the target's original page, modules and message stream while retaining the entry selector; isolate origins, drafts and credentials; refresh/reconnect; multiple workspaces per target; ordinary Session creation and real-model conversation, including local-agent execution on the selected target. Native settings must act on that target. Smoke-test existing Room promotion/continuation and retain any unresolved blank-reuse host gap explicitly. | First hands-on gate: name the entry, add a target, switch back and forth, create an ordinary Session, obtain a real reply, change a test project through the target Agent, refresh and continue. Verify original workspace operations and selected-host settings. Provide a runnable instance and a short checklist only after internal checks pass. |
+| 3. Human collaboration | Independent participants, existing Agent-driven Room promotion, continuous member conversations, correct read/write and host-administration boundaries, shared project access and recovery without duplicate submissions. This is a separate permission path from owner machine management. | Second hands-on gate: two browser identities collaborate on the same Room/project and confirm member continuation, visible updates and permission limits. |
+| 4. Public connection acceptance | Real Relay/network admission, TLS/domain routing, expiry/revocation and disconnect recovery. Depends on a reachable deployment supplied later. | Public-network acceptance before release. Desktop is deferred and is not a browser-development gate. |
+
 ### Current host seams
 
-Implementation progress: the [authenticated entry registry](../../implemented/feature/2026-11-14-collaboration-entry-registry.md) now runs in a separate native development instance on 4296. Entry persistence, cross-browser configuration, owner credential-save permission and ordinary New Session opening pass internal acceptance. Target authentication and the full real-model conversation journey remain incomplete; the user has not been asked to test this partial build.
+Implementation progress: the [authenticated entry registry](../../implemented/feature/2026-11-14-collaboration-entry-registry.md) runs on 4296. Entry persistence, cross-browser configuration, owner credential-save permission and ordinary New Session opening pass internal acceptance. [Native target authentication](../../implemented/feature/2026-11-14-collaboration-target-authentication.md) also passes against a stock 4297 target with no collaboration installation. Remote native page composition and the full real-model conversation journey remain incomplete; the user has not been asked to test this partial build.
 
 Audit target: upstream host `38a6a5c965a`, version `0.2.2-rc.3`.
 

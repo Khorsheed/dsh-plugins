@@ -34,7 +34,7 @@ function parse(text: string): RegistryState {
 /** One entry's metadata. No tokens, model keys or verified-access claims. */
 export class MachineRegistry {
   private tail: Promise<unknown> = Promise.resolve()
-  constructor(readonly directory: string) {}
+  constructor(readonly directory: string, private onRemove?: (id: string) => Promise<void>) {}
   private get file(): string { return join(this.directory, 'registry.json') }
   async read(): Promise<RegistryState> {
     await mkdir(this.directory, { recursive: true, mode: 0o700 })
@@ -82,6 +82,7 @@ export class MachineRegistry {
           state.machines.push({ id: randomUUID(), name: label(patch.name), address: url })
         } else if (patch.action === 'remove') {
           if (!state.machines.some(m => m.id === patch.id)) throw new RegistryError('not-found', '开发机不存在，且不能移除入口自身。')
+          await this.onRemove?.(patch.id)
           state.machines = state.machines.filter(m => m.id !== patch.id)
         } else throw new RegistryError('invalid-action', '不支持的配置操作。')
         state.revision++

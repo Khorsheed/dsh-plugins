@@ -28,4 +28,4 @@ Status: implemented
 
 ## Consequences
 
-这是[正式开发计划](../../proposed/architecture/2026-11-14-shared-project-native-journey.zh.md#正式开发边界)的第一个实现切片，不是承诺给用户验收的完整版本。目标认证、远端页面保留本地扩展、普通 Session 的真实模型对话、参与者设置权限呈现和 Room 集成仍未完成。可安装包仍通过普通整页导航打开保存的目标，尚未把独立装配实验纳入正式包。Relay 登录/撤权和 Desktop 未验收。没有生产上线或发布。
+这是[正式开发计划](../../proposed/architecture/2026-11-14-shared-project-native-journey.zh.md#正式开发边界)的第一个实现切片，不是承诺给用户验收的完整版本。[原生目标认证](2026-11-14-collaboration-target-authentication.zh.md)现已单独实现。远端页面保留本地扩展、普通 Session 的真实模型对话、参与者设置权限呈现和 Room 集成仍未完成。可安装包仍通过普通整页导航打开保存的目标，尚未把独立装配实验纳入正式包。Relay 登录/撤权和 Desktop 未验收。没有生产上线或发布。

@@ -1,5 +1,5 @@
 export interface Destination { id: string; name: string; address: string }
-export type ConnectionState = 'saved' | 'checking' | 'ready' | 'sign-in-required' | 'unavailable' | 'unsupported'
+export type ConnectionState = 'saved' | 'checking' | 'ready' | 'authenticated' | 'sign-in-required' | 'unavailable' | 'unsupported'
 export interface ConnectionStatus { state: ConnectionState; detail?: string }
 /** Adapters own authentication. Credentials never belong to a saved Destination. */
 export interface ConnectionAdapter {
@@ -23,6 +23,7 @@ export interface ManagedConnections {
   add(name: string, address: string): Promise<void>
   rename(id: string, name: string): Promise<void>
   remove(id: string): Promise<void>
+  access?(id: string, method: 'check' | 'authorize' | 'disconnect', loginUrl?: string, signal?: AbortSignal): Promise<ConnectionStatus>
 }
 export const STORAGE_KEY = 'dsh.collaboration.connections.v1'
 
@@ -64,7 +65,25 @@ export class Connections {
     this.snapshot = { destinations: all.filter((d, i) => all.findIndex(other => other.id === d.id) === i), statuses: { ...this.statuses }, descriptions: [...this.adapters.values()].flatMap(a => a.description ? [a.description] : []) }
     for (const listener of this.listeners) listener()
   }
-  setManaged(value: ManagedConnections): void { this.managed = value; this.publish() }
+  setManaged(value: ManagedConnections): void {
+    this.managed = value
+    for (const id of Object.keys(this.statuses)) if (!value.destinations.some(d => d.id === id)) {
+      this.checks.get(id)?.abort(); this.checks.delete(id); delete this.statuses[id]
+    }
+    this.publish()
+  }
+  canAuthorize(id: string): boolean { return !!this.managed?.access && id !== this.managed.entryId }
+  async authorize(id: string, loginUrl: string): Promise<void> { await this.changeAccess(id, 'authorize', loginUrl) }
+  async disconnect(id: string): Promise<void> { await this.changeAccess(id, 'disconnect') }
+  private async changeAccess(id: string, method: 'authorize' | 'disconnect', loginUrl?: string): Promise<void> {
+    if (!this.canAuthorize(id)) throw Error('此入口暂不支持授权连接。')
+    this.checks.get(id)?.abort(); this.checks.delete(id)
+    const managed = this.managed!
+    const status = await managed.access!(id, method, loginUrl)
+    if (!this.snapshot.destinations.some(d => d.id === id)) return
+    this.statuses[id] = status; this.publish()
+    if (method === 'authorize' && status.state !== 'authenticated') throw Error(status.detail ?? '目标尚未授权。')
+  }
   canRemove(id: string): boolean { return this.managed ? id !== this.managed.entryId : this.isSaved(id) }
   private save(next: Destination[]): void {
     // Commit storage first: a quota/permission error must not pretend to save.
@@ -122,7 +141,9 @@ export class Connections {
     this.statuses[id] = { state: 'checking' }; this.publish()
     let status: ConnectionStatus
     try {
-      status = adapter ? await adapter.check(destination, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)])) : { state: 'unsupported', detail: '此入口暂不支持连接检测，请打开开发机，在目标页面完成登录。' }
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)])
+      status = this.managed?.access ? (id === this.managed.entryId ? { state: 'ready', detail: '当前入口已通过原生登录认证。' } : await this.managed.access(id, 'check', undefined, signal))
+        : adapter ? await adapter.check(destination, signal) : { state: 'unsupported', detail: '此入口暂不支持连接检测，请打开开发机，在目标页面完成登录。' }
     } catch { status = { state: 'unavailable', detail: '暂时无法连接，请检查网络后重试。' } }
     if (controller.signal.aborted || this.checks.get(id) !== controller) return
     this.checks.delete(id); this.statuses[id] = status; this.publish()

@@ -10,7 +10,7 @@ export interface CollaborationUi {
   openManager(): void
 }
 
-const labels: Record<ConnectionState, string> = { saved: '已保存 · 尚未验证', checking: '正在检查…', ready: '已验证', 'sign-in-required': '需要登录', unavailable: '暂不可用', unsupported: '请在目标页面确认连接' }
+const labels: Record<ConnectionState, string> = { saved: '已保存 · 尚未验证', checking: '正在检查…', ready: '已验证', authenticated: '认证已验证', 'sign-in-required': '需要授权', unavailable: '暂不可用', unsupported: '暂不支持此连接' }
 export const inject = ['slots']
 
 /** Decorates public seats only; the original workspace browser remains intact. */
@@ -68,6 +68,7 @@ export function apply(ctx: any): void {
     const [name, setName] = useState(''), [address, setAddress] = useState(''), [error, setError] = useState('')
     const [editing, setEditing] = useState<string | null>(null), [rename, setRename] = useState('')
     const [saving, setSaving] = useState(false)
+    const [authorizing, setAuthorizing] = useState<string | null>(null), [loginUrl, setLoginUrl] = useState('')
     const attempt = async (action: () => void | Promise<void>) => { try { await action(); setError('') } catch (error) { setError(error instanceof Error ? error.message : '操作失败，请重试。') } }
     const saveName = async (id: string) => {
       if (saving) return
@@ -99,14 +100,29 @@ export function apply(ctx: any): void {
             <span role="status">{labels[snapshot.statuses[destination.id]?.state ?? 'saved']}</span>
             {snapshot.statuses[destination.id]?.detail && <p>{snapshot.statuses[destination.id]?.detail}</p>}
             <div className={css.actions}>
-              <button onClick={() => attempt(() => open(destination.id))}>打开开发机</button>
-              <button disabled={snapshot.statuses[destination.id]?.state === 'checking'} onClick={() => { void connections.check(destination.id).catch(() => setError('连接已移除。')) }}>检查连接</button>
+              <button disabled={saving} onClick={() => attempt(() => open(destination.id))}>打开开发机</button>
+              <button disabled={saving || snapshot.statuses[destination.id]?.state === 'checking'} onClick={() => { void connections.check(destination.id).catch(() => setError('连接已移除。')) }}>检查连接</button>
+              {connections.canAuthorize(destination.id) && <>
+                <button disabled={saving} onClick={() => { setAuthorizing(destination.id); setLoginUrl(''); setError('') }}>授权连接</button>
+                <button disabled={saving} onClick={() => attempt(async () => { setSaving(true); try { await connections.disconnect(destination.id) } finally { setSaving(false) } })}>断开授权</button>
+              </>}
               {connections.canRename(destination.id) && <button disabled={saving} onClick={() => { setEditing(destination.id); setRename(destination.name) }}>重命名</button>}
-              {connections.canRemove(destination.id) && <button onClick={() => attempt(() => connections.remove(destination.id))}>移除连接</button>}
+              {connections.canRemove(destination.id) && <button disabled={saving} onClick={() => attempt(() => connections.remove(destination.id))}>移除连接</button>}
             </div>
+            {authorizing === destination.id && <form className={css.form} onSubmit={e => {
+              e.preventDefault()
+              if (saving) return
+              const submitted = loginUrl; setLoginUrl(''); setSaving(true)
+              void attempt(async () => { try { await connections.authorize(destination.id, submitted); setAuthorizing(null) } finally { setSaving(false) } })
+            }}>
+              <p>授权此入口管理你自己的开发机，包括会话、文件与模型设置。此处不是邀请协作者加入 Room。</p>
+              <label>目标启动登录链接<input aria-label="目标启动登录链接" type="password" autoComplete="off" value={loginUrl} onChange={e => setLoginUrl(e.target.value)} maxLength={4096} required /></label>
+              <button type="submit" disabled={saving}>确认授权</button>
+              <button type="button" disabled={saving} onClick={() => { setAuthorizing(null); setLoginUrl('') }}>取消授权</button>
+            </form>}
           </section>)}
         </div>
-        <p>移除连接只删除入口，不会删除远端工作区、会话或文件。登录授权的撤销在目标服务中管理。</p>
+        <p>断开或移除连接会删除此入口保存的目标凭据，不会删除远端工作区、会话或文件，也不会注销目标的其他浏览器登录。</p>
       </div>
     </PanelRoot>
   }

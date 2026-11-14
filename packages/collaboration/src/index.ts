@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { MachineRegistry, RegistryError } from './registry.ts'
+import { TargetAccess } from './target-access.ts'
 
 export interface Config { stateRoot?: string }
 /** Exact Connection fetch routes admit only native owner Peers. */
@@ -18,15 +19,49 @@ export function registryHandler(registry: MachineRegistry) {
 }
 export function apply(ctx: any, config: Config = {}): void {
   const root = config.stateRoot ?? (process.env.DSH_HOME ? join(process.env.DSH_HOME, 'state', 'collaboration') : join(process.cwd(), '.dsh-collaboration'))
-  const registry = new MachineRegistry(root)
+  let access: TargetAccess | undefined
+  const registry = new MachineRegistry(root, async id => {
+    if (!access) throw new RegistryError('credentials-unavailable', '凭据服务暂不可用，请稍后移除连接。')
+    await access.forget(id)
+  })
+  // Serialize authorization and metadata mutations so removal cannot race a
+  // pending login and leave that login stored after the destination is gone.
+  let tail: Promise<unknown> = Promise.resolve()
+  const serial = <T>(action: () => Promise<T>): Promise<T> => {
+    const result = tail.then(action); tail = result.catch(() => {}); return result
+  }
   ctx.inject(['connection', 'webServer'], (scope: any) => {
     if (!scope.connection?.fetch?.register) return
+    scope.inject(['credentials'], (child: any) => {
+      const current = new TargetAccess(registry, child.credentials)
+      access = current
+      child.effect(() => () => { if (access === current) access = undefined })
+    })
     const handle = registryHandler(registry)
     scope.connection.fetch.register({ path: '/api/collaboration.registry', methods: ['POST'], requestBody: 'buffered', fetch: async (request: Request) => {
       try {
         const body = await request.json() as any
-        return Response.json(await handle(body?.method, body?.payload, request.signal), { headers: { 'cache-control': 'no-store' } })
+        return Response.json(await serial(() => handle(body?.method, body?.payload, request.signal)), { headers: { 'cache-control': 'no-store' } })
       } catch { return Response.json({ ok: false, error: { code: 'invalid-request', message: '无效的入口配置请求。' } }, { status: 400 }) }
+    } })
+    scope.connection.fetch.register({ path: '/api/collaboration.access', methods: ['POST'], requestBody: 'buffered', fetch: async (request: Request) => {
+      const headers = { 'cache-control': 'no-store' }
+      if (request.headers.get('content-type') !== 'application/json') return new Response('unsupported content type', { status: 415, headers })
+      try {
+        const body = await request.json() as any
+        const signal = AbortSignal.any([request.signal, AbortSignal.timeout(10_000)])
+        const value = await serial(async () => {
+          signal.throwIfAborted()
+          if (!access) throw new RegistryError('credentials-unavailable', '入口凭据服务暂不可用。')
+          if (body?.method === 'check') return access.check(body.id, signal)
+          if (body?.method === 'authorize') return access.authorize(body.id, body.loginUrl, signal)
+          if (body?.method === 'disconnect') return access.disconnect(body.id)
+          throw new RegistryError('invalid-action', '不支持的连接操作。')
+        })
+        return Response.json({ ok: true, value }, { headers })
+      } catch (error) {
+        return Response.json({ ok: false, error: error instanceof RegistryError ? { code: error.code, message: error.message } : { code: 'access-unavailable', message: '连接操作未完成，请重试。' } }, { headers })
+      }
     } })
     scope.on('webserver/index-inject', (table: any[], peer: any) => {
       if (peer.principal.kind === 'owner') table.push({ kind: 'global', name: '__DSH_COLLABORATION_ENTRY__', value: true })
