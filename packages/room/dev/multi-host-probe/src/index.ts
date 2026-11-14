@@ -27,7 +27,7 @@ async function start(ctx: Context): Promise<void> {
   await mkdir(projectRoot, { recursive: true })
   await ctx.agents.create({ sessionId, meta: { cwd: projectRoot } })
   console.log('[multi-host-probe] session ready')
-  const promoted = await ctx.room.ensureRoom(sessionId, { routing: { mode: 'discussion' } })
+  const promoted = await ctx.room.ensureRoom(sessionId, config.participantsMode ? undefined : { routing: { mode: 'discussion' } })
   if (!promoted.ok) throw new Error(JSON.stringify(promoted))
   const project = await ctx.gameStore.create({ title: `${id} game`, pitch: `${id} original`, elementTypes: '角色', artStyle: 'pixel' }, promoted.session)
   if (!project.ok) throw new Error(JSON.stringify(project))
@@ -35,7 +35,7 @@ async function start(ctx: Context): Promise<void> {
   const title = ctx.get('sessionTitle') as any
   title?.rename?.(promoted.session, `${id} Room`)
   if (config.pageMode) {
-    await ctx.room.postDiscussionMessage({ sessionId, requestId: 'native-page-seed', text: `${id.toUpperCase()}_NATIVE_HISTORY`, author: { source: 'multi-host-probe', id: 'Alice', displayName: 'Alice' } })
+    if (!config.participantsMode) await ctx.room.postDiscussionMessage({ sessionId, requestId: 'native-page-seed', text: `${id.toUpperCase()}_NATIVE_HISTORY`, author: { source: 'multi-host-probe', id: 'Alice', displayName: 'Alice' } })
     await ctx.agents.create({ sessionId: SessionId('22222222-2222-4222-8222-222222222222'), meta: { cwd: projectRoot } })
     const hiddenSession = ctx.sessions.get(SessionId('22222222-2222-4222-8222-222222222222'))!
     title?.rename?.(hiddenSession, `${id} PRIVATE_UNGRANTED`)
@@ -45,6 +45,7 @@ async function start(ctx: Context): Promise<void> {
   console.log('[multi-host-probe] flushed')
   await writeFile(join(project.project.root, 'index.html'), '<canvas id="game" width="480" height="240"></canvas><script>const c=document.querySelector("canvas");const x=c.getContext("2d");x.fillStyle="#102c35";x.fillRect(0,0,480,240);x.fillStyle="#60dab5";x.fillRect(210,90,60,60);window.dshGame={ready:true,step(){},input(){},state(){return {}}}</script>')
   const peers = new Map<string, any>()
+  const revoked = new Set<string>()
   console.log('[multi-host-probe] fixture written')
   const traces: object[] = []
   const actions = ['room/isRoom', 'room/getState', 'game/state', 'game/liveVersion', 'game/projectCards', 'game/bundle', 'game/workingFile', 'game/changes', 'game/setOnePager', 'game/setAutoConfirm', 'game/writeChapter', 'game/turnReport', 'game/versionBundle']
@@ -62,7 +63,7 @@ async function start(ctx: Context): Promise<void> {
     if (config.agentMode && config.selectorMode && session.id === sessionId && event.type === 'room/member-updated') ctx.remoteAccess.invalidate()
   })
   ctx.remoteAccess.registerPolicy('multi-host-probe' as never, {
-    bindings: (principal: any) => [
+    bindings: (principal: any) => revoked.has(principal.actor) ? [] : [
       { role: { name: 'probe-member', resource: 'global', actions: [...actions, ...nativeGlobals] }, resource: { kind: 'global' } },
       { role: { name: 'probe-room', resource: 'session', actions: [...actions, ...nativeSession, ...(config.nativeMode ? sessionActions : [])] }, resource: { kind: 'session', id: sessionId } },
       ...catalog?.bindings(principal, [...actions, ...nativeSession, ...sessionActions]) ?? [],
@@ -105,6 +106,16 @@ async function start(ctx: Context): Promise<void> {
       const admission = ctx.connection.admit(req)
       if ('rejection' in admission) { send({ error: 'owner-required' }, 401); return }
       send({ hosts, sessionId, origin, id, nativeMode: config.nativeMode, pageMode: config.pageMode, switchMode: config.switchMode }); return
+    }
+    if (config.participantsMode && url.pathname === '/multi-host-probe/revoke' && req.method === 'POST') {
+      if ('rejection' in ctx.connection.admit(req)) { send({ error: 'owner-required' }, 401); return }
+      let input = ''; for await (const chunk of req) { input += chunk; if (input.length > 1024) throw new Error('body too large') }
+      const { name } = JSON.parse(input)
+      const entry = [...peers.entries()].find(([, value]) => value.actor.name === name)
+      if (!entry) { send({ error: 'unknown-actor' }, 404); return }
+      revoked.add(name); peers.delete(entry[0]); ctx.remoteAccess.invalidate()
+      await entry[1].peer.dispose()
+      send({ ok: true }); return
     }
     const admitted = peers.get((req.headers.authorization ?? '').replace(/^Bearer /, ''))
     if (!admitted || admitted.peer.signal?.aborted) { send({ error: 'member-required' }, 401); return }

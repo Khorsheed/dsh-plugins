@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 const require = createRequire(new URL('../../../game/package.json', import.meta.url))
-const runtime = JSON.parse(await readFile(new URL('./lib/runtime.json', import.meta.url), 'utf8'))
+const runtime = JSON.parse(await readFile(new URL(process.env.PROBE_PARTICIPANTS === '1' ? './lib/participants-runtime.json' : './lib/runtime.json', import.meta.url), 'utf8'))
 const cloud = runtime.hosts.find((h: any) => h.id === 'cloud')
 const state = await (await fetch(new URL('multi-host-probe/agent-state', cloud.origin), { headers: { authorization: `Bearer ${cloud.actors[0].token}` } })).json()
 assert.ok(state.childSessionId)
@@ -13,7 +13,7 @@ const pass = (name: string) => { results.push(name); console.log('PASS', name) }
 const open = async (name: string) => {
   const context = await browser.createBrowserContext(), page = await context.newPage()
   page.on('pageerror', (e: Error) => errors.push(e.message))
-  await page.goto(`http://cloud-${name.toLowerCase()}.localhost:3196/native-switch/cloud/?access=${cloud.actors.find((a: any) => a.name === name).token}#session=${state.childSessionId}`, { waitUntil: 'domcontentloaded' })
+  await page.goto(`http://cloud-${name.toLowerCase()}.localhost:${new URL(runtime.hosts[0].origin).port}/native-switch/cloud/?access=${cloud.actors.find((a: any) => a.name === name).token}#session=${state.childSessionId}`, { waitUntil: 'domcontentloaded' })
   await page.waitForFunction(() => document.body.innerText.includes('BOB_DONE'))
   return page
 }
@@ -44,6 +44,11 @@ try {
   for (const page of [alice, bob]) await page.waitForFunction(() => (document.body.innerText.match(/DIRECT_MEMBER_REPLY/g) ?? []).length >= 2, { timeout: 120_000 })
   await alice.reload({ waitUntil: 'domcontentloaded' })
   await alice.waitForSelector('textarea[placeholder="给成员发消息，继续同一会话…"]')
+  if (runtime.participantsMode) {
+    const snapshot = await (await fetch(new URL('multi-host-probe/agent-state', cloud.origin), { headers: { authorization: `Bearer ${cloud.actors[0].token}` } })).json()
+    assert.equal(snapshot.childAuthors.at(-1)?.principal?.actor, 'Alice')
+    pass('direct child follow-up retains Alice as its authenticated author')
+  }
   const current = await alice.evaluate(() => location.hash)
   assert.ok(current.includes(state.childSessionId))
   pass('original child composer continues the same real Kimi session; another participant sees the reply and refresh retains the child')

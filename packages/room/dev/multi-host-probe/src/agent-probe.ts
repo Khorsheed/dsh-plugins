@@ -66,6 +66,8 @@ export async function installAgentProbe(ctx: any, session: any, project: any, ch
       for (const name of ['index.html', 'game.json', 'check-game.mjs']) files[name] = await readFile(join(project.root, name), 'utf8')
       return { ok: true, member, executions: result.value.executions, runs: result.value.runs, speeches, dispatches, toolEvents,
         childSessionId: child?.id, eventTypes: [...new Set(events.map((event: any) => event.type))],
+        authors: roomEvents.filter((event: any) => event.type === 'user/message').map((event: any) => event.data.source),
+        childAuthors: events.filter((event: any) => event.type === 'user/message').map((event: any) => event.data.source),
         projectId: project.id, files, checkHash: createHash('sha256').update(files['check-game.mjs']!).digest('hex') }
     },
   }

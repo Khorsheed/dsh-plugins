@@ -9,12 +9,13 @@ import { promisify } from 'node:util'
 const repo = resolve(import.meta.dirname, '../../../..')
 const harness = process.env.DSH_HARNESS ?? join(homedir(), 'code/deepseek-harness')
 const plugin = import.meta.dirname
-const agentMode = process.argv.includes('--agent')
+const participantsMode = process.argv.includes('--participants')
+const agentMode = process.argv.includes('--agent') || participantsMode
 const entryMode = process.argv.includes('--entry')
 const entryHost = process.argv.includes('--entry-cloud') ? 'cloud' : 'local'
 const localOnlyMode = process.argv.includes('--local-only') || entryMode
 const connectionsMode = process.argv.includes('--connections') || localOnlyMode
-const selectorMode = process.argv.includes('--selector') || connectionsMode
+const selectorMode = process.argv.includes('--selector') || connectionsMode || participantsMode
 const catalogMode = process.argv.includes('--catalog') || selectorMode
 const switchMode = process.argv.includes('--switch') || catalogMode
 const pageMode = process.argv.includes('--page') || switchMode
@@ -32,15 +33,15 @@ if (agentMode) {
 const credentialSource = process.env.PROBE_AGENT_HOME ?? join(homedir(), '.dsh/local-agent', agentProvider)
 await mkdir(join(plugin, 'lib/runs'), { recursive: true })
 const runRoot = await mkdtemp(join(plugin, 'lib/runs/run-'))
-const firstPort = entryMode ? entryHost === 'cloud' ? 4096 : 3996 : localOnlyMode ? 3896 : connectionsMode ? 3796 : 3196
-const runtimeFile = entryMode ? `entry-${entryHost}-runtime.json` : localOnlyMode ? 'local-only-runtime.json' : connectionsMode ? 'connections-runtime.json' : 'runtime.json'
+const firstPort = participantsMode ? 4496 : entryMode ? entryHost === 'cloud' ? 4096 : 3996 : localOnlyMode ? 3896 : connectionsMode ? 3796 : 3196
+const runtimeFile = participantsMode ? 'participants-runtime.json' : entryMode ? `entry-${entryHost}-runtime.json` : localOnlyMode ? 'local-only-runtime.json' : connectionsMode ? 'connections-runtime.json' : 'runtime.json'
 const hosts = [
   { id: 'local', origin: `http://127.0.0.1:${firstPort}/`, actors: [{ name: 'Alice', token: randomBytes(32).toString('hex') }] },
   { id: 'cloud', origin: `http://127.0.0.1:${firstPort + 1}/`, actors: (agentMode ? ['Alice', 'Bob', 'Viewer'] : ['Alice', 'Bob']).map(name => ({ name, token: randomBytes(32).toString('hex'), canRun: agentMode && name !== 'Viewer' })) },
 ]
 if (entryMode) hosts.push({ id: 'cloud2', origin: `http://127.0.0.1:${firstPort + 2}/`, actors: [{ name: 'Alice', token: randomBytes(32).toString('hex') }] })
 const children: ChildProcess[] = []
-const runtime: any = { runRoot, hosts, agentMode, agentProvider, nativeMode, pageMode, switchMode, catalogMode, selectorMode, connectionsMode, localOnlyMode, entryMode, entryHost, processes: {} }
+const runtime: any = { runRoot, hosts, agentMode, agentProvider, participantsMode, nativeMode, pageMode, switchMode, catalogMode, selectorMode, connectionsMode, localOnlyMode, entryMode, entryHost, processes: {} }
 const copiedCredentials: string[] = []
 let closing = false
 async function stop() {
@@ -84,7 +85,7 @@ try {
     await writeFile(patch, `- insert:\n    - id: credentials\n      name: '@deepseek-ai/dsh-credentials-local'\n      config:\n        path: ${JSON.stringify(join(home, 'credentials.yaml'))}\n    - id: game\n      name: '@khorsheed/dsh-game'\n      config:\n        stateRoot: ${JSON.stringify(join(home, 'game-state'))}\n    - id: ui-settings-models\n      name: '@deepseek-ai/dsh-client-ui-settings-models'\n      config:\n        credentialOnboarding: false\n`)
     if (catalogMode) await writeFile(patch, (await readFile(patch, 'utf8')) + "- id: session-query-sqlite\n  config:\n    path: ':memory:'\n    openAt: first-search\n- id: ui-settings-general\n  config:\n    welcomeNoticeVersion: '2026-09-28.1'\n")
     const configFile = join(home, 'probe-config.json')
-    await writeFile(configFile, JSON.stringify({ ...host, projectRoot, hosts, nativeMode, pageMode, switchMode, catalogMode, selectorMode, connectionsMode, localOnlyMode, entryMode, entryHost, agentMode: agentMode && host.id === 'cloud', agentProvider }), { mode: 0o600 })
+    await writeFile(configFile, JSON.stringify({ ...host, projectRoot, hosts, participantsMode, nativeMode, pageMode, switchMode, catalogMode, selectorMode, connectionsMode, localOnlyMode, entryMode, entryHost, agentMode: agentMode && host.id === 'cloud', agentProvider }), { mode: 0o600 })
     const install = spawn('pnpm', ['install'], { cwd: profile, stdio: ['ignore', 'pipe', 'pipe'] })
     let installation = ''; install.stdout?.on('data', x => { installation += x }); install.stderr?.on('data', x => { installation += x })
     const [code] = await once(install, 'exit'); if (code !== 0) throw new Error(installation)

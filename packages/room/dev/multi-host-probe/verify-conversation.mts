@@ -5,7 +5,7 @@ import { createRequire } from 'node:module'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 const require = createRequire(new URL('../../../game/package.json', import.meta.url))
-const runtime = JSON.parse(await readFile(new URL('./lib/runtime.json', import.meta.url), 'utf8'))
+const runtime = JSON.parse(await readFile(new URL(process.env.PROBE_PARTICIPANTS === '1' ? './lib/participants-runtime.json' : './lib/runtime.json', import.meta.url), 'utf8'))
 assert.ok(runtime.agentMode && runtime.selectorMode)
 const cloud = runtime.hosts.find((h: any) => h.id === 'cloud')
 const sid = '11111111-1111-4111-8111-111111111111'
@@ -17,7 +17,7 @@ const open = async (actor: string) => {
   const context = await browser.createBrowserContext(), page = await context.newPage()
   await page.setViewport({ width: 1440, height: 1100 })
   page.on('pageerror', (e: Error) => errors.push(e.message))
-  await page.goto(`http://cloud-${actor.toLowerCase()}.localhost:3196/native-switch/cloud/?access=${cloud.actors.find((a: any) => a.name === actor).token}#session=${sid}`, { waitUntil: 'domcontentloaded' })
+  await page.goto(`http://cloud-${actor.toLowerCase()}.localhost:${new URL(runtime.hosts[0].origin).port}/native-switch/cloud/?access=${cloud.actors.find((a: any) => a.name === actor).token}#session=${sid}`, { waitUntil: 'domcontentloaded' })
   await page.waitForSelector('textarea', { visible: true })
   await page.waitForFunction(() => document.body.innerText.includes('Builder'))
   return page
@@ -71,6 +71,11 @@ try {
   assert.deepEqual(edges.map(e => e.data.phase), ['start','end','start','end'])
   assert.ok(edges[2].data.admittedAt >= edges[1].data.endedAt)
   assert.equal(new Set(last.executions.map((e: any) => e.childSessionId)).size, 1)
+  if (runtime.participantsMode) {
+    assert.deepEqual(last.authors.map((source: any) => source.principal?.actor), ['Alice', 'Bob'])
+    assert.deepEqual(last.childAuthors.map((source: any) => source.principal?.actor), ['Alice', 'Bob'])
+    pass('native parent and real CLI child both retain the authenticated authors')
+  }
   pass('two native sends serialize through one persistent cloud local-agent', { provider: runtime.agentProvider, models: last.executions.map((e: any) => e.model), toolEvents: last.toolEvents.length })
   for (const page of [alice,bob]) {
     await page.waitForFunction(() => [...document.querySelectorAll('[data-room-run]')].some(e => e.textContent?.includes('BOB_DONE')), { timeout: 30_000 })
@@ -94,8 +99,8 @@ try {
   const messages = await read('messages')
   const sentMessages = messages.filter((m: any) => m.text.includes('_DONE'))
   assert.equal(sentMessages.length, 2)
-  assert.ok(sentMessages.every((m: any) => m.author === undefined))
-  pass('native retry adds no dispatch; KNOWN GAP: authenticated carrier identity is absent from Room human authorship')
+  if (!runtime.participantsMode) assert.ok(sentMessages.every((m: any) => m.author === undefined))
+  pass('native retry adds no dispatch or Agent execution')
   await Promise.all([alice.waitForNavigation({ waitUntil: 'domcontentloaded' }), alice.select('[aria-label="当前工作环境"]','local/Alice')])
   await alice.waitForSelector('textarea', { visible: true })
   assert.equal(await alice.evaluate(() => document.body.innerText.includes('BOB_SCORE_DONE')), false)
@@ -134,7 +139,7 @@ try {
   pass('native Agent preset settings renders its authorized roster without access denied')
   await alice.screenshot({ path: new URL('./lib/conversation-desktop.png', import.meta.url).pathname, fullPage: true })
   assert.deepEqual(errors, [])
-  await writeFile(new URL('./lib/conversation-results.json', import.meta.url), JSON.stringify({ results, errors, executions: last.executions, executionEdges: edges, knownGaps: ['native human authorship', 'discussion-only Room blank semantics', 'production authentication', 'ordinary coordinator/model selection and full member permissions'] }, null, 2))
+  await writeFile(new URL('./lib/conversation-results.json', import.meta.url), JSON.stringify({ results, errors, executions: last.executions, executionEdges: edges, knownGaps: [...runtime.participantsMode ? [] : ['native human authorship'], 'parent with only child turns remains blank', 'production authentication', 'ordinary coordinator/model selection and full member permissions'] }, null, 2))
 } catch (error) {
   const pages = await Promise.all((await browser.pages()).map((p: any) => p.evaluate(() => document.body.innerText.slice(-4500)).catch(() => 'unavailable')))
   await writeFile(new URL('./lib/conversation-failure.json', import.meta.url), JSON.stringify({ error: String(error), results, errors, snapshot: last, pages }, null, 2))
