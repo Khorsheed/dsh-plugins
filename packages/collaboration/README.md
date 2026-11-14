@@ -8,6 +8,8 @@ When signed in as the entry host's administrator, names and addresses are saved 
 
 Install only on the entry. Authorized targets open their original workspace, conversation and settings in the same tab, with the entry selector retained. New conversations are ordinary Sessions; existing Room tools can invite Agents when requested. The local browser acceptance build uses an HTTP loopback entry.
 
+When the selected host has official Liveshare enabled, an existing conversation’s **Collaboration** action manages a separate participation invitation for each account. Supply the recipient’s full identity key, synchronize existing Room member access, or stop an invitation. Relay setup and login stay in the native Share dialog. Real Relay admission is not yet accepted.
+
 ## Compatibility
 
-**Requires DSH 0.2.2-rc.3 or later on the 0.2.x line.** Browser owner management through a loopback HTTP entry and root-mounted native targets, with isolated same-window workspaces and native conversations. Saved addresses do not authorize access. Public/TLS entry routing, path-mounted targets, Relay login, participant administration and Desktop remain unverified.
+**Requires DSH 0.2.2-rc.3 or later on the 0.2.x line.** Browser owner management through a loopback HTTP entry and root-mounted native targets, with isolated same-window workspaces and native conversations. Saved addresses do not authorize access. Invitation controls require the target’s optional official Liveshare service. Public/TLS entry routing, path-mounted targets, real Relay login and participant admission, project-scoped access and Desktop remain unverified.

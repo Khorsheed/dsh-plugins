@@ -3,6 +3,7 @@ import { PanelRoot, PanelHeader } from '@khorsheed/dsh-client-ui-panel-kit/src/c
 import { Connections, type ConnectionAdapter, type ConnectionState } from './connections.ts'
 import css from './style.module.css'
 import { loadRegistry, loadView } from './registry-client.ts'
+import { applyInvitations } from './invitation-ui.tsx'
 
 export interface CollaborationUi {
   connections: Connections
@@ -15,6 +16,7 @@ export const inject = ['slots']
 
 /** Decorates public seats only; the original workspace browser remains intact. */
 export function apply(ctx: any): void {
+  applyInvitations(ctx)
   let storage: Storage
   try { storage = localStorage } catch {
     storage = { getItem: () => null, setItem: () => { throw Error('浏览器无法保存连接，请检查存储权限。') } } as unknown as Storage

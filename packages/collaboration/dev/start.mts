@@ -5,13 +5,16 @@ import { join, resolve } from 'node:path'
 import { homedir } from 'node:os'
 
 const target = process.env.COLLABORATION_DEV_TARGET === '1'
-const port = target ? 4297 : 4296
-const pkg = resolve(import.meta.dirname, '..'), root = join(pkg, target ? 'lib/development-target' : 'lib/development')
+const port = Number(process.env.COLLABORATION_DEV_PORT ?? (target ? 4297 : 4296))
+if (!Number.isSafeInteger(port) || port < 1024 || port > 65535) throw Error('Invalid development port')
+const pkg = resolve(import.meta.dirname, '..'), root = join(pkg, process.env.COLLABORATION_DEV_PORT ? `lib/development-${port}` : target ? 'lib/development-target' : 'lib/development')
 const home = join(root, 'instance'), profile = join(home, 'profiles/collaboration-dev')
 const harness = process.env.DSH_HARNESS ?? join(homedir(), 'code/deepseek-harness')
 await mkdir(profile, { recursive: true })
 const initialize = async (path: string, value: string) => { try { await writeFile(path, value, { flag: 'wx' }) } catch (e: any) { if (e.code !== 'EEXIST') throw e } }
-await initialize(join(profile, 'package.json'), JSON.stringify({ name: 'collaboration-development', private: true, dependencies: target ? {} : { '@khorsheed/dsh-collaboration': 'link:' + pkg }, dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', ...(target ? [] : ['@khorsheed/dsh-collaboration'])] } } }))
+const dependencies = { ...(target ? {} : { '@khorsheed/dsh-collaboration': 'link:' + pkg }),
+  ...(process.env.COLLABORATION_DEV_LIVESHARE === '1' ? { '@deepseek-ai/dsh-experimental-liveshare': 'link:' + join(harness, 'packages/experimental/liveshare') } : {}) }
+await initialize(join(profile, 'package.json'), JSON.stringify({ name: 'collaboration-development', private: true, dependencies, dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', ...Object.keys(dependencies)] } } }))
 await writeFile(join(profile, 'pnpm-workspace.yaml'), 'packages:\n  - .\nnodeLinker: hoisted\nautoInstallPeers: false\n')
 await initialize(join(profile, 'cordis.patch.yml'), '[]\n')
 const patch = join(root, 'development.patch.yml')

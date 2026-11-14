@@ -21,6 +21,16 @@
 .card { display: grid; gap: 8px; border: 1px solid var(--dsw-alias-border-l2, #ddd); border-radius: 10px; padding: 12px; }
 .address { overflow-wrap: anywhere; color: var(--dsw-alias-label-secondary, #777); font-size: var(--dsh-panel-text-caption, 12px); }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.inviteTrigger { color: var(--dsw-alias-label-secondary, inherit); background: transparent; border: 0; cursor: pointer; font-size: var(--dsh-panel-text-body, 13px); }
+.invitationList { display: grid; margin-top: 16px; }
+.invitationRow { display: grid; gap: 8px; padding: 14px 0; border-top: 1px solid var(--dsw-alias-border-l2, #ddd); overflow-wrap: anywhere; }
+.invitationRow > span { color: var(--dsw-alias-label-secondary, inherit); font-size: var(--dsh-panel-text-meta, 12px); }
+.content select { min-width: 0; padding: 9px; border: 1px solid var(--dsw-alias-border-l2, #ddd); border-radius: 8px; font: inherit; color: inherit; background: var(--dsw-alias-bg-layer-1, Canvas); }
+.content select option { background: var(--dsw-alias-bg-layer-1, Canvas); color: var(--dsw-alias-label-primary, CanvasText); }
+@media (pointer: coarse) {
+  .content input, .content select { font-size: max(16px, var(--dsh-panel-text-body, 13px)); }
+  .content button, .inviteTrigger { min-height: 44px; }
+}
 @container dsh-panel (max-width: 560px) {
   .content { padding: 8px 0; }
   .card { border-inline: 0; border-radius: 0; padding-inline: 0; }
