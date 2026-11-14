@@ -80,6 +80,8 @@ function nativeCarrier() {
   const lifetime = new AbortController()
   win.__nativePageClose = () => lifetime.abort()
   window.addEventListener('pagehide', win.__nativePageClose, { once: true })
+  // A restored document cannot reuse its aborted connection lifetime.
+  window.addEventListener('pageshow', event => { if (event.persisted) location.reload() })
   history.replaceState(null, '', prefix + '/')
   const asset = (value: string) => prefix + '/asset' + new URL(value, location.origin).pathname + new URL(value, location.origin).search
   win.__DSH_TRANSPORT__ = {
