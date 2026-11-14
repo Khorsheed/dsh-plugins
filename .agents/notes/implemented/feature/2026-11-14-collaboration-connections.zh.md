@@ -31,3 +31,5 @@ Status: implemented
 ## Consequences
 
 本次实现[原生旅程方案](../../proposed/architecture/2026-11-14-shared-project-native-journey.zh.md)中的配置和导航切片，不代表第一阶段认证已经完成。连接列表属于当前浏览器和来源，不会跨宿主同步；需要选择器的宿主均需安装插件。同来源多宿主 Relay 路由、主体切换、凭据刷新、撤权和可信真人作者仍未验收。正式 Relay 环境暂不可用，Desktop 继续后置。新建 Room 的空白父会话兼容缺口仍存在。没有修改上游或生产配置。
+
+后续[单安装审计](../../implemented/testing/2026-11-14-local-only-collaboration-seams.zh.md)记录用户确认的最终要求：只在本地实例安装和配置扩展。此地址导航切片仍可作为实验使用，但尚未满足该产品要求。

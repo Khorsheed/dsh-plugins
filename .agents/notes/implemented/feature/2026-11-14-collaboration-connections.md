@@ -31,3 +31,5 @@ Nine connection-store tests cover URL validation, storage failure, stale checks,
 ## Consequences
 
 This implements the configuration and navigation slice of [the native journey proposal](../../proposed/architecture/2026-11-14-shared-project-native-journey.md), not completed Stage 1 authentication. The list is private to this browser and origin; it does not synchronize across hosts. Install the plugin on each host that needs the picker. Same-origin multi-host Relay routing, principal transitions, credential renewal, revocation and trusted human authorship remain unverified. Real Relay infrastructure is unavailable and Desktop remains deferred. The existing fresh Room/blank-parent incompatibility is unchanged. No upstream or production profile was modified.
+
+The later [single-installation audit](../../implemented/testing/2026-11-14-local-only-collaboration-seams.md) records the user’s final requirement: only the local instance installs and configures the extension. This address-navigation slice remains usable as an experiment but does not yet satisfy that product requirement.

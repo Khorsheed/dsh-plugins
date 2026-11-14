@@ -158,3 +158,9 @@ Run `pnpm start:connections` and `pnpm test:connections` from this probe directo
 The installable package contributes the native Plugins → Machine Connections summary/detail entry and a sidebar picker; the original workspace browser remains untouched. Seven browser groups cover configuration persistence, rejected credential URLs, truthful unverified state without an adapter, actual fixture catalog checks and network retry, attachment protection, text-draft isolation and narrow/wide layout. Evidence goes to ignored `lib/connections-results.json`. No model call is needed for this acceptance.
 
 The optional lab adapter alone owns disposable identities. Opening a user-saved address without an adapter is ordinary navigation, not proof of authenticated collaboration. Production Relay authentication, principal lifecycle and revocation remain unverified. See the [implementation note](../../../../.agents/notes/implemented/feature/2026-11-14-collaboration-connections.md) for the boundary and current limitations.
+
+## Single local installation audit
+
+`pnpm start:local-only` starts a separate 3896/3897 fixture with collaboration installed only locally. `pnpm test:local-only` exercises the public Connection API from the local native page against the cloud's scoped lab Peer. Five browser groups verify cloud project writes with unchanged local data, the absence of automatic native UI rebinding, and loss/restoration of the local extension and preferences across ordinary remote navigation/back. Runtime and evidence use `lib/local-only-runtime.json` and `lib/local-only-results.json`. No model is called.
+
+This validates a transport seam and documents the missing native switching contract; it is not an accepted implementation of unified local/cloud UI. See the [single-installation audit](../../../../.agents/notes/implemented/testing/2026-11-14-local-only-collaboration-seams.md).

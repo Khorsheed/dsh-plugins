@@ -28,6 +28,8 @@
     "start:conversation": "PROBE_AGENT_PROVIDER=kimi tsx run.mts --selector --agent",
     "test:conversation": "tsx verify-conversation.mts",
     "test:member": "tsx verify-member.mts",
+    "start:local-only": "tsx run.mts --local-only",
+    "test:local-only": "tsx verify-local-only.mts",
     "start:connections": "tsx run.mts --connections",
     "test:connections": "tsx verify-connections.mts"
   },
