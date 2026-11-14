@@ -51,12 +51,25 @@ async function start(ctx: Context): Promise<void> {
   const nativeGlobals = config.pageMode ? ['commands/list', 'llm/listConfigurableProviders', 'llm/listProviders', 'session/canOpenWorkspacePath', 'session/control', 'session/list', 'session/modelCatalog', 'workspace/follow'] : []
   const nativeSession = config.pageMode ? ['session/control', 'session/list', 'session/state', 'session/events', 'session/projections', 'session/wait', 'workspace/follow', 'skills/list', 'toolResults/watch', 'event:api-session/activity', 'event:api-session/added', 'event:api-session/error', 'event:api-session/removed', 'event:api-session/status'] : []
   const catalog = config.catalogMode ? await seedCatalog(ctx, config, sessionId) : undefined
+  // Sharing the parent does not implicitly authorize its child histories.
+  // Read only children durably named by this Room and belonging to this parent.
+  const sharedChildren = () => [...new Set(promoted.session.snapshotEvents()
+    .filter((event: any) => event.type === 'room/member-updated' && event.data.childSessionId)
+    .map((event: any) => event.data.childSessionId as string))]
+    .filter(childId => ctx.sessions.get(SessionId(childId))?.header.parentSession === sessionId)
+  ctx.on('session/event', (session: any, event: any) => {
+    if (config.agentMode && config.selectorMode && session.id === sessionId && event.type === 'room/member-updated') ctx.remoteAccess.invalidate()
+  })
   ctx.remoteAccess.registerPolicy('multi-host-probe' as never, {
     bindings: (principal: any) => [
       { role: { name: 'probe-member', resource: 'global', actions: [...actions, ...nativeGlobals] }, resource: { kind: 'global' } },
       { role: { name: 'probe-room', resource: 'session', actions: [...actions, ...nativeSession, ...(config.nativeMode ? sessionActions : [])] }, resource: { kind: 'session', id: sessionId } },
       ...catalog?.bindings(principal, [...actions, ...nativeSession, ...sessionActions]) ?? [],
       ...nativeExecutionBindings(config, principal, sessionId),
+      ...(config.agentMode && config.selectorMode ? sharedChildren().map(childId => ({
+        role: { name: 'shared-room-child-read', resource: 'session', actions: [...sessionActions, 'session/list', 'session/state', 'session/events', 'session/projections', 'session/wait', 'toolResults/watch'] },
+        resource: { kind: 'session', id: childId },
+      })) : []),
     ],
   } as never)
   for (const actor of config.actors) {

@@ -59,7 +59,7 @@ export function installHostSelector(ctx: any, meta: any) {
         {!canCreate && <Picker wide={wide} />}
         {wide && <details data-selector-lab><summary>验证说明</summary>
           <p>本机双宿主演示。切换会重新加载，工作区列表完全使用原生组件。</p>
-          <p>已知缺口：只有讨论消息、未执行过 Agent 的 Room 仍被宿主视为空白，会被列表隐藏或被新会话复用。</p>
+          <p>已知缺口：父会话没有原生回合的 Room（包括只执行子成员）仍被宿主视为空白，会被列表隐藏或被新会话复用。</p>
           <button type="button" onClick={() => ctx.uiWorkspace.openSession(meta.sessionId)}>打开讨论 Room，复现新会话问题</button>
         </details>}
       </div>

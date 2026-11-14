@@ -46,7 +46,7 @@ export async function seedCatalog(ctx: any, config: any, primary: string) {
       const ids = new Set([...readable, ...visible.flatMap(w => w.sessionIds)])
       ids.delete('22222222-2222-4222-8222-222222222222')
       return [
-        { role: { name: 'catalog-read', resource: 'global', actions: ['session/search', 'settings/describe', 'pluginManager/listBundles', 'pluginManager/listPlugins', 'pluginInventory/list'] }, resource: { kind: 'global' } },
+        { role: { name: 'catalog-read', resource: 'global', actions: ['session/search', 'agentPresets/list', 'settings/describe', 'pluginManager/listBundles', 'pluginManager/listPlugins', 'pluginInventory/list'] }, resource: { kind: 'global' } },
         { role: { name: 'catalog-create', resource: 'global', actions: ['session/create'] }, resource: { kind: 'global' }, condition: canCreate },
         ...visible.map(w => ({ role: { name: 'catalog-workspace', resource: 'workspace', actions: ['workspace/follow', ...(writable(w.id) ? ['session/create', 'workspace/rename', 'workspace/insertBefore', 'workspace/insertSessionBefore'] : [])] }, resource: { kind: 'workspace', id: w.id } })),
         ...[...ids].map(id => ({ role: { name: 'catalog-session', resource: 'session', actions: [...sessionActions, 'session/search', 'session/create', 'session/rename', 'workspace/pinSession', 'workspace/unpinSession', 'workspace/archiveSession', 'workspace/unarchiveSession'] }, resource: { kind: 'session', id }, condition: (request: any) => request.action === 'session/create' ? canCreate(request) : { kind: 'allow' } })),
