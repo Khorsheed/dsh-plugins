@@ -28,7 +28,7 @@ export function installNativePage(ctx: Context, config: any, peers: Map<string, 
         // Public resource API renders the opening access snapshot for this non-owner Peer.
         const response = await ctx.webServer.readResource(new Request(new URL('/', config.origin)), peer)
         if (!response.ok) { await respond(res, response); return }
-        const meta = { actor: actor.name, host: config.id, sessionId, prefix }
+        const meta = { actor: actor.name, host: config.id, sessionId, prefix, switchMode: config.switchMode }
         const boot = `window.__nativePageProbeMeta=${JSON.stringify(meta)};(${nativeCarrier.toString()})();`
         let html = await response.text()
         // Initial shell scripts are resources too; subsequent bundles use loadBundle below.
@@ -77,10 +77,13 @@ export function installNativePage(ctx: Context, config: any, peers: Map<string, 
 function nativeCarrier() {
   const win = window as any
   const { prefix } = win.__nativePageProbeMeta
+  const lifetime = new AbortController()
+  win.__nativePageClose = () => lifetime.abort()
+  window.addEventListener('pagehide', win.__nativePageClose, { once: true })
   history.replaceState(null, '', prefix + '/')
   const asset = (value: string) => prefix + '/asset' + new URL(value, location.origin).pathname + new URL(value, location.origin).search
   win.__DSH_TRANSPORT__ = {
-    fetch: (input: string, init: RequestInit) => fetch(`${prefix}/${input.replace(/^\//, '')}`, init),
+    fetch: (input: string, init: RequestInit) => fetch(`${prefix}/${input.replace(/^\//, '')}`, { ...init, signal: init.signal ? AbortSignal.any([init.signal, lifetime.signal]) : lifetime.signal }),
     resolveAsset: asset,
     loadBundle: (url: string) => new Promise<void>((resolve, reject) => {
       const script = document.createElement('script'); script.src = asset(url)
@@ -88,7 +91,7 @@ function nativeCarrier() {
       document.head.append(script)
     }),
     openStream: async function* (endpoint: string, payload: unknown, signal: AbortSignal) {
-      const response = await fetch(`${prefix}/stream`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ endpoint, payload }), signal })
+      const response = await fetch(`${prefix}/stream`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ endpoint, payload }), signal: AbortSignal.any([signal, lifetime.signal]) })
       const fail = (failure: any) => Object.assign(new Error(failure.message ?? failure.code ?? 'stream failed'), { dshRemoteStreamFailure: failure })
       if (!response.ok) throw fail((await response.json()).failure)
       const reader = response.body!.getReader(), decoder = new TextDecoder(); let pending = ''

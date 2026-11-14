@@ -18,7 +18,9 @@
     "start:native": "tsx run.mts --native",
     "test:native": "tsx verify-native.mts",
     "start:page": "tsx run.mts --page",
-    "test:page": "tsx verify-page.mts"
+    "test:page": "tsx verify-page.mts",
+    "start:switch": "tsx run.mts --switch",
+    "test:switch": "tsx verify-switch.mts"
   },
   "dsh": {
     "bundle": {

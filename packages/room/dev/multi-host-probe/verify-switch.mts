@@ -1,0 +1,55 @@
+import assert from 'node:assert/strict'
+import { readFile, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+const require = createRequire(new URL('../../../game/package.json', import.meta.url))
+const runtime = JSON.parse(await readFile(new URL('./lib/runtime.json', import.meta.url), 'utf8'))
+assert.equal(runtime.switchMode, true)
+const browser = await require('puppeteer-core').launch({ executablePath: process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true })
+const results: string[] = [], errors: string[] = []
+const pass = (name: string) => { results.push(name); console.log('PASS', name) }
+const sid = '11111111-1111-4111-8111-111111111111'
+try {
+  const page = await browser.newPage(); page.on('dialog', (dialog: any) => { console.log('DIALOG', dialog.type()); void dialog.accept() }); page.on('pageerror', (e: Error) => errors.push(e.message))
+  page.on('request', (r: any) => { if(r.isNavigationRequest()) console.log('NAV', new URL(r.url()).pathname) });
+  await page.setViewport({ width: 1400, height: 950 })
+  await page.goto(runtime.processes.local.url, { waitUntil: 'domcontentloaded' })
+  await page.waitForFunction(() => (globalThis as any).__nativePageProbe?.opened)
+  await page.goto(runtime.hosts[0].origin + 'native-switch/local/', { waitUntil: 'domcontentloaded' })
+  const ready = async (host: string) => {
+    await page.waitForFunction((h: string) => (globalThis as any).__nativePageProbe?.meta.host === h && (globalThis as any).__nativePageProbe?.opened, {}, host)
+    await page.evaluate(() => ([...document.querySelectorAll('button')].find(b => b.textContent?.trim() === '继续') as HTMLElement)?.click())
+    await page.waitForSelector('[data-switch-host="cloud"]')
+    await page.waitForFunction((h: string) => document.body.innerText.includes(h.toUpperCase() + '_NATIVE_HISTORY'), {}, host)
+  }
+  await ready('local')
+  assert.equal(await page.$$eval('[data-switch-host]', (items: Element[]) => items.length), 2)
+  pass('two real authorized catalogs occupy the public workspace slot')
+  await page.waitForSelector('[contenteditable="true"],textarea'); await page.type('[contenteditable="true"],textarea', 'LOCAL_DRAFT_SAME_ID')
+  await page.waitForFunction(() => localStorage.getItem('dsh.conversation.11111111-1111-4111-8111-111111111111')?.includes('LOCAL_DRAFT_SAME_ID'))
+  console.log('SWITCH click'); await Promise.all([page.waitForNavigation({ waitUntil: 'domcontentloaded' }), page.click('[data-switch-host="cloud"]')]); await ready('cloud')
+  assert.equal(new URL(page.url()).origin, new URL(runtime.hosts[0].origin).origin)
+  assert.equal(await page.evaluate(() => window.top === window && document.querySelectorAll('iframe').length === 0), true)
+  assert.equal((await browser.pages()).length, 2)
+  assert.equal(await page.evaluate(() => document.body.innerText.includes('LOCAL_NATIVE_HISTORY')), false)
+  pass('same window and origin, original cloud history, no new tab or frame')
+  await page.waitForSelector('[contenteditable="true"],textarea')
+  const cloudDraft = await page.$eval('[contenteditable="true"],textarea', (e: HTMLTextAreaElement) => e.value ?? e.textContent)
+  console.log('DRAFT OBSERVATION', JSON.stringify({ cloudDraft, isolated: cloudDraft === '' }))
+  const saved = await page.evaluate(async (sid: string) => {
+    const api = (globalThis as any).__nativePageProbe.ctx.get('remote.game')
+    const before = await api.state(sid)
+    const write = await api.setOnePager(sid, { projectId: before.value.bound.id, pitch: 'SAME_WINDOW_CLOUD_WRITE' })
+    return { before: before.value.bound.manifest.pitch, write, after: (await api.state(sid)).value.bound.manifest.pitch }
+  }, sid)
+  assert.equal(saved.after, 'SAME_WINDOW_CLOUD_WRITE')
+  await page.evaluate(() => (globalThis as any).__nativePageProbe.ctx.get('sidebarRight').openTab('game', { params: {} }))
+  await page.waitForFunction(() => document.body.innerText.includes('cloud game'))
+  pass('cloud game write and original game panel use the selected remote host')
+  console.log('SWITCH click'); await Promise.all([page.waitForNavigation({ waitUntil: 'domcontentloaded' }), page.click('[data-switch-host="local"]')]); await ready('local')
+  const localPitch = await page.evaluate(async (sid: string) => (await (globalThis as any).__nativePageProbe.ctx.get('remote.game').state(sid)).value.bound.manifest.pitch, sid)
+  assert.equal(localPitch, 'local original'); pass('returning to local keeps its project unchanged')
+  await page.click('[data-restore-list]'); await page.waitForSelector('[data-switch-list]', { hidden: true })
+  assert.ok(await page.evaluate(() => document.body.innerText.includes('工作区'))); pass('disposing override restores original workspace browser')
+  assert.deepEqual(errors, [])
+  await writeFile(new URL('./lib/switch-results.json', import.meta.url), JSON.stringify({ results, errors, cloudDraft, draftIsolationPassed: cloudDraft === '', desktopRuntimeTested: false }, null, 2))
+} catch (error) { console.log(await Promise.all((await browser.pages()).map((p: any) => p.evaluate(() => ({ text: document.body.innerText.slice(0,1500), storage: Object.keys(localStorage).filter(k => k.includes('conversation')).map(k => [k,localStorage.getItem(k)]) })).catch(() => null)))); throw error } finally { await browser.close() }

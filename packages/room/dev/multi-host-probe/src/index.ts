@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import type { Context } from '@deepseek-ai/cordis'
 import { installAgentProbe } from './agent-probe.ts'
+import { installSwitchPage } from './switch-page.ts'
 import { installNativePage } from './native-page.ts'
 
 export const inject = ['room', 'gameStore', 'agents', 'sessions', 'connection', 'typertGateway', 'remoteAccess', 'webServer']
@@ -64,6 +65,7 @@ async function start(ctx: Context): Promise<void> {
   const agentProbe = config.agentMode ? await installAgentProbe(ctx, promoted.session, project.project, changed, config.agentProvider) : undefined
   const unsubscribe = ctx.gameStore.subscribe(changed)
   const shared = ctx.connection.createSharedFetchHandler('/api')
+  if (config.switchMode && id === 'local') ctx.effect(() => installSwitchPage(ctx, config), 'multi-host-probe: same-window relay')
   if (config.pageMode) ctx.effect(() => installNativePage(ctx, config, peers, sessionId, traces), 'multi-host-probe: native page')
   const off = ctx.webServer.register({ kind: 'prefix', path: '/multi-host-probe', handler: async (req, res) => {
     const url = new URL(req.url ?? '/', origin)
@@ -81,7 +83,7 @@ async function start(ctx: Context): Promise<void> {
     if (url.pathname === '/multi-host-probe/config') {
       const admission = ctx.connection.admit(req)
       if ('rejection' in admission) { send({ error: 'owner-required' }, 401); return }
-      send({ hosts, sessionId, origin, id, nativeMode: config.nativeMode, pageMode: config.pageMode }); return
+      send({ hosts, sessionId, origin, id, nativeMode: config.nativeMode, pageMode: config.pageMode, switchMode: config.switchMode }); return
     }
     const admitted = peers.get((req.headers.authorization ?? '').replace(/^Bearer /, ''))
     if (!admitted || admitted.peer.signal?.aborted) { send({ error: 'member-required' }, 401); return }

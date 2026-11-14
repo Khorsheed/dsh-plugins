@@ -80,3 +80,8 @@ Local and remote examples use one session view, including unbound sessions and o
 ## Risks
 
 A scoped transport does not automatically scope module globals, localStorage keys or dynamically loaded plugins. Remote content rendering, plugin-version compatibility, child history grants and project file capabilities need explicit review. Multiple Agents writing the same files and collaborative timeline/document editing remain unproved; serialized requests to one Agent do not solve those conflicts. The lab carrier and credentials must not ship as production authentication.
+
+
+## Updated constraint after independent-tab review
+
+The user rejected independent browser tabs as the desired Desktop experience and authorized a plugin-owned aggregate list. Therefore the independent-page recommendation above is superseded as the product target. Keep the original list registered and shadow it only while the collaboration plugin is active. Prioritize same-window native conversation navigation before replicating search, archive, pinning, sorting and extension-row behavior. The same-window reload probe passes navigation and game-write checks, but fails same-ID draft isolation. Resolve host/principal-scoped persistence and validate Desktop before choosing this relay approach for production; no seamless in-document context switch is established.
