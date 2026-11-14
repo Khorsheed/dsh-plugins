@@ -54,7 +54,7 @@ import { composeRoomAgent, deriveSessionPreset, probeAgentPresets, inspectCold, 
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 // Type-only: pulls the `room/*` SessionEventMap merges.
 import type {} from './types.ts'
-import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
+import { Remote, TypertRemoteService, principalOf, type Principal } from '@deepseek-ai/dsh-typert-protocol'
 import { probeLocalAgent, probeLocalAgentRoster } from './adapter.ts'
 import { ANSWER_BY_MESSAGE_PREFIX, ANSWERED_QUESTION_TEXT, BEFORE_TAIL, DispatchEngine, roundTextSoFar, floatRunningCards, heldReportsText, isRoomSource, openInterruptedRounds, roomSource, runChildSessionId, runChildTurn, runExecutionId, followUpDelivery, followUpRecipient, runOfExecution, backgroundTaskReportKey } from './dispatch.ts'
 import { RESTART_STOPPED_TEXT } from './restart-interrupted.ts'
@@ -305,6 +305,8 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
   readonly plans: PlanService
   readonly engine: DispatchEngine
   private readonly handoffs = new Set<string>()
+  /** Serialize durable human acceptance, including overlapping retries on different connections. */
+  private readonly messageAcceptances = new Map<string, Promise<unknown>>()
   /** Rooms with a setSettings call in flight (count): the auto-continue pass waits for the write (M9). */
   private readonly settingsWrites = new Map<string, number>()
 
@@ -1874,12 +1876,28 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
    */
   @Remote('postMessage')
   async postMessage(request: RoomPostMessageRequest): Promise<RoomPostMessageResult> {
+    // Identity comes from the gateway Peer, never from a browser-supplied author field.
+    const principal = principalOf(this.ctx.invocation)
+    const previous = this.messageAcceptances.get(request.sessionId) ?? Promise.resolve()
+    const accepted = previous.catch(() => {}).then(() => {
+      this.ctx.invocation?.signal.throwIfAborted()
+      return this.acceptMessage(request, principal)
+    })
+    this.messageAcceptances.set(request.sessionId, accepted)
+    try { return await accepted } finally {
+      if (this.messageAcceptances.get(request.sessionId) === accepted) this.messageAcceptances.delete(request.sessionId)
+    }
+  }
+
+  /** Accept one ordinary Room message under its gateway-authenticated author. */
+  private async acceptMessage(request: RoomPostMessageRequest, principal: Principal | undefined): Promise<RoomPostMessageResult> {
     const loaded = await this.ensureLive(request.sessionId)
     if (!loaded.ok) return { ok: false, error: loaded.error }
     const attached = request.attachments ?? []
     if (request.text.trim() === '' && attached.length === 0) return { ok: false, error: { code: 'empty-text' } }
     const requestSignature = createHash('sha256').update(JSON.stringify({
       text: request.text.trim(), targets: [...new Set(request.targets ?? [])].sort(),
+      ...principal === undefined ? {} : { principal },
       ...attached.length === 0 ? {} : { attachments: attached.map(entry => entry.type === 'file' ? entry.receiptId : `${entry.mediaType}:${entry.data.length}`) },
     })).digest('hex')
     if (request.requestId !== undefined) {
@@ -1889,7 +1907,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
         const original = previous.data
         const parsedRetry = parseMentions(request.text)
         const retryTargets = [...new Set([...parsedRetry.targets, ...request.targets ?? []])].sort()
-        const legacyMatch = original.origin === 'human' && original.text === (parsedRetry.targets.length > 0 ? parsedRetry.text : request.text.trim())
+        const legacyMatch = principal === undefined && original.origin === 'human' && original.text === (parsedRetry.targets.length > 0 ? parsedRetry.text : request.text.trim())
           && (retryTargets.length === 0 || JSON.stringify(retryTargets) === JSON.stringify([...original.targets].sort()))
         if (original.requestSignature === undefined ? !legacyMatch : original.requestSignature !== requestSignature) return { ok: false, error: { code: 'request-conflict' } }
         // An earlier flush may have failed after append; acceptance retries storage before acknowledging.
@@ -1934,7 +1952,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     if (!admitted.ok) return { ok: false, error: admitted.error }
     const human = createUserMessage({
       content: [...admitted.blocks, ...request.text.trim() === '' ? [] : [{ type: 'text' as const, text: request.text.trim() }]] as Parameters<typeof createUserMessage>[0]['content'],
-      source: { kind: 'user' },
+      source: { kind: 'user', ...principal === undefined ? {} : { principal } },
     })
     // A message for the room's own agent reaches it as itself: the agent's
     // own turn writes it (once — the room no longer re-sends the words in a

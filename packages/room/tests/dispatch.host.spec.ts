@@ -1,5 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
+import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
+import TypertGateway from '@deepseek-ai/dsh-api-gateway'
+import RemoteAccess from '@deepseek-ai/dsh-api-remote-access'
+import { Peer } from '@deepseek-ai/dsh-client-connection'
+import type { Principal, RemoteInvocation } from '@deepseek-ai/dsh-typert-protocol'
+
+declare module '@deepseek-ai/dsh-typert-protocol' {
+  interface PrincipalMap {
+    'room-test-participant': { kind: 'room-test-participant'; subject: string }
+  }
+}
 import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
 import { agentEvents, type Agent } from '@deepseek-ai/dsh-agent'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
@@ -1816,6 +1827,94 @@ describe('coordinator routing and durable deliveries', () => {
     await bench.service.engine.idle()
     expect(await bench.service.getState({ sessionId: bench.sessionId })).toMatchObject({ ok: true, value: { deliveries: [{ status: 'failed', error: 'handle flush failed' }] } })
     flush?.mockRestore()
+  })
+
+  it('enforces two participant identities, read-only access and revocation through the real Gateway', async () => {
+    const bench = await bootRoom()
+    await preparedMember(bench)
+    bench.facade.resume.mockImplementation(async () => settledRun('child-ada', 'done'))
+    await bench.ctx.plugin(TypertRegistry)
+    await bench.ctx.plugin(RemoteAccess)
+    await bench.ctx.plugin(TypertGateway)
+    bench.ctx.typert.resources.register('session', { field: 'sessionId' })
+    const writers = new Set(['alice', 'bob'])
+    const readers = new Set(['alice', 'bob', 'viewer'])
+    bench.ctx.remoteAccess.registerPolicy('room-test-participant', {
+      bindings: principal => readers.has(principal.subject) ? [{
+        role: { name: 'participant', resource: 'session', actions: ['room/getState', ...writers.has(principal.subject) ? ['room/postMessage' as const] : []] },
+        resource: { kind: 'session', id: bench.sessionId },
+      }] : [],
+    })
+    const peers = Object.fromEntries(['alice', 'bob', 'viewer'].map(subject => [subject, new Peer(bench.ctx, {
+      principal: { kind: 'room-test-participant', subject },
+    })]))
+    const call = (who: string, method: string, request: object) => bench.ctx.typertGateway.invoke({
+      peer: peers[who]!, namespace: 'room', method, args: { request },
+    })
+    const request = { sessionId: bench.sessionId, text: '@ada hello', requestId: 'gateway-alice' }
+    await expect(call('viewer', 'getState', { sessionId: bench.sessionId })).resolves.toMatchObject({ ok: true })
+    await expect(call('viewer', 'postMessage', request)).rejects.toMatchObject({ code: 'remote-access/denied' })
+    await expect(call('alice', 'postMessage', { ...request, sessionId: SessionId('foreign-room') })).rejects.toMatchObject({ code: 'remote-access/denied' })
+    await expect(call('alice', 'postMessage', request)).resolves.toMatchObject({ ok: true })
+    await expect(call('bob', 'postMessage', { ...request, requestId: 'gateway-bob' })).resolves.toMatchObject({ ok: true })
+    readers.delete('alice')
+    bench.ctx.remoteAccess.invalidate()
+    await expect(call('alice', 'getState', { sessionId: bench.sessionId })).rejects.toMatchObject({ code: 'remote-access/denied' })
+    await expect(call('alice', 'postMessage', request)).rejects.toMatchObject({ code: 'remote-access/denied' })
+    await expect(call('bob', 'getState', { sessionId: bench.sessionId })).resolves.toMatchObject({ ok: true })
+    await bench.service.engine.idle()
+    const sources = bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents()
+      .filter(event => event.type === 'user/message').map(event => event.data.source)
+    expect(sources).toEqual(['alice', 'bob'].map(subject => ({ kind: 'user', principal: { kind: 'room-test-participant', subject } })))
+    expect(bench.facade.resume).toHaveBeenCalledTimes(2)
+    await bench.ctx.fiber.dispose()
+  })
+
+  it('records trusted authors and rejects another author replaying the same request', async () => {
+    const bench = await bootRoom()
+    await preparedMember(bench)
+    bench.facade.resume.mockImplementation(async () => settledRun('child-ada', 'done'))
+    const caller = (subject: string) => {
+      const principal: Principal = { kind: 'room-test-participant', subject }
+      const signal = new AbortController().signal
+      const invocation: RemoteInvocation = {
+        request: { namespace: 'room', method: 'postMessage', args: {} }, service: 'room', signal,
+        peer: { id: subject, ctx: bench.ctx, principal, signal, interactions: 'none', dispose: async () => {} },
+        uplink: async function* () {},
+      }
+      return bench.ctx.extend({ invocation }).room
+    }
+    const alice = caller('alice')
+    const bob = caller('bob')
+    const request = { sessionId: bench.sessionId, text: '@ada original', requestId: 'shared-request' }
+    const results = await Promise.all([alice.postMessage(request), alice.postMessage(request), bob.postMessage(request)])
+    expect(results[0]).toMatchObject({ ok: true })
+    expect(results[1]).toEqual(results[0])
+    expect(results[2]).toEqual({ ok: false, error: { code: 'request-conflict' } })
+    expect(await bob.postMessage({ ...request, requestId: 'bob-request', principal: { kind: 'owner' } } as typeof request)).toMatchObject({ ok: true })
+    await bench.service.engine.idle()
+    const messages = bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents().filter(event => event.type === 'user/message')
+    expect(messages.map(event => event.data.source)).toEqual([
+      { kind: 'user', principal: { kind: 'room-test-participant', subject: 'alice' } },
+      { kind: 'user', principal: { kind: 'room-test-participant', subject: 'bob' } },
+    ])
+    expect(bench.facade.resume).toHaveBeenCalledTimes(2)
+    await bench.ctx.fiber.dispose()
+  })
+
+  it('serializes simultaneous owner retries into one native message and one execution', async () => {
+    const bench = await bootRoom()
+    await preparedMember(bench)
+    bench.facade.resume.mockImplementation(async () => settledRun('child-ada', 'once'))
+    const request = { sessionId: bench.sessionId, text: '@ada original', requestId: 'concurrent-owner' }
+    const receipts = await Promise.all(Array.from({ length: 5 }, () => bench.service.postMessage(request)))
+    expect(receipts.every(receipt => JSON.stringify(receipt) === JSON.stringify(receipts[0]))).toBe(true)
+    await bench.service.engine.idle()
+    const events = bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents()
+    expect(events.filter(event => event.type === 'user/message')).toHaveLength(1)
+    expect(events.filter(event => event.type === 'room/dispatch')).toHaveLength(1)
+    expect(bench.facade.resume).toHaveBeenCalledOnce()
+    await bench.ctx.fiber.dispose()
   })
 
   it('deduplicates the original request across member rename and refuses changed payloads', async () => {
