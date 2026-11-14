@@ -16,7 +16,9 @@
     "start:agent": "tsx run.mts --agent",
     "test:agent": "tsx verify-agent.mts",
     "start:native": "tsx run.mts --native",
-    "test:native": "tsx verify-native.mts"
+    "test:native": "tsx verify-native.mts",
+    "start:page": "tsx run.mts --page",
+    "test:page": "tsx verify-page.mts"
   },
   "dsh": {
     "bundle": {

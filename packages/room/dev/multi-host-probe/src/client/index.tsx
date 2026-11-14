@@ -6,8 +6,9 @@ import sessionRemote from '@deepseek-ai/dsh-api-session-controller/remote'
 import { GameTab } from '../../../../../game/src/client/GameTab.tsx'
 import { zh } from '../../../../../game/src/client/locales.ts'
 import css from './probe.module.css'
+import { installNativePageEntry } from './native-page-entry.tsx'
 
-export const inject = ['slots', 'loader']
+export const inject = ['slots', 'loader', 'uiWorkspace']
 const sessionId = '11111111-1111-4111-8111-111111111111'
 const t = (key: string, args: Record<string, unknown> = {}) => Object.entries(args).reduce((value, [name, argument]) => value.replaceAll(`{${name}}`, String(argument)), (zh as any)[key] ?? key)
 
@@ -201,9 +202,11 @@ function Probe({ scopes }: { scopes: Awaited<ReturnType<typeof connect>>[] }) {
 }
 
 export async function apply(ctx: any) {
+  if ((globalThis as any).__nativePageProbeMeta) { installNativePageEntry(ctx); return }
   const response = await fetch('/multi-host-probe/config')
   if (!response.ok) return
   const config = await response.json()
+  if (config.pageMode) { installNativePageEntry(ctx, config); return }
   const modules = await Promise.all(['@deepseek-ai/dsh-client-connection/client', '@deepseek-ai/dsh-typert-registry/client', '@deepseek-ai/dsh-api-gateway/client', ...(config.nativeMode ? ['@deepseek-ai/dsh-api-session-controller/client'] : [])].map(name => ctx.loader.import(name)))
   const scopes = []
   for (const host of config.hosts) for (const actor of host.actors) scopes.push(await connect(host, actor, modules, config.nativeMode))

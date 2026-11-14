@@ -33,7 +33,10 @@ Status: proposed
 
 公开的行装饰、会话头部操作/工具列表，以及 `sidebar.footer.action`/`sidebar.panellist` 能承载共享标记与连接入口，无需替换原浏览器。这些渲染扩展本身不实现授权或远端会话访问。接管 `sidebar.workspaces`、另组浏览器或装配多个隔离客户端根，代码可以留在插件侧，但组合与兼容责任会落在插件上；这不等于通过现有 provider 契约增加一个分组。
 
-下一步实现应保留当前宿主的原生会话列表，将界面增量限制在已有标记/操作与远端连接入口。单独打开目标宿主现有客户端可作为备选，但须验收认证与打开流程；不能悄悄替换成内嵌 webview。同窗口切换完整原生远端对话仍需独立组合验证，不能声称已支持。承诺合并原生列表之前，须通过 upstream-change 流程明确来源/provider、带宿主的导航和上下文接缝，或明确接受并验证较重的独立客户端组合。不得修改被跟踪宿主，或把复制原工作区浏览器当作未记录的绕行。
+用户明确本阶段不改上游、不重做列表。因此采用公开 `sidebar.footer.action` 增加连接入口；点击后在独立顶层标签页打开目标宿主完整的原生页面，由它的原有列表显示该宿主获授权会话。此前合并“此设备 / 云端开发机”的交互稿及同文档切换宿主暂缓。连接收藏只保存目的地，不维护第二份会话目录；不嵌入 iframe，也不复制宿主列表。
+
+页面探针通过公开 `webServer.readResource(request, peer)`、`clientModules.fetchBundle`、Gateway fetch 和 `wireStream.open`，以非 owner 实验身份加载真实页面、插件及历史。原生目录到达后，通过 `uiWorkspace.openSession` 打开会话。正式产品复用已有分享认证；本地 ticket/cookie 传输仅用于实验，不是新登录系统。Room 仍需补成员权限感知的输入和动作、可信人类作者身份。项目资源授权与生产 Relay 接入仍需独立验收。
+
 
 - `packages/client/connection/src/client/index.ts`：公开 `installConnection` 接受实例独立的传输输入，连接代次按 Context 隔离。
 - `packages/api/gateway/src/types.ts`：公开 `wireStream.open` 保留认证 Peer；客户端 Gateway 负责代次恢复，生成的 Remote 绑定到该 Gateway。

@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import type { Context } from '@deepseek-ai/cordis'
 import { installAgentProbe } from './agent-probe.ts'
+import { installNativePage } from './native-page.ts'
 
 export const inject = ['room', 'gameStore', 'agents', 'sessions', 'connection', 'typertGateway', 'remoteAccess', 'webServer']
 const sessionId = SessionId('11111111-1111-4111-8111-111111111111')
@@ -29,6 +30,13 @@ async function start(ctx: Context): Promise<void> {
   console.log('[multi-host-probe] project ready')
   const title = ctx.get('sessionTitle') as any
   title?.rename?.(promoted.session, `${id} Room`)
+  if (config.pageMode) {
+    await ctx.room.postDiscussionMessage({ sessionId, requestId: 'native-page-seed', text: `${id.toUpperCase()}_NATIVE_HISTORY`, author: { source: 'multi-host-probe', id: 'Alice', displayName: 'Alice' } })
+    await ctx.agents.create({ sessionId: SessionId('22222222-2222-4222-8222-222222222222'), meta: { cwd: projectRoot } })
+    const hiddenSession = ctx.sessions.get(SessionId('22222222-2222-4222-8222-222222222222'))!
+    title?.rename?.(hiddenSession, `${id} PRIVATE_UNGRANTED`)
+    await ctx.sessions.flush(hiddenSession)
+  }
   await ctx.sessions.flush(promoted.session)
   console.log('[multi-host-probe] flushed')
   await writeFile(join(project.project.root, 'index.html'), '<canvas id="game" width="480" height="240"></canvas><script>const c=document.querySelector("canvas");const x=c.getContext("2d");x.fillStyle="#102c35";x.fillRect(0,0,480,240);x.fillStyle="#60dab5";x.fillRect(210,90,60,60);window.dshGame={ready:true,step(){},input(){},state(){return {}}}</script>')
@@ -37,10 +45,12 @@ async function start(ctx: Context): Promise<void> {
   const traces: object[] = []
   const actions = ['room/isRoom', 'room/getState', 'game/state', 'game/liveVersion', 'game/projectCards', 'game/bundle', 'game/workingFile', 'game/changes', 'game/setOnePager', 'game/setAutoConfirm', 'game/writeChapter', 'game/turnReport', 'game/versionBundle']
   const sessionActions = ['session/follow', 'session/page', 'session/observeEvent', 'session/observeProjections', 'session/observeState']
+  const nativeGlobals = config.pageMode ? ['commands/list', 'llm/listConfigurableProviders', 'llm/listProviders', 'session/canOpenWorkspacePath', 'session/control', 'session/list', 'session/modelCatalog', 'workspace/follow'] : []
+  const nativeSession = config.pageMode ? ['session/control', 'session/list', 'session/state', 'session/events', 'session/projections', 'session/wait', 'workspace/follow', 'skills/list', 'toolResults/watch', 'event:api-session/activity', 'event:api-session/added', 'event:api-session/error', 'event:api-session/removed', 'event:api-session/status'] : []
   ctx.remoteAccess.registerPolicy('multi-host-probe' as never, {
     bindings: () => [
-      { role: { name: 'probe-member', resource: 'global', actions }, resource: { kind: 'global' } },
-      { role: { name: 'probe-room', resource: 'session', actions: [...actions, ...(config.nativeMode ? sessionActions : [])] }, resource: { kind: 'session', id: sessionId } },
+      { role: { name: 'probe-member', resource: 'global', actions: [...actions, ...nativeGlobals] }, resource: { kind: 'global' } },
+      { role: { name: 'probe-room', resource: 'session', actions: [...actions, ...nativeSession, ...(config.nativeMode ? sessionActions : [])] }, resource: { kind: 'session', id: sessionId } },
     ],
   } as never)
   for (const actor of config.actors) {
@@ -54,6 +64,7 @@ async function start(ctx: Context): Promise<void> {
   const agentProbe = config.agentMode ? await installAgentProbe(ctx, promoted.session, project.project, changed, config.agentProvider) : undefined
   const unsubscribe = ctx.gameStore.subscribe(changed)
   const shared = ctx.connection.createSharedFetchHandler('/api')
+  if (config.pageMode) ctx.effect(() => installNativePage(ctx, config, peers, sessionId, traces), 'multi-host-probe: native page')
   const off = ctx.webServer.register({ kind: 'prefix', path: '/multi-host-probe', handler: async (req, res) => {
     const url = new URL(req.url ?? '/', origin)
     const requestOrigin = req.headers.origin
@@ -70,7 +81,7 @@ async function start(ctx: Context): Promise<void> {
     if (url.pathname === '/multi-host-probe/config') {
       const admission = ctx.connection.admit(req)
       if ('rejection' in admission) { send({ error: 'owner-required' }, 401); return }
-      send({ hosts, sessionId, origin, id, nativeMode: config.nativeMode }); return
+      send({ hosts, sessionId, origin, id, nativeMode: config.nativeMode, pageMode: config.pageMode }); return
     }
     const admitted = peers.get((req.headers.authorization ?? '').replace(/^Bearer /, ''))
     if (!admitted || admitted.peer.signal?.aborted) { send({ error: 'member-required' }, 401); return }
