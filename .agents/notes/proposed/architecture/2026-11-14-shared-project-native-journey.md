@@ -14,12 +14,14 @@ Reuse the existing Session/Room as the destination, whether or not it has an ass
 
 The sidebar groups saved destinations by host; opening another entry changes the selected destination, never moves or mirrors its files. A destination is addressed by host identity, authenticated principal and Session identity, not Session ID alone. Each destination owns its connection, registry, session runtime, permissions and draft lifetime. A view must bind these before an asynchronous write starts and ignore stale reads after selection changes.
 
+Host location and sharing are independent axes. Keep the existing sidebar and its workspace/session structure within each source group. A local session stays under this device after sharing and gains a shared marker; an accepted remote invitation adds one entry under its authenticated host. Private remote sessions also belong to that host. Deduplicate destinations by host, principal and Session identity, including when several invitations reach the same destination. Do not create a parallel collaboration list or move shared local sessions into a remote group. Sharing grants participation; it does not make a local host persistently reachable or move its execution to the cloud. Removing a saved remote entry must remain distinct from deleting the source session.
+
 The proposed journeys are:
 
 1. The owner shares an existing session and explicitly permits the required actions. A member follows the link, signs in through the existing sharing authority, sees the destination and granted capabilities, and opens that same session. An unbound session is immediately usable; neither sharing nor joining requires a project.
 2. From a local client, the member opens the share link through a saved remote connection. The same host owns execution, files and history. Credentials must be scoped to that host and principal; public Relay login, CORS and native desktop handoff require separate acceptance.
 3. Preserve the current Room's send semantics. In an ordinary Room, bare text routes to its coordinator and `@` selects a member; sharing does not silently change this. The experimental discussion mode is an explicit Room choice, not the default for remote sessions. Existing execution admission owns serial requests to one Agent. Running work, pending requests, failure and results appear in the existing Room/session surfaces.
-4. The members view separates authorized humans from Agents. Human names do not imply online presence. Configuration and host-management controls require independent authority; a read-only participant sees no mutation controls.
+4. Keep the existing Agent members view and manage human participants through the sharing entry. Human names do not imply online presence. Configuration and host-management controls require independent authority; a read-only participant sees no mutation controls.
 5. On connection loss, retain the last confirmed history and the local draft, disable writes and show the affected destination. On reconnection, repull authorization and repair history before admitting another write. An uncertain submission retains its request identity for reconciliation; do not automatically generate and send a new request. Refresh persistence, revocation and uncertain acknowledgements are separate acceptance gates.
 6. Existing project associations remain attached to the session. Open their original plugin panels on demand, using local layout behavior and saved preferences. If a session has no project, an authorized user can create or select one through the original plugin when needed. Project binding and resource access are separate capabilities from session participation. The owner scopes shared resources; the joining member does not have to pick an artifact. Denying project access must not remove the session's association or grant access to all host files.
 
@@ -37,7 +39,9 @@ Audit target: upstream host `38a6a5c965a`, version `0.2.2-rc.3`.
 
 Repository `packages/game/src/remote.ts` exposes `projectCards()` across all projects, and `workingFile`/`bundle` accept a project ID directly. `store.projectCards()` walks all stored projects. The single-project lab grant therefore does not establish isolation between projects on one host. Production sharing needs server-enforced project-scoped reads/writes and a filtered project directory; hiding another project in the UI is insufficient. This is an integration requirement, not a claim that these owner-facing interfaces currently admit an unauthenticated caller.
 
-The interactive discussion mockup depicts these proposed journeys with clearly simulated operations. Local and remote examples use one session view, including an unbound session and one with an existing game association. Its tab placement is illustrative, not a replacement design for native components. It is not a screenshot of an implemented collaborative client, nor evidence of production sharing, presence, conflict resolution or deployment.
+The corrected discussion mockup extracts the current host's theme tokens, sidebar rows, conversation header and tabs, button and message-bubble styles, plus the existing Room composer/member styles. It does not define a replacement visual system. Collaboration additions can be highlighted separately: source labels, shared markers, author identity and the sharing/participant entry. The existing Room members view remains the Agent view in this mockup; human grants appear through the sharing entry. The game uses its existing right-sidebar destination, not a new conversation tab. Full native components and their navigation behavior remain the implementation target.
+
+Local and remote examples use one session view, including unbound sessions and one with an existing game association. The inline mockup has standalone DOM and simulated data; extracting source styles does not prove that native React components and services are mounted. It is not a screenshot of an implemented collaborative client, nor evidence of production sharing, presence, conflict resolution or deployment.
 
 ## Alternatives considered
 
@@ -49,6 +53,8 @@ The interactive discussion mockup depicts these proposed journeys with clearly s
 
 **Require a work/project choice and open a parallel preview on entry.** Rejected following user review: this adds prerequisites absent from local sessions and makes collaboration a different workflow. Reuse existing associations and panel-opening behavior; allow discussion before a project exists.
 
+**Design a separate collaborative shell and session list.** Rejected following visual review: equivalent workflow labels alone do not reuse the local experience. Keep native styles, components and navigation seats; express source and sharing on the existing list. A separate list would duplicate shared local sessions and conflate sharing with remote execution.
+
 **Treat source switching as project migration.** Rejected: selecting a remote session cannot silently copy files, move execution or turn a private local session into a shared one.
 
 ## Acceptance criteria
@@ -59,6 +65,7 @@ The interactive discussion mockup depicts these proposed journeys with clearly s
 - Unbound local and remote sessions open and accept authorized messages without choosing a project. The same coordinator and `@` routing rules apply before and after sharing.
 - Existing project panels reuse the session association and open on demand with the same layout preferences as local panels. Optional creation/binding uses the original plugin and requires its own authority. A session-only grant cannot access unauthorized project resources.
 - Switching sessions preserves separate drafts and never implicitly binds a project, migrates files, shares a private session or sends a draft after reconnecting.
+- The sidebar represents local/private, local/shared, remote/private and remote/shared sessions without duplicate entries. Sharing a local session preserves its location; opening a remote invitation neither migrates it nor grants host-wide directory access. Original native shell/composer styling is retained, and game navigation uses the original right sidebar.
 - Real Relay authentication, revocation during an active stream, reconnect permission refresh, acknowledged/uncertain request reconciliation and browser refresh are independently accepted before production use.
 - Prototype controls work at desktop and phone widths; every unimplemented control is clearly part of a proposal.
 
