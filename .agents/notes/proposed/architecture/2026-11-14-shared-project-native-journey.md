@@ -31,6 +31,16 @@ The proposed journeys are:
 5. On connection loss, retain the last confirmed history and the local draft, disable writes and show the affected destination. On reconnection, repull authorization and repair history before admitting another write. An uncertain submission retains its request identity for reconciliation; do not automatically generate and send a new request. Refresh persistence, revocation and uncertain acknowledgements are separate acceptance gates.
 6. Existing project associations remain attached to the session. Open their original plugin panels on demand, using local layout behavior and saved preferences. If a session has no project, an authorized user can create or select one through the original plugin when needed. Project binding and resource access are separate capabilities from session participation. The owner scopes shared resources; the joining member does not have to pick an artifact. Denying project access must not remove the session's association or grant access to all host files.
 
+### Formal development boundary
+
+The user prefers hands-on testing after an integrated development slice rather than more capability demos. Continue in the existing collaboration worktree and provision a separate development/acceptance instance. Retain the entry fixtures as comparisons; production 3080 stays unchanged. This records the next delivery, not an already provisioned acceptance environment.
+
+The reported `credentials/set: access denied (no-allow)` is explained by the fixture policy: provider-list reads are granted, credential writes are not. This rejects saving before provider validation and does not establish whether the API key is valid. An editable form that subsequently rejects the operation is also an integration gap.
+
+The first integrated delivery covers a persistent entry-owned registry and entry name, authenticated target selection, native workspace navigation, ordinary Session creation and real conversation. Preserve the entry's actual native identity; remote administration requires explicit target authorization. Credentials belong to the selected host, never connection preferences. Do not replace authentication with global permission grants to make the demo pass.
+
+Before inviting the user back, independently verify authorized credential save/use, a clear unavailable state for ordinary participants, ordinary Session create/send/refresh, switching without credential or draft crossover, and existing Room tool-based promotion/member continuation. Keep the Room blank-reuse defect explicit until resolved through a supported contract. Real Relay acceptance remains pending a reachable service; local integration does not replace it.
+
 ### Current host seams
 
 Audit target: upstream host `38a6a5c965a`, version `0.2.2-rc.3`.
