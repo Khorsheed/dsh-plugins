@@ -24,7 +24,9 @@
     "start:catalog": "tsx run.mts --catalog",
     "test:catalog": "tsx verify-catalog.mts",
     "start:selector": "tsx run.mts --selector",
-    "test:selector": "tsx verify-selector.mts"
+    "test:selector": "tsx verify-selector.mts",
+    "start:conversation": "PROBE_AGENT_PROVIDER=kimi tsx run.mts --selector --agent",
+    "test:conversation": "tsx verify-conversation.mts"
   },
   "dsh": {
     "bundle": {

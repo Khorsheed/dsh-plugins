@@ -6,6 +6,7 @@ import { installAgentProbe } from './agent-probe.ts'
 import { installSwitchPage } from './switch-page.ts'
 import { installNativePage } from './native-page.ts'
 import { seedCatalog } from './catalog-fixture.ts'
+import { nativeExecutionBindings } from './native-execution.ts'
 
 export const inject = ['room', 'gameStore', 'agents', 'sessions', 'connection', 'typertGateway', 'remoteAccess', 'webServer', 'workspaceRegistry']
 const sessionId = SessionId('11111111-1111-4111-8111-111111111111')
@@ -55,6 +56,7 @@ async function start(ctx: Context): Promise<void> {
       { role: { name: 'probe-member', resource: 'global', actions: [...actions, ...nativeGlobals] }, resource: { kind: 'global' } },
       { role: { name: 'probe-room', resource: 'session', actions: [...actions, ...nativeSession, ...(config.nativeMode ? sessionActions : [])] }, resource: { kind: 'session', id: sessionId } },
       ...catalog?.bindings(principal, [...actions, ...nativeSession, ...sessionActions]) ?? [],
+      ...nativeExecutionBindings(config, principal, sessionId),
     ],
   } as never)
   for (const actor of config.actors) {

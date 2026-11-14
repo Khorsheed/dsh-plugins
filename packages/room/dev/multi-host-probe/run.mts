@@ -1,9 +1,10 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import { spawn, execFile, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { once } from 'node:events'
+import { promisify } from 'node:util'
 
 const repo = resolve(import.meta.dirname, '../../../..')
 const harness = process.env.DSH_HARNESS ?? join(homedir(), 'code/deepseek-harness')
@@ -16,6 +17,14 @@ const pageMode = process.argv.includes('--page') || switchMode
 const nativeMode = process.argv.includes('--native') || pageMode
 const agentProvider = process.env.PROBE_AGENT_PROVIDER ?? 'codex'
 if (!['codex', 'kimi'].includes(agentProvider)) throw new Error('Probe supports codex or kimi')
+const launchEnv = { ...process.env, ...(process.env.PROBE_AGENT_BIN ? { PATH: `${process.env.PROBE_AGENT_BIN}:${process.env.PATH ?? ''}` } : {}) }
+// Fail before starting either host if the requested CLI cannot actually launch.
+if (agentMode) {
+  const cli = await promisify(execFile)(agentProvider, ['--version'], { env: launchEnv, timeout: 15_000 })
+  const version = /(\d+)\.(\d+)/.exec(cli.stdout)
+  if (agentProvider === 'kimi' && (!version || Number(version[1]) < 2 || Number(version[1]) === 2 && Number(version[2]) < 1)) throw Error('This probe requires Kimi >= 2.1 for endpoint-key authentication; select the correct installation with PROBE_AGENT_BIN')
+  console.log(`Agent CLI: ${cli.stdout.trim()}`)
+}
 const credentialSource = process.env.PROBE_AGENT_HOME ?? join(homedir(), '.dsh/local-agent', agentProvider)
 await mkdir(join(plugin, 'lib/runs'), { recursive: true })
 const runRoot = await mkdtemp(join(plugin, 'lib/runs/run-'))
@@ -73,7 +82,7 @@ try {
     const [code] = await once(install, 'exit'); if (code !== 0) throw new Error(installation)
     const child = spawn(process.execPath, [join(harness, 'apps/cli/lib/bin.js'), '--profile', 'probe', '--patch', patch, '--host', '127.0.0.1', '--port', new URL(host.origin).port, '--no-open'], {
       cwd: repo, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, DSH_HOME: home, DSH_MULTI_HOST_PROBE_CONFIG: configFile },
+      env: { ...launchEnv, DSH_HOME: home, DSH_MULTI_HOST_PROBE_CONFIG: configFile },
     })
     children.push(child)
     const state = runtime.processes[host.id] = { pid: child.pid, home, projectRoot, origin: host.origin, url: undefined }
