@@ -4,7 +4,9 @@ Save DSH development-machine addresses and switch to their native workspaces and
 
 Install by pasting `@khorsheed/dsh-collaboration` into Plugins → Add plugin. This package is under development and has not been published.
 
-Addresses are saved in this browser, per site. They are not access grants. Sign in on the destination host; links containing credentials are not saved. Removing an entry does not delete remote files or revoke an existing login. Without a connection adapter, connection checks explicitly remain unverified. Install the plugin on each host where you want its navigation controls.
+When signed in as the entry host's administrator, names and addresses are saved on that host and appear across browsers. You can name the entry itself. Other pages retain browser-local bookmarks. Addresses are not access grants; links containing credentials are rejected. Removing an entry does not delete remote files or revoke a login. Without a connection adapter, checks remain unverified.
+
+The single-entry remote workspace experience is still being integrated. Current address navigation opens the destination's own page, which needs its own plugin installation to show the selector. This package does not yet include the experimental multi-host page carrier.
 
 ## Compatibility
 

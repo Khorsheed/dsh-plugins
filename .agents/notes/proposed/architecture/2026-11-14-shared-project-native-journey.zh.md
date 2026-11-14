@@ -43,6 +43,8 @@ Status: proposed
 
 ### 当前宿主接缝
 
+实现进度：[已认证入口注册表](../../implemented/feature/2026-11-14-collaboration-entry-registry.zh.md)已在 4296 的独立原生开发实例运行。入口持久化、跨浏览器配置、所有者凭据保存权限和普通新会话打开已通过内部验收。目标认证及完整真实模型对话旅程仍未完成，没有邀请用户测试这个部分实现版本。
+
 审计对象：上游宿主 `38a6a5c965a`，版本 `0.2.2-rc.3`。
 
 **侧栏审计：部分支持，尚非原生多宿主目录。** `ui-sidebar` 将整个 `sidebar.workspaces` 区域声明为根级 `single` 插槽。`ui-workspace` 安装一个浏览器，捕获当前 Context 的 `sessions`、`workspaces`，并把该 Workspace 快照提供为根级 hook。行首、行尾、悬浮信息和操作插槽用于装饰已有行，不能注册另一个宿主或提供另一份目录。`SessionListState.byId` 以 Session ID 为键，`uiWorkspace.openSession` 接收的 `SessionTarget` 是 Session ID 或子 Agent 地址，没有宿主选择参数；`ui-conversation` 同样绑定当前 Context 的会话服务。在已审计契约中，没有供图中合并列表使用的来源分组/provider 增量注册接口。

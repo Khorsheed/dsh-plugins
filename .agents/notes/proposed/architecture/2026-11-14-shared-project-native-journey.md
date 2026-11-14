@@ -43,6 +43,8 @@ Before inviting the user back, independently verify authorized credential save/u
 
 ### Current host seams
 
+Implementation progress: the [authenticated entry registry](../../implemented/feature/2026-11-14-collaboration-entry-registry.md) now runs in a separate native development instance on 4296. Entry persistence, cross-browser configuration, owner credential-save permission and ordinary New Session opening pass internal acceptance. Target authentication and the full real-model conversation journey remain incomplete; the user has not been asked to test this partial build.
+
 Audit target: upstream host `38a6a5c965a`, version `0.2.2-rc.3`.
 
 **Sidebar audit: partial support, not a native multi-host catalog.** `ui-sidebar` declares the entire `sidebar.workspaces` region as a root-scoped `single` slot. `ui-workspace` installs one browser, captures the current Context's `sessions` and `workspaces`, and provides its Workspace snapshot as a root hook. Its row-leading/trailing/hover and action slots decorate existing rows; they do not register another host or supply another catalog. `SessionListState.byId` is keyed by Session ID, and `uiWorkspace.openSession` takes `SessionTarget` (Session ID or subagent address), without a host selector. `ui-conversation` likewise binds the Context's session service. The audited contracts have no additive source-group/provider registration for the mockup's combined list.

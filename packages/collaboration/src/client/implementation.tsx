@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { PanelRoot, PanelHeader } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import { Connections, type ConnectionAdapter, type ConnectionState } from './connections.ts'
 import css from './style.module.css'
+import { loadRegistry } from './registry-client.ts'
 
 export interface CollaborationUi {
   connections: Connections
@@ -23,6 +24,17 @@ export function apply(ctx: any): void {
   const listeners = new Set<() => void>()
   const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } }
   const setManaging = (value: boolean) => { managing = value; for (const listener of listeners) listener() }
+  const entryMode = (globalThis as any).__DSH_COLLABORATION_ENTRY__ === true
+  let registryStatus = entryMode ? 'loading' : 'legacy'
+  let registryError = ''
+  ctx.effect(() => {
+    if (!entryMode) return
+    const controller = new AbortController()
+    void loadRegistry(connections, controller.signal).then(() => { registryStatus = 'ready' }).catch(error => {
+      registryStatus = 'error'; registryError = error instanceof Error ? error.message : '入口配置暂不可用。'
+    }).finally(() => { if (!controller.signal.aborted) for (const listener of listeners) listener() })
+    return () => controller.abort()
+  })
   const ui: CollaborationUi = { connections, registerAdapter: adapter => connections.registerAdapter(adapter), openManager: () => {
     const navigation = ctx.get('pluginNavigation')
     if (navigation) navigation.openList()
@@ -51,11 +63,12 @@ export function apply(ctx: any): void {
   })
 
   function Manager() {
+    const status = useSyncExternalStore(subscribe, () => registryStatus)
     const snapshot = useSyncExternalStore(connections.subscribe, connections.getSnapshot)
     const [name, setName] = useState(''), [address, setAddress] = useState(''), [error, setError] = useState('')
     const [editing, setEditing] = useState<string | null>(null), [rename, setRename] = useState('')
     const [saving, setSaving] = useState(false)
-    const attempt = (action: () => void) => { try { action(); setError('') } catch (error) { setError(error instanceof Error ? error.message : '操作失败，请重试。') } }
+    const attempt = async (action: () => void | Promise<void>) => { try { await action(); setError('') } catch (error) { setError(error instanceof Error ? error.message : '操作失败，请重试。') } }
     const saveName = async (id: string) => {
       if (saving) return
       setSaving(true)
@@ -63,11 +76,13 @@ export function apply(ctx: any): void {
       catch (error) { setError(error instanceof Error ? error.message : '保存名称失败，请重试。') }
       finally { setSaving(false) }
     }
+    if (status === 'loading') return <PanelRoot><p role="status">正在读取入口配置…</p></PanelRoot>
+    if (status === 'error') return <PanelRoot><p role="alert">{registryError} 请刷新后重试。</p></PanelRoot>
     return <PanelRoot className={css.panel}>
       <div className={css.content} data-collaboration-manager>
-        <p>手动添加的地址保存于此浏览器；入口提供的开发机由入口管理。保存地址不会授予访问权限，请在目标页面完成登录。</p>
+        <p>{entryMode ? '连接配置保存在此入口宿主。保存地址不会授予目标访问权限。' : '手动添加的地址保存于此浏览器；入口提供的开发机由入口管理。保存地址不会授予访问权限，请在目标页面完成登录。'}</p>
         {snapshot.descriptions.map(text => <p key={text} role="note">{text}</p>)}
-        <form className={css.form} onSubmit={event => { event.preventDefault(); attempt(() => { connections.add(name, address); setName(''); setAddress('') }) }}>
+        <form className={css.form} onSubmit={event => { event.preventDefault(); void attempt(async () => { await connections.add(name, address); setName(''); setAddress('') }) }}>
           <label>开发机名称<input aria-label="开发机名称" value={name} maxLength={80} onChange={e => setName(e.target.value)} placeholder="例如：云端游戏开发机" required /></label>
           <label>访问地址<input aria-label="开发机访问地址" value={address} onChange={e => setAddress(e.target.value)} placeholder="https://…" type="url" required /></label>
           <button type="submit">添加开发机</button>
@@ -87,7 +102,7 @@ export function apply(ctx: any): void {
               <button onClick={() => attempt(() => open(destination.id))}>打开开发机</button>
               <button disabled={snapshot.statuses[destination.id]?.state === 'checking'} onClick={() => { void connections.check(destination.id).catch(() => setError('连接已移除。')) }}>检查连接</button>
               {connections.canRename(destination.id) && <button disabled={saving} onClick={() => { setEditing(destination.id); setRename(destination.name) }}>重命名</button>}
-              {connections.isSaved(destination.id) && <button onClick={() => attempt(() => connections.remove(destination.id))}>移除连接</button>}
+              {connections.canRemove(destination.id) && <button onClick={() => attempt(() => connections.remove(destination.id))}>移除连接</button>}
             </div>
           </section>)}
         </div>

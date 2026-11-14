@@ -17,6 +17,13 @@ export interface ConnectionSnapshot {
   statuses: Readonly<Record<string, ConnectionStatus>>
   descriptions: readonly string[]
 }
+export interface ManagedConnections {
+  entryId: string
+  destinations: readonly Destination[]
+  add(name: string, address: string): Promise<void>
+  rename(id: string, name: string): Promise<void>
+  remove(id: string): Promise<void>
+}
 export const STORAGE_KEY = 'dsh.collaboration.connections.v1'
 
 /** Save only credential-free browser destinations, never owner-token links. */
@@ -31,6 +38,7 @@ export function destinationAddress(value: string): string {
 
 export class Connections {
   private saved: Destination[] = []
+  private managed: ManagedConnections | undefined
   private adapters = new Map<string, ConnectionAdapter>()
   private statuses: Record<string, ConnectionStatus> = {}
   private checks = new Map<string, AbortController>()
@@ -52,24 +60,28 @@ export class Connections {
   readonly getSnapshot = (): ConnectionSnapshot => this.snapshot
   readonly subscribe = (listener: () => void): (() => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener) } }
   private publish(): void {
-    const all = [...this.saved, ...[...this.adapters.values()].flatMap(adapter => adapter.destinations ?? [])]
+    const all = this.managed?.destinations ?? [...this.saved, ...[...this.adapters.values()].flatMap(adapter => adapter.destinations ?? [])]
     this.snapshot = { destinations: all.filter((d, i) => all.findIndex(other => other.id === d.id) === i), statuses: { ...this.statuses }, descriptions: [...this.adapters.values()].flatMap(a => a.description ? [a.description] : []) }
     for (const listener of this.listeners) listener()
   }
+  setManaged(value: ManagedConnections): void { this.managed = value; this.publish() }
+  canRemove(id: string): boolean { return this.managed ? id !== this.managed.entryId : this.isSaved(id) }
   private save(next: Destination[]): void {
     // Commit storage first: a quota/permission error must not pretend to save.
     this.storage.setItem(STORAGE_KEY, JSON.stringify(next))
     this.saved = next
     this.publish()
   }
-  add(name: string, value: string): void {
+  add(name: string, value: string): void | Promise<void> {
     if (!name.trim()) throw Error('请填写开发机名称。')
     const address = destinationAddress(value)
     if (this.snapshot.destinations.some(d => new URL(d.address).origin === new URL(address).origin)) throw Error('此站点已有开发机入口，请在目标开发机里切换工作区。')
+    if (this.managed) return this.managed.add(name, address)
     if (this.saved.length >= 100) throw Error('连接数量已达上限，请先移除不再使用的连接。')
     this.save([...this.saved, { id: address, name: name.trim().slice(0, 80), address }])
   }
   async rename(id: string, name: string): Promise<void> {
+    if (this.managed) return this.managed.rename(id, name)
     if (!name.trim()) throw Error('请填写开发机名称。')
     const label = name.trim().slice(0, 80)
     if (this.isSaved(id)) { this.save(this.saved.map(d => d.id === id ? { ...d, name: label } : d)); return }
@@ -82,8 +94,9 @@ export class Connections {
     this.publish()
   }
   isSaved(id: string): boolean { return this.saved.some(d => d.id === id) }
-  canRename(id: string): boolean { return this.isSaved(id) || [...this.adapters.values()].some(a => !!a.rename && a.accepts(this.destination(id))) }
-  remove(id: string): void {
+  canRename(id: string): boolean { return !!this.managed || this.isSaved(id) || [...this.adapters.values()].some(a => !!a.rename && a.accepts(this.destination(id))) }
+  remove(id: string): void | Promise<void> {
+    if (this.managed) return this.managed.remove(id)
     this.save(this.saved.filter(d => d.id !== id))
     this.checks.get(id)?.abort(); this.checks.delete(id); delete this.statuses[id]; this.publish()
   }

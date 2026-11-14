@@ -1,0 +1,95 @@
+import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises'
+import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { destinationAddress } from './client/connections.ts'
+
+export interface Machine { id: string; name: string; address: string }
+export interface RegistryState { version: 1; revision: number; entry: { id: string; name: string }; machines: Machine[] }
+export class RegistryError extends Error {
+  constructor(readonly code: string, message: string) { super(message) }
+}
+function label(value: unknown): string {
+  if (typeof value !== 'string' || !value.trim() || value.trim().length > 80) throw new RegistryError('invalid-name', '名称须为 1 至 80 个字符。')
+  return value.trim()
+}
+function address(value: unknown): string {
+  try { if (typeof value === 'string') return destinationAddress(value) } catch { /* Never echo a supplied secret. */ }
+  throw new RegistryError('invalid-address', '请使用不含凭据和查询参数的 HTTPS 地址；本机可使用 HTTP。')
+}
+function parse(text: string): RegistryState {
+  const s = JSON.parse(text)
+  if (s?.version !== 1 || !Number.isSafeInteger(s.revision) || s.revision < 0 || typeof s.entry?.id !== 'string' || !s.entry.id || !Array.isArray(s.machines) || s.machines.length > 100) throw Error('Invalid registry')
+  label(s.entry.name)
+  const ids = new Set([s.entry.id]), origins = new Set<string>()
+  for (const m of s.machines) {
+    if (typeof m?.id !== 'string' || !m.id || ids.has(m.id)) throw Error('Invalid machine identity')
+    ids.add(m.id); label(m.name)
+    const origin = new URL(address(m.address)).origin
+    if (origins.has(origin)) throw Error('Duplicate origin')
+    origins.add(origin)
+  }
+  return s
+}
+
+/** One entry's metadata. No tokens, model keys or verified-access claims. */
+export class MachineRegistry {
+  private tail: Promise<unknown> = Promise.resolve()
+  constructor(readonly directory: string) {}
+  private get file(): string { return join(this.directory, 'registry.json') }
+  async read(): Promise<RegistryState> {
+    await mkdir(this.directory, { recursive: true, mode: 0o700 })
+    try { return parse(await readFile(this.file, 'utf8')) }
+    catch (e: any) {
+      if (e.code !== 'ENOENT') throw new RegistryError('storage-unavailable', '入口配置无法读取，请检查存储；现有文件不会被覆盖。')
+    }
+    const initial: RegistryState = { version: 1, revision: 0, entry: { id: randomUUID(), name: '此宿主' }, machines: [] }
+    // Publish a complete initial file atomically, using the same writer lock.
+    await this.exclusive(async () => {
+      try { await readFile(this.file); return } catch (e: any) { if (e.code !== 'ENOENT') throw e }
+      await this.persist(initial)
+    })
+    return parse(await readFile(this.file, 'utf8'))
+  }
+  private async exclusive<T>(task: () => Promise<T>): Promise<T> {
+    const lockPath = join(this.directory, 'registry.lock')
+    let lock
+    try { lock = await open(lockPath, 'wx', 0o600) }
+    catch { throw new RegistryError('storage-busy', '入口配置正在被另一个进程使用，请稍后重试。') }
+    try { return await task() } finally { await lock.close(); await unlink(lockPath) }
+  }
+  private async persist(state: RegistryState): Promise<void> {
+    const temp = this.file + '.' + randomUUID() + '.next'
+    try {
+      const file = await open(temp, 'wx', 0o600)
+      try { await file.writeFile(JSON.stringify(state)); await file.sync() } finally { await file.close() }
+      await rename(temp, this.file)
+    } finally { await unlink(temp).catch(() => {}) }
+  }
+  update(input: unknown): Promise<RegistryState> {
+    const operation = this.tail.then(async () => {
+      await this.read()
+      return this.exclusive(async () => {
+        const state = parse(await readFile(this.file, 'utf8')), patch = input as any
+        if (!patch || patch.revision !== state.revision) throw new RegistryError('conflict', '入口配置已更新，请刷新后重试。')
+        if (patch.action === 'rename') {
+          const target = patch.id === state.entry.id ? state.entry : state.machines.find(m => m.id === patch.id)
+          if (!target) throw new RegistryError('not-found', '开发机已移除。')
+          target.name = label(patch.name)
+        } else if (patch.action === 'add') {
+          if (state.machines.length >= 100) throw new RegistryError('limit', '开发机数量已达上限。')
+          const url = address(patch.address)
+          if (state.machines.some(m => new URL(m.address).origin === new URL(url).origin)) throw new RegistryError('duplicate', '此站点已有开发机入口。')
+          state.machines.push({ id: randomUUID(), name: label(patch.name), address: url })
+        } else if (patch.action === 'remove') {
+          if (!state.machines.some(m => m.id === patch.id)) throw new RegistryError('not-found', '开发机不存在，且不能移除入口自身。')
+          state.machines = state.machines.filter(m => m.id !== patch.id)
+        } else throw new RegistryError('invalid-action', '不支持的配置操作。')
+        state.revision++
+        await this.persist(state)
+        return state
+      })
+    })
+    this.tail = operation.catch(() => {})
+    return operation
+  }
+}
