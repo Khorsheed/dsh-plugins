@@ -22,7 +22,9 @@
     "start:switch": "tsx run.mts --switch",
     "test:switch": "tsx verify-switch.mts",
     "start:catalog": "tsx run.mts --catalog",
-    "test:catalog": "tsx verify-catalog.mts"
+    "test:catalog": "tsx verify-catalog.mts",
+    "start:selector": "tsx run.mts --selector",
+    "test:selector": "tsx verify-selector.mts"
   },
   "dsh": {
     "bundle": {

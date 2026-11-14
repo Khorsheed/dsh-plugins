@@ -1,4 +1,5 @@
 import { createElement, useEffect, useState } from 'react'
+import { installHostSelector, selectedSessionKey } from './host-selector.tsx'
 import { installCatalogList } from './workspace-catalog.tsx'
 
 /** Native-page launcher; switch mode additionally shadows the workspace slot. */
@@ -6,17 +7,22 @@ export function installNativePageEntry(ctx: any, config?: any) {
   const meta = (globalThis as any).__nativePageProbeMeta
   ;(globalThis as any).__nativePageProbe = { ctx, meta, opened: false }
   const destination = new URLSearchParams(location.hash.slice(1))
-  const id = (meta?.catalogMode && destination.get('session')) || meta?.sessionId || '11111111-1111-4111-8111-111111111111'
+  let remembered: string | null = null
+  if (meta?.selectorMode) { try { remembered = localStorage.getItem(selectedSessionKey) } catch {} }
+  let id = (meta?.catalogMode && destination.get('session')) || remembered || meta?.sessionId || '11111111-1111-4111-8111-111111111111'
   const sessions = ctx.get('sessions')
   if (meta?.catalogMode && destination.has('create')) (globalThis as any).__nativePageProbe.opened = true
   const openWhenListed = () => {
-    if (!(globalThis as any).__nativePageProbe.opened && sessions.list.getSnapshot().byId[id]) {
+    const list = sessions.list.getSnapshot()
+    if (meta?.selectorMode && list.phase === 'ready' && !list.byId[id]) id = meta.sessionId
+    if (!(globalThis as any).__nativePageProbe.opened && list.byId[id]) {
       ;(globalThis as any).__nativePageProbe.opened = true
       ctx.uiWorkspace.openSession(id)
     }
   }
   ctx.effect(() => sessions.list.subscribe(openWhenListed))
   openWhenListed()
+  if (meta?.selectorMode) { installHostSelector(ctx, meta); return }
   if (meta?.catalogMode) { installCatalogList(ctx, meta); return }
   if (meta?.switchMode) { installSwitchList(ctx, meta); return }
   if (meta) return
