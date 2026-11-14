@@ -209,3 +209,10 @@
 - 2026-10-24 全量核对（`0.2.1-rc.1 → 0.2.1-rc.3`，release 分支 15 commits）：S1–S21 均未落地，绕行保留；新登记 **S22**（全局 Search/Fetch API 开关把原始文档抓取改成 Markdown）。新能力：三处「更多」菜单与 Pin（`sidebar.panellist.actions` / `conversation.session.header.views.actions` / `sidebar.right.tab.guide.actions`）、`DraftInitializationOptions.whenDraftExists`、新会话按预设复用空白会话、DeepSeek API key 路由跟随官方 `/models`。适配波次见提案 `proposals/active/2026-10-24-host-021-rc3-adaptation.md`。
 - 2026-11-12 全量核对（`0.2.2-rc.1 → 0.2.2-rc.2`，区间 1568 commits）：S2/S18 的 `appendPluginRecord` 消费端迁移已实施，file-preview 仍保留 bash 写入采集器；MCP manager 已接管目录中完整启用的服务器，单工具过滤保留旧桥；transcribe 已接入官方语音 provider 并通过真实短 WAV，实验语音 UI 不进生产默认组合；worktrees 的官方池创建已迁移并保留 Forge 评审入口，通用管理与旧路径不删；context-lens 已接入官方全日志总量，TaskPilot 沿用官方 Job roster，Room 保留外部 CLI 与跨房协调；client-session-title-edit 曾短暂退役，随后因原位编辑需求恢复并保留；S12 的真实 fold 探针仍不成立；S8/S10/S13/S14/S15/S17/S19/S20/S21/S22/S23 均未落地。新能力：Markdown fence HOC slot、MCP manager、Subagent 命名与批量 Session append、Forge/Team、官方 worktree 归档清理、官方 speech-to-text 与 Stats。两轮去向及未解锁项见 `proposals/active/2026-11-12-host-022-rc2-official-capabilities.md`。
 - 2026-11-13 全量核对（`0.2.2-rc.2 → 0.2.2-rc.3`，区间 6 commits）：S8/S10/S12/S13/S14/S15/S17/S19/S20/S21/S22/S23 均未落地，S2 的 bash 路径上报与 S5/S7 也未变化，现有绕行保留。新能力：实验性 DeepSeek 官网会话导入、`sidebar.session.action`、可复用 `workspace.picker` 及其 `workspace.picker.directoryFlow`。mobile 已补第三个目录流程槽；纯路径选择仍未开槽，`uiWorkspace.pickDirectory` 适配保留。官方导入产生标准 Session，可由现有消息、统计与任务插件继续消费，但不构成任何社区整包的退役证据；标题原位编辑继续保留。适配记录见 `.agents/notes/implemented/process/2026-11-13-host-022-rc3-adaptation.md`。
+
+### S24. 分享权限尚未贯穿第三方 CLI 的排队执行
+
+- **需求**：第三方 Room/local-agent 在真实执行（含重启恢复）前读取可信分享身份、刷新并校验执行资格，响应撤销/过期，并与可强制执行的外部进程范围约束衔接；旁观、参与及文件系统档位应能分别表达。
+- **现状绕行**：没有上线绕行。已在插件中补普通 Room 作者/并发重试及成员 Session 资源声明；使用真实 Gateway 与官方分享策略测试资源隔离。0.2.2-rc.3 的 `view/write` 是原生工具档位，均可驱动受限会话；write 工具集不含 CLI 委派。开放插件 Remote 并不会把原生执行上限应用于它启动的 CLI。现有演示权限及 owner 凭据不升级为正式参与权限，完整多人验收保持未完成。源码证据、已验证范围和可复现测试见[执行权限提案](../.agents/notes/proposed/architecture/2026-11-15-shared-cli-execution-authority.md)。
+- **官方落地后的退役条件**：公开第三方执行准入/权限生命周期契约并有外部提供方执行约束；接通真实身份的两人同项目、旁观拒绝、活动流撤销和排队恢复拒绝后关闭此缺口。无需另造登录系统或维护宿主分叉。
+- **状态**：待实施（需求与本地回归证据已准备，未向上游提交，未修改上游源码）。

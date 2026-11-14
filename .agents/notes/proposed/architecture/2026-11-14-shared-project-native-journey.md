@@ -33,7 +33,7 @@ The proposed journeys are:
 
 ### Formal development boundary
 
-The user prefers hands-on testing after an integrated development slice rather than more capability demos. Continue in the existing collaboration worktree and provision a separate development/acceptance instance. Retain the entry fixtures as comparisons; production 3080 stays unchanged. The isolated 4296 entry and 4297 target are now provisioned for the first browser acceptance gate.
+The user prefers hands-on testing after an integrated development slice rather than more capability demos. Preserve the accepted worktree and develop participant support in `codex/collaboration-participants`, based on the latest local main plus the accepted native journey. Provision a separate participant instance only after its execution authority is established. Retain the entry fixtures as comparisons; production 3080 stays unchanged. The isolated 4296 entry and 4297 target are now provisioned for the first browser acceptance gate.
 
 The reported `credentials/set: access denied (no-allow)` is explained by the fixture policy: provider-list reads are granted, credential writes are not. This rejects saving before provider validation and does not establish whether the API key is valid. An editable form that subsequently rejects the operation is also an integration gap.
 
@@ -169,3 +169,9 @@ Stage 3 execution evidence: the [native composer integration](../../implemented/
 The child-history/preset follow-up now passes ten conversation groups: shared child history and refresh work, unrelated history remains denied, and the original preset roster loads. Direct child sends, settings writes and revocation are not implied by those read grants.
 
 Member continuation now also passes four browser groups: participants send a real follow-up through the original child composer, Viewer stays read-only, foreign child requests are refused, and general permission settings can read their catalog. This extends the preceding read-only result; settings mutations and model changes remain ungranted.
+
+### Participant implementation checkpoint — 2026-11-15
+
+Ordinary Room authorship/concurrent retry handling and member Session resource declarations are implemented in the new worktree. Room passes 746 tests; local-agent passes 606 tests, including real Gateway checks and five upstream share-policy cases with fixture authority. Both packages build. These checks do not complete the integrated browser/CLI journey.
+
+The [execution-authority follow-up](2026-11-15-shared-cli-execution-authority.md) records the concrete upstream differences: `view` is not a spectator role, selected plugin endpoints do not inherit the native execution ceiling, and external CLI admission/recovery still needs the participant's authority. Keep 4296/4297 unchanged and do not invite the user to multiplayer acceptance on the strength of these tests alone.

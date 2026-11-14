@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/proposed/architecture/2026-11-14-shared-project-native-journey.md
-.agents/notes/proposed/architecture/2026-11-14-shared-project-native-journey.md: 1dd80d3f4cfb11abc1bdc28efd76125ead22e9b5
-.agents/notes/proposed/architecture/2026-11-14-shared-project-native-journey.zh.md: 1a262ebf5a3dbc5e3f749e75c5332d5e61babbbd
+.agents/notes/proposed/architecture/2026-11-14-shared-project-native-journey.md: c2d92f013ae121b4cbcdaf9153f4243514481c0a
+.agents/notes/proposed/architecture/2026-11-14-shared-project-native-journey.zh.md: 3513c73cd05bdef83c40b1268b52ff95e3f440ef
