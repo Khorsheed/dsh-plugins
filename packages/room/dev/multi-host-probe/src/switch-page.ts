@@ -27,7 +27,9 @@ export function installSwitchPage(ctx: Context, config: any) {
     if (ticket) res.setHeader('set-cookie', `${cookieName}=${scope.token}; Path=/native-switch/; HttpOnly; SameSite=Strict`)
     // A page and its writes belong to exactly one destination. Only the two
     // explicitly granted lab catalogs can be read across that boundary.
-    if (match[1] !== scope.host && !(req.method === 'POST' && match[2] === '/api/session/list')) { res.writeHead(403).end(); return }
+    const catalogRead = req.method === 'POST' && ['/api/session/list', ...(config.catalogMode ? ['/api/session/search'] : [])].includes(match[2])
+      || config.catalogMode && req.method === 'GET' && match[2] === '/catalog'
+    if (match[1] !== scope.host && !catalogRead) { res.writeHead(403).end(); return }
     const identity = match[1] === scope.host ? scope : defaults(match[1])
     const host = config.hosts.find((h: any) => h.id === match[1])
     const destination = new URL('native-page-probe' + match[2], host.origin)

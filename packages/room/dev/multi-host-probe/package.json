@@ -20,7 +20,9 @@
     "start:page": "tsx run.mts --page",
     "test:page": "tsx verify-page.mts",
     "start:switch": "tsx run.mts --switch",
-    "test:switch": "tsx verify-switch.mts"
+    "test:switch": "tsx verify-switch.mts",
+    "start:catalog": "tsx run.mts --catalog",
+    "test:catalog": "tsx verify-catalog.mts"
   },
   "dsh": {
     "bundle": {

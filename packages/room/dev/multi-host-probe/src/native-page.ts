@@ -24,11 +24,25 @@ export function installNativePage(ctx: Context, config: any, peers: Map<string, 
     res.on('close', () => abort.abort())
     try {
       const path = url.pathname.slice(prefix.length)
+      if (config.catalogMode && path === '/catalog' && req.method === 'GET') {
+        const streamAbort = new AbortController()
+        const stream = await ctx.typertGateway.wireStream.open('workspace/follow', { args: {} }, (async function* () {})(), peer, AbortSignal.any([abort.signal, streamAbort.signal]))
+        let baseline: any
+        try { for await (const frame of stream) { baseline = (frame as any).value; streamAbort.abort(); break } }
+        finally { streamAbort.abort() }
+        const response = await shared.fetch(new Request(new URL('/api/session/list', config.origin), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'client-request', rpcId: 'catalog', method: 'session/list', payload: { args: { _request: {} } } }) }), peer)
+        const envelope = await response.json() as any
+        if (!envelope.result?.ok || !baseline) throw Error('catalog unavailable')
+        const allowed = (action: string, resource: any) => ctx.remoteAccess.decide({ principal: peer.principal, action: action as any, resources: [resource] }).kind === 'allow'
+        const workspaceRows = baseline.items.map((w: any) => ({ ...w, canCreate: allowed('session/create', { kind: 'workspace', id: w.workspaceId }), canRename: allowed('workspace/rename', { kind: 'workspace', id: w.workspaceId }) }))
+        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ...baseline, workspaces: workspaceRows, items: envelope.result.value.items }))
+        return
+      }
       if (path === '/' && req.method === 'GET') {
         // Public resource API renders the opening access snapshot for this non-owner Peer.
         const response = await ctx.webServer.readResource(new Request(new URL('/', config.origin)), peer)
         if (!response.ok) { await respond(res, response); return }
-        const meta = { actor: actor.name, host: config.id, sessionId, prefix, switchMode: config.switchMode }
+        const meta = { actor: actor.name, host: config.id, sessionId, prefix, switchMode: config.switchMode, catalogMode: config.catalogMode }
         const boot = `window.__nativePageProbeMeta=${JSON.stringify(meta)};(${nativeCarrier.toString()})();`
         let html = await response.text()
         // Initial shell scripts are resources too; subsequent bundles use loadBundle below.
@@ -60,9 +74,11 @@ export function installNativePage(ctx: Context, config: any, peers: Map<string, 
       if (path.startsWith('/api/') && value.method === path.slice(5)) {
         traces.push({ actor: actor.name, action: value.method, host: config.id, nativePage: true })
         // No owner fallback and no response synthesis: Gateway enforces the lab Peer policy.
-        await respond(res, await shared.fetch(new Request(new URL(path, config.origin), {
+        const response = await shared.fetch(new Request(new URL(path, config.origin), {
           method: 'POST', headers: { 'content-type': 'application/json' }, body, signal: abort.signal,
-        }), peer)); return
+        }), peer)
+        if (config.catalogMode && value.method === 'session/create') ctx.remoteAccess.invalidate()
+        await respond(res, response); return
       }
       res.writeHead(404).end()
     } catch (error) {
@@ -82,7 +98,7 @@ function nativeCarrier() {
   window.addEventListener('pagehide', win.__nativePageClose, { once: true })
   // A restored document cannot reuse its aborted connection lifetime.
   window.addEventListener('pageshow', event => { if (event.persisted) location.reload() })
-  history.replaceState(null, '', prefix + '/')
+  history.replaceState(null, '', prefix + '/' + location.hash)
   const asset = (value: string) => prefix + '/asset' + new URL(value, location.origin).pathname + new URL(value, location.origin).search
   win.__DSH_TRANSPORT__ = {
     fetch: (input: string, init: RequestInit) => fetch(`${prefix}/${input.replace(/^\//, '')}`, { ...init, signal: init.signal ? AbortSignal.any([init.signal, lifetime.signal]) : lifetime.signal }),

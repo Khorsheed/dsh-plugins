@@ -1,11 +1,14 @@
 import { createElement, useEffect, useState } from 'react'
+import { installCatalogList } from './workspace-catalog.tsx'
 
 /** Native-page launcher; switch mode additionally shadows the workspace slot. */
 export function installNativePageEntry(ctx: any, config?: any) {
   const meta = (globalThis as any).__nativePageProbeMeta
   ;(globalThis as any).__nativePageProbe = { ctx, meta, opened: false }
-  const id = meta?.sessionId ?? '11111111-1111-4111-8111-111111111111'
+  const destination = new URLSearchParams(location.hash.slice(1))
+  const id = (meta?.catalogMode && destination.get('session')) || meta?.sessionId || '11111111-1111-4111-8111-111111111111'
   const sessions = ctx.get('sessions')
+  if (meta?.catalogMode && destination.has('create')) (globalThis as any).__nativePageProbe.opened = true
   const openWhenListed = () => {
     if (!(globalThis as any).__nativePageProbe.opened && sessions.list.getSnapshot().byId[id]) {
       ;(globalThis as any).__nativePageProbe.opened = true
@@ -14,6 +17,7 @@ export function installNativePageEntry(ctx: any, config?: any) {
   }
   ctx.effect(() => sessions.list.subscribe(openWhenListed))
   openWhenListed()
+  if (meta?.catalogMode) { installCatalogList(ctx, meta); return }
   if (meta?.switchMode) { installSwitchList(ctx, meta); return }
   if (meta) return
   if (config.switchMode) {

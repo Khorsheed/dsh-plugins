@@ -103,6 +103,8 @@ Stage 1 progress: the [origin-isolation probe](../../implemented/testing/2026-11
 - Include rename, pin/unpin, archive/unarchive, grouping/filtering and host-local ordering through the existing services. Preserve or explicitly track compatibility gaps for row extensions, menus and shortcuts; do not silently remove them when claiming native parity. Cross-host drag-and-drop must not imply file or Session migration.
 - Exit evidence: operate multiple real workspaces and Sessions on each host, with different grants and one offline host; every action reaches the intended host. Disabling the plugin restores the original list with usable navigation. Match desktop-browser and narrow-browser layouts without claiming Desktop application acceptance.
 
+Stage 2 progress: the user reconfirmed that only the Workspace region should change; Plugin, Settings and the rest of the native sidebar must remain. The [aggregate catalog experiment](../../implemented/testing/2026-11-14-multi-host-room-probe.md#aggregate-workspace-catalog) now exercises three real Workspaces per host, ungrouped Sessions, search, fold persistence, native creation/navigation and selected-host Session management. This is a usable first slice; directory picking, Workspace management/order, inactive-host live updates, row extension/shortcut parity and narrow-browser acceptance are still required before declaring Stage 2 complete.
+
 ### Stage 3 — real Room participation and release acceptance
 
 - Make Room input/actions permission-aware and display trusted human authorship while retaining existing coordinator/mention routing and Agent-member UI. Derive identity server-side; preserve request identity for retry reconciliation. Keep read-only, participation and host-management authority distinct.

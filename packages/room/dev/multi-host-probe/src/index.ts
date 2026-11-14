@@ -5,8 +5,9 @@ import type { Context } from '@deepseek-ai/cordis'
 import { installAgentProbe } from './agent-probe.ts'
 import { installSwitchPage } from './switch-page.ts'
 import { installNativePage } from './native-page.ts'
+import { seedCatalog } from './catalog-fixture.ts'
 
-export const inject = ['room', 'gameStore', 'agents', 'sessions', 'connection', 'typertGateway', 'remoteAccess', 'webServer']
+export const inject = ['room', 'gameStore', 'agents', 'sessions', 'connection', 'typertGateway', 'remoteAccess', 'webServer', 'workspaceRegistry']
 const sessionId = SessionId('11111111-1111-4111-8111-111111111111')
 
 /** Loopback experiment only. No owner impersonation and no production credentials. */
@@ -48,10 +49,12 @@ async function start(ctx: Context): Promise<void> {
   const sessionActions = ['session/follow', 'session/page', 'session/observeEvent', 'session/observeProjections', 'session/observeState']
   const nativeGlobals = config.pageMode ? ['commands/list', 'llm/listConfigurableProviders', 'llm/listProviders', 'session/canOpenWorkspacePath', 'session/control', 'session/list', 'session/modelCatalog', 'workspace/follow'] : []
   const nativeSession = config.pageMode ? ['session/control', 'session/list', 'session/state', 'session/events', 'session/projections', 'session/wait', 'workspace/follow', 'skills/list', 'toolResults/watch', 'event:api-session/activity', 'event:api-session/added', 'event:api-session/error', 'event:api-session/removed', 'event:api-session/status'] : []
+  const catalog = config.catalogMode ? await seedCatalog(ctx, config, sessionId) : undefined
   ctx.remoteAccess.registerPolicy('multi-host-probe' as never, {
-    bindings: () => [
+    bindings: (principal: any) => [
       { role: { name: 'probe-member', resource: 'global', actions: [...actions, ...nativeGlobals] }, resource: { kind: 'global' } },
       { role: { name: 'probe-room', resource: 'session', actions: [...actions, ...nativeSession, ...(config.nativeMode ? sessionActions : [])] }, resource: { kind: 'session', id: sessionId } },
+      ...catalog?.bindings(principal, [...actions, ...nativeSession, ...sessionActions]) ?? [],
     ],
   } as never)
   for (const actor of config.actors) {
