@@ -121,6 +121,14 @@ Seven Chromium acceptance groups pass with Kimi CLI 2.5.3 and observed model `ki
 The final parent Session summary is still `blank: true` after both child executions, and the native sidebar labels it New Session. This extends the earlier discussion-only finding: executing a Room member does not necessarily start a native turn in the parent Room. The upstream started/reuse contract must therefore cover member execution as well as human discussion. The retained cloud Room contains both successful runs and accepts further explicit `@Builder` messages from Alice/Bob; ordinary coordinator sends remain intentionally ungranted.
 
 
+## Native member continuation and permission settings
+
+`localAgentGateway/memberOf` was denied for both Alice and Viewer. The original composer retried and then mislabeled the failure as a one-shot task. The [composer correction](../bug-fix/2026-08-30-member-composer-probe-cache.md) separates failed verification, confirmed non-members and participants without send permission. It retains the original component and uses the native access hook for send, stop and model controls.
+
+The lab policy grants member reads only for recorded children of the shared Room; every child in a multiplexed feed must qualify. Alice/Bob may prompt, stop and control the inbox of those children; Viewer has no execution grant. These globally declared endpoints require child-argument checks. Global active-delegation enumeration and model/configuration writes remain ungranted. The native settings row receives `permissionPresets/catalog` read access, while `settings/mutate` stays denied. These are experiment grants, not production authentication or revocation.
+
+After `test:conversation`, `test:member` passes four additional browser groups: original member input for Alice/Bob and accurate read-only copy for Viewer; denied Viewer sends, foreign child reads/writes and mixed private feeds; a real child-composer Kimi follow-up visible to another participant, with child selection surviving refresh; native permission catalog loading while settings mutation stays denied. A separate journal audit confirms three completed start/end pairs in one child. There are no page exceptions. All ten conversation groups, 598 local-agent tests, 743 Room tests and both scoped package builds pass. Evidence stays in ignored `lib/member-results.json` and `lib/member-test.log`. This extends the earlier read-only result below; exhaustive member controls, model changes and production authorization remain unaccepted.
+
 ## Native child history and preset read follow-up
 
 The reported Agent preset error was a missing `agentPresets/list` grant in the experiment, not a missing native settings component. The catalog now grants that read alongside the existing settings description and plugin inventory reads. It does not grant settings writes or preset administration.
