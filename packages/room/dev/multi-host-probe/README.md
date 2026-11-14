@@ -49,3 +49,23 @@ Alice asks Builder to change the canvas player's color; Bob submits scoring beha
 Results go to ignored `lib/agent-results.json`; failures retain `lib/agent-failure.json`. The execution monitor is deliberately small and uses the lab notification adapter; it is not the full native conversation timeline. A default Codex run reached the real provider but its configured endpoint returned `usage_limit_exceeded` with zero model calls. That is a provider-availability failure, not evidence of successful Codex editing.
 
 The real-Agent acceptance passed on 2026-11-14 with the existing Kimi provider (`kimi-code/k3-256k`): two completed turns in one child session, 18 actual tool call/result events visible to both humans while running, and successful independent game checks. The durable core ledger was `start → end → start → end`, with both starts linked to their human dispatches. Room display start times and elapsed durations use different projection/admission boundaries; adding those fields can falsely suggest overlap, so acceptance uses the explicit ledger edges. Replay did not add a third execution. No production host, provider configuration or upstream code was changed.
+
+## Native Session stream acceptance
+
+```sh
+pnpm start:native
+# In another terminal:
+pnpm test:native
+```
+
+This mode mounts the official generated Session Remote and `SessionEventStream` in each independent client Context, alongside the official Connection generation loop and Gateway. The lab carrier forwards `$events` and `session/follow` through the host's public `typertGateway.wireStream.open` using the admitted non-owner Peer. It serializes values and structured failures; it does not manufacture journal frames or implement history repair. No model is called. The default lab notification feed is disabled in this mode, and displayed discussion messages come from the official Session event window.
+
+`verify-native.mts` checks initial snapshots, live appends, Chromium offline plus explicitly destroyed authenticated HTTP response streams, another participant's messages during that interruption, generation recovery, exact author/message reconciliation, duplicate-free records, host isolation and a refused stream for an ungranted Session. Drafts survive pane remount within the page and stay scoped to their host/actor; browser-refresh persistence is not claimed. It saves evidence in ignored `lib/native-results.json`.
+
+This still uses loopback test identities and an experimental HTTP stream carrier, not the production Relay or its WebSocket multiplexing. It verifies the native data and recovery layers, not a fully composed native conversation page. Authentication refresh, revocation, server restart, uncertain submission acknowledgements, full history pagination and continuous assistant-token recovery need their own acceptance. Product journey and composition boundaries are recorded in the [shared project proposal](../../../../.agents/notes/proposed/architecture/2026-11-14-shared-project-native-journey.md).
+
+Chromium offline alone left already-open HTTP response bodies receiving events in an initial run. The acceptance therefore drops the authenticated Bob actor's actual lab stream responses, asserts that no new message arrives while offline, and requires a new `session/follow` open after recovery. A connection badge or generation counter alone is insufficient evidence of history repair.
+
+Verified on 2026-11-14: all five native-stream acceptance groups passed. Bob's connection generation advanced from 1 to 2, `session/follow` opened twice, the recovered window published a fresh `replace`, and the exact three expected messages retained Alice/Alice/Bob authorship with unique sequence numbers. No offline delivery, local-session pollution or browser exceptions occurred. The foreign Session request returned `remote-access/denied` with HTTP 403. Room's 743 tests and scoped Room/game builds passed; the first full-workspace build was interrupted while waiting on the shared generation lock, so this run does not claim a completed full-workspace build.
+
+The default eight browser acceptance groups also passed again after the native-stream changes.

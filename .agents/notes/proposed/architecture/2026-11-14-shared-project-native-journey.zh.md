@@ -32,6 +32,8 @@ Status: proposed
 - `packages/client/ui-conversation/src/client/apply.ts`：完整对话组合还依赖会话、插槽、工作区、语言、上传和设置服务。隔离流测试不声称已经完成这些组合。
 - 本仓库 `packages/room/src/client/RoomComposer.tsx`：当前输入器承担所有者配置和派发职责，成员输入需要明确的权限适配，不能把现有全部操作直接开放。
 
+本仓库 `packages/game/src/remote.ts` 的 `projectCards()` 面向全部项目，`workingFile`/`bundle` 直接接收项目 ID；`store.projectCards()` 遍历所有已保存项目。因此，只有单个项目的实验授权不能证明同一宿主内的项目隔离。正式分享需要服务端按项目限制读写并过滤项目目录，不能只在界面隐藏其他项目。这是集成要求，不是在声称当前面向所有者的接口允许未认证调用。
+
 可交互讨论稿展示这些拟议旅程，操作明确标为模拟。它不是已实现协作客户端的截图，也不能证明正式分享、在线状态、冲突解决或部署完成。
 
 ## Alternatives considered

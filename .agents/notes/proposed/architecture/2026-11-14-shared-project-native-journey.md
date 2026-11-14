@@ -32,6 +32,8 @@ Audit target: upstream host `38a6a5c965a`, version `0.2.2-rc.3`.
 - `packages/client/ui-conversation/src/client/apply.ts`: complete conversation composition requires the session, slot, workspace, locale, upload and settings services. The isolated stream test does not claim that composition is already assembled.
 - Repository `packages/room/src/client/RoomComposer.tsx`: existing Room input has owner-era configuration and dispatch responsibilities. Member input needs an explicit permission-aware adapter; exposing every existing action is not acceptable.
 
+Repository `packages/game/src/remote.ts` exposes `projectCards()` across all projects, and `workingFile`/`bundle` accept a project ID directly. `store.projectCards()` walks all stored projects. The single-project lab grant therefore does not establish isolation between projects on one host. Production sharing needs server-enforced project-scoped reads/writes and a filtered project directory; hiding another project in the UI is insufficient. This is an integration requirement, not a claim that these owner-facing interfaces currently admit an unauthenticated caller.
+
 The interactive discussion mockup depicts these proposed journeys with clearly simulated operations. It is not a screenshot of an implemented collaborative client, nor evidence of production sharing, presence, conflict resolution or deployment.
 
 ## Alternatives considered

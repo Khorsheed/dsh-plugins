@@ -36,18 +36,20 @@ async function start(ctx: Context): Promise<void> {
   console.log('[multi-host-probe] fixture written')
   const traces: object[] = []
   const actions = ['room/isRoom', 'room/getState', 'game/state', 'game/liveVersion', 'game/projectCards', 'game/bundle', 'game/workingFile', 'game/changes', 'game/setOnePager', 'game/setAutoConfirm', 'game/writeChapter', 'game/turnReport', 'game/versionBundle']
+  const sessionActions = ['session/follow', 'session/page', 'session/observeEvent', 'session/observeProjections', 'session/observeState']
   ctx.remoteAccess.registerPolicy('multi-host-probe' as never, {
     bindings: () => [
       { role: { name: 'probe-member', resource: 'global', actions }, resource: { kind: 'global' } },
-      { role: { name: 'probe-room', resource: 'session', actions }, resource: { kind: 'session', id: sessionId } },
+      { role: { name: 'probe-room', resource: 'session', actions: [...actions, ...(config.nativeMode ? sessionActions : [])] }, resource: { kind: 'session', id: sessionId } },
     ],
   } as never)
   for (const actor of config.actors) {
-    peers.set(actor.token, { actor, peer: ctx.connection.createPeer({ principal: { kind: 'multi-host-probe', actor: actor.name } as never, interactions: 'none' }) })
+    peers.set(actor.token, { actor, peer: ctx.connection.createPeer({ principal: { kind: 'multi-host-probe', actor: actor.name } as never, interactions: config.nativeMode ? 'answer' : 'none' }) })
   }
   const allowedOrigins = new Set(hosts.map((host: any) => new URL(host.origin).origin))
   let revision = 0
   const listeners = new Set<() => void>()
+  const streamResponses = new Map<string, Set<import('node:http').ServerResponse>>()
   const changed = () => { revision++; for (const listener of listeners) listener() }
   const agentProbe = config.agentMode ? await installAgentProbe(ctx, promoted.session, project.project, changed, config.agentProvider) : undefined
   const unsubscribe = ctx.gameStore.subscribe(changed)
@@ -68,7 +70,7 @@ async function start(ctx: Context): Promise<void> {
     if (url.pathname === '/multi-host-probe/config') {
       const admission = ctx.connection.admit(req)
       if ('rejection' in admission) { send({ error: 'owner-required' }, 401); return }
-      send({ hosts, sessionId, origin, id }); return
+      send({ hosts, sessionId, origin, id, nativeMode: config.nativeMode }); return
     }
     const admitted = peers.get((req.headers.authorization ?? '').replace(/^Bearer /, ''))
     if (!admitted || admitted.peer.signal?.aborted) { send({ error: 'member-required' }, 401); return }
@@ -99,6 +101,34 @@ async function start(ctx: Context): Promise<void> {
       let body = ''; for await (const chunk of req) { body += chunk; if (body.length > 256_000) throw new Error('body too large') }
       if (req.method !== 'POST') { send({ error: 'method' }, 405); return }
       const payload = JSON.parse(body)
+      if (config.nativeMode && url.pathname === '/multi-host-probe/disconnect-streams') {
+        // Fault injection for this authenticated lab actor only. CDP's offline
+        // flag alone does not reliably terminate existing HTTP response bodies.
+        const streams = streamResponses.get(actor.name)
+        const count = streams?.size ?? 0
+        for (const response of streams ?? []) response.destroy()
+        send({ disconnected: count }); return
+      }
+      if (config.nativeMode && url.pathname === '/multi-host-probe/stream') {
+        if (!['$events', 'session/follow'].includes(payload.endpoint)) { send({ error: 'stream-denied' }, 403); return }
+        // Public Gateway carrier API: authentication stays in this lab adapter;
+        // Session framing, resource authorization and replay belong to the host.
+        let stream: AsyncIterable<unknown>
+        try { stream = await ctx.typertGateway.wireStream.open(payload.endpoint, payload.payload, (async function* () {})(), peer, controller.signal) }
+        catch (error) { const failure = ctx.typertGateway.wireStream.failure(error); send({ failure }, failure.code === 'remote-access/denied' ? 403 : 500); return }
+        const streams = streamResponses.get(actor.name) ?? new Set()
+        streamResponses.set(actor.name, streams); streams.add(res)
+        res.once('close', () => streams.delete(res))
+        res.writeHead(200, { 'content-type': 'application/x-ndjson' })
+        try {
+          for await (const value of stream) {
+            if (!res.write(JSON.stringify({ value }) + '\n')) {
+              await new Promise<void>(resolve => { const done = () => { res.off('drain', done); controller.signal.removeEventListener('abort', done); resolve() }; res.once('drain', done); controller.signal.addEventListener('abort', done, { once: true }); if (controller.signal.aborted) done() })
+            }
+          }
+        } catch (error) { if (!controller.signal.aborted) res.write(JSON.stringify({ failure: ctx.typertGateway.wireStream.failure(error) }) + '\n') }
+        res.end(); return
+      }
       if (url.pathname === '/multi-host-probe/discussion') {
         if (payload.sessionId !== sessionId) { send({ error: 'wrong-room' }, 403); return }
         if (payload.runAgent && (!agentProbe || actor.canRun !== true)) { send({ error: 'execution-denied' }, 403); return }
@@ -108,7 +138,7 @@ async function start(ctx: Context): Promise<void> {
         changed(); send(result); return
       }
       const endpoint = url.pathname.split('/api/')[1]
-      if (!endpoint || !actions.includes(endpoint) || payload.method !== endpoint) { send({ error: 'endpoint-denied' }, 403); return }
+      if (!endpoint || ![...actions, ...(config.nativeMode ? ['session/page'] : [])].includes(endpoint) || payload.method !== endpoint) { send({ error: 'endpoint-denied' }, 403); return }
       // A delay reproduces switching hosts while a save is still in flight.
       if (endpoint === 'game/setOnePager' && JSON.stringify(payload).includes('DELAY:')) await new Promise(resolve => setTimeout(resolve, 700))
       traces.push({ actor: actor.name, action: endpoint, host: id, payload: payload.payload })

@@ -33,3 +33,15 @@ Status: implemented
 `test:agent` 独立验证真实排队修改、两个浏览器中的过程可见性、作者归属、重试去重和不可修改的夹具测试。独立 Node 与 Chromium 检查验证最终游戏行为。首次 Codex 尝试到达已配置端点，但以 `usage_limit_exceeded` 结束，模型调用数为零；不能计作 Codex 修改成功。纳入最新本地 main 后，Room 的 63 个文件、743 项测试通过。
 
 真实 Agent 验收使用 `kimi-code/k3-256k` 通过：两次完成的执行共享一个子会话；两个观察者都在运行期间看到 18 条工具调用／结果事件；最终游戏同时保留 Alice 的颜色修改和 Bob 的计分功能。Node 与 Chromium 独立验证行为，检查脚本哈希不变，重试没有增加执行。串行性由持久化的 `local-agent/execution` 开始／结束／开始／结束记录证明，并关联两条派发序号。Room 界面的开始时间与耗时投影采用不同的准入／结算边界，相加曾导致并发误报，不能作为串行性的判断依据。
+
+## 原生历史实验
+
+显式启用的 `--native` 模式按宿主/主体组合官方 Connection、Gateway、生成的 Session Remote 与 `SessionEventStream`。实验身份传输通过公开 `typertGateway.wireStream.open` 派发，保留结构化 Remote 错误并支持取消与背压，承载宿主真实 `$events` 代次及 `session/follow` 帧。此模式关闭原有通知循环，展示的消息来自官方历史窗口，客户端不另写回放算法。每个作用域在当前页面内保留切页前的草稿。
+
+`verify-native.mts` 覆盖两个浏览器上下文、真实断网、另一成员持续写入、补齐历史、准确作者、无重复记录、不同宿主相同 Session ID 和 Gateway 拒绝未授权会话。实验不代表完整原生时间线组合、Relay 身份/撤权、服务端重启、刷新持久草稿、不确定提交核对或 assistant token 恢复已完成。独立的[旅程提案](../../proposed/architecture/2026-11-14-shared-project-native-journey.zh.md)定义这些剩余验收。
+
+初次检查发现 Chromium 的离线模拟仍让已有 HTTP 响应继续传事件。验收现在同时设置离线并由服务端销毁已认证 Bob 主体的实际实验流，要求离线期间没有新消息送达、恢复后重新打开 `session/follow`。此前只看状态标记/代次的检查不足以证明恢复，不作为恢复证据记录。
+
+2026-11-14 实测：五组原生流验收通过，实际销毁响应后 Bob 的 `session/follow` 打开两次，恢复时再次发布 `replace`。离线期间看不到新消息；重连后恰好是预期的三条消息，作者为 Alice/Alice/Bob，序号无重复。未授权会话返回 `remote-access/denied`/403，浏览器异常为零。Room/游戏包的定向构建与 Room 743 项测试通过。首次全仓构建因等待共享生成锁而中止，本轮不声称完整全仓构建通过。
+
+原生流改动后，默认模式的八组浏览器验收也再次通过。

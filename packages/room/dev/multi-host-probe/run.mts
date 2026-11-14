@@ -9,6 +9,7 @@ const repo = resolve(import.meta.dirname, '../../../..')
 const harness = process.env.DSH_HARNESS ?? join(homedir(), 'code/deepseek-harness')
 const plugin = import.meta.dirname
 const agentMode = process.argv.includes('--agent')
+const nativeMode = process.argv.includes('--native')
 const agentProvider = process.env.PROBE_AGENT_PROVIDER ?? 'codex'
 if (!['codex', 'kimi'].includes(agentProvider)) throw new Error('Probe supports codex or kimi')
 const credentialSource = process.env.PROBE_AGENT_HOME ?? join(homedir(), '.dsh/local-agent', agentProvider)
@@ -19,7 +20,7 @@ const hosts = [
   { id: 'cloud', origin: 'http://127.0.0.1:3197/', actors: (agentMode ? ['Alice', 'Bob', 'Viewer'] : ['Alice', 'Bob']).map(name => ({ name, token: randomBytes(32).toString('hex'), canRun: agentMode && name !== 'Viewer' })) },
 ]
 const children: ChildProcess[] = []
-const runtime: any = { runRoot, hosts, agentMode, agentProvider, processes: {} }
+const runtime: any = { runRoot, hosts, agentMode, agentProvider, nativeMode, processes: {} }
 const copiedCredentials: string[] = []
 let closing = false
 async function stop() {
@@ -61,7 +62,7 @@ try {
     const patch = join(profile, 'probe.patch.yml')
     await writeFile(patch, `- insert:\n    - id: credentials\n      name: '@deepseek-ai/dsh-credentials-local'\n      config:\n        path: ${JSON.stringify(join(home, 'credentials.yaml'))}\n    - id: game\n      name: '@khorsheed/dsh-game'\n      config:\n        stateRoot: ${JSON.stringify(join(home, 'game-state'))}\n    - id: ui-settings-models\n      name: '@deepseek-ai/dsh-client-ui-settings-models'\n      config:\n        credentialOnboarding: false\n`)
     const configFile = join(home, 'probe-config.json')
-    await writeFile(configFile, JSON.stringify({ ...host, projectRoot, hosts, agentMode: agentMode && host.id === 'cloud', agentProvider }), { mode: 0o600 })
+    await writeFile(configFile, JSON.stringify({ ...host, projectRoot, hosts, nativeMode, agentMode: agentMode && host.id === 'cloud', agentProvider }), { mode: 0o600 })
     const install = spawn('pnpm', ['install'], { cwd: profile, stdio: ['ignore', 'pipe', 'pipe'] })
     let installation = ''; install.stdout?.on('data', x => { installation += x }); install.stderr?.on('data', x => { installation += x })
     const [code] = await once(install, 'exit'); if (code !== 0) throw new Error(installation)
