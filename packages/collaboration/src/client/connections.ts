@@ -1,0 +1,113 @@
+export interface Destination { id: string; name: string; address: string }
+export type ConnectionState = 'saved' | 'checking' | 'ready' | 'sign-in-required' | 'unavailable' | 'unsupported'
+export interface ConnectionStatus { state: ConnectionState; detail?: string }
+/** Adapters own authentication. Credentials never belong to a saved Destination. */
+export interface ConnectionAdapter {
+  id: string
+  description?: string
+  destinations?: readonly Destination[]
+  accepts(destination: Destination): boolean
+  check(destination: Destination, signal: AbortSignal): Promise<ConnectionStatus>
+  open(destination: Destination): void
+}
+export interface ConnectionSnapshot {
+  destinations: readonly Destination[]
+  statuses: Readonly<Record<string, ConnectionStatus>>
+  descriptions: readonly string[]
+}
+export const STORAGE_KEY = 'dsh.collaboration.connections.v1'
+
+/** Save only credential-free browser destinations, never owner-token links. */
+export function destinationAddress(value: string): string {
+  const url = new URL(value.trim())
+  const loopback = url.hostname === 'localhost' || url.hostname.endsWith('.localhost') || url.hostname === '127.0.0.1' || url.hostname === '[::1]'
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) throw Error('请使用 HTTPS 地址；本机测试可使用 HTTP。')
+  if (url.username || url.password || url.search) throw Error('请先在目标页面登录，再保存不含令牌或查询参数的地址。')
+  if (url.hash && !/^#session=[a-zA-Z0-9_-]+$/.test(url.hash)) throw Error('此地址含有不支持的片段，请使用开发机入口或会话地址。')
+  return url.href
+}
+
+export class Connections {
+  private saved: Destination[] = []
+  private adapters = new Map<string, ConnectionAdapter>()
+  private statuses: Record<string, ConnectionStatus> = {}
+  private checks = new Map<string, AbortController>()
+  private listeners = new Set<() => void>()
+  private snapshot: ConnectionSnapshot = { destinations: [], statuses: {}, descriptions: [] }
+  constructor(private storage: Pick<Storage, 'getItem' | 'setItem'>) {
+    try {
+      const data: unknown = JSON.parse(storage.getItem(STORAGE_KEY) ?? '[]')
+      if (Array.isArray(data)) this.saved = data.slice(0, 100).flatMap((entry: any) => {
+        try {
+          if (typeof entry.name !== 'string' || !entry.name.trim()) return []
+          const address = destinationAddress(entry.address)
+          return [{ id: address, name: entry.name.trim().slice(0, 80), address }]
+        } catch { return [] }
+      }).filter((entry, index, all) => all.findIndex(other => other.id === entry.id) === index)
+    } catch { /* Broken storage does not break the native sidebar. */ }
+    this.publish()
+  }
+  readonly getSnapshot = (): ConnectionSnapshot => this.snapshot
+  readonly subscribe = (listener: () => void): (() => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener) } }
+  private publish(): void {
+    const all = [...this.saved, ...[...this.adapters.values()].flatMap(adapter => adapter.destinations ?? [])]
+    this.snapshot = { destinations: all.filter((d, i) => all.findIndex(other => other.id === d.id) === i), statuses: { ...this.statuses }, descriptions: [...this.adapters.values()].flatMap(a => a.description ? [a.description] : []) }
+    for (const listener of this.listeners) listener()
+  }
+  private save(next: Destination[]): void {
+    // Commit storage first: a quota/permission error must not pretend to save.
+    this.storage.setItem(STORAGE_KEY, JSON.stringify(next))
+    this.saved = next
+    this.publish()
+  }
+  add(name: string, value: string): void {
+    if (!name.trim()) throw Error('请填写开发机名称。')
+    const address = destinationAddress(value)
+    if (this.snapshot.destinations.some(d => new URL(d.address).origin === new URL(address).origin)) throw Error('此站点已有开发机入口，请在目标开发机里切换工作区。')
+    if (this.saved.length >= 100) throw Error('连接数量已达上限，请先移除不再使用的连接。')
+    this.save([...this.saved, { id: address, name: name.trim().slice(0, 80), address }])
+  }
+  rename(id: string, name: string): void {
+    if (!name.trim()) throw Error('请填写开发机名称。')
+    this.save(this.saved.map(d => d.id === id ? { ...d, name: name.trim().slice(0, 80) } : d))
+  }
+  isSaved(id: string): boolean { return this.saved.some(d => d.id === id) }
+  remove(id: string): void {
+    this.save(this.saved.filter(d => d.id !== id))
+    this.checks.get(id)?.abort(); this.checks.delete(id); delete this.statuses[id]; this.publish()
+  }
+  registerAdapter(adapter: ConnectionAdapter): () => void {
+    if (this.adapters.has(adapter.id)) throw Error('Connection adapter already registered')
+    for (const d of adapter.destinations ?? []) destinationAddress(d.address)
+    this.adapters.set(adapter.id, adapter); this.publish()
+    return () => {
+      this.adapters.delete(adapter.id)
+      for (const [id, controller] of this.checks) { controller.abort(); this.checks.delete(id) }
+      this.statuses = {}; this.publish()
+    }
+  }
+  private destination(id: string): Destination {
+    const destination = this.snapshot.destinations.find(d => d.id === id)
+    if (!destination) throw Error('连接已移除。')
+    return destination
+  }
+  async check(id: string): Promise<void> {
+    const destination = this.destination(id), adapter = [...this.adapters.values()].find(a => a.accepts(destination))
+    this.checks.get(id)?.abort()
+    const controller = new AbortController(); this.checks.set(id, controller)
+    this.statuses[id] = { state: 'checking' }; this.publish()
+    let status: ConnectionStatus
+    try {
+      status = adapter ? await adapter.check(destination, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)])) : { state: 'unsupported', detail: '此入口暂不支持连接检测，请打开开发机，在目标页面完成登录。' }
+    } catch { status = { state: 'unavailable', detail: '暂时无法连接，请检查网络后重试。' } }
+    if (controller.signal.aborted || this.checks.get(id) !== controller) return
+    this.checks.delete(id); this.statuses[id] = status; this.publish()
+  }
+  open(id: string, navigate: (address: string) => void): void {
+    const destination = this.destination(id)
+    const adapter = [...this.adapters.values()].find(a => a.accepts(destination))
+    if (adapter) adapter.open(destination)
+    else navigate(destination.address)
+  }
+  dispose(): void { for (const c of this.checks.values()) c.abort(); this.checks.clear(); this.listeners.clear() }
+}

@@ -150,3 +150,11 @@ The final parent Session summary is still `blank: true` after both child executi
 
 
 The child-history/preset follow-up expands the conversation acceptance to ten groups. The original Agent preset page now receives its explicit roster-read grant; recorded member children with a matching parent receive history-read grants, including refresh. Unrelated private history remains denied. That read-only step did not grant direct child execution or settings mutations; the member acceptance now grants participant sends. Native row controls are already present but suppressed for blank parents: three existing local Rooms had native parent turns before Room creation, whereas this fixture creates Room directly and only executes its child. This is a creation-path difference, not a cloud-only loss of native capabilities. The tested instance keeps both completed Agent runs.
+
+## Installable connection settings
+
+Run `pnpm start:connections` and `pnpm test:connections` from this probe directory after building `@khorsheed/dsh-collaboration`. This mode uses ports 3796/3797, `lib/connections-runtime.json` and a distinct admission cookie, so an existing 3196/3197 native-conversation instance can remain available. It does not reuse the old fixture selector.
+
+The installable package contributes the native Plugins → Machine Connections summary/detail entry and a sidebar picker; the original workspace browser remains untouched. Seven browser groups cover configuration persistence, rejected credential URLs, truthful unverified state without an adapter, actual fixture catalog checks and network retry, attachment protection, text-draft isolation and narrow/wide layout. Evidence goes to ignored `lib/connections-results.json`. No model call is needed for this acceptance.
+
+The optional lab adapter alone owns disposable identities. Opening a user-saved address without an adapter is ordinary navigation, not proof of authenticated collaboration. Production Relay authentication, principal lifecycle and revocation remain unverified. See the [implementation note](../../../../.agents/notes/implemented/feature/2026-11-14-collaboration-connections.md) for the boundary and current limitations.

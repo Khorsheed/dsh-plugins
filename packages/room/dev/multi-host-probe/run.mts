@@ -10,7 +10,8 @@ const repo = resolve(import.meta.dirname, '../../../..')
 const harness = process.env.DSH_HARNESS ?? join(homedir(), 'code/deepseek-harness')
 const plugin = import.meta.dirname
 const agentMode = process.argv.includes('--agent')
-const selectorMode = process.argv.includes('--selector')
+const connectionsMode = process.argv.includes('--connections')
+const selectorMode = process.argv.includes('--selector') || connectionsMode
 const catalogMode = process.argv.includes('--catalog') || selectorMode
 const switchMode = process.argv.includes('--switch') || catalogMode
 const pageMode = process.argv.includes('--page') || switchMode
@@ -28,12 +29,14 @@ if (agentMode) {
 const credentialSource = process.env.PROBE_AGENT_HOME ?? join(homedir(), '.dsh/local-agent', agentProvider)
 await mkdir(join(plugin, 'lib/runs'), { recursive: true })
 const runRoot = await mkdtemp(join(plugin, 'lib/runs/run-'))
+const firstPort = connectionsMode ? 3796 : 3196
+const runtimeFile = connectionsMode ? 'connections-runtime.json' : 'runtime.json'
 const hosts = [
-  { id: 'local', origin: 'http://127.0.0.1:3196/', actors: [{ name: 'Alice', token: randomBytes(32).toString('hex') }] },
-  { id: 'cloud', origin: 'http://127.0.0.1:3197/', actors: (agentMode ? ['Alice', 'Bob', 'Viewer'] : ['Alice', 'Bob']).map(name => ({ name, token: randomBytes(32).toString('hex'), canRun: agentMode && name !== 'Viewer' })) },
+  { id: 'local', origin: `http://127.0.0.1:${firstPort}/`, actors: [{ name: 'Alice', token: randomBytes(32).toString('hex') }] },
+  { id: 'cloud', origin: `http://127.0.0.1:${firstPort + 1}/`, actors: (agentMode ? ['Alice', 'Bob', 'Viewer'] : ['Alice', 'Bob']).map(name => ({ name, token: randomBytes(32).toString('hex'), canRun: agentMode && name !== 'Viewer' })) },
 ]
 const children: ChildProcess[] = []
-const runtime: any = { runRoot, hosts, agentMode, agentProvider, nativeMode, pageMode, switchMode, catalogMode, selectorMode, processes: {} }
+const runtime: any = { runRoot, hosts, agentMode, agentProvider, nativeMode, pageMode, switchMode, catalogMode, selectorMode, connectionsMode, processes: {} }
 const copiedCredentials: string[] = []
 let closing = false
 async function stop() {
@@ -58,6 +61,7 @@ try {
       '@khorsheed/dsh-game': join(repo, 'packages/game'),
       '@khorsheed/dsh-room-multi-host-probe': plugin,
     }
+    if (connectionsMode) packages['@khorsheed/dsh-collaboration'] = join(repo, 'packages/collaboration')
     if (agentMode && host.id === 'cloud') {
       packages['@khorsheed/dsh-local-agent'] = join(repo, 'packages/local-agent')
       packages[`@khorsheed/dsh-local-agent-${agentProvider}`] = join(repo, `packages/local-agent-${agentProvider}`)
@@ -76,7 +80,7 @@ try {
     await writeFile(patch, `- insert:\n    - id: credentials\n      name: '@deepseek-ai/dsh-credentials-local'\n      config:\n        path: ${JSON.stringify(join(home, 'credentials.yaml'))}\n    - id: game\n      name: '@khorsheed/dsh-game'\n      config:\n        stateRoot: ${JSON.stringify(join(home, 'game-state'))}\n    - id: ui-settings-models\n      name: '@deepseek-ai/dsh-client-ui-settings-models'\n      config:\n        credentialOnboarding: false\n`)
     if (catalogMode) await writeFile(patch, (await readFile(patch, 'utf8')) + "- id: session-query-sqlite\n  config:\n    path: ':memory:'\n    openAt: first-search\n- id: ui-settings-general\n  config:\n    welcomeNoticeVersion: '2026-09-28.1'\n")
     const configFile = join(home, 'probe-config.json')
-    await writeFile(configFile, JSON.stringify({ ...host, projectRoot, hosts, nativeMode, pageMode, switchMode, catalogMode, selectorMode, agentMode: agentMode && host.id === 'cloud', agentProvider }), { mode: 0o600 })
+    await writeFile(configFile, JSON.stringify({ ...host, projectRoot, hosts, nativeMode, pageMode, switchMode, catalogMode, selectorMode, connectionsMode, agentMode: agentMode && host.id === 'cloud', agentProvider }), { mode: 0o600 })
     const install = spawn('pnpm', ['install'], { cwd: profile, stdio: ['ignore', 'pipe', 'pipe'] })
     let installation = ''; install.stdout?.on('data', x => { installation += x }); install.stderr?.on('data', x => { installation += x })
     const [code] = await once(install, 'exit'); if (code !== 0) throw new Error(installation)
@@ -104,7 +108,7 @@ try {
     if (!ready.ok) throw new Error(`${host.id}: probe route did not activate (HTTP ${ready.status})`)
     await ready.arrayBuffer()
   }
-  await writeFile(join(plugin, 'lib/runtime.json'), JSON.stringify(runtime), { mode: 0o600 })
-  console.log('Ready: isolated hosts 3196 / 3197. Authentication is saved privately in lib/runtime.json.')
+  await writeFile(join(plugin, 'lib', runtimeFile), JSON.stringify(runtime), { mode: 0o600 })
+  console.log(`Ready: isolated hosts ${firstPort} / ${firstPort + 1}. Authentication is saved privately in lib/${runtimeFile}.`)
   await Promise.all(children.map(child => once(child, 'exit')))
 } catch (error) { console.error(String(error).replace(/token=[^\s&]+/g, 'token=<redacted>')); await stop(); process.exitCode = 1 }

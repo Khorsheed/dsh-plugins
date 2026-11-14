@@ -8,7 +8,7 @@ export function installSwitchPage(ctx: Context, config: any) {
     origin: `http://${host.id}-${actor.name.toLowerCase()}.localhost:${port}`,
   })))
   const defaults = (host: string) => destinations.find((d: any) => d.host === host && d.actor === (host === 'local' ? 'Alice' : 'Bob'))
-  const cookieName = 'native-switch-admission'
+  const cookieName = config.connectionsMode ? 'connections-probe-admission' : 'native-switch-admission'
   return ctx.webServer.register({ kind: 'prefix', path: '/native-switch', handler: async (req, res) => {
     const authority = req.headers.host
     const scope = destinations.find((d: any) => new URL(d.origin).host === authority)

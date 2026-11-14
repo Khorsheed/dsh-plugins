@@ -1,0 +1,123 @@
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { PanelRoot, PanelHeader } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
+import { Connections, type ConnectionAdapter, type ConnectionState } from './connections.ts'
+import css from './style.module.css'
+
+export interface CollaborationUi {
+  connections: Connections
+  registerAdapter(adapter: ConnectionAdapter): () => void
+  openManager(): void
+}
+
+const labels: Record<ConnectionState, string> = { saved: '已保存 · 尚未验证', checking: '正在检查…', ready: '已验证', 'sign-in-required': '需要登录', unavailable: '暂不可用', unsupported: '请在目标页面确认连接' }
+export const inject = ['slots']
+
+/** Decorates public seats only; the original workspace browser remains intact. */
+export function apply(ctx: any): void {
+  let storage: Storage
+  try { storage = localStorage } catch {
+    storage = { getItem: () => null, setItem: () => { throw Error('浏览器无法保存连接，请检查存储权限。') } } as unknown as Storage
+  }
+  const connections = new Connections(storage)
+  let managing = false
+  const listeners = new Set<() => void>()
+  const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } }
+  const setManaging = (value: boolean) => { managing = value; for (const listener of listeners) listener() }
+  const ui: CollaborationUi = { connections, registerAdapter: adapter => connections.registerAdapter(adapter), openManager: () => {
+    const navigation = ctx.get('pluginNavigation')
+    if (navigation) navigation.openList()
+    else setManaging(true)
+  } }
+  ctx.provide('collaborationUi', ui)
+  ctx.effect(() => () => connections.dispose())
+
+  const blocked = (): string => {
+    const sessions = ctx.get('sessions'), list = sessions?.list.getSnapshot()
+    const current = list && (Object.values(list.byId) as any[]).find(row => row.retainedBy?.mainView > 0)
+    const state = current && ctx.get('conversation')?.input.for(sessions.scope(current.id)).state.getSnapshot()
+    if (state?.attachmentIds.length) return '有未发送的附件，请先发送或移除后再切换。'
+    if (state && !['plain', 'claimed'].includes(state.phase)) return '消息正在提交，请等待提交结果后再切换。'
+    return ''
+  }
+  const open = (id: string) => {
+    const reason = blocked()
+    if (reason) throw Error(reason)
+    connections.open(id, address => location.assign(address))
+  }
+  ctx.effect(() => {
+    const guard = (event: BeforeUnloadEvent) => { if (blocked()) { event.preventDefault(); event.returnValue = '' } }
+    window.addEventListener('beforeunload', guard)
+    return () => window.removeEventListener('beforeunload', guard)
+  })
+
+  function Manager() {
+    const snapshot = useSyncExternalStore(connections.subscribe, connections.getSnapshot)
+    const [name, setName] = useState(''), [address, setAddress] = useState(''), [error, setError] = useState('')
+    const [editing, setEditing] = useState<string | null>(null), [rename, setRename] = useState('')
+    const attempt = (action: () => void) => { try { action(); setError('') } catch (error) { setError(error instanceof Error ? error.message : '操作失败，请重试。') } }
+    return <PanelRoot className={css.panel}>
+      <div className={css.content} data-collaboration-manager>
+        <p>连接保存于此浏览器。打开目标开发机后，在它的页面完成登录；保存地址不会授予访问权限。</p>
+        {snapshot.descriptions.map(text => <p key={text} role="note">{text}</p>)}
+        <form className={css.form} onSubmit={event => { event.preventDefault(); attempt(() => { connections.add(name, address); setName(''); setAddress('') }) }}>
+          <label>开发机名称<input aria-label="开发机名称" value={name} maxLength={80} onChange={e => setName(e.target.value)} placeholder="例如：云端游戏开发机" required /></label>
+          <label>访问地址<input aria-label="开发机访问地址" value={address} onChange={e => setAddress(e.target.value)} placeholder="https://…" type="url" required /></label>
+          <button type="submit">添加开发机</button>
+        </form>
+        {error && <p role="alert">{error}</p>}
+        {!snapshot.destinations.length && <p>还没有添加开发机。本地工作区可以照常使用。</p>}
+        <div className={css.list}>
+          {snapshot.destinations.map(destination => <section key={destination.id} className={css.card} data-connection-id={destination.id}>
+            {editing === destination.id ? <form onSubmit={e => { e.preventDefault(); attempt(() => { connections.rename(destination.id, rename); setEditing(null) }) }}>
+              <input aria-label="连接新名称" value={rename} maxLength={80} onChange={e => setRename(e.target.value)} required />
+              <button type="submit">保存名称</button><button type="button" onClick={() => setEditing(null)}>取消</button>
+            </form> : <strong>{destination.name}</strong>}
+            <span className={css.address}>{destination.address}</span>
+            <span role="status">{labels[snapshot.statuses[destination.id]?.state ?? 'saved']}</span>
+            {snapshot.statuses[destination.id]?.detail && <p>{snapshot.statuses[destination.id]?.detail}</p>}
+            <div className={css.actions}>
+              <button onClick={() => attempt(() => open(destination.id))}>打开开发机</button>
+              <button disabled={snapshot.statuses[destination.id]?.state === 'checking'} onClick={() => { void connections.check(destination.id).catch(() => setError('连接已移除。')) }}>检查连接</button>
+              {connections.isSaved(destination.id) && <><button onClick={() => { setEditing(destination.id); setRename(destination.name) }}>重命名</button><button onClick={() => attempt(() => connections.remove(destination.id))}>移除连接</button></>}
+            </div>
+          </section>)}
+        </div>
+        <p>移除连接只删除入口，不会删除远端工作区、会话或文件。登录授权的撤销在目标服务中管理。</p>
+      </div>
+    </PanelRoot>
+  }
+  function Picker({ wide = true }: { wide?: boolean }) {
+    const snapshot = useSyncExternalStore(connections.subscribe, connections.getSnapshot)
+    const [error, setError] = useState('')
+    const current = snapshot.destinations.find(d => new URL(d.address).origin === location.origin)
+    return <div className={css.picker} data-collaboration-picker>
+      <select aria-label="切换开发机" value={current?.id ?? ''} onChange={e => {
+        if (e.target.value === 'manage') { ui.openManager(); return }
+        try { open(e.target.value); setError('') } catch (error) { setError(error instanceof Error ? error.message : '暂时无法切换。') }
+      }}>
+        {!current && <option value="">{wide ? '当前开发机' : '当前'}</option>}
+        {snapshot.destinations.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+        <option value="manage">配置开发机（插件）…</option>
+      </select>
+      {error && <p role="alert">{error}</p>}
+    </div>
+  }
+  function Overlay() {
+    const visible = useSyncExternalStore(subscribe, () => managing)
+    const ref = useRef<HTMLDialogElement>(null)
+    useEffect(() => { if (visible) ref.current?.showModal(); else ref.current?.close() }, [visible])
+    return <dialog ref={ref} className={css.dialog} aria-label="管理开发机连接" onCancel={() => setManaging(false)} onClose={() => setManaging(false)}>
+      <button className={css.close} aria-label="关闭连接管理" onClick={() => setManaging(false)}>×</button>
+      {visible && <><PanelHeader title="开发机连接" moreLabel="更多" /><Manager /></>}
+    </dialog>
+  }
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register({ name: 'shell.overlay', id: 'collaboration-connections' }, Overlay))
+  ctx.slots.inject('sidebar.session.action', () => ctx.slots.register({ name: 'sidebar.session.action', id: 'collaboration-selector', priority: -90 },
+    ({ children, wide }: any) => <div className={css.top}><Picker wide={wide} /><div className={css.nativeActions}>{children}</div></div>))
+  ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({ name: 'sidebar.footer.action', id: 'collaboration-manage' },
+    ({ wide, useRemoteAccess }: any) => useRemoteAccess?.('session/create') === false ? <Picker wide={wide} /> : null))
+  ctx.slots.inject('plugins.item', () => ctx.slots.register({ name: 'plugins.item', id: 'collaboration', order: 110, label: () => '开发机连接' },
+    ({ view }: { view: 'summary' | 'page' }) => view === 'summary'
+      ? <span>添加和管理开发机地址，在本地与云端工作区之间切换。</span>
+      : <Manager />))
+}

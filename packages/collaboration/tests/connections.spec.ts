@@ -1,0 +1,69 @@
+import { describe, expect, it, vi } from 'vitest'
+import { Connections, destinationAddress, STORAGE_KEY, type ConnectionAdapter } from '../src/client/connections.ts'
+
+function memory(initial = '[]') {
+  let value = initial
+  return { getItem: () => value, setItem: (_key: string, next: string) => { value = next } }
+}
+const address = 'https://dev.example.test/'
+const adapter = (over: Partial<ConnectionAdapter> = {}): ConnectionAdapter => ({ id: 'test', accepts: () => true, check: async () => ({ state: 'ready' }), open: () => {}, ...over })
+
+describe('connection preferences and authorization boundaries', () => {
+  it('keeps credentials out of saved destinations and rejects executable/insecure addresses', () => {
+    for (const url of ['javascript:alert(1)', 'file:///etc/passwd', 'http://example.test', 'https://u:p@example.test', 'https://example.test/?token=secret', 'https://example.test/#access=secret', 'http://localhost.example.test']) expect(() => destinationAddress(url)).toThrow()
+    expect(destinationAddress('http://cloud-alice.localhost:3196/native-switch/cloud/')).toContain('cloud-alice.localhost')
+    expect(destinationAddress(address + '#session=abc-123')).toContain('#session=abc-123')
+  })
+  it('persists add/rename/remove but never persists verified access', async () => {
+    const storage = memory(), store = new Connections(storage)
+    store.add('Cloud', address); store.registerAdapter(adapter()); await store.check(address)
+    expect(store.getSnapshot().statuses[address]?.state).toBe('ready')
+    store.rename(address, 'Team'); const restored = new Connections(storage)
+    expect(restored.getSnapshot().destinations[0]?.name).toBe('Team')
+    expect(restored.getSnapshot().statuses).toEqual({})
+    restored.remove(address); expect(new Connections(storage).getSnapshot().destinations).toEqual([])
+  })
+  it('does not treat a saved URL as authentication or invent a network result', async () => {
+    const store = new Connections(memory()); store.add('Cloud', address)
+    expect(store.getSnapshot().statuses[address]).toBeUndefined()
+    await store.check(address); expect(store.getSnapshot().statuses[address]?.state).toBe('unsupported')
+    const navigate = vi.fn(); store.open(address, navigate); expect(navigate).toHaveBeenCalledWith(address)
+  })
+  it('does not present two paths on one origin as isolated development machines', () => {
+    const store = new Connections(memory()); store.add('Cloud', address)
+    expect(() => store.add('Other host?', address + 'another-share/')).toThrow()
+    store.add('Separate machine', 'https://other.example.test/')
+    expect(store.getSnapshot().destinations).toHaveLength(2)
+  })
+  it('does not turn failed persistence into a successful UI change', () => {
+    const store = new Connections({ getItem: () => null, setItem: () => { throw Error('quota') } })
+    expect(() => store.add('Cloud', address)).toThrow('quota')
+    expect(store.getSnapshot().destinations).toEqual([])
+  })
+  it('ignores a late check after connection removal', async () => {
+    let finish!: (value: { state: 'ready' }) => void
+    const store = new Connections(memory()); store.add('Cloud', address)
+    store.registerAdapter(adapter({ check: () => new Promise(resolve => { finish = resolve }) }))
+    const check = store.check(address); store.remove(address); finish({ state: 'ready' }); await check
+    expect(store.getSnapshot().statuses).toEqual({}); expect(store.getSnapshot().destinations).toEqual([])
+  })
+  it('keeps the newest authorization check when an older response arrives last', async () => {
+    let finish!: (value: { state: 'ready' }) => void
+    const store = new Connections(memory()); store.add('Cloud', address)
+    const check = vi.fn().mockImplementationOnce(() => new Promise(resolve => { finish = resolve })).mockResolvedValue({ state: 'sign-in-required' })
+    store.registerAdapter(adapter({ check })); const old = store.check(address); await store.check(address)
+    finish({ state: 'ready' }); await old
+    expect(store.getSnapshot().statuses[address]?.state).toBe('sign-in-required')
+  })
+  it('keeps adapter identities ephemeral and invalidates their checks on unload', async () => {
+    const storage = memory(), store = new Connections(storage)
+    const remove = store.registerAdapter(adapter({ destinations: [{ id: 'cloud', name: 'Cloud', address }] }))
+    await store.check('cloud'); expect(storage.getItem(STORAGE_KEY)).toBe('[]')
+    remove(); expect(store.getSnapshot().destinations).toEqual([]); expect(store.getSnapshot().statuses).toEqual({})
+  })
+  it('degrades corrupt or unsafe stored data without breaking native UI', () => {
+    expect(new Connections(memory('bad json')).getSnapshot().destinations).toEqual([])
+    const store = new Connections(memory(JSON.stringify([{ name: 'unsafe', address: 'https://dev.example.test/?token=secret' }, { name: 'good', address }])))
+    expect(store.getSnapshot().destinations.map(d => d.name)).toEqual(['good'])
+  })
+})

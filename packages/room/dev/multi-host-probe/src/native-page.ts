@@ -42,7 +42,7 @@ export function installNativePage(ctx: Context, config: any, peers: Map<string, 
         // Public resource API renders the opening access snapshot for this non-owner Peer.
         const response = await ctx.webServer.readResource(new Request(new URL('/', config.origin)), peer)
         if (!response.ok) { await respond(res, response); return }
-        const meta = { actor: actor.name, host: config.id, sessionId, prefix, switchMode: config.switchMode, catalogMode: config.catalogMode, selectorMode: config.selectorMode }
+        const meta = { actor: actor.name, host: config.id, sessionId, prefix, switchMode: config.switchMode, catalogMode: config.catalogMode, selectorMode: config.selectorMode, connectionsMode: config.connectionsMode }
         const boot = `window.__nativePageProbeMeta=${JSON.stringify(meta)};(${nativeCarrier.toString()})();`
         let html = await response.text()
         // Initial shell scripts are resources too; subsequent bundles use loadBundle below.

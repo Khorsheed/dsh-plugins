@@ -94,6 +94,8 @@ Current candidate scope: one browser window, a local/cloud host selector with th
 
 Stage 1 progress: the [origin-isolation probe](../../implemented/testing/2026-11-14-multi-host-room-probe.md#browser-origin-isolation-follow-up) passes 12 browser groups, including native text/quote persistence, principal isolation, navigation recovery, a real image-draft guard and per-host catalog failure. It does not prove arbitrary attachment/reference persistence, uncertain writes or production authentication. The user has no Relay endpoint available and authorizes completing local two-host verification first; authentication/revocation stays a release gate, while independent navigation work can proceed.
 
+Stage 1 configuration slice: the independent [Machine Connections package](../../implemented/feature/2026-11-14-collaboration-connections.md) provides address management through the native Plugins list/detail page, with a sidebar picker over the unchanged workspace browser. Seven Chromium groups verify this journey in the isolated two-host fixture. Saved addresses are browser preferences, not authorization; production Relay authentication, renewal and revocation remain open.
+
 ### Earlier Stage 2 candidate — native-looking aggregate navigation
 
 - Shadow only the workspace region, preserving the native sidebar shell. Reuse public Session/Workspace APIs and native visual conventions; do not deep-copy the full workspace browser or claim its internal search/filter components are independent stable factories.

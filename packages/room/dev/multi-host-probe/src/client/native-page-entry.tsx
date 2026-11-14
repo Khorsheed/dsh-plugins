@@ -1,3 +1,4 @@
+import { installConnectionsAdapter } from './connections-adapter.ts'
 import { createElement, useEffect, useState } from 'react'
 import { installHostSelector, selectedSessionKey } from './host-selector.tsx'
 import { installCatalogList } from './workspace-catalog.tsx'
@@ -22,6 +23,7 @@ export function installNativePageEntry(ctx: any, config?: any) {
   }
   ctx.effect(() => sessions.list.subscribe(openWhenListed))
   openWhenListed()
+  if (meta?.connectionsMode) { installConnectionsAdapter(ctx, meta); return }
   if (meta?.selectorMode) { installHostSelector(ctx, meta); return }
   if (meta?.catalogMode) { installCatalogList(ctx, meta); return }
   if (meta?.switchMode) { installSwitchList(ctx, meta); return }
