@@ -101,7 +101,10 @@ export interface MemberComposerInjected {
 
 /** Full chain props after the member selector accepts the owner currency. */
 export type MemberComposerProps =
-  PropsRuntime<'conversation.composer'> & { matched: MemberComposerMatch } & PropsLocale<typeof NS> & MemberComposerInjected
+  PropsRuntime<'conversation.composer'> & { matched: MemberComposerMatch } & PropsLocale<typeof NS> & MemberComposerInjected & {
+    /** Native global access hook; optional for compositions predating that standard seat. */
+    useRemoteAccess?: (action: 'localAgentGateway/promptMember' | 'localAgentGateway/stopMember' | 'localAgentGateway/setMemberModel') => boolean
+  }
 
 /** Membership probe state: undefined = still checking, null = not a member. */
 type Membership = LocalAgentDelegationView | null | undefined
@@ -171,8 +174,12 @@ export function resetMembershipCache(): void {
  * @returns the composer, the neutral checking state while probing, or the
  *   read-only panel when not a member.
  */
-export function MemberComposer({ matched, useSession, useProjection, memberOf, promptMember, stopMember, activeDelegations, memberModel, setMemberModel, runningBackgroundTasks, renderMemberConfiguration, renderMemberInbox, renderMemberTools, t }: MemberComposerProps) {
+export function MemberComposer({ matched, useSession, useProjection, useRemoteAccess, memberOf, promptMember, stopMember, activeDelegations, memberModel, setMemberModel, runningBackgroundTasks, renderMemberConfiguration, renderMemberInbox, renderMemberTools, t }: MemberComposerProps) {
   const [membership, setMembership] = useState<Membership>(() => membershipCache.get(matched.childSessionId))
+  const [probeFailed, setProbeFailed] = useState(false)
+  const canPrompt = useRemoteAccess?.('localAgentGateway/promptMember') !== false
+  const canStop = useRemoteAccess?.('localAgentGateway/stopMember') !== false
+  const canConfigure = useRemoteAccess?.('localAgentGateway/setMemberModel') !== false
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   const inputRequest = useRef<{ child: string; text: string; id: string }>()
@@ -242,8 +249,9 @@ export function MemberComposer({ matched, useSession, useProjection, memberOf, p
     // from the one-shot read-only fallback to the writable member box on its
     // own, without a session re-enter. An UNDEFINED answer is an RPC failure,
     // never membership evidence: it keeps the neutral checking state and
-    // retries within a bounded budget before degrading to the read-only
-    // panel, so a transient failure never flashes "one-shot" at a member.
+    // retries within a bounded budget before showing a verification failure.
+    // Exhausted retries are still not evidence of a one-shot session.
+    setProbeFailed(false)
     let cancelled = false
     let timer: ReturnType<typeof setTimeout> | undefined
     let attempts = 0
@@ -254,9 +262,9 @@ export function MemberComposer({ matched, useSession, useProjection, memberOf, p
         timer = setTimeout(probe, MEMBER_PROBE_RETRY_MS)
         return
       }
-      const resolved = view === undefined ? null : view
-      if (resolved !== null) membershipCache.set(childId, resolved)
-      setMembership(resolved)
+      if (view === undefined) { setProbeFailed(true); return }
+      if (view !== null) membershipCache.set(childId, view)
+      setMembership(view)
     }
     const probe = (): void => {
       // A rejected RPC is the same transient failure as an undefined value.
@@ -296,6 +304,9 @@ export function MemberComposer({ matched, useSession, useProjection, memberOf, p
     return () => { document.removeEventListener('mousedown', onPointerDown) }
   }, [modelMenuOpen])
 
+  if (probeFailed && membership === undefined) {
+    return <div className={css.frame} role="alert"><span>{t('member.checkFailed')}</span></div>
+  }
   if (membership === undefined) {
     return <div className={css.frame} role="status"><span>{t('member.checking')}</span></div>
   }
@@ -309,6 +320,10 @@ export function MemberComposer({ matched, useSession, useProjection, memberOf, p
         <span>{t('member.readonly.body')}</span>
       </div>
     )
+  }
+
+  if (!canPrompt) {
+    return <div className={css.frame} role="status"><span>{t('member.noSendPermission')}</span></div>
   }
 
   const busy = sending || (running && renderMemberInbox === undefined)
@@ -446,12 +461,12 @@ export function MemberComposer({ matched, useSession, useProjection, memberOf, p
               Send/Stop circle — the official composer's order (model seat →
               send, ui-model-selection's ModelSelect). */}
           {renderMemberTools?.(matched.childSessionId, 'composer')}
-          {renderMemberConfiguration !== undefined ? renderMemberConfiguration(matched.childSessionId) : modelInfo !== null && (
+          {canConfigure && renderMemberConfiguration !== undefined ? renderMemberConfiguration(matched.childSessionId) : modelInfo !== null && (
             <div className={css.modelPicker} ref={modelPickerRef}>
               <button
                 type="button"
                 className={css.modelChip}
-                disabled={busy || !modelInfo.switchable}
+                disabled={!canConfigure || busy || !modelInfo.switchable}
                 title={!modelInfo.switchable && modelInfo.reason !== undefined
                   ? modelInfo.reason
                   : t('member.model.title', { model: modelLabel(modelInfo), source: t(MODEL_SOURCE_KEYS[modelInfo.source]) })}
@@ -503,7 +518,7 @@ export function MemberComposer({ matched, useSession, useProjection, memberOf, p
               )}
             </div>
           )}
-          {running && (
+          {running && canStop && (
             <button type="button" className={css.primary} aria-label={t('member.stop')} onClick={stop}>
               <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden>
                 <rect x="3" y="3" width="10" height="10" rx="3" fill="currentColor" />

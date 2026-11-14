@@ -191,14 +191,24 @@ describe('MemberComposer', () => {
     expect(memberOf).toHaveBeenCalledTimes(2)
   })
 
-  it('degrades to the read-only panel only after the RPC retry budget is spent', async () => {
+  it('shows verification failure rather than claiming one-shot after the RPC retry budget is spent', async () => {
     const memberOf = vi.fn().mockResolvedValue(undefined)
     render(<MemberComposer {...props({ memberOf })} />)
 
     expect(await screen.findByText(zh['member.checking'])).toBeTruthy()
-    expect(await screen.findByText(zh['member.readonly.title'], {}, { timeout: 2000 })).toBeTruthy()
+    expect(await screen.findByText(zh['member.checkFailed'], {}, { timeout: 2000 })).toBeTruthy()
+    expect(screen.queryByText(zh['member.readonly.title'])).toBeNull()
     // Initial probe + MEMBER_PROBE_RETRIES (2) retries.
     expect(memberOf).toHaveBeenCalledTimes(3)
+  })
+
+  it('keeps a confirmed member read-only when the role cannot send', async () => {
+    const promptMember = vi.fn()
+    render(<MemberComposer {...props({ promptMember, useRemoteAccess: () => false } as any)} />)
+    expect(await screen.findByText(zh['member.noSendPermission'])).toBeTruthy()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(screen.queryByText(zh['member.readonly.title'])).toBeNull()
+    expect(promptMember).not.toHaveBeenCalled()
   })
 
   it('serves a re-entered member session from the cache — first frame writable, no re-probe', async () => {
