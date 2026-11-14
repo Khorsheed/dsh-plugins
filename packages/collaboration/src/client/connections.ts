@@ -9,6 +9,8 @@ export interface ConnectionAdapter {
   accepts(destination: Destination): boolean
   check(destination: Destination, signal: AbortSignal): Promise<ConnectionStatus>
   open(destination: Destination): void
+  /** Optional entry-owned name storage; never changes the target's identity. */
+  rename?(destination: Destination, name: string): Promise<void>
 }
 export interface ConnectionSnapshot {
   destinations: readonly Destination[]
@@ -67,11 +69,20 @@ export class Connections {
     if (this.saved.length >= 100) throw Error('连接数量已达上限，请先移除不再使用的连接。')
     this.save([...this.saved, { id: address, name: name.trim().slice(0, 80), address }])
   }
-  rename(id: string, name: string): void {
+  async rename(id: string, name: string): Promise<void> {
     if (!name.trim()) throw Error('请填写开发机名称。')
-    this.save(this.saved.map(d => d.id === id ? { ...d, name: name.trim().slice(0, 80) } : d))
+    const label = name.trim().slice(0, 80)
+    if (this.isSaved(id)) { this.save(this.saved.map(d => d.id === id ? { ...d, name: label } : d)); return }
+    const destination = this.destination(id)
+    const adapter = [...this.adapters.values()].find(a => a.accepts(destination) && a.rename)
+    if (!adapter?.rename) throw Error('此连接暂不支持重命名。')
+    await adapter.rename(destination, label)
+    if (this.adapters.get(adapter.id) !== adapter) return
+    if (adapter.destinations) adapter.destinations = adapter.destinations.map(d => d.id === id ? { ...d, name: label } : d)
+    this.publish()
   }
   isSaved(id: string): boolean { return this.saved.some(d => d.id === id) }
+  canRename(id: string): boolean { return this.isSaved(id) || [...this.adapters.values()].some(a => !!a.rename && a.accepts(this.destination(id))) }
   remove(id: string): void {
     this.save(this.saved.filter(d => d.id !== id))
     this.checks.get(id)?.abort(); this.checks.delete(id); delete this.statuses[id]; this.publish()
@@ -79,7 +90,7 @@ export class Connections {
   registerAdapter(adapter: ConnectionAdapter): () => void {
     if (this.adapters.has(adapter.id)) throw Error('Connection adapter already registered')
     for (const d of adapter.destinations ?? []) destinationAddress(d.address)
-    this.adapters.set(adapter.id, adapter); this.publish()
+    this.adapters.set(adapter.id, { ...adapter }); this.publish()
     return () => {
       this.adapters.delete(adapter.id)
       for (const [id, controller] of this.checks) { controller.abort(); this.checks.delete(id) }
@@ -109,5 +120,5 @@ export class Connections {
     if (adapter) adapter.open(destination)
     else navigate(destination.address)
   }
-  dispose(): void { for (const c of this.checks.values()) c.abort(); this.checks.clear(); this.listeners.clear() }
+  dispose(): void { for (const c of this.checks.values()) c.abort(); this.checks.clear(); this.adapters.clear(); this.listeners.clear() }
 }

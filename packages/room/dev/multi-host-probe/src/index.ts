@@ -4,6 +4,7 @@ import { SessionId } from '@deepseek-ai/dsh-session'
 import type { Context } from '@deepseek-ai/cordis'
 import { installAgentProbe } from './agent-probe.ts'
 import { installSwitchPage } from './switch-page.ts'
+import { installEntryPage } from './entry-page.ts'
 import { installNativePage } from './native-page.ts'
 import { seedCatalog } from './catalog-fixture.ts'
 import { nativeExecutionBindings, nativeMemberBindings } from './native-execution.ts'
@@ -84,6 +85,7 @@ async function start(ctx: Context): Promise<void> {
   const agentProbe = config.agentMode ? await installAgentProbe(ctx, promoted.session, project.project, changed, config.agentProvider) : undefined
   const unsubscribe = ctx.gameStore.subscribe(changed)
   const shared = ctx.connection.createSharedFetchHandler('/api')
+  if (config.entryMode && id === config.entryHost) ctx.effect(() => installEntryPage(ctx, config), 'multi-host-probe: single entry')
   if (config.switchMode && id === 'local') ctx.effect(() => installSwitchPage(ctx, config), 'multi-host-probe: same-window relay')
   if (config.pageMode) ctx.effect(() => installNativePage(ctx, config, peers, sessionId, traces), 'multi-host-probe: native page')
   const off = ctx.webServer.register({ kind: 'prefix', path: '/multi-host-probe', handler: async (req, res) => {

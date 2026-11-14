@@ -14,6 +14,8 @@ Only credential-free HTTPS addresses, or HTTP loopback addresses, are stored in 
 
 Default opening is native full-document navigation. It does not establish authenticated transport. An optional adapter owns authenticated checking and opening; without one, checking explicitly reports unsupported verification. Checks ignore stale results after removal, supersession or adapter disposal. Pending attachments and submission phases block switching; original native text-draft persistence remains responsible for text.
 
+Adapters may also provide asynchronous rename for entry-owned destinations, including the entry itself. The manager waits for persistence, reports failure without changing the name, and does not copy adapter names into browser preferences. This is exercised by the separate [entry composition experiment](../../implemented/testing/2026-11-14-unified-entry-composition.md); that experiment's carrier is not part of the installable package.
+
 The `start:connections` probe installs this package into isolated hosts on ports 3796/3797. Its ephemeral adapter owns the disposable identities and checks the real admitted catalog; credentials never enter the package or preference storage. Its runtime and admission cookie names are separate from the retained 3196/3197 probe. The panel-kit dependency is declared in the package-independence allowlist; no production dependency on Room or local-agent is added.
 
 ## Alternatives considered
@@ -26,7 +28,7 @@ The `start:connections` probe installs this package into isolated hosts on ports
 
 ## Verification
 
-Nine connection-store tests cover URL validation, storage failure, stale checks, adapter disposal and truthful unverified states. Seven Chromium groups cover the native plugin-card journey, add/rename/remove persistence, rejected credential links, authenticated fixture catalog checks and network retry, native attachment protection, isolated same-ID text drafts, and responsive configuration width. The Room build and 743 tests pass; script tests pass 393 cases with 18 skipped. The package builds with the shared client loader and is packed locally, without publishing.
+Twelve connection-store tests cover URL validation, storage failure, stale checks, adapter disposal, truthful unverified states and entry-owned rename success/failure/unload. Seven Chromium groups cover the native plugin-card journey, add/rename/remove persistence, rejected credential links, authenticated fixture catalog checks and network retry, native attachment protection, isolated same-ID text drafts, and responsive configuration width. The Room build and 743 tests pass; script tests pass 393 cases with 18 skipped. The package builds with the shared client loader and is packed locally, without publishing.
 
 ## Consequences
 

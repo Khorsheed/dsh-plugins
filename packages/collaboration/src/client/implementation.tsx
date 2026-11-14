@@ -54,10 +54,18 @@ export function apply(ctx: any): void {
     const snapshot = useSyncExternalStore(connections.subscribe, connections.getSnapshot)
     const [name, setName] = useState(''), [address, setAddress] = useState(''), [error, setError] = useState('')
     const [editing, setEditing] = useState<string | null>(null), [rename, setRename] = useState('')
+    const [saving, setSaving] = useState(false)
     const attempt = (action: () => void) => { try { action(); setError('') } catch (error) { setError(error instanceof Error ? error.message : '操作失败，请重试。') } }
+    const saveName = async (id: string) => {
+      if (saving) return
+      setSaving(true)
+      try { await connections.rename(id, rename); setEditing(null); setError('') }
+      catch (error) { setError(error instanceof Error ? error.message : '保存名称失败，请重试。') }
+      finally { setSaving(false) }
+    }
     return <PanelRoot className={css.panel}>
       <div className={css.content} data-collaboration-manager>
-        <p>连接保存于此浏览器。打开目标开发机后，在它的页面完成登录；保存地址不会授予访问权限。</p>
+        <p>手动添加的地址保存于此浏览器；入口提供的开发机由入口管理。保存地址不会授予访问权限，请在目标页面完成登录。</p>
         {snapshot.descriptions.map(text => <p key={text} role="note">{text}</p>)}
         <form className={css.form} onSubmit={event => { event.preventDefault(); attempt(() => { connections.add(name, address); setName(''); setAddress('') }) }}>
           <label>开发机名称<input aria-label="开发机名称" value={name} maxLength={80} onChange={e => setName(e.target.value)} placeholder="例如：云端游戏开发机" required /></label>
@@ -68,9 +76,9 @@ export function apply(ctx: any): void {
         {!snapshot.destinations.length && <p>还没有添加开发机。本地工作区可以照常使用。</p>}
         <div className={css.list}>
           {snapshot.destinations.map(destination => <section key={destination.id} className={css.card} data-connection-id={destination.id}>
-            {editing === destination.id ? <form onSubmit={e => { e.preventDefault(); attempt(() => { connections.rename(destination.id, rename); setEditing(null) }) }}>
+            {editing === destination.id ? <form onSubmit={e => { e.preventDefault(); void saveName(destination.id) }}>
               <input aria-label="连接新名称" value={rename} maxLength={80} onChange={e => setRename(e.target.value)} required />
-              <button type="submit">保存名称</button><button type="button" onClick={() => setEditing(null)}>取消</button>
+              <button type="submit" disabled={saving}>保存名称</button><button type="button" disabled={saving} onClick={() => setEditing(null)}>取消</button>
             </form> : <strong>{destination.name}</strong>}
             <span className={css.address}>{destination.address}</span>
             <span role="status">{labels[snapshot.statuses[destination.id]?.state ?? 'saved']}</span>
@@ -78,7 +86,8 @@ export function apply(ctx: any): void {
             <div className={css.actions}>
               <button onClick={() => attempt(() => open(destination.id))}>打开开发机</button>
               <button disabled={snapshot.statuses[destination.id]?.state === 'checking'} onClick={() => { void connections.check(destination.id).catch(() => setError('连接已移除。')) }}>检查连接</button>
-              {connections.isSaved(destination.id) && <><button onClick={() => { setEditing(destination.id); setRename(destination.name) }}>重命名</button><button onClick={() => attempt(() => connections.remove(destination.id))}>移除连接</button></>}
+              {connections.canRename(destination.id) && <button disabled={saving} onClick={() => { setEditing(destination.id); setRename(destination.name) }}>重命名</button>}
+              {connections.isSaved(destination.id) && <button onClick={() => attempt(() => connections.remove(destination.id))}>移除连接</button>}
             </div>
           </section>)}
         </div>
