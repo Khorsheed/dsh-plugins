@@ -8,6 +8,8 @@ Status: proposed
 
 ## Proposal
 
+下面的拆包与立即制作套件方向已被[collaboration 整体交付计划](2026-11-15-collaboration-integrated-delivery-plan.zh.md)取代：接入纳入 collaboration 内部，Room 保持独立，套件打包暂缓。本记录的机制验证证据继续有效。
+
 `collaboration` 继续负责统一入口和配置 UI；增加可独立安装的目标端接入组件，暂名 `collaboration-access`；Room 保持会话与 Agent 职责。采用独立的非所有者 principal 类型和公开 RemoteAccess/Gateway 接口。不覆盖官方 `share-viewer` 策略、不转发所有者凭据、不修改 harness，也不默认整体 fork Liveshare。集成服务必须可选，不形成循环包依赖。
 
 提供纯 `family` 套件，暂名 `collaboration-suite`，中文“多人协作套件”。将三个成员声明为 dependencies 和 references，复用其 canonical loader rows。套件不注册服务或客户端，也不强制新增会话 preset。安装启用本身不开放入站访问、不自动授权。正式套件制作和发布遵循现有 mainline 负责的整合包流程。

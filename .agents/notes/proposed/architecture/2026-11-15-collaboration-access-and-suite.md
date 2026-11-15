@@ -8,6 +8,8 @@ The desired product is one named host with member-scoped actions, native workspa
 
 ## Proposal
 
+The package split and immediate suite direction below are superseded by the [integrated collaboration delivery plan](2026-11-15-collaboration-integrated-delivery-plan.md). Access moves inside collaboration, Room stays separate, and suite packaging is deferred. The mechanism evidence in this note remains valid.
+
 Keep `collaboration` responsible for the unified entry and configuration UI, introduce an independently installable target access component (working name `collaboration-access`), and retain Room's conversation and agent responsibilities. Use an independent non-owner principal kind and public RemoteAccess/Gateway contracts. Do not replace the official `share-viewer` policy, forward owner credentials, patch the harness, or fork all Liveshare code by default. Integration services must be optional and have no circular package dependencies.
 
 Offer a thin `family` bundle, working name `collaboration-suite`, Chinese title “多人协作套件”. Declare the three members as dependencies and references, and reuse their canonical loader rows. The bundle registers no service or client half and introduces no mandatory conversation preset. Its activation must not enable inbound access or grant permissions automatically. Package construction and release follow the existing mainline-owned bundle process.
