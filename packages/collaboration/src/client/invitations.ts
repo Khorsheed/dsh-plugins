@@ -43,7 +43,12 @@ export interface InvitationRead {
 }
 
 export function unwrap<T>(result: Result<T>): T {
-  if (!result.ok) throw Error(result.error.message ?? result.error.code ?? '分享操作失败，请重试。')
+  if (!result.ok) {
+    if (['liveshareShares/session-workspace-unknown', 'liveshareShares/session-workspace-mismatch'].includes(result.error.code ?? '')) {
+      throw Error('当前宿主要求 Room 和成员会话属于同一工作区。请确认成员使用该工作区目录，并已完成一次对话；不同目录的成员暂不能一起分享。')
+    }
+    throw Error(result.error.message ?? result.error.code ?? '分享操作失败，请重试。')
+  }
   return result.value
 }
 

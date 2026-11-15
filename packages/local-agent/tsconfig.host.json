@@ -8,6 +8,7 @@
   "files": [
     "src/index.ts",
     "src/participant-authority.ts",
+    "src/member-workspace.ts",
     "src/cli-version.ts",
     "src/container.ts",
     "src/env.ts",

@@ -17,6 +17,7 @@
  * @module @khorsheed/dsh-local-agent
  */
 
+import { attachMemberWorkspace } from './member-workspace.ts'
 import { assertExecutionAuthority } from './participant-authority.ts'
 export { participantMessageSource } from './participant-authority.ts'
 import type { LocalAgentExecutionAuthority } from './types.ts'
@@ -4223,6 +4224,12 @@ export class LocalAgentRegistry {
     const missing = session.snapshotEvents().slice(stored.events.length, known)
     if (missing.length > 0) await handle.append(missing)
     await handle.flush()
+    try {
+      await attachMemberWorkspace(session, (this.ctx as unknown as { get(key: string): unknown }).get('workspaceRegistry'))
+    } catch (error) {
+      // Catalog availability must not turn a durable CLI transcript into a failed run.
+      this.ctx.logger.warn(`localAgent: member workspace registration failed: ${String(error)}`)
+    }
   }
 
   /**

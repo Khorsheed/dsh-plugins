@@ -61,6 +61,14 @@ describe('official per-recipient participation shares', () => {
     await expect(f.controller.invite(key, 'project')).rejects.toThrow('无法确认停止分享 share-a')
   })
 
+  it('explains unsupported child workspace scope and withdraws the partial invitation', async () => {
+    const f = fixture()
+    f.remote.addSessions.mockResolvedValueOnce({ ok: false, error: { code: 'liveshareShares/session-workspace-mismatch' } } as any)
+    await expect(f.controller.invite(key, 'project')).rejects.toThrow('同一工作区')
+    expect(f.remote.stop).toHaveBeenCalledExactlyOnceWith({ shareId: 'share-a' })
+    expect(f.remote.setCapabilities).not.toHaveBeenCalled()
+  })
+
   it('stops widened ACLs and mismatched links before granting any plugin capability', async () => {
     const f = fixture()
     f.remote.create.mockResolvedValueOnce(ok({ shareId: 'share-a', link: 'https://relay.example.test/?shareId=share-a', access: { ...access, broadenedByDeploymentSubjects: true } }))
