@@ -54,7 +54,7 @@ export function unwrap<T>(result: Result<T>): T {
 
 /** Never select entire plugins: future endpoints must not silently become participant grants. */
 const ENDPOINTS = new Set([
-  'room/isRoom', 'room/getState', 'room/postMessage',
+  'room/isRoom', 'room/getState', 'room/postMessage', 'room/getParticipants',
   'localAgentGateway/memberOf', 'localAgentGateway/memberModel', 'localAgentGateway/memberContext',
   'localAgentGateway/memberInbox', 'localAgentGateway/memberConfiguration', 'localAgentGateway/memberDirectory',
   'localAgentGateway/memberBackgroundTasks', 'localAgentGateway/memberTools',

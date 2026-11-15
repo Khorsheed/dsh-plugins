@@ -54,6 +54,8 @@ import { composeRoomAgent, deriveSessionPreset, probeAgentPresets, inspectCold, 
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 // Type-only: pulls the `room/*` SessionEventMap merges.
 import type {} from './types.ts'
+import type { RoomParticipants } from './types.ts'
+import { sessionParticipants } from './participants.ts'
 import { Remote, TypertRemoteService, principalOf, type Principal } from '@deepseek-ai/dsh-typert-protocol'
 import { probeLocalAgent, probeLocalAgentRoster } from './adapter.ts'
 import { ANSWER_BY_MESSAGE_PREFIX, ANSWERED_QUESTION_TEXT, BEFORE_TAIL, DispatchEngine, roundTextSoFar, floatRunningCards, heldReportsText, isRoomSource, openInterruptedRounds, roomSource, runChildSessionId, runChildTurn, runExecutionId, followUpDelivery, followUpRecipient, runOfExecution, backgroundTaskReportKey } from './dispatch.ts'
@@ -1068,6 +1070,18 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
   async pendingCards(request: RoomPendingCardsRequest): Promise<readonly RoomPendingCard[]> {
     const rooms = request.sessionId === undefined ? [...this.waitingCards.keys()] : [String(request.sessionId)]
     return rooms.flatMap(sessionId => [...this.waitingCards.get(sessionId) ?? []].map(([id, card]) => ({ sessionId, id, kind: card.kind })))
+  }
+
+  @Remote('getParticipants')
+  async getParticipants(request: RoomGetStateRequest): Promise<RoomParticipants> {
+    // Liveshare augments PrincipalMap only when installed. Read its optional
+    // shape without making Room depend on that package's declaration merging.
+    const principal = principalOf(this.ctx.invocation) as { kind: string; actor?: Record<string, unknown> } | undefined
+    const actor = principal?.kind === 'share-viewer' ? principal.actor : undefined
+    const parts = actor && [actor.providerId, actor.tenantId, actor.subjectId]
+    const currentIdentityKey = parts?.every(value => typeof value === 'string' && value.length > 0) ? parts.map(value => encodeURIComponent(value as string)).join(':') : undefined
+    const roster = await sessionParticipants(this.ctx.get('liveshareShares') as Parameters<typeof sessionParticipants>[0], request.sessionId)
+    return { ...roster, ...currentIdentityKey === undefined ? {} : { currentIdentityKey } }
   }
 
   @Remote('isRoom')

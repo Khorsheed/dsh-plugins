@@ -53,7 +53,7 @@ export function MembersView({
   sessionId, roomStore, roomCwd, openSession, removeMember, restoreMember, setSettings, openTeam, unlinkSession, updateMember, invite, listProviders, browseDirectory, listDirectory,
   modelSurface, renderHarnessModelPicker, memberModel, setMemberModel, renderMemberConfiguration, modelDirectory, setCoordinator,
   renderMemberModelPicker, readMemberSelection, saveMemberSelection, memberTools, reloadMemberTools,
-  memberRecovery, retryMemberStart, memberActivity, runningBackgroundTasks, useSessions, modeNames, t,
+  memberRecovery, retryMemberStart, memberActivity, runningBackgroundTasks, useSessions, modeNames, t, renderSlot,
 }: MembersViewProps): ReactNode {
   // Entering the tab pulls the freshest state once.
   useEffect(() => { void roomStore.refresh(sessionId) }, [roomStore, sessionId])
@@ -220,6 +220,7 @@ export function MembersView({
 
   return (
     <div className={css.members}>
+      {renderSlot?.('room.members.people', { sessionId })}
       <RoomSettingsView settings={state.settings ?? DEFAULT_ROOM_SETTINGS} onChange={setSettings} t={t} />
       <div className={css.toolbar}>
         <span className={css.count}>{t('members.count', { count: state.members.length })}</span>

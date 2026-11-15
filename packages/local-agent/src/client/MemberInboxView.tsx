@@ -70,10 +70,13 @@ export function MemberInboxView({ face, room = false, t }: { face: MemberInboxFa
       </ul>}
       {state.paused && !room && <div className={css.notice}><span>{t('inbox.paused')}</span>{queued.length === 0 && pause}</div>}
       {(error ?? state.error) !== undefined && <p className={css.notice} role="alert">{error ?? state.error}</p>}
-      {recovery.map(row => <div key={row.id} className={css.recovery}>
+      {recovery.length > 0 && <details className={css.failures}>
+        <summary>{t('inbox.failedHistory', { count: recovery.length })}</summary>
+        {recovery.map(row => <div key={row.id} className={css.recovery}>
         <span>{t('inbox.status.failed')} · {preview(row).slice(0, 160)}</span>
         {row.error !== undefined && <p>{row.error}</p>}
       </div>)}
+      </details>}
     </div>
   </section>
 }

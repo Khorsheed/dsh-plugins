@@ -916,6 +916,7 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
     () => ctx.slots.register({
       name: 'conversation.view',
       id: 'room-members',
+      children: { 'room.members.people': { kind: 'list', scope: 'session' } },
       order: 20,
       locale: NS,
       label: () => t('view.members'),

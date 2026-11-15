@@ -4,6 +4,7 @@ import { Connections, type ConnectionAdapter, type ConnectionState } from './con
 import css from './style.module.css'
 import { loadRegistry, loadView } from './registry-client.ts'
 import { applyInvitations } from './invitation-ui.tsx'
+import { applyPeople } from './people-ui.tsx'
 
 export interface CollaborationUi {
   connections: Connections
@@ -18,6 +19,7 @@ export const inject = ['slots']
 export function apply(ctx: any): void {
   // The official viewer receives owner bundles too; management is not a participant surface.
   if ((globalThis as any).__DSH_LIVESHARE_VIEWER__ && !(globalThis as any).__DSH_COLLABORATION_VIEW__) return
+  applyPeople(ctx)
   if (!(globalThis as any).__DSH_LIVESHARE_VIEWER__) applyInvitations(ctx)
   let storage: Storage
   try { storage = localStorage } catch {

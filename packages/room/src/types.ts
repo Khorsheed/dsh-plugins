@@ -1951,3 +1951,10 @@ export interface RoomDiscussionRequest {
   readonly text: string
   readonly agentIds?: readonly string[]
 }
+/** Selected human grants for one Session, not online presence or an Agent roster. */
+export interface RoomParticipants {
+  readonly available: boolean
+  readonly people: readonly { readonly identityKey: string; readonly label: string; readonly mode: 'view' | 'write' }[]
+  readonly additionalAccess: boolean
+  readonly currentIdentityKey?: string
+}

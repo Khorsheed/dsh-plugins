@@ -309,6 +309,7 @@ export type MembersViewProps =
   PropsRuntime<'conversation.view'>
   & InjectFace<RoomMembersInjected>
   & PropsLocale<'room'>
+  & PropsRenderSlots<'room.members.people'>
 
 /** The invite form's values (sessionId binds at inject time). */
 export interface RoomInviteValues {
@@ -700,6 +701,8 @@ export const ROOM_RUN_CARD_SLOTS = {
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface SlotMap {
+    /** Optional human membership supplied independently of the Agent roster. */
+    'room.members.people': { kind: 'list'; scope: 'session'; owner: { sessionId: SessionId } }
     /**
      * The end of a member's card — its running card and its reply — keyed by
      * the owner of what the run put on the room's desk (a `room/desk-opened`

@@ -44,7 +44,7 @@ export function Invitations({ ctx, shares, sessionId, title, close }: {
   const attempt = async (operation: () => Promise<void>) => {
     if (busy) return
     setBusy(true); setError(''); setNotice('')
-    try { await operation(); setState(await controller.read()) }
+    try { await operation(); setState(await controller.read()); await ctx.get('collaborationPeopleUi')?.refresh(sessionId) }
     catch (e) { setError(e instanceof Error ? e.message : '操作失败，请重试。') }
     finally { setBusy(false) }
   }
@@ -79,7 +79,8 @@ export function Invitations({ ctx, shares, sessionId, title, close }: {
           const recipientKey = singleRecipient(share.access)
           return <section className={css.invitationRow} key={share.shareId} data-share-id={share.shareId}>
             <strong>{recipientKey ?? '其他分享'}</strong>
-            <span>{share.online ? '连接正常' : '暂未连接'}{share.expiresAt ? ` · 到期 ${new Date(share.expiresAt).toLocaleString()}` : ''}</span>
+            <span>{share.expiresAt && Date.parse(share.expiresAt) <= Date.now() ? '已过期' : '已授权'} · {share.sessionMode === 'write' ? '参与对话' : '只读'}{share.expiresAt ? ` · 到期 ${new Date(share.expiresAt).toLocaleString()}` : ''}</span>
+            <span>{share.online ? '分享通道可用' : '分享通道暂未连接'}，不代表协作者在线。</span>
             <span>{recipientKey ? '单独管理此账号的分享授权' : '此分享并非单人授权；停止后所有使用它的人都会失去访问。'}</span>
             <div className={css.actions}>
               {recipientKey && <button disabled={busy} onClick={() => void attempt(async () => { await controller.syncMembers(share.shareId); setNotice('已更新当前 Room 成员的访问范围。') })}>同步成员访问</button>}

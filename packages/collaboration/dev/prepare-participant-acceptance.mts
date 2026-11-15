@@ -13,7 +13,8 @@ await writeFile(new URL('acceptance-content.html', root), `<!doctype html><html 
 <label>Alice 的邀请<input id="alice-link" readonly value="${escape(invitations.links.alice)}"></label><button onclick="copy('alice-link',this)">复制 Alice 邀请</button><br>
 <label>Bob 的邀请<input id="bob-link" readonly value="${escape(invitations.links.bob)}"></label><button onclick="copy('bob-link',this)">复制 Bob 邀请</button></section>
 <section><h2>验收授权撤销</h2><ol><li>在共享开发机管理界面，展开「多人协作验收」工作区，打开 <code>cloud Room</code>，点击顶部「协作」。</li><li>停止 <code>fixture:local:alice</code> 的分享。Alice 再打开或刷新协作页应被拒绝，并能返回自己的实例；Bob 仍可继续对话。</li><li>重新邀请时填写 <code>fixture:local:alice</code>。把新生成的链接交给 Alice，在她自己的实例接受；旧链接不会恢复。</li></ol></section>
-<p>会话中标有 REVOKED_INPUT 的失败记录来自内部撤销测试，已保留供核对；它们表示被撤销的消息按预期遭到拒绝，不影响当前获授权的对话。</p>
+<section><h2>验收真人成员与消息署名</h2><ol><li>Alice、Bob 分别进入共享会话，确认自己的消息在右、对方消息在左，名称旁不加“你”。Agent 卡片保留原有样式。</li><li>打开「成员」，查看「协作者」中的宿主、Alice、Bob 与下方原有 Agent。列表表示授权，不表示在线。</li><li>宿主点击「邀请与权限」，邀请一个指定账号并停止其分享，确认成员名单同步更新。参与者可查看名单，不能管理邀请。</li><li>历史失败记录默认折叠，展开后仍能核对内部撤销测试。旧宿主发言没有个人身份记录，因此显示“宿主用户”。</li></ol></section>
+<p>会话中标有 REVOKED_INPUT 的失败记录来自内部撤销测试，保留在折叠区域供核对；它们表示被撤销的消息按预期遭到拒绝，不影响当前获授权的对话。</p>
 <p>本轮范围：自己的实例接入、原生会话、成员续聊、返回本地、撤销与重新邀请。公网 Relay 登录、跨目录成员分享和游戏项目面板授权仍未完成。已有 3080、4296／4297 与前一轮 4697／4698 保留。</p>
 <script>async function copy(id,button){try{await navigator.clipboard.writeText(document.getElementById(id).value);button.textContent='已复制'}catch{document.getElementById(id).select();button.textContent='请复制选中的链接'}}</script></html>`, { mode: 0o600 })
 console.log('Private complete-journey acceptance entry updated.')

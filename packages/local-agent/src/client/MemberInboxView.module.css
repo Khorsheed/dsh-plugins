@@ -36,3 +36,5 @@
 .notice span { flex: 1; }
 .recovery { border-top: .5px solid var(--dsw-alias-border-l1); }
 .recovery p { margin: 0; width: 100%; }
+.failures summary { padding: 8px 12px; cursor: pointer; color: var(--dsw-alias-label-secondary); }
+.failures[open] { max-height: 240px; overflow: auto; }

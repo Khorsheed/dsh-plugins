@@ -1841,7 +1841,7 @@ describe('coordinator routing and durable deliveries', () => {
     const readers = new Set(['alice', 'bob', 'viewer'])
     bench.ctx.remoteAccess.registerPolicy('room-test-participant', {
       bindings: principal => readers.has(principal.subject) ? [{
-        role: { name: 'participant', resource: 'session', actions: ['room/getState', ...writers.has(principal.subject) ? ['room/postMessage' as const] : []] },
+        role: { name: 'participant', resource: 'session', actions: ['room/getState', 'room/getParticipants', ...writers.has(principal.subject) ? ['room/postMessage' as const] : []] },
         resource: { kind: 'session', id: bench.sessionId },
       }] : [],
     })
@@ -1853,12 +1853,15 @@ describe('coordinator routing and durable deliveries', () => {
     })
     const request = { sessionId: bench.sessionId, text: '@ada hello', requestId: 'gateway-alice' }
     await expect(call('viewer', 'getState', { sessionId: bench.sessionId })).resolves.toMatchObject({ ok: true })
+    await expect(call('viewer', 'getParticipants', { sessionId: bench.sessionId })).resolves.toMatchObject({ available: false, people: [] })
+    await expect(call('alice', 'getParticipants', { sessionId: SessionId('foreign-room') })).rejects.toMatchObject({ code: 'remote-access/denied' })
     await expect(call('viewer', 'postMessage', request)).rejects.toMatchObject({ code: 'remote-access/denied' })
     await expect(call('alice', 'postMessage', { ...request, sessionId: SessionId('foreign-room') })).rejects.toMatchObject({ code: 'remote-access/denied' })
     await expect(call('alice', 'postMessage', request)).resolves.toMatchObject({ ok: true })
     await expect(call('bob', 'postMessage', { ...request, requestId: 'gateway-bob' })).resolves.toMatchObject({ ok: true })
     readers.delete('alice')
     bench.ctx.remoteAccess.invalidate()
+    await expect(call('alice', 'getParticipants', { sessionId: bench.sessionId })).rejects.toMatchObject({ code: 'remote-access/denied' })
     await expect(call('alice', 'getState', { sessionId: bench.sessionId })).rejects.toMatchObject({ code: 'remote-access/denied' })
     await expect(call('alice', 'postMessage', request)).rejects.toMatchObject({ code: 'remote-access/denied' })
     await expect(call('bob', 'getState', { sessionId: bench.sessionId })).resolves.toMatchObject({ ok: true })

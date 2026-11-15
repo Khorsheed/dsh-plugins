@@ -16,6 +16,7 @@
     "src/tool-definition.ts",
     "src/types.ts",
     "src/plan.ts",
+    "src/participants.ts",
     "src/plan-service.ts",
     "src/deliveries.ts",
     "src/delivery-notes.ts",
