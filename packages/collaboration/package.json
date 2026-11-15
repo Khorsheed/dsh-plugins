@@ -72,7 +72,8 @@
     "dev:invitations": "COLLABORATION_DEV_PORT=4596 COLLABORATION_DEV_LIVESHARE=1 tsx dev/start.mts",
     "test:invitations": "tsx dev/verify-invitations.mts",
     "dev:participants": "PROBE_AGENT_PROVIDER=kimi tsx ../room/dev/multi-host-probe/run.mts --official",
-    "test:participants": "tsx dev/verify-official-participation.mts"
+    "test:participants": "tsx dev/verify-official-participation.mts",
+    "test:acceptance-entry": "tsx dev/verify-acceptance-entry.mts"
   },
   "peerDependencies": {
     "@deepseek-ai/dsh-credentials": "^0.2.2-rc.1",

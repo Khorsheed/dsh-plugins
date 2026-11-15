@@ -5,13 +5,13 @@ import { pathToFileURL } from 'node:url'
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 
-export async function startLocalRelay(harness: string, port = 4698) {
+export async function startLocalRelay(harness: string, port = 4698, owner?: { credential: string; expiresAt: string }) {
   const require = createRequire(join(harness, 'packages/experimental/liveshare/package.json'))
   const { WebSocketServer, WebSocket } = require('ws')
   const { viewerCarrierScript } = await import(pathToFileURL(join(harness, 'packages/experimental/liveshare-protocol/lib/index.js')).href)
   const origin = `http://127.0.0.1:${port}`
-  const credential = randomBytes(32).toString('base64url')
-  const expiresAt = new Date(Date.now() + 7 * 86400000).toISOString()
+  const credential = owner?.credential ?? randomBytes(32).toString('base64url')
+  const expiresAt = owner?.expiresAt ?? new Date(Date.now() + 7 * 86400000).toISOString()
   const hosts = new Set(['127.0.0.1', 'alice.localhost', 'bob.localhost', 'outsider.localhost'].map(name => `${name}:${port}`))
   const shares = new Map<string, any>()
   let sequence = 0

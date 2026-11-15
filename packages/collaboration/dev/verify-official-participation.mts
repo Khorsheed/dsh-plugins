@@ -187,12 +187,12 @@ try {
   await pages.bob.screenshot({ path: new URL('./lib/official-bob.png', import.meta.url).pathname, fullPage: true })
   const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;')
   const actorUrl = (actor: string) => { const url = new URL(links[actor]); url.hostname = actor + '.localhost'; return url.href }
-  await writeFile(new URL('./lib/acceptance.html', import.meta.url), `<!doctype html><html lang="zh"><meta charset="utf-8"><title>多人协作验收入口</title>
+  await writeFile(new URL('./lib/acceptance-content.html', import.meta.url), `<!doctype html><html lang="zh"><meta charset="utf-8"><title>多人协作验收入口</title>
   <style>body{font:17px/1.7 system-ui;max-width:900px;margin:48px auto;padding:0 24px;color:#20242b}a{color:#3266dc}li{margin:14px 0}code{background:#f2f4f7;padding:3px 6px}nav{display:flex;gap:24px;flex-wrap:wrap;padding:24px;background:#f2f4f7;border-radius:14px}</style>
   <h1>多人协作 · 本机验收</h1><p>官方宿主、原生 Room、真实 Kimi 执行。身份使用本机测试服务，尚未接公网 Relay 或真实账号登录。</p>
   <nav><a target="_blank" rel="noreferrer" href="${escape(host.url)}">宿主管理界面</a><a target="_blank" rel="noreferrer" href="${escape(actorUrl('alice'))}">作为 Alice 参与</a><a target="_blank" rel="noreferrer" href="${escape(actorUrl('bob'))}">作为 Bob 参与</a></nav>
   <ol><li>同时打开 Alice 和 Bob，看到同一个 Room 和既有记录。不同本地域名隔离身份，可在同一浏览器开两个标签页。</li>
-  <li>在 Room 输入 <code>@Builder 不要改文件，请介绍当前游戏颜色和计分规则。</code>；另一页应看到消息和回复。也可点击回复下方的“查看成员会话”，直接续聊 Kimi。</li>
+  <li>在 Room 直接输入 <code>不要改文件，请介绍当前游戏颜色和计分规则。</code>（默认协调者为已配置凭据的 Kimi Builder）；另一页应看到消息和回复。也可点击回复下方的“查看成员会话”，直接续聊 Kimi。</li>
   <li>宿主管理界面 → 展开“多人协作验收”工作区 → 打开 cloud Room → 顶部“协作”。停止 Alice 的分享，Alice 刷新或继续发送应被拒绝，Bob 仍可参与。</li>
   <li>恢复邀请时填写 <code>fixture:local:alice</code>，创建后使用新链接并选择 Alice。停止之前的旧链接不会恢复。</li></ol>
   <p>历史中的 REVOKED_INPUT 失败记录是撤销测试的预期结果。范围：同一工作区的 Room 和成员会话。不同目录成员暂不能合并分享；游戏全局目录与项目面板接口尚未开放给参与者。Agent 已共同修改项目文件并通过实际运行检查。旧 4296／4297 和 3080 保留。</p>

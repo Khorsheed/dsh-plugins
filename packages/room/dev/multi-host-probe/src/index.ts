@@ -2,7 +2,7 @@ import { readFile, mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import type { Context } from '@deepseek-ai/cordis'
-import { installAgentProbe } from './agent-probe.ts'
+import { installAgentProbe, observeAgentProbe } from './agent-probe.ts'
 import { installSwitchPage } from './switch-page.ts'
 import { installEntryPage } from './entry-page.ts'
 import { installNativePage } from './native-page.ts'
@@ -25,6 +25,18 @@ async function start(ctx: Context): Promise<void> {
   const { id, origin, projectRoot, hosts } = config
   if (new URL(origin).hostname !== '127.0.0.1') throw new Error('Probe requires loopback')
   await mkdir(projectRoot, { recursive: true })
+  if (config.officialMode) {
+    const saved = await readFile(join(projectRoot, '../official-fixture.json'), 'utf8').catch((error) => { if (error.code === 'ENOENT') return undefined; throw error })
+    if (saved) {
+      const fixture = JSON.parse(saved)
+      await ctx.agents.resume({ resumeSessionId: sessionId })
+      const session = ctx.sessions.get(sessionId)!
+      const agent = observeAgentProbe(ctx, session, { root: fixture.projectRoot, id: fixture.projectId }, () => {}, fixture.targetId)
+      await readyOfficialCoordinator(ctx, agent.targetId)
+      installOfficialDiagnostics(ctx, origin, agent)
+      return
+    }
+  }
   await ctx.agents.create({ sessionId, meta: { cwd: projectRoot } })
   console.log('[multi-host-probe] session ready')
   const promoted = await ctx.room.ensureRoom(sessionId, config.participantsMode ? undefined : { routing: { mode: 'discussion' } })
@@ -50,14 +62,10 @@ async function start(ctx: Context): Promise<void> {
     const workspace = await ctx.workspaceRegistry.create(projectRoot, '多人协作验收')
     await workspace.attachSession(sessionId)
     const agent = await installAgentProbe(ctx, promoted.session, project.project, () => {}, config.agentProvider, projectRoot)
+    await readyOfficialCoordinator(ctx, agent.targetId)
     await ctx.sessions.flush(promoted.session)
     await writeFile(join(projectRoot, '../official-fixture.json'), JSON.stringify({ sessionId, projectId: project.project.id, projectRoot: project.project.root, targetId: agent.targetId }), { mode: 0o600 })
-    const off = ctx.webServer.register({ kind: 'prefix', path: '/multi-host-probe', handler: async (req, res) => {
-      if (req.url !== '/multi-host-probe/agent-state') { res.writeHead(404).end(); return }
-      if (req.headers.host !== new URL(origin).host || 'rejection' in ctx.connection.admit(req)) { res.writeHead(403).end(); return }
-      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(await agent.snapshot()))
-    } })
-    ctx.effect(() => off, 'official-acceptance-diagnostics')
+    installOfficialDiagnostics(ctx, origin, agent)
     return
   }
   const peers = new Map<string, any>()
@@ -210,4 +218,21 @@ async function start(ctx: Context): Promise<void> {
   } })
   ctx.effect(() => async () => { off(); unsubscribe(); for (const { peer } of peers.values()) await peer.dispose() }, 'multi-host-probe')
   console.log('[multi-host-probe] route registered')
+}
+
+async function readyOfficialCoordinator(ctx: Context, targetId: string): Promise<void> {
+  const state = await ctx.room.getState({ sessionId })
+  if (!state.ok) throw Error('Cannot read acceptance Room')
+  if (state.value.coordinator?.memberId === targetId) return
+  const result = await ctx.room.setCoordinator({ sessionId, memberId: targetId, expectedRevision: state.value.coordinator?.revision ?? 0 })
+  if (!result.ok) throw Error(`Acceptance coordinator is not ready: ${JSON.stringify(result.error)}`)
+}
+
+function installOfficialDiagnostics(ctx: Context, origin: string, agent: ReturnType<typeof observeAgentProbe>): void {
+  const off = ctx.webServer.register({ kind: 'prefix', path: '/multi-host-probe', handler: async (req, res) => {
+    if (req.url !== '/multi-host-probe/agent-state') { res.writeHead(404).end(); return }
+    if (req.headers.host !== new URL(origin).host || 'rejection' in ctx.connection.admit(req)) { res.writeHead(403).end(); return }
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(await agent.snapshot()))
+  } })
+  ctx.effect(() => off, 'official-acceptance-diagnostics')
 }

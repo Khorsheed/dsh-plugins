@@ -42,6 +42,11 @@ export async function installAgentProbe(ctx: any, session: any, project: any, ch
   if (!invited.ok) throw new Error(`Agent invitation failed: ${JSON.stringify(invited)}`)
   const state = await ctx.room.getState({ sessionId: session.id })
   const targetId = state.value.members.find((member: any) => member.name === 'Builder').id
+  return observeAgentProbe(ctx, session, project, changed, targetId)
+}
+
+/** Reattach diagnostics after restart without reseeding files or inviting another member. */
+export function observeAgentProbe(ctx: any, session: any, project: any, changed: () => void, targetId: string) {
   let timer: ReturnType<typeof setTimeout> | undefined
   ctx.on('session/event', (_session: any, event: any) => {
     // Isolated host has this one Room and its child. Coalesce token bursts;
