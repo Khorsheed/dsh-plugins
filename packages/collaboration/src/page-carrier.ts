@@ -9,6 +9,7 @@ import type { MachineRegistry } from './registry.ts'
 import { RegistryError } from './registry.ts'
 import type { TargetAccess } from './target-access.ts'
 import type { ParticipantAccess } from './participant-access.ts'
+import { connectionFailureStatus, recoveryPage } from './recovery.ts'
 
 const PREFIX = '/collaboration/view'
 const PACKAGE = '@khorsheed/dsh-collaboration'
@@ -122,6 +123,10 @@ export function installPageCarrier(ctx: any, registry: MachineRegistry, access: 
     // cookies are used on the next navigation. No credential is minted here.
     const origin = requestOrigin(req), url = new URL(req.url!, origin)
     const id = url.pathname.slice('/collaboration/return/'.length)
+    if (req.method === 'GET' && url.pathname === '/collaboration/return/') {
+      res.writeHead(200, { ...secureHeaders, 'content-type': 'text/html; charset=utf-8' })
+      res.end('<!doctype html><html lang="zh"><meta name="referrer" content="no-referrer"><body>正在返回入口…<script>location.replace("/")</script></body></html>'); return
+    }
     if (req.method !== 'GET' || !/^[a-zA-Z0-9-]+$/.test(id)) { res.writeHead(400).end(); return }
     const destination = '/api/collaboration.open?id=' + encodeURIComponent(id)
     res.writeHead(200, { ...secureHeaders, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "frame-ancestors 'none'" })
@@ -129,6 +134,9 @@ export function installPageCarrier(ctx: any, registry: MachineRegistry, access: 
   } }))
   ctx.effect(() => ctx.webServer.register({ kind: 'prefix', path: PREFIX, handler: async (req: IncomingMessage, res: ServerResponse) => {
     const abort = new AbortController(); res.once('close', () => abort.abort())
+    let admittedEntry: string | undefined
+    let participant = false
+    const documentRequest = req.method === 'GET' && new URL(req.url!, 'http://localhost').pathname === PREFIX + '/'
     try {
       const origin = requestOrigin(req), url = new URL(req.url!, origin)
       if (!isSameOrigin(req, origin)) { res.writeHead(403).end(); return }
@@ -143,7 +151,9 @@ export function installPageCarrier(ctx: any, registry: MachineRegistry, access: 
         url.searchParams.delete('handoff')
       }
       if (!admitted) { res.writeHead(401, secureHeaders).end('连接已失效，请返回入口重新打开开发机。'); return }
+      admittedEntry = admitted.entryOrigin
       const auth = await carrier(admitted.id)
+      participant = auth.participant
       // Authorization can be revoked while its credential is being read.
       if (!admissions.admit(admissionKey, origin)) throw Error('Admission revoked')
       const group = requests.get(admitted.id) ?? new Set<AbortController>(); requests.set(admitted.id, group); group.add(abort)
@@ -167,7 +177,7 @@ export function installPageCarrier(ctx: any, registry: MachineRegistry, access: 
       if (destination.origin !== auth.origin) throw Error('Target escaped origin')
       const headers = new Headers(auth.participant ? {} : { cookie: auth.cookie })
       for (const key of ['content-type', 'accept', 'range']) if (typeof req.headers[key] === 'string') headers.set(key, req.headers[key])
-      const init = { method: req.method!, headers, redirect: 'manual' as const, signal: abort.signal, ...(req.method === 'POST' ? { body: Readable.toWeb(req) as ReadableStream<Uint8Array>, duplex: 'half' as const } : {}) }
+      const init = { method: req.method!, headers, redirect: 'manual' as const, signal: documentRequest ? AbortSignal.any([abort.signal, AbortSignal.timeout(15_000)]) : abort.signal, ...(req.method === 'POST' ? { body: Readable.toWeb(req) as ReadableStream<Uint8Array>, duplex: 'half' as const } : {}) }
       const response = auth.participant ? await auth.request(path + url.search, init) : await fetch(destination, init)
       if (response.status >= 300 && response.status < 400) { await response.body?.cancel(); res.writeHead(502, secureHeaders).end('目标返回了不支持的重定向。'); return }
       const outgoing = new Headers(secureHeaders)
@@ -177,11 +187,9 @@ export function installPageCarrier(ctx: any, registry: MachineRegistry, access: 
         const html = composePage(await response.text(), row, { currentId: admitted.id, entryOrigin: admitted.entryOrigin }, auth.participant)
         res.writeHead(200, Object.fromEntries(outgoing)).end(html); return
       }
-      if (path === '/' && auth.participant && !response.ok) {
+      if (path === '/' && req.method === 'GET' && !response.ok) {
         await response.body?.cancel()
-        const entry = (await registry.read()).entry
-        const destination = admitted.entryOrigin + '/collaboration/return/' + entry.id
-        res.writeHead(response.status, { ...secureHeaders, 'content-type': 'text/html; charset=utf-8' }).end(`<html lang="zh"><meta charset="utf-8"><h1>协作暂不可用</h1><p>邀请可能已停止、账号未获授权，或分享方暂时离线。</p><a id="return">返回我的入口</a><script>document.getElementById('return').href=${json(destination)}</script></html>`); return
+        res.writeHead(response.status, { ...secureHeaders, 'content-type': 'text/html; charset=utf-8' }).end(recoveryPage(response.status, auth.participant, admitted.entryOrigin)); return
       }
       if (path === '/plugins/events' && response.ok && response.body) {
         // HMR's initial snapshot would otherwise remove the entry extension.
@@ -207,7 +215,12 @@ export function installPageCarrier(ctx: any, registry: MachineRegistry, access: 
       res.writeHead(response.status, Object.fromEntries(outgoing))
       if (response.body) await pipeline(Readable.fromWeb(response.body as any), res)
       else res.end()
-    } catch {
+    } catch (error) {
+      if (!res.headersSent && documentRequest && admittedEntry) {
+        const code = error instanceof RegistryError ? error.code : undefined
+        const status = connectionFailureStatus(code)
+        res.writeHead(status, { ...secureHeaders, 'content-type': 'text/html; charset=utf-8' }).end(recoveryPage(status, participant || !!code?.startsWith('participant-'), admittedEntry)); return
+      }
       if (!res.headersSent) res.writeHead(502, { ...secureHeaders, 'content-type': 'text/plain; charset=utf-8' })
       res.end('开发机连接暂不可用，请返回入口检查或重新授权。')
     }
