@@ -5,11 +5,14 @@ import { join, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { once } from 'node:events'
 import { promisify } from 'node:util'
+import { startLocalRelay } from '../../../collaboration/dev/local-relay.mts'
 
 const repo = resolve(import.meta.dirname, '../../../..')
 const harness = process.env.DSH_HARNESS ?? join(homedir(), 'code/deepseek-harness')
 const plugin = import.meta.dirname
-const participantsMode = process.argv.includes('--participants')
+const officialMode = process.argv.includes('--official')
+const participantsMode = process.argv.includes('--participants') || officialMode
+const relay = officialMode ? await startLocalRelay(harness) : undefined
 const agentMode = process.argv.includes('--agent') || participantsMode
 const entryMode = process.argv.includes('--entry')
 const entryHost = process.argv.includes('--entry-cloud') ? 'cloud' : 'local'
@@ -22,7 +25,8 @@ const pageMode = process.argv.includes('--page') || switchMode
 const nativeMode = process.argv.includes('--native') || pageMode
 const agentProvider = process.env.PROBE_AGENT_PROVIDER ?? 'codex'
 if (!['codex', 'kimi'].includes(agentProvider)) throw new Error('Probe supports codex or kimi')
-const launchEnv = { ...process.env, ...(process.env.PROBE_AGENT_BIN ? { PATH: `${process.env.PROBE_AGENT_BIN}:${process.env.PATH ?? ''}` } : {}) }
+const agentBin = process.env.PROBE_AGENT_BIN ?? (officialMode && agentProvider === 'kimi' ? join(homedir(), '.kimi-code/bin') : undefined)
+const launchEnv = { ...process.env, ...(agentBin ? { PATH: `${agentBin}:${process.env.PATH ?? ''}` } : {}) }
 // Fail before starting either host if the requested CLI cannot actually launch.
 if (agentMode) {
   const cli = await promisify(execFile)(agentProvider, ['--version'], { env: launchEnv, timeout: 15_000 })
@@ -33,19 +37,21 @@ if (agentMode) {
 const credentialSource = process.env.PROBE_AGENT_HOME ?? join(homedir(), '.dsh/local-agent', agentProvider)
 await mkdir(join(plugin, 'lib/runs'), { recursive: true })
 const runRoot = await mkdtemp(join(plugin, 'lib/runs/run-'))
-const firstPort = participantsMode ? 4496 : entryMode ? entryHost === 'cloud' ? 4096 : 3996 : localOnlyMode ? 3896 : connectionsMode ? 3796 : 3196
-const runtimeFile = participantsMode ? 'participants-runtime.json' : entryMode ? `entry-${entryHost}-runtime.json` : localOnlyMode ? 'local-only-runtime.json' : connectionsMode ? 'connections-runtime.json' : 'runtime.json'
+const firstPort = officialMode ? 4696 : participantsMode ? 4496 : entryMode ? entryHost === 'cloud' ? 4096 : 3996 : localOnlyMode ? 3896 : connectionsMode ? 3796 : 3196
+const runtimeFile = officialMode ? 'official-runtime.json' : participantsMode ? 'participants-runtime.json' : entryMode ? `entry-${entryHost}-runtime.json` : localOnlyMode ? 'local-only-runtime.json' : connectionsMode ? 'connections-runtime.json' : 'runtime.json'
 const hosts = [
   { id: 'local', origin: `http://127.0.0.1:${firstPort}/`, actors: [{ name: 'Alice', token: randomBytes(32).toString('hex') }] },
   { id: 'cloud', origin: `http://127.0.0.1:${firstPort + 1}/`, actors: (agentMode ? ['Alice', 'Bob', 'Viewer'] : ['Alice', 'Bob']).map(name => ({ name, token: randomBytes(32).toString('hex'), canRun: agentMode && name !== 'Viewer' })) },
 ]
 if (entryMode) hosts.push({ id: 'cloud2', origin: `http://127.0.0.1:${firstPort + 2}/`, actors: [{ name: 'Alice', token: randomBytes(32).toString('hex') }] })
+if (officialMode) hosts.splice(0, 1)
 const children: ChildProcess[] = []
-const runtime: any = { runRoot, hosts, agentMode, agentProvider, participantsMode, nativeMode, pageMode, switchMode, catalogMode, selectorMode, connectionsMode, localOnlyMode, entryMode, entryHost, processes: {} }
+const runtime: any = { runRoot, hosts, officialMode, relay: relay?.origin, agentMode, agentProvider, participantsMode, nativeMode, pageMode, switchMode, catalogMode, selectorMode, connectionsMode, localOnlyMode, entryMode, entryHost, processes: {} }
 const copiedCredentials: string[] = []
 let closing = false
 async function stop() {
   if (closing) return; closing = true
+  relay?.close()
   for (const child of children) {
     if (child.exitCode !== null || !child.pid) continue
     try { process.kill(-child.pid, 'SIGTERM') } catch { child.kill('SIGTERM') }
@@ -66,6 +72,10 @@ try {
       '@khorsheed/dsh-game': join(repo, 'packages/game'),
       '@khorsheed/dsh-room-multi-host-probe': plugin,
     }
+    if (officialMode) {
+      packages['@khorsheed/dsh-collaboration'] = join(repo, 'packages/collaboration')
+      packages['@deepseek-ai/dsh-experimental-liveshare'] = join(harness, 'packages/experimental/liveshare')
+    }
     if (connectionsMode && (!localOnlyMode || host.id === (entryMode ? entryHost : 'local'))) packages['@khorsheed/dsh-collaboration'] = join(repo, 'packages/collaboration')
     if (agentMode && host.id === 'cloud') {
       packages['@khorsheed/dsh-local-agent'] = join(repo, 'packages/local-agent')
@@ -84,14 +94,18 @@ try {
     const patch = join(profile, 'probe.patch.yml')
     await writeFile(patch, `- insert:\n    - id: credentials\n      name: '@deepseek-ai/dsh-credentials-local'\n      config:\n        path: ${JSON.stringify(join(home, 'credentials.yaml'))}\n    - id: game\n      name: '@khorsheed/dsh-game'\n      config:\n        stateRoot: ${JSON.stringify(join(home, 'game-state'))}\n    - id: ui-settings-models\n      name: '@deepseek-ai/dsh-client-ui-settings-models'\n      config:\n        credentialOnboarding: false\n`)
     if (catalogMode) await writeFile(patch, (await readFile(patch, 'utf8')) + "- id: session-query-sqlite\n  config:\n    path: ':memory:'\n    openAt: first-search\n- id: ui-settings-general\n  config:\n    welcomeNoticeVersion: '2026-09-28.1'\n")
+    if (relay) {
+      await writeFile(join(home, 'owner-state.json'), JSON.stringify({ relayUrl: relay.origin, shares: [] }), { mode: 0o600 })
+      await writeFile(join(home, 'owner-credential.json'), JSON.stringify({ relay: relay.origin, credential: relay.credential, expiresAt: relay.expiresAt, subjectId: 'owner', displayName: '验收宿主' }), { mode: 0o600 })
+    }
     const configFile = join(home, 'probe-config.json')
-    await writeFile(configFile, JSON.stringify({ ...host, projectRoot, hosts, participantsMode, nativeMode, pageMode, switchMode, catalogMode, selectorMode, connectionsMode, localOnlyMode, entryMode, entryHost, agentMode: agentMode && host.id === 'cloud', agentProvider }), { mode: 0o600 })
+    await writeFile(configFile, JSON.stringify({ ...host, projectRoot, hosts, officialMode, participantsMode, nativeMode, pageMode, switchMode, catalogMode, selectorMode, connectionsMode, localOnlyMode, entryMode, entryHost, agentMode: agentMode && host.id === 'cloud', agentProvider }), { mode: 0o600 })
     const install = spawn('pnpm', ['install'], { cwd: profile, stdio: ['ignore', 'pipe', 'pipe'] })
     let installation = ''; install.stdout?.on('data', x => { installation += x }); install.stderr?.on('data', x => { installation += x })
     const [code] = await once(install, 'exit'); if (code !== 0) throw new Error(installation)
     const child = spawn(process.execPath, [join(harness, 'apps/cli/lib/bin.js'), '--profile', 'probe', '--patch', patch, '--host', '127.0.0.1', '--port', new URL(host.origin).port, '--no-open'], {
       cwd: repo, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...launchEnv, DSH_HOME: home, DSH_MULTI_HOST_PROBE_CONFIG: configFile },
+      env: { ...launchEnv, DSH_HOME: home, DSH_MULTI_HOST_PROBE_CONFIG: configFile, ...(relay ? { LIVESHARE_OWNER_STATE_FILE: join(home, 'owner-state.json'), LIVESHARE_OWNER_CREDENTIAL_FILE: join(home, 'owner-credential.json'), LIVESHARE_OWNER_PROVIDER_ID: 'fixture', LIVESHARE_OWNER_TENANT_ID: 'local', LIVESHARE_OWNER_SUBJECT_ID: 'owner', LIVESHARE_ALLOWED_SUBJECTS: '' } : {}) },
     })
     children.push(child)
     const state = runtime.processes[host.id] = { pid: child.pid, home, projectRoot, origin: host.origin, url: undefined }
@@ -109,6 +123,7 @@ try {
       await new Promise(resolve => setTimeout(resolve, 250))
     }
     if (!state.url) throw new Error(`${host.id}: launch timed out`)
+    if (officialMode) continue
     const ready = await fetch(new URL('multi-host-probe/messages', host.origin), { headers: { authorization: `Bearer ${host.actors[0]!.token}` }, signal: AbortSignal.timeout(15_000) })
     if (!ready.ok) throw new Error(`${host.id}: probe route did not activate (HTTP ${ready.status})`)
     await ready.arrayBuffer()

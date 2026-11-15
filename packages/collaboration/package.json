@@ -56,7 +56,7 @@
     },
     "compat": {
       "minHost": "0.2.2-rc.3",
-      "notes": "Browser owner management through a loopback HTTP entry and root-mounted native targets, with isolated same-window workspaces and native conversations. Saved addresses do not authorize access. Invitation controls require the target’s optional official Liveshare service. Public/TLS entry routing, path-mounted targets, real Relay login and participant admission, project-scoped access and Desktop remain unverified."
+      "notes": "Browser owner management through a loopback HTTP entry and root-mounted native targets, with isolated same-window workspaces and native conversations. Saved addresses do not authorize access. Invitation controls require the target’s optional official Liveshare service. Room member invitations currently require a common registered workspace. Public/TLS entry routing, path-mounted targets, real Relay login and participant admission, project-scoped access and Desktop remain unverified."
     }
   },
   "scripts": {
@@ -70,7 +70,9 @@
     "test:member": "tsx dev/verify-member.mts",
     "test:control": "tsx dev/verify-control.mts",
     "dev:invitations": "COLLABORATION_DEV_PORT=4596 COLLABORATION_DEV_LIVESHARE=1 tsx dev/start.mts",
-    "test:invitations": "tsx dev/verify-invitations.mts"
+    "test:invitations": "tsx dev/verify-invitations.mts",
+    "dev:participants": "PROBE_AGENT_PROVIDER=kimi tsx ../room/dev/multi-host-probe/run.mts --official",
+    "test:participants": "tsx dev/verify-official-participation.mts"
   },
   "peerDependencies": {
     "@deepseek-ai/dsh-credentials": "^0.2.2-rc.1",

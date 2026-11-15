@@ -12,4 +12,4 @@ When the selected host has official Liveshare enabled, an existing conversation�
 
 ## Compatibility
 
-**Requires DSH 0.2.2-rc.3 or later on the 0.2.x line.** Browser owner management through a loopback HTTP entry and root-mounted native targets, with isolated same-window workspaces and native conversations. Saved addresses do not authorize access. Invitation controls require the target’s optional official Liveshare service. Public/TLS entry routing, path-mounted targets, real Relay login and participant admission, project-scoped access and Desktop remain unverified.
+**Requires DSH 0.2.2-rc.3 or later on the 0.2.x line.** Browser owner management through a loopback HTTP entry and root-mounted native targets, with isolated same-window workspaces and native conversations. Saved addresses do not authorize access. Invitation controls require the target’s optional official Liveshare service. Room member invitations currently require a common registered workspace. Public/TLS entry routing, path-mounted targets, real Relay login and participant admission, project-scoped access and Desktop remain unverified.

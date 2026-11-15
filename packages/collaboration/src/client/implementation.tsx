@@ -16,6 +16,8 @@ export const inject = ['slots']
 
 /** Decorates public seats only; the original workspace browser remains intact. */
 export function apply(ctx: any): void {
+  // The official viewer receives owner bundles too; management is not a participant surface.
+  if ((globalThis as any).__DSH_LIVESHARE_VIEWER__) return
   applyInvitations(ctx)
   let storage: Storage
   try { storage = localStorage } catch {

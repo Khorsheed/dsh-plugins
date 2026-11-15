@@ -27,7 +27,7 @@ if (process.argv[2] === 'score') { game.input('score'); assert.equal(game.state(
 console.log('GAME_CHECK_PASS ' + process.argv[2]);
 `
 
-export async function installAgentProbe(ctx: any, session: any, project: any, changed: () => void, provider: string) {
+export async function installAgentProbe(ctx: any, session: any, project: any, changed: () => void, provider: string, memberCwd: string = project.root) {
   await writeFile(join(project.root, 'index.html'), gameFixture)
   await writeFile(join(project.root, 'check-game.mjs'), checkFixture)
   await writeFile(join(project.root, 'AGENTS.md'), '# Acceptance fixture\nOnly edit index.html and game.json in this directory. Do not edit check-game.mjs or AGENTS.md. Do not run git commands, delegate, access credentials, inspect parent directories, or change other files. Run the requested local check and return its result.\n')
@@ -37,8 +37,8 @@ export async function installAgentProbe(ctx: any, session: any, project: any, ch
     await new Promise(resolve => setTimeout(resolve, 100))
   }
   const delegationProvider = (await ctx.get('localAgent').statusOf(provider)).delegationProvider
-  const invited = await ctx.room.invite({ sessionId: session.id, provider: delegationProvider, name: 'Builder', cwd: project.root,
-    instructions: 'Work only in the generated game project at your cwd. Follow its AGENTS.md. Complete each human request separately, keep previous changes, and run the requested check. Never delegate or send messages to other agents. Do not edit the check script.' })
+  const invited = await ctx.room.invite({ sessionId: session.id, provider: delegationProvider, name: 'Builder', cwd: memberCwd,
+    instructions: `The game project is ${project.root}. Change directory there before editing files or running checks; this may be a subdirectory of your workspace cwd. Work only in that project and follow its AGENTS.md. Complete each human request separately, keep previous changes, and run the requested check. Never delegate or send messages to other agents. Do not edit the check script.` })
   if (!invited.ok) throw new Error(`Agent invitation failed: ${JSON.stringify(invited)}`)
   const state = await ctx.room.getState({ sessionId: session.id })
   const targetId = state.value.members.find((member: any) => member.name === 'Builder').id

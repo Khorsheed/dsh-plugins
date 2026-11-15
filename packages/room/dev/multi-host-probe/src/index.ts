@@ -44,6 +44,22 @@ async function start(ctx: Context): Promise<void> {
   await ctx.sessions.flush(promoted.session)
   console.log('[multi-host-probe] flushed')
   await writeFile(join(project.project.root, 'index.html'), '<canvas id="game" width="480" height="240"></canvas><script>const c=document.querySelector("canvas");const x=c.getContext("2d");x.fillStyle="#102c35";x.fillRect(0,0,480,240);x.fillStyle="#60dab5";x.fillRect(210,90,60,60);window.dshGame={ready:true,step(){},input(){},state(){return {}}}</script>')
+  // Official acceptance uses only the host's Liveshare policy and transport.
+  // This branch seeds content and exposes owner-only diagnostics; no lab participant policy.
+  if (config.officialMode) {
+    const workspace = await ctx.workspaceRegistry.create(projectRoot, '多人协作验收')
+    await workspace.attachSession(sessionId)
+    const agent = await installAgentProbe(ctx, promoted.session, project.project, () => {}, config.agentProvider, projectRoot)
+    await ctx.sessions.flush(promoted.session)
+    await writeFile(join(projectRoot, '../official-fixture.json'), JSON.stringify({ sessionId, projectId: project.project.id, projectRoot: project.project.root, targetId: agent.targetId }), { mode: 0o600 })
+    const off = ctx.webServer.register({ kind: 'prefix', path: '/multi-host-probe', handler: async (req, res) => {
+      if (req.url !== '/multi-host-probe/agent-state') { res.writeHead(404).end(); return }
+      if (req.headers.host !== new URL(origin).host || 'rejection' in ctx.connection.admit(req)) { res.writeHead(403).end(); return }
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(await agent.snapshot()))
+    } })
+    ctx.effect(() => off, 'official-acceptance-diagnostics')
+    return
+  }
   const peers = new Map<string, any>()
   const revoked = new Set<string>()
   console.log('[multi-host-probe] fixture written')
