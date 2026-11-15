@@ -84,6 +84,10 @@ export class TargetMembers {
     if (this.fault) throw this.fault
     return structuredClone(this.state)
   }
+  /** Skip local queue inspection only on a pristine host. Disabled/revoked or damaged stores still require cancellation. */
+  get needsQueueSweep(): boolean {
+    return this.ready && (!!this.fault || this.state.revision > 0 || this.state.enabled || this.state.members.length > 0)
+  }
   private active(member: Member | undefined): member is Member {
     return this.ready && this.state.enabled && !!member && (member.expiresAt === null || member.expiresAt > Date.now())
   }

@@ -30,6 +30,7 @@ export function installMemberAccess(ctx: any, directory: string, registry?: Mach
       scope.remoteAccess.decide({ principal, action, resources: [{ kind: 'session', id: sessionId }], ...(args ? { args } : {}) }).kind === 'allow'
     const stopUnauthorizedWork = () => {
       for (const [agent, principals] of activeTurns) if ([...principals.values()].some(p => !allowed(p, agent.session.id))) agent.cancel?.({ kind: 'user' })
+      if (!store.needsQueueSweep) return
       const local = scope.get('localAgent')
       if (!local?.readMemberInbox || !local?.cancelExecution) return
       for (const session of scope.get('sessions')?.list?.() ?? []) headers.set(session.id, { ...session.header, id: session.id })

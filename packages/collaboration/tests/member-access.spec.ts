@@ -29,7 +29,7 @@ class SessionProbe extends TypertRemoteService {
   @Remote
   create(request: { workspaceId?: string; sessionId?: string; cwd?: string }) { return { sessionId: request.sessionId ?? 'created' } }
 }
-async function fixture() {
+async function fixture(enable = true) {
   const parent = join(import.meta.dirname, '../lib/test-members'); await mkdir(parent, { recursive: true })
   const root = await mkdtemp(join(parent, 'case-')), ctx = new Context()
   fixtures.push({ ctx, root })
@@ -49,13 +49,34 @@ async function fixture() {
   await new Promise<void>(resolve => setTimeout(resolve, 0))
   const service = ctx.get('collaborationMembers') as CollaborationMembers
   expect(service).toBeDefined(); await service.ready
-  await service.store.update({ action: 'enable', enabled: true, revision: 0 })
+  if (enable) await service.store.update({ action: 'enable', enabled: true, revision: 0 })
   const grant = async (account: typeof alice, patch: Partial<ReturnType<typeof emptyGrant>>, expiresAt: number | null = null) => service.store.update({
     action: 'put', revision: service.store.snapshot().revision, account, name: account.subjectId, grant: { ...emptyGrant(), ...patch }, expiresAt,
   })
   const call = (peer: any, namespace: string, method: string, args = {}) => ctx.typertGateway.invoke({ peer, namespace, method, args })
   return { ctx, root, service, grant, call, written, settingsWritten }
 }
+
+it('leaves existing local queues untouched until membership has been configured, then sweeps even when disabled', async () => {
+  const f = await fixture(false)
+  let reads = 0
+  const cancelled: string[] = []
+  f.ctx.provide('sessions', { list: () => [{ id: 'member', header: { origin: 'subagent' } }] } as never)
+  f.ctx.provide('localAgent', {
+    readMemberInbox: () => { reads++; return { messages: [{ id: 'pending', status: 'queued', authority: {
+      principal: JSON.stringify({ kind: 'collaboration-member', memberId: 'removed', actor: alice }), action: 'session/prompt', sessionId: 'shared', args: '{}',
+    } }] } },
+    cancelExecution: (_member: string, id: string) => cancelled.push(id),
+  } as never)
+  await new Promise(resolve => setTimeout(resolve, 1100))
+  expect(reads).toBe(0)
+  await f.service.store.update({ action: 'enable', enabled: true, revision: 0 })
+  await f.service.store.update({ action: 'enable', enabled: false, revision: 1 })
+  reads = 0; cancelled.length = 0
+  await new Promise(resolve => setTimeout(resolve, 1100))
+  expect(reads).toBeGreaterThan(0)
+  expect(cancelled).toContain('pending')
+})
 
 it('keeps conversation participation separate from credentials and fixes identity at admission', async () => {
   const f = await fixture()
