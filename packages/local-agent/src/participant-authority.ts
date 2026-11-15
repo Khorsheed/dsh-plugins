@@ -25,10 +25,18 @@ export function assertExecutionAuthority(ctx: Context, authority: LocalAgentExec
 /** Attribute a provider's prompt mirror to the currently admitted execution, when there is one. */
 export function participantMessageSource(session: Session): { kind: 'user'; principal?: Principal } {
   const events = session.snapshotEvents()
+  const ended = new Set<string>()
   for (let i = events.length - 1; i >= 0; i--) {
     const event = events[i]!
     if (event.type !== 'local-agent/execution') continue
-    if (event.data.phase !== 'start' || event.data.authority === undefined) break
+    if (event.data.phase === 'end') {
+      // A previous execution can settle after the next one has been admitted.
+      // Its end must not erase the next caller's authenticated provenance.
+      if (typeof event.data.executionId !== 'string') break
+      ended.add(event.data.executionId)
+      continue
+    }
+    if (event.data.phase !== 'start' || ended.has(event.data.executionId) || event.data.authority === undefined) break
     return { kind: 'user', principal: JSON.parse(event.data.authority.principal) as Principal }
   }
   return { kind: 'user' }

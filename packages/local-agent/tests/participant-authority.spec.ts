@@ -11,6 +11,20 @@ const authority = (who: string): LocalAgentExecutionAuthority => ({ principal: J
   action: 'localAgentGateway/promptMember', sessionId: 'child', args: JSON.stringify({ childSessionId: 'child' }) })
 
 describe('durable participant execution authority', () => {
+  it('keeps the next caller when the previous execution settles after admission', () => {
+    const events: any[] = [
+      { type: 'local-agent/execution', data: { phase: 'start', executionId: 'a', authority: authority('alice') } },
+      { type: 'local-agent/execution', data: { phase: 'start', executionId: 'b', authority: authority('bob') } },
+      { type: 'local-agent/execution', data: { phase: 'end', executionId: 'a' } },
+    ]
+    const session = { snapshotEvents: () => events } as never
+    expect(participantMessageSource(session).principal).toEqual({ kind: 'test', subject: 'bob' })
+    events.push({ type: 'local-agent/execution', data: { phase: 'end', executionId: 'b' } })
+    expect(participantMessageSource(session)).toEqual({ kind: 'user' })
+    events.push({ type: 'local-agent/execution', data: { phase: 'start', executionId: 'owner' } })
+    expect(participantMessageSource(session)).toEqual({ kind: 'user' })
+  })
+
   it('attributes only the current execution and never carries a prior participant into an owner round', () => {
     const events: any[] = []
     const session = { snapshotEvents: () => events } as never

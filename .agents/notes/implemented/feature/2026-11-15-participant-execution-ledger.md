@@ -12,7 +12,7 @@ Capture the authenticated Gateway principal, original action, Session resource a
 
 The local-agent core checks the original request against current `remoteAccess` policy before assembling input and again at provider admission. Persisted composer replay and automatic restart continuation retain the authority. A missing policy or revoked grant rejects the row before provider execution. Composer retry IDs compare authority as well as text. Room refuses participant delegation to a core without `participantExecutionVersion: 1`; native coordinator dispatch also rechecks the originating request.
 
-Execution start records retain authority. Kimi prompt mirrors use the current execution's principal; a later owner execution or terminal record stops inheritance. Other provider mirrors have not been accepted for visible authorship.
+Execution start records retain authority. Kimi prompt mirrors use the current execution's principal; a later owner execution or the current execution's terminal record stops inheritance. A previous execution may settle after the next one has started, so terminal records are matched by execution ID; a late Alice settlement must not erase Bob's attribution. Other provider mirrors have not been accepted for visible authorship.
 
 The product scope is authorized participation using the target machine's existing Agent configuration. A new filesystem/process sandbox is not part of this change. This implements part of the [shared-execution proposal](../../proposed/architecture/2026-11-15-shared-cli-execution-authority.md). Spectator support is secondary and does not block this participation milestone.
 
