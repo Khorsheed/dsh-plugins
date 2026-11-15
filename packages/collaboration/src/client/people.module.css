@@ -13,6 +13,12 @@
    user row. No hashed class or imperative DOM rewrite. Without :has/this shape,
    the native row remains intact and only its author label is added. */
 @supports selector(div:has(> span)) {
+  :global(div:has(> [data-slot="conversation.chat.user.before"] > [data-collaboration-author]:is([data-side="self"], [data-side="other"]))) { position: relative; box-sizing: border-box; }
+  :global(div:has(> [data-slot="conversation.chat.user.before"] > [data-collaboration-author][data-side="self"])) { padding-inline-end: 38px; }
+  :global(div:has(> [data-slot="conversation.chat.user.before"] > [data-collaboration-author][data-side="other"])) { padding-inline-start: 38px; }
+  :global(div:has(> [data-slot="conversation.chat.user.before"] > [data-collaboration-author]:is([data-side="self"], [data-side="other"]))) .avatar { position: absolute; top: 0; }
+  :global(div:has(> [data-slot="conversation.chat.user.before"] > [data-collaboration-author][data-side="self"])) .avatar { inset-inline-end: 0; }
+  :global(div:has(> [data-slot="conversation.chat.user.before"] > [data-collaboration-author][data-side="other"])) .avatar { inset-inline-start: 0; }
   :global(div:has(> [data-slot="conversation.chat.user.before"] > [data-collaboration-author][data-side="other"])) { align-items: flex-start; }
   :global(div:has(> [data-slot="conversation.chat.user.before"] > [data-collaboration-author][data-side="other"]) > div) { align-items: flex-start; }
   :global(div:has(> [data-slot="conversation.chat.user.before"] > [data-collaboration-author][data-side="other"]) [data-message-bubble]) { background: var(--dsw-alias-bg-layer-1, transparent); border: 1px solid var(--dsw-alias-border-l1, color-mix(in srgb, currentColor 15%, transparent)); border-radius: 12px; }
