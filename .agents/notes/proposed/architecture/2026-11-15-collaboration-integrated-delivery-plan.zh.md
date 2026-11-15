@@ -16,6 +16,8 @@ Room 保持独立安装、可选。它负责 Room 创建、Agent 成员与调度
 
 ## Delivery sequence
 
+用户已将 A、B 合并为产品收尾后的一次统一验收。阶段 1–4 内部连续推进，单次实现提交不要求用户重新测试。[目标端权限模块](../../implemented/architecture/2026-11-15-collaboration-target-permissions.md)是第一批集成实现，不代表账号／传输或浏览器旅程已完成。
+
 | 阶段 | 开发内容与内部完成标准 | 用户验收节点 |
 |---|---|---|
 | 1. 收敛实现 | 在开发 worktree 对照最新本地 main 检查已有 participant 分支，复用已验证的切换、原生页面承载和界面。将接入模块纳入 collaboration，明确稳定宿主/账号身份、持久授权、Room 可选契约和旧连接兼容。保留当前演示实例。 | 无，内部整合。 |

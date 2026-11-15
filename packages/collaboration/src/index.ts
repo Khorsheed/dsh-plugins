@@ -3,6 +3,7 @@ import { MachineRegistry, RegistryError } from './registry.ts'
 import { TargetAccess } from './target-access.ts'
 import { ParticipantAccess } from './participant-access.ts'
 import { installPageCarrier } from './page-carrier.ts'
+import { installMemberAccess } from './access/service.ts'
 
 export interface Config { stateRoot?: string }
 /** Exact Connection fetch routes admit only native owner Peers. */
@@ -21,6 +22,7 @@ export function registryHandler(registry: MachineRegistry) {
 }
 export function apply(ctx: any, config: Config = {}): void {
   const root = config.stateRoot ?? (process.env.DSH_HOME ? join(process.env.DSH_HOME, 'state', 'collaboration') : join(process.cwd(), '.dsh-collaboration'))
+  installMemberAccess(ctx, root)
   let access: TargetAccess | undefined
   let pages: ReturnType<typeof installPageCarrier> | undefined
   const registry = new MachineRegistry(root, async id => {

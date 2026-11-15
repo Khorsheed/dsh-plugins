@@ -16,6 +16,8 @@ This supersedes the separate access-package topology in the [access and suite pr
 
 ## Delivery sequence
 
+The user has combined checkpoints A and B into one acceptance after product hardening. Stages 1–4 proceed internally; individual implementation commits are not requests for another user test. The [target permission module](../../implemented/architecture/2026-11-15-collaboration-target-permissions.md) is the first integrated increment and does not complete the account/transport or browser journey.
+
 | Stage | Implementation and internal exit condition | User checkpoint |
 |---|---|---|
 | 1. Consolidate the implementation | Audit the existing participant branch against latest local main in a development worktree; reuse proven switching, native page carrier and UI. Put access modules inside collaboration. Define stable host/account identity, persisted grants, optional Room contracts and old-connection compatibility. Keep the current demonstration instances intact. | None; internal integration. |

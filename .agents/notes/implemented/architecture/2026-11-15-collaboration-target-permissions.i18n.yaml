@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record: the git blob hash of each side as of the
+# last confirmed-consistent state. Both languages carry equal authority; after
+# editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-11-15-collaboration-target-permissions.md
+.agents/notes/implemented/architecture/2026-11-15-collaboration-target-permissions.md: 9eb3b9453ebf7459eeff90480ba24c8029e8a830
+.agents/notes/implemented/architecture/2026-11-15-collaboration-target-permissions.zh.md: 495249d090c40951998977363bea4d847e77fcd9
