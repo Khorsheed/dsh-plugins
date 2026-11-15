@@ -1,9 +1,9 @@
 import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { destinationAddress } from './client/connections.ts'
+import { destinationAddress, invitationAddress } from './client/connections.ts'
 
-export interface Machine { id: string; name: string; address: string }
+export interface Machine { id: string; name: string; address: string; kind?: 'share' }
 export interface RegistryState { version: 1; revision: number; entry: { id: string; name: string }; machines: Machine[] }
 export class RegistryError extends Error {
   constructor(readonly code: string, message: string) { super(message) }
@@ -24,7 +24,8 @@ function parse(text: string): RegistryState {
   for (const m of s.machines) {
     if (typeof m?.id !== 'string' || !m.id || ids.has(m.id)) throw Error('Invalid machine identity')
     ids.add(m.id); label(m.name)
-    const origin = new URL(address(m.address)).origin
+    if (m.kind !== undefined && m.kind !== 'share') throw Error('Invalid destination kind')
+    const origin = m.kind === 'share' ? invitationAddress(m.address) : new URL(address(m.address)).origin
     if (origins.has(origin)) throw Error('Duplicate origin')
     origins.add(origin)
   }
@@ -75,11 +76,12 @@ export class MachineRegistry {
           const target = patch.id === state.entry.id ? state.entry : state.machines.find(m => m.id === patch.id)
           if (!target) throw new RegistryError('not-found', '开发机已移除。')
           target.name = label(patch.name)
-        } else if (patch.action === 'add') {
+        } else if (patch.action === 'add' || patch.action === 'join') {
           if (state.machines.length >= 100) throw new RegistryError('limit', '开发机数量已达上限。')
-          const url = address(patch.address)
-          if (state.machines.some(m => new URL(m.address).origin === new URL(url).origin)) throw new RegistryError('duplicate', '此站点已有开发机入口。')
-          state.machines.push({ id: randomUUID(), name: label(patch.name), address: url })
+          const shared = patch.action === 'join'
+          const url = shared ? invitationAddress(patch.address) : address(patch.address)
+          if (state.machines.some(m => shared ? m.kind === 'share' && m.address === url : m.kind !== 'share' && new URL(m.address).origin === new URL(url).origin)) throw new RegistryError('duplicate', '此站点已有开发机入口。')
+          state.machines.push({ id: randomUUID(), name: label(patch.name), address: url, ...(shared ? { kind: 'share' as const } : {}) })
         } else if (patch.action === 'remove') {
           if (!state.machines.some(m => m.id === patch.id)) throw new RegistryError('not-found', '开发机不存在，且不能移除入口自身。')
           await this.onRemove?.(patch.id)

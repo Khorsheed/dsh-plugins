@@ -53,6 +53,17 @@ describe('entry-owned machine registry', () => {
     await store.update({ revision: 0, action: 'add', name: 'Cloud', address: 'https://dev.example.test/a' })
     await expect(store.update({ revision: 1, action: 'add', name: 'Duplicate', address: 'https://dev.example.test/b' })).rejects.toMatchObject({ code: 'duplicate' })
   })
+  it('persists multiple invitations on one Relay without mixing owner-machine authorization', async () => {
+    const { store, root } = await setup(); await store.read()
+    const first = await store.update({ revision: 0, action: 'join', name: 'Project A', address: 'https://relay.example.test/?shareId=a' })
+    const second = await store.update({ revision: 1, action: 'join', name: 'Project B', address: 'https://relay.example.test/?shareId=b' })
+    expect(second.machines.map(m => m.kind)).toEqual(['share', 'share'])
+    await expect(store.update({ revision: 2, action: 'join', name: 'Duplicate', address: 'https://relay.example.test/?shareId=a' })).rejects.toMatchObject({ code: 'duplicate' })
+    const restored = await new MachineRegistry(root).read()
+    expect(restored.machines).toEqual(second.machines)
+    await store.update({ revision: 2, action: 'remove', id: first.machines[0]!.id })
+    expect((await store.read()).machines.map(m => m.name)).toEqual(['Project B'])
+  })
   it('rejects cancelled requests before reading or changing entry state', async () => {
     const { store, root } = await setup(), handler = registryHandler(store), signal = new AbortController().signal
     expect(await handler('state', {}, AbortSignal.abort())).toMatchObject({ ok: false, error: { code: 'cancelled' } })

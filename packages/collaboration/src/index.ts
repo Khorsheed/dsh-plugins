@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { MachineRegistry, RegistryError } from './registry.ts'
 import { TargetAccess } from './target-access.ts'
+import { ParticipantAccess } from './participant-access.ts'
 import { installPageCarrier } from './page-carrier.ts'
 
 export interface Config { stateRoot?: string }
@@ -35,17 +36,34 @@ export function apply(ctx: any, config: Config = {}): void {
   }
   ctx.inject(['connection', 'webServer'], (scope: any) => {
     if (!scope.connection?.fetch?.register) return
-    if (scope.webServer?.register && scope.webServer?.registerUpgrade) pages = installPageCarrier(scope, registry, () => access)
+    const participants = new ParticipantAccess(registry, () => scope.get('collaborationParticipantConnector'))
+    if (scope.webServer?.register && scope.webServer?.registerUpgrade) pages = installPageCarrier(scope, registry, () => access, participants)
     scope.inject(['credentials'], (child: any) => {
       const current = new TargetAccess(registry, child.credentials)
       access = current
       child.effect(() => () => { if (access === current) access = undefined })
     })
+    scope.connection.fetch.register({ path: '/api/collaboration.participant', methods: ['POST'], requestBody: 'buffered', fetch: async (request: Request) => {
+      const headers = { 'cache-control': 'no-store' }
+      if (request.headers.get('content-type') !== 'application/json') return new Response('unsupported content type', { status: 415, headers })
+      try {
+        const body = await request.json() as any
+        const signal = AbortSignal.any([request.signal, AbortSignal.timeout(15_000)])
+        const result = await serial(async () => {
+          if (body.method !== 'join') throw new RegistryError('invalid-action', '不支持的协作操作。')
+          await participants.inspect(body.address, signal)
+          signal.throwIfAborted()
+          return registry.update({ action: 'join', name: body.name, address: body.address, revision: body.revision })
+        })
+        return Response.json({ ok: true, value: { ...result, participantInvitations: true } }, { headers })
+      } catch (error) { return Response.json({ ok: false, error: { code: error instanceof RegistryError ? error.code : 'participant-unavailable', message: error instanceof RegistryError ? error.message : '无法接受邀请，请检查邀请链接和账号授权。' } }, { headers }) }
+    } })
     const handle = registryHandler(registry)
     scope.connection.fetch.register({ path: '/api/collaboration.registry', methods: ['POST'], requestBody: 'buffered', fetch: async (request: Request) => {
       try {
         const body = await request.json() as any
-        return Response.json(await serial(() => handle(body?.method, body?.payload, request.signal)), { headers: { 'cache-control': 'no-store' } })
+        const result = await serial(() => handle(body?.method, body?.payload, request.signal))
+        return Response.json(result.ok ? { ...result, value: { ...result.value, participantInvitations: true } } : result, { headers: { 'cache-control': 'no-store' } })
       } catch { return Response.json({ ok: false, error: { code: 'invalid-request', message: '无效的入口配置请求。' } }, { status: 400 }) }
     } })
     scope.connection.fetch.register({ path: '/api/collaboration.access', methods: ['POST'], requestBody: 'buffered', fetch: async (request: Request) => {
@@ -56,6 +74,12 @@ export function apply(ctx: any, config: Config = {}): void {
         const signal = AbortSignal.any([request.signal, AbortSignal.timeout(10_000)])
         const value = await serial(async () => {
           signal.throwIfAborted()
+          const machine = (await registry.read()).machines.find(m => m.id === body?.id)
+          if (machine?.kind === 'share') {
+            if (body.method !== 'check') throw new RegistryError('invalid-action', '协作授权由分享方管理；可以移除此入口中的连接。')
+            try { const identity = await participants.inspect(machine.address, signal); return { state: 'authenticated', detail: `以 ${identity.displayName} 参与获授权的会话。` } }
+            catch (error) { return { state: 'sign-in-required', detail: error instanceof RegistryError ? error.message : '协作连接暂不可用。' } }
+          }
           if (!access) throw new RegistryError('credentials-unavailable', '入口凭据服务暂不可用。')
           if (body?.method === 'check') return access.check(body.id, signal)
           if (body?.method === 'authorize') return access.authorize(body.id, body.loginUrl, signal)

@@ -21,6 +21,11 @@ const patch = join(root, 'development.patch.yml')
 await writeFile(patch, `- insert:\n    - id: credentials\n      name: '@deepseek-ai/dsh-credentials-local'\n      config:\n        path: ${JSON.stringify(join(home, 'credentials.yaml'))}\n- id: ui-settings-models\n  config:\n    credentialOnboarding: false\n- id: session-query-sqlite\n  config:\n    path: ':memory:'\n    openAt: first-search\n- id: ui-settings-general\n  config:\n    welcomeNoticeVersion: '2026-09-28.1'\n`)
 await mkdir(join(home, 'documents'), { recursive: true })
 await appendFile(patch, `- id: workspace-controller\n  config:\n    documentsDirectory: ${JSON.stringify(join(home, 'documents'))}\n`)
+if (process.env.COLLABORATION_DEV_PARTICIPANT) {
+  const account = process.env.COLLABORATION_DEV_PARTICIPANT
+  if (!['alice', 'bob'].includes(account)) throw Error('Invalid fixture account')
+  await appendFile(patch, `- insert:\n    - id: collaboration-fixture-account\n      name: ${JSON.stringify(join(import.meta.dirname, 'fixture-account.mjs'))}\n      config:\n        account: ${account}\n        relay: 'http://127.0.0.1:4698'\n`)
+}
 const install = spawn('pnpm', ['install'], { cwd: profile, stdio: 'ignore' })
 if ((await once(install, 'exit'))[0] !== 0) throw Error('Development profile install failed')
 const log = await open(join(root, 'host.log'), 'a', 0o600)

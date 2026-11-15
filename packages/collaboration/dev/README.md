@@ -18,4 +18,23 @@ Successful verification writes private links and the manual entry page to `dev/l
 
 The fixture uses a registered workspace and a member whose cwd is that workspace. The project itself is a subdirectory. Different-directory children remain unsupported by the upstream multi-source share API. Native game project-only endpoints remain ungranted; the Agent edits real project files using its existing permissions. Cwd is not an OS sandbox. Real Relay login, cross-directory sharing, game panel resource scoping and Desktop are separate acceptance items.
 
-The fixture explicitly selects its configured Kimi Builder as coordinator, so ordinary messages work without `@Builder`. A short repository-owned symlink keeps the member socket within the macOS path limit. `dev:participants --resume` reopens the current fixture without reseeding its project or Sessions. `test:acceptance-entry` follows the delivered file link with fresh cookies and verifies ordinary Alice/Bob sends. Standalone share access remains distinct from the pending journey through each participant’s own collaboration-enabled instance.
+The fixture explicitly selects its configured Kimi Builder as coordinator, so ordinary messages work without `@Builder`. A short repository-owned symlink keeps the member socket within the macOS path limit. `dev:participants --resume` reopens the current fixture without reseeding its project or Sessions. `test:acceptance-entry` follows the delivered file link with fresh cookies and verifies ordinary Alice/Bob sends.
+
+## Each participant's own entry
+
+Keep that owner/Relay fixture running. Start two isolated collaboration-enabled instances in separate terminals:
+
+```sh
+COLLABORATION_DEV_PORT=4796 COLLABORATION_DEV_PARTICIPANT=alice pnpm --filter @khorsheed/dsh-collaboration dev
+COLLABORATION_DEV_PORT=4797 COLLABORATION_DEV_PARTICIPANT=bob pnpm --filter @khorsheed/dsh-collaboration dev
+```
+
+The development-only account connector binds each instance to its test identity and the loopback Relay. It is not a production login implementation and is excluded from published files. Neither participant instance receives the shared host's owner token or model credentials.
+
+```sh
+pnpm --filter @khorsheed/dsh-collaboration test:participant-journey
+pnpm --filter @khorsheed/dsh-collaboration prepare:participant-acceptance
+pnpm --filter @khorsheed/dsh-collaboration test:participant-entry
+```
+
+The journey accepts invitations through each instance's native plugin manager, verifies ordinary local Sessions and drafts, switches the current tab into the native shared conversation, sends real Kimi messages from both identities, rejects ungranted actions, revokes Alice without interrupting Bob, and restores Alice using a fresh invitation. The entry check follows the delivered file link with fresh browser cookies, reloads both saved destinations, and continues the same native member conversation. Pass `--navigation-only` to the entry check to avoid additional model calls. Regenerate the private acceptance page after restarting either entry because its native login URL changes. The original owner, Relay and older instances remain running.

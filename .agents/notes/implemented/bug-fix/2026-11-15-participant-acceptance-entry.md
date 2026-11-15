@@ -24,4 +24,4 @@ The browser regression follows the delivered file entry using two fresh cookie s
 
 ## Consequences
 
-This repairs the local participation fixture without changing production Room routing or upstream authentication. Its identities are still simulated. Opening standalone official shares does not complete the intended journey from each participant's own collaboration-enabled instance. That integration remains a separate gate and must preserve the participant's selected-share authority instead of reusing the owner's machine-login carrier.
+This repairs the local participation fixture without changing production Room routing or upstream authentication. Its identities are still simulated. Opening standalone official shares does not complete the intended journey from each participant's own collaboration-enabled instance. The [entry-owned participant journey](../feature/2026-11-15-participant-entry-journey.md) now covers that gate locally while preserving selected-share authority. Production account handoff remains unavailable.

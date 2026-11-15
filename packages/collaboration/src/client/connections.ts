@@ -1,4 +1,4 @@
-export interface Destination { id: string; name: string; address: string }
+export interface Destination { id: string; name: string; address: string; kind?: 'share' }
 export type ConnectionState = 'saved' | 'checking' | 'ready' | 'authenticated' | 'sign-in-required' | 'unavailable' | 'unsupported'
 export interface ConnectionStatus { state: ConnectionState; detail?: string }
 /** Adapters own authentication. Credentials never belong to a saved Destination. */
@@ -25,6 +25,7 @@ export interface ManagedConnections {
   open?(id: string): void
   destinations: readonly Destination[]
   add(name: string, address: string): Promise<void>
+  join?(name: string, invitation: string): Promise<void>
   rename(id: string, name: string): Promise<void>
   remove(id: string): Promise<void>
   access?(id: string, method: 'check' | 'authorize' | 'disconnect', loginUrl?: string, signal?: AbortSignal): Promise<ConnectionStatus>
@@ -38,6 +39,15 @@ export function destinationAddress(value: string): string {
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) throw Error('请使用 HTTPS 地址；本机测试可使用 HTTP。')
   if (url.username || url.password || url.search) throw Error('请先在目标页面登录，再保存不含令牌或查询参数的地址。')
   if (url.hash && !/^#session=[a-zA-Z0-9_-]+$/.test(url.hash)) throw Error('此地址含有不支持的片段，请使用开发机入口或会话地址。')
+  return url.href
+}
+
+/** Invitation metadata is not an owner login or an account credential. */
+export function invitationAddress(value: string): string {
+  const url = new URL(value.trim())
+  destinationAddress(url.origin + '/')
+  if (url.username || url.password || url.pathname !== '/' || url.hash || [...url.searchParams].length !== 1
+    || !/^[a-zA-Z0-9_-]{1,256}$/.test(url.searchParams.get('shareId') ?? '')) throw Error('请使用原生会话邀请链接，不能使用宿主管理员登录链接。')
   return url.href
 }
 
@@ -76,7 +86,7 @@ export class Connections {
     }
     this.publish()
   }
-  canAuthorize(id: string): boolean { return !!this.managed?.access && id !== this.managed.entryId }
+  canAuthorize(id: string): boolean { return !!this.managed?.access && id !== this.managed.entryId && this.destination(id).kind !== 'share' }
   async authorize(id: string, loginUrl: string): Promise<void> { await this.changeAccess(id, 'authorize', loginUrl) }
   async disconnect(id: string): Promise<void> { await this.changeAccess(id, 'disconnect') }
   private async changeAccess(id: string, method: 'authorize' | 'disconnect', loginUrl?: string): Promise<void> {
@@ -102,6 +112,12 @@ export class Connections {
     if (this.managed) return this.managed.add(name, address)
     if (this.saved.length >= 100) throw Error('连接数量已达上限，请先移除不再使用的连接。')
     this.save([...this.saved, { id: address, name: name.trim().slice(0, 80), address }])
+  }
+  canJoin(): boolean { return !!this.managed?.join }
+  async join(name: string, invitation: string): Promise<void> {
+    if (!name.trim()) throw Error('请填写协作名称。')
+    if (!this.managed?.join) throw Error('请返回自己的实例接受邀请。')
+    await this.managed.join(name.trim(), invitationAddress(invitation))
   }
   async rename(id: string, name: string): Promise<void> {
     if (this.managed) return this.managed.rename(id, name)

@@ -33,7 +33,8 @@
     "./package.json": "./package.json"
   },
   "files": [
-    "lib",
+    "lib/*.js",
+    "lib/types",
     "src",
     "cordis.patch.yml",
     "locale/*.json"
@@ -56,7 +57,7 @@
     },
     "compat": {
       "minHost": "0.2.2-rc.3",
-      "notes": "Browser owner management through a loopback HTTP entry and root-mounted native targets, with isolated same-window workspaces and native conversations. Saved addresses do not authorize access. Invitation controls require the target’s optional official Liveshare service. Room member invitations currently require a common registered workspace. Public/TLS entry routing, path-mounted targets, real Relay login and participant admission, project-scoped access and Desktop remain unverified."
+      "notes": "Browser owner management through a loopback HTTP entry and root-mounted native targets, with isolated same-window workspaces and native conversations. Saved addresses do not authorize access. Invitation controls require the target’s optional official Liveshare service. Room member invitations currently require a common registered workspace. Participant switching is verified with a loopback account connector; production Relay account handoff remains unavailable. Public/TLS entry routing, path-mounted targets, real Relay login and participant admission, project-scoped access and Desktop remain unverified."
     }
   },
   "scripts": {
@@ -73,7 +74,10 @@
     "test:invitations": "tsx dev/verify-invitations.mts",
     "dev:participants": "PROBE_AGENT_PROVIDER=kimi tsx ../room/dev/multi-host-probe/run.mts --official",
     "test:participants": "tsx dev/verify-official-participation.mts",
-    "test:acceptance-entry": "tsx dev/verify-acceptance-entry.mts"
+    "test:acceptance-entry": "tsx dev/verify-acceptance-entry.mts",
+    "test:participant-journey": "tsx dev/verify-participant-journey.mts",
+    "test:participant-entry": "tsx dev/verify-participant-entry.mts",
+    "prepare:participant-acceptance": "tsx dev/prepare-participant-acceptance.mts"
   },
   "peerDependencies": {
     "@deepseek-ai/dsh-credentials": "^0.2.2-rc.1",

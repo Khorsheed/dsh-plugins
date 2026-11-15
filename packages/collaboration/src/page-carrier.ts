@@ -8,6 +8,7 @@ import type { Duplex } from 'node:stream'
 import type { MachineRegistry } from './registry.ts'
 import { RegistryError } from './registry.ts'
 import type { TargetAccess } from './target-access.ts'
+import type { ParticipantAccess } from './participant-access.ts'
 
 const PREFIX = '/collaboration/view'
 const PACKAGE = '@khorsheed/dsh-collaboration'
@@ -78,7 +79,7 @@ export function composeGraph(graph: any, row: any): any {
   return next
 }
 
-export function composePage(html: string, row: any, meta: object): string {
+export function composePage(html: string, row: any, meta: object, participant = false): string {
   const marker = '<script>(globalThis.__DSH_BOOT_READY__'
   if (!html.includes(marker)) throw Error('Unsupported native bootstrap')
   const boot = /<script>globalThis\["__DSH_BOOT__"\] = ([\s\S]*?)<\/script>/
@@ -90,17 +91,26 @@ export function composePage(html: string, row: any, meta: object): string {
   // The native document already has a relative base, assets and bundle graph.
   // Keeping its mount also gives the native RPC and WebSocket a common base.
   const transport = `<script>{const mount=${json(PREFIX)};history.replaceState(null,'',mount+'/'+location.hash);const route=value=>{const u=new URL(value,location.origin);return mount+u.pathname+u.search};globalThis.__DSH_TRANSPORT__={fetch:(input,init)=>fetch(route(input),init),resolveAsset:route,loadBundle:url=>new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=route(url);s.onload=resolve;s.onerror=()=>reject(Error('开发机模块加载失败'));document.head.append(s)})};addEventListener('pageshow',e=>{if(e.persisted)location.reload()})}</script>`
-  return html.replace('<head>', '<head>' + transport).replace(marker, injection + marker)
+  if (!participant) return html.replace('<head>', '<head>' + transport).replace(marker, injection + marker)
+  if (!html.includes('__DSH_LIVESHARE_VIEWER__')) throw Error('Unsupported participant bootstrap')
+  // Keep the official Relay carrier's fetch and streams. Only mount local page routes.
+  const mount = `<script>{const mount=${json(PREFIX)},original=globalThis.fetch;const route=value=>{const u=new URL(value,document.baseURI);return u.origin===location.origin&&!u.pathname.startsWith(mount+'/')?mount+u.pathname+u.search:u.href};globalThis.fetch=(input,init)=>original(input instanceof Request?new Request(route(input.url),input):route(input),init);globalThis.__DSH_COLLABORATION_ROUTE__=route;history.replaceState(null,'',mount+'/'+location.hash)}</script>`
+  const assets = `<script>{const t=globalThis.__DSH_TRANSPORT__,route=globalThis.__DSH_COLLABORATION_ROUTE__;if(!t||!t.openStream)throw Error('Official participant carrier unavailable');t.resolveAsset=route;t.loadBundle=url=>new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=route(url);s.onload=resolve;s.onerror=()=>reject(Error('协作模块加载失败'));document.head.append(s)});addEventListener('pageshow',e=>{if(e.persisted)location.reload()})}</script>`
+  return html.replace('<head>', '<head>' + mount).replace(marker, injection + assets + marker)
 }
 
-export function installPageCarrier(ctx: any, registry: MachineRegistry, access: () => TargetAccess | undefined) {
+export function installPageCarrier(ctx: any, registry: MachineRegistry, access: () => TargetAccess | undefined, participants?: ParticipantAccess) {
   const admissions = new ViewAdmissions()
   const sockets = new Map<string, Set<Duplex>>()
   const requests = new Map<string, Set<AbortController>>()
   const revoke = (id: string) => { admissions.revoke(id); for (const socket of sockets.get(id) ?? []) socket.destroy(); sockets.delete(id); for (const controller of requests.get(id) ?? []) controller.abort(); requests.delete(id) }
   const carrier = async (id: string) => {
+    if ((await registry.read()).machines.find(m => m.id === id)?.kind === 'share') {
+      if (!participants) throw new RegistryError('participant-unavailable', '协作账号连接不可用。')
+      return participants.carrier(id, AbortSignal.timeout(15_000))
+    }
     if (!access()) throw Error('Credential service unavailable')
-    return access()!.carrier(id)
+    return { ...await access()!.carrier(id), participant: false as const }
   }
   const entryRow = () => {
     const modules = ctx.get('clientModules'), row = modules?.graph().entries.find((e: any) => e.id === PACKAGE)
@@ -155,16 +165,23 @@ export function installPageCarrier(ctx: any, registry: MachineRegistry, access: 
       if (!['GET', 'HEAD', 'POST'].includes(req.method!) || path === '/connect' || url.searchParams.has('token') || path.startsWith('/collaboration/')) { res.writeHead(403).end(); return }
       const destination = new URL(auth.origin + path + url.search)
       if (destination.origin !== auth.origin) throw Error('Target escaped origin')
-      const headers = new Headers({ cookie: auth.cookie })
+      const headers = new Headers(auth.participant ? {} : { cookie: auth.cookie })
       for (const key of ['content-type', 'accept', 'range']) if (typeof req.headers[key] === 'string') headers.set(key, req.headers[key])
-      const response = await fetch(destination, { method: req.method!, headers, redirect: 'manual', signal: abort.signal, ...(req.method === 'POST' ? { body: Readable.toWeb(req) as ReadableStream<Uint8Array>, duplex: 'half' as const } : {}) })
+      const init = { method: req.method!, headers, redirect: 'manual' as const, signal: abort.signal, ...(req.method === 'POST' ? { body: Readable.toWeb(req) as ReadableStream<Uint8Array>, duplex: 'half' as const } : {}) }
+      const response = auth.participant ? await auth.request(path + url.search, init) : await fetch(destination, init)
       if (response.status >= 300 && response.status < 400) { await response.body?.cancel(); res.writeHead(502, secureHeaders).end('目标返回了不支持的重定向。'); return }
       const outgoing = new Headers(secureHeaders)
       for (const key of ['content-type', 'content-disposition', 'content-range', 'accept-ranges']) if (response.headers.has(key)) outgoing.set(key, response.headers.get(key)!)
       if (path === '/' && req.method === 'GET' && response.ok) {
         const { row } = entryRow()
-        const html = composePage(await response.text(), row, { currentId: admitted.id, entryOrigin: admitted.entryOrigin })
+        const html = composePage(await response.text(), row, { currentId: admitted.id, entryOrigin: admitted.entryOrigin }, auth.participant)
         res.writeHead(200, Object.fromEntries(outgoing)).end(html); return
+      }
+      if (path === '/' && auth.participant && !response.ok) {
+        await response.body?.cancel()
+        const entry = (await registry.read()).entry
+        const destination = admitted.entryOrigin + '/collaboration/return/' + entry.id
+        res.writeHead(response.status, { ...secureHeaders, 'content-type': 'text/html; charset=utf-8' }).end(`<html lang="zh"><meta charset="utf-8"><h1>协作暂不可用</h1><p>邀请可能已停止、账号未获授权，或分享方暂时离线。</p><a id="return">返回我的入口</a><script>document.getElementById('return').href=${json(destination)}</script></html>`); return
       }
       if (path === '/plugins/events' && response.ok && response.body) {
         // HMR's initial snapshot would otherwise remove the entry extension.
@@ -201,6 +218,7 @@ export function installPageCarrier(ctx: any, registry: MachineRegistry, access: 
       const origin = requestOrigin(req), admitted = admissions.admit(cookie(req), origin)
       if (!admitted || req.headers.origin !== origin) throw Error('Denied')
       const auth = await carrier(admitted.id), destination = new URL('/api/remote.mux', auth.origin)
+      if (auth.participant) throw Error('Participants use the official Relay stream carrier')
       if (!admissions.admit(cookie(req), origin)) throw Error('Admission revoked')
       const expiry = setTimeout(() => socket.destroy(), Math.max(0, Math.min(admitted.expiresAt, auth.expiresAt) - Date.now()))
       expiry.unref(); socket.once('close', () => clearTimeout(expiry))

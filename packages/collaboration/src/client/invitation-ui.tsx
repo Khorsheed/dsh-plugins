@@ -73,7 +73,7 @@ export function Invitations({ ctx, shares, sessionId, title, close }: {
         {error && <p role="alert">{error}</p>}
         {notice && <p role="status">{notice}</p>}
         {link && <label>邀请链接<input aria-label="邀请链接" readOnly value={link} onFocus={e => e.target.select()} /></label>}
-        <p>对方打开邀请链接并通过官方认证后，进入原生对话页面。</p>
+        <p>对方可在自己的实例中打开「插件 → 开发机连接 → 接受协作邀请」，保存此链接。访问仍须通过分享账号授权。</p>
         {state && !state.shares.length && <p>当前会话还没有分享。</p>}
         <div className={css.invitationList}>{state?.shares.map(share => {
           const recipientKey = singleRecipient(share.access)

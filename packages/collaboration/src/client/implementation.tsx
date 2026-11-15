@@ -17,8 +17,8 @@ export const inject = ['slots']
 /** Decorates public seats only; the original workspace browser remains intact. */
 export function apply(ctx: any): void {
   // The official viewer receives owner bundles too; management is not a participant surface.
-  if ((globalThis as any).__DSH_LIVESHARE_VIEWER__) return
-  applyInvitations(ctx)
+  if ((globalThis as any).__DSH_LIVESHARE_VIEWER__ && !(globalThis as any).__DSH_COLLABORATION_VIEW__) return
+  if (!(globalThis as any).__DSH_LIVESHARE_VIEWER__) applyInvitations(ctx)
   let storage: Storage
   try { storage = localStorage } catch {
     storage = { getItem: () => null, setItem: () => { throw Error('浏览器无法保存连接，请检查存储权限。') } } as unknown as Storage
@@ -30,6 +30,7 @@ export function apply(ctx: any): void {
   const setManaging = (value: boolean) => { managing = value; for (const listener of listeners) listener() }
   const entryMode = (globalThis as any).__DSH_COLLABORATION_ENTRY__ === true
   const viewMode = !!(globalThis as any).__DSH_COLLABORATION_VIEW__
+  const participantView = viewMode && !!(globalThis as any).__DSH_LIVESHARE_VIEWER__
   let registryStatus = entryMode || viewMode ? 'loading' : 'legacy'
   let registryError = ''
   ctx.effect(() => {
@@ -70,6 +71,7 @@ export function apply(ctx: any): void {
   function Manager() {
     const status = useSyncExternalStore(subscribe, () => registryStatus)
     const snapshot = useSyncExternalStore(connections.subscribe, connections.getSnapshot)
+    const [joining, setJoining] = useState(false)
     const [name, setName] = useState(''), [address, setAddress] = useState(''), [error, setError] = useState('')
     const [editing, setEditing] = useState<string | null>(null), [rename, setRename] = useState('')
     const [saving, setSaving] = useState(false)
@@ -84,15 +86,16 @@ export function apply(ctx: any): void {
     }
     if (status === 'loading') return <PanelRoot><p role="status">正在读取入口配置…</p></PanelRoot>
     if (status === 'error') return <PanelRoot><p role="alert">{registryError} 请刷新后重试。</p></PanelRoot>
-    if (viewMode) return <PanelRoot><p>开发机连接由入口统一管理；当前工作区、对话和设置属于所选开发机。</p><button onClick={() => { const entry = snapshot.destinations.find(d => d.id === snapshot.entryId); if (entry) open(entry.id) }}>返回入口管理连接</button></PanelRoot>
+    if (viewMode) return <PanelRoot><p>{(globalThis as any).__DSH_LIVESHARE_VIEWER__ ? '当前只显示获授权的共享会话；连接由你的入口管理。' : '开发机连接由入口统一管理；当前工作区、对话和设置属于所选开发机。'}</p><button onClick={() => { const entry = snapshot.destinations.find(d => d.id === snapshot.entryId); if (entry) open(entry.id) }}>返回入口管理连接</button></PanelRoot>
     return <PanelRoot className={css.panel}>
       <div className={css.content} data-collaboration-manager>
         <p>{entryMode ? '连接配置保存在此入口宿主。保存地址不会授予目标访问权限。' : '手动添加的地址保存于此浏览器；入口提供的开发机由入口管理。保存地址不会授予访问权限，请在目标页面完成登录。'}</p>
         {snapshot.descriptions.map(text => <p key={text} role="note">{text}</p>)}
-        <form className={css.form} onSubmit={event => { event.preventDefault(); void attempt(async () => { await connections.add(name, address); setName(''); setAddress('') }) }}>
-          <label>开发机名称<input aria-label="开发机名称" value={name} maxLength={80} onChange={e => setName(e.target.value)} placeholder="例如：云端游戏开发机" required /></label>
-          <label>访问地址<input aria-label="开发机访问地址" value={address} onChange={e => setAddress(e.target.value)} placeholder="https://…" type="url" required /></label>
-          <button type="submit">添加开发机</button>
+        <div className={css.actions}><button type="button" aria-pressed={!joining} onClick={() => { setJoining(false); setAddress(''); setError('') }}>添加自己的开发机</button>{connections.canJoin() && <button type="button" aria-pressed={joining} onClick={() => { setJoining(true); setAddress(''); setError('') }}>接受协作邀请</button>}</div>
+        <form className={css.form} onSubmit={event => { event.preventDefault(); void attempt(async () => { if (joining) await connections.join(name, address); else await connections.add(name, address); setName(''); setAddress('') }) }}>
+          <label>{joining ? '协作名称' : '开发机名称'}<input aria-label={joining ? '协作名称' : '开发机名称'} value={name} maxLength={80} onChange={e => setName(e.target.value)} placeholder="例如：云端游戏开发机" required /></label>
+          <label>{joining ? '邀请链接' : '访问地址'}<input aria-label={joining ? '协作邀请链接' : '开发机访问地址'} value={address} onChange={e => setAddress(e.target.value)} placeholder="https://…" type="url" required /></label>
+          <button type="submit">{joining ? '接受邀请' : '添加开发机'}</button>
         </form>
         {error && <p role="alert">{error}</p>}
         {!snapshot.destinations.length && <p>还没有添加开发机。本地工作区可以照常使用。</p>}
@@ -102,11 +105,11 @@ export function apply(ctx: any): void {
               <input aria-label="连接新名称" value={rename} maxLength={80} onChange={e => setRename(e.target.value)} required />
               <button type="submit" disabled={saving}>保存名称</button><button type="button" disabled={saving} onClick={() => setEditing(null)}>取消</button>
             </form> : <strong>{destination.name}</strong>}
-            <span className={css.address}>{destination.address}</span>
+            <span className={css.address}>{destination.kind === 'share' ? '协作会话 · ' : ''}{destination.address}</span>
             <span role="status">{labels[snapshot.statuses[destination.id]?.state ?? 'saved']}</span>
             {snapshot.statuses[destination.id]?.detail && <p>{snapshot.statuses[destination.id]?.detail}</p>}
             <div className={css.actions}>
-              <button disabled={saving} onClick={() => attempt(() => open(destination.id))}>打开开发机</button>
+              <button disabled={saving} onClick={() => attempt(() => open(destination.id))}>{destination.kind === 'share' ? '进入协作' : '打开开发机'}</button>
               <button disabled={saving || snapshot.statuses[destination.id]?.state === 'checking'} onClick={() => { void connections.check(destination.id).catch(() => setError('连接已移除。')) }}>检查连接</button>
               {connections.canAuthorize(destination.id) && <>
                 <button disabled={saving} onClick={() => { setAuthorizing(destination.id); setLoginUrl(''); setError('') }}>授权连接</button>
@@ -160,10 +163,17 @@ export function apply(ctx: any): void {
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({ name: 'shell.overlay', id: 'collaboration-connections' }, Overlay))
   ctx.slots.inject('sidebar.session.action', () => ctx.slots.register({ name: 'sidebar.session.action', id: 'collaboration-selector', priority: -90 },
     ({ children, wide }: any) => <div className={css.top}><Picker wide={wide} /><div className={css.nativeActions}>{children}</div></div>))
+  // Official viewers omit the New Session seat. Use the public brand-name seat
+  // for their entry selector, retaining the native logo and the entire workspace list.
+  if (participantView) ctx.slots.inject('sidebar.brand.name', () => ctx.slots.register({ name: 'sidebar.brand.name', priority: -20 }, () => <Picker />))
   ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({ name: 'sidebar.footer.action', id: 'collaboration-manage' },
-    ({ wide, useRemoteAccess }: any) => useRemoteAccess?.('session/create') === false ? <Picker wide={wide} /> : null))
+    ({ wide, useRemoteAccess }: any) => {
+      let hasBrand = false
+      try { hasBrand = !!ctx.slots.spec('sidebar.brand.name') } catch {}
+      return useRemoteAccess?.('session/create') === false && !(participantView && hasBrand) ? <Picker wide={wide} /> : null
+    }))
   ctx.slots.inject('plugins.item', () => ctx.slots.register({ name: 'plugins.item', id: 'collaboration', order: 110, label: () => '开发机连接' },
     ({ view }: { view: 'summary' | 'page' }) => view === 'summary'
-      ? <span>添加和管理开发机地址，在本地与云端工作区之间切换。</span>
+      ? <span>管理自己的开发机、接受协作邀请，在本地和共享会话之间切换。</span>
       : <Manager />))
 }

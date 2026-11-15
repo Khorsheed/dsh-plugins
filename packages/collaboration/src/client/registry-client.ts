@@ -3,7 +3,7 @@ import type { Connections } from './connections.ts'
 
 /** Talks through the native authenticated carrier, never an invented owner Peer. */
 export async function loadRegistry(connections: Connections, signal: AbortSignal): Promise<void> {
-  let state: RegistryState
+  let state: RegistryState & { participantInvitations?: boolean }
   const call = async (method: string, payload: unknown): Promise<RegistryState> => {
     const response = await fetch('/api/collaboration.registry', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ method, payload }), signal })
     if (!response.ok) throw Error(response.status === 401 || response.status === 403 ? '需要以入口宿主管理员身份登录。' : '入口配置暂不可用。')
@@ -19,6 +19,12 @@ export async function loadRegistry(connections: Connections, signal: AbortSignal
       open: id => location.assign(id === state.entry.id ? '/' : '/api/collaboration.open?id=' + encodeURIComponent(id)),
       destinations: [{ ...state.entry, address: location.origin + '/' }, ...state.machines],
       add: (name, address) => update({ action: 'add', name, address }),
+      ...(state.participantInvitations ? { join: async (name: string, address: string) => {
+        const response = await fetch('/api/collaboration.participant', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ method: 'join', name, address, revision: state.revision }), signal })
+        const result = await response.json()
+        if (!result.ok) { state = await call('state', {}); publish(); throw Error(result.error.message) }
+        state = result.value; publish()
+      } } : {}),
       rename: (id, name) => update({ action: 'rename', id, name }),
       remove: id => update({ action: 'remove', id }),
       access: async (id, method, loginUrl, checkSignal) => {
