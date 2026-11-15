@@ -1,6 +1,6 @@
 # Machine Connections
 
-Switch between your DSH hosts in one browser tab, keeping their native workspaces, conversations, plugins and settings. Name each host from **Plugins → Machine Connections**.
+Switch between your DSH hosts in one browser tab, keeping their native workspaces, conversations, plugins and settings. Name each host from **Plugins → Machine Connections**. The host switcher appears only in the expanded sidebar; collapsing the sidebar hides the switcher without changing native navigation actions.
 
 Install by pasting `@khorsheed/dsh-collaboration` into Plugins → Add plugin. This package is under development and has not been published.
 

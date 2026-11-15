@@ -143,7 +143,7 @@ export function apply(ctx: any): void {
       </>}
     </PanelRoot>
   }
-  function Picker({ wide = true }: { wide?: boolean }) {
+  function Picker() {
     const snapshot = useSyncExternalStore(connections.subscribe, connections.getSnapshot)
     const [error, setError] = useState('')
     const current = snapshot.destinations.find(d => snapshot.currentId ? d.id === snapshot.currentId : new URL(d.address).origin === location.origin)
@@ -152,7 +152,7 @@ export function apply(ctx: any): void {
         if (e.target.value === 'manage') { ui.openManager(); return }
         try { open(e.target.value); setError('') } catch (error) { setError(error instanceof Error ? error.message : '暂时无法切换。') }
       }}>
-        {!current && <option value="">{wide ? '当前开发机' : '当前'}</option>}
+        {!current && <option value="">当前开发机</option>}
         {snapshot.destinations.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
         <option value="manage">配置开发机（插件）…</option>
       </select>
@@ -170,7 +170,9 @@ export function apply(ctx: any): void {
   }
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({ name: 'shell.overlay', id: 'collaboration-connections' }, Overlay))
   ctx.slots.inject('sidebar.session.action', () => ctx.slots.register({ name: 'sidebar.session.action', id: 'collaboration-selector', priority: -90 },
-    ({ children, wide }: any) => <div className={css.top}><Picker wide={wide} /><div className={css.nativeActions}>{children}</div></div>))
+    ({ children, wide }: any) => wide
+      ? <div className={css.top}><Picker /><div className={css.nativeActions}>{children}</div></div>
+      : children))
   // Official viewers omit the New Session seat. Use the public brand-name seat
   // for their entry selector, retaining the native logo and the entire workspace list.
   if (participantView) ctx.slots.inject('sidebar.brand.name', () => ctx.slots.register({ name: 'sidebar.brand.name', priority: -20 }, () => <Picker />))
@@ -178,7 +180,7 @@ export function apply(ctx: any): void {
     ({ wide, useRemoteAccess }: any) => {
       let hasBrand = false
       try { hasBrand = !!ctx.slots.spec('sidebar.brand.name') } catch {}
-      return useRemoteAccess?.('session/create') === false && !(participantView && hasBrand) ? <Picker wide={wide} /> : null
+      return wide && useRemoteAccess?.('session/create') === false && !(participantView && hasBrand) ? <Picker /> : null
     }))
   ctx.slots.inject('plugins.item', () => ctx.slots.register({ name: 'plugins.item', id: 'collaboration', order: 110, label: () => '开发机连接' },
     ({ view }: { view: 'summary' | 'page' }) => view === 'summary'
