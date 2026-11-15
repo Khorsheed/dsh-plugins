@@ -28,7 +28,7 @@ it('reads and toggles real installed bundles with separate authority, while inst
   })
   try {
     await ctx.plugin(Registry); await ctx.plugin(Access); await ctx.plugin(Gateway)
-    ctx.provide('connection', { createPeer: (options: any) => new Peer(ctx, options), rpc: { intercept: () => () => {} } } as never)
+    ctx.provide('connection', { createPeer: (options: any) => new Peer(ctx, options), fetch: { register: () => () => {} } } as never)
     installMemberAccess(ctx, home); await new Promise<void>(resolve => setTimeout(resolve, 0))
     const service = ctx.get('collaborationMembers') as CollaborationMembers; await service.ready
     const account = { providerId: 'fixture', tenantId: 'team', subjectId: 'alice' }

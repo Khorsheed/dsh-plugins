@@ -4,6 +4,8 @@ import { TargetAccess } from './target-access.ts'
 import { ParticipantAccess } from './participant-access.ts'
 import { installPageCarrier } from './page-carrier.ts'
 import { installMemberAccess } from './access/service.ts'
+import { installMemberHost } from './access/host.ts'
+import { MemberAccess } from './member-access.ts'
 
 export interface Config { stateRoot?: string }
 /** Exact Connection fetch routes admit only native owner Peers. */
@@ -22,7 +24,6 @@ export function registryHandler(registry: MachineRegistry) {
 }
 export function apply(ctx: any, config: Config = {}): void {
   const root = config.stateRoot ?? (process.env.DSH_HOME ? join(process.env.DSH_HOME, 'state', 'collaboration') : join(process.cwd(), '.dsh-collaboration'))
-  installMemberAccess(ctx, root)
   let access: TargetAccess | undefined
   let pages: ReturnType<typeof installPageCarrier> | undefined
   const registry = new MachineRegistry(root, async id => {
@@ -30,6 +31,8 @@ export function apply(ctx: any, config: Config = {}): void {
     await access.forget(id)
     pages?.revoke(id)
   })
+  installMemberAccess(ctx, root, registry)
+  installMemberHost(ctx, registry)
   // Serialize authorization and metadata mutations so removal cannot race a
   // pending login and leave that login stored after the destination is gone.
   let tail: Promise<unknown> = Promise.resolve()
@@ -39,7 +42,8 @@ export function apply(ctx: any, config: Config = {}): void {
   ctx.inject(['connection', 'webServer'], (scope: any) => {
     if (!scope.connection?.fetch?.register) return
     const participants = new ParticipantAccess(registry, () => scope.get('collaborationParticipantConnector'))
-    if (scope.webServer?.register && scope.webServer?.registerUpgrade) pages = installPageCarrier(scope, registry, () => access, participants)
+    const members = new MemberAccess(registry, () => scope.get('collaborationMemberConnector'))
+    if (scope.webServer?.register && scope.webServer?.registerUpgrade) pages = installPageCarrier(scope, registry, () => access, participants, members)
     scope.inject(['credentials'], (child: any) => {
       const current = new TargetAccess(registry, child.credentials)
       access = current
@@ -53,7 +57,8 @@ export function apply(ctx: any, config: Config = {}): void {
         const signal = AbortSignal.any([request.signal, AbortSignal.timeout(15_000)])
         const result = await serial(async () => {
           if (body.method !== 'join') throw new RegistryError('invalid-action', '不支持的协作操作。')
-          await participants.inspect(body.address, signal)
+          if (new URL(body.address).searchParams.has('collaborationHost')) await members.connect(body.address, signal)
+          else await participants.inspect(body.address, signal)
           signal.throwIfAborted()
           return registry.update({ action: 'join', name: body.name, address: body.address, revision: body.revision })
         })
@@ -77,6 +82,11 @@ export function apply(ctx: any, config: Config = {}): void {
         const value = await serial(async () => {
           signal.throwIfAborted()
           const machine = (await registry.read()).machines.find(m => m.id === body?.id)
+          if (machine?.kind === 'member') {
+            if (body.method !== 'check') throw new RegistryError('invalid-action', '协作权限由目标宿主管理。')
+            const identity = await members.connect(machine.address, signal)
+            return { state: 'authenticated', detail: `以 ${identity.name} 访问获授权的开发机。` }
+          }
           if (machine?.kind === 'share') {
             if (body.method !== 'check') throw new RegistryError('invalid-action', '协作授权由分享方管理；可以移除此入口中的连接。')
             try { const identity = await participants.inspect(machine.address, signal); return { state: 'authenticated', detail: `以 ${identity.displayName} 参与获授权的会话。` } }

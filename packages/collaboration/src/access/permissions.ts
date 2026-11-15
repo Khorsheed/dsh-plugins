@@ -36,6 +36,8 @@ export interface Binding {
 export interface ResourceDirectory {
   /** Read from the target's workspace registry, never from request-supplied paths. */
   sessionsIn(workspaceId: string): readonly string[]
+  /** Trusted, persisted child sessions sharing their parent working directory. */
+  relatedSessions?(ids: readonly string[]): readonly string[]
 }
 export const emptyGrant = (): PermissionGrant => ({ permissions: [], sessions: [], workspaces: [], settings: [], credentials: [] })
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -55,7 +57,18 @@ export function parseGrant(input: unknown): PermissionGrant {
 }
 const actions = (namespace: string, methods: string[]) => methods.map(method => `${namespace}/${method}`)
 const sessionRead = [...actions('session', ['list', 'search', 'page', 'events', 'observeEvent', 'observeProjections', 'state', 'observeState', 'wait', 'follow', 'projections']), 'workspace/follow']
-const sessionWrite = actions('session', ['prompt', 'attachment', 'updateQueue', 'cancel', 'rename'])
+const sessionWrite = [...actions('session', ['prompt', 'attachment', 'updateQueue', 'cancel', 'rename']), ...actions('workspace', ['archiveSession', 'unarchiveSession', 'pinSession', 'unpinSession'])]
+const conversationRead = [
+  'terminal/watch', 'job/list', 'session/control', 'commands/list', 'skills/list', 'goals/get', 'toolResults/watch', 'collaborationMembers/people',
+  ...['activity', 'added', 'error', 'removed', 'status'].map(name => `event:api-session/${name}`),
+  ...actions('room', ['getState', 'isRoom', 'getParticipants', 'listProviders', 'pendingCards']),
+  ...actions('localAgentGateway', ['memberContext', 'memberOf', 'memberDirectory', 'followMemberDirectory', 'modelDirectory', 'followModelDirectory', 'followMemberOutput', 'followMembers', 'memberTools', 'memberBackgroundTasks', 'memberSubagentCalls', 'memberModel', 'memberConfiguration', 'followMemberConfiguration', 'memberInbox']),
+]
+const conversationWrite = [
+  'fileUploads/upload',
+  ...actions('room', ['postMessage', 'invite', 'updateMember', 'prepareMember', 'setCoordinator', 'removeMember', 'restoreMember', 'stopJob', 'continueInterrupted', 'stopInterrupted', 'setSettings', 'setTaskHint', 'planCommand', 'answerQuestion', 'answerApproval', 'confirmRelay', 'releaseReports', 'withdrawDelivery', 'dismissHelpNudge', 'dismissRelay', 'setGoal', 'cancel', 'cancelChild']),
+  ...actions('localAgentGateway', ['promptMember', 'stopMember', 'controlMemberInbox', 'setMemberModel', 'selectMemberConfiguration', 'cancelMemberConfiguration', 'retryMemberConfiguration', 'reloadMemberTools']),
+]
 const pluginRead = actions('pluginManager', ['listBundles', 'listPlugins', 'readBundleDetail', 'listVersions', 'listVersionExemptions', 'registries'])
 const globalActions: Partial<Record<Permission, string[]>> = {
   'plugins.read': [...pluginRead, 'pluginInventory/list', 'event:plugin-manager/changed'],
@@ -65,7 +78,7 @@ const globalActions: Partial<Record<Permission, string[]>> = {
   'settings.read': ['settings/describe'],
   'automation.read': actions('schedule', ['catalog', 'list', 'view', 'history', 'deliveryLimits']),
   'automation.manage': actions('schedule', ['create', 'run', 'edit', 'deleteInactive']),
-  'members.read': ['collaborationMembers/state'],
+  'members.read': ['collaborationMembers/state', 'collaborationMembers/context'],
   'members.manage': ['collaborationMembers/update'],
 }
 
@@ -78,11 +91,12 @@ export function permissionBindings(grant: PermissionGrant, directory: ResourceDi
   for (const p of grant.permissions) if (globalActions[p]) add(p, { kind: 'global' }, globalActions[p]!)
   const sessions = new Set(grant.sessions)
   for (const id of grant.workspaces) for (const session of directory.sessionsIn(id)) sessions.add(session)
+  for (const id of directory.relatedSessions?.([...sessions]) ?? []) sessions.add(id)
   if (allowed.has('sessions.read')) {
-    add('conversation-catalog', { kind: 'global' }, ['session/list', 'session/search', 'session/modelCatalog', 'agentPresets/list', 'permissionPresets/catalog'])
-    for (const id of sessions) add('sessions.read', { kind: 'session', id }, sessionRead)
+    add('conversation-catalog', { kind: 'global' }, ['session/list', 'session/search', 'session/control', 'session/modelCatalog', 'session/canOpenWorkspacePath', 'commands/list', 'llm/listConfigurableProviders', 'llm/listProviders', 'agentPresets/list', 'permissionPresets/catalog'])
+    for (const id of sessions) add('sessions.read', { kind: 'session', id }, [...sessionRead, ...conversationRead])
   }
-  if (allowed.has('sessions.write')) for (const id of sessions) add('sessions.write', { kind: 'session', id }, sessionWrite)
+  if (allowed.has('sessions.write')) for (const id of sessions) add('sessions.write', { kind: 'session', id }, [...sessionWrite, ...conversationWrite])
   if (allowed.has('workspaces.read')) {
     add('workspace-catalog', { kind: 'global' }, ['workspace/follow'])
     for (const id of grant.workspaces) add('workspaces.read', { kind: 'workspace', id }, ['workspace/follow'])
@@ -101,7 +115,7 @@ export function permissionBindings(grant: PermissionGrant, directory: ResourceDi
     for (const id of sessions) add('sessions.create', { kind: 'session', id }, ['session/create'], createCondition)
   }
   // This upstream endpoint also saves the host-wide default model. Conversation write alone must not grant it.
-  if (allowed.has('sessions.write') && allowed.has('settings.write') && grant.settings.includes('default-model')) {
+  if (allowed.has('sessions.write') && allowed.has('settings.write') && grant.settings.includes('agent-default-model')) {
     for (const id of sessions) add('select-default-model', { kind: 'session', id }, ['session/selectModel'])
   }
   const selected = (names: string[], field: string): Binding['condition'] => ({ args }) => !args || (typeof args[field] === 'string' && names.includes(args[field] as string))

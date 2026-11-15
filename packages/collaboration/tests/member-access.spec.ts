@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import { Peer } from '@deepseek-ai/dsh-client-connection'
+import { Peer, HostConnectionService } from '@deepseek-ai/dsh-client-connection'
 import Registry from '@deepseek-ai/dsh-typert-registry'
 import Access from '@deepseek-ai/dsh-api-remote-access'
 import Gateway from '@deepseek-ai/dsh-api-gateway'
@@ -44,7 +44,7 @@ async function fixture() {
   ctx.provide('credentials', { describe: async (ref: string) => ({ set: secrets.has(ref) }), set: async (ref: string, value: string) => { written.push(ref); secrets.set(ref, value) }, unset: async (ref: string) => { secrets.delete(ref) } } as never)
   await ctx.plugin(SettingsController)
   ctx.provide('workspaceRegistry', { get: (id: string) => id === 'project' ? { sessionIds: ['shared'] } : undefined } as never)
-  ctx.provide('connection', { createPeer: (options: any) => new Peer(ctx, options), rpc: { intercept: () => () => {} } } as never)
+  new HostConnectionService(ctx, [], {} as never)
   installMemberAccess(ctx, root)
   await new Promise<void>(resolve => setTimeout(resolve, 0))
   const service = ctx.get('collaborationMembers') as CollaborationMembers
@@ -159,4 +159,47 @@ it('rejects unreviewed methods, wildcard authority and collaboration configurati
   for (const patch of [{ permissions: ['pluginManager/newDangerousMethod'] }, { settings: ['*'] }, { credentials: ['COLLABORATION_MACHINE_TOKEN'] }, { settings: ['collaboration'] }]) {
     expect(() => parseGrant({ ...emptyGrant(), ...patch })).toThrow()
   }
+})
+
+it('coexists with native Gateway RPC registration on the real Connection service', async () => {
+  const f = await fixture()
+  const send = (method: string, args: object) => f.ctx.connection.createSharedFetchHandler('/api').fetch(new Request('http://fixture/api/' + method, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'client-request', rpcId: 'regression', method, payload: { args } }),
+  }), f.ctx.connection.browserPeer).then(r => r.json())
+  expect(await send('session/create', { request: {} })).toMatchObject({ result: { ok: true, value: { sessionId: 'created' } } })
+  expect(await send('collaborationMembers/state', {})).toMatchObject({ result: { ok: true, value: { enabled: true } } })
+  // The same exact route cannot accidentally admit a member as the browser owner.
+  await f.grant(alice, { permissions: ['members.read'] })
+  const peer = f.service.admitVerifiedAccount(alice)
+  const request = new Request('http://fixture/api/collaborationMembers/state', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'client-request', rpcId: 'member', method: 'collaborationMembers/state', payload: { args: {} } }) })
+  expect((await f.ctx.connection.createSharedFetchHandler('/api').fetch(request.clone(), peer as never)).status).toBe(403)
+  expect(await (await f.service.fetch(request, peer)).json()).toMatchObject({ result: { ok: true } })
+})
+
+it('includes true Agent children in the same directory, while excluding forks and children elsewhere', async () => {
+  const f = await fixture()
+  f.ctx.provide('sessions', { list: () => [
+    { id: 'shared', header: { id: 'shared', cwd: '/home/user/project' } },
+    { id: 'member', header: { id: 'member', origin: 'subagent', parentSession: 'shared', cwd: '/home/user/project' } },
+    { id: 'private-child', header: { id: 'private-child', origin: 'subagent', parentSession: 'shared', cwd: '/home/user/private' } },
+    { id: 'private-fork', header: { id: 'private-fork', parentSession: 'shared', cwd: '/home/user/project' } },
+  ] } as never)
+  await f.grant(alice, { permissions: ['sessions.read', 'sessions.write'], sessions: ['shared'] })
+  const peer = f.service.admitVerifiedAccount(alice)
+  expect(await f.call(peer, 'session', 'prompt', { sessionId: 'member', text: 'continue' })).toMatchObject({ text: 'continue' })
+  for (const sessionId of ['private-child', 'private-fork']) await expect(f.call(peer, 'session', 'prompt', { sessionId, text: 'denied' })).rejects.toMatchObject({ code: 'remote-access/denied' })
+})
+
+it('cancels only revoked native work and attributed local-agent executions, preserving another member queue', async () => {
+  const f = await fixture()
+  for (const account of [alice, bob]) await f.grant(account, { permissions: ['sessions.write'], sessions: ['shared'] })
+  const a = f.service.admitVerifiedAccount(alice), b = f.service.admitVerifiedAccount(bob)
+  const cancelled: string[] = []
+  const agent = { session: { id: 'shared' }, cancel: () => cancelled.push('native-alice') }
+  await f.ctx.waterfall('agent/pre-step', { agent } as never, async () => ({ kind: 'enter', messages: [{ source: { kind: 'user', principal: a.principal } }] }) as never)
+  f.ctx.provide('sessions', { list: () => [{ id: 'member', header: { origin: 'subagent' } }] } as never)
+  f.ctx.provide('localAgent', { readMemberInbox: () => ({ messages: [a, b].map((peer, i) => ({ id: 'execution-' + i, status: i ? 'queued' : 'running', authority: { principal: JSON.stringify(peer.principal), action: 'session/prompt', sessionId: 'shared', args: '{}' } })) }), cancelExecution: (_member: string, id: string) => cancelled.push(id) } as never)
+  await f.service.store.update({ action: 'revoke', revision: f.service.store.snapshot().revision, id: a.principal.memberId })
+  expect(cancelled).toEqual(['native-alice', 'execution-0'])
+  expect(b.signal.aborted).toBe(false)
 })

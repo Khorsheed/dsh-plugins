@@ -57,7 +57,7 @@
     },
     "compat": {
       "minHost": "0.2.2-rc.3",
-      "notes": "Browser owner management through a loopback HTTP entry and root-mounted native targets, with isolated same-window workspaces and native conversations. Saved addresses do not authorize access. Invitation controls require the target’s optional official Liveshare service. Room member invitations currently require a common registered workspace. Participant switching is verified with a loopback account connector; production Relay account handoff remains unavailable. Public/TLS entry routing, path-mounted targets, real Relay login and participant admission, project-scoped access and Desktop remain unverified. Granular participant administration of plugins, automation, settings and credentials is not available through the current official share catalog."
+      "notes": "Browser acceptance uses loopback HTTP entries and root-mounted native targets. Same-window switching, account-bound membership, scoped conversations, native management grants and Room/local-agent continuation are implemented. Shared target access requires collaboration plus a deployment account adapter; the bundled dev identities are not production authentication. Existing official Liveshare invitations remain a separate optional path. Room child access requires the same working directory as the granted parent. Native dynamic Cordis inspection and arbitrary workspace-file browsing remain denied. Public/TLS entry routing, path-mounted targets, production Relay/account login and Desktop remain unverified."
     }
   },
   "scripts": {
@@ -77,9 +77,13 @@
     "test:acceptance-entry": "tsx dev/verify-acceptance-entry.mts",
     "test:participant-journey": "tsx dev/verify-participant-journey.mts",
     "test:participant-entry": "tsx dev/verify-participant-entry.mts",
-    "prepare:participant-acceptance": "tsx dev/prepare-participant-acceptance.mts"
+    "prepare:participant-acceptance": "tsx dev/prepare-participant-acceptance.mts",
+    "dev:product": "tsx dev/run-product.mts",
+    "test:product": "tsx dev/verify-product.mts",
+    "test:product-room": "tsx dev/verify-product-room.mts"
   },
   "peerDependencies": {
+    "@deepseek-ai/dsh-api-gateway": "^0.2.2-rc.3",
     "@deepseek-ai/dsh-credentials": "^0.2.2-rc.1",
     "@deepseek-ai/dsh-host-webserver": "^0.2.2-rc.1",
     "@deepseek-ai/dsh-client-connection": "^0.2.2-rc.1",
@@ -89,6 +93,9 @@
     "react": "^18.2.0"
   },
   "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-api-gateway": {
+      "optional": true
+    },
     "@deepseek-ai/dsh-host-webserver": {
       "optional": true
     },
@@ -106,6 +113,8 @@
     }
   },
   "devDependencies": {
+    "@deepseek-ai/dsh-api-gateway": "^0.2.2-rc.3",
+    "@types/ws": "^8.5.13",
     "@deepseek-ai/dsh-client-ui-layout": "^0.2.2-rc.3",
     "@deepseek-ai/dsh-client-ui-primitives": "^0.2.2-rc.3",
     "@deepseek-ai/dsh-client-ui-plugin-manager": "^0.2.2-rc.3",
@@ -117,5 +126,8 @@
     "tsdown": "^0.22.2",
     "typescript": "^5.9.0",
     "vitest": "^3.0.0"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
   }
 }

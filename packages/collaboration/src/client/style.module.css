@@ -21,6 +21,10 @@
 .card { display: grid; gap: 8px; border: 1px solid var(--dsw-alias-border-l2, #ddd); border-radius: 10px; padding: 12px; }
 .address { overflow-wrap: anywhere; color: var(--dsw-alias-label-secondary, #777); font-size: var(--dsh-panel-text-caption, 12px); }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.permission { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: var(--dsh-panel-text-body, 13px); }
+.permission input { width: auto; }
+.content fieldset { border: 1px solid var(--dsw-alias-border-l2, #ddd); border-radius: 8px; padding: 10px; min-width: 0; }
+.content textarea { width: 100%; box-sizing: border-box; min-height: 70px; background: var(--dsw-alias-bg-layer-1, transparent); color: inherit; font: inherit; border: 1px solid var(--dsw-alias-border-l2, #ddd); border-radius: 8px; }
 .inviteTrigger { color: var(--dsw-alias-label-secondary, inherit); background: transparent; border: 0; cursor: pointer; font-size: var(--dsh-panel-text-body, 13px); }
 .invitationList { display: grid; margin-top: 16px; }
 .invitationRow { display: grid; gap: 8px; padding: 14px 0; border-top: 1px solid var(--dsw-alias-border-l2, #ddd); overflow-wrap: anywhere; }

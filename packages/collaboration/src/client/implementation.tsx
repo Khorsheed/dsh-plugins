@@ -5,6 +5,7 @@ import css from './style.module.css'
 import { loadRegistry, loadView } from './registry-client.ts'
 import { applyInvitations } from './invitation-ui.tsx'
 import { applyPeople } from './people-ui.tsx'
+import { MembershipPanel } from './members-ui.tsx'
 
 export interface CollaborationUi {
   connections: Connections
@@ -45,7 +46,8 @@ export function apply(ctx: any): void {
   })
   const ui: CollaborationUi = { connections, registerAdapter: adapter => connections.registerAdapter(adapter), openManager: () => {
     const navigation = ctx.get('pluginNavigation')
-    if (navigation) navigation.openList()
+    if (viewMode) setManaging(true)
+    else if (navigation) navigation.openList()
     else setManaging(true)
   } }
   ctx.provide('collaborationUi', ui)
@@ -71,6 +73,7 @@ export function apply(ctx: any): void {
   })
 
   function Manager() {
+    const [section, setSection] = useState<'connections' | 'members'>('connections')
     const status = useSyncExternalStore(subscribe, () => registryStatus)
     const snapshot = useSyncExternalStore(connections.subscribe, connections.getSnapshot)
     const [joining, setJoining] = useState(false)
@@ -88,8 +91,10 @@ export function apply(ctx: any): void {
     }
     if (status === 'loading') return <PanelRoot><p role="status">正在读取入口配置…</p></PanelRoot>
     if (status === 'error') return <PanelRoot><p role="alert">{registryError} 请刷新后重试。</p></PanelRoot>
-    if (viewMode) return <PanelRoot><p>{(globalThis as any).__DSH_LIVESHARE_VIEWER__ ? '当前只显示获授权的共享会话；连接由你的入口管理。' : '开发机连接由入口统一管理；当前工作区、对话和设置属于所选开发机。'}</p><button onClick={() => { const entry = snapshot.destinations.find(d => d.id === snapshot.entryId); if (entry) open(entry.id) }}>返回入口管理连接</button></PanelRoot>
+    if (viewMode) return <PanelRoot className={css.panel}><div className={css.content}><p>当前工作区、插件与设置属于所选宿主；开发机连接由你的入口管理。</p><button onClick={() => { const entry = snapshot.destinations.find(d => d.id === snapshot.entryId); if (entry) open(entry.id) }}>返回入口管理连接</button></div>{!(globalThis as any).__DSH_LIVESHARE_VIEWER__ && <MembershipPanel ctx={ctx} />}</PanelRoot>
     return <PanelRoot className={css.panel}>
+      <div className={css.actions}><button onClick={() => setSection('connections')} aria-pressed={section === 'connections'}>开发机连接</button><button onClick={() => setSection('members')} aria-pressed={section === 'members'}>此宿主的共享与权限</button></div>
+      {section === 'members' ? <MembershipPanel ctx={ctx} /> : <>
       <div className={css.content} data-collaboration-manager>
         <p>{entryMode ? '连接配置保存在此入口宿主。保存地址不会授予目标访问权限。' : '手动添加的地址保存于此浏览器；入口提供的开发机由入口管理。保存地址不会授予访问权限，请在目标页面完成登录。'}</p>
         {snapshot.descriptions.map(text => <p key={text} role="note">{text}</p>)}
@@ -135,6 +140,7 @@ export function apply(ctx: any): void {
         </div>
         <p>断开或移除连接会删除此入口保存的目标凭据，不会删除远端工作区、会话或文件，也不会注销目标的其他浏览器登录。</p>
       </div>
+      </>}
     </PanelRoot>
   }
   function Picker({ wide = true }: { wide?: boolean }) {

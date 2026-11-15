@@ -1,4 +1,5 @@
-export interface Destination { id: string; name: string; address: string; kind?: 'share' }
+import { memberLink } from '../member-link.ts'
+export interface Destination { id: string; name: string; address: string; kind?: 'share' | 'member' }
 export type ConnectionState = 'saved' | 'checking' | 'ready' | 'authenticated' | 'sign-in-required' | 'unavailable' | 'unsupported'
 export interface ConnectionStatus { state: ConnectionState; detail?: string }
 /** Adapters own authentication. Credentials never belong to a saved Destination. */
@@ -45,6 +46,7 @@ export function destinationAddress(value: string): string {
 /** Invitation metadata is not an owner login or an account credential. */
 export function invitationAddress(value: string): string {
   const url = new URL(value.trim())
+  if (url.searchParams.has('collaborationHost')) return memberLink(value).href
   destinationAddress(url.origin + '/')
   if (url.username || url.password || url.pathname !== '/' || url.hash || [...url.searchParams].length !== 1
     || !/^[a-zA-Z0-9_-]{1,256}$/.test(url.searchParams.get('shareId') ?? '')) throw Error('请使用原生会话邀请链接，不能使用宿主管理员登录链接。')
@@ -86,7 +88,7 @@ export class Connections {
     }
     this.publish()
   }
-  canAuthorize(id: string): boolean { return !!this.managed?.access && id !== this.managed.entryId && this.destination(id).kind !== 'share' }
+  canAuthorize(id: string): boolean { return !!this.managed?.access && id !== this.managed.entryId && !this.destination(id).kind }
   async authorize(id: string, loginUrl: string): Promise<void> { await this.changeAccess(id, 'authorize', loginUrl) }
   async disconnect(id: string): Promise<void> { await this.changeAccess(id, 'disconnect') }
   private async changeAccess(id: string, method: 'authorize' | 'disconnect', loginUrl?: string): Promise<void> {

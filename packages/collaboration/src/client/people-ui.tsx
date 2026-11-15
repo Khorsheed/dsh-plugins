@@ -1,16 +1,23 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { PanelRoot } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import { Invitations } from './invitation-ui.tsx'
-import { PeopleStore, humanAuthor, authorSide, type HumanAuthor } from './people.ts'
+import { PeopleStore, humanAuthor, authorSide, actorKey, type HumanAuthor } from './people.ts'
+import { MembershipPanel } from './members-ui.tsx'
 import css from './people.module.css'
 
 /** Room owns the optional seat; absence never replaces its native Agent roster. */
 export function applyPeople(ctx: any): void {
-  ctx.inject(['remote.room'], (scope: any) => {
-    const remote = scope.get('remote.room')
-    if (typeof remote?.getParticipants !== 'function') return
-    const viewer = !!(globalThis as any).__DSH_LIVESHARE_VIEWER__
+  ctx.inject(['connection'], (scope: any) => {
+    const member = (globalThis as any).__DSH_COLLABORATION_MEMBER__
+    const legacy = !!(globalThis as any).__DSH_LIVESHARE_VIEWER__
+    const viewer = legacy || !!member
     const store = new PeopleStore(async sessionId => {
+      if (!legacy) {
+        const current = await scope.connection.rpc.call('/api', 'collaborationMembers/people', { args: { request: { sessionId } } })
+        if (current.ok && (current.value.available || member)) return current.value
+      }
+      const remote = scope.get('remote.room')
+      if (!remote?.getParticipants) return { available: false, people: [], additionalAccess: false }
       const result = await remote.getParticipants({ sessionId })
       if (!result?.ok) throw Error('无法读取协作者')
       return result.value
@@ -24,6 +31,7 @@ export function applyPeople(ctx: any): void {
     function People({ sessionId }: { sessionId: string }) {
       const state = usePeople(sessionId)
       const [open, setOpen] = useState(false)
+      const [accessOpen, setAccessOpen] = useState(false)
       const shares = viewer ? undefined : scope.get('remote.liveshareShares')
       useEffect(() => {
         const refresh = () => { void store.refresh(sessionId) }
@@ -33,7 +41,8 @@ export function applyPeople(ctx: any): void {
       }, [sessionId])
       if (!state?.available && !viewer) return null
       return <PanelRoot className={css.people}>
-        <div className={css.heading}><strong>协作者</strong>{shares && <button type="button" aria-label="邀请真人协作者" onClick={() => setOpen(true)}>邀请与权限</button>}<button type="button" onClick={() => { void store.refresh(sessionId) }}>刷新</button></div>
+        <div className={css.heading}><strong>协作者</strong>{!viewer && <button type="button" aria-label="管理真人协作者" onClick={() => setAccessOpen(v => !v)}>邀请与权限</button>}{shares && <button type="button" aria-label="邀请真人协作者" onClick={() => setOpen(true)}>官方会话分享</button>}<button type="button" onClick={() => { void store.refresh(sessionId) }}>刷新</button></div>
+        {accessOpen && <MembershipPanel ctx={scope} />}
         {!state?.available ? <p role="status">协作者列表暂不可用，请刷新；这不代表当前会话没有其他成员。</p> : <>
           <div className={css.person}><span className={css.avatar}>宿</span><div><strong>宿主用户</strong><small>宿主管理 · 历史消息未记录个人账号</small></div></div>
           {state.people.map(person => <div className={css.person} key={person.identityKey} data-person-key={person.identityKey}>
@@ -47,8 +56,8 @@ export function applyPeople(ctx: any): void {
     }
     function Author({ sessionId, matched }: { sessionId: string; matched: HumanAuthor }) {
       const state = usePeople(sessionId)
-      if (!viewer && (!state?.available || state.people.length === 0 && !state.additionalAccess)) return null
-      const side = authorSide(matched, viewer, state?.currentIdentityKey)
+      if (!viewer && matched.host && (!state?.available || state.people.length === 0 && !state.additionalAccess)) return null
+      const side = authorSide(matched, viewer, state?.currentIdentityKey ?? actorKey(member?.actor))
       return <span className={css.author} data-collaboration-author data-side={side} data-author-key={matched.key ?? 'host'}>
         <span className={css.avatar} aria-hidden>{matched.name.slice(0, 1).toUpperCase()}</span><strong>{matched.name}</strong>
       </span>

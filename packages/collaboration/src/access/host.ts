@@ -1,0 +1,95 @@
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { Readable, Transform } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
+import { accountId, type Account } from './members.ts'
+import type { MachineRegistry } from '../registry.ts'
+import type { CollaborationMembers } from './service.ts'
+import { MemberStreams } from './stream.ts'
+
+export const HOST_PREFIX = '/collaboration/host'
+/** Supplied by a deployment's account integration. Production ships no hostname/header-based identity fallback. */
+export interface AdmissionProvider {
+  label: string
+  publicOrigin: string
+  authenticate(request: Request): Promise<Account | undefined>
+  accounts?(): Promise<{ account: Account; name: string }[]>
+}
+export function installMemberHost(ctx: any, registry: MachineRegistry): void {
+  ctx.inject(['webServer', 'connection', 'typertGateway', 'collaborationMembers'], (scope: any) => {
+    if (!scope.webServer?.readResource || !scope.connection?.createSharedFetchHandler || !scope.typertGateway?.wireStream) return
+    const members: CollaborationMembers = scope.get('collaborationMembers')
+    const shared = scope.connection.createSharedFetchHandler('/api')
+    const mux = new MemberStreams(scope.typertGateway.wireStream)
+    // RPC event replies and WebSocket events must share the same verified Peer.
+    // Accounts never share a Peer; grant changes dispose it before re-admission.
+    const admitted = new Map<string, { peer: ReturnType<CollaborationMembers['admitVerifiedAccount']>; timer: ReturnType<typeof setTimeout> }>()
+    scope.effect(() => () => { for (const { peer, timer } of admitted.values()) { clearTimeout(timer); void peer.dispose() }; admitted.clear() })
+    const admit = async (req: IncomingMessage) => {
+      await members.ready
+      const provider: AdmissionProvider | undefined = scope.get('collaborationAdmission')
+      if (!provider) return
+      const headers = new Headers()
+      for (const [key, value] of Object.entries(req.headers)) if (typeof value === 'string') headers.set(key, value)
+      const account = await provider.authenticate(new Request(new URL(req.url!, provider.publicOrigin), { method: req.method!, headers }))
+      if (!account) return
+      const id = accountId(account), existing = admitted.get(id)
+      // Recheck persisted authorization even when reusing the event carrier.
+      members.store.principalForVerifiedAccount(account)
+      if (existing && !existing.peer.signal.aborted) return existing.peer
+      if (existing) clearTimeout(existing.timer)
+      const peer = members.admitVerifiedAccount(account)
+      const timer = setTimeout(() => { admitted.delete(id); void peer.dispose() }, 8 * 3600_000); timer.unref()
+      admitted.set(id, { peer, timer })
+      return peer
+    }
+    scope.effect(() => scope.webServer.register({ kind: 'prefix', path: HOST_PREFIX, handler: async (req: IncomingMessage, res: ServerResponse) => {
+      let peer: ReturnType<CollaborationMembers['admitVerifiedAccount']> | undefined
+      const controller = new AbortController(); res.once('close', () => controller.abort())
+      try {
+        peer = await admit(req)
+        if (!peer) { res.writeHead(401, { 'cache-control': 'no-store' }).end('请先完成账号认证。'); return }
+        const path = req.url!.slice(HOST_PREFIX.length) || '/'
+        const url = new URL(path, 'http://resource.invalid')
+        if (url.origin !== 'http://resource.invalid' || url.searchParams.has('token') || !['GET', 'HEAD', 'POST'].includes(req.method!)) { res.writeHead(403).end(); return }
+        if (path === '/context' && req.method === 'GET') {
+          res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify({ host: (await registry.read()).entry, principal: peer.principal })); return
+        }
+        if (path === '/plugins/events' && req.method === 'GET') {
+          const modules = scope.get('clientModules')
+          if (!modules?.onGraphChanged || !modules?.onRebuilt) { res.writeHead(404).end(); return }
+          res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' })
+          const send = (value: unknown) => { if (!res.write('data: ' + JSON.stringify(value) + '\n\n') && res.writableLength > 1024 * 1024) res.destroy() }
+          const graph = () => send({ type: 'graph', graph: modules.graph() })
+          const ungraph = modules.onGraphChanged(graph), unbuilt = modules.onRebuilt((id: string, rev: number) => send({ type: 'rebuilt', id, rev }))
+          const end = () => res.destroy()
+          peer.signal.addEventListener('abort', end, { once: true })
+          res.once('close', () => { ungraph(); unbuilt(); peer!.signal.removeEventListener('abort', end) })
+          res.write(': connected\n\n'); graph(); return
+        }
+        let bytes = 0
+        const bounded = new Transform({ transform(chunk, _encoding, done) { bytes += chunk.length; done(bytes > 32 * 1024 * 1024 ? Error('request-too-large') : null, chunk) } })
+        const signal = AbortSignal.any([controller.signal, peer.signal])
+        const request = new Request(url, { method: req.method!, headers: { 'content-type': req.headers['content-type'] ?? 'application/json' }, signal,
+          ...(req.method === 'POST' ? { body: Readable.toWeb(req.pipe(bounded)) as ReadableStream<Uint8Array>, duplex: 'half' } : {}) } as RequestInit)
+        let response: Response
+        if (url.pathname.startsWith('/api/collaborationMembers/')) response = await members.fetch(request, peer)
+        else if (url.pathname.startsWith('/api/')) response = await shared.fetch(request, peer)
+        else if (url.pathname === '/open-in-app/apps' && req.method === 'GET') response = Response.json({ apps: [] })
+        else if (req.method !== 'POST' && url.pathname.startsWith('/plugins/')) response = await scope.get('clientModules')?.fetchBundle(request) ?? new Response(null, { status: 404 })
+        else if (req.method !== 'POST' && (url.pathname === '/' || url.pathname.startsWith('/assets/') || ['/favicon.ico', '/favicon.svg', '/favicon-dark.svg', '/manifest.json'].includes(url.pathname))) response = await scope.webServer.readResource(request, peer)
+        else response = new Response(null, { status: 403 })
+        res.writeHead(response.status, { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'content-type': response.headers.get('content-type') ?? 'application/octet-stream' })
+        if (response.body) await pipeline(Readable.fromWeb(response.body as any), res, { signal }); else res.end()
+      } catch {
+        if (!res.headersSent) res.writeHead(403, { 'cache-control': 'no-store' })
+        res.end('当前账号授权不可用，请联系宿主管理员。')
+      }
+    } }))
+    scope.effect(() => scope.webServer.registerUpgrade({ path: HOST_PREFIX + '/api/remote.mux', handler: async (req: IncomingMessage, socket: any, head: Buffer) => {
+      let peer: any
+      try { peer = await admit(req); if (!peer) { socket.destroy(); return }; mux.upgrade(req, socket, head, peer, false) }
+      catch { socket.destroy() }
+    } }))
+    scope.effect(() => () => mux.close())
+  })
+}

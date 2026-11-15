@@ -1,5 +1,7 @@
 import { TargetMembers, MemberError, accountId, type Account, type MemberPrincipal, type MemberState } from './members.ts'
 import { parseGrant, type PermissionGrant, type ResourceDirectory } from './permissions.ts'
+import type { MachineRegistry } from '../registry.ts'
+import type { AdmissionProvider } from './host.ts'
 
 interface Peer { principal: any; signal: AbortSignal; dispose(): Promise<void> }
 /** Optional server-side admission contract. This is not an HTTP identity assertion endpoint. */
@@ -7,27 +9,71 @@ export interface CollaborationMembers {
   ready: Promise<void>
   store: TargetMembers
   admitVerifiedAccount(account: Account): Peer
+  fetch(request: Request, peer: Peer): Promise<Response>
   handle(endpoint: string, payload: unknown, signal: AbortSignal, peer: Peer): Promise<any>
 }
 function included(candidate: PermissionGrant, ceiling: PermissionGrant, resources: ResourceDirectory): boolean {
   const sessions = new Set([...ceiling.sessions, ...ceiling.workspaces.flatMap(id => [...resources.sessionsIn(id)])])
+  for (const id of resources.relatedSessions?.([...sessions]) ?? []) sessions.add(id)
   return candidate.permissions.every(p => ceiling.permissions.includes(p)) && candidate.sessions.every(id => sessions.has(id))
     && candidate.workspaces.every(id => ceiling.workspaces.includes(id)) && candidate.settings.every(ns => ceiling.settings.includes(ns))
     && candidate.credentials.every(ref => ceiling.credentials.includes(ref))
 }
 
 /** Native Gateway policy and owner/delegated membership RPCs; no transport authentication is invented here. */
-export function installMemberAccess(ctx: any, directory: string): void {
+export function installMemberAccess(ctx: any, directory: string, registry?: MachineRegistry): void {
   ctx.inject(['remoteAccess', 'connection'], (scope: any) => {
-    if (!scope.remoteAccess?.registerPolicy || !scope.connection?.rpc?.intercept || !scope.connection?.createPeer) return
+    if (!scope.remoteAccess?.registerPolicy || !scope.connection?.fetch?.register || !scope.connection?.createPeer) return
     const peers = new Map<string, Set<Peer>>()
-    const resources: ResourceDirectory = { sessionsIn: id => scope.get('workspaceRegistry')?.get(id)?.sessionIds ?? [] }
+    const activeTurns = new Map<any, Map<string, MemberPrincipal>>()
+    const allowed = (principal: MemberPrincipal, sessionId: string, action = 'session/prompt', args?: object) =>
+      scope.remoteAccess.decide({ principal, action, resources: [{ kind: 'session', id: sessionId }], ...(args ? { args } : {}) }).kind === 'allow'
+    const stopUnauthorizedWork = () => {
+      for (const [agent, principals] of activeTurns) if ([...principals.values()].some(p => !allowed(p, agent.session.id))) agent.cancel?.({ kind: 'user' })
+      const local = scope.get('localAgent')
+      if (!local?.readMemberInbox || !local?.cancelExecution) return
+      for (const session of scope.get('sessions')?.list?.() ?? []) headers.set(session.id, { ...session.header, id: session.id })
+      // Paused queues can belong to a cold child after restart; persisted headers are authoritative too.
+      for (const session of headers.values()) {
+        if (session.origin !== 'subagent') continue
+        let rows: any[]
+        try { rows = local.readMemberInbox(session.id).messages } catch { continue }
+        for (const row of rows) {
+          if (!['queued', 'running'].includes(row.status) || !row.authority) continue
+          try {
+            const p = JSON.parse(row.authority.principal)
+            if (p.kind === 'collaboration-member' && !allowed(p, row.authority.sessionId, row.authority.action, JSON.parse(row.authority.args))) local.cancelExecution(session.id, row.id)
+          } catch { /* Invalid provider ledger data is handled by its own admission boundary. */ }
+        }
+      }
+    }
+    scope.on('agent/status', ({ agent, status }: any) => { if (status === 'idle') activeTurns.delete(agent) })
+    const headers = new Map<string, { id: string; parentSession?: string; cwd?: string; origin?: string }>()
+    scope.on('session/created', (session: any) => { headers.set(session.id, session.header) })
+    const resources: ResourceDirectory = {
+      sessionsIn: id => scope.get('workspaceRegistry')?.get(id)?.sessionIds ?? [],
+      relatedSessions(ids) {
+        for (const session of scope.get('sessions')?.list?.() ?? []) headers.set(session.id, session.header)
+        const result = new Set(ids)
+        let added = true
+        while (added) {
+          added = false
+          for (const row of headers.values()) if (!result.has(row.id) && row.origin === 'subagent' && row.parentSession && result.has(row.parentSession)
+            && row.cwd !== undefined && row.cwd === headers.get(row.parentSession)?.cwd) { result.add(row.id); added = true }
+        }
+        return [...result]
+      },
+    }
     const store = new TargetMembers(directory, resources, async ids => {
       // Invalidation never reissues a broader identity. Existing connections must re-admit.
       scope.remoteAccess.invalidate()
+      stopUnauthorizedWork()
       await Promise.all(ids.flatMap(id => [...(peers.get(id) ?? [])]).map(peer => peer.dispose()))
     })
-    const ready = store.load()
+    const ready = (async () => {
+      for (const stored of await scope.get('sessionPersistence')?.list?.() ?? []) if (stored.header) headers.set(stored.header.id, stored.header)
+      await store.load()
+    })()
     void ready.catch(() => {}) // Keep existing owner/local functionality usable on damaged membership storage.
     scope.remoteAccess.registerPolicy('collaboration-member', { bindings: (p: MemberPrincipal) => store.bindings(p) })
     const deny = () => { throw new MemberError('access-denied', '当前账号无权执行此操作。') }
@@ -49,7 +95,7 @@ export function installMemberAccess(ctx: any, directory: string): void {
       ready, store,
       admitVerifiedAccount(account) {
         const principal = store.principalForVerifiedAccount(account)
-        const peer: Peer = scope.connection.createPeer({ principal, interactions: 'none' })
+        const peer: Peer = scope.connection.createPeer({ principal, interactions: 'answer' })
         const set = peers.get(principal.memberId) ?? new Set(); set.add(peer); peers.set(principal.memberId, set)
         const expiresAt = store.snapshot().members.find(m => m.id === principal.memberId)!.expiresAt
         let timer: ReturnType<typeof setTimeout> | undefined
@@ -63,12 +109,52 @@ export function installMemberAccess(ctx: any, directory: string): void {
         peer.signal.addEventListener('abort', remove, { once: true }); expire()
         return peer
       },
+      async fetch(request, peer) {
+        const endpoint = new URL(request.url).pathname.slice('/api/'.length)
+        if (request.method !== 'POST' || request.headers.get('content-type')?.split(';')[0] !== 'application/json') return new Response(null, { status: 415 })
+        // Membership changes are small documents; do not buffer an unbounded body.
+        let text = ''
+        const reader = request.body?.getReader()
+        if (!reader) return new Response(null, { status: 400 })
+        const decoder = new TextDecoder(); let bytes = 0
+        try {
+          while (true) { const item = await reader.read(); if (item.done) break; bytes += item.value.byteLength; if (bytes > 65536) { await reader.cancel(); return new Response(null, { status: 413 }) }; text += decoder.decode(item.value, { stream: true }) }
+          text += decoder.decode()
+          const body = JSON.parse(text)
+          if (body.type !== 'client-request' || body.method !== endpoint || typeof body.rpcId !== 'string' || body.rpcId.length > 200) return new Response(null, { status: 400 })
+          return Response.json({ type: 'server-response', rpcId: body.rpcId, result: await service.handle(endpoint, body.payload, request.signal, peer) }, { headers: { 'cache-control': 'no-store' } })
+        } catch { return new Response(null, { status: 400 }) }
+        finally { reader.releaseLock() }
+      },
       async handle(endpoint, payload: any, signal, peer) {
         try {
           await ready; signal.throwIfAborted(); peer.signal.throwIfAborted()
           if (peer.principal.kind !== 'owner' && peer.principal.kind !== 'collaboration-member') return deny()
-          if (!['collaborationMembers/state', 'collaborationMembers/update'].includes(endpoint)) throw new MemberError('not-found', '不支持的成员操作。')
-          if (scope.remoteAccess.decide({ principal: peer.principal, action: endpoint, resources: [{ kind: 'global' }] }).kind !== 'allow') return deny()
+          if (!['collaborationMembers/state', 'collaborationMembers/update', 'collaborationMembers/context', 'collaborationMembers/people'].includes(endpoint)) throw new MemberError('not-found', '不支持的成员操作。')
+          const sessionId = payload?.args?.request?.sessionId
+          if (endpoint.endsWith('/people') && (typeof sessionId !== 'string' || !sessionId || sessionId.length > 200)) return deny()
+          if (scope.remoteAccess.decide({ principal: peer.principal, action: endpoint, resources: endpoint.endsWith('/people') ? [{ kind: 'session', id: sessionId }] : [{ kind: 'global' }] }).kind !== 'allow') return deny()
+          if (endpoint.endsWith('/people')) {
+            const state = store.snapshot()
+            const people = state.enabled ? state.members.flatMap(member => {
+              if (member.expiresAt !== null && member.expiresAt <= Date.now()) return []
+              const principal = { kind: 'collaboration-member', memberId: member.id, actor: { ...member.account, displayName: member.name } }
+              const can = (action: string) => scope.remoteAccess.decide({ principal, action, resources: [{ kind: 'session', id: sessionId }] }).kind === 'allow'
+              return can('session/list') ? [{ identityKey: accountId(member.account), label: member.name, mode: can('session/prompt') ? 'write' : 'view' }] : []
+            }) : []
+            return { ok: true, value: { available: state.enabled, people, additionalAccess: false, ...(peer.principal.kind === 'collaboration-member' ? { currentIdentityKey: accountId(peer.principal.actor) } : {}) } }
+          }
+          if (endpoint.endsWith('/context')) {
+            const provider: AdmissionProvider | undefined = scope.get('collaborationAdmission')
+            const owner = peer.principal.kind === 'owner'
+            const canManage = owner || scope.remoteAccess.decide({ principal: peer.principal, action: 'collaborationMembers/update', resources: [{ kind: 'global' }] }).kind === 'allow'
+            const directory = scope.get('workspaceRegistry')
+            const workspaces = (directory?.list?.() ?? []).filter((row: any) => owner || scope.remoteAccess.decide({ principal: peer.principal, action: 'workspace/follow', resources: [{ kind: 'workspace', id: row.id }] }).kind === 'allow').map((row: any) => ({ id: row.id, name: row.title ?? row.name ?? row.path }))
+            return { ok: true, value: { host: registry ? (await registry.read()).entry : undefined, origin: provider?.publicOrigin,
+              accountSource: provider?.label, accounts: canManage ? await provider?.accounts?.() ?? [] : [], workspaces,
+              settings: owner ? (scope.get('settings')?.describe({ redactSecrets: true }) ?? []).map((row: any) => row.ns).filter((ns: string) => !/collaboration/i.test(ns)) : [],
+              owner, canManage, state: store.snapshot() } }
+          }
           const value = endpoint.endsWith('/state') ? store.snapshot() : await store.update(payload?.args?.request, current => {
             signal.throwIfAborted(); peer.signal.throwIfAborted()
             authorizeChange(peer.principal, payload?.args?.request, current)
@@ -82,10 +168,15 @@ export function installMemberAccess(ctx: any, directory: string): void {
     scope.provide('collaborationMembers', service)
     // Other processes sharing this state directory must also terminate already-open streams after a grant change.
     scope.effect(() => {
-      const timer = setInterval(() => store.refresh(), 1000); timer.unref?.()
+      const timer = setInterval(() => { store.refresh(); stopUnauthorizedWork() }, 1000); timer.unref?.()
       return () => clearInterval(timer)
     })
-    scope.effect(() => scope.connection.rpc.intercept('/api', (endpoint: string) => endpoint.startsWith('collaborationMembers/'), service.handle))
+    // Gateway owns the shared /api interceptor. Exact owner routes coexist with it;
+    // authenticated member transport calls the same handler with its verified Peer.
+    for (const method of ['state', 'update', 'context', 'people']) scope.connection.fetch.register({
+      path: '/api/collaborationMembers/' + method, methods: ['POST'], requestBody: 'buffered',
+      fetch: (request: Request) => service.fetch(request, scope.connection.browserPeer),
+    })
     scope.effect(() => () => Promise.all([...peers.values()].flatMap(set => [...set]).map(peer => peer.dispose())))
     scope.on('webserver/index-inject', (table: any[], peer: Peer) => {
       if (peer.principal.kind === 'collaboration-member') table.push({ kind: 'global', name: '__DSH_COLLABORATION_MEMBER__', value: peer.principal })
@@ -94,11 +185,15 @@ export function installMemberAccess(ctx: any, directory: string): void {
     scope.on('agent/pre-step', async ({ agent }: any, next: () => Promise<any>) => {
       const decision = await next()
       if (decision.kind !== 'enter') return decision
+      const principals = activeTurns.get(agent) ?? new Map<string, MemberPrincipal>()
       for (const message of decision.messages) {
         const principal = message.source.kind === 'user' ? message.source.principal : undefined
         if (principal?.kind !== 'collaboration-member') continue
-        if (scope.remoteAccess.decide({ principal, action: 'session/prompt', resources: [{ kind: 'session', id: agent.session.id }] }).kind !== 'allow') return { kind: 'reject' }
+        if (!allowed(principal, agent.session.id)) return { kind: 'reject' }
+        principals.set(principal.memberId, principal)
       }
+      if ([...principals.values()].some(p => !allowed(p, agent.session.id))) return { kind: 'reject' }
+      if (principals.size) activeTurns.set(agent, principals)
       return decision
     })
   })

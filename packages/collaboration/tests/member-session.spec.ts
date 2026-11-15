@@ -21,7 +21,7 @@ it('uses real Session admission and stored authors, and rechecks revoked input b
     await loop.create(SessionId('private'), {}, { cwd: home })
     await createSessionTestController(ctx, { defaultModelSelection: () => ({ provider: 'fixture', model: 'fixture' }), cwd: home })
     await ctx.plugin(Gateway)
-    ctx.provide('connection', { createPeer: (options: any) => new Peer(ctx, options), rpc: { intercept: () => () => {} } } as never)
+    ctx.provide('connection', { createPeer: (options: any) => new Peer(ctx, options), fetch: { register: () => () => {} } } as never)
     installMemberAccess(ctx, home)
     await new Promise<void>(resolve => setTimeout(resolve, 0))
     const service = ctx.get('collaborationMembers') as CollaborationMembers; await service.ready

@@ -9,6 +9,7 @@ import type { MachineRegistry } from './registry.ts'
 import { RegistryError } from './registry.ts'
 import type { TargetAccess } from './target-access.ts'
 import type { ParticipantAccess } from './participant-access.ts'
+import type { MemberAccess } from './member-access.ts'
 import { connectionFailureStatus, recoveryPage } from './recovery.ts'
 
 const PREFIX = '/collaboration/view'
@@ -100,13 +101,18 @@ export function composePage(html: string, row: any, meta: object, participant = 
   return html.replace('<head>', '<head>' + mount).replace(marker, injection + assets + marker)
 }
 
-export function installPageCarrier(ctx: any, registry: MachineRegistry, access: () => TargetAccess | undefined, participants?: ParticipantAccess) {
+export function installPageCarrier(ctx: any, registry: MachineRegistry, access: () => TargetAccess | undefined, participants?: ParticipantAccess, members?: MemberAccess) {
   const admissions = new ViewAdmissions()
   const sockets = new Map<string, Set<Duplex>>()
   const requests = new Map<string, Set<AbortController>>()
   const revoke = (id: string) => { admissions.revoke(id); for (const socket of sockets.get(id) ?? []) socket.destroy(); sockets.delete(id); for (const controller of requests.get(id) ?? []) controller.abort(); requests.delete(id) }
   const carrier = async (id: string) => {
-    if ((await registry.read()).machines.find(m => m.id === id)?.kind === 'share') {
+    const kind = (await registry.read()).machines.find(m => m.id === id)?.kind
+    if (kind === 'member') {
+      if (!members) throw new RegistryError('participant-unavailable', '协作账号连接不可用。')
+      return members.carrier(id, AbortSignal.timeout(15_000))
+    }
+    if (kind === 'share') {
       if (!participants) throw new RegistryError('participant-unavailable', '协作账号连接不可用。')
       return participants.carrier(id, AbortSignal.timeout(15_000))
     }
@@ -173,9 +179,9 @@ export function installPageCarrier(ctx: any, registry: MachineRegistry, access: 
       // Only this saved target is reachable. Never forward browser cookies,
       // authorization, Host, Origin, Set-Cookie or an upstream redirect.
       if (!['GET', 'HEAD', 'POST'].includes(req.method!) || path === '/connect' || url.searchParams.has('token') || path.startsWith('/collaboration/')) { res.writeHead(403).end(); return }
-      const destination = new URL(auth.origin + path + url.search)
+      const destination = new URL(auth.origin + ('prefix' in auth ? auth.prefix : '') + path + url.search)
       if (destination.origin !== auth.origin) throw Error('Target escaped origin')
-      const headers = new Headers(auth.participant ? {} : { cookie: auth.cookie })
+      const headers = new Headers('headers' in auth ? await auth.headers(path + url.search, req.method!) : auth.participant ? {} : { cookie: auth.cookie })
       for (const key of ['content-type', 'accept', 'range']) if (typeof req.headers[key] === 'string') headers.set(key, req.headers[key])
       const init = { method: req.method!, headers, redirect: 'manual' as const, signal: documentRequest ? AbortSignal.any([abort.signal, AbortSignal.timeout(15_000)]) : abort.signal, ...(req.method === 'POST' ? { body: Readable.toWeb(req) as ReadableStream<Uint8Array>, duplex: 'half' as const } : {}) }
       const response = auth.participant ? await auth.request(path + url.search, init) : await fetch(destination, init)
@@ -230,12 +236,12 @@ export function installPageCarrier(ctx: any, registry: MachineRegistry, access: 
     try {
       const origin = requestOrigin(req), admitted = admissions.admit(cookie(req), origin)
       if (!admitted || req.headers.origin !== origin) throw Error('Denied')
-      const auth = await carrier(admitted.id), destination = new URL('/api/remote.mux', auth.origin)
+      const auth = await carrier(admitted.id), destination = new URL(('prefix' in auth ? auth.prefix : '') + '/api/remote.mux', auth.origin)
       if (auth.participant) throw Error('Participants use the official Relay stream carrier')
       if (!admissions.admit(cookie(req), origin)) throw Error('Admission revoked')
       const expiry = setTimeout(() => socket.destroy(), Math.max(0, Math.min(admitted.expiresAt, auth.expiresAt) - Date.now()))
       expiry.unref(); socket.once('close', () => clearTimeout(expiry))
-      const headers: Record<string, string> = { cookie: auth.cookie, origin: auth.origin }
+      const headers: Record<string, string> = 'headers' in auth ? await auth.headers('/api/remote.mux', 'GET') : { cookie: auth.cookie, origin: auth.origin }
       for (const key of ['upgrade', 'connection', 'sec-websocket-key', 'sec-websocket-version', 'sec-websocket-protocol', 'sec-websocket-extensions']) if (typeof req.headers[key] === 'string') headers[key] = req.headers[key]
       const outgoing = (destination.protocol === 'https:' ? httpsRequest : httpRequest)(destination, { headers })
       const timer = setTimeout(() => { outgoing.destroy(); socket.destroy() }, 10_000)

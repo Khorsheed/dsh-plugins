@@ -14,7 +14,7 @@ export function actorKey(actor: any): string | undefined {
 export function humanAuthor(source: any): HumanAuthor | undefined {
   if (source?.kind !== 'user') return
   if (!source.principal || source.principal.kind === 'owner') return { name: '宿主用户', host: true }
-  if (source.principal.kind !== 'share-viewer') return
+  if (!['share-viewer', 'collaboration-member'].includes(source.principal.kind)) return
   const key = actorKey(source.principal.actor)
   if (!key) return
   const actor = source.principal.actor
