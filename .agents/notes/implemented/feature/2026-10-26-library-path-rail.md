@@ -47,3 +47,9 @@ The mobile rail's 40px discs dominated the rows, the next card's lone right-alig
 Rejected: generating or sending a quiz request immediately from 直接考试. Existing papers, retakes, and new-paper settings need the gate tab's stateful choice; a one-click coach request would bypass it. Also rejected: shrinking the disc's actual hit area along with its visible circle.
 
 `tests/station-actions.client.spec.tsx` pins both path destinations, prepared / unprepared lesson cards, no 问教练 main action, no accidental coach prime on quiz entry, and the preserved learning request. Browser acceptance covers the dark 390px path and guide, the selected quiz tab, and the 720px light rail (32px discs, 360px action row).
+
+## Follow-up (2026-11-17): rail connectors stay continuous
+
+The first connector drew only from a station disc to the end of its own list item. A following part heading therefore broke the rail, and the next card's background hid the segment inside it. Each item now has an incoming `::after` segment (top to disc) and an outgoing `::before` segment (disc to item bottom), so adjacent items meet even across part headings. A done station colors both its own outgoing segment and the next item's incoming segment green. Connectors sit above the selected card tint but below the disc; the first incoming and last outgoing segments are absent.
+
+Browser acceptance at 390px dark verifies continuity through both a part heading and the selected card, with computed first-incoming `none`, last-outgoing `none`, last-incoming 36px, and connector/disc stacking 1/2.

@@ -2721,19 +2721,23 @@ textarea.input { resize: vertical; font: inherit; line-height: 1.5; }
 
 .railItem { display: grid; gap: 6px; position: relative; padding-bottom: 12px; }
 
-/* the connector runs from each disc down to the next */
-.railItem::before {
+/* incoming and outgoing segments meet across part headings and selected cards */
+.railItem::before,
+.railItem::after {
   content: "";
   position: absolute;
+  z-index: 1;
   left: 19px;
-  top: 36px;
-  bottom: 0;
   width: 2px;
   background: var(--dsw-alias-border-l2);
 }
 
+.railItem::before { top: 36px; bottom: 0; }
+.railItem::after { top: 0; height: 36px; }
+.railItem:first-child::after,
 .railItem:last-child::before { display: none; }
-.railItem[data-status='done']::before { background: var(--lib-ok); }
+.railItem[data-status='done']::before,
+.railItem[data-status='done'] + .railItem::after { background: var(--lib-ok); }
 
 .railPart {
   padding: 4px 0 2px 52px;
@@ -2752,7 +2756,7 @@ textarea.input { resize: vertical; font: inherit; line-height: 1.5; }
 
 .railDisc {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   display: grid;
   place-items: center;
   width: 32px;
