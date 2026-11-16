@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 const require = createRequire(new URL('../../game/package.json', import.meta.url))
-const runtime = JSON.parse(await readFile(new URL('../lib/development/runtime.json', import.meta.url), 'utf8'))
+const port = Number(process.env.COLLABORATION_DEV_PORT ?? 4296)
+const development = process.env.COLLABORATION_DEV_PORT ? `development-${port}` : 'development'
+const runtime = JSON.parse(await readFile(new URL(`../lib/${development}/runtime.json`, import.meta.url), 'utf8'))
 const browser = await require('puppeteer-core').launch({ executablePath: process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true })
 const page = await browser.newPage(), errors: string[] = [], results: string[] = []
 await page.setViewport({ width: 1440, height: 1000 })
@@ -33,7 +35,7 @@ try {
   await page.goto(runtime.url, { waitUntil: 'domcontentloaded' })
   await page.waitForSelector('[aria-label="切换开发机"]')
   await page.waitForFunction(() => (globalThis as any).__DSH_COLLABORATION_ENTRY__ === true)
-  assert.equal((await fetch('http://127.0.0.1:4296/api/collaboration.registry', { method: 'POST' })).status, 401)
+  assert.equal((await fetch(`http://127.0.0.1:${port}/api/collaboration.registry`, { method: 'POST' })).status, 401)
   const initial = await rpc('/collaboration', 'state', {})
   assert.equal(initial.ok, true)
   pass('native browser login admits the entry owner; unauthenticated requests are rejected')
@@ -53,9 +55,21 @@ try {
   assert.equal(state.entry.name, '开发验收入口')
   assert.equal(await page.evaluate(() => localStorage.getItem('dsh.collaboration.connections.v1')), null)
   const context2 = await browser.createBrowserContext(), fresh = await context2.newPage()
+  fresh.on('pageerror', (e: Error) => errors.push('fresh: ' + e.message))
+  await fresh.setViewport({ width: 1440, height: 1000 })
   await fresh.goto(runtime.url, { waitUntil: 'domcontentloaded' })
-  await fresh.waitForFunction(() => [...document.querySelectorAll('[aria-label="切换开发机"] option')].some(e => e.textContent === '开发验收入口'))
-  await fresh.waitForFunction(() => [...document.querySelectorAll('[aria-label="切换开发机"] option')].some(e => e.textContent === '验收开发机'))
+  try {
+    await fresh.waitForFunction(() => [...document.querySelectorAll('[aria-label="切换开发机"] option')].some(e => e.textContent === '开发验收入口'))
+    await fresh.waitForFunction(() => [...document.querySelectorAll('[aria-label="切换开发机"] option')].some(e => e.textContent === '验收开发机'))
+  } catch (error) {
+    const freshState = await fresh.evaluate(() => ({
+      path: location.pathname, width: innerWidth, body: document.body.innerText,
+      entry: (globalThis as any).__DSH_COLLABORATION_ENTRY__,
+      picker: document.querySelector('[aria-label="切换开发机"]')?.outerHTML,
+    }))
+    console.error('fresh context state:', JSON.stringify(freshState), errors)
+    throw error
+  }
   await context2.close()
   pass('native Plugins manages entry-owned names and addresses, visible in a fresh browser context')
   const conflict = await rpc('/collaboration', 'update', { revision: state.revision - 1, action: 'rename', id: state.entry.id, name: 'Stale' })
@@ -83,8 +97,8 @@ try {
   assert.ok(listed.value.items.some((s: any) => s.sessionId === creation.value.sessionId || s.id === creation.value.sessionId))
   pass('the untouched native New Session button opens an ordinary conversation in the isolated instance')
   assert.deepEqual(errors, [])
-  await writeFile(new URL('../lib/development/results.json', import.meta.url), JSON.stringify({ results, errors }, null, 2))
+  await writeFile(new URL(`../lib/${development}/results.json`, import.meta.url), JSON.stringify({ results, errors }, null, 2))
 } catch (error) {
-  await writeFile(new URL('../lib/development/failure.json', import.meta.url), JSON.stringify({ results, errors, error: String(error), body: await page.evaluate(() => document.body.innerText) }, null, 2))
+  await writeFile(new URL(`../lib/${development}/failure.json`, import.meta.url), JSON.stringify({ results, errors, error: String(error), body: await page.evaluate(() => document.body.innerText) }, null, 2))
   throw error
 } finally { await browser.close() }

@@ -30,7 +30,7 @@ The `start:connections` probe installs this package into isolated hosts on ports
 
 ## Verification
 
-Twelve connection-store tests cover URL validation, storage failure, stale checks, adapter disposal, truthful unverified states and entry-owned rename success/failure/unload. Seven Chromium groups cover the native plugin-card journey, add/rename/remove persistence, rejected credential links, authenticated fixture catalog checks and network retry, native attachment protection, isolated same-ID text drafts, and responsive configuration width. The Room build and 743 tests pass; script tests pass 393 cases with 18 skipped. The package builds with the shared client loader and is packed locally, without publishing.
+Twelve connection-store tests cover URL validation, storage failure, stale checks, adapter disposal, truthful unverified states and entry-owned rename success/failure/unload. Seven Chromium groups cover the native plugin-card journey, add/rename/remove persistence, rejected credential links, authenticated fixture catalog checks and network retry, native attachment protection, isolated same-ID text drafts, and responsive configuration width. The development verifier honors `COLLABORATION_DEV_PORT` for its runtime, unauthenticated probe and result files. Its fresh browser context uses the same desktop viewport as the main page and reports its own page errors, preventing macOS narrow-window auto-collapse from hiding the sidebar and causing an opaque timeout. The Room build and 743 tests pass; script tests pass 393 cases with 18 skipped. The package builds with the shared client loader and is packed locally, without publishing.
 
 ## Consequences
 
