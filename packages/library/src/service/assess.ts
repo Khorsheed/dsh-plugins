@@ -31,6 +31,7 @@ import {
   type RoadmapNode,
 } from '../types.ts'
 import { cardKey, exactMatch } from '../cards.ts'
+import { splitMath } from '../math.ts'
 import { mintLibraryId } from '../store.ts'
 import {
   refuse,
@@ -225,10 +226,11 @@ export class LibraryServiceAssess extends LibraryServicePages {
         }
       }
       // Math that never typesets: the fields smell like math (unicode symbols,
-      // \commands, ^digits) but carry no $…$ at all — warn, never block.
-      const text = [question.prompt, question.answer, ...(question.options ?? []), question.explanation ?? ''].join(' ')
-      if (!text.includes('$') && /[√∫∑∏∂∞±]|\\[a-zA-Z]{2,}|\^\{|\w\^\d/.test(text)) {
-        warnings.push(`${label} reads like math without any $…$ — the sidebar typesets LaTeX only inside $…$ / $$…$$, so this shows as raw text; rewrite the formula parts (e.g. $\\sqrt{x+1}$)`)
+      // \commands, ^digits) but carry no delimited TeX at all — warn, never block.
+      const fields = [question.prompt, question.answer, ...(question.options ?? []), question.explanation ?? '']
+      const delimited = fields.some(field => splitMath(field).some(part => part.tex !== undefined))
+      if (!delimited && /[√∫∑∏∂∞±]|\\[a-zA-Z]{2,}|\^\{|\w\^\d/.test(fields.join(' '))) {
+        warnings.push(`${label} reads like math without delimited LaTeX — the sidebar typesets $…$ / $$…$$ / \\(…\\) / \\[…\\], so this shows as raw text; rewrite the formula parts (e.g. $\\sqrt{x+1}$)`)
       }
     }
     if (errors.length === 1) return refuse('evidence-gate', errors[0]!)

@@ -18,7 +18,7 @@ import { LEITNER_INTERVAL_DAYS, type LibraryAssessResult, type LibraryCard, type
 import { choiceIndex, choiceOptions, clozeOf, judgeFill, letterMarks, pickMode, spellMatches } from '../judge.ts'
 import { profileOf, type LibraryProfile } from '../../profiles.ts'
 import { clearQuizDraft, loadQuizDraft, saveQuizDraft } from '../quiz-drafts.ts'
-import { MathText, Tex } from '../math.tsx'
+import { MathText, splitMath, Tex } from '../math.tsx'
 import { Highlight, outcome, shortGloss, StateLine, useLoad, value, type ViewProps } from '../ui.tsx'
 import { IconCheckOutlineMedium } from '../icons.tsx'
 import { IconChatOutlineMedium, IconFlagOutlineMedium } from '../icons-local.tsx'
@@ -393,13 +393,14 @@ function QuestionCard({ p, profile, question, number, answered, draft, onDraft, 
   )
 }
 
-/** The answer box's live math preview: appears once the draft smells like math ($…$, a \command, or a plain ^ / _ like (x-2)^2); bare math previews as one inline formula. */
+/** The answer box's live math preview: delimited prose renders in place; a bare command or ^ / _ expression renders as one display-style formula. */
 function AnswerPreview({ text, t }: { text: string; t: ViewProps['p']['t'] }): ReactNode {
-  if (!/\$|\\[a-zA-Z]|[\w)\]}][\^_]\{?[\w-]/.test(text)) return null
+  const delimited = splitMath(text).some(part => part.tex !== undefined)
+  if (!delimited && !/\\[a-zA-Z]|[\w)\]}][\^_]\{?[\w-]/.test(text)) return null
   return (
     <div className={css.answerPreview}>
       <span className={css.muted}>{t('quiz.preview')}</span>
-      <span className={css.answerPreviewBody}>{text.includes('$') ? <MathText text={text} /> : <Tex tex={text} />}</span>
+      <span className={css.answerPreviewBody}><span className={css.answerPreviewMath}>{delimited || text.includes('$') ? <MathText text={text} displayStyle /> : <Tex tex={text} displayStyle />}</span></span>
     </div>
   )
 }

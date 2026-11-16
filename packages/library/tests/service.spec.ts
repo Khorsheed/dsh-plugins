@@ -831,12 +831,14 @@ describe('quizzes: the two axes', () => {
     expect(!scoped.ok && scoped.message).toMatch(/read node/)
   })
 
-  it('warns when a math-smelling question carries no $…$ LaTeX', async () => {
+  it('warns when a math-smelling question carries no delimited LaTeX', async () => {
     const { projectId, bookId } = await seed()
     const raw = await service.putQuiz({ projectId, quiz: { scope: { resourceId: bookId }, questions: [question({ prompt: '求 g(x) = √(x+1) / (x-2) 的定义域' })] } })
     expect(raw.ok && raw.warnings.some(warning => warning.includes('$…$'))).toBe(true)
     const texed = await service.putQuiz({ projectId, quiz: { scope: { resourceId: bookId }, questions: [question({ prompt: '求 $g(x) = \\sqrt{(x+1)/(x-2)}$ 的定义域' })] } })
     expect(texed.ok && texed.warnings.every(warning => !warning.includes('$…$'))).toBe(true)
+    const backslashed = await service.putQuiz({ projectId, quiz: { scope: { resourceId: bookId }, questions: [question({ prompt: String.raw`求 \(\lim_{x\to 0^-}f(x)\)` })] } })
+    expect(backslashed.ok && backslashed.warnings.every(warning => !warning.includes('$…$'))).toBe(true)
   })
 })
 

@@ -1,0 +1,82 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
+import { splitMath } from '../src/math.ts'
+import { MathText, Tex } from '../src/client/math.tsx'
+import { zh } from '../src/client/locales.ts'
+import { QuizView } from '../src/client/views/quiz.tsx'
+import type { ViewProps } from '../src/client/ui.tsx'
+
+const t = ((key: keyof typeof zh, params?: Record<string, string>): string =>
+  zh[key].replace(/\{(\w+)\}/g, (match, name: string) => params?.[name] ?? match)) as TranslateNS<'library'>
+
+beforeEach(() => { localStorage.clear() })
+afterEach(() => { cleanup() })
+
+describe('library math delimiters', () => {
+  it('recognizes dollar and backslash delimiters without losing the surrounding prose', () => {
+    expect(splitMath(String.raw`行内 $x^2$ 与 \(y^2\)，展示 $$z^2$$ 与 \[w^2\]。`)).toEqual([
+      { text: '行内 ' },
+      { tex: 'x^2', block: false },
+      { text: ' 与 ' },
+      { tex: 'y^2', block: false },
+      { text: '，展示 ' },
+      { tex: 'z^2', block: true },
+      { text: ' 与 ' },
+      { tex: 'w^2', block: true },
+      { text: '。' },
+    ])
+  })
+
+  it('does not mistake currency or escaped dollars for math', () => {
+    expect(splitMath('价格 $5，再付 $6。')).toEqual([{ text: '价格 $5，再付 $6。' }])
+    expect(splitMath('保留空格 $ x $')).toEqual([{ text: '保留空格 ' }, { tex: ' x ', block: false }])
+    expect(splitMath(String.raw`价格 \$5，公式 $x+\$5$`)).toEqual([
+      { text: String.raw`价格 \$5，公式 ` },
+      { tex: String.raw`x+\$5`, block: false },
+    ])
+  })
+
+  it('renders every supported delimiter, including block math', () => {
+    const { container } = render(<MathText text={String.raw`$x$、\(y\)、$$z$$、\[w\]`} />)
+    expect(container.querySelectorAll('math')).toHaveLength(4)
+    expect(container.querySelectorAll('math[display="block"]')).toHaveLength(2)
+    expect(container.querySelector('.katex-error')).toBeNull()
+  })
+})
+
+describe('library math typesetting', () => {
+  it('uses display style for answer operators and fractions without turning them into block paragraphs', () => {
+    const { container } = render(<Tex tex={String.raw`\lim_{x\to 0^-}f(x)=\sum_{i=1}^{n}\frac{1}{i}`} displayStyle />)
+    expect(container.querySelector('munder')).not.toBeNull()
+    expect(container.querySelector('munderover')).not.toBeNull()
+    expect(container.querySelector('mfrac')).not.toBeNull()
+    expect(container.querySelector('mstyle[displaystyle="true"]')).not.toBeNull()
+    expect(container.querySelector('math[display="block"]')).toBeNull()
+  })
+
+  it('previews the learner’s bare limit with its condition underneath', async () => {
+    const ok = <T,>(inner: T) => Promise.resolve({ ok: true, value: { ok: true, ...inner } })
+    const p = {
+      t,
+      actions: { pop: vi.fn(), replace: vi.fn() },
+      getAssessment: () => ok({ assessment: { id: 'math-quiz', type: 'quiz', questions: [{ id: 'limit', kind: 'fill', prompt: '求极限', answer: '-1', target: { kind: 'topic' }, evidence: { kind: 'knowledge' } }] } }),
+      getProject: () => ok({ project: { template: 'subject' } }),
+    } as unknown as ViewProps['p']
+    render(<QuizView p={p} projectId="math" resourceId={undefined} quizId="math-quiz" />)
+    const box = await screen.findByRole('textbox')
+    fireEvent.change(box, { target: { value: String.raw`\lim_{x\to 0^-}f(x) =` } })
+    const preview = screen.getByText('预览').parentElement!
+    expect(preview.querySelector('munder')).not.toBeNull()
+    expect(preview.querySelector('msub')).toBeNull()
+    expect(preview.querySelector('.katex-error')).toBeNull()
+
+    fireEvent.change(box, { target: { value: String.raw`\(\lim_{x\to 0^+}f(x)\)` } })
+    expect(preview.querySelector('munder')).not.toBeNull()
+    expect(preview.querySelector('.katex-error')).toBeNull()
+
+    fireEvent.change(box, { target: { value: '价格 $5，再付 $6' } })
+    expect(screen.queryByText('预览')).toBeNull()
+  })
+})

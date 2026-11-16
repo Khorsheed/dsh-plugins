@@ -1718,7 +1718,15 @@ textarea.input { resize: vertical; font: inherit; line-height: 1.5; }
 .answerPreviewBody {
   min-width: 0;
   overflow-x: auto;
+  overflow-y: hidden;
+  padding: 6px 0;
   color: var(--dsw-alias-label-primary);
+  font-size: var(--dsh-panel-text-reading, 14px);
+}
+
+.answerPreviewMath {
+  display: inline-block;
+  padding: 4px 2px;
 }
 
 .options {

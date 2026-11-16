@@ -9,7 +9,7 @@ The chapter quiz paged one question at a time (「章节考 1/6」 + 下一题),
 ## Decision
 
 - **Paper mode** (`QuizView`): every question renders in one scroll, numbered, each judged on the spot as before; drafts are per-question (were a single shared draft tied to paging); the header shows `章节考 已答/总数` with the progress bar counting answered; 交卷 sits at the bottom, disabled until every question is answered or voided (「还差 N 题」) — the all-answered gate the pager enforced implicitly is now explicit.
-- **TeX rendering** (`client/math.tsx`): `$…$` / `$$…$$` segments render via bundled `katex` with `output: 'mathml'` — browser-native MathML, so no KaTeX fonts or CSS ship in the bundle. `MathText` runs over quiz prompts, options, explanations, the wrong-answer line, and the 错题区 answer; the notes tab's inline renderer gains TeX spans beside bold / code. The `questions` and `text` (notes) tool parameters tell the coach that LaTeX renders.
+- **TeX rendering** (`client/math.tsx`, `math.ts`): `$…$` / `$$…$$` / `\(…\)` / `\[…\]` segments render via bundled `katex` with `output: 'mathml'` — browser-native MathML, so no KaTeX fonts or CSS ship in the bundle. `MathText` runs over quiz prompts, options, explanations, the wrong-answer line, and the 错题区 answer; the notes tab's inline renderer gains TeX spans beside bold / code. The `questions` and `text` (notes) tool parameters tell the coach that LaTeX renders.
 
 ## Alternatives considered
 
@@ -36,3 +36,15 @@ The user typed an answer without pressing 提交, saw 「还差 1 题」 at the 
 - Rejected: submitting the written-but-unsubmitted drafts automatically on 交卷. Fill answers are judged on submit with the key shown, so the learner should see each verdict before handing in.
 
 Tested in `tests/quiz-pending.client.spec.tsx` (jsdom): nothing shows before 交卷 is pressed; pressing it early jumps, focuses, lists and marks without handing in; the list is capped on a 10-question paper; marks and list clear once all are submitted; 改答案 only on the open question with its text restored, and 改答案 gone after the handover.
+
+## Follow-up (2026-11-16): answer-preview math style and delimiters
+
+The answer box rendered `\lim_{x\to0^-}` with the condition at the lower right. This was not an unsupported command: the preview used inline TeX style, which intentionally emits `msub`; display style emits `munder`. The same choice made sums and fractions unnecessarily small. The hand-written delimiter regex also missed `\(...\)` / `\[…\]`, and the horizontal math scroller acquired a vertical scrollbar when native MathML outgrew the line box.
+
+- `AnswerPreview` uses display style for both bare formulas and delimited segments, while remaining inline rather than becoming a centered block paragraph. Question prose keeps ordinary inline style; `$$…$$` / `\[…\]` remain its display-math forms.
+- The shared `math.ts` scanner recognizes all four delimiter pairs, honors escaped dollars and does not treat currency such as `$5, then $6` as math. The assessment warning uses the same scanner, so backslash-delimited questions are not warned about falsely.
+- The preview wraps its formula in an inline-block with vertical breathing room. The outer box scrolls only horizontally for long math instead of showing a grey vertical scrollbar thumb or clipping limits.
+
+Rejected: forcing every inline formula in question prose into display style. That would enlarge fractions and operators mid-sentence and disturb the reading rhythm; only the answer preview needs the more spacious treatment.
+
+`tests/math.client.spec.tsx` covers all delimiters, escaped dollars and currency, display-style limits / sums / fractions, and the real quiz input path including `\(...\)`. The service spec covers the warning's backslash-delimited case. Browser acceptance checks the actual limit placement, sum, fraction, radical and matrix, with equal preview client/scroll heights and no KaTeX error.
