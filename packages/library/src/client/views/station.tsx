@@ -1,6 +1,6 @@
 /**
- * One station of a textbook's path: 导读 (with the lesson card: 开始学这一站 /
- * 打开讲义 — the 讲义 are their own page, views/lesson.tsx) / 我的记录 (the
+ * One station of a textbook's path: 学习 (with the lesson card: 开始学习 /
+ * 打开讲义 / 直接考试 — the 讲义 are their own page, views/lesson.tsx) / 我的记录 (the
  * photographed pages) / 章节考 (views/station-quiz.tsx).
  *
  * @module @khorsheed/dsh-library/client/views/station

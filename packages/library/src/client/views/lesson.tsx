@@ -1,7 +1,7 @@
 /**
  * A station's 讲义 as its own page (proposal library-lesson-page): pushed from
  * the station's guide (打开讲义) or opened by itself once the coach has written
- * them after 开始学这一站. The markdown splits at its `##` headings — one
+ * them after 开始学习. The markdown splits at its `##` headings — one
  * section per knowledge point — so the contents can jump between them and
  * show each point's mastery; wide panes keep the contents beside the text.
  * Also the station guide's lesson card (LessonCard).
@@ -147,10 +147,9 @@ export function LessonView({ p, projectId, resourceId, nodeId }: ViewProps & { p
 }
 
 /**
- * The station guide's lesson card: no 讲义 yet → 开始学这一站 (a draft in the
- * conversation input; the coach writes the 讲义 when it is sent, and the 讲义
- * page opens by itself when they land — the destination follower); written →
- * the points with their mastery and 打开讲义.
+ * The station guide's lesson card: learning and the chapter quiz are its two
+ * main paths. Starting an unprepared lesson drafts the coach request; a ready
+ * lesson opens in place. Quiz entry reuses the station's existing gate tab.
  */
 export function LessonCard({ p, projectId, resourceId, node, resource }: {
   p: ViewProps['p']; projectId: string; resourceId: string; node: RoadmapNode; resource: LibraryResource | undefined
@@ -168,10 +167,7 @@ export function LessonCard({ p, projectId, resourceId, node, resource }: {
     })
     setFailed(!p.primeConversation(text))
   }
-  const ask = (): void => {
-    void p.bindTarget({ projectId, resourceId })
-    if (!p.primeConversation(t('prime.lessonAsk', { node: node.title }))) setFailed(true)
-  }
+  const quiz = (): void => { actions.replace({ view: 'node', projectId, resourceId, nodeId: node.id, tab: 'quiz' }) }
   return (
     <section className={css.stepBox} data-lesson="true">
       {notes === undefined ? (
@@ -181,7 +177,7 @@ export function LessonCard({ p, projectId, resourceId, node, resource }: {
             <span className={css.muted}>{t('lesson.notReadyHint')}</span>
           </span>
           <div className={css.askActions}>
-            <button type="button" className={css.ghost} onClick={ask}>{t('lesson.ask')}</button>
+            <button type="button" className={css.secondary} onClick={quiz}>{t(node.gate === 'acceptance' ? 'node.acceptDirect' : 'node.quizDirect')}</button>
             <button type="button" className={css.primary} onClick={start}>{t('lesson.start')}</button>
           </div>
         </>
@@ -197,7 +193,7 @@ export function LessonCard({ p, projectId, resourceId, node, resource }: {
             )}
           </span>
           <div className={css.askActions}>
-            <button type="button" className={css.ghost} onClick={ask}>{t('lesson.ask')}</button>
+            <button type="button" className={css.secondary} onClick={quiz}>{t(node.gate === 'acceptance' ? 'node.acceptDirect' : 'node.quizDirect')}</button>
             <button type="button" className={css.primary} onClick={() => { actions.push({ view: 'lesson', projectId, resourceId, nodeId: node.id }) }}>{t('lesson.open')}</button>
           </div>
         </>

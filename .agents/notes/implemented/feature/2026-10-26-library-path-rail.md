@@ -12,7 +12,7 @@ Decided with the user over `proposals/prototypes/library-slimming.html` §5 (opt
 
 - **A vertical rail** (`client/views/path.tsx`): one row per station, full title, grouped under the contents' parts. A progress line on top: stations passed and points mastered.
 - **Four statuses** (`stationStatus`): passed (green check, best score) / 学习中 (amber ring: quizzed, or a point no longer untested; it counts open misses) / 已备课 (blue ring: 讲义 written) / 未开始 (grey: shows the point count and rows). Each started station shows its points as mastery dots.
-- **The next station is recommended, not enforced**: the first level not yet passed gets a halo and a card. 开始学这一站 opens its guide; 接着学这一站 opens the 讲义; 去订正 N 题 appears when misses are open.
+- **The next station is recommended, not enforced**: the first level not yet passed gets a halo and a card. 开始学习 opens its guide; 继续学习 opens the 讲义; 直接考试 opens its existing quiz tab (去验收 on an acceptance station); 去订正 N 题 appears when misses are open.
 - **D6, no locks**: adoption sets every station not yet passed to `current`, and a stored `locked` reads as `current`. Any station can be studied and quizzed, and passing completes it. `unlocked` lists are now empty, and the grading result's next step names the next station by itself.
 
 ## Alternatives considered
@@ -35,3 +35,15 @@ The user found both pages repetitive (知识型 three times, progress twice, cha
 - **Titles for display** (`client/titles.ts`): a textbook's trailing parenthesis becomes its subtitle, and a station loses its 「站 N：」 prefix and its trailing chapter note. Stored titles are unchanged.
 - **Textbook page**: a hero with a cover, the main title, the subtitle and one line of tags; 知识型 / 材料型 moves into the ⋯ menu, with only a 材料型 tag shown. The rail's head shows the passed and mastered counts above a bar segmented per station (`Segments`, one continuous bar over 40). The next station is a tinted row with its buttons. The contents fold into one line at the bottom (skipped chapters dimmed, source link inside).
 - **Project page**: the goal is clamped to two lines with a toggle; the ring shows the percentage with 「过关」 under it (the station counts go in its tooltip, so long paths never overflow the ring); stats are three tiles, 错题 renamed 待订正; each textbook is a card with a cover, main title, origin tag and segmented progress (dashed when it has no path yet); an empty resource section is one line.
+
+## Follow-up (2026-11-16): learning and quizzes are the two station actions
+
+The mobile rail's 40px discs dominated the rows, the next card's lone right-aligned button floated awkwardly, and an unprepared station offered 问教练 where the learner expected a learning or quiz action. The station now has two coherent main paths everywhere:
+
+- **Learning / direct quiz**: the next path card offers 直接考试 beside 开始学习 (继续学习 when prepared); `LessonCard` offers the same pair beside 打开讲义, dropping 问教练 from its main actions. The guide tab is named 学习. An acceptance station names the same destination 去验收. Asking the coach remains available inside the actual lesson and in the page header.
+- **Existing gate semantics stay put**: direct quiz entry opens the station's quiz tab, which already chooses an untaken paper, open-miss retake, or a new-paper request. It never auto-sends a coach request or bypasses the quiz settings.
+- **Quieter mobile geometry**: the visible disc is 32px inside the same 40px click target, the next card uses a restrained accent tint, and its two main buttons share one equal-width row capped at 360px. 去订正 becomes a text action in the hint row instead of a third wrapping button. The lesson card gets a subtle accent gradient and left-aligned actions.
+
+Rejected: generating or sending a quiz request immediately from 直接考试. Existing papers, retakes, and new-paper settings need the gate tab's stateful choice; a one-click coach request would bypass it. Also rejected: shrinking the disc's actual hit area along with its visible circle.
+
+`tests/station-actions.client.spec.tsx` pins both path destinations, prepared / unprepared lesson cards, no 问教练 main action, no accidental coach prime on quiz entry, and the preserved learning request. Browser acceptance covers the dark 390px path and guide, the selected quiz tab, and the 720px light rail (32px discs, 360px action row).

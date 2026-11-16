@@ -4,7 +4,7 @@
  * a disc that says where the learner stands, and its knowledge points as
  * mastery dots. Rows group under the contents' parts. Nothing is locked
  * (D6): the next station — the first not yet passed — is only highlighted
- * and opens its card (开始学 / 接着学 / 去订正).
+ * and opens its card (learning / direct quiz / retake when misses are open).
  *
  * @module @khorsheed/dsh-library/client/views/path
  */
@@ -44,13 +44,14 @@ function rowsLabel(node: RoadmapNode, resource: LibraryResource, t: ViewProps['p
 }
 
 /** The rail. */
-export function Path({ p, projectId, resource, roadmap, onOpen, onLesson, onRetake }: {
+export function Path({ p, projectId, resource, roadmap, onOpen, onLesson, onQuiz, onRetake }: {
   p: ViewProps['p']
   projectId: string
   resource: LibraryResource
   roadmap: LibraryRoadmap
   onOpen: (node: RoadmapNode) => void
   onLesson: (node: RoadmapNode) => void
+  onQuiz: (node: RoadmapNode) => void
   onRetake: (node: RoadmapNode) => void
 }): ReactNode {
   const { t, useStore } = p
@@ -110,9 +111,12 @@ export function Path({ p, projectId, resource, roadmap, onOpen, onLesson, onReta
                   </span>
                   {isNext && (
                     <span className={css.railNext}>
-                      <span className={css.muted}>{t(status === 'todo' ? 'path.nextTodo' : 'path.nextHint')}</span>
+                      <span className={css.railNextHint}>
+                        <span className={css.muted}>{t(status === 'todo' ? 'path.nextTodo' : 'path.nextHint')}</span>
+                        {open > 0 && <button type="button" className={css.textButton} onClick={() => { onRetake(node) }}>{t('path.retake', { count: String(open) })}</button>}
+                      </span>
                       <span className={css.btnRow}>
-                        {open > 0 && <button type="button" className={css.ghost} onClick={() => { onRetake(node) }}>{t('path.retake', { count: String(open) })}</button>}
+                        <button type="button" className={css.secondary} onClick={() => { onQuiz(node) }}>{t(node.gate === 'acceptance' ? 'node.acceptDirect' : 'node.quizDirect')}</button>
                         <button type="button" className={css.primary} onClick={() => { if (node.notes === undefined) onOpen(node); else onLesson(node) }}>{t(node.notes === undefined ? 'lesson.start' : 'path.continue')}</button>
                       </span>
                     </span>

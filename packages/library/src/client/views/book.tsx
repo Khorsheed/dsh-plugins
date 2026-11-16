@@ -143,6 +143,7 @@ export function BookView({ p, projectId, resourceId }: ViewProps & { projectId: 
               roadmap={loaded.data.roadmap}
               onOpen={node => { actions.push({ view: 'node', projectId, resourceId, nodeId: node.id, tab: 'guide' }) }}
               onLesson={node => { actions.push({ view: 'lesson', projectId, resourceId, nodeId: node.id }) }}
+              onQuiz={node => { actions.push({ view: 'node', projectId, resourceId, nodeId: node.id, tab: 'quiz' }) }}
               onRetake={node => { actions.push({ view: 'node', projectId, resourceId, nodeId: node.id, tab: 'quiz' }) }}
             />
 
