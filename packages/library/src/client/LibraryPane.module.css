@@ -1709,7 +1709,7 @@ textarea.input { resize: vertical; font: inherit; line-height: 1.5; }
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 6px 10px;
+  padding: 4px 10px;
   border-radius: 8px;
   background: var(--dsw-alias-bg-layer-1);
   font-size: var(--dsh-panel-text-meta, 12px);
@@ -1719,15 +1719,16 @@ textarea.input { resize: vertical; font: inherit; line-height: 1.5; }
   min-width: 0;
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 6px 0;
+  padding: 2px 0;
   color: var(--dsw-alias-label-primary);
-  font-size: var(--dsh-panel-text-reading, 14px);
+  font-size: var(--dsh-panel-text-meta, 12px);
 }
 
 .answerPreviewMath {
   display: inline-block;
-  padding: 4px 2px;
+  padding: 2px 1px 3px;
   white-space: pre-wrap;
+  line-height: 1.45;
 }
 
 .answerPreviewLine { display: block; }

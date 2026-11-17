@@ -67,3 +67,9 @@ A bare multi-line answer went to KaTeX as one source string, so mathematical whi
 Rejected: a CSS-only fix. KaTeX has already discarded source newlines before the DOM exists; preserving layout requires splitting the input, not just styling it.
 
 `tests/math.client.spec.tsx` also covers two derivation lines with a blank line and a multi-line `aligned` environment. Browser acceptance confirms two Chinese derivation paragraphs render on separate lines with the label on the first.
+
+## Follow-up (2026-11-17): preview density matches a secondary surface
+
+The display-style formulas inherited the reading font (17px on touch), and three layers of vertical padding made the preview taller than the answer itself. The preview now uses the panel's meta font (13px on touch), 4px outer / 2px body / 2px top / 3px bottom math padding, and 1.45 line height. Display style stays, so limits and fractions remain legible rather than reverting to cramped inline math.
+
+Browser acceptance measures a three-line preview at 13px and about 120px, down from 17px and 166px, with equal client/scroll heights. An aligned environment also remains whole with no KaTeX error or clipping.
