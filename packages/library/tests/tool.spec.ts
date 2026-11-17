@@ -726,6 +726,22 @@ describe('the slim surface (2026-10-26)', () => {
     expect(graded.attempt.verdicts.map(verdict => [verdict.criterion, verdict.by])).toEqual([['答出膜电位', 'llm'], ['选对', 'llm']])
   })
 
+  it('an assessed quiz with open misses names the station retake card', async () => {
+    const { project, book } = await seed()
+    await call('library_roadmap', { resource: book, nodes: [{ id: 's1', title: '离子通道', chapters: '1', points: pts }] })
+    await service.adoptRoadmap({ projectId: project, resourceId: book })
+    const quiz = (await call('library_quiz', { node: 's1', questions: [
+      { point: 'gate', kind: 'fill', prompt: '电压门控通道感受什么？', answer: '膜电位' },
+      { point: 'sel', kind: 'choice', prompt: '选择性取决于？', options: ['孔径与电荷', '颜色'], answer: '孔径与电荷' },
+    ] })) as { quiz: { id: string } }
+    const graded = (await call('library_assess', { quiz: quiz.quiz.id, verdicts: [{ task: 'q1', pass: false, why: '没有答出膜电位' }, { task: 'q2', pass: true, why: '选对' }] })) as Record<string, unknown>
+    expect(graded[NAV_KEY]).toMatchObject({
+      params: { view: 'station', projectId: project, resourceId: book, nodeId: 's1', tab: 'quiz' },
+      label: '待订正（1 题）',
+      card: { status: '等你订正', awaiting: true, door: '去订正 →' },
+    })
+  })
+
   it('add and update are the textbook ops; an update sends only what changes', async () => {
     const { book } = await seed()
     const updated = (await call('library_textbook', { op: 'update', resourceId: book, note: '按章读' })) as { resource: { note: string; toc: unknown[] } }

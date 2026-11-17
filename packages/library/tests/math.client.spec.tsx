@@ -61,8 +61,10 @@ describe('library math typesetting', () => {
     const p = {
       t,
       actions: { pop: vi.fn(), replace: vi.fn() },
-      getAssessment: () => ok({ assessment: { id: 'math-quiz', type: 'quiz', questions: [{ id: 'limit', kind: 'fill', prompt: '求极限', answer: '-1', target: { kind: 'topic' }, evidence: { kind: 'knowledge' } }] } }),
+      getAssessment: () => ok({ assessment: { id: 'math-quiz', type: 'quiz', scope: {}, questions: [{ id: 'limit', kind: 'fill', prompt: '求极限', answer: '-1', target: { kind: 'topic' }, evidence: { kind: 'knowledge' } }] } }),
       getProject: () => ok({ project: { template: 'subject' } }),
+      useStore: (selector: (state: { rev: number }) => unknown) => selector({ rev: 0 }),
+      listAttempts: () => Promise.resolve({ ok: true, value: { attempts: [] } }),
     } as unknown as ViewProps['p']
     render(<QuizView p={p} projectId="math" resourceId={undefined} quizId="math-quiz" />)
     const box = await screen.findByRole('textbox')

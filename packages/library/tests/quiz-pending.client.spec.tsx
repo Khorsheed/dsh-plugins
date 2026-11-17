@@ -6,12 +6,13 @@
  * to the coach, a judged one never does.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
 import { zh } from '../src/client/locales.ts'
+import { loadQuizDraft, saveQuizDraft } from '../src/client/quiz-drafts.ts'
 import { QuizView } from '../src/client/views/quiz.tsx'
 import type { ViewProps } from '../src/client/ui.tsx'
-import type { LibraryQuizQuestion } from '../src/types.ts'
+import type { LibraryAttempt, LibraryQuizQuestion } from '../src/types.ts'
 
 const t = ((key: keyof typeof zh, params?: Record<string, string>): string =>
   zh[key].replace(/\{(\w+)\}/g, (match, name: string) => params?.[name] ?? match)) as TranslateNS<'library'>
@@ -28,18 +29,21 @@ const QUESTIONS = [
   question('q3', 'free'),
 ]
 
-function mount(questions: readonly LibraryQuizQuestion[] = QUESTIONS): { primeConversation: ReturnType<typeof vi.fn> } {
+function mount(questions: readonly LibraryQuizQuestion[] = QUESTIONS, options: { attempts?: LibraryAttempt[] } = {}): { primeConversation: ReturnType<typeof vi.fn>; actions: { pop: ReturnType<typeof vi.fn>; replace: ReturnType<typeof vi.fn> } } {
   const primeConversation = vi.fn(() => true)
+  const actions = { pop: vi.fn(), replace: vi.fn() }
   const p = {
     t,
-    actions: { pop: vi.fn(), replace: vi.fn() },
-    getAssessment: () => ok({ assessment: { id: 'quiz-1', type: 'quiz', questions } }),
+    actions,
+    getAssessment: () => ok({ assessment: { id: 'quiz-1', type: 'quiz', scope: {}, questions } }),
     getProject: () => ok({ project: { template: undefined } }),
+    listAttempts: () => Promise.resolve({ ok: true, value: { attempts: options.attempts ?? [] } }),
+    useStore: (selector: (state: { rev: number }) => unknown) => selector({ rev: 0 }),
     bindTarget: vi.fn(),
     primeConversation,
   } as unknown as ViewProps['p']
   render(<QuizView p={p} projectId="p1" resourceId={undefined} quizId="quiz-1" />)
-  return { primeConversation }
+  return { primeConversation, actions }
 }
 
 beforeEach(() => {
@@ -122,5 +126,45 @@ describe('QuizView 改答案', () => {
     fireEvent.click(screen.getByText('交卷'))
     expect(primeConversation).toHaveBeenCalledOnce()
     expect(screen.queryByText('改答案')).toBeNull()
+  })
+})
+
+describe('QuizView reconciliation with a graded sitting', () => {
+  const attempt = (at: string): LibraryAttempt => ({
+    id: 'attempt-1', assessmentId: 'quiz-1', at, ratio: 2 / 3,
+    verdicts: [
+      { task: 'q1', criterion: 'q1', pass: true, evidence: 'e', by: 'llm' },
+      { task: 'q2', criterion: 'q2', pass: true, evidence: 'e', by: 'llm' },
+      { task: 'q3', criterion: 'q3', pass: false, evidence: 'e', by: 'llm' },
+    ],
+  })
+
+  it('moves a stale draft to its result and clears it instead of offering 交卷 again', async () => {
+    saveQuizDraft('quiz-1', {
+      answers: { q1: { given: '乙选项', pass: true }, q2: { given: '回答二' }, q3: { given: '回答三' } },
+      drafts: {}, at: '2026-01-01T00:00:00.000Z',
+    })
+    const { actions } = mount(QUESTIONS, { attempts: [attempt('2026-01-02T00:00:00.000Z')] })
+    await waitFor(() => {
+      expect(actions.replace).toHaveBeenCalledWith(expect.objectContaining({ view: 'result', projectId: 'p1', result: expect.objectContaining({ attempt: expect.objectContaining({ id: 'attempt-1' }) }) }))
+    })
+    expect(loadQuizDraft('quiz-1')).toBeUndefined()
+    expect(screen.queryByText('交卷')).toBeNull()
+  })
+
+  it('keeps the paper when the local draft is newer than the latest attempt', async () => {
+    saveQuizDraft('quiz-1', { answers: { q1: { given: '乙选项', pass: true } }, drafts: {}, at: '2026-01-03T00:00:00.000Z' })
+    const { actions } = mount(QUESTIONS, { attempts: [attempt('2026-01-02T00:00:00.000Z')] })
+    await screen.findByText('q1 的题干')
+    expect(actions.replace).not.toHaveBeenCalled()
+    expect(loadQuizDraft('quiz-1')).toBeDefined()
+    expect(screen.getByText('交卷')).toBeTruthy()
+  })
+
+  it('does not turn a history paper with no local draft into a fresh result', async () => {
+    const { actions } = mount(QUESTIONS, { attempts: [attempt('2026-01-02T00:00:00.000Z')] })
+    await screen.findByText('q1 的题干')
+    expect(actions.replace).not.toHaveBeenCalled()
+    expect(screen.getByText('交卷')).toBeTruthy()
   })
 })

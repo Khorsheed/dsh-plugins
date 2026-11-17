@@ -12,7 +12,7 @@
  *
  * @module @khorsheed/dsh-library/client/views/quiz
  */
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { PanelHeader } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import { LEITNER_INTERVAL_DAYS, type LibraryAssessResult, type LibraryCard, type LibraryQuizQuestion, type LibraryReviewRating, type LibraryVerdict } from '../../types.ts'
 import { choiceIndex, choiceOptions, clozeOf, judgeFill, letterMarks, pickMode, spellMatches } from '../judge.ts'
@@ -51,11 +51,17 @@ function judgeFillAnswer(profile: LibraryProfile, given: string, key: string): A
 
 /** The quiz screen: the whole paper on one scroll — every question numbered, judged on the spot, 交卷 once all are answered. The in-progress sitting persists locally (quiz-drafts) — leaving the paper never loses an answer. */
 export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { projectId: string; resourceId: string | undefined; quizId: string }): ReactNode {
-  const { t, actions } = p
+  const { t, actions, useStore } = p
+  const rev = useStore(s => s.rev)
   const loaded = useLoad(async () => {
     const result = await outcome(p.getAssessment(projectId, quizId))
-    return result.assessment
-  }, [projectId, quizId])
+    const owningResourceId = resourceId ?? result.assessment.scope.resourceId
+    const [history, path] = await Promise.all([
+      value(p.listAttempts(projectId, undefined, quizId)),
+      owningResourceId === undefined ? Promise.resolve(undefined) : value(p.getRoadmap(projectId, owningResourceId)),
+    ])
+    return { assessment: result.assessment, attempts: history.attempts, passRatio: path?.roadmap?.passRatio ?? 0.8 }
+  }, [projectId, resourceId, quizId, rev])
   const [initialDraft] = useState(() => loadQuizDraft(quizId))
   const [answers, setAnswers] = useState<Record<string, Answered>>(() => ({ ...(initialDraft?.answers ?? {}) }))
   const [drafts, setDrafts] = useState<Record<string, string>>(() => ({ ...(initialDraft?.drafts ?? {}) }))
@@ -63,7 +69,7 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
   const [busy, setBusy] = useState(false)
   // Open answers go to the coach through the conversation: once handed over, 交卷 is done — not clickable again.
   const [handedOver, setHandedOver] = useState(false)
-  const assessment = loaded.data
+  const assessment = loaded.data?.assessment
   // The project's profile decides how a fill is judged and whether answers preview math.
   const project = useLoad(() => outcome(p.getProject(projectId)).then(detail => detail.project), [projectId])
   const profile = profileOf(project.data?.template)
@@ -71,6 +77,19 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
   const quiz = assessment !== undefined && (assessment.type === 'quiz' || assessment.type === 'retake') && assessment.questions !== undefined
     ? { ...assessment, questions: assessment.questions }
     : undefined
+  const settledResult = useMemo<LibraryAssessResult | undefined>(() => {
+    if (initialDraft === undefined || loaded.data === undefined || assessment === undefined) return undefined
+    const latest = loaded.data.attempts.find(attempt => attempt.assessmentId === quizId)
+    if (latest === undefined || latest.at < initialDraft.at) return undefined
+    // Only durable facts are rebuilt; ephemeral card / point deltas are not guessed.
+    return {
+      attempt: latest,
+      cardUpdates: [],
+      unlocked: [],
+      passRatio: loaded.data.passRatio,
+      ...(assessment.type === 'quiz' && assessment.scope.nodeId !== undefined && latest.ratio >= loaded.data.passRatio ? { completed: assessment.scope.nodeId } : {}),
+    }
+  }, [initialDraft, loaded.data, assessment, quizId])
   const total = quiz?.questions.length ?? 0
   const done = quiz === undefined ? 0 : quiz.questions.filter(item => answers[item.id] !== undefined).length
   // The questions still holding 交卷 back, by paper number. 交卷 stays clickable: pressing it early lands on the first of
@@ -177,6 +196,14 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
       setBusy(false)
     }
   }
+
+  useEffect(() => {
+    if (settledResult === undefined) return
+    clearQuizDraft(quizId)
+    actions.replace({ view: 'result', projectId, ...(resourceId === undefined ? {} : { resourceId }), result: settledResult })
+  }, [actions, projectId, resourceId, quizId, settledResult])
+
+  if (settledResult !== undefined) return <ResultView p={p} projectId={projectId} resourceId={resourceId} result={settledResult} />
 
   return (
     <>

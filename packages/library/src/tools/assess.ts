@@ -7,7 +7,8 @@
 import { defineTool, type ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import { type LibraryVerdict } from '../types.ts'
-import { jsonOutput, pickString, unwrap, type ToolKit } from './kit.ts'
+import { stationMastery } from '../mastery.ts'
+import { jsonOutput, landed, pickString, unwrap, type ToolKit } from './kit.ts'
 
 /** A passed station's result carries the next step: name what follows and ask (the learner starts it). */
 function withNext<T extends { completed?: string; unlocked?: readonly string[] }>(result: T): T & { next?: string } {
@@ -74,12 +75,22 @@ export function libraryAssessTool(kit: ToolKit): ToolDefinition {
       }
       const quiz = pickString(args.quiz)
       if (quiz === undefined) throw new Error('quiz is the id library_quiz returned — or pass node (an acceptance station\'s id) for acceptance')
-      const result = unwrap(await service.putAttempt({
-        projectId: projectOf(args.project, exec),
-        assessmentId: quiz,
-        verdicts,
-      }))
-      return withNext(result) as unknown as JsonValue
+      const projectId = projectOf(args.project, exec)
+      const detail = unwrap(await service.getAssessment({ projectId, assessmentId: quiz }))
+      const result = unwrap(await service.putAttempt({ projectId, assessmentId: quiz, verdicts }))
+      const next = withNext(result)
+      const nodeId = detail.assessment.scope.nodeId
+      const resourceId = detail.assessment.scope.resourceId
+      if (nodeId === undefined || resourceId === undefined) return next as unknown as JsonValue
+      const [path, assessments, attempts] = await Promise.all([
+        service.getRoadmap({ projectId, resourceId }),
+        service.listAssessments({ projectId }),
+        service.listAttempts({ projectId }),
+      ])
+      const station = path.roadmap?.nodes.find(candidate => candidate.id === nodeId)
+      const open = station === undefined ? 0 : stationMastery(station, assessments.assessments, attempts.attempts).open.length
+      if (open === 0) return next as unknown as JsonValue
+      return landed(exec, next, { view: 'station', projectId, resourceId, nodeId, tab: 'quiz' }, `待订正（${open} 题）`, undefined, { status: '等你订正', awaiting: true, door: '去订正 →' }) as unknown as JsonValue
     },
   })
 }

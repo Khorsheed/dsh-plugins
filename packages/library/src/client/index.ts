@@ -302,7 +302,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     () => (ctx.get.bind(ctx) as (name: string) => unknown)('uiConversation') as { events?: { register?: (definition: unknown) => () => void } } | undefined,
     {
       owner: '@khorsheed/dsh-library',
-      tools: ['library_project', 'library_textbook', 'library_roadmap', 'library_notes', 'library_quiz', 'library_page', 'library_cards'],
+      tools: ['library_project', 'library_textbook', 'library_roadmap', 'library_notes', 'library_quiz', 'library_page', 'library_cards', 'library_assess'],
       locale: NS,
       face: () => ({
         copy: () => ({ kind: t('card.kind'), running: t('card.running'), failed: t('card.failed'), open: t('card.open') }),
