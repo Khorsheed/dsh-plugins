@@ -56,7 +56,7 @@ describe('library math typesetting', () => {
     expect(container.querySelector('math[display="block"]')).toBeNull()
   })
 
-  it('previews the learner’s bare limit with its condition underneath', async () => {
+  it('previews learner math with display style and hard input lines', async () => {
     const ok = <T,>(inner: T) => Promise.resolve({ ok: true, value: { ok: true, ...inner } })
     const p = {
       t,
@@ -80,5 +80,20 @@ describe('library math typesetting', () => {
 
     fireEvent.change(box, { target: { value: '价格 $5，再付 $6' } })
     expect(screen.queryByText('预览')).toBeNull()
+
+    fireEvent.change(box, { target: { value: '一阶 \\frac{dy}{dx}=0\n\n二阶 \\frac{d^2y}{dx^2}' } })
+    const multiline = screen.getByText('预览').parentElement!
+    expect(multiline.querySelectorAll('[class*="answerPreviewLine"]')).toHaveLength(3)
+    expect(multiline.querySelectorAll('math')).toHaveLength(2)
+    expect(multiline.querySelector('.katex-error')).toBeNull()
+
+    fireEvent.change(box, { target: { value: String.raw`\begin{aligned}
+a&=1\\
+b&=2
+\end{aligned}` } })
+    const aligned = screen.getByText('预览').parentElement!
+    expect(aligned.querySelectorAll('[class*="answerPreviewLine"]')).toHaveLength(1)
+    expect(aligned.querySelector('mtable')).not.toBeNull()
+    expect(aligned.querySelector('.katex-error')).toBeNull()
   })
 })

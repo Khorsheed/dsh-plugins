@@ -59,3 +59,11 @@ After an open-answer sitting was graded in the conversation, reopening the paper
 Rejected: treating every historical attempt as a fresh submission (which would block intentional redo), and auto-creating a retake in the grading call (the learner chooses when to start it).
 
 `tests/quiz-pending.client.spec.tsx` covers stale-draft reconciliation, a newer local draft, and a no-draft history paper. `tests/tool.spec.ts` pins the exact station destination and card data. Browser acceptance restores 结算 with no 交卷 and verifies a subsequent no-draft history visit still shows the paper.
+
+## Follow-up (2026-11-17): answer previews keep hard lines
+
+A bare multi-line answer went to KaTeX as one source string, so mathematical whitespace folded the learner's paragraphs together. `AnswerPreview` now splits hard input lines and renders each in display style, preserving blank lines. Its scanner tracks `\begin{…}` / `\end{…}` depth so aligned / matrix environments still render as one formula. Delimited prose inherits `white-space: pre-wrap`, and the 预览 label aligns with the first line rather than following the last baseline.
+
+Rejected: a CSS-only fix. KaTeX has already discarded source newlines before the DOM exists; preserving layout requires splitting the input, not just styling it.
+
+`tests/math.client.spec.tsx` also covers two derivation lines with a blank line and a multi-line `aligned` environment. Browser acceptance confirms two Chinese derivation paragraphs render on separate lines with the label on the first.

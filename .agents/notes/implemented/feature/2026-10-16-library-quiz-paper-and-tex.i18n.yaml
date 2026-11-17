@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-10-16-library-quiz-paper-and-tex.md
-.agents/notes/implemented/feature/2026-10-16-library-quiz-paper-and-tex.md: 8adcdf866433addf3bc611218b42500776e7d07c
-.agents/notes/implemented/feature/2026-10-16-library-quiz-paper-and-tex.zh.md: f875eb00db2d52afcbcf84a90490a9297195c585
+.agents/notes/implemented/feature/2026-10-16-library-quiz-paper-and-tex.md: ceaee087ed023eda37fdedde583669bb68bcaf14
+.agents/notes/implemented/feature/2026-10-16-library-quiz-paper-and-tex.zh.md: e756b2a91ee40f82c87b8e1ce57ea1f481c91bda

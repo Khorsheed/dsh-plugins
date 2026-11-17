@@ -420,14 +420,35 @@ function QuestionCard({ p, profile, question, number, answered, draft, onDraft, 
   )
 }
 
-/** The answer box's live math preview: delimited prose renders in place; a bare command or ^ / _ expression renders as one display-style formula. */
+/** Split hard input lines, but keep complete \begin…\end environments in one TeX render. */
+function answerPreviewLines(text: string): readonly string[] {
+  const lines: string[] = []
+  let current = ''
+  let environments = 0
+  for (const source of text.split('\n')) {
+    current += `${current === '' ? '' : '\n'}${source}`
+    for (const match of source.matchAll(/\\(begin|end)\s*\{[^{}]+\}/g)) environments = Math.max(0, environments + (match[1] === 'begin' ? 1 : -1))
+    if (environments === 0) { lines.push(current); current = '' }
+  }
+  if (current !== '' || lines.length === 0) lines.push(current)
+  return lines
+}
+
+/** The answer box's live math preview: delimited prose renders in place; bare input keeps its hard lines and renders each as display-style math. */
 function AnswerPreview({ text, t }: { text: string; t: ViewProps['p']['t'] }): ReactNode {
   const delimited = splitMath(text).some(part => part.tex !== undefined)
   if (!delimited && !/\\[a-zA-Z]|[\w)\]}][\^_]\{?[\w-]/.test(text)) return null
+  const bare = !delimited && !text.includes('$')
   return (
     <div className={css.answerPreview}>
       <span className={css.muted}>{t('quiz.preview')}</span>
-      <span className={css.answerPreviewBody}><span className={css.answerPreviewMath}>{delimited || text.includes('$') ? <MathText text={text} displayStyle /> : <Tex tex={text} displayStyle />}</span></span>
+      <span className={css.answerPreviewBody}>
+        <span className={css.answerPreviewMath}>
+          {bare
+            ? answerPreviewLines(text).map((line, at) => <span className={css.answerPreviewLine} key={at}>{line.trim() === '' ? ' ' : <Tex tex={line} displayStyle />}</span>)
+            : <MathText text={text} displayStyle />}
+        </span>
+      </span>
     </div>
   )
 }
