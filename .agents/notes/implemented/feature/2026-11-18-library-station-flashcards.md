@@ -12,6 +12,8 @@ The cards tool accepts shared question templates and entry fields, or a single f
 
 A question can reference multiple textbook/station pairs. Records is the third station tab. Its list and review queue use the same IDs as project review. Legacy sentence and photo links remain discoverable.
 
+Records lists station questions inline. Opening an answer preserves its schedule. Add cards offers conversation and photo input, and source photos load when opened.
+
 Project switching is part of the project tool. The prompt names the current station and the coach reads its points on demand.
 
 ## Alternatives considered

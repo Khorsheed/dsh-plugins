@@ -220,7 +220,8 @@
 .cardMain:focus-visible,
 .option:focus-visible,
 .rateButton:focus-visible,
-.pageAdd:focus-visible {
+.questionToggle:focus-visible,
+.addOption:focus-visible {
   outline: 2px solid var(--lib-accent);
   outline-offset: 2px;
 }
@@ -1284,59 +1285,78 @@ textarea.input { resize: vertical; font: inherit; line-height: 1.5; }
   line-height: var(--dsh-panel-reading-line-height, 1.65);
 }
 
-.pages {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.page {
+.records { display: grid; align-content: start; min-width: 0; }
+.recordsHead {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 0;
-  min-width: 0;
-}
-
-.pageImage {
-  display: block;
-  width: 100%;
-  max-width: 100%;
-  aspect-ratio: 3 / 4;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
-  background: var(--dsw-alias-bg-layer-1);
-  object-fit: cover;
-}
-
-.pageAdd {
-  display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
-  aspect-ratio: 3 / 4;
-  border: 1px dashed var(--dsw-alias-border-l3);
-  border-radius: 8px;
-  background: transparent;
-  color: var(--dsw-alias-label-secondary);
-  font: inherit;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding: 4px 0 12px;
+  border-bottom: 1px solid var(--dsw-alias-border-l2);
+}
+.recordsHead h3 {
+  margin: 0;
+  font-size: var(--dsh-panel-text-title, 16px);
+  font-weight: 600;
+}
+.recordsHead small, .materials small {
+  margin-inline-start: 8px;
   font-size: var(--dsh-panel-text-meta, 12px);
+  color: var(--dsw-alias-label-secondary);
+  font-weight: 400;
+}
+.questionRow { border-bottom: 1px solid var(--dsw-alias-border-l2); }
+.questionToggle, .addOption {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 9px 2px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
   cursor: pointer;
 }
-
-/* 照片页的更正 */
-.fileInput {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-  pointer-events: none;
+.questionToggle {
+  width: 100%;
+  justify-content: space-between;
+  overflow-wrap: anywhere;
 }
-
-.pageAdd {
-  position: relative;
-  overflow: hidden;
+.questionToggle > svg { flex: none; color: var(--dsw-alias-label-secondary); }
+.questionToggle[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.questionToggle:hover, .addOption:hover { color: var(--lib-accent); }
+.stationAnswer {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 12px 2px;
+  padding-inline-start: 12px;
+  border-inline-start: 2px solid var(--lib-accent);
+  overflow-wrap: anywhere;
+}
+.addOptions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+  margin: 8px 0;
+  padding: 4px 12px;
+  background: var(--dsw-alias-bg-layer-1);
+  border-radius: 8px;
+}
+.photoFocus, .materialName { width: 100%; overflow-wrap: anywhere; }
+.photoFocus { display: grid; gap: 4px; }
+.materialName { display: flex; gap: 8px; align-items: center; }
+.materials { margin-top: 14px; }
+.pageImage { display: block; max-width: 100%; height: auto; border-radius: 8px; }
+@media (prefers-reduced-motion: no-preference) {
+  .questionRow[data-new="true"] { animation: recordArrival 2s ease-out; }
+  @keyframes recordArrival {
+    from { background: var(--lib-accent-soft); }
+    to { background: transparent; }
+  }
 }
 
 .row > .input {
@@ -1369,8 +1389,7 @@ textarea.input { resize: vertical; font: inherit; line-height: 1.5; }
   cursor: pointer;
 }
 
-.chipButton:focus-visible,
-.pageAdd:focus-within {
+.chipButton:focus-visible {
   outline: 2px solid var(--lib-accent);
   outline-offset: 2px;
 }

@@ -406,8 +406,15 @@ describe('photo pages', () => {
     await expect(call('library_page', { text: 'x', marks: [] })).rejects.toThrow(/send the page photo/)
     const ref = { attachmentId: 'sha256:abc', mediaType: 'image/jpeg', width: 10, height: 20, bytes: 99 }
     images.observe('s_learn', { type: 'user/message', data: { content: [{ type: 'image', attachment: ref }] } })
-    const recorded = (await call('library_page', { text: 'held at the inn', marks: [{ text: 'held', gloss: '举办' }] })) as { page: { attachment: unknown } }
+    const recorded = (await call('library_page', { text: 'held at the inn', marks: [{ text: 'held', gloss: '举办' }] })) as { page: { id: string; attachment: unknown } }
     expect(recorded.page.attachment).toEqual(ref)
+    const batch = { cards: [{ front: 'What does held mean here?', back: '举办' }], page: recorded.page.id }
+    await expect(call('library_cards', batch)).resolves.toMatchObject({ added: 1 })
+    await expect(call('library_cards', batch)).resolves.toMatchObject({ added: 0, updated: 0 })
+    const { projectId } = service.getBinding('s_learn')!
+    expect((await service.listCards({ projectId, query: 'What does held mean here?' })).cards[0]?.sources)
+      .toEqual([expect.objectContaining({ type: 'photo', ref: recorded.page.id })])
+    await expect(call('library_cards', { ...batch, page: 'missing' })).rejects.toThrow(/Source page not found/)
   })
 })
 

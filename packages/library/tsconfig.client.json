@@ -36,6 +36,7 @@
     "src/client/views/home.tsx",
     "src/client/views/book.tsx",
     "src/client/views/station.tsx",
+    "src/client/views/station-records.tsx",
     "src/client/views/station-quiz.tsx",
     "src/client/views/lesson.tsx",
     "src/client/views/path.tsx",

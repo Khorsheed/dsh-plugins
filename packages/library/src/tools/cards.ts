@@ -32,6 +32,7 @@ export function libraryCardsTool(kit: ToolKit): ToolDefinition {
       ...scopeParams,
       resource: { type: 'string', description: 'The textbook (defaults to the binding\'s).' },
       node: { type: 'string', description: 'Station id for this batch.' },
+      page: { type: 'string', description: 'Source photo page id for requested flashcards.' },
       asks: { type: 'array', items: { type: 'object', additionalProperties: true }, description: 'Shared question templates.' },
       cards: {
         oneOf: [
@@ -65,7 +66,7 @@ export function libraryCardsTool(kit: ToolKit): ToolDefinition {
       const isFlash = (item: unknown) => item !== null && typeof item === 'object' && ['key', 'id', 'front', 'back', 'fields'].some(key => Object.hasOwn(item, key))
       if (args.asks !== undefined || list.some(isFlash)) {
         if (!list.length || !list.every(isFlash)) throw new Error('Send flashcards and weak-point notes in separate batches')
-        const result = unwrap(await service.writeFlashcards({ projectId, entries: list, asks: args.asks,
+        const result = unwrap(await service.writeFlashcards({ projectId, entries: list, asks: args.asks, ...(args.page ? { pageId: args.page } : {}),
           ...(resource ? { resourceId: resource } : {}), ...(args.node ? { nodeId: args.node } : {}), ...(sessionId ? { session: sessionId } : {}),
         }))
         const destination = args.node && resource

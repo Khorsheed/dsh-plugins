@@ -39,7 +39,7 @@ export function inCardScope(card: LibraryCard, resourceId?: string, nodeId?: str
 
 /** Plan the whole batch on a private snapshot. The caller commits once under the project lock. */
 export function authorFlashcards(stored: LibraryCard[], entries: unknown[], asks: unknown, scope: {
-  resourceId?: string; station?: LibraryStationRef; session?: string
+  resourceId?: string; station?: LibraryStationRef; session?: string; pageId?: string
 }) {
   const shared = asksOf(asks ?? [])
   const cards = new Map(stored.map(card => [card.id, card]))
@@ -98,17 +98,21 @@ export function authorFlashcards(stored: LibraryCard[], entries: unknown[], asks
         stations.push(station)
       }
       const flash = { entry, ask: ask.key, front: ask.front, back: ask.back, ...(!owner || old?.id === owner.id ? { fields } : {}), stations }
-      const card: LibraryCard = old ? { ...old, term, gloss, flash } : {
+      const addPhoto = scope.pageId && link && !old?.sources.some(source => source.type === 'photo' && source.ref === scope.pageId)
+      const sources = addPhoto
+        ? [...(old?.sources ?? []), { type: 'photo' as const, ref: scope.pageId!, at: now }]
+        : old?.sources ?? [{ type: 'manual' as const, ...(scope.session ? { ref: scope.session } : {}), at: now }]
+      const card: LibraryCard = old ? { ...old, term, gloss, flash, sources } : {
         id: mintLibraryId('c'), kind: 'concept', term, aliases: [], gloss, flash, contexts: [],
         ...(scope.resourceId ? { resourceId: scope.resourceId } : {}),
-        sources: [{ type: 'manual', ...(scope.session ? { ref: scope.session } : {}), at: now }],
+        sources,
         weakness: 0, mastery: { box: 0, dueAt: now, streak: 0 }, status: 'active', createdAt: now, updatedAt: now,
       }
       if (!owner) owner = card
       if (!old) {
         cards.set(card.id, card)
         added++
-      } else if (old.term !== term || old.gloss !== gloss || JSON.stringify(old.flash) !== JSON.stringify(flash)) {
+      } else if (addPhoto || old.term !== term || old.gloss !== gloss || JSON.stringify(old.flash) !== JSON.stringify(flash)) {
         cards.set(card.id, { ...card, updatedAt: now })
         updated.add(card.id)
       }

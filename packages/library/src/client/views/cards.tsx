@@ -86,15 +86,8 @@ export function CardsView({ p, projectId, filter, station }: ViewProps & { proje
 function CardRow({ p, projectId, card, bookTitle, open, onToggle }: {
   p: ViewProps['p']; projectId: string; card: LibraryCard; bookTitle: string | undefined; open: boolean; onToggle: () => void
 }): ReactNode {
-  const { t, actions } = p
-  const [notice, setNotice] = useState<string | undefined>()
+  const { t } = p
   const due = daysUntil(card.mastery.dueAt)
-  const [busy, setBusy] = useState(false)
-  const setStatus = (status: LibraryCard['status']): void => {
-    if (busy) return
-    setBusy(true)
-    void outcome(p.editCard(projectId, card.id, { status })).then(() => { actions.refresh() }, (failure: unknown) => { setNotice(String(failure)); setBusy(false) })
-  }
   return (
     <article className={css.cardRow} data-open={open ? 'true' : 'false'}>
       <button type="button" className={css.cardMain} onClick={onToggle} aria-expanded={open}>
@@ -130,14 +123,31 @@ function CardRow({ p, projectId, card, bookTitle, open, onToggle }: {
           <div className={css.row}>
             <BoxDots box={card.mastery.box} label={t('cards.box', { box: String(card.mastery.box) })} />
           </div>
-          <div className={css.actions}>
-            <button type="button" className={css.secondary} onClick={() => { setNotice(p.primeConversation(t('prime.card', { term: card.term })) ? t('notice.primed') : t('notice.noConversation')) }}>{t('action.askCoach')}</button>
-            <button type="button" className={css.ghost} disabled={busy} onClick={() => { setStatus('mastered') }}>{t('cards.mastered')}</button>
-            <button type="button" className={css.danger} disabled={busy} onClick={() => { setStatus('deleted') }}>{t('cards.delete')}</button>
-          </div>
-          {notice !== undefined && <div className={css.notice}>{notice}</div>}
+          <CardActions p={p} projectId={projectId} card={card} />
         </div>
       )}
     </article>
+  )
+}
+
+/** Actions shared by the project catalog and expanded station answers. */
+export function CardActions({ p, projectId, card }: ViewProps & { projectId: string; card: LibraryCard }): ReactNode {
+  const { t, actions } = p
+  const [notice, setNotice] = useState<string | undefined>()
+  const [busy, setBusy] = useState(false)
+  const setStatus = (status: LibraryCard['status']): void => {
+    if (busy) return
+    setBusy(true)
+    void outcome(p.editCard(projectId, card.id, { status })).then(() => { actions.refresh(); setBusy(false) }, (failure: unknown) => { setNotice(String(failure)); setBusy(false) })
+  }
+  return (
+    <>
+      <div className={css.actions}>
+        <button type="button" className={css.secondary} onClick={() => { setNotice(p.primeConversation(t('prime.card', { term: card.term })) ? t('notice.primed') : t('notice.noConversation')) }}>{t('action.askCoach')}</button>
+        <button type="button" className={css.ghost} disabled={busy} onClick={() => { setStatus('mastered') }}>{t('cards.mastered')}</button>
+        <button type="button" className={css.danger} disabled={busy} onClick={() => { setStatus('deleted') }}>{t('cards.delete')}</button>
+      </div>
+      {notice !== undefined && <div className={css.notice}>{notice}</div>}
+    </>
   )
 }

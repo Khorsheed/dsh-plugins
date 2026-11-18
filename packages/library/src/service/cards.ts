@@ -196,7 +196,7 @@ export class LibraryServiceCards extends LibraryServiceShelf {
     })
   }
 
-  async writeFlashcards(request: { projectId: string; resourceId?: string; nodeId?: string; session?: string; entries: unknown[]; asks?: unknown }): Promise<LibraryOutcome<LibraryFlashcardResult>> {
+  async writeFlashcards(request: { projectId: string; resourceId?: string; nodeId?: string; pageId?: string; session?: string; entries: unknown[]; asks?: unknown }): Promise<LibraryOutcome<LibraryFlashcardResult>> {
     this.assertAlive('writeFlashcards')
     const project = this.readProjectOrRefusal(request.projectId)
     if ('error' in project) return project
@@ -204,9 +204,12 @@ export class LibraryServiceCards extends LibraryServiceShelf {
       const { resourceId, nodeId } = request
       if (resourceId && !this.store.readResource(request.projectId, resourceId)) throw new Error('No such textbook in this project')
       if (nodeId && (!resourceId || !this.store.readRoadmap(request.projectId, resourceId)?.nodes.some(node => node.id === nodeId))) throw new Error('No such station in this textbook')
+      if (request.pageId && (!resourceId || !this.store.readPages(request.projectId, resourceId).some(page => page.id === request.pageId))) {
+        return refuse('not-found', 'Source page not found in this textbook')
+      }
       const planned = authorFlashcards(this.store.readCards(request.projectId), request.entries, request.asks, {
         ...(resourceId ? { resourceId } : {}), ...(nodeId && resourceId ? { station: { resourceId, nodeId } } : {}),
-        ...(request.session ? { session: request.session } : {}),
+        ...(request.session ? { session: request.session } : {}), ...(request.pageId ? { pageId: request.pageId } : {}),
       })
       if (planned.result.added || planned.result.updated) this.store.writeCards(request.projectId, planned.cards)
       return { ok: true as const, ...planned.result }
