@@ -6,6 +6,7 @@ import type { TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
 import { zh } from '../src/client/locales.ts'
 import { createLibraryStore } from '../src/client/store.ts'
 import type { ViewProps } from '../src/client/ui.tsx'
+import { NodeView } from '../src/client/views/station.tsx'
 import { Path } from '../src/client/views/path.tsx'
 import { LessonCard } from '../src/client/views/lesson.tsx'
 import type { LibraryResource, LibraryRoadmap, RoadmapNode } from '../src/types.ts'
@@ -45,6 +46,24 @@ function roadmap(nodes: readonly RoadmapNode[]): LibraryRoadmap {
 afterEach(() => { cleanup() })
 
 describe('station learning and quiz actions', () => {
+  it('opens scoped cards, review, and the authored prompt from the third tab even without photo coverage', async () => {
+    const { p: base, actions, primeConversation } = face()
+    const next = node('limits', '极限')
+    const p = {
+      ...base, getProject: () => ok({ ok: true, project: { name: '数学' }, resources: [RESOURCE] }),
+      getRoadmap: () => ok({ roadmap: roadmap([next]) }), listCards: () => ok({ cards: [], total: 2 }),
+    } as unknown as ViewProps['p']
+    render(<NodeView p={p} projectId="math" resourceId={RESOURCE.id} nodeId={next.id} tab="pages" />)
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['学习', '章节考', '我的记录'])
+    fireEvent.click(await screen.findByText('本站记忆卡'))
+    const station = { resourceId: RESOURCE.id, nodeId: next.id }
+    expect(actions.push).toHaveBeenCalledWith({ view: 'cards', projectId: 'math', station, filter: 'all' })
+    fireEvent.click(await screen.findByRole('button', { name: '复习 2 张' }))
+    expect(actions.push).toHaveBeenCalledWith({ view: 'review', projectId: 'math', station })
+    fireEvent.click(screen.getByRole('button', { name: '让教练制卡' }))
+    expect(primeConversation.mock.calls[0]![0]).toContain('站点 limits')
+  })
+
   it('the next path station offers direct quiz entry without replacing the learning action', () => {
     const { p } = face()
     const next = node('limits', '极限的概念')

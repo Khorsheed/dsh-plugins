@@ -237,7 +237,7 @@ export class LibraryRemoteService extends TypertRemoteService<LibraryRemoteConfi
 
   /** Due cards across projects (or one). */
   @Remote('dueCards')
-  dueCards(request: { projectId?: string; limit?: number }): Promise<{ cards: (LibraryCard & { projectId: string })[] }> {
+  dueCards(request: { projectId?: string; resourceId?: string; nodeId?: string; limit?: number }): Promise<{ cards: (LibraryCard & { projectId: string })[] }> {
     return this.core.dueCards(request)
   }
 

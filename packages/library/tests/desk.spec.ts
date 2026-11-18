@@ -83,7 +83,7 @@ describe('the desk mark', () => {
 describe('binding at the room desk', () => {
   it('the coordinator binds the ROOM session and tells the room', async () => {
     const { project, book } = await shelf()
-    await call('library_binding', { project, resource: book }, member('coordinator', 'r7'))
+    await call('library_project', { op: 'switch', projectId: project, resource: book }, member('coordinator', 'r7'))
     expect(service.getBinding('s_room')).toEqual({ projectId: project, resourceId: book })
     expect(service.getBinding('s_coord')).toBeUndefined()
     expect(events).toEqual([{ type: 'room/desk-opened', data: {
@@ -99,7 +99,7 @@ describe('binding at the room desk', () => {
 
   it('a member binds only itself, and still tells the room', async () => {
     const { project, book } = await shelf()
-    await call('library_binding', { project, resource: book }, member('member'))
+    await call('library_project', { op: 'switch', projectId: project, resource: book }, member('member'))
     expect(service.getBinding('s_bill')).toEqual({ projectId: project, resourceId: book })
     expect(service.getBinding('s_room')).toBeUndefined()
     expect(events).toHaveLength(1)
@@ -115,7 +115,7 @@ describe('binding at the room desk', () => {
     // Reading through the room binds nothing.
     expect(service.getBinding('s_bill')).toBeUndefined()
     const other = (await call('library_project', { name: '数学', template: 'subject' }, plain)) as { project: { id: string } }
-    await call('library_binding', { project: other.project.id }, member('member'))
+    await call('library_project', { op: 'switch', projectId: other.project.id }, member('member'))
     const own = (await call('library_read', { what: 'projects' }, member('member'))) as { binding: unknown }
     expect(own.binding).toEqual({ projectId: other.project.id })
     expect(service.getBinding('s_room')).toEqual({ projectId: project, resourceId: book })
@@ -123,8 +123,8 @@ describe('binding at the room desk', () => {
 
   it('unbinding is not announced; outside a room nothing is', async () => {
     const { project } = await shelf()
-    await call('library_binding', { project }, plain)
-    await call('library_binding', { unbind: true }, member('coordinator'))
+    await call('library_project', { op: 'switch', projectId: project }, plain)
+    await call('library_project', { op: 'unbind' }, member('coordinator'))
     expect(events).toEqual([])
   })
 

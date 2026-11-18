@@ -6,7 +6,7 @@
  *
  * Shown only in sessions that hold the library tools (the strict half of the
  * visibility criterion), and it re-reads the binding while visible: the coach
- * binds through `library_binding` and nothing announces that here.
+ * switches projects through `library_project` and nothing announces that here.
  *
  * @module @khorsheed/dsh-library/client/bind
  */

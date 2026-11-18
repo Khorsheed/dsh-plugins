@@ -7,7 +7,7 @@
  * - **项目** — its textbooks in study order (each with its own path — the
  *   project carries none), drafts waiting, its cards, its reviews;
  * - **书** — the roadmap draft waiting for 采用, or the adopted S-shaped path;
- * - **这一节** — guide / the pages photographed for it / its chapter quizzes;
+ * - **这一节** — guide / chapter quizzes / station flashcards and photos;
  * - **知识卡片** — the learner's own cards, filtered by where they came from;
  * - **章节考 → 结算** — answered here, choice and fill judged on the spot;
  * - **复习** — flashcards over the due cards.
@@ -62,10 +62,10 @@ export function LibraryPane(props: LibraryPaneProps): ReactNode {
           case 'resource': return <BookView p={props} projectId={route.projectId} resourceId={route.resourceId} />
           case 'node': return <NodeView p={props} projectId={route.projectId} resourceId={route.resourceId} nodeId={route.nodeId} tab={route.tab} />
           case 'lesson': return <LessonView p={props} projectId={route.projectId} resourceId={route.resourceId} nodeId={route.nodeId} />
-          case 'cards': return <CardsView p={props} projectId={route.projectId} filter={route.filter} />
+          case 'cards': return <CardsView p={props} {...route} />
           case 'quiz': return <QuizView p={props} projectId={route.projectId} resourceId={route.resourceId} quizId={route.quizId} />
           case 'result': return <ResultView p={props} projectId={route.projectId} resourceId={route.resourceId} result={route.result} />
-          case 'review': return <ReviewView p={props} {...(route.projectId === undefined ? {} : { projectId: route.projectId })} />
+          case 'review': return <ReviewView key={JSON.stringify(route)} p={props} {...route} />
         }
       })()}
       <RecordToast p={props} />

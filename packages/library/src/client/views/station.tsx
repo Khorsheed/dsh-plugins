@@ -12,7 +12,7 @@ import { CoverChips, coverLabel, type CoverContext } from '../covers.tsx'
 import type { LibraryNodeTab } from '../store.ts'
 import { IconSparkleMedium } from '../icons.tsx'
 import { IconCameraOutlineMedium } from '../icons-local.tsx'
-import { outcome, shortGloss, StateLine, useLoad, value, WeaknessBars, type ViewProps } from '../ui.tsx'
+import { outcome, StateLine, useLoad, value, type ViewProps } from '../ui.tsx'
 import css from '../LibraryPane.module.css'
 
 /** The zigzag column (0..2) a node at `index` sits in. */
@@ -32,7 +32,7 @@ export function NodeView({ p, projectId, resourceId, nodeId, tab }: ViewProps & 
   }, [projectId, resourceId, nodeId, rev])
   const [notice, setNotice] = useState<string | undefined>()
   const node = loaded.data?.node
-  // The pages tab rides the station's own textbook, when the station covers it.
+  // Photo capture needs a covered textbook; every station can own flashcards.
   const coversOwn = (node?.covers ?? []).some(cover => coverKind(cover) === 'resource' && cover.ref === resourceId)
   const resource = loaded.data?.resource
 
@@ -43,10 +43,8 @@ export function NodeView({ p, projectId, resourceId, nodeId, tab }: ViewProps & 
 
   const tabs: { id: LibraryNodeTab; label: string }[] = [
     { id: 'guide', label: t('node.guide') },
-    ...(coversOwn && resource !== undefined && isThickResource(resource) ? [{ id: 'pages' as const, label: t('node.pages') }] : []),
-    // Every station ends in 章节考: a quiz / read station's papers, an
-    // acceptance station's rubric sheet.
     { id: 'quiz', label: t('node.quiz') },
+    { id: 'pages', label: t('node.pages') },
   ]
   const activeTab = tabs.some(candidate => candidate.id === tab) ? tab : 'guide'
   const coverContext: CoverContext = { resources: loaded.data?.resources ?? [] }
@@ -80,7 +78,8 @@ export function NodeView({ p, projectId, resourceId, nodeId, tab }: ViewProps & 
         {node !== undefined && activeTab === 'guide' && (
           <GuideTab p={p} projectId={projectId} resourceId={resourceId} node={node} resource={resource} coverContext={coverContext} />
         )}
-        {node !== undefined && activeTab === 'pages' && resource !== undefined && (
+        {node !== undefined && activeTab === 'pages' && <StationCards p={p} projectId={projectId} resourceId={resourceId} node={node} onPrime={prime} />}
+        {node !== undefined && activeTab === 'pages' && coversOwn && resource !== undefined && isThickResource(resource) && (
           <PagesTab p={p} projectId={projectId} resourceId={resourceId} resourceTitle={resource.title} node={node} onBind={() => { void p.bindTarget({ projectId, resourceId }) }} />
         )}
         {node !== undefined && activeTab === 'quiz' && node.gate === 'acceptance' && (
@@ -159,10 +158,34 @@ function GuideTab({ p, projectId, resourceId, node, resource, coverContext }: {
   )
 }
 
+function StationCards({ p, projectId, resourceId, node, onPrime }: ViewProps & {
+  projectId: string; resourceId: string; node: RoadmapNode; onPrime: (text: string) => void
+}): ReactNode {
+  const { t, useStore, actions } = p
+  const rev = useStore(s => s.rev)
+  const station = { resourceId, nodeId: node.id }
+  const counts = useLoad(async () => {
+    const scope = { projectId, ...station, limit: 0 }
+    const [all, due] = await Promise.all([value(p.listCards({ ...scope, includeMastered: true })), value(p.listCards({ ...scope, due: true }))])
+    return { all: all.total, due: due.total }
+  }, [projectId, resourceId, node.id, rev])
+  return (
+    <section className={css.section}>
+      <ListRow title={t('cards.station')} meta={counts.data && t('cards.stationCount', { count: String(counts.data.all), due: String(counts.data.due) })}
+        onSelect={() => { actions.push({ view: 'cards', projectId, station, filter: 'all' }) }} />
+      <StateLine loaded={counts} t={t} />
+      <div className={css.actions}>
+        {!!counts.data?.due && <button type="button" className={css.primary} onClick={() => { actions.push({ view: 'review', projectId, station }) }}>{t('cards.reviewCount', { count: String(counts.data.due) })}</button>}
+        <button type="button" className={css.secondary} onClick={() => { onPrime(t('cards.primeStation', { title: node.title, project: projectId, resource: resourceId, node: node.id })) }}>{t('cards.make')}</button>
+      </div>
+    </section>
+  )
+}
+
 function PagesTab({ p, projectId, resourceId, resourceTitle, node, onBind }: {
   p: ViewProps['p']; projectId: string; resourceId: string; resourceTitle: string; node: RoadmapNode; onBind: () => void
 }): ReactNode {
-  const { t, useStore, actions } = p
+  const { t, useStore } = p
   const rev = useStore(s => s.rev)
   const [notice, setNotice] = useState<string | undefined>()
   // After a photo goes out, the coach's library_page write re-reads this tab
@@ -170,7 +193,6 @@ function PagesTab({ p, projectId, resourceId, resourceTitle, node, onBind }: {
   // moving past the one at sending is the 「已记录」 notice.
   const [watching, setWatching] = useState<{ pages: number } | undefined>()
   const pages = useLoad(() => value(p.listPages(projectId, resourceId, node.id)), [projectId, resourceId, node.id, rev])
-  const cards = useLoad(() => value(p.listCards({ projectId, nodeId: node.id, limit: 50 })), [projectId, node.id, rev])
   const count = pages.data?.pages.length ?? 0
   useEffect(() => {
     if (watching !== undefined && count > watching.pages) {
@@ -217,20 +239,6 @@ function PagesTab({ p, projectId, resourceId, resourceTitle, node, onBind }: {
           onSend={(text, ok) => { onBind(); send(p.sendMessage(text), ok) }}
         />
       ))}
-      {(cards.data?.cards.length ?? 0) > 0 && (
-        <section className={css.section}>
-          <h3 className={css.sectionTitle}>{t('node.cardsHere', { count: String(cards.data!.total) })}</h3>
-          {cards.data!.cards.map(card => (
-            <ListRow
-              key={card.id}
-              title={card.term}
-              meta={shortGloss(card.gloss)}
-              trailing={<WeaknessBars weakness={card.weakness} label={t('cards.weakness', { level: String(card.weakness) })} />}
-              onSelect={() => { actions.push({ view: 'cards', projectId, filter: 'all' }) }}
-            />
-          ))}
-        </section>
-      )}
     </>
   )
 }

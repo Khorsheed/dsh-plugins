@@ -27,12 +27,12 @@ export function libraryCardsTool(kit: ToolKit): ToolDefinition {
   return defineTool({
     name: 'library_cards',
     description:
-      'The learner is stuck on the material (mixes it up, asks the same thing again) → note it now, then say in one line what you noted. '
-      + 'Subject projects: { point, gloss } — the note lands on the current station\'s knowledge point. Language projects: { term, gloss, sentence? } becomes a word card; a near-duplicate comes back pending — resend it with mergeInto or asNew. '
-      + 'Not a weak point: curiosity, your own slip (fix the quiz), or feedback on a question or the tools.',
+      'Make requested flashcards: cards [{front,back}] or [{key,fields}] with shared asks [{key,front,back}] using {{field}}. Reuse keys to add questions; use a returned card id to edit fields. Pass node for a known station. For learner difficulty: subject {point,gloss}, language {term,gloss,sentence?}.',
     parameters: {
       ...scopeParams,
       resource: { type: 'string', description: 'The textbook (defaults to the binding\'s).' },
+      node: { type: 'string', description: 'Station id for this batch.' },
+      asks: { type: 'array', items: { type: 'object', additionalProperties: true }, description: 'Shared question templates.' },
       cards: {
         oneOf: [
           { type: 'array', items: { type: 'object', additionalProperties: true, properties: {
@@ -52,15 +52,27 @@ export function libraryCardsTool(kit: ToolKit): ToolDefinition {
     isConcurrencySafe: () => false,
     async execute(args, exec) {
       const list = payloadList(args.cards)
-      if (list === undefined) {
+      if (!list?.length) {
         throw new Error(`library_cards takes cards: [{ point, gloss }] (subject) or [{ term, gloss, sentence? }] (language) — ${arrival('cards', args.cards)}`)
       }
       // The source session (a card's jump back to the talk, a point note's
       // session) is the caller's OWN — a room member's, never the room's; the
       // station it lands on follows the binding it reads (../desk.ts).
       const sessionId = sessionIdOf(exec)
-      const resource = pickString(args.resource, (args as Record<string, unknown>).book) ?? bindingOf(exec)?.resourceId
+      const binding = bindingOf(exec)
+      const resource = pickString(args.resource, (args as Record<string, unknown>).book) ?? (args.project && args.project !== binding?.projectId ? undefined : binding?.resourceId)
       const projectId = projectOf(args.project, exec, resource)
+      const isFlash = (item: unknown) => item !== null && typeof item === 'object' && ['key', 'id', 'front', 'back', 'fields'].some(key => Object.hasOwn(item, key))
+      if (args.asks !== undefined || list.some(isFlash)) {
+        if (!list.length || !list.every(isFlash)) throw new Error('Send flashcards and weak-point notes in separate batches')
+        const result = unwrap(await service.writeFlashcards({ projectId, entries: list, asks: args.asks,
+          ...(resource ? { resourceId: resource } : {}), ...(args.node ? { nodeId: args.node } : {}), ...(sessionId ? { session: sessionId } : {}),
+        }))
+        const destination = args.node && resource
+          ? { view: 'station' as const, projectId, resourceId: resource, nodeId: args.node, tab: 'pages' as const }
+          : { view: 'cards' as const, projectId }
+        return landed(exec, result, destination, '记忆卡') as unknown as JsonValue
+      }
       const project = profileOf(unwrap(await service.getProject({ id: projectId })).project.template)
       const cards = (list as Record<string, unknown>[]).map(card => {
         const source = payload(card.source) ?? { type: 'chat' }
@@ -81,7 +93,7 @@ export function libraryCardsTool(kit: ToolKit): ToolDefinition {
       const noted = []
       for (const card of pointed) {
         const station = pickString(card.node, payload(card.context)?.node) ?? bindingSummaryOf(exec)?.station?.id
-        if (station === undefined) throw new Error('a point note needs its station: node (the per-turn context names the current station and its points)')
+        if (station === undefined) throw new Error('a point note needs its station: node (library_read station lists its points)')
         const term = pickString(card.term)
         const text = [term, pickString(card.gloss, card.userGloss)].filter(Boolean).join(' — ')
         const written = unwrap(await service.notePoint({

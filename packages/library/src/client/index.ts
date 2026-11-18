@@ -190,7 +190,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     listResources: projectId => remote.listResources({ projectId }),
     listAttempts: (projectId, nodeId, assessmentId) => remote.listAttempts({ projectId, ...(nodeId === undefined ? {} : { nodeId }), ...(assessmentId === undefined ? {} : { assessmentId }) }),
     listCards: query => remote.listCards(query),
-    dueCards: projectId => remote.dueCards(projectId === undefined ? {} : { projectId }),
+    dueCards: (projectId, station) => remote.dueCards({ ...(projectId ? { projectId } : {}), ...station }),
     editCard: (projectId, cardId, patch) => remote.editCard({ projectId, cardId, patch }),
     undoCards: (projectId, ids, at) => remote.undoCards({ projectId, ids, at }),
     reviewCard: (projectId, cardId, rating) => remote.reviewCard({ projectId, cardId, rating }),

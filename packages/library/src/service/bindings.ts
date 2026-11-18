@@ -38,7 +38,7 @@ export class LibraryService extends LibraryServiceAssess {
       const project = this.readProjectOrRefusal(binding.projectId)
       if ('error' in project) return project
       if (binding.resourceId !== undefined && this.store.readResource(binding.projectId, binding.resourceId) === undefined) {
-        return refuse('not-found', `no resource ${JSON.stringify(binding.resourceId)} in project ${JSON.stringify(project.value.name)} — resource ids are minted (r_…), never chosen by the caller; library_read · resources lists them. Registering the resource (library_textbook) binds this session itself — no separate library_binding call needed`)
+        return refuse('not-found', `no resource ${JSON.stringify(binding.resourceId)} in project ${JSON.stringify(project.value.name)} — resource ids are minted (r_…), never chosen by the caller; library_read · resources lists them. Registering the resource (library_textbook) binds this session itself — no separate switch needed`)
       }
     }
     try {
@@ -88,7 +88,7 @@ export class LibraryService extends LibraryServiceAssess {
     if (project === undefined) return { binding, textbooks: [], weakCards: [] }
     const resource = binding.resourceId === undefined ? undefined : this.store.readResource(project.id, binding.resourceId)
     const textbooks = this.store.listResources(project.id).filter(isThickResource).map(textbook => this.resourceProgress(project.id, textbook))
-    const weakCards = this.store.readCards(project.id)
+    const weakCards = cardLimit === 0 ? [] : this.store.readCards(project.id)
       .filter(card => card.status === 'active' && card.weakness > 0 && (resource === undefined || card.resourceId === resource.id))
       .sort((a, b) => b.weakness - a.weakness || b.updatedAt.localeCompare(a.updatedAt))
       .slice(0, cardLimit)

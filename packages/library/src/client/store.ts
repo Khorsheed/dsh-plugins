@@ -8,6 +8,7 @@
  */
 import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
 import type { LibraryAssessResult, LibraryQuizFocus, LibraryQuizQuestion } from '../types.ts'
+import type { LibraryStationRef } from '../types.ts'
 import type { LibraryNavParams } from '../nav-line.ts'
 
 /** The card list's filters. */
@@ -24,10 +25,10 @@ export type LibraryRoute =
   | { readonly view: 'resource'; readonly projectId: string; readonly resourceId: string }
   | { readonly view: 'node'; readonly projectId: string; readonly resourceId: string; readonly nodeId: string; readonly tab: LibraryNodeTab }
   | { readonly view: 'lesson'; readonly projectId: string; readonly resourceId: string; readonly nodeId: string }
-  | { readonly view: 'cards'; readonly projectId: string; readonly filter: LibraryCardFilter }
+  | { readonly view: 'cards'; readonly projectId: string; readonly filter: LibraryCardFilter; readonly station?: LibraryStationRef }
   | { readonly view: 'quiz'; readonly projectId: string; readonly resourceId?: string; readonly quizId: string }
   | { readonly view: 'result'; readonly projectId: string; readonly resourceId?: string; readonly result: LibraryAssessResult }
-  | { readonly view: 'review'; readonly projectId?: string }
+  | { readonly view: 'review'; readonly projectId?: string; readonly station?: LibraryStationRef }
 
 /** A station's 章节考 settings, as the learner left them. */
 export interface LibraryQuizSettings {

@@ -43,8 +43,8 @@
  * - a PAGE is one photographed page of a thick resource: its recognized text
  *   plus the learner's marks;
  * - a CARD (知识卡片) is the learner's own memory: a word or a concept met in a
- *   photo, asked about in a chat, or missed in an assessment — one card per
- *   thing, sources stacked, with a weakness score (0–3) beside its Leitner
+ *   photo, asked about in a chat, missed in an assessment or explicitly authored.
+ *   Each question has sources and a weakness score (0–3) beside its Leitner
  *   mastery;
  * - an EVENT is the append-only audit trail.
  *
@@ -714,6 +714,29 @@ export interface LibraryMastery {
   readonly streak: number
 }
 
+export interface LibraryFlashcardResult {
+  readonly added: number
+  readonly updated: number
+  readonly skipped: readonly { entry: string; ask: string; missing: readonly string[] }[]
+  readonly questions: readonly { entry: string; ask: string; id: string }[]
+}
+
+export interface LibraryStationRef {
+  readonly resourceId: string
+  readonly nodeId: string
+}
+
+/** One independently scheduled question about a shared entry. */
+export interface LibraryFlashcard {
+  readonly entry: string
+  readonly ask: string
+  readonly front: string
+  readonly back: string
+  /** Stored on the first question in the entry, including when archived. */
+  readonly fields?: Readonly<Record<string, string>>
+  readonly stations: readonly LibraryStationRef[]
+}
+
 /** One knowledge card (知识卡片). */
 export interface LibraryCard {
   readonly id: string
@@ -732,6 +755,7 @@ export interface LibraryCard {
   /** 0–3: how often the learner got stuck here (asked again, answered wrong). */
   readonly weakness: number
   readonly mastery: LibraryMastery
+  readonly flash?: LibraryFlashcard
   readonly status: 'active' | 'mastered' | 'deleted'
   readonly createdAt: string
   readonly updatedAt: string

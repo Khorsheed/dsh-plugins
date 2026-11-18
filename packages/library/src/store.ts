@@ -593,6 +593,21 @@ export function normalizePage(value: unknown): LibraryPage | undefined {
   }
 }
 
+function normalizeFlashcard(value: unknown): Pick<LibraryCard, 'flash'> {
+  const part = asRecord(value)
+  if (!part || typeof part.entry !== 'string' || typeof part.ask !== 'string' || typeof part.front !== 'string' || typeof part.back !== 'string') return {}
+  const fields = asRecord(part.fields)
+  return { flash: {
+    entry: part.entry, ask: part.ask, front: part.front, back: part.back,
+    ...(fields ? { fields: Object.fromEntries(Object.entries(fields).filter((pair): pair is [string, string] => typeof pair[1] === 'string')) } : {}),
+    stations: Array.isArray(part.stations) ? part.stations.flatMap(item => {
+      const station = asRecord(item)
+      return typeof station?.resourceId === 'string' && typeof station.nodeId === 'string'
+        ? [{ resourceId: station.resourceId, nodeId: station.nodeId }] : []
+    }) : [],
+  } }
+}
+
 const CARD_SOURCE_TYPES: readonly LibraryCardSourceType[] = ['photo', 'chat', 'quiz', 'manual']
 
 /** One knowledge card (one cards.jsonl line), when it parses. */
@@ -610,6 +625,7 @@ export function normalizeCard(value: unknown): LibraryCard | undefined {
     kind: record.kind === 'word' ? 'word' : 'concept',
     term,
     aliases: strings(record.aliases, 300),
+    ...normalizeFlashcard(record.flash),
     gloss,
     ...opt('userGloss', text(record.userGloss, 1000)),
     contexts: Array.isArray(record.contexts)

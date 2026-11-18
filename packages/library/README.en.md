@@ -13,6 +13,7 @@ The hard part of teaching yourself a book is that nobody keeps you on track: you
 - **Say what you're reading and start**: the title and edition are enough; no need to upload the book. Or just name a field ("calculus from zero, pick the textbook for me") and it picks the topics and textbooks for your level.
 - **It drafts the path, you say yes**: it plans a study path from the table of contents; nothing counts until you press "Adopt as this textbook’s path". Then follow it station by station, or jump to whichever station interests you first.
 - **Snap a page, get your notes**: photograph the page you're on and your highlights and margin notes turn into cards; no copying by hand.
+- **Choose what to remember.** Open a station’s records, choose Make cards with the coach, paste a table and name the columns to practice. Each question has its own schedule, shared with the project review queue.
 - **Finish a chapter, take a quiz**: questions come from what you highlighted, asked about, and got wrong; multiple choice and fill-in are marked on the spot, the coach marks the open questions.
 - **Wrong answers don't get dropped**: missed questions go to "To retake", and a topic only counts as learned once you get them right.
 - **A review list every day**: the Today page lists the questions to retake and the cards due, so you know what to do the moment you open it.

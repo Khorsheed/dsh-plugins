@@ -14,13 +14,13 @@ import { libraryToolDefinitions } from '../src/tool-definition.ts'
 import { LIBRARY_PROMPT } from '../src/tool.ts'
 
 const TOOLS_BUDGET = 12_000
-const PROMPT_BUDGET = 1_250
+const PROMPT_BUDGET = 550
 
 let root: string | undefined
 afterEach(() => { if (root !== undefined) rmSync(root, { recursive: true, force: true }) })
 
 describe('prompt budget', () => {
-  it('the ten tool definitions and the prompt section stay inside their budgets', () => {
+  it('the nine tool definitions and the prompt section stay inside their budgets', () => {
     root = mkdtempSync(join(tmpdir(), 'lib-size-'))
     const ctx = { get: () => undefined, effect: () => () => {} } as unknown as Context
     const tools = libraryToolDefinitions(new LibraryService(ctx, { stateRoot: root }))

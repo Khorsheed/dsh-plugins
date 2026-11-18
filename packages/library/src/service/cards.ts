@@ -9,6 +9,7 @@
 import {
   MAX_BOX,
   type LibraryCardQuery,
+  type LibraryFlashcardResult,
   type LibraryCard,
   type LibraryCardInput,
   type LibraryCardPending,
@@ -23,6 +24,7 @@ import {
   exactMatch,
   nearMatches,
 } from '../cards.ts'
+import { authorFlashcards, inCardScope } from '../flashcards.ts'
 import { mintLibraryId } from '../store.ts'
 import { refuse, leitnerDueAt, clampWeakness, live } from './core.ts'
 import { LibraryServiceShelf } from './shelf.ts'
@@ -194,14 +196,44 @@ export class LibraryServiceCards extends LibraryServiceShelf {
     })
   }
 
+  async writeFlashcards(request: { projectId: string; resourceId?: string; nodeId?: string; session?: string; entries: unknown[]; asks?: unknown }): Promise<LibraryOutcome<LibraryFlashcardResult>> {
+    this.assertAlive('writeFlashcards')
+    const project = this.readProjectOrRefusal(request.projectId)
+    if ('error' in project) return project
+    return this.mutate(request.projectId, () => {
+      const { resourceId, nodeId } = request
+      if (resourceId && !this.store.readResource(request.projectId, resourceId)) throw new Error('No such textbook in this project')
+      if (nodeId && (!resourceId || !this.store.readRoadmap(request.projectId, resourceId)?.nodes.some(node => node.id === nodeId))) throw new Error('No such station in this textbook')
+      const planned = authorFlashcards(this.store.readCards(request.projectId), request.entries, request.asks, {
+        ...(resourceId ? { resourceId } : {}), ...(nodeId && resourceId ? { station: { resourceId, nodeId } } : {}),
+        ...(request.session ? { session: request.session } : {}),
+      })
+      if (planned.result.added || planned.result.updated) this.store.writeCards(request.projectId, planned.cards)
+      return { ok: true as const, ...planned.result }
+    })
+  }
+
+  /** Photo pages also link marks without a quoted sentence to their station. */
+  private cardScope(projectId: string, resourceId?: string, nodeId?: string): (card: LibraryCard) => boolean {
+    const pageCards = new Set<string>()
+    if (nodeId) {
+      const books = resourceId ? [resourceId] : this.store.listResources(projectId).map(book => book.id)
+      for (const book of books) {
+        for (const page of this.store.readPages(projectId, book)) {
+          if (page.nodeId === nodeId) for (const id of page.cardIds) pageCards.add(id)
+        }
+      }
+    }
+    return card => pageCards.has(card.id) || inCardScope(card, resourceId, nodeId)
+  }
+
   /** Cards, filtered and sorted (the sidebar list, the coach's search). */
   async listCards(request: LibraryCardQuery): Promise<{ cards: LibraryCard[]; total: number }> {
     this.assertAlive('listCards')
     const now = new Date().toISOString()
     let cards = this.store.readCards(request.projectId).filter(live)
     if (request.includeMastered !== true) cards = cards.filter(card => card.status === 'active')
-    if (request.resourceId !== undefined) cards = cards.filter(card => card.resourceId === request.resourceId)
-    if (request.nodeId !== undefined) cards = cards.filter(card => card.contexts.some(context => context.nodeId === request.nodeId))
+    cards = cards.filter(this.cardScope(request.projectId, request.resourceId, request.nodeId))
     if (request.kind !== undefined) cards = cards.filter(card => card.kind === request.kind)
     if (request.source !== undefined) cards = cards.filter(card => card.sources.some(source => source.type === request.source))
     if (request.weakMin !== undefined) cards = cards.filter(card => card.weakness >= request.weakMin!)
@@ -217,14 +249,15 @@ export class LibraryServiceCards extends LibraryServiceShelf {
   }
 
   /** The cards due for review across projects (or one), weakest first. */
-  async dueCards(request: { projectId?: string; limit?: number }): Promise<{ cards: (LibraryCard & { projectId: string })[] }> {
+  async dueCards(request: { projectId?: string; resourceId?: string; nodeId?: string; limit?: number }): Promise<{ cards: (LibraryCard & { projectId: string })[] }> {
     this.assertAlive('dueCards')
     const now = new Date().toISOString()
     const projectIds = request.projectId !== undefined ? [request.projectId] : this.store.readIndex().projects.map(project => project.id)
     const due: (LibraryCard & { projectId: string })[] = []
     for (const projectId of projectIds) {
+      const inScope = this.cardScope(projectId, request.resourceId, request.nodeId)
       for (const card of this.store.readCards(projectId)) {
-        if (card.status === 'active' && card.mastery.dueAt <= now) due.push({ ...card, projectId })
+        if (card.status === 'active' && card.mastery.dueAt <= now && inScope(card)) due.push({ ...card, projectId })
       }
     }
     due.sort((a, b) => a.mastery.box - b.mastery.box || b.weakness - a.weakness || a.mastery.dueAt.localeCompare(b.mastery.dueAt))

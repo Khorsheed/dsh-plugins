@@ -43,7 +43,6 @@ import { libraryNotesTool } from './tools/notes.ts'
 import { libraryPageTool } from './tools/page.ts'
 import { libraryCardsTool } from './tools/cards.ts'
 import { libraryQuizTool } from './tools/quiz.ts'
-import { libraryBindingTool } from './tools/binding.ts'
 import { libraryAssessTool } from './tools/assess.ts'
 
 export { chaptersLocator, splitTocText } from './tools/kit.ts'
@@ -58,7 +57,6 @@ export const LIBRARY_TOOL_NAMES: readonly string[] = [
   'library_page',
   'library_cards',
   'library_quiz',
-  'library_binding',
   'library_assess',
 ]
 
@@ -82,7 +80,6 @@ export function libraryToolDefinitions(service: LibraryService, images: ImageRef
     libraryPageTool(kit),
     libraryCardsTool(kit),
     libraryQuizTool(kit),
-    libraryBindingTool(kit),
     libraryAssessTool(kit),
   ]
 }

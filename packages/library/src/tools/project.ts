@@ -9,6 +9,8 @@ import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import { type LibraryTemplate } from '../types.ts'
 import { jsonOutput, landed, pickString, unwrap, type ToolKit } from './kit.ts'
 
+import { switchProject } from './binding.ts'
+
 /** Build the `library_project` tool over the shared kit. */
 export function libraryProjectTool(kit: ToolKit): ToolDefinition {
   const { service, autoBind } = kit
@@ -17,6 +19,8 @@ export function libraryProjectTool(kit: ToolKit): ToolDefinition {
     description:
       'Create a learning project (one goal), or edit one (projectId + what changes; goal "" clears). template: subject | language (marks are words) | custom. Next: shelve its textbooks (library_textbook).',
     parameters: {
+      op: { type: 'string', enum: ['switch', 'unbind'], description: 'Switch this session to projectId and optional resource, or unbind.' },
+      resource: { type: 'string' },
       projectId: { type: 'string', description: 'Edit this project; omit to create (ids are minted).' },
       name: { type: 'string' },
       template: { type: 'string', enum: ['subject', 'language', 'custom'] },
@@ -25,6 +29,11 @@ export function libraryProjectTool(kit: ToolKit): ToolDefinition {
     output: jsonOutput(),
     isConcurrencySafe: () => false,
     async execute(args, exec) {
+      if (args.op === 'unbind') return switchProject(kit, exec)
+      if (args.op === 'switch') {
+        if (!args.projectId) throw new Error('switch needs the projectId (library_read projects)')
+        return switchProject(kit, exec, args.projectId, args.resource)
+      }
       // The edit target's id: projectId now, `id` from a model that memorized
       // the old name (read off the typed surface). An id that resolves to
       // nothing plus a name is a CREATE the model dressed up with a slug —

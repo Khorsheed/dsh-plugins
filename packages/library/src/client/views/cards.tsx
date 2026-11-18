@@ -8,7 +8,7 @@
  */
 import { useState, type ReactNode } from 'react'
 import { ChipRow, PanelHeader } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
-import type { LibraryCard, LibraryCardSourceType } from '../../types.ts'
+import type { LibraryCard, LibraryStationRef, LibraryCardSourceType } from '../../types.ts'
 import type { LibraryCardFilter } from '../store.ts'
 import { IconSearchOutlineMedium, IconSparkleMedium } from '../icons.tsx'
 import { BoxDots, daysUntil, Highlight, outcome, shortGloss, StateLine, useLoad, value, WeaknessBars, type ViewProps } from '../ui.tsx'
@@ -18,7 +18,7 @@ import css from '../LibraryPane.module.css'
 const FILTERS: readonly LibraryCardFilter[] = ['all', 'photo', 'chat', 'quiz', 'due']
 
 /** The project's knowledge cards. */
-export function CardsView({ p, projectId, filter }: ViewProps & { projectId: string; filter: LibraryCardFilter }): ReactNode {
+export function CardsView({ p, projectId, filter, station }: ViewProps & { projectId: string; filter: LibraryCardFilter; station?: LibraryStationRef }): ReactNode {
   const { t, actions, useStore } = p
   const rev = useStore(s => s.rev)
   const [searching, setSearching] = useState(false)
@@ -26,24 +26,24 @@ export function CardsView({ p, projectId, filter }: ViewProps & { projectId: str
   const [open, setOpen] = useState<string | undefined>()
   const project = useLoad(() => outcome(p.getProject(projectId)), [projectId, rev])
   const cards = useLoad(() => value(p.listCards({
-    projectId,
+    projectId, ...station, ...(station && filter !== 'due' ? { includeMastered: true } : {}),
     ...(filter === 'due' ? { due: true, sort: 'due' as const } : {}),
     ...(filter === 'photo' || filter === 'chat' || filter === 'quiz' ? { source: filter as LibraryCardSourceType } : {}),
     ...(filter === 'all' ? { sort: 'recent' as const } : {}),
     ...(query.trim() === '' ? {} : { query }),
-  })), [projectId, filter, query, rev])
+  })), [projectId, station?.resourceId, station?.nodeId, filter, query, rev])
   const resources = new Map((project.data?.resources ?? []).map(resource => [resource.id, resource.title]))
 
   return (
     <>
       <PanelHeader
-        title={t('cards.title')}
+        title={t(station ? 'cards.station' : 'cards.title')}
         meta={cards.data === undefined ? undefined : String(cards.data.total)}
         onBack={() => { actions.pop() }}
         backLabel={t('action.back')}
         actions={[
           { id: 'search', label: t('cards.search'), icon: <IconSearchOutlineMedium />, pressed: searching, onSelect: () => { setSearching(!searching); setQuery('') } },
-          { id: 'review', label: t('review.start'), icon: <IconSparkleMedium />, onSelect: () => { actions.push({ view: 'review', projectId }) } },
+          { id: 'review', label: t('review.start'), icon: <IconSparkleMedium />, onSelect: () => { actions.push({ view: 'review', projectId, ...(station ? { station } : {}) }) } },
         ]}
         moreLabel={t('action.more')}
       />
@@ -58,7 +58,7 @@ export function CardsView({ p, projectId, filter }: ViewProps & { projectId: str
             label={t('cards.filters')}
             chips={FILTERS.map(id => ({ id, label: t(`cards.filter.${id}`) }))}
             value={filter}
-            onSelect={next => { actions.replace({ view: 'cards', projectId, filter: next }) }}
+            onSelect={next => { actions.replace({ view: 'cards', projectId, filter: next, ...(station ? { station } : {}) }) }}
           />
         )}
       <div className={css.body}>

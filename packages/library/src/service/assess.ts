@@ -615,7 +615,7 @@ export class LibraryServiceAssess extends LibraryServicePages {
   }
 
   /** A station's mastery as the ledger stands (undefined off a station, or for a node no adopted path holds). */
-  protected stationMasteryOf(projectId: string, nodeId: string | undefined, resourceId?: string): LibraryStationMastery | undefined {
+  stationMasteryOf(projectId: string, nodeId: string | undefined, resourceId?: string): LibraryStationMastery | undefined {
     if (nodeId === undefined) return undefined
     const node = this.findNodeRoadmap(projectId, nodeId, resourceId)?.nodes.find(candidate => candidate.id === nodeId)
     if (node === undefined) return undefined

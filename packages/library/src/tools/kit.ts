@@ -61,7 +61,7 @@ export function unwrap<T>(outcome: LibraryOutcome<T>): T {
   throw new Error(outcome.message)
 }
 
-export const READ_WHATS = ['projects', 'resources', 'toc', 'roadmap', 'pages', 'cards', 'quiz'] as const
+export const READ_WHATS = ['projects', 'resources', 'toc', 'roadmap', 'station', 'pages', 'cards', 'quiz'] as const
 
 export type Exec = { agent?: Agent }
 
@@ -345,7 +345,7 @@ export function createToolKit(service: LibraryService, images: ImageRefCache) {
       const owner = service.findResourceOwner(resource)
       if (owner !== undefined) return owner
     }
-    throw new Error('no project: this session is not bound to one and no resource resolves one — library_read · projects lists them; ask the learner which one (ask_user_question), then library_binding { project, resource? }')
+    throw new Error('no project: this session is not bound to one and no resource resolves one — library_read · projects lists them; ask the learner which one (ask_user_question), then library_project { op: "switch", projectId, resource? }')
   }
 
   /**
@@ -378,7 +378,7 @@ export function createToolKit(service: LibraryService, images: ImageRefCache) {
     if (named !== undefined) return named
     const bound = bindingOf(exec)?.resourceId
     if (bound !== undefined) return bound
-    throw new Error(`no textbook named: pass resource${textbookList(exec) || ' (library_read · resources lists them)'}, or bind this session to one (library_binding)`)
+    throw new Error(`no textbook named: pass resource${textbookList(exec) || ' (library_read · resources lists them)'}, or bind this session to one (library_project op: switch)`)
   }
 
   /** The shared scope parameters (write tools). */

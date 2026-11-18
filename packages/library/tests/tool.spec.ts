@@ -87,13 +87,51 @@ async function seed(): Promise<{ project: string; book: string }> {
     toc: ['Ion Channels', { title: 'The Action Potential' }],
     tocSource: { by: 'web', url: 'https://neurology.mhmedical.com/book.aspx?bookID=3024' },
   })) as { resource: { id: string } }
-  await call('library_binding', { binding: { project: created.project.id, resource: book.resource.id } })
+  await call('library_project', { op: 'switch', projectId: created.project.id, resource: book.resource.id })
   return { project: created.project.id, book: book.resource.id }
 }
 
+describe('requested memory cards', () => {
+  it('creates five entries in one call, shares questions across stations and schedules each question once', async () => {
+    const { project, book } = await seed()
+    await service.draftRoadmap({ projectId: project, resourceId: book, nodes: ['methods', 'attention'].map(id => ({
+      id, title: id, gate: 'quiz', covers: [{ ref: book }],
+    })) })
+    await service.adoptRoadmap({ projectId: project, resourceId: book })
+    const asks = [
+      { key: 'measure', front: '{{name}} measures what?', back: '{{signal}}' },
+      { key: 'strength', front: 'Advantage of {{name}}?', back: '{{advantage}}' },
+    ]
+    const cards = ['EEG', 'ERP', 'PET', 'fMRI', 'DTI'].map(name => ({ key: name, fields: { name, signal: name + ' signal', advantage: name + ' advantage' } }))
+    const batch = { node: 'methods', asks, cards }
+    const write = (args: Record<string, unknown>) => call('library_cards', args) as Promise<{
+      added: number; updated: number; skipped: unknown[]; questions: { entry: string; id: string; ask: string }[]
+    }>
+    const first = await write(batch)
+    expect(first.added).toBe(10)
+    expect(await write(batch)).toMatchObject({ added: 0, updated: 0, questions: first.questions })
+    const eeg = first.questions[0]!.id
+    const scope = { projectId: project, resourceId: book }
+    expect((await service.listCards({ ...scope, weakMin: 1 })).total).toBe(0)
+    await write({ node: 'attention', cards: [{ id: eeg }], asks: [asks[0]] })
+    expect((await service.dueCards({ ...scope, nodeId: 'attention' })).cards.map(c => c.id)).toEqual([eeg])
+    await service.reviewCard({ projectId: project, cardId: eeg, rating: 'recalled' })
+    expect((await service.dueCards({ ...scope, nodeId: 'methods' })).cards).toHaveLength(9)
+    expect((await service.dueCards({ ...scope, nodeId: 'attention' })).cards).toHaveLength(0)
+    expect((await service.dueCards({ projectId: project })).cards).toHaveLength(9)
+    await write({ cards: [{ id: eeg, fields: { signal: 'updated signal' } }] })
+    expect((await service.listCards({ ...scope, nodeId: 'attention' })).cards[0]).toMatchObject({ id: eeg, gloss: 'updated signal', mastery: { box: 1 } })
+    await expect(write({ cards: [{ front: 'pending', back: 'x' }, { key: 'EEG', fields: { signal: 'collision' } }], asks })).rejects.toThrow(/To edit/)
+    expect((await service.listCards({ projectId: project })).total).toBe(10)
+    expect(await write({ cards: [{ id: eeg }], asks: [{ key: 'missing', front: 'English?', back: '{{english}}' }] })).toMatchObject({ added: 0, skipped: [{ entry: 'EEG', ask: 'missing' }] })
+    expect(await write({ cards: [{ front: 'A project-level question?', back: 'Yes' }] })).toMatchObject({ added: 1 })
+    expect((await service.listCards({ ...scope, nodeId: 'methods' })).total).toBe(10)
+  })
+})
+
 describe('the tool set', () => {
   it('is one read, one write per noun, one assess — in workflow order', () => {
-    const expected = ['library_read', 'library_project', 'library_textbook', 'library_roadmap', 'library_notes', 'library_page', 'library_cards', 'library_quiz', 'library_binding', 'library_assess']
+    const expected = ['library_read', 'library_project', 'library_textbook', 'library_roadmap', 'library_notes', 'library_page', 'library_cards', 'library_quiz', 'library_assess']
     expect(tools.map(tool => tool.name)).toEqual(expected)
     expect(LIBRARY_TOOL_NAMES).toEqual(expected)
   })
@@ -132,7 +170,7 @@ describe('editing a project', () => {
 
 describe('binding defaults', () => {
   it('an unbound session is taught to ask and bind', async () => {
-    await expect(call('library_read', { what: 'roadmap' })).rejects.toThrow(/library_binding/)
+    await expect(call('library_read', { what: 'roadmap' })).rejects.toThrow(/library_project/)
   })
 
   it('a bound session reads and writes without naming project or resource', async () => {
@@ -155,14 +193,14 @@ describe('binding defaults', () => {
 
   it('binds from top-level project / resource, and unbinds only on an explicit null', async () => {
     const { project, book } = await seed()
-    await call('library_binding', { project, resource: book })
+    await call('library_project', { op: 'switch', projectId: project, resource: book })
     expect(service.getBinding('s_learn')).toEqual({ projectId: project, resourceId: book })
-    await expect(call('library_binding', {})).rejects.toThrow(/needs the project/)
+    await expect(call('library_project', { op: 'switch' })).rejects.toThrow(/needs the project/)
     expect(service.getBinding('s_learn')).toEqual({ projectId: project, resourceId: book })
-    await call('library_binding', { binding: null })
+    await call('library_project', { op: 'unbind' })
     expect(service.getBinding('s_learn')).toBeUndefined()
-    await call('library_binding', { project, resource: book })
-    await call('library_binding', { unbind: true })
+    await call('library_project', { op: 'switch', projectId: project, resource: book })
+    await call('library_project', { op: 'unbind' })
     expect(service.getBinding('s_learn')).toBeUndefined()
   })
 
@@ -176,7 +214,7 @@ describe('binding defaults', () => {
 describe('the v4 spellings still parse (aliases)', () => {
   it('book on the binding, bookId on remove, what: "books" on the read', async () => {
     const { project, book } = await seed()
-    await call('library_binding', { project, book })
+    await call('library_project', { op: 'switch', projectId: project, resource: book })
     expect(service.getBinding('s_learn')).toEqual({ projectId: project, resourceId: book })
     const listed = (await call('library_read', { what: 'books' })) as { resources: { title: string }[] }
     expect(listed.resources.map(resource => resource.title)).toContain('Principles of Neural Science')
@@ -375,7 +413,7 @@ describe('photo pages', () => {
 
 describe('teaching errors', () => {
   it('rejects an unknown read-what with the valid list', async () => {
-    await expect(call('library_read', { what: 'everything' })).rejects.toThrow(/projects \| resources \| toc \| roadmap \| pages \| cards \| quiz/)
+    await expect(call('library_read', { what: 'everything' })).rejects.toThrow(/projects \| resources \| toc \| roadmap \| station \| pages \| cards \| quiz/)
   })
 
   it('a missing required field is rejected at the schema line', async () => {
@@ -500,7 +538,7 @@ describe('the per-noun tools take flat fields', () => {
       tocSource: { by: 'web', url: 'https://example.org/toc' },
     })) as { resource: { id: string; toc: { title: string }[] } }
     expect(added.resource.toc.map(row => row.title)).toEqual(['第1章 函数', '第2章 极限'])
-    await call('library_binding', { binding: { project: created.project.id, resource: added.resource.id } })
+    await call('library_project', { op: 'switch', projectId: created.project.id, resource: added.resource.id })
     const drafted = (await call('library_roadmap', {
       resource: added.resource.id,
       nodes: [{ id: 'n1', title: '函数', gate: 'quiz', chapters: '1' }],
@@ -574,21 +612,20 @@ describe('station notes through the tools', () => {
 })
 
 describe('the bound context', () => {
-  it('names the bound book, its current node and the weak cards', async () => {
+  it('names the bound book and current station without listing every card or book', async () => {
     const { project, book } = await seed()
     await service.draftRoadmap({ projectId: project, resourceId: book, nodes: [{ id: 'n1', title: '离子通道', gate: 'quiz', covers: [{ ref: book }] }] })
     await service.adoptRoadmap({ projectId: project, resourceId: book })
     await service.writeCards({ projectId: project, resourceId: book, cards: [{ kind: 'concept', term: '不应期', gloss: 'g', source: { type: 'chat' } }] })
     const text = renderBindingContext(service, 's_learn')
     expect(text).toContain('Principles of Neural Science')
-    expect(text).toContain(`1. 《Principles of Neural Science》 (${book}) path adopted, 0/1 done, current: 离子通道 (n1)`)
-    expect(text).toContain('不应期 [1]')
-    // A waiting draft on another textbook shows up too — the coach reads what the learner has not adopted.
+    expect(text).toContain('Current station: 离子通道 (n1)')
+    expect(text).not.toContain('不应期 [1]')
+    // Other books and their pending drafts stay out of the bound context.
     const rl = await service.putResource({ projectId: project, kind: 'book', title: '强化学习入门', origin: 'authored', toc: [{ title: '奖励' }], tocSource: { by: 'model' } })
     if (!rl.ok) throw new Error(rl.message)
     await service.draftRoadmap({ projectId: project, resourceId: rl.resource.id, nodes: [{ id: 's1', title: '奖励', gate: 'quiz', covers: [{ ref: rl.resource.id, locator: '1' }] }] })
-    expect(renderBindingContext(service, 's_learn')).toContain('2. 《强化学习入门》')
-    expect(renderBindingContext(service, 's_learn')).toContain('draft 1 stations, waiting for the learner to adopt')
+    expect(renderBindingContext(service, 's_learn')).not.toContain('强化学习入门')
     expect(renderBindingContext(service, 's_other')).toMatch(/not bound/)
   })
 })
@@ -638,14 +675,14 @@ describe('live-run failure modes (3080, 2026-10-19)', () => {
 
   it('binding to a resource id the shelf does not hold binds the project and says so', async () => {
     const { project } = await seed()
-    const bound = (await call('library_binding', { project, resource: 'calculus_lifesaver' })) as { binding: { projectId: string; resourceId?: string }; note: string }
+    const bound = (await call('library_project', { op: 'switch', projectId: project, resource: 'calculus_lifesaver' })) as { binding: { projectId: string; resourceId?: string }; note: string }
     expect(bound.binding).toEqual({ projectId: project })
     expect(bound.note).toMatch(/bound the project only/)
   })
 })
 
 describe('knowledge points through the tools', () => {
-  it('library_cards with a point lands as a point note in a subject project; the context lists the station\'s points', async () => {
+  it('library_cards with a point lands as a point note in a subject project; the coach reads point detail on demand', async () => {
     const { project, book } = await seed()
     await call('library_roadmap', { resource: book, nodes: [{ id: 'n1', title: '离子通道', gate: 'quiz', chapters: '1', points: [{ id: 'gate', title: '门控' }, { id: 'pad1', title: '补充一' }, { id: 'pad2', title: '补充二' }] }] })
     await service.adoptRoadmap({ projectId: project, resourceId: book })
@@ -653,8 +690,8 @@ describe('knowledge points through the tools', () => {
     expect(noted.pointNotes).toEqual([{ point: '门控', state: 'weak', changed: ['门控: untested → weak'] }])
     expect((await service.listCards({ projectId: project })).cards).toEqual([])
     const text = renderBindingContext(service, 's_learn')
-    expect(text).toContain('门控 (gate): weak')
-    expect(text).toContain('Subject:')
+    expect(text).not.toContain('门控 (gate): weak')
+    expect(await call('library_read', { what: 'station' })).toMatchObject({ points: expect.arrayContaining([expect.objectContaining({ id: 'gate', state: 'weak' })]) })
   })
 })
 
@@ -673,7 +710,7 @@ describe('a reused session and the book type (3080, 2026-10-20)', () => {
   it('switching a session to another project tells the coach the earlier talk is not this project\'s material', async () => {
     const { project } = await seed()
     const other = (await call('library_project', { name: '数学', template: 'subject' })) as { project: { id: string } }
-    await call('library_binding', { project: other.project.id })
+    await call('library_project', { op: 'switch', projectId: other.project.id })
     expect(service.getBinding('s_learn')).toMatchObject({ projectId: other.project.id, previousProjectId: project })
     expect(renderBindingContext(service, 's_learn')).toMatch(/worked on another project 「神经科学」[\s\S]*never quiz, teach or note from it here/)
   })

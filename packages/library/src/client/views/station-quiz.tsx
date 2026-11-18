@@ -77,7 +77,7 @@ export function QuizTab({ p, projectId, resourceId, node, passRatio, onPrime, on
   // Every assessment of the project (papers, retakes): mastery reads them all.
   const assessments = useLoad(() => value(p.listAssessments(projectId)), [projectId, rev])
   const attempts = useLoad(() => value(p.listAttempts(projectId)), [projectId, rev])
-  const mine = useLoad(() => value(p.listCards({ projectId, nodeId: node.id, limit: 5 })), [projectId, node.id, rev])
+  const mine = useLoad(() => value(p.listCards({ projectId, ...(resourceId ? { resourceId } : {}), nodeId: node.id, limit: 5 })), [projectId, resourceId, node.id, rev])
   const all = assessments.data?.assessments ?? []
   const allAttempts = attempts.data?.attempts ?? []
   const shown = all.filter(quiz => quiz.type === 'quiz'

@@ -22,8 +22,6 @@ export interface LibraryProfile {
   readonly fill: 'math' | 'spelling'
   /** Whether answers preview and typeset math. */
   readonly math: boolean
-  /** One line for the coach's per-turn context. */
-  readonly coachHint: string
 }
 
 const SUBJECT: LibraryProfile = {
@@ -32,7 +30,6 @@ const SUBJECT: LibraryProfile = {
   pointsDriven: true,
   fill: 'math',
   math: true,
-  coachHint: 'Quiz the weak and untested points first, then the practicing ones; every question names its point; math in $…$; a fill key is a value (1/2), several blanks comma-separated.',
 }
 
 /** Every template's profile; custom follows the subject profile. */
@@ -45,7 +42,6 @@ export const LIBRARY_PROFILES: Readonly<Record<LibraryTemplate, LibraryProfile>>
     pointsDriven: false,
     fill: 'spelling',
     math: false,
-    coachHint: 'The learner\'s marked words first (meaning in context, collocation, spelling); a word they miss becomes a card.',
   },
 }
 

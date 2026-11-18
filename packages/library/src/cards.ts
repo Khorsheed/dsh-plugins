@@ -84,14 +84,14 @@ export const NEAR_DUPLICATE = 0.6
 /** The live card an input key matches exactly, when one does. */
 export function exactMatch(cards: readonly LibraryCard[], keys: readonly string[]): LibraryCard | undefined {
   const wanted = new Set(keys)
-  return cards.find(card => card.status !== 'deleted' && cardKeys(card).some(key => wanted.has(key)))
+  return cards.find(card => card.flash === undefined && card.status !== 'deleted' && cardKeys(card).some(key => wanted.has(key)))
 }
 
 /** Up to `limit` live cards that look like the input, most alike first. */
 export function nearMatches(cards: readonly LibraryCard[], keys: readonly string[], limit = 3): LibraryCard[] {
   const scored: { card: LibraryCard; score: number }[] = []
   for (const card of cards) {
-    if (card.status === 'deleted') continue
+    if (card.flash !== undefined || card.status === 'deleted') continue
     let best = 0
     for (const own of cardKeys(card)) {
       for (const key of keys) best = Math.max(best, keySimilarity(own, key))

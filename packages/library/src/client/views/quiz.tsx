@@ -597,13 +597,13 @@ interface Outcome { readonly card: DueCard; readonly rating: LibraryReviewRating
  * recalled, after a hint → fuzzy, missed → forgot); concepts are self-rated.
  * 「翻卡」 in the header falls back to the plain flashcard.
  */
-export function ReviewView({ p, projectId }: ViewProps & { projectId?: string }): ReactNode {
+export function ReviewView({ p, projectId, station }: ViewProps & { projectId?: string; station?: import('../../types.ts').LibraryStationRef }): ReactNode {
   const { t, actions } = p
-  const loaded = useLoad(() => value(p.dueCards(projectId)), [projectId])
+  const loaded = useLoad(() => value(p.dueCards(projectId, station)), [projectId, station?.resourceId, station?.nodeId])
   const [queue, setQueue] = useState<DueCard[] | undefined>()
   const [practice, setPractice] = useState(false)
   const [at, setAt] = useState(0)
-  const [flip, setFlip] = useState(false)
+  const [flipPreference, setFlip] = useState<boolean>()
   const [combo, setCombo] = useState(0)
   const [best, setBest] = useState(0)
   const [outcomes, setOutcomes] = useState<Outcome[]>([])
@@ -611,6 +611,7 @@ export function ReviewView({ p, projectId }: ViewProps & { projectId?: string })
   const due = loaded.data?.cards
   const cards = queue ?? due ?? []
   const card = cards[at]
+  const flip = flipPreference ?? !!card?.flash
   // Distractors come from the same kind of card — a word's meaning against the
   // other words' meanings — across the projects in this round, due or not.
   const projectIds = useMemo(() => [...new Set((due ?? []).map(entry => entry.projectId))].slice(0, 3), [due])
@@ -753,7 +754,7 @@ function ChoiceAsk({ p, card, others, label, onRate }: { p: ViewProps['p']; card
   return (
     <section className={css.qcard}>
       <span className={css.muted}>{label}</span>
-      <div className={css.flashSentence}>{sentence === undefined ? card.term : <Highlight sentence={sentence} term={card.term} />}</div>
+      <div className={css.flashSentence}>{card.flash ? <MathText text={card.term} /> : sentence === undefined ? card.term : <Highlight sentence={sentence} term={card.term} />}</div>
       <div className={css.muted}>{t('review.whichMeaning', { term: card.term })}</div>
       <div className={css.options}>
         {options.map((option, index) => (
@@ -791,12 +792,12 @@ function ExplainAsk({ p, card, label, onRate }: { p: ViewProps['p']; card: DueCa
   return (
     <section className={css.qcard}>
       <span className={css.muted}>{label}{stuck?.note === undefined ? '' : ` · ${t(stuck.type === 'quiz' ? 'review.youMissed' : 'review.youAsked', { note: stuck.note })}`}</span>
-      <div className={css.askBig}>{t('review.askConcept', { term: card.term })}</div>
+      <div className={css.askBig}>{card.flash ? <MathText text={card.term} /> : t('review.askConcept', { term: card.term })}</div>
       <textarea className={css.answer} rows={3} value={text} disabled={shown} aria-label={t('review.typeHere')} placeholder={t('review.explainHere')} onChange={event => { setText(event.target.value) }} />
       {!shown && <button type="button" className={css.secondary} onClick={() => { setShown(true) }}>{t('review.check')}</button>}
       {shown && (
         <>
-          <div className={css.feedback}><strong>{t('review.reference')}</strong><span>{card.gloss}</span></div>
+          <div className={css.feedback}><strong>{t('review.reference')}</strong><span><MathText text={card.gloss} /></span></div>
           <div className={css.rate}>
             {(['forgot', 'fuzzy', 'recalled'] as const).map(rating => (
               <button key={rating} type="button" className={css.rateButton} onClick={() => { onRate(rating) }}>
@@ -823,10 +824,10 @@ function FlipCard({ p, card, onRate }: { p: ViewProps['p']; card: DueCard; onRat
   return (
     <section className={css.flash}>
       <div className={css.flashFront}>
-        <div className={css.flashSentence}>{sentence === undefined ? card.term : <Highlight sentence={sentence} term={card.term} />}</div>
-        <div className={css.muted}>{card.kind === 'word' ? t('review.askWord', { term: card.term }) : t('review.askConcept', { term: card.term })}</div>
+        <div className={css.flashSentence}>{card.flash ? <MathText text={card.term} /> : sentence === undefined ? card.term : <Highlight sentence={sentence} term={card.term} />}</div>
+        <div className={css.muted}>{card.flash ? null : card.kind === 'word' ? t('review.askWord', { term: card.term }) : t('review.askConcept', { term: card.term })}</div>
       </div>
-      {flipped && <div className={css.flashBack}><strong>{card.gloss}</strong>{card.userGloss !== undefined && <div className={css.muted}>{t('cards.userGloss', { gloss: card.userGloss })}</div>}</div>}
+      {flipped && <div className={css.flashBack}><strong><MathText text={card.gloss} /></strong>{card.userGloss !== undefined && <div className={css.muted}>{t('cards.userGloss', { gloss: card.userGloss })}</div>}</div>}
       {!flipped
         ? <button type="button" className={css.secondary} onClick={() => { setFlipped(true) }}>{t('review.flip')}</button>
         : (

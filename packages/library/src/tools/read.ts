@@ -45,7 +45,7 @@ export function libraryReadTool(kit: ToolKit): ToolDefinition {
   return defineTool({
     name: 'library_read',
     description:
-      'Read the library: projects (all, with this session\'s binding) | resources (one project\'s textbooks in study order) | toc (a textbook\'s contents rows) | roadmap (a textbook\'s path and pending draft) | pages (photographed pages) | cards (the learner\'s cards, weakest first) | quiz (one quiz, or the list). project and resource default to the binding.',
+      'Read the library: projects (all, with this session\'s binding) | resources (one project\'s textbooks in study order) | toc (a textbook\'s contents rows) | roadmap (a textbook\'s path and pending draft) | station (points and mastery; node) | pages (photographed pages) | cards (the learner\'s cards, weakest first) | quiz (one quiz, or the list). project and resource default to the binding.',
     parameters: {
       what: { type: 'string', description: 'One of the reads above.' },
       project: { type: 'string' },
@@ -80,6 +80,15 @@ export function libraryReadTool(kit: ToolKit): ToolDefinition {
           const resource = resourceOf(args, exec)
           return compactRoadmap(await service.getRoadmap({ projectId: projectOf(args.project, exec, resource), resourceId: resource })) as unknown as JsonValue
         }
+        case 'station': {
+          const resource = resourceOf(args, exec)
+          const project = projectOf(args.project, exec, resource)
+          const { roadmap } = await service.getRoadmap({ projectId: project, resourceId: resource })
+          const node = roadmap?.nodes.find(row => args.node ? row.id === args.node : row.state === 'current')
+          const mastery = node && service.stationMasteryOf(project, node.id, resource)
+          if (!mastery) throw new Error('No adopted station here; library_read roadmap lists station ids')
+          return mastery as unknown as JsonValue
+        }
         case 'pages': {
           const resource = resourceOf(args, exec)
           return (await service.listPages({
@@ -107,6 +116,7 @@ export function libraryReadTool(kit: ToolKit): ToolDefinition {
             cards: result.cards.map(card => ({
               id: card.id,
               kind: card.kind,
+              ...(card.flash ? { entry: card.flash.entry, ask: card.flash.ask, ...(card.flash.fields ? { fields: card.flash.fields } : {}) } : {}),
               term: card.term,
               ...(card.aliases.length === 0 ? {} : { aliases: card.aliases }),
               gloss: card.gloss,
