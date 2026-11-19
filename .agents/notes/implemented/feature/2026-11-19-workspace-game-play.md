@@ -17,3 +17,5 @@ Exposing the existing catalog and project-only RPCs would include host-wide proj
 ## Consequences
 
 Each visible member tab refreshes its authorized catalog on a two-second interval and drops the player on failed access. Published assets already delivered to a browser cannot be recalled. The owner workbench remains available with Game alone. The isolated browser fixture uses two entry accounts and a target with Game and runs without a model credential. Public login, cross-network routing and other plugins require their own acceptance.
+
+The member workspace catalogue feeds the ordinary Game play view, including the versioned stage and parameter drawer. Member reads and tuning go through the target's scoped operations. Authoring, unpublished builds and release actions stay on the owner workbench.

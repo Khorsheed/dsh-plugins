@@ -256,7 +256,12 @@ export interface CanvasTabInjected
 }
 
 /** Full props of the canvas tab body. */
-export type CanvasTabProps =
+interface SharedTextAccess {
+  id: string
+  canEdit: boolean
+  save(request: import('../types.ts').SharedCardEdit): Promise<boolean>
+}
+export type CanvasTabProps = { sharedText?: SharedTextAccess } &
   PropsRuntime<'sidebar.right.pane.tab'>
   & PropsRenderSlots<CanvasChildSlot>
   & GlobalStandardProps
@@ -368,7 +373,7 @@ export interface CanvasDetailCrumbs {
  * comments, no asks). `create` switches the page from reading a card to
  * drafting a new one.
  */
-export type CanvasDetailProps =
+export type CanvasDetailProps = { sharedText?: SharedTextAccess }
   & {
     sessionId: SessionId | undefined
     /** The canvas whose board to read; `null` says nothing was ever opened. */

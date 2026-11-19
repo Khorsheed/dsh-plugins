@@ -7,6 +7,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { PANEL_CHANGES_MARK, type ElementView, type Look3D, type GameParam, type PlayBundle, type ProjectView } from '../types.ts'
+import type { TypertRemoteNamespaceMap } from '@deepseek-ai/dsh-typert-protocol'
 import { failureOf, type ViewProps } from './contract.ts'
 import { LookCanvas } from './looks.tsx'
 import { clearSaves, PlayFrame, type HighlightList, type PickAnswer, type PlayReport } from './PlayFrame.tsx'
@@ -20,7 +21,12 @@ const PLAYING_MARK_MS = 5_000
 
 /** Props of the play view. */
 export interface PlayViewProps extends ViewProps {
-  readonly project: ProjectView
+  readonly project: Pick<ProjectView, 'id' | 'title' | 'elements' | 'hasEntry' | 'candidate' | 'candidateDiff' | 'lastCheck' | 'paramOverrides' | 'restyleTo'> & {
+    current: { version: number } | null
+    manifest: { params?: readonly GameParam[] } | null
+  }
+  readonly workspaceApi?: Pick<TypertRemoteNamespaceMap['game'], 'workspaceBundle' | 'workspaceSetParam'>
+  readonly canTune?: boolean
   readonly onOpenElement: (id: string) => void
   readonly onOpenVersions: () => void
 }
@@ -40,6 +46,7 @@ function fmt(value: number, step: number): string {
 /** The play view. */
 export function PlayView(props: PlayViewProps): ReactNode {
   const { t, sessionId, api, project, refresh, toast, insertDraft, insertRef, onOpenElement, onOpenVersions } = props
+  const { workspaceApi } = props
   const [which, setWhich] = useState<'current' | 'candidate'>('current')
   const [bundle, setBundle] = useState<PlayBundle | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -84,9 +91,10 @@ export function PlayView(props: PlayViewProps): ReactNode {
   useEffect(() => {
     let live = true
     // The poster of the version on screen (a version without its own shows none, never another build's).
+    if (workspaceApi) return
     void api.checkShot(project.id, version).then(r => { if (live) setPoster(r.ok && r.value.ok ? r.value.webp : null) })
     return () => { live = false }
-  }, [api, project.id, version, project.lastCheck?.at])
+  }, [api, workspaceApi, project.id, version, project.lastCheck?.at])
 
   useEffect(() => { if (project.candidate === null && which === 'candidate') setWhich('current') }, [project.candidate, which])
 
@@ -96,16 +104,17 @@ export function PlayView(props: PlayViewProps): ReactNode {
     const key = `${project.id}:${which}:${version}`
     if (loaded.current === key) return
     let live = true
-    void api.bundle(project.id, which).then(result => {
+    const request = workspaceApi ? workspaceApi.workspaceBundle(sessionId, { projectId: project.id }) : api.bundle(project.id, which)
+    void request.then(result => {
       if (!live) return
-      if (result.ok && result.value.ok) {
+      if (result.ok && result.value.ok && result.value.bundle.version === version) {
         loaded.current = key
         setBundle(result.value.bundle)
         setError(null)
       } else setError(failureOf(result) ?? 'io')
-    })
+    }).catch(() => { if (live) setError('io') })
     return () => { live = false }
-  }, [api, project.id, which, version, playing])
+  }, [api, workspaceApi, sessionId, project.id, which, version, playing])
 
   // Live slider values: the finalized defaults overlaid with the user's layer.
   const params = project.manifest?.params ?? []
@@ -115,15 +124,32 @@ export function PlayView(props: PlayViewProps): ReactNode {
   const tuned = params.filter(p => values[p.key] !== p.value)
 
   const commit = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
+  useEffect(() => {
+    if (!workspaceApi) return
+    return () => { for (const timer of Object.values(commit.current)) clearTimeout(timer) }
+  }, [workspaceApi])
   const slide = (param: GameParam, value: number): void => {
     setLocal(l => ({ ...l, [param.key]: value }))
     clearTimeout(commit.current[param.key])
     commit.current[param.key] = setTimeout(() => {
-      void api.setParam(sessionId, project.id, param.key, value).then(refresh)
+      if (workspaceApi) {
+        void workspaceApi.workspaceSetParam(sessionId, { projectId: project.id, key: param.key, expected: param.value, value })
+          .then(result => { if (!result.ok || !result.value.ok) toast(t('shared.changed')) })
+          .catch(() => toast(t('shared.changed')))
+          .finally(() => {
+            setLocal(current => {
+              if (current[param.key] !== value) return current
+              const next = { ...current }
+              delete next[param.key]
+              return next
+            })
+            refresh()
+          })
+      } else void api.setParam(sessionId, project.id, param.key, value).then(refresh)
     }, 250)
   }
 
-  const report = (r: PlayReport): void => { void api.logPlay(sessionId, { projectId: project.id, ...r }) }
+  const report = (r: PlayReport): void => { if (!workspaceApi) void api.logPlay(sessionId, { projectId: project.id, ...r }) }
   const pickedElement: ElementView | undefined = picked?.id ? project.elements.find(e => e.id === picked.id) : undefined
   const nameOf = (id: string | null): string | undefined => (id === null ? undefined : project.elements.find(e => e.id === id)?.name)
   const chipOf = (ref: PickRef): { label: string; text: string } => pickChip(ref, nameOf(ref.id), t('play.ground'))
@@ -166,7 +192,7 @@ export function PlayView(props: PlayViewProps): ReactNode {
         <span className={css.spacer} />
         {playing && bundle !== null && which === 'candidate' && diffCount > 0 && <button type="button" className={css.stageBtn} aria-pressed={diffOn}
           title={t('play.diffHint')} onClick={() => { setDiffOn(on => !on) }}>{t('play.diff')}</button>}
-        {playing && bundle !== null && <button type="button" className={css.stageBtn} aria-pressed={picking} onClick={() => { setPicking(p => !p); setPicked(null) }}>{t('play.pick')}</button>}
+        {!workspaceApi && playing && bundle !== null && <button type="button" className={css.stageBtn} aria-pressed={picking} onClick={() => { setPicking(p => !p); setPicked(null) }}>{t('play.pick')}</button>}
         {playing && bundle !== null && previews.length > 0 && <select className={css.stageBtn} aria-label={t('play.preview')} title={t('play.previewHint')}
           value={previewTo === null ? '' : previewKey(previewTo)} onChange={e => { if (e.target.value !== '') enterPreview(e.target.value) }}>
           <option value="">{t('play.preview')}</option>
@@ -241,7 +267,7 @@ export function PlayView(props: PlayViewProps): ReactNode {
         <strong>{t('params.title')}</strong>
         <span className={css.metaLine}>{tuned.length > 0 ? t('params.changed', { count: tuned.length }) : t('params.hint')}</span>
         <span className={css.spacer} />
-        <button type="button" className={css.ghost} disabled={tuned.length === 0} onClick={() => {
+        {!workspaceApi && <><button type="button" className={css.ghost} disabled={tuned.length === 0} onClick={() => {
           void api.resetParams(sessionId, project.id).then(() => { setLocal({}); refresh() })
         }}>{t('params.reset')}</button>
         <button type="button" className={css.ghost} disabled={tuned.length === 0} onClick={() => {
@@ -258,14 +284,14 @@ export function PlayView(props: PlayViewProps): ReactNode {
               : result?.kind === 'failed' ? t('commit.failedToast') : t('nudge.finalized'))
             refresh()
           })
-        }}>{t('params.finalize')}</button>
+        }}>{t('params.finalize')}</button></>}
       </header>
       {params.map(p => {
         const value = values[p.key] ?? p.value
         const dirty = value !== p.value
         return <label key={p.key} className={css.param} data-dirty={dirty ? 'true' : 'false'}>
           <span className={css.paramLabel}>{p.label}</span>
-          <input type="range" min={p.min} max={p.max} step={p.step} value={value} className={css.range}
+          <input type="range" aria-label={p.label} disabled={props.canTune === false} min={p.min} max={p.max} step={p.step} value={value} className={css.range}
             onChange={e => { slide(p, Number(e.target.value)) }} />
           <span className={css.paramValue}>{fmt(value, p.step)}{p.unit === undefined ? '' : <small> {p.unit}</small>}</span>
           {dirty && <span className={css.paramWas} title={t('params.was')}>{fmt(p.value, p.step)}</span>}

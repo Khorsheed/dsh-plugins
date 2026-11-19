@@ -17,3 +17,5 @@ Members open the native Canvas tab in a directly granted session or a session re
 ## Consequences
 
 Changing the binding changes the board that members see. Polling refreshes edits and removes an unavailable board. Members can open an existing workspace invitation. The member projection omits attachments, manuscript files, archived cards, source metadata and board administration. Concurrent edits to one card require the later editor to review its current text.
+
+The member adapter supplies the same Canvas tab, card grid, detail page and Markdown editor used on the owner host. Operations and tabs are selected from the member's grant. Browser acceptance creates a new card on the owner and reads the member's edit back from that store.

@@ -65,22 +65,38 @@ try { fixture = JSON.parse(await readFile(fixtureFile, 'utf8')) } catch (e: any)
   await writeFile(fixtureFile, JSON.stringify(fixture), { mode: 0o600 })
 }
 const origin = 'http://127.0.0.1:5099'
-const guideFile = new URL('guide.json', root)
-let path = '/demo/' + randomBytes(24).toString('base64url')
-try {
-  const previous = new URL(JSON.parse(await readFile(guideFile, 'utf8')).url)
-  if (previous.origin === origin && /^\/demo\/[A-Za-z0-9_-]{32}$/.test(previous.pathname)) path = previous.pathname
-} catch (e: any) { if (e.code !== 'ENOENT') throw e }
+// A separate private owner bookmark keeps member links suitable for sharing locally.
+async function bookmark(file: string, prefix: string): Promise<string> {
+  const location = new URL(file, root)
+  try {
+    const previous = new URL(JSON.parse(await readFile(location, 'utf8')).url)
+    if (previous.origin === origin && previous.pathname.startsWith(prefix) && /^[A-Za-z0-9_-]{32}$/.test(previous.pathname.slice(prefix.length))) return previous.pathname
+  } catch (e: any) { if (e.code !== 'ENOENT') throw e }
+  const pathname = prefix + randomBytes(24).toString('base64url')
+  await writeFile(location, JSON.stringify({ url: origin + pathname }), { mode: 0o600 })
+  return pathname
+}
+const path = await bookmark('guide.json', '/demo/')
+const ownerPath = await bookmark('owner-guide.json', '/owner/')
 const page = `<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>游戏设计室 · 协作体验</title>
 <style>:root{color-scheme:dark;font:16px/1.6 system-ui;color:#e3ecf6;background:#131b28}main{max-width:720px;margin:12vh auto;padding:24px}h1{font-size:2.4rem;letter-spacing:-.04em}p{color:#c2cddb}.roles{display:flex;gap:16px;flex-wrap:wrap}.roles a{flex:1;min-width:180px;padding:20px;background:#203347;color:#eef7ff;border-radius:12px;text-decoration:none}.roles a:hover,.roles a:focus{outline:2px solid #80dbc5}small{display:block;color:#bddcd8}li{margin:.7em 0}</style>
 <main><h1>游戏设计室</h1><p>在两个标签页里打开同一场试玩会。</p><div class="roles">
 <a href="${path}/alice" target="_blank" rel="noreferrer"><b>以 Alice 身份进入 ↗</b><small>看画布、试玩游戏</small></a>
 <a href="${path}/bob" target="_blank" rel="noreferrer"><b>以 Bob 身份进入 ↗</b><small>改文字卡片、调游戏速度</small></a></div>
-<ol><li>展开左侧「游戏设计室」，打开「流星试玩会」。</li><li>打开右侧栏，选择「画布」。在 Bob 页编辑一张卡片并保存，再看 Alice 页。</li><li>从右侧工具切到「游戏开发」，点击「试玩」。用 Bob 调整速度，Alice 的游戏也会更新。</li></ol></main></html>`
+<ol><li>展开左侧「游戏设计室」，打开「流星试玩会」。</li><li>打开右侧栏，选择「画布」。在 Bob 页点开一张文字卡片，选择「编辑」并保存，再看 Alice 页。</li><li>从右侧工具切到「游戏开发」，点击「开始试玩」。用 Bob 调整速度，Alice 的游戏也会更新。</li></ol></main></html>`
 const server = createServer(async (req, res) => {
   const headers = { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY' }
   if (req.method !== 'GET' || req.headers.host !== '127.0.0.1:5099') { res.writeHead(404, headers).end(); return }
   if (req.url === path) { res.writeHead(200, { ...headers, 'content-type': 'text/html; charset=utf-8' }).end(page); return }
+  if (req.url === ownerPath) {
+    try {
+      const { processes } = JSON.parse(await readFile(new URL('runtime.json', root), 'utf8'))
+      const targetUrl = new URL(processes.target.url)
+      assert.equal(targetUrl.origin, 'http://127.0.0.1:5098')
+      res.writeHead(303, { ...headers, location: targetUrl.href }).end()
+    } catch { res.writeHead(503, headers).end() }
+    return
+  }
   const actor = ['alice', 'bob'].find(role => req.url === path + '/' + role)
   if (!actor) { res.writeHead(404, headers).end(); return }
   try {
@@ -95,6 +111,5 @@ const server = createServer(async (req, res) => {
   } catch { res.writeHead(503, { ...headers, 'content-type': 'text/plain; charset=utf-8' }).end('协作入口暂不可用，请检查本机实例与授权。') }
 })
 server.listen(5099, '127.0.0.1', async () => {
-  await writeFile(guideFile, JSON.stringify({ url: origin + path }), { mode: 0o600 })
   console.log('Private Canvas demo ready on 5099')
 })

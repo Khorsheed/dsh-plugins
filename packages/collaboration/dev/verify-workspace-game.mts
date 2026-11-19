@@ -98,14 +98,15 @@ try {
       const readOnly = await memberCall(page, 'game/workspaceSetParam', { sessionId: shared.sessionId, request: { projectId: shared.project.id, key: 'speed', expected: 3, value: 4 } })
       assert.equal(readOnly.ok, false)
     }
-    await click(page, '试玩')
-    await page.waitForSelector('iframe[title="共同试玩"]')
+    await page.waitForSelector('[aria-label^="开始试玩 v"]'); await page.click('[aria-label^="开始试玩 v"]')
+    await page.waitForSelector('iframe[title^="共同试玩 v"]')
     console.log('PASS', actor, 'joins once, opens the native Game tab and sees only the workspace game')
   }
   await pages[1].focus('[aria-label="速度"]'); await pages[1].keyboard.press('ArrowRight')
   for (const page of pages) {
+    await page.bringToFront()
     await page.waitForFunction(() => (document.querySelector('[aria-label="速度"]') as HTMLInputElement)?.value === '4')
-    const frame = await (await page.$('iframe[title="共同试玩"]')).contentFrame()
+    const frame = await (await page.$('iframe[title^="共同试玩 v"]')).contentFrame()
     await frame.waitForFunction(() => document.getElementById('speed')?.textContent === '4')
   }
   const stale = await memberCall(pages[1], 'game/workspaceSetParam', { sessionId: shared.sessionId, request: { projectId: shared.project.id, key: 'speed', expected: 3, value: 5 } })
@@ -119,10 +120,10 @@ try {
   }
   console.log('PASS both running games reflect Bob’s tuning change')
   await update({ action: 'revoke', id: ids[1] })
-  await pages[1].waitForFunction(() => !document.querySelector('iframe[title="共同试玩"]'))
+  await pages[1].waitForFunction(() => !document.querySelector('iframe[title^="共同试玩 v"]'))
   const revoked = await memberCall(pages[1], 'game/workspaceGames', { sessionId: shared.sessionId }).catch(() => ({ ok: false }))
   assert.equal(revoked.ok, false)
-  assert.ok(await pages[0].$('iframe[title="共同试玩"]'))
+  assert.ok(await pages[0].$('iframe[title^="共同试玩 v"]'))
   console.log('PASS revocation closes Bob’s game while Alice continues playing')
 } catch (error) {
   const page = pages.at(-1)

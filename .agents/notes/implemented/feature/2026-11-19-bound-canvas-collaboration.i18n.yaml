@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-11-19-bound-canvas-collaboration.md
-.agents/notes/implemented/feature/2026-11-19-bound-canvas-collaboration.md: 58dc9ec17cd92fe6551d6b27c3481a3a356812d4
-.agents/notes/implemented/feature/2026-11-19-bound-canvas-collaboration.zh.md: 44642550a4214e1ca52047c0c4a1d6dfd22f4eb3
+.agents/notes/implemented/feature/2026-11-19-bound-canvas-collaboration.md: e353357ed97b671eb1bab2894b73b5de9fe8fb2e
+.agents/notes/implemented/feature/2026-11-19-bound-canvas-collaboration.zh.md: 77d470ede4f583d97776cd63289f2313e2c21b87

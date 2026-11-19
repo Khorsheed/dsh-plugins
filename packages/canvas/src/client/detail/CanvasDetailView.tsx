@@ -213,9 +213,10 @@ export function CanvasDetailView(props: CanvasDetailProps): ReactNode {
 
   const [open, setOpen] = useState<{ board: CanvasBoard; version: string } | null>(null)
   /** An archived canvas reads only, like a session-less seat (its board says so too). */
-  const readonly = noSession || (open !== null && open.board.archivedAt !== null)
+  const readonly = !!props.sharedText || noSession || (open !== null && open.board.archivedAt !== null)
   const [loadError, setLoadError] = useState<string | null>(null)
   /** How the body shows; `modeFor` maps it onto the card's format. */
+  const [memberDraft, setMemberDraft] = useState<{ original: string; text: string } | null>(null)
   const [mode, setMode] = useState<Mode>('read')
   /** An HTML card's pen field tool (§11.4): the pad takes the editor's place while this says so. */
   const [tool, setTool] = useState<PadTool>('text')
@@ -728,6 +729,10 @@ export function CanvasDetailView(props: CanvasDetailProps): ReactNode {
           <span className={css.sourceText}>{t('detail.origin', { name: card.source.title ?? card.source.ref })}</span>
         ))}
         <span className={css.spacer} />
+        {props.sharedText?.canEdit && (
+          <ModeSeg modes={['read', 'edit']} mode={memberDraft ? 'edit' : 'read'} t={t}
+            onMode={next => setMemberDraft(next === 'edit' ? { original: card.text, text: card.text } : null)} />
+        )}
         {!proposed && !archived && !readonly && (
           <ModeSeg modes={html ? PAGE_MODES : FLOW_MODES} mode={view} onMode={setMode} t={t} />
         )}
@@ -815,7 +820,21 @@ export function CanvasDetailView(props: CanvasDetailProps): ReactNode {
         </div>
       )}
 
-      {html ? (
+      {props.sharedText?.canEdit && memberDraft ? (
+        <MarkdownEditor text={memberDraft.text} submitOn="mod-enter" autoFocus blurSubmits={false}
+          hint={t('card.editHint')} markdownLabels={markdownLabels}
+          onTextChange={text => setMemberDraft({ ...memberDraft, text })}
+          actions={{ cancelLabel: t('shared.cancel'), saveLabel: t('shared.save') }}
+          onCancel={() => setMemberDraft(null)}
+          onSave={async text => {
+            try {
+              if (await props.sharedText!.save({ canvasId: open.board.id, cardId: card.id, text, expectedText: memberDraft.original })) {
+                setMemberDraft(null)
+                showToast(t('toast.cardSaved'))
+              } else showToast(t('shared.stale'))
+            } catch { showToast(t('shared.stale')) }
+          }} />
+      ) : html ? (
         <>
           {!drawing && (
             <div className={css.body} data-mode={view}>
@@ -842,7 +861,7 @@ export function CanvasDetailView(props: CanvasDetailProps): ReactNode {
               ) : null}
               {view === 'render' || view === 'split' ? (
                 <div className={css.renderPane}>
-                  <HtmlFrame key={card.id} html={images.cardHtml(card.text)} />
+                  <HtmlFrame key={card.id} html={props.sharedText ? card.text : images.cardHtml(card.text)} />
                 </div>
               ) : null}
             </div>
@@ -925,7 +944,7 @@ export function CanvasDetailView(props: CanvasDetailProps): ReactNode {
       {/* A genre's sections of this card (none on a canvas without a genre). */}
       {cardSectionsOf(seats, open.board, card)}
 
-      <div className={css.thread}>
+      {!props.sharedText && <div className={css.thread}>
         <span className={css.threadTitle}>
           {card.comments.length === 0
             ? t('comment.write')
@@ -970,7 +989,7 @@ export function CanvasDetailView(props: CanvasDetailProps): ReactNode {
           />
         </div>
         )}
-      </div>
+      </div>}
 
       <ConfirmDelete
         t={t}

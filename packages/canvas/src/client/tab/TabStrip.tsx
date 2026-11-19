@@ -60,7 +60,7 @@ export interface TabStripProps {
   /** The showing row's id, or `''` when the strip is empty. */
   readonly active: string
   onSelect: (id: string) => void
-  onClose: (id: string) => void
+  onClose?: ((id: string) => void) | undefined
   /** The row's tail: the ＋ menu that puts new rows on the strip. */
   readonly tail?: ReactNode
 }
@@ -110,7 +110,7 @@ export function TabStrip({ t, rows, active, onSelect, onClose, tail }: TabStripP
               {row.fresh === true && <span className={css.fresh} aria-hidden="true" />}
               <span className={css.labelText}>{row.label}</span>
             </button>
-            <button
+            {onClose && <button
               type="button"
               className={css.close}
               title={t('strip.close')}
@@ -121,7 +121,7 @@ export function TabStrip({ t, rows, active, onSelect, onClose, tail }: TabStripP
                 9/16, which read as a speck beside the row's text (2026-09-28
                 review). Outline is the close the host uses almost everywhere. */}
               <IconCloseOutlineMedium size={14} />
-            </button>
+            </button>}
           </span>
         ))}
       </div>

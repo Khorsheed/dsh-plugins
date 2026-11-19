@@ -158,7 +158,8 @@ export function CanvasTab(props: CanvasTabProps): ReactNode {
   const selectionRev = selection.rev
   const activeRow = selection.tabs.find(row => row.id === selection.active)
   const workspaces = useWorkspaces(snapshot => snapshot.items)
-  const readonly = sessionId === undefined
+  const sharedId = props.sharedText?.id
+  const readonly = sessionId === undefined || sharedId !== undefined
 
   const [canvases, setCanvases] = useState<readonly CanvasSummary[] | null>(null)
   const [openBoard, setOpenBoard] = useState<{ board: CanvasBoard; version: string } | null>(null)
@@ -196,11 +197,12 @@ export function CanvasTab(props: CanvasTabProps): ReactNode {
   const [genres, setGenres] = useState<readonly CanvasGenreSummary[]>([])
   useEffect(() => {
     let live = true
+    if (sharedId !== undefined) return
     void listGenres().then(result => {
       if (live && result.ok) setGenres(result.value)
     }, () => {})
     return () => { live = false }
-  }, [listGenres])
+  }, [listGenres, sharedId])
 
   /* ----------------------------------------------------- per-canvas views */
 
@@ -212,7 +214,7 @@ export function CanvasTab(props: CanvasTabProps): ReactNode {
   // A genre canvas opens where its work is — 成稿 once something is written,
   // before that its lead face (规划) or else 卡板 — until the user picks; a
   // plain canvas has no genre face.
-  const view: BoardFace = openFaces === undefined
+  const view: BoardFace = sharedId !== undefined ? 'board' : openFaces === undefined
     ? (storedFace === 'view' || storedFace === 'lead' || storedFace === 'extra' ? 'board' : storedFace)
     : view_.faceChosen
       ? ((storedFace === 'lead' && openFaces.lead === undefined) || (storedFace === 'extra' && openFaces.extra === undefined) ? 'board' : storedFace)
@@ -443,10 +445,11 @@ export function CanvasTab(props: CanvasTabProps): ReactNode {
   // the user's own controls own the layout from then on.
   const wideFiredRef = useRef(false)
   useEffect(() => {
+    if (sharedId !== undefined) return
     if (wideFiredRef.current || sessionId === undefined) return
     wideFiredRef.current = true
     suggestWideMode(sessionId)
-  }, [sessionId, suggestWideMode])
+  }, [sessionId, suggestWideMode, sharedId])
 
   /* ---------------------------------------------------------------- loading */
 
@@ -463,17 +466,22 @@ export function CanvasTab(props: CanvasTabProps): ReactNode {
   // the version has not moved).
   useEffect(() => {
     if (openId === null) return
+    if (sharedId !== undefined) return
     const stop = subscribeWrites(CANVAS_KIND, () => { refreshBoards() })
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') refreshBoards()
     }, BOARD_FALLBACK_MS)
     return () => { stop(); clearInterval(timer) }
-  }, [openId, refreshBoards])
+  }, [openId, refreshBoards, sharedId])
 
   // A fresh session opens its bound work; without one it falls back to recent
   // activity. This happens once per mounted session, so closing every row by
   // hand does not re-open one on the next render.
   useEffect(() => {
+    if (sharedId !== undefined) {
+      if (openId !== sharedId || (activeRow?.at.kind !== 'board' && activeRow?.at.kind !== 'card')) backToBoard(sharedId)
+      return
+    }
     if (autoOpenedRef.current || canvases === null || canvases.length === 0) return
     autoOpenedRef.current = true
     if (selection.tabs.length > 0) return
@@ -488,15 +496,15 @@ export function CanvasTab(props: CanvasTabProps): ReactNode {
       if (first !== undefined) showCanvas(first.id)
     })()
     return () => { cancelled = true }
-  }, [canvases, selection.tabs.length, showCanvas, sessionId, props.boundCanvas])
+  }, [canvases, selection.tabs.length, showCanvas, sessionId, props.boundCanvas, sharedId, openId, activeRow?.at.kind, backToBoard])
 
   // Report the open canvas to the host (the main-session tools' target). The
   // store derives it from the SHOWING row, so a card tab points the tools at
   // the canvas that card belongs to.
   useEffect(() => {
-    if (sessionId === undefined || openId === null) return
+    if (sharedId !== undefined || sessionId === undefined || openId === null) return
     void focusCanvas(sessionId, { canvasId: openId })
-  }, [sessionId, openId, focusCanvas])
+  }, [sessionId, openId, focusCanvas, sharedId])
 
   // Load the open canvas's board: on a switch, and again whenever the shared
   // rev says a board changed (this surface, or the agent through the turn
@@ -982,14 +990,14 @@ export function CanvasTab(props: CanvasTabProps): ReactNode {
   return (
     <GenreSeatsContext.Provider value={seats}>
     <PanelRoot className={css.panel}>
-    <div className={css.root} ref={rootRef} onScrollCapture={onScrollCapture} {...interactionHandlers} data-mobile-gesture-owner>
+    <div className={css.root} data-shared-canvas={sharedId} ref={rootRef} onScrollCapture={onScrollCapture} {...interactionHandlers} data-mobile-gesture-owner>
       <TabStrip
         t={t}
-        rows={stripRows}
+        rows={sharedId === undefined ? stripRows : stripRows.filter(row => row.id === activeRow?.id && activeRow.canvasId === sharedId)}
         active={selection.active}
         onSelect={activateTab}
-        onClose={closeRow}
-        tail={(
+        onClose={sharedId === undefined ? closeRow : undefined}
+        tail={sharedId === undefined && (
           <CanvasSwitcher
             t={t}
             readonly={readonly}
@@ -1004,7 +1012,7 @@ export function CanvasTab(props: CanvasTabProps): ReactNode {
         )}
       />
 
-      {activeRow === undefined ? (
+      {activeRow === undefined || (sharedId !== undefined && (activeRow.canvasId !== sharedId || !['board', 'card'].includes(activeRow.at.kind))) ? (
         // Three different silences. The list is not in yet; the account has no
         // canvas at all; or the user closed every row by hand and the ＋ that
         // ends the argument is right above. Telling only the third one from the
@@ -1113,7 +1121,7 @@ export function CanvasTab(props: CanvasTabProps): ReactNode {
           sessionId={sessionId}
           canvasId={activeRow.canvasId}
           cardId={activeRow.at.kind === 'card' ? activeRow.at.cardId : null}
-          pathImages={pathImages}
+          pathImages={sharedId ? undefined : pathImages}
           crumbs={{
             canvasTitle: openTitle,
             heading: activeRow.at.heading,
@@ -1162,7 +1170,7 @@ export function CanvasTab(props: CanvasTabProps): ReactNode {
               <UnderlineTabs<BoardFace>
                 className={css.faceTabs}
                 label={t('view.faces')}
-                tabs={faceTabsOf(openBoard.board)}
+                tabs={sharedId === undefined ? faceTabsOf(openBoard.board) : [{ id: 'board', label: t('view.board') }]}
                 value={openFaces !== undefined && view === 'link' ? 'board' : view}
                 onChange={face => {
                   if (face === 'board' && (view === 'board' || view === 'link')) return
@@ -1174,7 +1182,7 @@ export function CanvasTab(props: CanvasTabProps): ReactNode {
                 // divider and sat low (2026-10-06 phone review).
                 trailing={(
                   <>
-                    {readonly && <span className={css.readonlyHint}>{t('space.readonly')}</span>}
+                    {readonly && <span className={css.readonlyHint}>{t(props.sharedText?.canEdit ? 'shared.editor' : 'space.readonly')}</span>}
                     {/* The canvas's own ⋯: archive is the everyday way to put it away
                         (with 撤销); delete is the one door with no way back, so it is
                         last, marked, and behind a confirmation. An archived canvas
