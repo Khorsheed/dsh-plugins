@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { PanelRoot, PanelHeader } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
+import { PanelRoot, PanelHeader, UnderlineTabs } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import { Connections, type ConnectionAdapter, type ConnectionState } from './connections.ts'
 import css from './style.module.css'
 import { loadRegistry, loadView } from './registry-client.ts'
@@ -72,6 +72,8 @@ export function apply(ctx: any): void {
     return () => window.removeEventListener('beforeunload', guard)
   })
 
+  const destinationTypes = { share: '共享会话', member: '共享开发机' }
+
   function Manager() {
     const [section, setSection] = useState<'connections' | 'members'>('connections')
     const status = useSyncExternalStore(subscribe, () => registryStatus)
@@ -93,54 +95,76 @@ export function apply(ctx: any): void {
     if (status === 'error') return <PanelRoot><p role="alert">{registryError} 请刷新后重试。</p></PanelRoot>
     if (viewMode) return <PanelRoot className={css.panel}><div className={css.content}><p>当前工作区、插件与设置属于所选宿主；开发机连接由你的入口管理。</p><button onClick={() => { const entry = snapshot.destinations.find(d => d.id === snapshot.entryId); if (entry) open(entry.id) }}>返回入口管理连接</button></div>{!(globalThis as any).__DSH_LIVESHARE_VIEWER__ && <MembershipPanel ctx={ctx} />}</PanelRoot>
     return <PanelRoot className={css.panel}>
-      <div className={css.actions}><button onClick={() => setSection('connections')} aria-pressed={section === 'connections'}>开发机连接</button><button onClick={() => setSection('members')} aria-pressed={section === 'members'}>此宿主的共享与权限</button></div>
-      {section === 'members' ? <MembershipPanel ctx={ctx} /> : <>
-      <div className={css.content} data-collaboration-manager>
-        <p>{entryMode ? '连接配置保存在此入口宿主。保存地址不会授予目标访问权限。' : '手动添加的地址保存于此浏览器；入口提供的开发机由入口管理。保存地址不会授予访问权限，请在目标页面完成登录。'}</p>
-        {snapshot.descriptions.map(text => <p key={text} role="note">{text}</p>)}
-        <div className={css.actions}><button type="button" aria-pressed={!joining} onClick={() => { setJoining(false); setAddress(''); setError('') }}>添加自己的开发机</button>{connections.canJoin() && <button type="button" aria-pressed={joining} onClick={() => { setJoining(true); setAddress(''); setError('') }}>接受协作邀请</button>}</div>
-        <form className={css.form} onSubmit={event => { event.preventDefault(); void attempt(async () => { if (joining) await connections.join(name, address); else await connections.add(name, address); setName(''); setAddress('') }) }}>
-          <label>{joining ? '协作名称' : '开发机名称'}<input aria-label={joining ? '协作名称' : '开发机名称'} value={name} maxLength={80} onChange={e => setName(e.target.value)} placeholder="例如：云端游戏开发机" required /></label>
-          <label>{joining ? '邀请链接' : '访问地址'}<input aria-label={joining ? '协作邀请链接' : '开发机访问地址'} value={address} onChange={e => setAddress(e.target.value)} placeholder="https://…" type="url" required /></label>
-          <button type="submit">{joining ? '接受邀请' : '添加开发机'}</button>
-        </form>
-        {error && <p role="alert">{error}</p>}
-        {!snapshot.destinations.length && <p>还没有添加开发机。本地工作区可以照常使用。</p>}
-        <div className={css.list}>
-          {snapshot.destinations.map(destination => <section key={destination.id} className={css.card} data-connection-id={destination.id}>
-            {editing === destination.id ? <form onSubmit={e => { e.preventDefault(); void saveName(destination.id) }}>
-              <input aria-label="连接新名称" value={rename} maxLength={80} onChange={e => setRename(e.target.value)} required />
-              <button type="submit" disabled={saving}>保存名称</button><button type="button" disabled={saving} onClick={() => setEditing(null)}>取消</button>
-            </form> : <strong>{destination.name}</strong>}
-            <span className={css.address}>{destination.kind === 'share' ? '协作会话 · ' : ''}{destination.address}</span>
-            <span role="status">{labels[snapshot.statuses[destination.id]?.state ?? 'saved']}</span>
-            {snapshot.statuses[destination.id]?.detail && <p>{snapshot.statuses[destination.id]?.detail}</p>}
-            <div className={css.actions}>
-              <button disabled={saving} onClick={() => attempt(() => open(destination.id))}>{destination.kind === 'share' ? '进入协作' : '打开开发机'}</button>
-              <button disabled={saving || snapshot.statuses[destination.id]?.state === 'checking'} onClick={() => { void connections.check(destination.id).catch(() => setError('连接已移除。')) }}>检查连接</button>
-              {connections.canAuthorize(destination.id) && <>
-                <button disabled={saving} onClick={() => { setAuthorizing(destination.id); setLoginUrl(''); setError('') }}>授权连接</button>
-                <button disabled={saving} onClick={() => attempt(async () => { setSaving(true); try { await connections.disconnect(destination.id) } finally { setSaving(false) } })}>断开授权</button>
-              </>}
-              {connections.canRename(destination.id) && <button disabled={saving} onClick={() => { setEditing(destination.id); setRename(destination.name) }}>重命名</button>}
-              {connections.canRemove(destination.id) && <button disabled={saving} onClick={() => attempt(() => connections.remove(destination.id))}>移除连接</button>}
+      <div className={css.manager}>
+        <UnderlineTabs tabs={[{ id: 'connections', label: '开发机连接' }, { id: 'members', label: '此宿主的共享与权限' }]}
+          value={section} onChange={setSection} label="连接与共享" />
+        {section === 'members' ? <MembershipPanel ctx={ctx} /> :
+        <div className={`${css.content} ${css.dashboard}`} data-collaboration-manager>
+          <section className={css.directory} aria-label="已保存的连接">
+            <h3 className={css.sectionTitle}>已保存的连接 <span>{snapshot.destinations.length}</span></h3>
+            {!snapshot.destinations.length && <p>添加开发机后，可以从这里打开它。本地工作区可以照常使用。</p>}
+            <div className={css.list}>
+              {snapshot.destinations.map(destination => {
+                const state = snapshot.statuses[destination.id]?.state ?? 'saved'
+                const type = destination.id === snapshot.entryId ? '当前入口' : destination.kind ? destinationTypes[destination.kind] : '开发机'
+                return <section key={destination.id} className={css.destination} data-connection-id={destination.id}>
+                  <div className={css.identity}>
+                    <span className={css.initial} aria-hidden="true">{Array.from(destination.name)[0]}</span>
+                    <div className={css.connectionMeta}>
+                      <span>{type}</span>
+                      <span className={css.status} data-state={state} role="status">{labels[state]}</span>
+                    </div>
+                    {editing === destination.id ? <form className={css.rename} onSubmit={e => { e.preventDefault(); void saveName(destination.id) }}>
+                      <input aria-label="连接新名称" value={rename} maxLength={80} onChange={e => setRename(e.target.value)} required />
+                      <button type="submit" disabled={saving}>保存名称</button><button type="button" disabled={saving} onClick={() => setEditing(null)}>取消</button>
+                    </form> : <strong className={css.machineName}>{destination.name}</strong>}
+                    <span className={css.address}>{destination.address}</span>
+                  </div>
+                  {snapshot.statuses[destination.id]?.detail && <p>{snapshot.statuses[destination.id]?.detail}</p>}
+                  <div className={css.actions}>
+                    <button className={css.open} disabled={saving} onClick={() => attempt(() => open(destination.id))}>{destination.kind === 'share' ? '进入协作' : '打开开发机'}</button>
+                    <button disabled={saving || snapshot.statuses[destination.id]?.state === 'checking'} onClick={() => { void connections.check(destination.id).catch(() => setError('连接已移除。')) }}>检查连接</button>
+                    {connections.canAuthorize(destination.id) && <>
+                      <button disabled={saving} onClick={() => { setAuthorizing(destination.id); setLoginUrl(''); setError('') }}>授权连接</button>
+                      <button disabled={saving} onClick={() => attempt(async () => { setSaving(true); try { await connections.disconnect(destination.id) } finally { setSaving(false) } })}>断开授权</button>
+                    </>}
+                    {connections.canRename(destination.id) && <button disabled={saving} onClick={() => { setEditing(destination.id); setRename(destination.name) }}>重命名</button>}
+                    {connections.canRemove(destination.id) && <button disabled={saving} onClick={() => attempt(() => connections.remove(destination.id))}>移除连接</button>}
+                  </div>
+                  {authorizing === destination.id && <form className={css.form} onSubmit={e => {
+                    e.preventDefault()
+                    if (saving) return
+                    const submitted = loginUrl; setLoginUrl(''); setSaving(true)
+                    void attempt(async () => { try { await connections.authorize(destination.id, submitted); setAuthorizing(null) } finally { setSaving(false) } })
+                  }}>
+                    <p>授权此入口管理你自己的开发机，包括会话、文件与模型设置。此处不是邀请协作者加入 Room。</p>
+                    <label>目标启动登录链接<input aria-label="目标启动登录链接" type="password" autoComplete="off" value={loginUrl} onChange={e => setLoginUrl(e.target.value)} maxLength={4096} required /></label>
+                    <button type="submit" disabled={saving}>确认授权</button>
+                    <button type="button" disabled={saving} onClick={() => { setAuthorizing(null); setLoginUrl('') }}>取消授权</button>
+                  </form>}
+                </section>
+              })}
             </div>
-            {authorizing === destination.id && <form className={css.form} onSubmit={e => {
-              e.preventDefault()
-              if (saving) return
-              const submitted = loginUrl; setLoginUrl(''); setSaving(true)
-              void attempt(async () => { try { await connections.authorize(destination.id, submitted); setAuthorizing(null) } finally { setSaving(false) } })
-            }}>
-              <p>授权此入口管理你自己的开发机，包括会话、文件与模型设置。此处不是邀请协作者加入 Room。</p>
-              <label>目标启动登录链接<input aria-label="目标启动登录链接" type="password" autoComplete="off" value={loginUrl} onChange={e => setLoginUrl(e.target.value)} maxLength={4096} required /></label>
-              <button type="submit" disabled={saving}>确认授权</button>
-              <button type="button" disabled={saving} onClick={() => { setAuthorizing(null); setLoginUrl('') }}>取消授权</button>
-            </form>}
-          </section>)}
-        </div>
-        <p>断开或移除连接会删除此入口保存的目标凭据，不会删除远端工作区、会话或文件，也不会注销目标的其他浏览器登录。</p>
+            {snapshot.destinations.some(d => connections.canRemove(d.id) || connections.canAuthorize(d.id)) &&
+              <p className={css.hint}>断开授权会清除此入口保存的凭据，移除操作还会删除连接记录。目标上的文件和会话会保留。</p>}
+          </section>
+          <section className={css.setup} aria-label="接入方式">
+            <h3 className={css.sectionTitle}>新建连接</h3>
+            {connections.canJoin() && <div className={css.modes}>
+              <button type="button" aria-pressed={!joining} onClick={() => { setJoining(false); setAddress(''); setError('') }}>添加自己的开发机</button>
+              <button type="button" aria-pressed={joining} onClick={() => { setJoining(true); setAddress(''); setError('') }}>接受协作邀请</button>
+            </div>}
+            <form className={css.form} onSubmit={event => { event.preventDefault(); void attempt(async () => { if (joining) await connections.join(name, address); else await connections.add(name, address); setName(''); setAddress('') }) }}>
+              <label>{joining ? '协作名称' : '开发机名称'}<input aria-label={joining ? '协作名称' : '开发机名称'} value={name} maxLength={80} onChange={e => setName(e.target.value)} placeholder={joining ? '例如：游戏项目组' : '例如：云端游戏开发机'} required /></label>
+              <label>{joining ? '邀请链接' : '访问地址'}<input aria-label={joining ? '协作邀请链接' : '开发机访问地址'} value={address} onChange={e => setAddress(e.target.value)} placeholder="https://…" type="url" required /></label>
+              <p className={css.hint}>{joining ? '粘贴协作者发来的邀请链接。' : entryMode ? '地址保存在此入口。首次连接自己的开发机时，还需在这里授权。' : '手动添加的地址保存在此浏览器。首次访问时，请在目标页面登录。'}</p>
+              <button className={css.submit} type="submit">{joining ? '接受邀请' : '添加开发机'}</button>
+            </form>
+          </section>
+          {error && <p className={css.feedback} role="alert">{error}</p>}
+          {snapshot.descriptions.map(text => <p className={css.feedback} key={text} role="note">{text}</p>)}
+        </div>}
       </div>
-      </>}
     </PanelRoot>
   }
   function Picker() {

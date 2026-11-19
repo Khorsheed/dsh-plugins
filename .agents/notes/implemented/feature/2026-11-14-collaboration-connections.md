@@ -20,6 +20,8 @@ Adapters may also provide asynchronous rename for entry-owned destinations, incl
 
 The `start:connections` probe installs this package into isolated hosts on ports 3796/3797. Its ephemeral adapter owns the disposable identities and checks the real admitted catalog; credentials never enter the package or preference storage. Its runtime and admission cookie names are separate from the retained 3196/3197 probe. The panel-kit dependency is declared in the package-independence allowlist; no production dependency on Room or local-agent is added.
 
+The connection directory appears first and identifies the entry, personal machines, shared hosts and shared sessions. The status shown beside each comes from its connection check. Adding a machine and accepting an invitation share a separate form alongside the directory on wide panels and below it on narrow panels. Target membership remains on its own tab.
+
 ## Alternatives considered
 
 **Rebuild the workspace browser.** Rejected after the native host-switching experiment preserved the original grouping, row operations and collapse behavior with much less adaptation.
