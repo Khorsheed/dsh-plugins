@@ -27,6 +27,7 @@ import {
 } from '@khorsheed/dsh-client-ui-agent-nav/src/client/index.ts'
 import { encodeGameRef, GAME_REF_SOURCE, gameRefCodec } from './refs.ts'
 import { GAME_KIND, GAME_TAB_ID, gameDefinition } from './definition.tsx'
+import { WorkspacePlay } from './WorkspacePlay.tsx'
 import { GameTab } from './GameTab.tsx'
 import { DeskAttachment } from './DeskAttachment.tsx'
 import { DeskOpenRow, type DeskOpenRowFace } from './DeskOpenRow.tsx'
@@ -196,6 +197,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       events: event => deskDestinationsOf(GAME_KIND, event),
     }), 'game: destination follower')
   }
+  const memberView = !!(globalThis as { __DSH_COLLABORATION_MEMBER__?: unknown }).__DSH_COLLABORATION_MEMBER__
   const face: GameTabInjected = {
     go,
     api,
@@ -260,20 +262,20 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       if (before !== undefined && before !== bound) emit(sid)
     }).catch(() => {})
   }
-  listeners.add(() => { look() })
+  if (!memberView) listeners.add(() => { look() })
   ctx.effect(() => subscribeWrites(GAME_KIND, () => {
     const sid = mainSessionId(ctx.sessions.list.getSnapshot())
     if (sid !== undefined) emit(sid)
   }), 'game: write signal')
-  const pollTimer = setInterval(() => { if (document.visibilityState === 'visible') look() }, FALLBACK_MS)
+  const pollTimer = setInterval(() => { if (!memberView && document.visibilityState === 'visible') look() }, FALLBACK_MS)
   disposers.push(async () => { clearInterval(pollTimer) })
 
   ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
     name: 'sidebar.right.pane.tab',
     key: GAME_TAB_ID,
     locale: NS,
-    inject: (): GameTabInjected => face,
-  }, GameTab)), 'game: tab body')
+    inject: () => ({ ...face, workspaceApi: remote }),
+  }, memberView ? WorkspacePlay : GameTab)), 'game: tab body')
 
   // The seats are typed by packages this one does not depend on (ui-tool,
   // ui-chat, room): registrations go through a structural view of the registry.

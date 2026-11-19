@@ -152,6 +152,7 @@ export function installMemberAccess(ctx: any, directory: string, registry?: Mach
             const directory = scope.get('workspaceRegistry')
             const workspaces = (directory?.list?.() ?? []).filter((row: any) => owner || scope.remoteAccess.decide({ principal: peer.principal, action: 'workspace/follow', resources: [{ kind: 'workspace', id: row.id }] }).kind === 'allow').map((row: any) => ({ id: row.id, name: row.title ?? row.name ?? row.path }))
             return { ok: true, value: { host: registry ? (await registry.read()).entry : undefined, origin: provider?.publicOrigin,
+              workspaceGames: typeof scope.get('gameStore')?.workspaceGames === 'function',
               accountSource: provider?.label, accounts: canManage ? await provider?.accounts?.() ?? [] : [], workspaces,
               settings: owner ? (scope.get('settings')?.describe({ redactSecrets: true }) ?? []).map((row: any) => row.ns).filter((ns: string) => !/collaboration/i.test(ns)) : [],
               owner, canManage, state: store.snapshot() } }

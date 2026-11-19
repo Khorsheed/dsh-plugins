@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -61,6 +61,25 @@ async function created() {
 }
 
 describe('GameService', () => {
+  it('assigns a nested project to its closest registered workspace and serializes competing slider updates', async () => {
+    const outer = await realpath(workspace)
+    const nested = join(outer, 'nested')
+    await mkdir(nested)
+    const active = { ...session(), id: 'inner', header: { cwd: nested } } as Session
+    const ctx = { get: () => ({ list: () => [{ path: outer, sessionIds: ['outer'] }, { path: nested, sessionIds: ['inner'] }] }) }
+    const games = new GameService(ctx as unknown as Context, { stateRoot: join(dir, 'state') }, { checker, writer: put })
+    const project = await games.create({ title: 'Fog', pitch: 'p', elementTypes: '角色', artStyle: 'pixel' }, active)
+    if (!project.ok) throw Error('Expected a project')
+    const manifestPath = join(project.project.root, 'game.json')
+    const manifest = JSON.parse(await readFile(manifestPath, 'utf8'))
+    manifest.params = [{ key: 'speed', label: 'Speed', min: 1, max: 10, step: 1, value: 2 }]
+    await put(manifestPath, JSON.stringify(manifest))
+    expect(await games.workspaceGames('outer')).toEqual([])
+    const writes = await Promise.all([3, 4].map(value => games.workspaceSetParam(active, project.project.id, 'speed', value, 2)))
+    expect(writes.filter(result => result.ok)).toHaveLength(1)
+    expect((await games.workspaceGames('inner'))[0]?.params[0]?.value).toBe(writes[0]?.ok ? 3 : 4)
+  })
+
   it('refuses to create past the gate, then creates, binds and writes the first files', async () => {
     const refused = await store.create({ title: 'X' }, session())
     expect(refused).toMatchObject({ ok: false })

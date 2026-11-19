@@ -483,3 +483,8 @@ button.strip { cursor: pointer; }
   .overlay { inset: 80px 4px 4px; }
   .swatchBtn { width: 32px; height: 32px; }
 }
+.sharedPlay { display: grid; align-content: start; gap: 12px; padding: 14px; min-width: 0; }
+.sharedPlay h3 { margin: 0; font-size: var(--dsh-panel-text-title, 16px); }
+.sharedPlay label { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+.sharedPlay input { grid-column: 1 / -1; width: 100%; accent-color: var(--dsw-alias-state-business-primary); }
+.sharedPlay select, .sharedPlay > button { justify-self: start; max-width: 100%; padding: 7px 12px; border-radius: 8px; font: inherit; color: inherit; background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l2); }

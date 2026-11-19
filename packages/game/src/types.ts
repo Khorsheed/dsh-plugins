@@ -542,6 +542,14 @@ export type BundleFile =
   | { readonly type: string; readonly text: string }
   | { readonly type: string; readonly b64: string }
 
+/** Workspace-scoped play catalog. It carries no host paths or unpublished assets. */
+export interface WorkspaceGame {
+  readonly id: string
+  readonly title: string
+  readonly version: number | null
+  readonly params: readonly GameParam[]
+}
+
 /** A deployed version's files, ready for the sandbox loader. */
 export interface PlayBundle {
   readonly projectId: string

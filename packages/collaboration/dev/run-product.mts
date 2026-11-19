@@ -9,21 +9,23 @@ import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url), yaml = require('yaml')
 const repo = resolve(import.meta.dirname, '../../..'), pkg = resolve(import.meta.dirname, '..')
 const harness = process.env.DSH_HARNESS ?? join(homedir(), 'code/deepseek-harness')
-const root = join(pkg, 'lib/product-acceptance'), runtimeFile = join(root, 'runtime.json')
+const game = process.argv.includes('--game')
+const targetPort = game ? 4998 : 4898
+const root = join(pkg, game ? 'dev/lib/game-acceptance' : 'lib/product-acceptance'), runtimeFile = join(root, 'runtime.json')
 await mkdir(root, { recursive: true, mode: 0o700 })
 const identityFile = join(root, 'accounts.json')
-try { await readFile(identityFile) } catch { await writeFile(identityFile, JSON.stringify({ origin: 'http://127.0.0.1:4898', keys: { alice: randomBytes(32).toString('base64url'), bob: randomBytes(32).toString('base64url') } }), { mode: 0o600 }) }
+try { await readFile(identityFile) } catch { await writeFile(identityFile, JSON.stringify({ origin: `http://127.0.0.1:${targetPort}`, keys: { alice: randomBytes(32).toString('base64url'), bob: randomBytes(32).toString('base64url') } }), { mode: 0o600 }) }
 const source = process.env.COLLABORATION_AGENT_HOME ?? join(homedir(), '.dsh/local-agent/kimi')
-const endpoint = JSON.parse(await readFile(join(source, 'endpoint-auth.json'), 'utf8'))
-if (!endpoint.apiKey) throw Error('Kimi credential source is unavailable')
+const endpoint = game ? undefined : JSON.parse(await readFile(join(source, 'endpoint-auth.json'), 'utf8'))
+if (!game && !endpoint.apiKey) throw Error('Kimi credential source is unavailable')
 const processes: Record<string, any> = {}, children: ReturnType<typeof spawn>[] = []
 const stop = () => { for (const child of children) if (child.exitCode === null) child.kill('SIGTERM') }
 process.on('SIGTERM', stop); process.on('SIGINT', stop)
 try {
-  for (const [role, port] of [['target', 4898], ['alice', 4896], ['bob', 4897]] as const) {
+  for (const [role, port] of [['target', targetPort], ['alice', targetPort - 2], ['bob', targetPort - 1]] as const) {
     const home = join(root, role), profile = join(home, 'profiles/product'), documents = join(home, 'documents')
     await mkdir(profile, { recursive: true }); await mkdir(documents, { recursive: true })
-    const names = role === 'target' ? ['collaboration', 'room', 'local-agent', 'local-agent-kimi'] : ['collaboration']
+    const names = role !== 'target' ? ['collaboration'] : game ? ['collaboration', 'game'] : ['collaboration', 'room', 'local-agent', 'local-agent-kimi']
     const dependencies = Object.fromEntries(names.map(name => ['@khorsheed/dsh-' + name, name === 'collaboration' && process.env.COLLABORATION_TARBALL ? 'file:' + resolve(process.env.COLLABORATION_TARBALL) : 'link:' + join(repo, 'packages', name)]))
     await writeFile(join(profile, 'package.json'), JSON.stringify({ name: 'collaboration-acceptance-' + role, private: true, dependencies, dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', ...Object.keys(dependencies)] } } }))
     await writeFile(join(profile, 'pnpm-workspace.yaml'), 'packages:\n  - .\nnodeLinker: hoisted\nautoInstallPeers: false\n')
@@ -36,7 +38,7 @@ try {
       { id: 'session-query-sqlite', config: { path: ':memory:', openAt: 'first-search' } },
       { id: 'workspace-controller', config: { documentsDirectory: documents } },
     ]
-    if (role === 'target') {
+    if (role === 'target' && !game) {
       const agentHome = join(home, 'local-agent/kimi'); await mkdir(agentHome, { recursive: true, mode: 0o700 })
       await writeFile(join(agentHome, 'endpoint-auth.json'), JSON.stringify(endpoint), { mode: 0o600 })
       await writeFile(join(agentHome, 'models.json'), await readFile(join(source, 'models.json')), { mode: 0o600 })
@@ -85,7 +87,7 @@ try {
     if (!ready) throw Error(role + ' API readiness timed out')
     const registry = await (await fetch(state.origin + '/api/collaboration.registry', { method: 'POST', headers: { cookie: state.cookie, 'content-type': 'application/json' }, body: JSON.stringify({ method: 'state' }) })).json()
     if (registry.value.entry.name === '此宿主') await fetch(state.origin + '/api/collaboration.registry', { method: 'POST', headers: { cookie: state.cookie, 'content-type': 'application/json' }, body: JSON.stringify({ method: 'update', payload: { action: 'rename', revision: registry.value.revision, id: registry.value.entry.id, name: role === 'target' ? '共同开发机' : role === 'alice' ? 'Alice 的本地宿主' : 'Bob 的本地宿主' } }) })
-    if (role === 'target') {
+    if (role === 'target' && !game) {
       const method = 'credentials/set', response = await fetch(state.origin + '/api/' + method, { method: 'POST', headers: { cookie: state.cookie, 'content-type': 'application/json' }, body: JSON.stringify({ type: 'client-request', rpcId: crypto.randomUUID(), method, payload: { args: { ref: 'KIMI_ACCEPTANCE_KEY', value: endpoint.apiKey } } }) })
       if (!(await response.json()).result.ok) throw Error('Target model credential setup failed')
     }

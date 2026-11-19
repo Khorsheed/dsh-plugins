@@ -10,7 +10,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { panelSession } from './panel-session.ts'
 import type { GameService } from './store.ts'
-import type { BundleFile, LiveVersion, CommitResult, DeleteProjectResult, WorkingChanges, GameResult, PlayBundle, ProjectCard, SessionGameState, TurnReport, VersionDiff } from './types.ts'
+import type { BundleFile, LiveVersion, CommitResult, DeleteProjectResult, WorkingChanges, GameResult, WorkspaceGame, PlayBundle, ProjectCard, SessionGameState, TurnReport, VersionDiff } from './types.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -54,6 +54,24 @@ export class GameRemoteService extends TypertRemoteService<GameRemoteConfig> {
   @Remote('turnReport')
   turnReport(sessionId: SessionId, request: { turn: number }): Promise<TurnReport | null> {
     return this.store.turnReport(sessionId, request.turn)
+  }
+
+  /** The registered workspace's shared games and their live parameters. */
+  @Remote('workspaceGames')
+  workspaceGames(sessionId: SessionId): Promise<WorkspaceGame[]> {
+    return this.store.workspaceGames(sessionId)
+  }
+
+  /** Play a deployed build in this session's workspace. */
+  @Remote('workspaceBundle')
+  workspaceBundle(sessionId: SessionId, request: { projectId: string }): Promise<GameResult<{ readonly ok: true; readonly bundle: PlayBundle }>> {
+    return this.store.workspaceBundle(sessionId, request.projectId)
+  }
+
+  /** Apply a slider change if the value read by this member is still current. */
+  @Remote('workspaceSetParam')
+  async workspaceSetParam(sessionId: SessionId, request: { projectId: string; key: string; value: number; expected: number }): Promise<GameResult> {
+    return this.store.workspaceSetParam(await panelSession(this.ctx, sessionId), request.projectId, request.key, request.value, request.expected)
   }
 
   /** Every project as a switcher card. */

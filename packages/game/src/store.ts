@@ -20,7 +20,7 @@
  * @module @khorsheed/dsh-game
  */
 import { createHash, randomBytes } from 'node:crypto'
-import { appendFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { appendFile, lstat, mkdir, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 // Type-only: pulls the ctx.fs service merge.
@@ -40,7 +40,7 @@ import {
   CHAPTERS, LORE_MAX, MANIFEST_FILE, PANEL_CHANGES_MARK, STATE_DIR,
   type AnyLook, type BundleFile, type ChapterView, type CommitResult, type VersionSource, type WorkingChanges, type LiveVersion, type DeleteProjectResult, type CheckFailure, type CheckRecord, type GameManifest, type GameResult,
   type LogEntry, type LookProposal, type PendingChange, type PlayBundle, type ProjectCard, type ProjectRow, type ProjectView, type TurnReport,
-  type SessionGameState, type VersionDiff, type VersionRecord, type VersionRow,
+  type WorkspaceGame, type SessionGameState, type VersionDiff, type VersionRecord, type VersionRow,
 } from './types.ts'
 import type { GamePlace } from './nav-line.ts'
 
@@ -157,6 +157,8 @@ export class GameService {
   readonly stateRoot: string
   private readonly sandboxPolicy: SandboxPolicyService | undefined
   private readonly checker: BrowserChecker
+  /** The normal and shared sliders update the same persisted overrides. */
+  private paramLock: Promise<unknown> = Promise.resolve()
   /** Serializes registry read-modify-write cycles. */
   private registryLock: Promise<unknown> = Promise.resolve()
   private readonly listeners = new Set<(projectId: string) => void>()
@@ -693,6 +695,69 @@ export class GameService {
     return { ok: true, file: bundleOf([{ path: rel, data }])[rel]! }
   }
 
+  /** Resolve project ownership on the target from the most specific registered workspace. */
+  private async workspaceRows(sessionId: string): Promise<ProjectRow[]> {
+    type Workspace = { path: string; sessionIds: readonly string[] }
+    const directory = (this.ctx as unknown as { get(key: string): { list(): Workspace[] } | undefined }).get('workspaceRegistry')
+    const workspaces = [...(directory?.list() ?? [])].sort((left, right) => right.path.length - left.path.length)
+    const rows: ProjectRow[] = []
+    for (const row of await this.listProjects()) {
+      const root = resolve(row.root)
+      const owner = workspaces.find(workspace => inside(workspace.path, root))
+      if (!owner?.sessionIds.includes(sessionId)) continue
+      if (await realpath(root).catch(() => undefined) !== root) continue
+      rows.push(row)
+    }
+    return rows
+  }
+
+  /** Refuse redirected metadata in a shared project, including a redirected state directory. */
+  private async shareable(row: ProjectRow): Promise<boolean> {
+    for (const part of [MANIFEST_FILE, STATE_DIR, join(STATE_DIR, 'user.json'), join(STATE_DIR, 'current.json')]) {
+      const info = await lstat(join(row.root, part)).catch((e: NodeJS.ErrnoException) => {
+        if (e.code === 'ENOENT') return undefined
+        throw e
+      })
+      if (info?.isSymbolicLink()) return false
+    }
+    return true
+  }
+
+  /** Only project names, deployed versions and live tuning values are needed for shared play. */
+  async workspaceGames(sessionId: string): Promise<WorkspaceGame[]> {
+    const result: WorkspaceGame[] = []
+    for (const row of await this.workspaceRows(sessionId)) {
+      if (!await this.shareable(row)) continue
+      const manifest = await this.manifestOf(row.root)
+      if (manifest?.id !== row.id) continue
+      const user = await this.userLayer(row.root)
+      const record = await readJson<VersionRecord>(join(row.root, STATE_DIR, 'current.json'))
+      result.push({ id: row.id, title: manifest.title, version: record && Number.isSafeInteger(record.version) && record.version > 0 ? record.version : null,
+        params: manifest.params.map(param => ({ ...param, value: user.params[param.key] ?? param.value })) })
+    }
+    return result
+  }
+
+  /** Publish the current checked build only. Resolve every path on the target. */
+  async workspaceBundle(sessionId: string, projectId: string): Promise<GameResult<{ readonly ok: true; readonly bundle: PlayBundle }>> {
+    const row = (await this.workspaceRows(sessionId)).find(project => project.id === projectId)
+    if (!row || !await this.shareable(row)) return { ok: false, error: 'denied' }
+    const record = await readJson<VersionRecord>(join(row.root, STATE_DIR, 'current.json'))
+    if (!record || !Number.isSafeInteger(record.version) || record.version < 1) return { ok: false, error: 'no-version' }
+    const folder = join(row.root, STATE_DIR, 'versions', String(record.version))
+    if (await realpath(folder).catch(() => undefined) !== folder) return { ok: false, error: 'denied' }
+    const files = await walk(folder, isBuildFile)
+    if (!files.some(file => file.path === 'index.html')) return { ok: false, error: 'no-version' }
+    return { ok: true, bundle: { projectId, version: record.version, files: withKitRuntime(bundleOf(files), this.snapshotKit(files)) } }
+  }
+
+  /** A workspace grant does not authorize a project just because its id is known. */
+  async workspaceSetParam(session: Session, projectId: string, key: string, value: number, expected: number): Promise<GameResult> {
+    const row = (await this.workspaceRows(session.id)).find(project => project.id === projectId)
+    if (!row || !await this.shareable(row)) return { ok: false, error: 'denied' }
+    return this.setParam(row.id, key, value, session, expected)
+  }
+
   /** The files of a deployed (or candidate) version, for the play area. */
   async bundle(projectId: string, which: 'current' | 'candidate' = 'current'): Promise<GameResult<{ readonly ok: true; readonly bundle: PlayBundle }>> {
     const row = await this.row(projectId)
@@ -1154,7 +1219,13 @@ export class GameService {
   }
 
   /** Set one slider value (user layer; the play frame gets it live from the panel). */
-  async setParam(projectId: string, key: string, value: number, session: Session | undefined): Promise<GameResult> {
+  setParam(projectId: string, key: string, value: number, session: Session | undefined, expected?: number): Promise<GameResult> {
+    const run = this.paramLock.then(() => this.updateParam(projectId, key, value, session, expected))
+    this.paramLock = run.catch(() => {})
+    return run
+  }
+
+  private async updateParam(projectId: string, key: string, value: number, session: Session | undefined, expected?: number): Promise<GameResult> {
     const row = await this.row(projectId)
     if (row === undefined) return { ok: false, error: 'not-found' }
     if (!this.writable(session)) return { ok: false, error: 'denied' }
@@ -1163,6 +1234,7 @@ export class GameService {
     if (param === undefined || !Number.isFinite(value)) return { ok: false, error: 'invalid' }
     const clamped = Math.min(param.max, Math.max(param.min, value))
     const user = await this.userLayer(row.root)
+    if (expected !== undefined && (user.params[key] ?? param.value) !== expected) return { ok: false, error: 'invalid' }
     if (clamped === param.value) delete user.params[key]
     else user.params[key] = clamped
     // A slider is a trial (2026-10-10): it changes the running game only. The

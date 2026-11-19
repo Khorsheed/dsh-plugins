@@ -6,6 +6,7 @@ import css from './style.module.css'
 interface ManagementContext {
   host?: { id: string; name: string }
   origin?: string
+  workspaceGames?: boolean
   accountSource?: string
   accounts: { account: Account; name: string }[]
   workspaces: { id: string; name: string }[]
@@ -96,7 +97,7 @@ export function MembershipPanel({ ctx }: { ctx: any }) {
       <label>显示名称<input aria-label="成员显示名称" value={name} required maxLength={80} onChange={e => setName(e.target.value)} /></label>
       <div className={css.actions}><button type="button" onClick={() => setGrant(g => ({ ...g, permissions: participation }))}>参与协作</button><button type="button" onClick={() => setGrant(g => ({ ...g, permissions: ['sessions.read', 'workspaces.read'] }))}>仅查看</button></div>
       <fieldset><legend>可访问工作区</legend>{context.workspaces.map(w => <label className={css.permission} key={w.id}><input type="checkbox" checked={grant.workspaces.includes(w.id)} onChange={e => toggle('workspaces', w.id, e.target.checked)} />{w.name}</label>)}{!context.workspaces.length && <p>请先在此宿主创建工作区。</p>}</fieldset>
-      <fieldset><legend>允许的操作</legend>{(Object.keys(PERMISSIONS) as Permission[]).map(p => <label className={css.permission} key={p}><input type="checkbox" aria-label={PERMISSIONS[p][0]} checked={grant.permissions.includes(p)} onChange={e => toggle('permissions', p, e.target.checked)} />{PERMISSIONS[p][0]}</label>)}</fieldset>
+      <fieldset><legend>允许的操作</legend>{(Object.keys(PERMISSIONS) as Permission[]).filter(p => p !== 'game.tune' || context.workspaceGames || grant.permissions.includes(p)).map(p => <label className={css.permission} key={p}><input type="checkbox" aria-label={PERMISSIONS[p][0]} checked={grant.permissions.includes(p)} onChange={e => toggle('permissions', p, e.target.checked)} />{PERMISSIONS[p][0]}</label>)}</fieldset>
       {grant.permissions.includes('settings.write') && <fieldset><legend>允许修改的设置／插件配置</legend>{context.settings.map(ns => <label className={css.permission} key={ns}><input type="checkbox" checked={grant.settings.includes(ns)} onChange={e => toggle('settings', ns, e.target.checked)} />{ns}</label>)}</fieldset>}
       {(grant.permissions.includes('credentials.read') || grant.permissions.includes('credentials.write')) && <label>允许管理的凭据名称（每行一个，不填写密钥值）<textarea aria-label="授权凭据名称" value={grant.credentials.join('\n')} placeholder="DEEPSEEK_API_KEY" onChange={e => setGrant(g => ({ ...g, credentials: e.target.value.split('\n').filter(Boolean) }))} /></label>}
       <label>授权到期时间（可不填）<input aria-label="授权到期时间" type="datetime-local" value={until} onChange={e => setUntil(e.target.value)} /></label>
@@ -104,6 +105,8 @@ export function MembershipPanel({ ctx }: { ctx: any }) {
       {selected && <section className={css.card} aria-label="本次授权">
         <strong>{selected.name} 将获得的权限</strong>
         <span>工作区 · {grant.workspaces.map(id => context.workspaces.find(row => row.id === id)?.name ?? id).join('、') || '未选择'}</span>
+        {context.workspaceGames && grant.workspaces.length > 0 && grant.permissions.includes('workspaces.read') && grant.permissions.includes('sessions.read') &&
+          <span>工作区游戏 · {grant.permissions.includes('game.tune') ? '可试玩和调参' : '可试玩'}</span>}
         {!!grant.sessions.length && <span>指定会话 · {grant.sessions.join('、')}</span>}
         <span>操作 · {grant.permissions.map(permission => PERMISSIONS[permission][0]).join('、') || '未选择'}</span>
         {grant.permissions.includes('settings.write') && <span>设置 · {grant.settings.join('、') || '未选择'}</span>}

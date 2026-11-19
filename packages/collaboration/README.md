@@ -12,6 +12,8 @@ Conversation participation, plugin inspection/toggling/installation/removal, aut
 
 New conversations are ordinary Sessions. Install Room and configure a local-agent provider on the target when you need persistent Agent members; ask the Agent to invite a member using Room's existing tools. The human roster uses the same account grants. Your messages appear on the right, other humans on the left. Historical owner messages without personal identity remain labeled “Host user”.
 
+When the target has a version of Game that supports workspace play, members can play the granted workspace’s published games. Grant “Tune workspace games” to let a member change the live sliders for everyone playing the same project.
+
 ## Compatibility
 
 **Requires DSH 0.2.2-rc.3 or later on the 0.2.x line.** Browser acceptance uses loopback HTTP entries and root-mounted native targets. Same-window switching, account-bound membership, scoped conversations, native management grants and Room/local-agent continuation are implemented. Shared target access requires collaboration plus a deployment account adapter; the bundled dev identities are not production authentication. Existing official Liveshare invitations remain a separate optional path. Room child access requires the same working directory as the granted parent. Native dynamic Cordis inspection and arbitrary workspace-file browsing remain denied. Public/TLS entry routing, path-mounted targets, production Relay/account login and Desktop remain unverified.

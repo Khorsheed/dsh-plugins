@@ -2,6 +2,12 @@
 
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
+  'shared.title': '工作区游戏',
+  'shared.empty': '这个工作区还没有游戏项目。',
+  'shared.unpublished': '暂无已发布版本',
+  'shared.play': '试玩',
+  'shared.stop': '停止试玩',
+  'shared.changed': '游戏状态已更新或访问已结束，请重新确认。',
   'tab.title': '游戏',
   'guide.title': '游戏开发',
   'guide.description': '游戏策划操作台：试玩调参、改元素外观、分章节策划、版本与检查',
@@ -395,6 +401,12 @@ export const zh = {
 
 /** English dictionary. */
 export const en: Record<keyof typeof zh, string> = {
+  'shared.title': 'Workspace games',
+  'shared.empty': 'This workspace has no game projects yet.',
+  'shared.unpublished': 'No published version yet',
+  'shared.play': 'Play',
+  'shared.stop': 'Stop playing',
+  'shared.changed': 'Game state or access changed. Check the current values.',
   'tab.title': 'Game',
   'guide.title': 'Game dev',
   'guide.description': 'A game-design workbench: play and tune, edit element looks, the design doc, versions and checks',
