@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { PERMISSIONS, emptyGrant, type Permission, type PermissionGrant } from '../access/permissions.ts'
-import type { Member, MemberState, Account } from '../access/members.ts'
+import type { MemberState, Account } from '../access/members.ts'
 import css from './style.module.css'
 
 interface ManagementContext {
@@ -16,6 +16,12 @@ interface ManagementContext {
 }
 const keyOf = (a: Account) => JSON.stringify([a.providerId, a.tenantId, a.subjectId])
 const participation: Permission[] = ['sessions.read', 'sessions.write', 'sessions.create', 'workspaces.read']
+function localExpiry(timestamp: number | null | undefined): string {
+  if (timestamp == null) return ''
+  const date = new Date(timestamp)
+  return new Date(timestamp - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+}
+
 export function MembershipPanel({ ctx }: { ctx: any }) {
   const [context, setContext] = useState<ManagementContext>(), [error, setError] = useState(''), [busy, setBusy] = useState(false)
   const [account, setAccount] = useState(''), [name, setName] = useState(''), [until, setUntil] = useState('')
@@ -43,8 +49,16 @@ export function MembershipPanel({ ctx }: { ctx: any }) {
       await load().catch(() => {}); return
     } finally { setBusy(false) }
   }
-  const edit = (member: Member) => {
-    setAccount(keyOf(member.account)); setName(member.name); setGrant(structuredClone(member.grant)); setLink(''); setUntil(member.expiresAt ? new Date(member.expiresAt - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '')
+  const selectAccount = (key: string) => {
+    const member = context?.state.members.find(row => keyOf(row.account) === key)
+    const identity = context?.accounts.find(row => keyOf(row.account) === key)
+    setAccount(key)
+    setName(member?.name ?? identity?.name ?? '')
+    setGrant(member ? structuredClone(member.grant) : { ...emptyGrant(), permissions: [...participation] })
+    setUntil(localExpiry(member?.expiresAt))
+    setError('')
+    setNotice('')
+    setLink('')
   }
   const toggle = <K extends 'permissions' | 'workspaces' | 'settings'>(field: K, value: PermissionGrant[K][number], checked: boolean) => {
     setGrant(current => ({ ...current, [field]: checked ? [...current[field], value] : current[field].filter(v => v !== value) }))
@@ -64,7 +78,7 @@ export function MembershipPanel({ ctx }: { ctx: any }) {
       {context.state.members.map(member => <section className={css.card} key={member.id} data-member-id={member.id}>
         <strong>{member.name}</strong><span>{member.grant.permissions.includes('sessions.write') ? '参与对话' : '查看'} · {member.expiresAt && member.expiresAt <= Date.now() ? '已到期' : context.state.enabled ? '已授权' : '接入已关闭'}</span>
         <span>{member.grant.workspaces.length} 个工作区 · {member.grant.sessions.length} 个指定会话</span>
-        <div className={css.actions}>{context.canManage && <><button disabled={busy} onClick={() => edit(member)}>编辑 {member.name} 的权限</button><button disabled={busy} onClick={() => { void update({ action: 'revoke', id: member.id }) }}>撤销 {member.name} 的访问</button></>}
+        <div className={css.actions}>{context.canManage && <><button disabled={busy} onClick={() => selectAccount(keyOf(member.account))}>编辑 {member.name} 的权限</button><button disabled={busy} onClick={() => { void update({ action: 'revoke', id: member.id }) }}>撤销 {member.name} 的访问</button></>}
           {context.canManage && context.origin && context.host && <button onClick={() => setLink(`${context.origin}/?collaborationHost=${encodeURIComponent(context.host!.id)}&member=${encodeURIComponent(member.id)}`)}>获取 {member.name} 的邀请</button>}
         </div>
       </section>)}
@@ -78,7 +92,7 @@ export function MembershipPanel({ ctx }: { ctx: any }) {
       })
     }}>
       <h3>邀请成员／编辑授权</h3>
-      <label>账号<select aria-label="协作账号" value={account} required disabled={busy} onChange={e => { setAccount(e.target.value); setName(accounts.find(a => keyOf(a.account) === e.target.value)?.name ?? ''); setLink('') }}><option value="">选择已验证的账号</option>{accounts.map(a => <option value={keyOf(a.account)} key={keyOf(a.account)}>{a.name}</option>)}</select></label>
+      <label>账号<select aria-label="协作账号" value={account} required disabled={busy} onChange={e => selectAccount(e.target.value)}><option value="">选择已验证的账号</option>{accounts.map(a => <option value={keyOf(a.account)} key={keyOf(a.account)}>{a.name}</option>)}</select></label>
       <label>显示名称<input aria-label="成员显示名称" value={name} required maxLength={80} onChange={e => setName(e.target.value)} /></label>
       <div className={css.actions}><button type="button" onClick={() => setGrant(g => ({ ...g, permissions: participation }))}>参与协作</button><button type="button" onClick={() => setGrant(g => ({ ...g, permissions: ['sessions.read', 'workspaces.read'] }))}>仅查看</button></div>
       <fieldset><legend>可访问工作区</legend>{context.workspaces.map(w => <label className={css.permission} key={w.id}><input type="checkbox" checked={grant.workspaces.includes(w.id)} onChange={e => toggle('workspaces', w.id, e.target.checked)} />{w.name}</label>)}{!context.workspaces.length && <p>请先在此宿主创建工作区。</p>}</fieldset>
@@ -87,6 +101,15 @@ export function MembershipPanel({ ctx }: { ctx: any }) {
       {(grant.permissions.includes('credentials.read') || grant.permissions.includes('credentials.write')) && <label>允许管理的凭据名称（每行一个，不填写密钥值）<textarea aria-label="授权凭据名称" value={grant.credentials.join('\n')} placeholder="DEEPSEEK_API_KEY" onChange={e => setGrant(g => ({ ...g, credentials: e.target.value.split('\n').filter(Boolean) }))} /></label>}
       <label>授权到期时间（可不填）<input aria-label="授权到期时间" type="datetime-local" value={until} onChange={e => setUntil(e.target.value)} /></label>
       <p>查看设置会显示此宿主全部脱敏配置；修改设置和凭据仅限所选项。参与对话使用目标 Agent 已配置的工具权限。安装插件和管理自动化可能执行宿主代码，请只授予可信管理员。</p>
+      {selected && <section className={css.card} aria-label="本次授权">
+        <strong>{selected.name} 将获得的权限</strong>
+        <span>工作区 · {grant.workspaces.map(id => context.workspaces.find(row => row.id === id)?.name ?? id).join('、') || '未选择'}</span>
+        {!!grant.sessions.length && <span>指定会话 · {grant.sessions.join('、')}</span>}
+        <span>操作 · {grant.permissions.map(permission => PERMISSIONS[permission][0]).join('、') || '未选择'}</span>
+        {grant.permissions.includes('settings.write') && <span>设置 · {grant.settings.join('、') || '未选择'}</span>}
+        {(grant.permissions.includes('credentials.read') || grant.permissions.includes('credentials.write')) && <span>凭据名称 · {grant.credentials.join('、') || '未选择'}</span>}
+        <span>有效期 · {until ? until.replace('T', ' ') : '长期有效'}</span>
+      </section>}
       <button disabled={busy || !context.state.enabled} type="submit">{busy ? '正在保存…' : '保存成员授权'}</button>
     </form>}
     {link && <section className={css.card}><label>账号专属邀请<input aria-label="成员邀请链接" readOnly value={link} /></label><button onClick={() => { void navigator.clipboard.writeText(link).then(() => setNotice('邀请已复制。'), () => setNotice('请选中上方链接并复制。')) }}>复制邀请</button><p>链接本身不授予权限，接收者须通过自己的已验证账号连接。</p></section>}

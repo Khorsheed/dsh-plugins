@@ -20,6 +20,8 @@ Workspace membership includes native child Sessions whose trusted headers identi
 
 Revocation closes streams, rechecks native queued input, cancels tracked native turns and cancels attributed queued/running local-agent executions by execution ID. Expiration is also swept. A pristine host that has never configured membership does not inspect local-agent inboxes: reading them can replay provider queues. Once membership has been configured, sweeping continues even after disabling sharing, revoking the last member, or a storage fault; disabling alone cannot bypass cancellation. Queue inspection includes persisted child headers, so a paused cold child cannot escape cancellation after restart. Cancellation cannot undo completed external effects, and the target's Agent/tool configuration remains the execution boundary; workspace visibility is not an OS sandbox. Work lacking trustworthy member provenance is not attributed to a person by inference.
 
+The grant editor starts each account selection from that member’s saved grant. New accounts start with the participation preset and empty resource lists. The review beside Save names the account, workspaces, operations, bounded settings and credential references, and expiry.
+
 ## Alternatives considered
 
 **A second shared API interceptor.** Rejected after the integrated boot reproduced missing native APIs. Independent exact routes preserve Gateway ownership.
