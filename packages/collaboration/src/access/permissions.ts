@@ -4,6 +4,8 @@ export const PERMISSIONS = {
   'sessions.write': ['参与对话', 'Participate in conversations'],
   'sessions.create': ['在获授权工作区新建会话', 'Create conversations in granted workspaces'],
   'workspaces.read': ['查看工作区', 'Read workspaces'],
+  'canvas.read': ['查看会话绑定画布的文字卡片', 'Read text cards on bound session canvases'],
+  'canvas.edit': ['编辑会话绑定画布的文字卡片', 'Edit text cards on bound session canvases'],
   'game.tune': ['调整工作区游戏参数', 'Tune workspace games'],
   'plugins.read': ['查看插件', 'Inspect plugins'],
   'plugins.toggle': ['启用／停用插件', 'Enable or disable plugins'],
@@ -98,6 +100,13 @@ export function permissionBindings(grant: PermissionGrant, directory: ResourceDi
     for (const id of sessions) add('sessions.read', { kind: 'session', id }, [...sessionRead, ...conversationRead])
   }
   if (allowed.has('sessions.write')) for (const id of sessions) add('sessions.write', { kind: 'session', id }, [...sessionWrite, ...conversationWrite])
+  if (allowed.has('sessions.read') && allowed.has('canvas.read')) {
+    const directSessions = new Set([...grant.sessions, ...grant.workspaces.flatMap(id => [...directory.sessionsIn(id)])])
+    for (const id of directSessions) {
+      add('canvas.read', { kind: 'session', id }, ['canvas/sharedBoard'])
+      if (allowed.has('canvas.edit')) add('canvas.edit', { kind: 'session', id }, ['canvas/editSharedCard'])
+    }
+  }
   if (allowed.has('workspaces.read') && allowed.has('sessions.read')) {
     // These Game operations resolve project ownership using the target workspace registry.
     // A standalone Session grant and inherited Room children do not grant workspace assets.

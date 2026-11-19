@@ -68,6 +68,7 @@
     "src/client/space/selection.ts",
     "src/client/tab/CanvasSwitcher.tsx",
     "src/client/tab/CanvasTab.tsx",
+    "src/client/tab/SharedBoardTab.tsx",
     "src/client/tab/CanvasTabTitle.tsx",
     "src/client/tab/TabStrip.tsx",
     "src/client/icons-local.tsx"

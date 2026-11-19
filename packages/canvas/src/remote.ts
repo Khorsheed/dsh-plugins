@@ -21,7 +21,7 @@ import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type { CanvasService } from './service.ts'
 import type { CanvasBoardService } from './store.ts'
 import type {
-  BoardAddCommentRequest, BoardArchiveRequest, BoardWorkspaceRequest,
+  SharedCanvas, SharedCardEdit, BoardAddCommentRequest, BoardArchiveRequest, BoardWorkspaceRequest,
   BoardDeleteCanvasRequest, BoardDeleteCanvasResult, BoardDeleteCardRequest,
   BoardAttachImageOutcome, BoardAttachImageRequest,
   BoardBindRequest, BoardBindResult, BoardSelectGenreRequest, CanvasGenreSummary,
@@ -68,6 +68,16 @@ export class CanvasRemoteService extends TypertRemoteService<CanvasRemoteConfig>
 
   private get board(): CanvasBoardService {
     return this.ctx.canvasBoard
+  }
+
+  @Remote('sharedBoard')
+  sharedBoard(sessionId: SessionId): Promise<SharedCanvas | null> {
+    return this.board.sharedBoard(sessionId)
+  }
+
+  @Remote('editSharedCard')
+  async editSharedCard(sessionId: SessionId, request: SharedCardEdit): Promise<boolean> {
+    return this.board.editSharedCard(request, await panelSession(this.ctx, sessionId))
   }
 
   /** List one workspace's pad: active items plus the archive set. */

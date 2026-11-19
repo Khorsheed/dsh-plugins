@@ -50,7 +50,7 @@ import {
   type BoardProposeTypeRequest, type BoardProposeTypeResult, type BoardSetTypeBriefRequest,
   type CanvasImageRef, type CanvasStroke,
   type BoardDeleteCanvasRequest, type BoardDeleteCanvasResult, type BoardDeleteCardRequest, type BoardWorkspaceRequest,
-  type BoardFocusRequest, type BoardFocusResult,
+  type SharedCanvas, type SharedCardEdit, type BoardFocusRequest, type BoardFocusResult,
   type BoardBindRequest, type BoardBindResult, type BoardSelectGenreRequest,
   type CanvasGenreDefinition, type CanvasGenreSummary,
   type BoardImageBytesOutcome, type BoardImageBytesRequest,
@@ -455,6 +455,32 @@ export class CanvasBoardService {
     if (raw === 'missing') return { ok: false, error: 'missing' }
     if (raw === 'corrupt') return { ok: false, error: 'io' }
     return { ok: true, board: raw.board, version: raw.version }
+  }
+
+  /** Only the durable binding selects a member's board. A local focus is transient. */
+  async sharedBoard(sessionId: string): Promise<SharedCanvas | null> {
+    const id = await this.boundCanvasId(sessionId)
+    if (!id) return null
+    const result = await this.readBoard({ canvasId: id })
+    if (!result.ok || result.board.archivedAt) return null
+    const { board } = result
+    return { id, title: board.title, cards: board.cards.filter(card => card.status === 'kept' && card.text).map(card => ({
+      id: card.id, kind: card.kind, category: board.categories.find(category => category.id === card.kind)?.label ?? '', text: card.text,
+    })) }
+  }
+
+  /** Recheck the member's original text on every guarded store retry. */
+  async editSharedCard(request: SharedCardEdit, session: Session): Promise<boolean> {
+    if (!request || await this.boundCanvasId(String(session.id)) !== request.canvasId ||
+      typeof request.text !== 'string' || !request.text.trim() || request.text.length > MAX_CARD_TEXT_LENGTH) return false
+    const result = await this.mutate(request.canvasId, session, (board, now) => {
+      const card = board.cards.find(row => row.id === request.cardId && row.status === 'kept' && row.text)
+      if (board.archivedAt || !card || card.text !== request.expectedText) return 'stale'
+      card.text = request.text.trim()
+      card.updatedAt = now
+      return board
+    })
+    return result.ok
   }
 
   /**

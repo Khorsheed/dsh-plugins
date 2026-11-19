@@ -162,7 +162,7 @@ interface Bench {
 /** One board service over a fresh fake filesystem — a backend that does not confine. */
 function harness(removeTree?: (fs: FakeFs, path: string) => Promise<void>): Bench {
   const fs = new FakeFs()
-  const ctx = { fs } as unknown as Context
+  const ctx = { fs, emit() {} } as unknown as Context
   const pad = new CanvasService(ctx)
   ;(ctx as { canvasStore?: CanvasService }).canvasStore = pad
   const remove = removeTree ?? (async (target: FakeFs, path: string) => { target.removeTree(path) })
@@ -202,6 +202,26 @@ async function readBoard(board: CanvasBoardService, canvasId: string): Promise<C
   if (!read.ok) throw new Error(`expected a readable board, got ${read.error}`)
   return read.board
 }
+
+it('shares only kept text from the durable binding and rejects stale edits and previous bindings', async () => {
+  const { board } = harness()
+  const shared = await createBoard(board)
+  const personal = await createBoard(board, 'Private')
+  await board.putCard({ canvasId: shared.id, kind: 'fragment', text: 'First' }, SESSION)
+  await board.putCard({ canvasId: shared.id, kind: 'fragment', text: 'Archived' }, SESSION)
+  const [first, archived] = (await readBoard(board, shared.id)).cards
+  await board.patchCard({ canvasId: shared.id, cardId: archived!.id, status: 'archived' }, SESSION)
+  expect(await board.sharedBoard(SESSION.id)).toBeNull()
+  await board.bindSession({ canvasId: shared.id }, SESSION)
+  expect(await board.sharedBoard(SESSION.id)).toEqual({ id: shared.id, title: shared.title,
+    cards: [{ id: first!.id, text: 'First', kind: 'fragment', category: '' }] })
+  const edit = { canvasId: shared.id, cardId: first!.id, expectedText: 'First', text: 'Second' }
+  expect(await board.editSharedCard(edit, SESSION)).toBe(true)
+  expect(await board.editSharedCard({ ...edit, text: 'Late' }, SESSION)).toBe(false)
+  await board.bindSession({ canvasId: personal.id }, SESSION)
+  expect(await board.editSharedCard({ ...edit, expectedText: 'Second' }, SESSION)).toBe(false)
+  expect((await readBoard(board, shared.id)).cards[0]!.text).toBe('Second')
+})
 
 describe('CanvasBoardService.createCanvas + readBoard', () => {
   it('round-trips a new board with a state-dir-shaped id', async () => {

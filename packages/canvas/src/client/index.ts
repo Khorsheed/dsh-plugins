@@ -61,6 +61,7 @@ import { DESK_OWNER, DESK_ROW_KIND, DESK_WROTE_KIND, deskDestinationsOf, deskRow
 import { DeskWroteNode } from './open/DeskWroteNode.tsx'
 import { DeskAttachment } from './open/DeskAttachment.tsx'
 import { CanvasTab } from './tab/CanvasTab.tsx'
+import { SharedBoardTab } from './tab/SharedBoardTab.tsx'
 import { CanvasTabTitle } from './tab/CanvasTabTitle.tsx'
 import { CANVAS_CHILD_SLOTS, type CanvasNavParams, type CanvasNavService } from './slots.ts'
 import { followerHostOf, registerDestinationCards, startNavFollower } from '@khorsheed/dsh-client-ui-agent-nav/src/client/index.ts'
@@ -401,6 +402,8 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     return () => { unsubscribe(); toggle.setReady(false) }
   }, 'canvas: tab type visibility')
 
+  const memberView = !!(globalThis as { __DSH_COLLABORATION_MEMBER__?: unknown }).__DSH_COLLABORATION_MEMBER__
+
   // Stage two: the tab body and its chip, both under this package's id in the
   // keyed seats. The chip registers because the surface now holds more than the
   // board: with a card showing, a chip that still says 画布 leaves the reader
@@ -411,8 +414,8 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     locale: NS,
     // The genre seats (slots.ts): a genre plugin fills them, the tab renders them.
     children: CANVAS_CHILD_SLOTS,
-    inject: tabFace,
-  }, CanvasTab)), 'canvas: tab body')
+    inject: sessionId => memberView ? { ...tabFace(sessionId), sharedApi: ctx.get('remote.canvas') as CanvasRemote | undefined } : tabFace(sessionId),
+  }, memberView ? SharedBoardTab : CanvasTab)), 'canvas: tab body')
 
   ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register({
     name: 'sidebar.right.pane.tab.title',
@@ -599,7 +602,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     listCanvases: () => requireRemote().listCanvases(),
     openCanvas: canvasId => { go({ canvasId }, sessionId) },
   })
-  ctx.effect(() => toolSlots.inject('conversation.session.header.actions', () => toolSlots.register({
+  if (!memberView) ctx.effect(() => toolSlots.inject('conversation.session.header.actions', () => toolSlots.register({
     name: 'conversation.session.header.actions',
     id: 'canvas-bind',
     // After the static context (the preset label) and room's invite (30).

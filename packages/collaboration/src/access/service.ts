@@ -13,7 +13,9 @@ export interface CollaborationMembers {
   handle(endpoint: string, payload: unknown, signal: AbortSignal, peer: Peer): Promise<any>
 }
 function included(candidate: PermissionGrant, ceiling: PermissionGrant, resources: ResourceDirectory): boolean {
-  const sessions = new Set([...ceiling.sessions, ...ceiling.workspaces.flatMap(id => [...resources.sessionsIn(id)])])
+  const direct = new Set([...ceiling.sessions, ...ceiling.workspaces.flatMap(id => [...resources.sessionsIn(id)])])
+  if (candidate.permissions.includes('canvas.read') && !candidate.sessions.every(id => direct.has(id))) return false
+  const sessions = new Set(direct)
   for (const id of resources.relatedSessions?.([...sessions]) ?? []) sessions.add(id)
   return candidate.permissions.every(p => ceiling.permissions.includes(p)) && candidate.sessions.every(id => sessions.has(id))
     && candidate.workspaces.every(id => ceiling.workspaces.includes(id)) && candidate.settings.every(ns => ceiling.settings.includes(ns))
@@ -152,6 +154,7 @@ export function installMemberAccess(ctx: any, directory: string, registry?: Mach
             const directory = scope.get('workspaceRegistry')
             const workspaces = (directory?.list?.() ?? []).filter((row: any) => owner || scope.remoteAccess.decide({ principal: peer.principal, action: 'workspace/follow', resources: [{ kind: 'workspace', id: row.id }] }).kind === 'allow').map((row: any) => ({ id: row.id, name: row.title ?? row.name ?? row.path }))
             return { ok: true, value: { host: registry ? (await registry.read()).entry : undefined, origin: provider?.publicOrigin,
+              sharedCanvas: typeof scope.get('canvasBoard')?.sharedBoard === 'function',
               workspaceGames: typeof scope.get('gameStore')?.workspaceGames === 'function',
               accountSource: provider?.label, accounts: canManage ? await provider?.accounts?.() ?? [] : [], workspaces,
               settings: owner ? (scope.get('settings')?.describe({ redactSecrets: true }) ?? []).map((row: any) => row.ns).filter((ns: string) => !/collaboration/i.test(ns)) : [],

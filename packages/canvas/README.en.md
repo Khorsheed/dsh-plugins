@@ -10,6 +10,8 @@ Whether it's an article, a novel, or your take on a book you just finished, the 
 
 <img src="https://raw.githubusercontent.com/Khorsheed/dsh-basic/main/docs/screenshots/canvas-board.png" width="560" alt="The canvas in the right sidebar: a row of canvas tabs on top, a board of cards filtered by category below, with fragment, question and reference cards and one dashed suggested card">
 
+To collaborate through Machine Connections, bind a canvas to the shared conversation and grant the member permission to read or edit its text cards. Open Canvas in that conversation to see the kept text cards. Saved edits appear automatically for other members viewing the board.
+
 ## What it does
 
 - **One canvas per topic**: the Canvas tab in the right sidebar has a row of tabs, one per canvas; switch away and back and you're still on the card you were reading.

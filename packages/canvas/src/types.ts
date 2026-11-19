@@ -1130,6 +1130,20 @@ export interface CanvasStats {
   lastActiveAt: string
 }
 
+/** Member projection of kept text cards in the bound canvas. */
+export interface SharedCanvas {
+  id: string
+  title: string
+  cards: { id: string; kind: string; category: string; text: string }[]
+}
+
+export interface SharedCardEdit {
+  canvasId: string
+  cardId: string
+  expectedText: string
+  text: string
+}
+
 /** One canvas's `canvas.json`: metadata plus every card plus the counters. */
 export interface CanvasBoard {
   readonly id: string

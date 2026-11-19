@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record: the git blob hash of each side as of the
+# last confirmed-consistent state. Both languages carry equal authority; after
+# editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-11-19-bound-canvas-collaboration.md
+.agents/notes/implemented/feature/2026-11-19-bound-canvas-collaboration.md: 58dc9ec17cd92fe6551d6b27c3481a3a356812d4
+.agents/notes/implemented/feature/2026-11-19-bound-canvas-collaboration.zh.md: 44642550a4214e1ca52047c0c4a1d6dfd22f4eb3

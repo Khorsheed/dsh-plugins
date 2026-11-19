@@ -2,6 +2,16 @@
 
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
+  'shared.editor': '可编辑',
+  'shared.viewer': '仅查看',
+  'shared.edit': '编辑卡片',
+  'shared.save': '保存修改',
+  'shared.cancel': '取消',
+  'shared.unbound': '此会话还没有绑定可共享的画布。',
+  'shared.denied': '暂时无法查看此画布。',
+  'shared.empty': '还没有可查看的文字卡片。',
+  'shared.stale': '保存失败。请核对最新卡片后再编辑。',
+  'shared.loading': '正在读取画布…',
   'tab.label': '画布',
   'guide.description': '灵感画布——一块卡板；点卡片就地展开全文，面包屑带你回来',
 
@@ -455,6 +465,16 @@ export const zh = {
 
 /** English dictionary (same key set). */
 export const en: Record<keyof typeof zh, string> = {
+  'shared.editor': 'Can edit',
+  'shared.viewer': 'View only',
+  'shared.edit': 'Edit card',
+  'shared.save': 'Save changes',
+  'shared.cancel': 'Cancel',
+  'shared.unbound': 'This session has no shared canvas.',
+  'shared.denied': 'This canvas is unavailable.',
+  'shared.empty': 'There are no text cards to show.',
+  'shared.stale': 'Could not save. Check the latest card before editing again.',
+  'shared.loading': 'Loading canvas…',
   'tab.label': 'Canvas',
   'guide.description': 'The idea canvas — one board of cards; click a card to read it in place, and the breadcrumb takes you back',
 
