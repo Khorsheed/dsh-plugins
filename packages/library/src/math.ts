@@ -54,3 +54,53 @@ export function splitMath(text: string): readonly MathPart[] {
   if (plainFrom < text.length) parts.push({ text: text.slice(plainFrom) })
   return parts
 }
+
+const PROSE_CHARACTER = /[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]/u
+
+function proseAt(text: string, at: number): boolean {
+  const character = text[at]
+  return character !== undefined && PROSE_CHARACTER.test(character)
+}
+
+function nextProse(text: string, from: number): boolean {
+  for (let at = from; at < text.length; at += 1) {
+    if (!/\s/.test(text[at]!)) return proseAt(text, at)
+  }
+  return false
+}
+
+/** Split bare learner input into literal prose and TeX runs, retaining boundary whitespace. */
+export function splitBareMath(text: string): readonly MathPart[] {
+  if (/\\begin\s*\{/.test(text)) return [{ tex: text }]
+  const parts: MathPart[] = []
+  let from = 0
+  let braces = 0
+  let mode: 'text' | 'math' | undefined
+  for (let at = 0; at < text.length; at += 1) {
+    const character = text[at]!
+    if (character === '\\') {
+      if (mode === undefined) mode = 'math'
+      else if (mode !== 'math') {
+        parts.push({ text: text.slice(from, at) })
+        from = at
+        mode = 'math'
+      }
+      at += 1
+      continue
+    }
+    if (character === '{') braces += 1
+    else if (character === '}') braces = Math.max(0, braces - 1)
+    const next = braces > 0 ? 'math' as const
+      : /\s/.test(character) ? (mode === 'text' || nextProse(text, at + 1) ? 'text' as const : 'math' as const)
+      : proseAt(text, at) ? 'text' as const : 'math' as const
+    if (mode === undefined) { mode = next; continue }
+    if (next !== mode) {
+      const value = text.slice(from, at)
+      parts.push(mode === 'text' ? { text: value } : { tex: value })
+      from = at
+      mode = next
+    }
+  }
+  if (from < text.length) parts.push(mode === 'text' ? { text: text.slice(from) } : { tex: text.slice(from) })
+  return parts
+}

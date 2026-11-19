@@ -10,7 +10,7 @@ import katex from 'katex'
 import { splitMath } from '../math.ts'
 import css from './LibraryPane.module.css'
 
-export { splitMath } from '../math.ts'
+export { splitBareMath, splitMath } from '../math.ts'
 
 /** One TeX segment, rendered to MathML; falls back to the source text. */
 export function Tex({ tex, block, displayStyle }: { tex: string; block?: boolean; displayStyle?: boolean }): ReactNode {

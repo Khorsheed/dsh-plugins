@@ -73,3 +73,11 @@ Rejected: a CSS-only fix. KaTeX has already discarded source newlines before the
 The display-style formulas inherited the reading font (17px on touch), and three layers of vertical padding made the preview taller than the answer itself. The preview now uses the panel's meta font (13px on touch), 4px outer / 2px body / 2px top / 3px bottom math padding, and 1.45 line height. Display style stays, so limits and fractions remain legible rather than reverting to cramped inline math.
 
 Browser acceptance measures a three-line preview at 13px and about 120px, down from 17px and 166px, with equal client/scroll heights. An aligned environment also remains whole with no KaTeX error or clipping.
+
+## Follow-up (2026-11-19): prose keeps its spaces
+
+Bare preview sent Chinese prose and formulas to KaTeX as one formula, so source spaces disappeared at boundaries such as 「得 2x」 and 「得 \\frac」. `splitBareMath` now separates literal prose (CJK and full-width punctuation) from TeX runs. Boundary whitespace belongs to the prose run; only formula internals use TeX's spacing rules. A backslash switches into math before command characters are skipped, braces keep `\text{中文}` intact, and `\begin` environments stay in one render.
+
+Rejected: replacing every source space with an explicit TeX space. That would alter formula kerning and can break structural commands; literal prose and math need separate renderers.
+
+`tests/math.client.spec.tsx` covers boundary text, a formula beginning with `\frac`, `\text{中文}`, and a Chinese `aligned` environment. Browser acceptance confirms the spaces after 「得」 are visible in both positions.

@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
-import { splitMath } from '../src/math.ts'
+import { splitBareMath, splitMath } from '../src/math.ts'
 import { MathText, Tex } from '../src/client/math.tsx'
 import { zh } from '../src/client/locales.ts'
 import { QuizView } from '../src/client/views/quiz.tsx'
@@ -36,6 +36,19 @@ describe('library math delimiters', () => {
       { text: String.raw`价格 \$5，公式 ` },
       { tex: String.raw`x+\$5`, block: false },
     ])
+  })
+
+  it('keeps literal prose and its boundary spaces out of TeX', () => {
+    expect(splitBareMath('一阶求导得 2x+x\\frac{dy}{dx}=0，代入点（1,1），得 \\frac{dy}{dx}=-1')).toEqual([
+      { text: '一阶求导得 ' },
+      { tex: '2x+x\\frac{dy}{dx}=0' },
+      { text: '，代入点（' },
+      { tex: '1,1' },
+      { text: '），得 ' },
+      { tex: '\\frac{dy}{dx}=-1' },
+    ])
+    expect(splitBareMath('\\text{中文}')).toEqual([{ tex: '\\text{中文}' }])
+    expect(splitBareMath('\\begin{aligned}一&=1\\\\二&=2\\end{aligned}')).toEqual([{ tex: '\\begin{aligned}一&=1\\\\二&=2\\end{aligned}' }])
   })
 
   it('renders every supported delimiter, including block math', () => {
@@ -86,6 +99,12 @@ describe('library math typesetting', () => {
     expect(multiline.querySelectorAll('[class*="answerPreviewLine"]')).toHaveLength(3)
     expect(multiline.querySelectorAll('math')).toHaveLength(2)
     expect(multiline.querySelector('.katex-error')).toBeNull()
+
+    fireEvent.change(box, { target: { value: '一阶求导得 2x\\frac{dy}{dx}=0，得 \\frac{dy}{dx}=-1' } })
+    const spaced = screen.getByText('预览').parentElement!
+    expect([...spaced.querySelectorAll('[class*="answerPreviewText"]')].map(element => element.textContent)).toEqual(['一阶求导得 ', '，得 '])
+    expect(spaced.querySelectorAll('math')).toHaveLength(2)
+    expect(spaced.querySelector('.katex-error')).toBeNull()
 
     fireEvent.change(box, { target: { value: String.raw`\begin{aligned}
 a&=1\\

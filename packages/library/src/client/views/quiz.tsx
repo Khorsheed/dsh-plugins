@@ -18,7 +18,7 @@ import { LEITNER_INTERVAL_DAYS, type LibraryAssessResult, type LibraryCard, type
 import { choiceIndex, choiceOptions, clozeOf, judgeFill, letterMarks, pickMode, spellMatches } from '../judge.ts'
 import { profileOf, type LibraryProfile } from '../../profiles.ts'
 import { clearQuizDraft, loadQuizDraft, saveQuizDraft } from '../quiz-drafts.ts'
-import { MathText, splitMath, Tex } from '../math.tsx'
+import { MathText, splitBareMath, splitMath, Tex } from '../math.tsx'
 import { Highlight, outcome, shortGloss, StateLine, useLoad, value, type ViewProps } from '../ui.tsx'
 import { IconCheckOutlineMedium } from '../icons.tsx'
 import { IconChatOutlineMedium, IconFlagOutlineMedium } from '../icons-local.tsx'
@@ -434,6 +434,12 @@ function answerPreviewLines(text: string): readonly string[] {
   return lines
 }
 
+function BareAnswerLine({ line }: { line: string }): ReactNode {
+  return <>{splitBareMath(line).map((part, at) => part.tex === undefined
+    ? <span className={css.answerPreviewText} key={at}>{part.text}</span>
+    : <Tex key={at} tex={part.tex} displayStyle />)}</>
+}
+
 /** The answer box's live math preview: delimited prose renders in place; bare input keeps its hard lines and renders each as display-style math. */
 function AnswerPreview({ text, t }: { text: string; t: ViewProps['p']['t'] }): ReactNode {
   const delimited = splitMath(text).some(part => part.tex !== undefined)
@@ -445,7 +451,7 @@ function AnswerPreview({ text, t }: { text: string; t: ViewProps['p']['t'] }): R
       <span className={css.answerPreviewBody}>
         <span className={css.answerPreviewMath}>
           {bare
-            ? answerPreviewLines(text).map((line, at) => <span className={css.answerPreviewLine} key={at}>{line.trim() === '' ? ' ' : <Tex tex={line} displayStyle />}</span>)
+            ? answerPreviewLines(text).map((line, at) => <span className={css.answerPreviewLine} key={at}>{line.trim() === '' ? ' ' : <BareAnswerLine line={line} />}</span>)
             : <MathText text={text} displayStyle />}
         </span>
       </span>
