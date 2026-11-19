@@ -5,13 +5,12 @@ import { homedir } from 'node:os'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { randomBytes } from 'node:crypto'
-import { createRequire } from 'node:module'
-const require = createRequire(import.meta.url), yaml = require('yaml')
 const repo = resolve(import.meta.dirname, '../../..'), pkg = resolve(import.meta.dirname, '..')
 const harness = process.env.DSH_HARNESS ?? join(homedir(), 'code/deepseek-harness')
-const game = process.argv.includes('--game')
-const targetPort = game ? 4998 : 4898
-const root = join(pkg, game ? 'dev/lib/game-acceptance' : 'lib/product-acceptance'), runtimeFile = join(root, 'runtime.json')
+const canvas = process.argv.includes('--canvas')
+const game = canvas || process.argv.includes('--game')
+const targetPort = canvas ? 5098 : game ? 4998 : 4898
+const root = join(pkg, canvas ? 'dev/lib/canvas-demo' : game ? 'dev/lib/game-acceptance' : 'lib/product-acceptance'), runtimeFile = join(root, 'runtime.json')
 await mkdir(root, { recursive: true, mode: 0o700 })
 const identityFile = join(root, 'accounts.json')
 try { await readFile(identityFile) } catch { await writeFile(identityFile, JSON.stringify({ origin: `http://127.0.0.1:${targetPort}`, keys: { alice: randomBytes(32).toString('base64url'), bob: randomBytes(32).toString('base64url') } }), { mode: 0o600 }) }
@@ -25,7 +24,7 @@ try {
   for (const [role, port] of [['target', targetPort], ['alice', targetPort - 2], ['bob', targetPort - 1]] as const) {
     const home = join(root, role), profile = join(home, 'profiles/product'), documents = join(home, 'documents')
     await mkdir(profile, { recursive: true }); await mkdir(documents, { recursive: true })
-    const names = role !== 'target' ? ['collaboration'] : game ? ['collaboration', 'game'] : ['collaboration', 'room', 'local-agent', 'local-agent-kimi']
+    const names = role !== 'target' ? ['collaboration'] : game ? ['collaboration', 'game', ...(canvas ? ['canvas'] : [])] : ['collaboration', 'room', 'local-agent', 'local-agent-kimi']
     const dependencies = Object.fromEntries(names.map(name => ['@khorsheed/dsh-' + name, name === 'collaboration' && process.env.COLLABORATION_TARBALL ? 'file:' + resolve(process.env.COLLABORATION_TARBALL) : 'link:' + join(repo, 'packages', name)]))
     await writeFile(join(profile, 'package.json'), JSON.stringify({ name: 'collaboration-acceptance-' + role, private: true, dependencies, dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', ...Object.keys(dependencies)] } } }))
     await writeFile(join(profile, 'pnpm-workspace.yaml'), 'packages:\n  - .\nnodeLinker: hoisted\nautoInstallPeers: false\n')
@@ -38,6 +37,7 @@ try {
       { id: 'session-query-sqlite', config: { path: ':memory:', openAt: 'first-search' } },
       { id: 'workspace-controller', config: { documentsDirectory: documents } },
     ]
+    if (role === 'target' && canvas) rows.push({ insert: [{ id: 'canvas-demo-session', name: join(import.meta.dirname, 'canvas-demo-session.mjs') }] })
     if (role === 'target' && !game) {
       const agentHome = join(home, 'local-agent/kimi'); await mkdir(agentHome, { recursive: true, mode: 0o700 })
       await writeFile(join(agentHome, 'endpoint-auth.json'), JSON.stringify(endpoint), { mode: 0o600 })
@@ -57,7 +57,7 @@ try {
           ],
         } }] })
     }
-    const patch = join(home, 'development.patch.yml'); await writeFile(patch, yaml.stringify(rows))
+    const patch = join(home, 'development.patch.yml'); await writeFile(patch, JSON.stringify(rows, null, 2))
     const install = spawn('pnpm', ['install', '--ignore-workspace'], { cwd: profile, stdio: 'ignore' })
     if ((await once(install, 'exit'))[0] !== 0) throw Error(role + ' profile install failed')
     const log = await open(join(home, 'host.log'), 'a', 0o600)

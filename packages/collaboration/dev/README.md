@@ -46,3 +46,7 @@ After building the human-members changes, restart the owner fixture with `--resu
 ## Workspace Game acceptance
 
 Build Game and collaboration first. Start `pnpm exec tsx packages/collaboration/dev/run-product.mts --game`, then run `pnpm exec tsx packages/collaboration/dev/verify-workspace-game.mts` in another terminal. The isolated target runs on 4998 and the two entries on 4996 and 4997. This run needs Chrome and uses local test accounts without a model provider. It seeds a shared and a private game in the fixture home, checks both native players, changes a slider as Bob and revokes Bob while Alice continues. Runtime login data stays in the private ignored fixture directory.
+
+## Local Canvas and Game demo
+
+Build Canvas, Game and collaboration. Start `pnpm exec tsx packages/collaboration/dev/run-product.mts --canvas` and wait for all three hosts. In another terminal run `pnpm exec tsx packages/collaboration/dev/serve-canvas-demo.mts`. Open the private URL in `dev/lib/canvas-demo/guide.json`. Two tabs of one browser can open Alice and Bob from the same guide. The target on 5098 holds one pinned conversation with a bound canvas and a checked Game build. Alice views and plays. Bob can also edit text and tune the game. The launcher on 5099 issues a fresh member handoff for each click. Existing fixture data persists across restarts. Run `pnpm exec tsx packages/collaboration/dev/verify-canvas-demo.mts` before handing over the fixture. It opens both member tabs and restores the sample text after checking a saved edit.
