@@ -52,7 +52,7 @@ try {
     state = (await call(page, '/api/collaboration.registry', { method: 'state' })).value
     let target = state.machines.find((m: any) => m.kind === 'share' && m.address === invitations.links[actor])
     if (!target) {
-      await clickText(page, '接受邀请')
+      await clickText(page, '加入')
       await page.waitForFunction(() => [...document.querySelectorAll('[data-connection-id]')].some(e => e.textContent?.includes('共享会话')), { timeout: 30000 })
       state = (await call(page, '/api/collaboration.registry', { method: 'state' })).value
       target = state.machines.find((m: any) => m.kind === 'share' && m.address === invitations.links[actor])
@@ -109,8 +109,9 @@ try {
   })
   await owner.waitForSelector(`[data-row-key="session:${invitations.sessionId}"]`)
   await owner.click(`[data-row-key="session:${invitations.sessionId}"]`)
-  await owner.waitForSelector('[aria-label="管理协作者"]')
-  await owner.click('[aria-label="管理协作者"]')
+  await owner.waitForSelector('::-p-text(成员)', { visible: true }); await owner.click('::-p-text(成员)')
+  await owner.waitForSelector('summary::-p-text(更多操作)'); await owner.click('summary::-p-text(更多操作)')
+  await owner.click('button::-p-text(官方 Liveshare 分享)')
   const stoppedId = new URL(invitations.links.alice).searchParams.get('shareId')
   await owner.waitForSelector(`[data-share-id="${stoppedId}"]`)
   await owner.$eval(`[data-share-id="${stoppedId}"]`, (row: Element) => [...row.querySelectorAll('button')].find(b => b.textContent === '停止此分享')!.click())
@@ -143,7 +144,7 @@ try {
   await pages[0].waitForFunction((id: string) => !document.querySelector(`[data-connection-id="${id}"]`), {}, shared[0])
   await pages[0].type('[aria-label="协作名称"]', '共同开发 · cloud Room')
   await pages[0].type('[aria-label="协作邀请链接"]', fresh)
-  await clickText(pages[0], '接受邀请')
+  await clickText(pages[0], '加入')
   await pages[0].waitForFunction(() => [...document.querySelectorAll('[data-connection-id]')].some(e => e.textContent?.includes('共享会话')))
   const restored = (await call(pages[0], '/api/collaboration.registry', { method: 'state' })).value
   shared[0] = restored.machines.find((m: any) => m.address === fresh).id

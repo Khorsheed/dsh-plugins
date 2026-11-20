@@ -109,13 +109,9 @@ try {
       assert.equal((await call('workspaceFiles/read', files(file))).ok, false)
       assert.equal((await call('game/workspaceGames', { sessionId })).ok, false)
       assert.equal((await image(shot)).ok, false)
-      const request = { sessionId, id: crypto.randomUUID(), text: '可以再试一次' }
-      for (let i = 0; i < 2; i++) assert.equal((await call('collaborationMembers/addFeedback', { request })).ok, true)
-      const notes = await rpc('collaborationMembers/feedback', { request: { sessionId } })
-      assert.equal(notes.filter((n: any) => n.text === request.text && n.author === 'Alice').length, 1)
       await update({ action: 'revoke', id: member.id })
       assert.equal((await call('game/sessionGame', { sessionId }).catch(() => ({ ok: false }))).ok, false)
-      console.log('PASS bound game, session-only file restrictions, named feedback with retry, and revocation through Alice’s entry')
+      console.log('PASS bound game, session-only file restrictions, and revocation through Alice’s entry')
     }
   }
   const ownerPage = await browser.newPage()
@@ -133,14 +129,9 @@ try {
   await clickText('邀请其他人')
   await ownerPage.waitForSelector('[aria-label="工作区"]')
   await ownerPage.select('[aria-label="工作区"]', workspaceId)
-  await clickText('编辑 Bob 的权限')
   for (const width of [1460, 420]) {
     await ownerPage.setViewport({ width, height: 900 })
-    const aligned = await ownerPage.$eval('[data-collaboration-members] input[type=checkbox]', (input: HTMLInputElement) => {
-      const box = input.getBoundingClientRect(), label = input.closest('label')!.querySelector('span')!.getBoundingClientRect()
-      return box.width > 0 && box.right <= label.left && box.top < label.bottom && box.bottom > label.top
-    })
-    assert.ok(aligned, 'checkbox and its label share a row at ' + width)
+    await ownerPage.waitForSelector('button::-p-text(撤销此工作区授权)', { visible: true })
   }
-  console.log('PASS native host permission editor and aligned checkboxes at desktop and phone widths')
+  console.log('PASS scoped revocation at desktop and phone widths')
 } finally { await browser.close() }

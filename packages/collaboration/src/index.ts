@@ -5,7 +5,7 @@ import { ParticipantAccess } from './participant-access.ts'
 import { installPageCarrier } from './page-carrier.ts'
 import { installMemberAccess } from './access/service.ts'
 import { installMemberHost } from './access/host.ts'
-import { applicationPath, bookmarkLink, oncePath, membershipPath, guestLink } from './member-link.ts'
+import { applicationPath, oncePath, membershipPath, guestLink } from './member-link.ts'
 import { redeemGuest, guestHeaders } from './access/guest.ts'
 import { MemberError } from './access/members.ts'
 import { MemberAccess } from './member-access.ts'
@@ -19,7 +19,7 @@ export function registryHandler(registry: MachineRegistry) {
     if (signal.aborted) return failure('cancelled', '请求已取消。')
     try {
       if (method === 'state') return { ok: true as const, value: await registry.read() }
-      if (method === 'update') return { ok: true as const, value: await registry.update(payload) }
+      if (method === 'update' && ['add', 'rename', 'remove'].includes((payload as { action?: string })?.action ?? '')) return { ok: true as const, value: await registry.update(payload) }
       return failure('not-found', '不支持的操作。')
     } catch (error) {
       return error instanceof RegistryError ? failure(error.code, error.message) : failure('storage-unavailable', '入口配置无法保存，请检查存储后重试。')
@@ -77,11 +77,8 @@ export function apply(ctx: any, config: Config = {}): void {
             if (local.machines.some(m => m.address === joined.address && m.kind === 'member')) return local
             return registry.update({ action: 'join', ...joined, revision: local.revision })
           }
-          if (applicationPath.test(url.pathname) && !scope.get('collaborationMemberConnector')) {
-            return registry.update({ action: 'bookmark', name: body.name, address: body.address, revision: body.revision })
-          }
-          if (applicationPath.test(url.pathname)) await members.invitation(bookmarkLink(body.address).address, 'POST', signal)
-          else if (url.searchParams.has('collaborationHost')) await members.connect(body.address, signal)
+          if (applicationPath.test(url.pathname)) throw new RegistryError('old-invitation', '请联系分享方生成一次性邀请链接。')
+          if (url.searchParams.has('collaborationHost')) await members.connect(body.address, signal)
           else await participants.inspect(body.address, signal)
           signal.throwIfAborted()
           return registry.update({ action: 'join', name: body.name, address: body.address, revision: body.revision })

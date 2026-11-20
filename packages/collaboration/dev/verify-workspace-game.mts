@@ -70,7 +70,7 @@ try {
     }
     await page.type('[aria-label="协作名称"]', '试玩宿主')
     await page.type('[aria-label="协作邀请链接"]', ctx.origin + '/?collaborationHost=' + ctx.host.id + '&member=' + member.id)
-    await click(page, '接受邀请')
+    await click(page, '加入')
     await page.waitForFunction(() => document.querySelectorAll('[data-connection-id]').length === 1)
     const id = await page.$eval('[data-connection-id]:last-child', (e: HTMLElement) => e.dataset.connectionId)
     await page.select('[aria-label="切换开发机"]', id)

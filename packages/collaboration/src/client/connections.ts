@@ -124,8 +124,8 @@ export class Connections {
     const address = invitationAddress(invitation)
     const url = new URL(address)
     if (oncePath.test(url.pathname) && !name.trim()) throw Error('请填写你在会话中显示的名字。')
-    const title = applicationPath.test(url.pathname) ? bookmarkLink(invitation).title : ''
-    await this.managed.join(name.trim() || title || url.host, address)
+    if (applicationPath.test(url.pathname)) throw Error('请联系分享方生成一次性邀请链接。')
+    await this.managed.join(name.trim() || url.host, address)
   }
   async rename(id: string, name: string): Promise<void> {
     if (this.managed) return this.managed.rename(id, name)

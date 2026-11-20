@@ -47,40 +47,24 @@ try {
   const invitations: Record<string, string> = {}
   await click(owner, '工作区成员')
   for (const actor of ['alice', 'bob']) {
-    const account = JSON.stringify(['acceptance', 'local', actor])
     await click(owner, '邀请成员')
-    await owner.select('[aria-label="协作账号"]', account)
-    await click(owner, '保存成员授权')
-    await owner.waitForSelector('[aria-label="成员邀请链接"]')
-    if (actor === 'alice') {
-      await click(owner, '宿主管理')
-      await click(owner, '添加管理授权')
-      await owner.select('[aria-label="协作账号"]', account)
-      for (const label of ['查看插件', '查看设置（密钥已隐藏）', '查看成员和授权']) {
-        await owner.evaluate((label: string) => {
-          const box = [...document.querySelectorAll('label')].find(node => node.textContent === label)?.querySelector('input')
-          if (!box) throw Error(label)
-          if (!box.checked) box.click()
-        }, label)
-      }
-      await click(owner, '保存成员授权')
-    }
+    await click(owner, '创建邀请链接')
     await owner.waitForSelector('[aria-label="成员邀请链接"]')
     invitations[actor] = await owner.$eval('[aria-label="成员邀请链接"]', (e: HTMLInputElement) => e.value)
-    if (actor === 'alice') await click(owner, '工作区成员')
   }
-  pass('owner uses native plugin page to enable sharing and grant Alice/Bob separate permissions')
+  pass('owner uses native plugin page to enable sharing and grant Alice/Bob individual invitations')
   const pages: any[] = []
   for (const actor of ['alice', 'bob']) {
     const page = await login(actor); pages.push(page)
     await page.select('[aria-label="切换开发机"]', 'manage')
     await page.waitForFunction(() => [...document.querySelectorAll('button')].some(n => n.textContent?.trim() === '开发机连接'))
     await click(page, '开发机连接'); await click(page, '接受协作邀请')
-    await page.type('[aria-label="协作名称"]', '共同开发机')
+    await page.type('[aria-label="协作名称"]', actor)
     await page.type('[aria-label="协作邀请链接"]', invitations[actor])
-    await click(page, '接受邀请')
-    await page.waitForFunction(() => [...document.querySelectorAll('[data-connection-id]')].some(e => e.textContent?.includes('共同开发机')))
-    const id = await page.$eval('[data-connection-id]:last-child', (e: Element) => e.getAttribute('data-connection-id'))
+    await click(page, '加入')
+    const membershipPath = new URL(invitations[actor]!).pathname.replace('/once/', '/membership/')
+    const row = await page.waitForFunction((path: string) => [...document.querySelectorAll('[data-connection-id]')].find(e => e.textContent?.includes(path)), {}, membershipPath)
+    const id = await row.asElement().evaluate((e: Element) => e.getAttribute('data-connection-id'))
     await page.select('[aria-label="切换开发机"]', id)
     await page.waitForFunction(() => location.hostname.startsWith('machine-') && !!document.querySelector('[aria-label="切换开发机"]'), { timeout: 45000 })
     await new Promise(r => setTimeout(r, 1500))
@@ -88,7 +72,7 @@ try {
     console.log(actor, 'controls', await page.$$eval('button', (es: Element[]) => es.map(e=>({text:e.textContent?.trim(), label:e.getAttribute('aria-label')})).filter(e=>e.label?.includes('会话')||e.text==='选择工作区')))
     await page.screenshot({ path: new URL(actor + '.png', root).pathname })
     assert.equal(await page.$('iframe'), null)
-    pass(actor + ' accepts account-bound invitation from own entry and opens the target in the same window')
+    pass(actor + ' accepts single-use invitation from own entry and opens the target in the same window')
   }
   await pages[0].click('[data-row-key^="workspace:"]')
   console.log('afterworkspace', (await pages[0].$eval('body', (e: HTMLElement) => e.innerText)).slice(0, 2000))

@@ -140,8 +140,9 @@ try {
   })
   await owner.waitForSelector(`[data-row-key="session:${sid}"]`)
   await owner.click(`[data-row-key="session:${sid}"]`)
-  await owner.waitForSelector('[aria-label="管理协作者"]')
-  await owner.click('[aria-label="管理协作者"]')
+  await owner.waitForSelector('::-p-text(成员)', { visible: true }); await owner.click('::-p-text(成员)')
+  await owner.waitForSelector('summary::-p-text(更多操作)'); await owner.click('summary::-p-text(更多操作)')
+  await owner.click('button::-p-text(官方 Liveshare 分享)')
   await owner.waitForSelector(`[data-share-id="${aliceShare.shareId}"]`)
   await owner.evaluate((id: string) => {
     const row = document.querySelector(`[data-share-id="${id}"]`)!

@@ -3,24 +3,6 @@ import { PanelHeader, PanelRoot } from '@khorsheed/dsh-client-ui-panel-kit/src/c
 import { currentRoomScope, SessionInvitations, singleRecipient, type InvitationRead, type ShareRemote } from './invitations.ts'
 import css from './style.module.css'
 
-/** Pure UI integration: there is no preset-owned tool row to gate this owner administration surface. */
-export function applyInvitations(ctx: any): void {
-  if ((globalThis as any).__DSH_LIVESHARE_VIEWER__ !== undefined) return
-  ctx.inject(['remote.liveshareShares'], (scope: any) => {
-    const shares: ShareRemote = scope.get('remote.liveshareShares')
-    if (!['create', 'list', 'stop', 'addSessions', 'setCapabilities', 'capabilities', 'identity', 'relay'].every(key => typeof (shares as any)?.[key] === 'function')) return
-    function Action({ sessionId, useSessions }: any) {
-      const title = useSessions((state: any) => state.byId[sessionId]?.displayTitle) ?? sessionId
-      const [open, setOpen] = useState(false)
-      return <><button type="button" className={css.inviteTrigger} aria-label="管理协作者" onClick={() => setOpen(true)}>协作</button>
-        {open && <Invitations key={sessionId} ctx={scope} shares={shares} sessionId={sessionId} title={title} close={() => setOpen(false)} />}</>
-    }
-    scope.slots.inject('conversation.session.header.utilities', () => scope.slots.register({
-      name: 'conversation.session.header.utilities', id: 'collaboration-invitations', order: -8,
-    }, Action))
-  })
-}
-
 export function Invitations({ ctx, shares, sessionId, title, close }: {
   ctx: any; shares: ShareRemote; sessionId: string; title: string; close: () => void
 }) {

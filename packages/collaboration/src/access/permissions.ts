@@ -106,7 +106,7 @@ export function permissionBindings(grant: PermissionGrant, directory: ResourceDi
   for (const id of readable) add('conversation', { kind: 'session', id }, [...sessionRead, ...conversationRead])
   for (const id of participating) add('participate', { kind: 'session', id }, [...sessionWrite, ...conversationWrite])
   for (const id of new Set([...direct, ...grant.sharedSessions])) add('session-sharing', { kind: 'session', id },
-    ['canvas/sharedBoard', 'collaborationMembers/feedback', 'collaborationMembers/addFeedback'])
+    ['canvas/sharedBoard'])
   for (const id of grant.sharedSessions) add('bound-game', { kind: 'session', id }, ['game/sessionGame', 'game/sessionBundle'])
   for (const id of direct) {
     const resource: Resource = { kind: 'session', id }

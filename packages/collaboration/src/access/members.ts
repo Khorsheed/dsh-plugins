@@ -150,9 +150,6 @@ export class TargetMembers {
   update(input: any, authorize: (current: MemberState) => void = () => {}): Promise<MemberState> {
     return this.mutate(input, authorize)
   }
-  requestInvite(id: string, account: Applicant): Promise<MemberState> {
-    return this.mutate({ action: 'claim', id }, () => {}, applicantOf(account))
-  }
   claimGuest(id: string, actor: Applicant) {
     return this.mutate({ action: 'guest-claim', id }, () => {}, applicantOf(actor))
   }
@@ -178,6 +175,7 @@ export class TargetMembers {
           next.enabled = input.enabled
           for (const member of next.members) changed.add(member.id)
         } else if (input.action === 'invite') {
+          if (input.singleUse !== true || input.recipient != null) throw new MemberError('invalid-invitation', '请生成一次性邀请。')
           if (!next.enabled) throw new MemberError('disabled', '成员接入已关闭。')
           const invites = next.invites ??= []
           if (invites.length >= 1000) {
@@ -186,10 +184,10 @@ export class TargetMembers {
             invites.splice(stale, 1)
           }
           const invite = readInvite({ ...input, id: randomUUID(), claimUntil: Date.now() + 7 * 86400_000,
-            revoked: false, applicants: [], memberId: null })
+            revoked: false, recipient: null, applicants: [], memberId: null })
           if (!unexpired(invite.expiresAt)) throw new MemberError('invalid-expiry', '请选择未来的到期时间。')
           invites.push(invite)
-        } else if (['claim', 'approve', 'withdraw', 'guest-claim', 'guest-leave'].includes(input.action)) {
+        } else if (['withdraw', 'guest-claim', 'guest-leave'].includes(input.action)) {
           const invite = next.invites?.find(i => i.id === input.id)
           const guest = input.action === 'guest-claim' || input.action === 'guest-leave'
           if (guest && (!invite?.singleUse || !applicant || invite.recipient)) throw new MemberError('unavailable', '邀请不可用。')
@@ -198,37 +196,33 @@ export class TargetMembers {
             if (!m || accountId(m.account) !== accountId(applicant!)) throw new MemberError('denied', '无法退出此成员身份。')
             if (invite?.revoked) return this.snapshot()
           }
-          if (invite?.singleUse && ['approve', 'claim'].includes(input.action)) throw new MemberError('unavailable', '请使用一次性邀请入口。')
           if (!invite || invite.revoked) throw new MemberError('unavailable', '邀请已关闭。')
           if (input.action === 'withdraw' || input.action === 'guest-leave') {
             invite.revoked = true
             if (invite.memberId) changed.add(invite.memberId)
           } else {
             if (!next.enabled || !unexpired(invite.expiresAt)) throw new MemberError('unavailable', '邀请已失效。')
-            const who = applicant ?? accountOf(input.account)
+            const who = applicant!
             const key = accountId(who)
-            if (input.action === 'claim' && !applicant || invite.recipient && accountId(invite.recipient) !== key) throw new MemberError('account-mismatch', '请使用收到邀请的账号。')
             if (invite.memberId) {
               if (next.members.some(m => m.id === invite.memberId && accountId(m.account) === key)) return this.snapshot()
               throw new MemberError('unavailable', '此邀请已被使用。')
             }
             if (!unexpired(invite.claimUntil)) throw new MemberError('expired', '邀请链接已到期，请联系分享者。')
-            const requested = invite.applicants.find(a => accountId(a) === key)
-            if (applicant && !invite.recipient && !guest) {
-              if (requested) return this.snapshot()
-              if (invite.applicants.length >= 32) throw new MemberError('limit', '申请人数已达上限。')
-              invite.applicants.push(who)
-            } else {
-              if (!applicant && !requested) throw new MemberError('unverified', '该账号还没有提交申请。')
-              let member = next.members.find(m => accountId(m.account) === key)
-              if (!member) {
-                if (next.members.length >= 1000) throw new MemberError('limit', '成员数量已达上限。')
-                member = { id: randomUUID(), account: accountOf(who), name: (applicant?.displayName ?? requested?.displayName ?? who.subjectId).slice(0, 80), grant: emptyGrant(), expiresAt: null }
-                next.members.push(member)
-              }
-              invite.memberId = member.id; invite.applicants = []; changed.add(member.id)
+            let member = next.members.find(m => accountId(m.account) === key)
+            if (!member) {
+              if (next.members.length >= 1000) throw new MemberError('limit', '成员数量已达上限。')
+              member = { id: randomUUID(), account: accountOf(who), name: (who.displayName ?? who.subjectId).slice(0, 80), grant: emptyGrant(), expiresAt: null }
+              next.members.push(member)
             }
+            invite.memberId = member.id; changed.add(member.id)
           }
+        } else if (input.action === 'unshare') {
+          const member = next.members.find(row => row.id === input.id)
+          if (!member || !(input.scope === 'memberWorkspaces' || input.scope === 'sharedSessions')) throw new MemberError('invalid-scope', '授权范围无效。')
+          const scope: 'memberWorkspaces' | 'sharedSessions' = input.scope
+          member.grant[scope] = member.grant[scope].filter(id => id !== input.resource)
+          changed.add(member.id)
         } else if (input.action === 'put') {
           const account = accountOf(input.account), key = accountId(account)
           const previous = next.members.find(row => accountId(row.account) === key)

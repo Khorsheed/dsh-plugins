@@ -56,10 +56,9 @@ try {
     })
     await owner.waitForSelector(`[data-row-key="session:${fixture.sessionId}"]`)
     await owner.click(`[data-row-key="session:${fixture.sessionId}"]`)
-    await owner.waitForSelector('[aria-label="管理协作者"]')
     await clickText(owner, '成员')
     await owner.waitForSelector('[data-person-key="fixture:local:alice"]')
-    await owner.click('[aria-label="邀请真人协作者"]')
+    await owner.click('summary::-p-text(更多操作)'); await owner.click('button::-p-text(官方 Liveshare 分享)')
     await owner.waitForSelector('[data-share-id]')
     pass('native Room members include humans and open the same invitation/permission manager')
     await owner.type('[aria-label="协作者身份标识"]', 'fixture:local:roster-check')
@@ -67,7 +66,7 @@ try {
     await owner.waitForSelector('[aria-label="邀请链接"]')
     await owner.click('[aria-label="关闭协作者管理"]')
     await owner.waitForSelector('[data-person-key="fixture:local:roster-check"]')
-    await owner.click('[aria-label="邀请真人协作者"]')
+    await owner.click('button::-p-text(官方 Liveshare 分享)')
     await owner.waitForSelector('[data-share-id]')
     await owner.evaluate(() => {
       const row = [...document.querySelectorAll('[data-share-id]')].find(r => r.textContent?.includes('fixture:local:roster-check'))!

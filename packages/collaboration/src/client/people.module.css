@@ -1,5 +1,8 @@
 .people { font-size: var(--dsh-panel-text-body, 13px); margin-bottom: 20px; }
 .heading { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.heading details { position: relative; }
+.heading summary { cursor: pointer; padding: 7px 10px; color: var(--dsw-alias-label-secondary); }
+.heading details[open] > button { position: absolute; inset-inline-end: 0; z-index: 1; width: max-content; max-width: 100vw; background: var(--dsw-alias-bg-layer-1); }
 .heading strong { margin-right: auto; }
 .heading button { color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; padding: 7px 12px; cursor: pointer; font: inherit; }
 .person { display: flex; gap: 12px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--dsw-alias-border-l1); flex-wrap: wrap; }

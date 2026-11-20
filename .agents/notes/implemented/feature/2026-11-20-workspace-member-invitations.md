@@ -8,9 +8,9 @@ A host could let someone prompt its Agent while that person's Files tab failed t
 
 ## Decision
 
-New invitations grant one membership to a self-named guest. Redemption and withdrawal use the target store lock. The personal host derives a separate private credential for each destination and invitation so it can retry an interrupted join. The registry stores only the membership address and title. A successful leave revokes the remote grant before deleting the local entry. The same human roster and feedback projection serve plain conversations and Rooms.
+New invitations grant one membership to a self-named guest. Redemption and withdrawal use the target store lock. The personal host derives a separate private credential for each destination and invitation so it can retry an interrupted join. The registry stores only the membership address and title. A successful leave revokes the remote grant before deleting the local entry. Plain conversations and Rooms share the human roster.
 
-The host compiles workspace membership, individual session invitations and administrative permissions directly. Owners may issue one-person invitations without an account directory. A verified account applies, the owner approves one applicant, and known recipients accept only their own invitations. Each accepted invitation has its own scope, expiry and revocation. Its effective grant is combined at admission with the account's other current grants. The store commits approvals and membership under one lock, and checks them again on reads and stream admission. The version-one storage reader imports identities, administrative grants and explicit roles. Old operation flags never confer membership. The next save writes version two. A workspace membership enables supported collaborative actions and scoped file previews. A session invitation grants conversation access, persistent human feedback and previews tied to that conversation. Game verifies the session binding when serving a published build.
+New invitations always use a one-use link. Owners can withdraw a share or revoke an existing direct grant for the selected resource. Previously admitted members retain their saved scopes.
 
 Guest invitations use the local DSH host identity and a display name. Account-based admission requires an adapter supplied by the deployment.
 
@@ -27,3 +27,7 @@ Implicitly converting old grants would give read-only invitees new powers. A ver
 ## Consequences
 
 Owners can register another Git worktree as a separate workspace. Git only versions files in its repository. Members using the same workspace edit the same resources. Local file previews check the current grant and open ordinary files without following symbolic links. Session image previews use stored message attachments. Agent operations still follow the host's tool execution policy.
+
+Members can open official Liveshare under More actions. Existing bookmarks can be opened or removed. The separate feedback UI and its read/write APIs have been retired. Stored session logs are preserved.
+
+A personal loopback DSH host redeemed a workspace invitation on a root-mounted public HTTPS target, then left. The consumed link returned 410 and the cloud grant was revoked. This checks a public target with a local entry.

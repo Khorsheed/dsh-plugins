@@ -21,22 +21,15 @@ export async function handleJoin(req: IncomingMessage, res: ServerResponse, host
     if (invite?.singleUse) return fail(404, '邀请不存在。')
     if (invite?.revoked) return fail(410, '这次分享的访问权限已撤销。你可以在自己的宿主移除这个入口。')
     if (!state.enabled || !invite || (invite.expiresAt !== null && invite.expiresAt <= Date.now()) || !invite.memberId && invite.claimUntil <= Date.now()) return fail(410, '邀请已失效。')
-    if (req.method === 'POST' && (req.headers['content-type'] !== 'application/json' || req.headers.origin)) return fail(403, '申请来源无效。')
-    const account = await authenticate()
-    const key = account && accountId(account)
-    const member = state.members.find(m => m.id === invite.memberId && accountId(m.account) === key)
-    const pending = invite.applicants.some(a => accountId(a) === key)
-    const reply = (memberId: string | null) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ hostId: host.id, memberId, status: memberId ? 'approved' : 'pending' }))
-    if (req.method === 'GET' && req.headers.accept === 'application/json') {
-      if (!account || !member && !pending) return fail(account ? 403 : 401, '此账号还未加入。')
-      reply(member?.id ?? null); return
+    if (!invite.memberId || req.method !== 'GET') return fail(410, '请联系分享方生成一次性邀请链接。')
+    if (req.headers.accept === 'application/json') {
+      const account = await authenticate()
+      if (!account) return fail(401, '请登录已获授权的账号。')
+      const member = store.effectiveMember(invite.memberId)
+      if (!member || accountId(member.account) !== accountId(account)) return fail(403, '此账号无法打开该分享。')
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ hostId: host.id, memberId: member.id, status: 'approved' }))
+      return
     }
-    if (req.method === 'GET') {
-      const content = '<p>在自己的 DSH 入口打开「开发机连接 → 接受协作邀请」，粘贴此链接。</p><code>' + escape(new URL(req.url!, provider.publicOrigin).href) + '</code>'
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(invitationPage(invite, host.name, content)); return
-    }
-    if (req.method !== 'POST' || !account) return fail(account ? 405 : 401, '请先登录协作账号。')
-    const saved = await store.requestInvite(invite.id, account)
-    reply(saved.invites!.find(i => i.id === invite.id)!.memberId)
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(invitationPage(invite, host.name, '<p>已加入的成员可以从自己的 DSH 侧栏打开分享。需要重新加入时，请联系分享方生成一次性邀请。</p>'))
   } catch (error) { fail(error instanceof MemberError && error.code === 'storage-busy' ? 409 : 403, error instanceof MemberError ? error.message : '申请未完成。') }
 }

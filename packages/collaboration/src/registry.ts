@@ -87,11 +87,6 @@ export class MachineRegistry {
           const target = patch.id === state.entry.id ? state.entry : state.machines.find(m => m.id === patch.id)
           if (!target) throw new RegistryError('not-found', '开发机已移除。')
           target.name = label(patch.name)
-        } else if (patch.action === 'bookmark') {
-          const { address, title } = bookmarkLink(patch.address)
-          if (state.machines.some(m => m.kind === 'bookmark' && m.address === address)) return state
-          if (state.machines.length >= 100) throw new RegistryError('limit', '连接数量已达上限。')
-          state.machines.push({ id: randomUUID(), kind: 'bookmark', address, name: label(patch.name || title || new URL(address).host) })
         } else if (patch.action === 'add' || patch.action === 'join') {
           if (state.machines.length >= 100) throw new RegistryError('limit', '开发机数量已达上限。')
           const shared = patch.action === 'join'

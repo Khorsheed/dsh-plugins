@@ -1,17 +1,9 @@
-import { appendPluginRecord } from '@deepseek-ai/dsh-session'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { realpathSync } from 'node:fs'
 import { TargetMembers, MemberError, accountId, type Account, type MemberPrincipal, type MemberState } from './members.ts'
 import { parseGrant, type PermissionGrant, type ResourceDirectory } from './permissions.ts'
 import type { MachineRegistry } from '../registry.ts'
 import type { AdmissionProvider } from './host.ts'
-
-const feedbackRecord = 'plugin:collaboration/feedback'
-declare module '@deepseek-ai/dsh-session' {
-  interface PluginRecordMap {
-    'plugin:collaboration/feedback': { id: string; actor: string; author: string; text: string }
-  }
-}
 
 interface Peer { principal: any; signal: AbortSignal; dispose(): Promise<void> }
 /** Optional server-side admission contract. This is not an HTTP identity assertion endpoint. */
@@ -113,8 +105,8 @@ export function installMemberAccess(ctx: any, directory: string, registry?: Mach
       const caller = current.enabled && current.members.find(m => m.id === principal.memberId && accountId(m.account) === accountId(principal.actor))
       if (!caller || (caller.expiresAt !== null && caller.expiresAt <= Date.now()) || !caller.grant.permissions.includes('members.manage')) return deny()
       // Only the owner enables/disables host access. Delegation is bounded by the caller's own authority.
-      if (!['put', 'revoke'].includes(input.action)) return deny()
-      const target = input.action === 'revoke' ? current.members.find(m => m.id === input.id)
+      if (!['put', 'unshare', 'revoke'].includes(input.action)) return deny()
+      const target = input.action !== 'put' ? current.members.find(m => m.id === input.id)
         : current.members.find(m => accountId(m.account) === accountId(input.account ?? {}))
       if (target && (!included(target.grant, caller.grant, resources) || input.action === 'revoke' && current.invites?.some(i => !i.revoked && (i.memberId === target.id || i.recipient && accountId(i.recipient) === accountId(target.account))))) return deny()
       if (input.action === 'put') {
@@ -165,30 +157,11 @@ export function installMemberAccess(ctx: any, directory: string, registry?: Mach
         try {
           await ready; signal.throwIfAborted(); peer.signal.throwIfAborted()
           if (peer.principal.kind !== 'owner' && peer.principal.kind !== 'collaboration-member') return deny()
-          if (!['collaborationMembers/state', 'collaborationMembers/update', 'collaborationMembers/context', 'collaborationMembers/people', 'collaborationMembers/feedback', 'collaborationMembers/addFeedback'].includes(endpoint)) throw new MemberError('not-found', '不支持的成员操作。')
+          if (!['collaborationMembers/state', 'collaborationMembers/update', 'collaborationMembers/context', 'collaborationMembers/people'].includes(endpoint)) throw new MemberError('not-found', '不支持的成员操作。')
           const request = payload?.args?.request
           const sessionId = request?.sessionId
-          const feedback = endpoint.endsWith('/feedback') || endpoint.endsWith('/addFeedback')
-          if ((endpoint.endsWith('/people') || feedback) && (typeof sessionId !== 'string' || !sessionId || sessionId.length > 200)) return deny()
-          if (scope.remoteAccess.decide({ principal: peer.principal, action: endpoint, resources: endpoint.endsWith('/people') || feedback ? [{ kind: 'session', id: sessionId }] : [{ kind: 'global' }] }).kind !== 'allow') return deny()
-          if (feedback) {
-            const live = scope.get('sessions')?.get(sessionId)
-            if (endpoint.endsWith('/addFeedback')) {
-              const text = request.text?.trim()
-              if (typeof text !== 'string' || !text || text.length > 4000 || typeof request.id !== 'string' || !/^[a-f0-9-]{36}$/i.test(request.id)) throw new MemberError('invalid', '留言内容或标识无效。')
-              const session = live ?? (await scope.get('sessionController')?.resolveAgent(sessionId))?.agent?.session
-              signal.throwIfAborted(); peer.signal.throwIfAborted()
-              if (!session) throw new MemberError('unavailable', '此会话暂时无法保存留言。')
-              const author = peer.principal.kind === 'owner' ? '宿主用户' : peer.principal.actor.displayName
-              const actor = peer.principal.kind === 'owner' ? 'owner' : accountId(peer.principal.actor)
-              if (!session.snapshotEvents().some((e: any) => e.type === feedbackRecord && e.data.id === request.id && e.data.actor === actor)) {
-                appendPluginRecord(session, feedbackRecord, { id: request.id, actor, author, text })
-              }
-              return { ok: true, value: true }
-            }
-            const events = live?.snapshotEvents() ?? (await scope.get('sessionQuery')?.readSession(sessionId, signal))?.events ?? []
-            return { ok: true, value: events.filter((e: any) => e.type === feedbackRecord).slice(-100).map((e: any) => ({ seq: e.seq, text: e.data.text, author: e.data.author })) }
-          }
+          if (endpoint.endsWith('/people') && (typeof sessionId !== 'string' || !sessionId || sessionId.length > 200)) return deny()
+          if (scope.remoteAccess.decide({ principal: peer.principal, action: endpoint, resources: endpoint.endsWith('/people') ? [{ kind: 'session', id: sessionId }] : [{ kind: 'global' }] }).kind !== 'allow') return deny()
           if (endpoint.endsWith('/people')) {
             const state = store.snapshot()
             const now = Date.now()
@@ -239,7 +212,7 @@ export function installMemberAccess(ctx: any, directory: string, registry?: Mach
     })
     // Gateway owns the shared /api interceptor. Exact owner routes coexist with it;
     // authenticated member transport calls the same handler with its verified Peer.
-    for (const method of ['state', 'update', 'context', 'people', 'feedback', 'addFeedback']) scope.connection.fetch.register({
+    for (const method of ['state', 'update', 'context', 'people']) scope.connection.fetch.register({
       path: '/api/collaborationMembers/' + method, methods: ['POST'], requestBody: 'buffered',
       fetch: (request: Request) => service.fetch(request, scope.connection.browserPeer),
     })

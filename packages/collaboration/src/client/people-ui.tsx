@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { PanelRoot } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import { Invitations } from './invitation-ui.tsx'
 import { PeopleStore, humanAuthor, authorSide, actorKey, type HumanAuthor } from './people.ts'
-import { registerFeedback } from './session-feedback.tsx'
+import { registerSessionShare } from './session-share.tsx'
 import { MembershipPanel } from './members-ui.tsx'
 import css from './people.module.css'
 
@@ -12,7 +12,7 @@ export function applyPeople(ctx: any): void {
     const member = (globalThis as any).__DSH_COLLABORATION_MEMBER__
     const legacy = !!(globalThis as any).__DSH_LIVESHARE_VIEWER__
     const viewer = legacy || !!member
-    if (!legacy) registerFeedback(scope, !viewer)
+    if (!viewer) registerSessionShare(scope)
     const store = new PeopleStore(async sessionId => {
       if (!legacy) {
         const current = await scope.connection.rpc.call('/api', 'collaborationMembers/people', { args: { request: { sessionId } } })
@@ -41,9 +41,9 @@ export function applyPeople(ctx: any): void {
         const timer = setInterval(refresh, 15000)
         return () => { clearInterval(timer); window.removeEventListener('focus', refresh) }
       }, [sessionId])
-      if (!state?.available && !viewer) return null
+      if (!state?.available && !viewer && !shares) return null
       return <PanelRoot className={css.people}>
-        <div className={css.heading}><strong>协作者</strong>{!viewer && <button type="button" aria-label="管理真人协作者" onClick={() => setAccessOpen(v => !v)}>邀请与权限</button>}{shares && <button type="button" aria-label="邀请真人协作者" onClick={() => setOpen(true)}>官方会话分享</button>}<button type="button" onClick={() => { void store.refresh(sessionId) }}>刷新</button></div>
+        <div className={css.heading}><strong>协作者</strong>{!viewer && <button type="button" onClick={() => setAccessOpen(v => !v)}>邀请协作者</button>}{shares && <details><summary>更多操作</summary><button type="button" onClick={() => setOpen(true)}>官方 Liveshare 分享</button></details>}<button type="button" onClick={() => { void store.refresh(sessionId) }}>刷新</button></div>
         {accessOpen && <MembershipPanel key={sessionId} ctx={scope} initialSessionId={sessionId} />}
         {!state?.available ? <p role="status">协作者列表暂不可用，请刷新；这不代表当前会话没有其他成员。</p> : <>
           <div className={css.person}><span className={css.avatar}>宿</span><div><strong>宿主用户</strong><small>宿主管理 · 历史消息未记录个人账号</small></div></div>
@@ -82,7 +82,7 @@ export function applyPeople(ctx: any): void {
       sessionScope.slots.inject('conversation.view', () => {
         let roomTab = false, active: string | undefined, remove: (() => void) | undefined
         const sync = () => {
-          const visible = !roomTab && !!active && !!store.snapshot(active)?.people.length
+          const visible = !roomTab && !!active && (!viewer || !!store.snapshot(active)?.people.length)
           if (visible && !remove) remove = sessionScope.slots.register({
             name: 'conversation.view', id: 'collaboration-members', order: 20, label: () => '成员',
           }, People)

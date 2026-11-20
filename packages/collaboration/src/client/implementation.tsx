@@ -4,7 +4,6 @@ import { membershipPath, oncePath } from '../member-link.ts'
 import { Connections, type ConnectionAdapter, type ConnectionState } from './connections.ts'
 import css from './style.module.css'
 import { loadRegistry, loadView } from './registry-client.ts'
-import { applyInvitations } from './invitation-ui.tsx'
 import { applyPeople } from './people-ui.tsx'
 import { MembershipPanel } from './members-ui.tsx'
 
@@ -22,7 +21,6 @@ export function apply(ctx: any): void {
   // The official viewer receives owner bundles too; management is not a participant surface.
   if ((globalThis as any).__DSH_LIVESHARE_VIEWER__ && !(globalThis as any).__DSH_COLLABORATION_VIEW__) return
   applyPeople(ctx)
-  if (!(globalThis as any).__DSH_LIVESHARE_VIEWER__) applyInvitations(ctx)
   let storage: Storage
   try { storage = localStorage } catch {
     storage = { getItem: () => null, setItem: () => { throw Error('浏览器无法保存连接，请检查存储权限。') } } as unknown as Storage
@@ -105,7 +103,7 @@ export function apply(ctx: any): void {
     const [notice, setNotice] = useState('')
     const destinations = snapshot.destinations.filter(d => joining ? !!d.kind : !d.kind)
     const [name, setName] = useState(''), [address, setAddress] = useState(''), [error, setError] = useState('')
-    let oneTime = false
+    let oneTime = true
     try { oneTime = oncePath.test(new URL(address).pathname) } catch { /* The invitation may still be incomplete. */ }
     const [editing, setEditing] = useState<string | null>(null), [rename, setRename] = useState('')
     const [saving, setSaving] = useState(false)
@@ -129,7 +127,7 @@ export function apply(ctx: any): void {
         <div className={`${css.content} ${css.dashboard}`} data-collaboration-manager>
           <section className={css.directory} aria-label={joining ? '收到的邀请' : '已保存的连接'}>
             <h3 className={css.sectionTitle}>{joining ? '收到的邀请' : '已保存的连接'} <span>{destinations.length}</span></h3>
-            {!destinations.length && <p>{joining ? '保存后，可以从这里再次打开邀请。' : '添加开发机后，可以从这里打开它。'}</p>}
+            {!destinations.length && <p>{joining ? '加入后，可以从这里再次打开分享。' : '添加开发机后，可以从这里打开它。'}</p>}
             <div className={css.list}>
               {destinations.map(destination => {
                 const state = snapshot.statuses[destination.id]?.state ?? 'saved'
@@ -180,15 +178,15 @@ export function apply(ctx: any): void {
             <form className={css.form} onSubmit={event => { event.preventDefault(); if (saving) return
               setSaving(true); setNotice('')
               void attempt(async () => {
-                if (joining) { await connections.join(name, address); setNotice(oneTime ? '已加入，可从侧栏打开。' : '邀请已保存。可在「收到的邀请」中查看。') }
+                if (joining) { await connections.join(name, address); setNotice(oneTime ? '已加入，可从侧栏打开。' : '已加入，可从「收到的邀请」打开。') }
                 else await connections.add(name, address)
                 setName(''); setAddress('')
               }).finally(() => setSaving(false))
              }}>
-              <label>{oneTime ? '你的名字' : joining ? '本地名称（可选）' : '开发机名称'}<input aria-label={joining ? '协作名称' : '开发机名称'} value={name} maxLength={80} onChange={e => setName(e.target.value)} placeholder={joining ? '例如：游戏项目组' : '例如：云端游戏开发机'} required={!joining || oneTime} /></label>
               <label>{joining ? '邀请链接' : '访问地址'}<input aria-label={joining ? '协作邀请链接' : '开发机访问地址'} value={address} onChange={e => setAddress(e.target.value)} placeholder="https://…" type="url" required /></label>
-              <p className={css.hint}>{joining ? '粘贴分享方发来的工作区或会话邀请。访问权限由分享方确认。' : entryMode ? '地址保存在此入口。首次连接自己的开发机时，还需在这里授权。' : '手动添加的地址保存在此浏览器。首次访问时，请在目标页面登录。'}</p>
-              <button className={css.submit} type="submit" disabled={saving}>{oneTime ? '加入' : joining ? '接受邀请' : '添加开发机'}</button>
+              <label>{joining ? (oneTime ? '你的名字' : '本地名称（可选）') : '开发机名称'}<input aria-label={joining ? '协作名称' : '开发机名称'} value={name} maxLength={80} onChange={e => setName(e.target.value)} placeholder={joining ? '例如：Bob' : '例如：云端游戏开发机'} required={!joining || oneTime} /></label>
+              <p className={css.hint}>{joining ? '粘贴邀请链接，填写你在协作中使用的名字。' : entryMode ? '地址保存在此入口。首次连接自己的开发机时，还需在这里授权。' : '手动添加的地址保存在此浏览器。首次访问时，请在目标页面登录。'}</p>
+              <button className={css.submit} type="submit" disabled={saving}>{joining ? '加入' : '添加开发机'}</button>
             </form>
           </section>
           {notice && <p className={css.feedback} role="status">{notice}</p>}

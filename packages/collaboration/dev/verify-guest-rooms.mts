@@ -98,17 +98,8 @@ try {
     await remote.waitForFunction(() => [...document.querySelectorAll('[data-person-key]')].some(e => e.textContent?.includes('Bob')))
     assert.equal(await remote.evaluate(() => [...document.querySelectorAll('button')].filter(b => b.textContent?.trim() === '成员' && b.offsetWidth).length), 1)
     if (room) assert.match(await remote.evaluate(() => document.body.innerText), /Builder/)
-    await click(remote, '对话'); await click(remote, '留言')
-    const dialog = await remote.waitForSelector('dialog[aria-label="会话留言"][open]')
-    const note = tag + ' · Bob 加入验证 ' + Date.now()
-    await (await dialog.$('textarea')).type(note)
-    const submit = await dialog.$('button[type=submit], form button')
-    await submit.click()
-    await remote.waitForFunction((note: string) => Array.from(document.querySelectorAll('dialog[open] p')).some(p => p.textContent === note), {}, note)
-    await (await dialog.waitForSelector('button::-p-text(关闭)')).click()
-    await remote.waitForFunction((text: string) => [...document.querySelectorAll('[data-feedback-side="self"] p')].some(p => p.textContent === text), {}, note)
-    const notes = await rpc('collaborationMembers/feedback', { request: { sessionId: id } })
-    assert.ok(notes.some((n: any) => n.author === 'Bob' && n.text === note))
+    await click(remote, '对话')
+    assert.equal(await remote.$('dialog[aria-label="会话留言"],button[aria-label="留言"]'), null)
     const list = () => rpc('collaborationMembers/people', { request: { sessionId: id } })
     const member = (await list()).people.find((p: any) => p.identityKey.includes(path.split('/').at(-1)))
     assert.equal(member?.label, 'Bob')
@@ -120,7 +111,7 @@ try {
     const afterLeave = await remote.evaluate(() => fetch(new URL('api/collaborationMembers/people', document.baseURI), { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).then(r => r.status))
     assert.ok([401, 403].includes(afterLeave), 'open member page lost access')
     await remote.close()
-    console.log('PASS', tag, title, 'named join, one-use link, native conversation, member tab, attributed feedback, leave')
+    console.log('PASS', tag, title, 'named join, one-use link, native conversation, member tab, leave')
   }
 } catch (error) {
   for (const p of await browser.pages()) {

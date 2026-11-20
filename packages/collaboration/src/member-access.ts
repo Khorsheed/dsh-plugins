@@ -8,14 +8,14 @@ export interface MemberConnector {
 }
 export class MemberAccess {
   constructor(private registry: MachineRegistry, private connector: () => MemberConnector | undefined) {}
-  async invitation(address: string, method: 'GET' | 'POST', signal: AbortSignal) {
+  private async invitation(address: string, signal: AbortSignal) {
     const link = memberLink(address), match = applicationPath.exec(link.pathname)
     if (!match) throw new RegistryError('invalid-invitation', '邀请地址无效。')
     const connector = this.connector()
     if (!connector) throw new RegistryError('participant-sign-in-required', '请在自己的入口连接协作账号。')
     const connection = await connector.connect(link.origin, signal)
-    const response = await fetch(link.href, { method, signal, redirect: 'manual',
-      headers: { ...await connection.headers(link.pathname, method), accept: 'application/json', 'content-type': 'application/json' } })
+    const response = await fetch(link.href, { signal, redirect: 'manual',
+      headers: { ...await connection.headers(link.pathname, 'GET'), accept: 'application/json', 'content-type': 'application/json' } })
     if (!response.ok) {
       await response.body?.cancel()
       throw new RegistryError('invitation-unavailable', response.status === 401 ? '请先登录协作账号。' : response.status === 409 ? '宿主正在保存其他申请，请重试。' : '此账号无法使用该邀请，请检查账号或联系分享者。')
@@ -37,7 +37,7 @@ export class MemberAccess {
       return { guest: true, participant: false as const, member: true as const, origin: url.origin, prefix: '/collaboration/host', cookie: '', expiresAt: Date.now() + 8 * 3600_000, headers: async () => proof, name: context.principal.actor.displayName as string }
     }
     if (applicationPath.test(memberLink(address).pathname)) {
-      const approved = await this.invitation(address, 'GET', signal)
+      const approved = await this.invitation(address, signal)
       if (!approved) throw new RegistryError('invitation-pending', '申请已提交，等待宿主确认。')
       address = approved
     }
