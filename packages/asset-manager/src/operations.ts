@@ -54,7 +54,7 @@ export function applyAssetOperationEvents(state: AssetState, accountId: string, 
   let currentAsOf = asOf
   const events = state.operationEvents.filter(event => event.accountIds.includes(accountId)).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
   for (const event of events) {
-    if (event.after !== undefined && (event.createdAt >= snapshotCreatedAt || event.asOf > currentAsOf)) {
+    if (event.after !== undefined && (event.sourceSnapshotId === snapshotId || event.createdAt > snapshotCreatedAt || event.asOf > currentAsOf)) {
       current = event.after
       currentAsOf = event.asOf
     }
