@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { AssetService } from '../src/service.ts'
 import type { AssetDraftInput, AssetOutcome } from '../src/types.ts'
@@ -48,19 +48,25 @@ describe('current ledger and operation history', () => {
   })
 
   it('reuses the same account by account hint and does not overwrite it with an old form', async () => {
-    const assets = service()
-    const first = unwrap(await assets.confirmDraft({ id: unwrap(await assets.upsertDraft(input([{ ...bank, accountHint: '尾号 5445' }]))).draft.id })).snapshot
-    const accountId = first.accounts[0]!.accountId
-    const before = assets.dashboard().accounts[0]!
-    unwrap(await assets.editAccount({ id: accountId, expectedRevision: before.revision, asOf: '2026-11-17', patch: { institution: '富途证券' } }))
-    const next = unwrap(await assets.upsertDraft(input([{ ...bank, accountHint: '5445', totalValue: 130000 }], '2026-11-19'))).draft
-    expect(next.accounts[0]?.accountId).toBe(accountId)
-    unwrap(await assets.confirmDraft({ id: next.id }))
-    expect(assets.state.accounts).toHaveLength(1)
-    expect(assets.dashboard().accounts[0]?.latest).toMatchObject({ totalValue: 130000, institution: '招商银行' })
-    const stale = await assets.editAccount({ id: accountId, expectedRevision: assets.dashboard().accounts[0]!.revision, asOf: '2026-11-18', patch: { totalValue: 140000 } })
-    expect(stale.ok).toBe(true)
-    expect(assets.dashboard().accounts[0]?.latest.totalValue).toBe(140000)
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime('2026-11-20T00:00:00.000Z')
+      const assets = service()
+      const first = unwrap(await assets.confirmDraft({ id: unwrap(await assets.upsertDraft(input([{ ...bank, accountHint: '尾号 5445' }]))).draft.id })).snapshot
+      const accountId = first.accounts[0]!.accountId
+      const before = assets.dashboard().accounts[0]!
+      unwrap(await assets.editAccount({ id: accountId, expectedRevision: before.revision, asOf: '2026-11-17', patch: { institution: '富途证券' } }))
+      const next = unwrap(await assets.upsertDraft(input([{ ...bank, accountHint: '5445', totalValue: 130000 }], '2026-11-19'))).draft
+      expect(next.accounts[0]?.accountId).toBe(accountId)
+      unwrap(await assets.confirmDraft({ id: next.id }))
+      expect(assets.state.accounts).toHaveLength(1)
+      expect(assets.dashboard().accounts[0]?.latest).toMatchObject({ totalValue: 130000, institution: '招商银行' })
+      const stale = await assets.editAccount({ id: accountId, expectedRevision: assets.dashboard().accounts[0]!.revision, asOf: '2026-11-18', patch: { totalValue: 140000 } })
+      expect(stale.ok).toBe(true)
+      expect(assets.dashboard().accounts[0]?.latest.totalValue).toBe(140000)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('rejects ambiguous account matching instead of silently creating a duplicate', async () => {
