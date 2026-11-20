@@ -58,8 +58,13 @@ describe('native boot and HMR composition', () => {
     expect(update.rev).not.toBe(composed.rev)
     expect(update.entries).toEqual(composed.entries)
   })
-  it('fails explicitly on incompatible target entry versions instead of loading two implementations', () => {
-    expect(() => composeGraph({ ...graph, entries: [...graph.entries, { ...row, rev: 'old' }] }, row)).toThrow('更新')
+  it('keeps the target client and its batch across independent installs and hot reloads', () => {
+    for (const rev of ['cloud-install', 'cloud-reload']) {
+      const targetRow = { ...row, rev, url: 'plugins/target.js' }
+      const target = { ...graph, entries: [...graph.entries, targetRow],
+        batches: [...graph.batches, { phase: 'application', url: targetRow.url, rev, entries: [row.id] }] }
+      expect(composeGraph(target, row)).toEqual(target)
+    }
   })
   it('keeps the native document and escapes injected metadata while composing the public transport', () => {
     const html = `<html><head><link rel="manifest" href="manifest.json"></head><body><main>native</main><script>globalThis["__DSH_BOOT__"] = ${JSON.stringify(graph)}</script><script>(globalThis.__DSH_BOOT_READY__ = true)</script></body></html>`

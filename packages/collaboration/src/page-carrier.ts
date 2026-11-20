@@ -71,13 +71,12 @@ function isSameOrigin(req: IncomingMessage, origin: string): boolean {
 /** Adds only the entry extension to the original target bootstrap. */
 export function composeGraph(graph: any, row: any): any {
   const next = structuredClone(graph)
-  const previous = next.entries.find((entry: any) => entry.id === row.id)
-  if (previous && previous.rev !== row.rev) throw Error('请先更新目标上的开发机连接插件')
-  if (!previous) {
-    next.entries.push({ ...row, url: '__entry/client.js' })
-    next.batches.push({ phase: 'application', url: '__entry/client.js', rev: row.rev, entries: [row.id] })
-    next.rev += ':entry:' + row.rev
-  }
+  // A host derives rev from local filesystem metadata. Its own registered client
+  // and batches must stay together, including when that client is hot-reloaded.
+  if (next.entries.some((entry: any) => entry.id === row.id)) return next
+  next.entries.push({ ...row, url: '__entry/client.js' })
+  next.batches.push({ phase: 'application', url: '__entry/client.js', rev: row.rev, entries: [row.id] })
+  next.rev += ':entry:' + row.rev
   return next
 }
 
