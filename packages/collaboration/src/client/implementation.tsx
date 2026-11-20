@@ -35,7 +35,7 @@ export function apply(ctx: any): void {
   type SharedSession = { id: string; title: string }
   let sharedRows: SharedSession[] = []
   if (sharedIds.length) ctx.inject(['uiWorkspace', 'sessions', 'workspaces'], (scope: any) => {
-    let requested = (globalThis as any).__DSH_COLLABORATION_VIEW__?.guest && sharedIds.length === 1 ? sharedIds[0] : (globalThis as any).__DSH_COLLABORATION_BROWSER__ ? new URLSearchParams(location.hash.slice(1)).get('shared-session') : null
+    let requested = (globalThis as any).__DSH_COLLABORATION_VIEW__?.guest && sharedIds.length === 1 ? sharedIds[0] : null
     const refresh = () => {
       const sessions = scope.sessions.list.getSnapshot()
       sharedRows = sessions.phase === 'ready' && scope.workspaces.list.getSnapshot().phase === 'ready'
@@ -121,7 +121,6 @@ export function apply(ctx: any): void {
     if (status === 'loading') return <PanelRoot><p role="status">正在读取入口配置…</p></PanelRoot>
     if (status === 'error') return <PanelRoot><p role="alert">{registryError} 请刷新后重试。</p></PanelRoot>
     if (viewMode) return <PanelRoot className={css.panel}><div className={css.content}><p>当前工作区、插件与设置属于所选宿主；开发机连接由你的入口管理。</p><button onClick={() => { const entry = snapshot.destinations.find(d => d.id === snapshot.entryId); if (entry) open(entry.id) }}>返回入口管理连接</button></div>{!(globalThis as any).__DSH_LIVESHARE_VIEWER__ && <MembershipPanel ctx={ctx} />}</PanelRoot>
-    if ((globalThis as any).__DSH_COLLABORATION_BROWSER__) return <PanelRoot><p>当前账号 · {(globalThis as any).__DSH_COLLABORATION_MEMBER__?.actor?.displayName}</p><form method="post" action="/collaboration/login/logout"><button>退出协作账号</button></form></PanelRoot>
     return <PanelRoot className={css.panel}>
       <div className={css.manager}>
         <UnderlineTabs tabs={[...(connections.canJoin() ? [{ id: 'received' as const, label: '接受协作邀请' }] : []), { id: 'members', label: '邀请其他人' }, { id: 'connections', label: '我的开发机' }]}

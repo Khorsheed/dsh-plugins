@@ -10,9 +10,8 @@ import { redeemGuest, guestHeaders } from './access/guest.ts'
 import { MemberError } from './access/members.ts'
 import { MemberAccess } from './member-access.ts'
 
-import { installBrowserLogin, type BrowserLoginConfig } from './access/browser-login.ts'
 
-export interface Config { stateRoot?: string; browserLogin?: BrowserLoginConfig }
+export interface Config { stateRoot?: string }
 /** Exact Connection fetch routes admit only native owner Peers. */
 export function registryHandler(registry: MachineRegistry) {
   return async (method: string, payload: unknown, signal: AbortSignal) => {
@@ -44,10 +43,6 @@ export function apply(ctx: any, config: Config = {}): void {
     await access.forget(id)
     pages?.revoke(id)
   })
-  if (config.browserLogin) {
-    try { installBrowserLogin(ctx, config.browserLogin) }
-    catch { console.warn('[collaboration] Browser login unavailable: check issuer, publicOrigin, clientId and clientSecretEnv in the host configuration.') }
-  }
   installMemberAccess(ctx, root, registry)
   installMemberHost(ctx, registry)
   // Serialize authorization and metadata mutations so removal cannot race a

@@ -6,7 +6,7 @@ import type { AdmissionProvider, VerifiedAccount } from './host.ts'
 const escape = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 function invitationPage(invite: WorkspaceInvite, host: string, content: string) {
   return `<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>协作邀请</title><style>
-  :root{color-scheme:light dark;font:16px/1.65 system-ui}body{margin:0}main{max-width:34rem;margin:12vh auto;padding:1.6rem}h1{font-size:clamp(1.6rem,5vw,2.2rem);line-height:1.25;margin:.4rem 0 1.2rem}p{overflow-wrap:anywhere}code{overflow-wrap:anywhere}button,.action{font:inherit;display:inline-block;background:#315cca;color:white;border:0;border-radius:.55rem;padding:.55rem 1.15rem;text-decoration:none;cursor:pointer}</style>
+  :root{color-scheme:light dark;font:16px/1.65 system-ui}body{margin:0}main{max-width:34rem;margin:12vh auto;padding:1.6rem}h1{font-size:clamp(1.6rem,5vw,2.2rem);line-height:1.25;margin:.4rem 0 1.2rem}p{overflow-wrap:anywhere}code{overflow-wrap:anywhere}</style>
   <main><p>${escape(host)} · ${invite.kind === 'workspace' ? '工作区邀请' : '会话邀请'}</p><h1>${escape(invite.title)}</h1>${content}</main></html>`
 }
 export async function handleJoin(req: IncomingMessage, res: ServerResponse, host: { id: string; name: string },
@@ -21,9 +21,7 @@ export async function handleJoin(req: IncomingMessage, res: ServerResponse, host
     if (invite?.singleUse) return fail(404, '邀请不存在。')
     if (invite?.revoked) return fail(410, '这次分享的访问权限已撤销。你可以在自己的宿主移除这个入口。')
     if (!state.enabled || !invite || (invite.expiresAt !== null && invite.expiresAt <= Date.now()) || !invite.memberId && invite.claimUntil <= Date.now()) return fail(410, '邀请已失效。')
-    const direct = provider.browserLogin && req.headers.host === new URL(provider.publicOrigin).host
-    const form = direct && req.headers['content-type'] === 'application/x-www-form-urlencoded' && req.headers.origin === provider.publicOrigin
-    if (req.method === 'POST' && (!form && req.headers['content-type'] !== 'application/json' || req.headers.origin && req.headers.origin !== provider.publicOrigin)) return fail(403, '申请来源无效。')
+    if (req.method === 'POST' && (req.headers['content-type'] !== 'application/json' || req.headers.origin)) return fail(403, '申请来源无效。')
     const account = await authenticate()
     const key = account && accountId(account)
     const member = state.members.find(m => m.id === invite.memberId && accountId(m.account) === key)
@@ -34,24 +32,11 @@ export async function handleJoin(req: IncomingMessage, res: ServerResponse, host
       reply(member?.id ?? null); return
     }
     if (req.method === 'GET') {
-      let content: string
-      if (!direct) content = '<p>在自己的 DSH 入口打开「开发机连接 → 接受协作邀请」，粘贴此链接。</p><code>' + escape(new URL(req.url!, provider.publicOrigin).href) + '</code>'
-      else if (!account) content = '<a class="action" href="/collaboration/login?invite=' + encodeURIComponent(req.url!) + '">登录并查看邀请</a>'
-      else {
-        const identity = '<p>当前账号 · ' + escape(account.displayName ?? account.subjectId) + ' · <a href="/collaboration/login?switch=1&amp;invite=' + encodeURIComponent(req.url!) + '">切换账号</a></p>'
-        if (member && invite.kind === 'session') {
-          res.writeHead(303, { location: '/collaboration/host/#shared-session=' + encodeURIComponent(invite.resource) }).end(); return
-        }
-        if (member) content = identity + '<p>已加入。</p><a class="action" href="/collaboration/host/">打开协作空间</a>'
-        else if (invite.memberId || invite.recipient && accountId(invite.recipient) !== key) content = identity + '<p>当前账号无法接受此邀请。</p>'
-        else if (pending) content = identity + '<p>申请已提交，等待宿主确认。</p><a href="">刷新状态</a>'
-        else content = identity + '<form method="post"><button>' + (invite.recipient ? '接受邀请' : '申请加入') + '</button></form>'
-      }
+      const content = '<p>在自己的 DSH 入口打开「开发机连接 → 接受协作邀请」，粘贴此链接。</p><code>' + escape(new URL(req.url!, provider.publicOrigin).href) + '</code>'
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(invitationPage(invite, host.name, content)); return
     }
     if (req.method !== 'POST' || !account) return fail(account ? 405 : 401, '请先登录协作账号。')
     const saved = await store.requestInvite(invite.id, account)
-    if (form) { res.writeHead(303, { location: req.url! }).end(); return }
     reply(saved.invites!.find(i => i.id === invite.id)!.memberId)
   } catch (error) { fail(error instanceof MemberError && error.code === 'storage-busy' ? 409 : 403, error instanceof MemberError ? error.message : '申请未完成。') }
 }

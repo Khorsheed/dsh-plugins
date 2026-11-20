@@ -53,23 +53,4 @@ Build Canvas, Game and collaboration. Start `pnpm exec tsx packages/collaboratio
 
 The starter uses native workspace and session creation. On a fresh demo the workspace’s new-session action opens its reusable blank, and Alice can use the shared-session shortcut. User messages and model turns are recorded by the native conversation flow.
 
-## Browser account login
-
-Configure the existing collaboration row in the target's private deployment patch. Register the exact `/collaboration/login/callback` URL at the identity provider. The client uses the authorization code flow with PKCE, the `openid profile` scopes and a signed ID token. A confidential client may supply the name of a private environment variable via `clientSecretEnv`. The default is a public client.
-
-```yaml
-- id: collaboration
-  config:
-    browserLogin:
-      issuer: https://login.example.org
-      clientId: dsh-collaboration
-      publicOrigin: https://members.example.org
-```
-
-Use a dedicated HTTPS origin for members. Forward only `/collaboration/join/`, `/collaboration/login` and its children, and `/collaboration/host/` to the target. Preserve the public Host header and WebSocket upgrades. Keep the owner web entry on a separate origin. Configure either browserLogin or a deployment-provided collaborationAdmission service on one target. Local HTTP works on loopback. Browser sign-in sessions live in host memory. After a host restart open the original link and sign in again. Grants and applications persist.
-
-For local acceptance, start `pnpm exec tsx packages/collaboration/dev/run-product.mts --oidc`, then `DEX_BIN=/path/to/dex pnpm exec tsx packages/collaboration/dev/serve-oidc.mts` (the Dex identity server and Apache htpasswd are required). Run `pnpm exec tsx packages/collaboration/dev/verify-oidc.mts`. This uses an isolated native DSH target on 5198, a member-only browser origin on 5199 and Dex on 5200. Credentials are generated into private ignored `dev/lib/oidc-acceptance/test-accounts.json`. `try-invite.json` holds an unclaimed workspace invitation. The browser check signs Bob and Alice in separately, approves an unknown account, exercises the original workspace, checks a forwarded named invitation and withdraws one scope while retaining another.
-
-The same fixture includes Bob's personal host on 5197 without a collaboration account connector. Run `verify-oidc.mts --bookmark` with tsx after the initial OIDC acceptance. The browser saves a named invitation in the plugin, reloads the local sidebar, signs in on the remote host, reopens the same native session, checks revocation and removes its local shortcut. The private guide includes a link to Bob's personal host.
-
 On the Canvas instance, run `run-product.mts --canvas` and `serve-canvas-demo.mts`. The target on 5098 loads Room, Game and Canvas. Run `verify-guest-rooms.mts` to exercise native owner invitation creation, named guest redemption from the separate 5097 host, the roster and attributed feedback in a plain conversation and a real Room, and loss of access on leaving. The fixture initializes two conversations with a native welcome turn and a Room Agent without an initial task. Run the same script with `--prepare` to leave one unused invitation per conversation on the private owner guide's `/invitations` page.

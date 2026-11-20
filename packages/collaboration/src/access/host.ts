@@ -1,7 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { browserTransport } from '../page-carrier.ts'
 import { guestRoute, guestAccount } from './guest.ts'
 import { handleJoin } from './join.ts'
 import { accountId, type Applicant } from './members.ts'
@@ -16,7 +15,6 @@ export interface VerifiedAccount extends Applicant { sessionKey?: string; expire
 export interface AdmissionProvider {
   label: string
   publicOrigin: string
-  browserLogin?: boolean
   authenticate(request: Request): Promise<VerifiedAccount | undefined>
   accounts?(): Promise<{ account: Applicant; name: string }[]>
 }
@@ -73,9 +71,7 @@ export function installMemberHost(ctx: any, registry: MachineRegistry): void {
       let peer: ReturnType<CollaborationMembers['admitVerifiedAccount']> | undefined
       const controller = new AbortController(); res.once('close', () => controller.abort())
       try {
-        const provider: AdmissionProvider | undefined = scope.get('collaborationAdmission')
-        const direct = !req.headers.authorization?.startsWith('DSH-Guest ') && provider?.browserLogin && req.headers.host === new URL(provider.publicOrigin).host
-        if (direct && req.method === 'POST' && req.headers.origin !== provider!.publicOrigin) { res.writeHead(403).end(); return }
+        if (req.method === 'POST' && req.headers.origin) { res.writeHead(403).end(); return }
         peer = await admit(req)
         if (!peer) { res.writeHead(401, { 'cache-control': 'no-store' }).end('请先完成账号认证。'); return }
         const path = req.url!.slice(HOST_PREFIX.length) || '/'
@@ -151,10 +147,6 @@ export function installMemberHost(ctx: any, registry: MachineRegistry): void {
         else if (req.method !== 'POST' && url.pathname.startsWith('/plugins/')) response = await scope.get('clientModules')?.fetchBundle(request) ?? new Response(null, { status: 404 })
         else if (req.method !== 'POST' && (url.pathname === '/' || url.pathname.startsWith('/assets/') || ['/favicon.ico', '/favicon.svg', '/favicon-dark.svg', '/manifest.json', '/manifest.webmanifest'].includes(url.pathname))) response = await scope.webServer.readResource(request, peer)
         else response = new Response(null, { status: 403 })
-        if (direct && path === '/' && req.method === 'GET' && response.ok && response.headers.get('content-type')?.includes('text/html')) {
-          const html = (await response.text()).replace('<link rel="manifest"', '<link crossorigin="use-credentials" rel="manifest"').replace('<head>', '<head><script>globalThis.__DSH_COLLABORATION_BROWSER__=true</script>' + browserTransport(HOST_PREFIX))
-          res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'same-origin', 'x-frame-options': 'DENY' }).end(html); return
-        }
         res.writeHead(response.status, { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'content-type': response.headers.get('content-type') ?? 'application/octet-stream',
           ...(url.pathname === '/api/file' ? { 'x-content-type-options': 'nosniff', 'content-security-policy': "sandbox; default-src 'none'" } : {}) })
         if (response.body) await pipeline(Readable.fromWeb(response.body as any), res, { signal }); else res.end()
@@ -166,8 +158,7 @@ export function installMemberHost(ctx: any, registry: MachineRegistry): void {
     scope.effect(() => scope.webServer.registerUpgrade({ path: HOST_PREFIX + '/api/remote.mux', handler: async (req: IncomingMessage, socket: any, head: Buffer) => {
       let peer: any
       try {
-        const provider: AdmissionProvider | undefined = scope.get('collaborationAdmission')
-        if (!req.headers.authorization?.startsWith('DSH-Guest ') && provider?.browserLogin && req.headers.origin !== provider.publicOrigin) { socket.destroy(); return }
+        if (req.headers.origin) { socket.destroy(); return }
         peer = await admit(req); if (!peer) { socket.destroy(); return }; mux.upgrade(req, socket, head, peer, false) }
       catch { socket.destroy() }
     } }))
