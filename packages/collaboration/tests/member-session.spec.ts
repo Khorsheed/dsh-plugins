@@ -40,6 +40,11 @@ it('uses real Session admission and stored authors, and rechecks revoked input b
       { kind: 'user', rpcId: 'alice-1', principal: a.principal },
       { kind: 'user', rpcId: 'bob-1', principal: b.principal },
     ])
+    const feedback = { request: { sessionId: 'shared', id: crypto.randomUUID(), text: 'Ready to play' } }
+    expect(await service.handle('collaborationMembers/addFeedback', { args: feedback }, a.signal, a)).toMatchObject({ ok: true })
+    expect(shared.session.snapshotEvents().at(-1)).toMatchObject({
+      type: 'plugin:collaboration/feedback', ignorable: true, data: { actor: 'fixture:team:alice', text: 'Ready to play' },
+    })
     // Native model selection also changes the host default; ordinary participants do not inherit that permission.
     await expect(ctx.typertGateway.invoke({ peer: b as never, namespace: 'session', method: 'selectModel', args: { request: { sessionId: 'shared', provider: 'fixture', model: 'fixture' } } })).rejects.toMatchObject({ code: 'remote-access/denied' })
     await service.store.update({ action: 'revoke', revision: service.store.snapshot().revision, id: a.principal.memberId })

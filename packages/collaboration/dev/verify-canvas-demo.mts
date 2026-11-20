@@ -29,10 +29,15 @@ const ownerCall = async (method: string, args: object) => {
   return result.value
 }
 const { sessionId, canvasId } = fixture
+const catalog = await fetch(target.origin + '/api/session/list', { method: 'POST',
+  headers: { cookie: target.cookie, 'content-type': 'application/json' },
+  body: JSON.stringify({ type: 'client-request', rpcId: crypto.randomUUID(), method: 'session/list', payload: { args: { _request: {} } } }) })
+const summary = (await catalog.json()).result.value.items.find((row: any) => row.sessionId === sessionId)
+assert.ok(summary, 'stored conversation is readable')
 const original = '试玩反馈 ' + crypto.randomUUID().slice(0, 8)
 const pages: any[] = []
 let card: { id: string, text: string } | undefined
-async function openCanvas(href: string) {
+async function openCanvas(href: string, guest = false) {
   const page = await browser.newPage()
   pages.push(page)
   await page.evaluateOnNewDocument('globalThis.__name = value => value')
@@ -42,8 +47,16 @@ async function openCanvas(href: string) {
   const session = '[data-row-key="session:' + fixture.sessionId + '"]'
   await page.waitForSelector(workspace)
   if (await page.$eval(workspace, (el: Element) => el.getAttribute('aria-expanded') === 'false')) await page.click(workspace)
-  await page.waitForSelector(session)
-  await page.click(session)
+  if (summary.blank && guest) {
+    await page.waitForSelector('button::-p-text(打开共享会话)', { visible: true })
+    await page.click('button::-p-text(打开共享会话)')
+  } else if (summary.blank) {
+    // A fresh fixture has one reusable blank in this workspace.
+    await page.click('[aria-label="在“游戏设计室”中新建会话"]')
+  } else {
+    await page.waitForSelector(session)
+    await page.click(session)
+  }
   await page.waitForSelector('[contenteditable="true"],[aria-label="打开右侧边栏"],[aria-label="关闭右侧边栏"]')
   const open = await page.$('[aria-label="打开右侧边栏"]')
   if (open) await open.click()
@@ -83,7 +96,7 @@ try {
   const members: any[] = []
   for (const actor of ['alice', 'bob']) {
     const href = await guide.$eval('a[href$="/' + actor + '"]', (a: HTMLAnchorElement) => a.href)
-    const page = await openCanvas(href)
+    const page = await openCanvas(href, actor === 'alice')
     members.push(page)
     await page.waitForSelector('[data-shared-canvas] [data-canvas-scroll="board"]')
     await page.waitForFunction((original: string) => [...document.querySelectorAll('[data-canvas-scroll="board"] *')].some(e => e.textContent === original), {}, original)

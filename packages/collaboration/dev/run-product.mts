@@ -37,7 +37,6 @@ try {
       { id: 'session-query-sqlite', config: { path: ':memory:', openAt: 'first-search' } },
       { id: 'workspace-controller', config: { documentsDirectory: documents } },
     ]
-    if (role === 'target' && canvas) rows.push({ insert: [{ id: 'canvas-demo-session', name: join(import.meta.dirname, 'canvas-demo-session.mjs') }] })
     if (role === 'target' && !game) {
       const agentHome = join(home, 'local-agent/kimi'); await mkdir(agentHome, { recursive: true, mode: 0o700 })
       await writeFile(join(agentHome, 'endpoint-auth.json'), JSON.stringify(endpoint), { mode: 0o600 })

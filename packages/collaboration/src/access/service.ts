@@ -1,9 +1,17 @@
+import { appendPluginRecord } from '@deepseek-ai/dsh-session'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { realpathSync } from 'node:fs'
 import { TargetMembers, MemberError, accountId, type Account, type MemberPrincipal, type MemberState } from './members.ts'
 import { parseGrant, type PermissionGrant, type ResourceDirectory } from './permissions.ts'
 import type { MachineRegistry } from '../registry.ts'
 import type { AdmissionProvider } from './host.ts'
+
+const feedbackRecord = 'plugin:collaboration/feedback'
+declare module '@deepseek-ai/dsh-session' {
+  interface PluginRecordMap {
+    'plugin:collaboration/feedback': { id: string; actor: string; author: string; text: string }
+  }
+}
 
 interface Peer { principal: any; signal: AbortSignal; dispose(): Promise<void> }
 /** Optional server-side admission contract. This is not an HTTP identity assertion endpoint. */
@@ -161,13 +169,13 @@ export function installMemberAccess(ctx: any, directory: string, registry?: Mach
               if (!session) throw new MemberError('unavailable', '此会话暂时无法保存留言。')
               const author = peer.principal.kind === 'owner' ? '宿主用户' : peer.principal.actor.displayName
               const actor = peer.principal.kind === 'owner' ? 'owner' : accountId(peer.principal.actor)
-              if (!session.snapshotEvents().some((e: any) => e.type === 'collaboration/feedback' && e.data.id === request.id && e.data.actor === actor)) {
-                session.append('collaboration/feedback', { id: request.id, actor, author, text })
+              if (!session.snapshotEvents().some((e: any) => e.type === feedbackRecord && e.data.id === request.id && e.data.actor === actor)) {
+                appendPluginRecord(session, feedbackRecord, { id: request.id, actor, author, text })
               }
               return { ok: true, value: true }
             }
             const events = live?.snapshotEvents() ?? (await scope.get('sessionQuery')?.readSession(sessionId, signal))?.events ?? []
-            return { ok: true, value: events.filter((e: any) => e.type === 'collaboration/feedback').slice(-100).map((e: any) => ({ seq: e.seq, text: e.data.text, author: e.data.author })) }
+            return { ok: true, value: events.filter((e: any) => e.type === feedbackRecord).slice(-100).map((e: any) => ({ seq: e.seq, text: e.data.text, author: e.data.author })) }
           }
           if (endpoint.endsWith('/people')) {
             const state = store.snapshot()
