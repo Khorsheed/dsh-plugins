@@ -13,7 +13,7 @@ Before, an agent that wanted you to see something could only paste code for you 
 - **Ask to see it, and it draws it**: when you want to see an effect, a small widget, or a few options compared, the agent decides on its own to draw a card — nothing to teach it.
 - **The card lives in the reply**: it sits between paragraphs, flowing with the text around it, not in a sidebar and not as an attachment to open.
 - **Really interactive**: hover, click, switch tabs, charts and animations all work — it is not a screenshot.
-- **3D scenes too**: to look at a 3D model or scene, the agent can write a single-file 3D page straight into the conversation.
+- **3D opens in file preview**: for a 3D model or scene, the agent creates one HTML file and opens it in an available file preview instead of filling the conversation with source code and model data.
 - **Safe to look at**: the card runs in a sandbox, can't touch your page or login, and can't reach the network; its links open only in a new window or the right-sidebar browser.
 - **Nothing breaks without it**: without the plugin, the same content just shows as an ordinary code block.
 

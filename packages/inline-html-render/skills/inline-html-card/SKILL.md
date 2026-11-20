@@ -1,24 +1,26 @@
 ---
 name: inline-html-card
-description: Make a live, interactive HTML preview that appears right in the conversation. Use it whenever the user wants to see a result visually instead of reading about it — a sample UI, a component mockup, a color/spacing/design-token reference, a "what would this look like" idea, a small clickable widget, a before/after, a card showing the current state (like progress, stats, or a mini dashboard). This also covers design work: when the user is redesigning or optimizing something and you want to confirm a visual detail, show it inline and iterate — render just the changed part, not a whole deliverable. Default to an inline preview to confirm details with the user; only fall back to writing a full HTML file if the user asks for a file or the details are settled and they want a complete artifact. If the user says "show me", "make it look like", "render this", "preview", "compare a few visual options", or wants to confirm how a design change looks, this is the tool. It renders a self-contained HTML block inline and lets the user interact with it. Writes a ```dsh-card fenced block.
+description: Make a lightweight, live, interactive inline HTML preview that appears right in the conversation. Use for a sample UI, component mockup, color/spacing/design-token reference, small clickable widget, before/after, compact dashboard, or a design detail being confirmed with the user. If the user says "show me", "preview", "render this", or "compare a few visual options" and the result is lightweight UI, write a ```dsh-card fenced block. Do NOT use this skill for 3D/WebGL scenes, standalone HTML deliverables, GLB or other model/binary assets, large Base64 payloads, or sizable third-party libraries; use 3d-artifact and deliver an HTML file preview instead.
 ---
 
 # inline-html-card — authoring a live inline HTML card
 
 ## When to load
 
-Load this skill whenever the user wants to **see something visually, right here in the chat instead of just reading your reply** — a sample of a UI, a mockup, a color/typography/spacing reference, "what would this look like", a small interactive thing (a toggle, tabs, a live mini-chart), a before/after, or a card that summarizes the current state (progress, stats, a compact dashboard). This includes the user asking you to "render", "preview", "show me", "make it look like", or when they want to choose between a few visual options. It also covers **design work**: redesigning or optimizing a surface where you want to confirm a visual detail with the user. If it would help to draw a picture of the answer rather than describe it in words or ASCII, use this skill. Write the result as a ` ```dsh-card ```` fenced block (see below).
+Load this skill only for **lightweight UI** the user wants to see in the chat: a UI sample, mockup, color/typography/spacing reference, small toggle/tabs/chart, before/after, compact dashboard, or a design detail being confirmed. Write the result as a ` ```dsh-card ```` fenced block (see below).
 
-## Show it inline first — don't reach for a file
+A request to "preview", "show me", or "see the effect" does NOT by itself mean an inline card — a file preview also shows the result. Do NOT load this skill for 3D/WebGL scenes, standalone HTML deliverables, GLB or other model/binary assets, large Base64 payloads, or sizable third-party libraries. Use `3d-artifact` for 3D and the normal file-deliverable flow for other large artifacts.
 
-When the user wants to see or confirm how something **looks**, your default is an **inline preview** — not writing an HTML file to disk. Follow this order:
+## Show it inline first — lightweight UI only
 
-1. **Inline preview first (the default).** Render the thing with a ` ```dsh-card ```` block so the user sees it in the message and can react to it. For a **局部细节** (a changed section, a specific component, a single face of the redesign) render **just that part** — don't build a whole deliverable you're only trying to confirm.
+After the routing check above, when the user wants to see or confirm how lightweight UI **looks**, your default is an **inline preview** — not writing an HTML file to disk. Follow this order:
+
+1. **Inline preview first (the default for lightweight UI).** Render the thing with a ` ```dsh-card ```` block so the user sees it in the message and can react to it. For a **局部细节** (a changed section, a specific component, a single face of the redesign) render **just that part** — don't build a whole deliverable you're only trying to confirm.
 2. **Iterate on the detail inline.** Confirm the visual, adjust, show again — all in the chat. Stay in the preview loop until the user is happy.
 3. **Offer a full file only after the details are settled.** Once it's stable, you can ask the user whether they want a **complete HTML file** — or wait for them to ask.
-4. **Only write a file when asked.** Generate `*.html` to the workspace **only** if the user explicitly requests a full HTML artifact (to reuse, edit, or ship). Don't default to a file for something you can confirm inline.
+4. **Only write a file when asked.** Generate `*.html` to the workspace **only** if the user explicitly requests a full HTML artifact (to reuse, edit, or ship). Don't default to a file for lightweight UI you can confirm inline.
 
-Reach for the file only when it's genuinely a deliverable, not when the goal is to show/confirm a look. If you're in doubt, show it inline and ask.
+Reach for the file only when it's genuinely a deliverable, not when the goal is to show/confirm lightweight UI. If the content stops being lightweight, leave this skill and use the file-deliverable route; never sacrifice the requested content or fidelity just to keep it inline.
 
 ## The contract
 
@@ -53,7 +55,7 @@ In short: what the block renders should be **exactly the content** — a mockup,
 2. **Zero runtime network.** No `fetch` / XHR / WebSocket / EventSource. The sandbox CSP sets `connect-src 'none'` — any network call just fails.
 3. **No host access.** The frame is an opaque origin (`sandbox="allow-scripts"`, never `allow-same-origin`), so scripts cannot read parent DOM or cookies. The only way out is a tiny `window.dshBridge` (see below).
 4. **No imposed look.** Style, colors, theme, and fonts are entirely up to you — design them for the content and the user's intent. What matters is that you render the content directly and don't add a meaningless container around it (no fixed narrow width centered with big margins, no extra solid-background wrapper). Leave the card's own design to the content, not to the surrounding chat.
-5. **Size sane.** Keep the HTML small (a few KB). Avoid huge inline assets.
+5. **Lightweight only.** Keep the HTML small (a few KB). Do not include GLB/model bytes, large Base64/data payloads, third-party runtime libraries, or a full standalone deliverable. Switch to the file-artifact route instead of streaming those through chat.
 
 ## Interactions that work
 
@@ -90,7 +92,8 @@ The renderer injects its own CSP if you omit it, but embedding the same one is h
 - [ ] No `fetch` / XHR / WebSocket.
 - [ ] Fence info string is exactly `dsh-card`.
 - [ ] Used **three** backticks ( ``` ), never four ( ```` ) — a four-backtick or nested fence makes the parser read it as an outer block and the card never renders.
-- [ ] Defaulted to an inline preview to confirm the look; only wrote an HTML file if the user asked for one or the details were settled and they wanted a complete artifact.
+- [ ] Kept the task lightweight: no 3D/WebGL, GLB/model bytes, large Base64 payload, third-party runtime library, or standalone deliverable was streamed through `dsh-card`; those use the appropriate file-artifact skill instead.
+- [ ] Defaulted to inline preview only for lightweight UI; wrote an HTML file when the user requested a complete artifact or the content stopped being lightweight.
 - [ ] For a local detail, rendered just that part, not a whole deliverable.
 - [ ] The content IS the card — no fixed narrow width centered in a big panel, no extra solid-background "window" wrapper, no large empty `min-height`. You chose colors/theme/fonts for the content, not for the surrounding chat. Kept the padding/margins that are genuinely part of the content (a panel's own inset is not a fake window).
 - [ ] If the card is meant to respond to the user, each interactive element has an inline `<script>` handler (`addEventListener`) wired to it — don't rely on CSS alone for click/state behavior.

@@ -47,14 +47,14 @@ dsh plugin --profile web remove @khorsheed/dsh-inline-html-render
 
 ## 给 agent 的写法
 
-host 半边注册的 `inline-html-card` 与 `3d-artifact` 两个 skill 同属一套 HTML 作者协议。只要用户想要**看得见的结果**(“show me / 预览 / 做个卡片看看 / 对比几个视觉效果 / 想要个能点的小组件”),agent 就会套用这个协议。核心约束(完整协议见随包 skill):
+host 半边注册的 `inline-html-card` 与 `3d-artifact` 共享沙箱 HTML 基础约束，但交付路径不同。`inline-html-card` 只处理轻量 UI；用户想“show me / 预览 / 做个卡片看看 / 对比几个视觉效果 / 想要个能点的小组件”且内容足够轻时，使用下面的内联协议：
 
 - 恰好一个 fenced block,info string 严格为 `dsh-card`;**用三个反引号,不要四个、不要嵌套**——嵌套会被解析成外层代码块,卡片不渲染。
 - 内容自包含:CSS/JS 全部内联,图片用 `data:` URI,零运行时网络。
 - 内容即卡片:直接渲染内容本身,别再包一层假窗口/标题栏容器。
 - 不访问宿主——外链、复制、下载走 `window.dshBridge`。
 
-`3d-artifact` 面向单文件 3D / 数字孪生 HTML(three.js importmap 走白名单 CDN、GLB 模型 base64 内联、自带 Tier1 CSP);渲染器尊重卡片自带的 CSP,不重复注入。
+`3d-artifact` 始终生成单文件 3D / 数字孪生 HTML 并走可用的文件预览，不使用 `dsh-card`，也不在回复中粘贴 HTML、GLB 或 Base64。three.js 只从 jsDelivr 加载固定版本 ESM 模块；GLB Base64 由脚本直接写进产物文件；科学、解剖、工业等写实内容优先保留真实结构，程序化几何只用于明确标注的示意。
 
 ## Compatibility
 
@@ -64,7 +64,7 @@ host 半边注册的 `inline-html-card` 与 `3d-artifact` 两个 skill 同属一
 ## 已知限制
 
 - **旧宿主仍依赖官方渲染 DOM 细节**——0.2.2-rc.2 起由官方 fence 槽直接提供 `dsh-card` 信息串;旧宿主定位靠 `.md-code-block` 容器,识别走三层:显式 `.infostring` 元素→ banner 前导文本→ **内容签名**(完整 HTML 文档或逐字严格 CSP meta),并用 `data-streaming` 对齐流式结束。仅旧路径有缺口:信息串不可见时,**裸 HTML 片段**不识别为卡片,请写成完整文档。
-- **默认 CSP 无网络**——渲染器注入的默认 CSP 连白名单 CDN 也不放行(比 file-preview 的 Tier1 更严);卡片文档自带 CSP 时以自带为准(`3d-artifact` 协议即内嵌放行两个 CDN `script-src` 的 Tier1 CSP)。需要联网画面的其它场景请走 file-preview 的 HTML 渲染链路,而非本插件。
+- **默认 CSP 无网络**——内联卡片渲染器注入的默认 CSP 连白名单 CDN 也不放行(比 file-preview 的 Tier1 更严);卡片文档自带 CSP 时以自带为准。`3d-artifact` 的 jsDelivr 模块白名单属于文件预览的 Tier1 链路，不是内联卡片默认能力。其他需要联网的画面同样走文件预览。
 - **卡片交互状态不跨重渲染**——代码内容变化会重建 iframe,卡片里的临时状态(输入、滚动位置)不保留。
 - **高度自适应有边界**——高度来自卡片内部上报,封顶 20000px;极少数持续动态撑高的布局可能需要手动触发重扫。
 

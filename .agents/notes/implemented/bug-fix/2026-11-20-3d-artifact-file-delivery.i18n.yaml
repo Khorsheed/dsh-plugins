@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record: the git blob hash of each side as of the
+# last confirmed-consistent state. Both languages carry equal authority; after
+# editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-11-20-3d-artifact-file-delivery.md
+.agents/notes/implemented/bug-fix/2026-11-20-3d-artifact-file-delivery.md: 97fc8c2ab8e3328e2e2888d2fc0912f261abaa6f
+.agents/notes/implemented/bug-fix/2026-11-20-3d-artifact-file-delivery.zh.md: 7b398cc6648eb471ba22b47b762e1f8f320c03ca

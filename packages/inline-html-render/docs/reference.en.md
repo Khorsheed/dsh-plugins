@@ -47,14 +47,14 @@ dsh plugin --profile web remove @khorsheed/dsh-inline-html-render
 
 ## Authoring for the agent
 
-The two skills the host half registers, `inline-html-card` and `3d-artifact`, share one HTML-authoring protocol. Whenever the user wants a **visible result** ("show me", "preview", "make me a card", "compare these visual options", a clickable widget), the agent picks up this protocol. Core constraints (the full protocol lives in the bundled skills):
+The two skills the host half registers, `inline-html-card` and `3d-artifact`, share sandbox-aware HTML guidance but use different delivery routes. `inline-html-card` is only for lightweight UI. When the user wants a **visible lightweight result** ("show me", "preview", "make me a card", "compare these visual options", a clickable widget), these inline rules apply:
 
 - Exactly one fenced block whose info string is exactly `dsh-card`; **three backticks, never four, never nested** — a nested fence is parsed as an outer code block and the card never renders.
 - Self-contained content: all CSS/JS inline, images as `data:` URIs, zero runtime network.
 - The content IS the card: render the thing itself, not a fake window/title-bar container around it.
 - Never reach the host — open links, copy, and download through `window.dshBridge`.
 
-`3d-artifact` targets single-file 3D / digital-twin HTML (three.js via whitelisted-CDN importmaps, GLB models inlined as base64, a self-embedded Tier1 CSP); the renderer respects a card's own CSP and never injects a duplicate.
+`3d-artifact` always creates a single-file 3D / digital-twin HTML artifact and opens it in an available file preview. It never uses `dsh-card` or pastes HTML, GLB, or Base64 into the reply. Three.js loads only pinned ESM modules from jsDelivr; scripts generate GLB Base64 directly in the artifact file. Scientific, anatomical, industrial, and other realistic content preserves real structures; procedural geometry is reserved for explicitly schematic explanations.
 
 ## Compatibility
 
@@ -64,7 +64,7 @@ The two skills the host half registers, `inline-html-card` and `3d-artifact`, sh
 ## Known Limitations
 
 - **Older hosts still depend on official rendered DOM details** — host 0.2.2-rc.2 supplies the `dsh-card` language through the official fence slot. Older hosts locate `.md-code-block` wrappers and recognize an explicit `.infostring`, the banner's leading text, or a **content signature** (a complete HTML document or the verbatim strict-CSP meta), with `data-streaming` marking incomplete content. Only the legacy path has a recognition gap: **bare HTML fragments** are not recognized when the language is invisible, so author complete documents.
-- **No network under the default CSP** — the injected default CSP allows no network at all, not even whitelisted CDNs (stricter than file-preview's Tier1); a card document's own embedded CSP wins (`3d-artifact` embeds the Tier1 CSP that whitelists two CDNs for `script-src`). For other network-bearing visuals use file-preview's HTML render path instead.
+- **No network under the default CSP** — the inline-card renderer's injected default CSP allows no network at all, not even whitelisted CDNs (stricter than file-preview's Tier1); a card document's own embedded CSP wins. The `3d-artifact` jsDelivr module allowance belongs to file preview's separate Tier1 path, not to the inline-card default. Other network-bearing visuals also belong in file preview.
 - **Card interaction state does not survive re-renders** — code changes rebuild the iframe, so transient state inside a card (inputs, scroll position) is lost.
 - **Auto-height has edges** — height comes from the card's own report, capped at 20000px; rare continuously-growing layouts may need a manual re-scan to settle.
 
