@@ -44,7 +44,7 @@ export function applyPeople(ctx: any): void {
       if (!state?.available && !viewer) return null
       return <PanelRoot className={css.people}>
         <div className={css.heading}><strong>协作者</strong>{!viewer && <button type="button" aria-label="管理真人协作者" onClick={() => setAccessOpen(v => !v)}>邀请与权限</button>}{shares && <button type="button" aria-label="邀请真人协作者" onClick={() => setOpen(true)}>官方会话分享</button>}<button type="button" onClick={() => { void store.refresh(sessionId) }}>刷新</button></div>
-        {accessOpen && <MembershipPanel ctx={scope} initialSessionId={sessionId} />}
+        {accessOpen && <MembershipPanel key={sessionId} ctx={scope} initialSessionId={sessionId} />}
         {!state?.available ? <p role="status">协作者列表暂不可用，请刷新；这不代表当前会话没有其他成员。</p> : <>
           <div className={css.person}><span className={css.avatar}>宿</span><div><strong>宿主用户</strong><small>宿主管理 · 历史消息未记录个人账号</small></div></div>
           {state.people.map(person => <div className={css.person} key={person.identityKey} data-person-key={person.identityKey}>

@@ -18,6 +18,8 @@ The plugin has separate tabs for received invitations and inviting other people.
 
 The sharing picker intersects registered workspace sessions with the host’s live session list. Blank New Session placeholders and internal subagents are excluded. A conversation without a title remains selectable once it has content. Existing shares remain available for revocation if the host no longer lists their target.
 
+Sharing from a conversation fixes the target to that session. The same invitation list serves Room, ordinary conversations and the management panel. Active invitations stay actionable and closed invitations are grouped in an expandable history.
+
 ## Alternatives considered
 
 Implicitly converting old grants would give read-only invitees new powers. A version selector in every plugin would duplicate workspace navigation and would need separate semantics for external stores.

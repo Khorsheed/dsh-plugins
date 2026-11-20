@@ -29,6 +29,7 @@ function Feedback({ ctx, sessionId, close }: { ctx: any; sessionId: string; clos
   }, [ctx, sessionId])
   return <dialog ref={dialog} className={css.dialog} onClose={close} aria-label="会话留言">
     <div className={css.members}><header className={css.memberHeader}><h3>会话留言</h3><button onClick={close}>关闭</button></header>
+    <p className={css.feedbackHint}>留言会显示在对话中，供参与者交流。发送留言不会触发 Agent。</p>
     {notes.map(n => <div key={n.seq}><strong>{n.author}</strong><p>{n.text}</p></div>)}
     <form className={css.memberForm} onSubmit={async e => {
       e.preventDefault(); if (busy || !draft.trim()) return
@@ -66,8 +67,9 @@ export function registerFeedback(ctx: any, ownerView: boolean) {
     const allowed = useSessionAccess(sessionId, 'collaborationMembers/addFeedback')
     if (!allowed) return null
     return <>{ownerView && <button className={css.inviteTrigger} onClick={() => setShare(true)}>分享会话</button>}
-      {share && <dialog ref={sharing} className={css.dialog} aria-label="分享会话" onClose={() => setShare(false)}>
-        <button onClick={() => setShare(false)}>关闭</button><MembershipPanel key={sessionId} ctx={ctx} initialSessionId={sessionId} />
+      {share && <dialog ref={sharing} className={`${css.dialog} ${css.shareDialog}`} aria-label="分享会话" onClose={() => setShare(false)}>
+        <header className={css.shareHeading}><h2>分享会话</h2><button type="button" aria-label="关闭" onClick={() => sharing.current?.close()}>×</button></header>
+        <MembershipPanel key={sessionId} ctx={ctx} initialSessionId={sessionId} />
       </dialog>}<button className={css.inviteTrigger} onClick={() => setOpen(true)}>留言</button>
       {open && <Feedback key={sessionId} ctx={ctx} sessionId={sessionId} close={() => setOpen(false)} />}</>
   }
