@@ -73,3 +73,17 @@ describe('entry-owned machine registry', () => {
     expect((await store.read()).machines).toEqual([])
   })
 })
+
+it('saves an invitation locally with no admission, credentials or duplicate membership', async () => {
+  const { store, root } = await setup()
+  const url = 'https://team.example.test/collaboration/join/host/invite'
+  const saved = await store.update({ action: 'bookmark', revision: 0, address: url + '#title=Playtest' })
+  const bookmark = saved.machines[0]!
+  expect(bookmark).toMatchObject({ kind: 'bookmark', name: 'Playtest', address: url })
+  const restarted = new MachineRegistry(root, () => { throw Error('bookmark has no credentials') })
+  expect(await restarted.update({ action: 'bookmark', revision: saved.revision, address: url })).toEqual(saved)
+  for (const address of [url + '?token=private', url + '#token=private', 'https://team.example.test/?token=private']) {
+    await expect(restarted.update({ action: 'bookmark', address, revision: saved.revision })).rejects.toThrow()
+  }
+  expect((await restarted.update({ action: 'remove', id: bookmark.id, revision: saved.revision })).machines).toEqual([])
+})

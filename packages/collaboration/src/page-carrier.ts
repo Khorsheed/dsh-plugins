@@ -278,6 +278,8 @@ export function installPageCarrier(ctx: any, registry: MachineRegistry, access: 
     async open(id: string, origin: string): Promise<string> {
       const state = await registry.read()
       if (id === state.entry.id) return origin + '/'
+      const machine = state.machines.find(m => m.id === id)
+      if (machine?.kind === 'bookmark') return machine.address
       await carrier(id)
       return admissions.issue(id, origin)
     },

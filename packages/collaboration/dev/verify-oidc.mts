@@ -5,7 +5,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { seedGame } from './seed-game.mts'
 
 const root = new URL('./lib/oidc-acceptance/', import.meta.url)
-const { processes: { target } } = JSON.parse(await readFile(new URL('runtime.json', root), 'utf8'))
+const { processes: { target, bob: localBob } } = JSON.parse(await readFile(new URL('runtime.json', root), 'utf8'))
 assert.equal(target.origin, 'http://127.0.0.1:5198')
 const accounts = JSON.parse(await readFile(new URL('test-accounts.json', root), 'utf8'))
 const rpc = async (method: string, args: any) => {
@@ -28,18 +28,61 @@ async function login(page: any, link: string, name: string) {
   await page.type('input[name=login]', user.email)
   await page.type('input[type=password]', user.password)
   await Promise.all([page.waitForNavigation(), page.click('button[type=submit]')])
-  await page.waitForFunction((label: string) => document.body.innerText.includes('当前账号 · ' + label), {}, name)
+  await page.waitForFunction((label: string) => document.body.innerText.includes('当前账号 · ' + label) || location.pathname === '/collaboration/host/', {}, name)
 }
 async function submit(page: any, label: string) {
   await Promise.all([page.waitForNavigation(), page.click('button::-p-text(' + label + ')')])
 }
 async function run() {
+  if (process.argv.includes('--bookmark')) {
+    const detail = JSON.parse(await readFile(new URL('try-invite.json', root), 'utf8'))
+    assert.equal(localBob.origin, 'http://127.0.0.1:5197')
+    const state = await context(), member = state.state.members.find((m: any) => m.name === 'Bob')
+    const invite = (await update({ action: 'invite', kind: 'session', resource: detail.sessionId, title: '书签验收', recipient: member.account, expiresAt: null })).invites.at(-1)
+    const address = await route(invite.id), link = address + '#title=' + encodeURIComponent(invite.title)
+    const profile = await browser.createBrowserContext(), local = await profile.newPage()
+    const remoteRequests: string[] = []
+    local.on('request', (request: any) => { if (request.url().startsWith('http://localhost:5199/')) remoteRequests.push(request.url()) })
+    await local.goto(localBob.url)
+    await local.waitForSelector('button::-p-text(添加共享会话)')
+    await local.click('button::-p-text(添加共享会话)')
+    await local.type('[aria-label="共享给我"] input[type=url]', link)
+    await local.click('button::-p-text(保存到侧栏)')
+    const saved = '[aria-label="共享给我"] a[href="' + address + '"]'
+    await local.waitForSelector(saved)
+    await local.reload()
+    await local.waitForSelector(saved)
+    assert.match(await local.$eval(saved, (a: HTMLElement) => a.innerText), /书签验收/)
+    assert.deepEqual(remoteRequests, [])
+    assert.equal((await context()).state.invites.find((i: any) => i.id === invite.id).memberId, null)
+    const openBookmark = async () => {
+      const next = browser.waitForTarget((t: any) => t.type() === 'page' && (t.url().startsWith(address) || t.url().includes('#shared-session=')))
+      await local.click(saved)
+      return (await next).page()
+    }
+    const remote = await openBookmark()
+    await login(remote, address, 'Bob')
+    await submit(remote, '接受邀请')
+    await remote.waitForSelector('[data-conversation-session="' + detail.sessionId + '"]')
+    assert.equal(new URL(remote.url()).origin, 'http://localhost:5199')
+    await remote.close()
+    const reopened = await openBookmark()
+    await reopened.waitForSelector('[data-conversation-session="' + detail.sessionId + '"]')
+    await reopened.close()
+    await update({ action: 'withdraw', id: invite.id })
+    const revoked = await openBookmark()
+    await revoked.waitForFunction(() => document.body.innerText.includes('已撤销'))
+    await revoked.close()
+    await local.click('[aria-label="移除共享入口 书签验收"]')
+    await local.waitForFunction((selector: string) => !document.querySelector(selector), {}, saved)
+    console.log('PASS connector-free personal host saved and reloaded offline, opened the invited session with Bob, reused login, and showed revocation')
+    return
+  }
   if (process.argv.includes('--reopen')) {
     const detail = JSON.parse(await readFile(new URL('try-invite.json', root), 'utf8'))
     const bob = await (await browser.createBrowserContext()).newPage()
     await login(bob, detail.namedLink, 'Bob')
-    await bob.click('a::-p-text(打开协作空间)')
-    await bob.waitForSelector('button::-p-text(打开共享会话)')
+    await bob.waitForSelector('[data-conversation-session="' + detail.sessionId + '"]')
     assert.ok((await bob.evaluate(() => (globalThis as any).__DSH_COLLABORATION_MEMBER__.sharedSessions)).includes(detail.sessionId))
     const status = await bob.evaluate(async () => (await fetch('/collaboration/login/logout', { method: 'POST' })).status)
     assert.equal(status, 200)
@@ -93,10 +136,10 @@ async function run() {
     cookie: aliceCookies.filter((c: any) => c.domain === 'localhost').map((c: any) => c.name + '=' + c.value).join('; ') } })
   assert.equal(denied.status, 403)
   await bob.goto(namedLink); await submit(bob, '接受邀请')
-  assert.ok((await bob.evaluate(() => document.body.innerText)).includes('已加入'))
+  assert.equal(new URL(bob.url()).hash, '#shared-session=' + shared.sessionId)
   await update({ action: 'withdraw', id })
   assert.equal((await bob.goto(link)).status(), 410)
-  await bob.goto(namedLink); await bob.click('a::-p-text(打开协作空间)')
+  await bob.goto(namedLink)
   await bob.waitForSelector('button::-p-text(打开共享会话)')
   const rights = await bob.evaluate(() => (globalThis as any).__DSH_COLLABORATION_MEMBER__.sharedSessions)
   assert.ok(rights.includes(shared.sessionId))

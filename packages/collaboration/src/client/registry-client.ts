@@ -18,6 +18,7 @@ export async function loadRegistry(connections: Connections, signal: AbortSignal
       currentId: state.entry.id,
       open: id => location.assign(id === state.entry.id ? '/' : '/api/collaboration.open?id=' + encodeURIComponent(id)),
       destinations: [{ ...state.entry, address: location.origin + '/' }, ...state.machines],
+      bookmark: (name, address) => update({ action: 'bookmark', name, address }),
       add: (name, address) => update({ action: 'add', name, address }),
       ...(state.participantInvitations ? { join: async (name: string, address: string) => {
         const response = await fetch('/api/collaboration.participant', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ method: 'join', name, address, revision: state.revision }), signal })

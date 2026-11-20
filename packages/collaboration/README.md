@@ -8,6 +8,8 @@ For your own machines, install on the entry and authorize each target with its s
 
 Enable member connections under **Plugins → Machine Connections → Members and sharing → Host administration**. Select a workspace or conversation and create an invitation. First-time collaborators open the link, sign in with their own account and request access. Approve the person shown in the invitation. For someone you know, select their account when creating the invitation. Each invitation can expire or be withdrawn separately. [Configure browser login](dev/README.md#browser-account-login).
 
+Save a received invitation through **Add shared conversation** in your own sidebar. Open the saved conversation to sign in on the sharing host. Your local host can use a different account. Removing the shortcut deletes only the local link.
+
 - **Workspace members** can browse project files and images, work with the Agent, and collaborate through supported Game and Canvas views. Members see the same project. A separate Git worktree can be registered and shared as its own workspace.
 - **Session guests** can read the selected conversation, view shared images and bound canvas text cards, play the bound game’s published version, and leave feedback. Feedback stays in the session without starting an Agent turn.
 - **Host administration** separately grants access to plugins, settings, credentials, automation, and membership management.

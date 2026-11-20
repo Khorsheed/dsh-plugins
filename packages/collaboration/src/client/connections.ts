@@ -1,5 +1,5 @@
-import { applicationPath, memberLink } from '../member-link.ts'
-export interface Destination { id: string; name: string; address: string; kind?: 'share' | 'member' }
+import { applicationPath, bookmarkLink, memberLink } from '../member-link.ts'
+export interface Destination { id: string; name: string; address: string; kind?: 'share' | 'member' | 'bookmark' }
 export type ConnectionState = 'saved' | 'pending' | 'checking' | 'ready' | 'authenticated' | 'sign-in-required' | 'unavailable' | 'unsupported'
 export interface ConnectionStatus { state: ConnectionState; detail?: string }
 /** Adapters own authentication. Credentials never belong to a saved Destination. */
@@ -26,6 +26,7 @@ export interface ManagedConnections {
   open?(id: string): void
   destinations: readonly Destination[]
   add(name: string, address: string): Promise<void>
+  bookmark?(name: string, address: string): Promise<void>
   join?(name: string, invitation: string): Promise<void>
   rename(id: string, name: string): Promise<void>
   remove(id: string): Promise<void>
@@ -46,7 +47,8 @@ export function destinationAddress(value: string): string {
 /** Invitation metadata is not an owner login or an account credential. */
 export function invitationAddress(value: string): string {
   const url = new URL(value.trim())
-  if (url.searchParams.has('collaborationHost') || applicationPath.test(url.pathname)) return memberLink(value).href
+  if (applicationPath.test(url.pathname)) return bookmarkLink(value).address
+  if (url.searchParams.has('collaborationHost')) return memberLink(value).href
   destinationAddress(url.origin + '/')
   if (url.username || url.password || url.pathname !== '/' || url.hash || [...url.searchParams].length !== 1
     || !/^[a-zA-Z0-9_-]{1,256}$/.test(url.searchParams.get('shareId') ?? '')) throw Error('请使用原生会话邀请链接，不能使用宿主管理员登录链接。')
@@ -114,6 +116,11 @@ export class Connections {
     if (this.managed) return this.managed.add(name, address)
     if (this.saved.length >= 100) throw Error('连接数量已达上限，请先移除不再使用的连接。')
     this.save([...this.saved, { id: address, name: name.trim().slice(0, 80), address }])
+  }
+  async bookmark(name: string, value: string): Promise<void> {
+    if (!this.managed?.bookmark) throw Error('请在自己的宿主添加共享会话。')
+    const { address, title } = bookmarkLink(value)
+    await this.managed.bookmark(name.trim() || title || new URL(address).host, address)
   }
   canJoin(): boolean { return !!this.managed?.join }
   async join(name: string, invitation: string): Promise<void> {

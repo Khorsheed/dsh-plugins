@@ -5,7 +5,7 @@ import { ParticipantAccess } from './participant-access.ts'
 import { installPageCarrier } from './page-carrier.ts'
 import { installMemberAccess } from './access/service.ts'
 import { installMemberHost } from './access/host.ts'
-import { applicationPath } from './member-link.ts'
+import { applicationPath, bookmarkLink } from './member-link.ts'
 import { MemberAccess } from './member-access.ts'
 
 import { installBrowserLogin, type BrowserLoginConfig } from './access/browser-login.ts'
@@ -65,7 +65,10 @@ export function apply(ctx: any, config: Config = {}): void {
         const result = await serial(async () => {
           if (body.method !== 'join') throw new RegistryError('invalid-action', '不支持的协作操作。')
           const url = new URL(body.address)
-          if (applicationPath.test(url.pathname)) await members.invitation(body.address, 'POST', signal)
+          if (applicationPath.test(url.pathname) && !scope.get('collaborationMemberConnector')) {
+            return registry.update({ action: 'bookmark', name: body.name, address: body.address, revision: body.revision })
+          }
+          if (applicationPath.test(url.pathname)) await members.invitation(bookmarkLink(body.address).address, 'POST', signal)
           else if (url.searchParams.has('collaborationHost')) await members.connect(body.address, signal)
           else await participants.inspect(body.address, signal)
           signal.throwIfAborted()
@@ -91,6 +94,7 @@ export function apply(ctx: any, config: Config = {}): void {
         const value = await serial(async () => {
           signal.throwIfAborted()
           const machine = (await registry.read()).machines.find(m => m.id === body?.id)
+          if (machine?.kind === 'bookmark') throw new RegistryError('browser-invitation', '请打开共享入口，由分享方确认账号。')
           if (machine?.kind === 'member') {
             if (body.method !== 'check') throw new RegistryError('invalid-action', '协作权限由目标宿主管理。')
             try {

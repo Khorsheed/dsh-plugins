@@ -108,7 +108,7 @@ export function MembershipPanel({ ctx, initialSessionId }: { ctx: any; initialSe
     if (m) { setEditing(false); setNotice('已保存 ' + m.name + ' 的授权'); setLink(inviteLink(m)) }
   }
   const invitations = (context.state.invites ?? []).filter(i => i.kind === section && i.resource === id)
-  const applicationLink = (inviteId: string) => context.origin + '/collaboration/join/' + context.host?.id + '/' + inviteId
+  const applicationLink = (invite: { id: string; title: string }) => context.origin + '/collaboration/join/' + context.host?.id + '/' + invite.id + '#' + new URLSearchParams({ title: invite.title })
   const startInvite = () => {
     if (!context.owner || section === 'host') { choose('', true); return }
     setInviting(true); setAccount(''); setUntil(''); setNotice(''); setLink('')
@@ -117,7 +117,7 @@ export function MembershipPanel({ ctx, initialSessionId }: { ctx: any; initialSe
     const state = await update({ action: 'invite', kind: section, resource: id, title: resource?.name,
       recipient: selected?.account ?? null, expiresAt: until ? new Date(until).getTime() : null })
     const invite = state?.invites?.at(-1)
-    if (invite) { setInviting(false); setLink(applicationLink(invite.id)); setNotice('邀请已创建，链接可在 7 天内接受。') }
+    if (invite) { setInviting(false); setLink(applicationLink(invite)); setNotice('邀请已创建，链接可在 7 天内接受。') }
   }
   const kind = section === 'workspace' ? '工作区' : '会话'
   return <div className={css.members} data-collaboration-members>
@@ -150,7 +150,7 @@ export function MembershipPanel({ ctx, initialSessionId }: { ctx: any; initialSe
         <strong>{joined?.name ?? (i.recipient ? accounts.find(a => keyOf(a.account) === keyOf(i.recipient!))?.name ?? i.recipient.subjectId : '申请加入')} · {status}</strong>
         {joined && !closed && <small>访问期限 · {i.expiresAt ? new Date(i.expiresAt).toLocaleString() : '长期有效'}</small>}
         {!closed && !joined && i.applicants.map(a => <div key={keyOf(a)} className={css.memberRow}><span>{identity(a)}</span><button disabled={busy} onClick={() => void update({ action: 'approve', id: i.id, account: a })}>同意加入</button></div>)}
-        {!closed && <div className={css.memberActions}><button onClick={() => setLink(applicationLink(i.id))}>获取链接</button><button disabled={busy} onClick={() => { void update({ action: 'withdraw', id: i.id }).then(state => { if (state) setLink('') }) }}>{joined ? '撤销本次分享' : '取消邀请'}</button></div>}
+        {!closed && <div className={css.memberActions}><button onClick={() => setLink(applicationLink(i))}>获取链接</button><button disabled={busy} onClick={() => { void update({ action: 'withdraw', id: i.id }).then(state => { if (state) setLink('') }) }}>{joined ? '撤销本次分享' : '取消邀请'}</button></div>}
       </section>
     })}
     {!editing && !inviting && <div className={css.memberList}>{rows.map(m => <section className={css.memberRow} key={m.id} data-member-id={m.id}>

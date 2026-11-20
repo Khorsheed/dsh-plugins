@@ -1,7 +1,7 @@
 import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { applicationPath } from './member-link.ts'
+import { applicationPath, bookmarkLink } from './member-link.ts'
 import { destinationAddress, invitationAddress } from './client/connections.ts'
 
 function memberAddress(address: string): boolean {
@@ -9,7 +9,7 @@ function memberAddress(address: string): boolean {
   return url.searchParams.has('collaborationHost') || applicationPath.test(url.pathname)
 }
 
-export interface Machine { id: string; name: string; address: string; kind?: 'share' | 'member' }
+export interface Machine { id: string; name: string; address: string; kind?: 'share' | 'member' | 'bookmark' }
 export interface RegistryState { version: 1; revision: number; entry: { id: string; name: string }; machines: Machine[] }
 export class RegistryError extends Error {
   constructor(readonly code: string, message: string) { super(message) }
@@ -30,11 +30,12 @@ function parse(text: string): RegistryState {
   for (const m of s.machines) {
     if (typeof m?.id !== 'string' || !m.id || ids.has(m.id)) throw Error('Invalid machine identity')
     ids.add(m.id); label(m.name)
-    if (m.kind !== undefined && m.kind !== 'share' && m.kind !== 'member') throw Error('Invalid destination kind')
-    const origin = m.kind ? invitationAddress(m.address) : new URL(address(m.address)).origin
-    if (m.kind && memberAddress(origin) !== (m.kind === 'member')) throw Error('Invalid invitation kind')
-    if (origins.has(origin)) throw Error('Duplicate origin')
-    origins.add(origin)
+    if (m.kind !== undefined && m.kind !== 'share' && m.kind !== 'member' && m.kind !== 'bookmark') throw Error('Invalid destination kind')
+    const origin = m.kind === 'bookmark' ? bookmarkLink(m.address).address : m.kind ? invitationAddress(m.address) : new URL(address(m.address)).origin
+    if (m.kind && m.kind !== 'bookmark' && memberAddress(origin) !== (m.kind === 'member')) throw Error('Invalid invitation kind')
+    const key = m.kind === 'bookmark' ? 'bookmark:' + origin : origin
+    if (origins.has(key)) throw Error('Duplicate origin')
+    origins.add(key)
   }
   return s
 }
@@ -83,15 +84,20 @@ export class MachineRegistry {
           const target = patch.id === state.entry.id ? state.entry : state.machines.find(m => m.id === patch.id)
           if (!target) throw new RegistryError('not-found', '开发机已移除。')
           target.name = label(patch.name)
+        } else if (patch.action === 'bookmark') {
+          const { address, title } = bookmarkLink(patch.address)
+          if (state.machines.some(m => m.kind === 'bookmark' && m.address === address)) return state
+          if (state.machines.length >= 100) throw new RegistryError('limit', '连接数量已达上限。')
+          state.machines.push({ id: randomUUID(), kind: 'bookmark', address, name: label(patch.name || title || new URL(address).host) })
         } else if (patch.action === 'add' || patch.action === 'join') {
           if (state.machines.length >= 100) throw new RegistryError('limit', '开发机数量已达上限。')
           const shared = patch.action === 'join'
           const url = shared ? invitationAddress(patch.address) : address(patch.address)
-          if (state.machines.some(m => shared ? !!m.kind && m.address === url : !m.kind && new URL(m.address).origin === new URL(url).origin)) throw new RegistryError('duplicate', '此站点已有开发机入口。')
+          if (state.machines.some(m => shared ? !!m.kind && m.kind !== 'bookmark' && m.address === url : !m.kind && new URL(m.address).origin === new URL(url).origin)) throw new RegistryError('duplicate', '此站点已有开发机入口。')
           state.machines.push({ id: randomUUID(), name: label(patch.name), address: url, ...(shared ? { kind: memberAddress(url) ? 'member' as const : 'share' as const } : {}) })
         } else if (patch.action === 'remove') {
           if (!state.machines.some(m => m.id === patch.id)) throw new RegistryError('not-found', '开发机不存在，且不能移除入口自身。')
-          await this.onRemove?.(patch.id)
+          if (state.machines.find(m => m.id === patch.id)?.kind !== 'bookmark') await this.onRemove?.(patch.id)
           state.machines = state.machines.filter(m => m.id !== patch.id)
         } else throw new RegistryError('invalid-action', '不支持的配置操作。')
         state.revision++

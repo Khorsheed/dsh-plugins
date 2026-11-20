@@ -57,12 +57,13 @@ try { guide = JSON.parse(await readFile(guideFile, 'utf8')).url } catch (e: any)
 const privatePath = new URL(guide).pathname
 const guideServer = createServer(async (req, res) => {
   res.setHeader('cache-control', 'no-store'); res.setHeader('referrer-policy', 'no-referrer'); res.setHeader('x-frame-options', 'DENY')
-  if (req.method !== 'GET' || req.headers.host !== '127.0.0.1:5201' || ![privatePath, privatePath + '/owner'].includes(req.url ?? '')) { res.writeHead(404).end(); return }
+  if (req.method !== 'GET' || req.headers.host !== '127.0.0.1:5201' || ![privatePath, privatePath + '/owner', privatePath + '/bob'].includes(req.url ?? '')) { res.writeHead(404).end(); return }
   try {
-    if (req.url === privatePath + '/owner') {
+    if (req.url !== privatePath) {
       const { processes } = JSON.parse(await readFile(join(root, 'runtime.json'), 'utf8'))
-      const owner = new URL(processes.target.url)
-      if (owner.origin !== 'http://127.0.0.1:5198') throw Error('unexpected target')
+      const bob = req.url === privatePath + '/bob'
+      const owner = new URL(bob ? processes.bob.url : processes.target.url)
+      if (owner.origin !== (bob ? 'http://127.0.0.1:5197' : 'http://127.0.0.1:5198')) throw Error('unexpected target')
       res.writeHead(303, { location: owner.href }).end(); return
     }
     const info = JSON.parse(await readFile(join(root, 'try-invite.json'), 'utf8'))
@@ -70,7 +71,7 @@ const guideServer = createServer(async (req, res) => {
     if (invitation.origin !== 'http://localhost:5199' || !/^\/collaboration\/join\/[\w/-]+$/.test(invitation.pathname)) throw Error('unexpected invite')
     const esc = (v: string) => v.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
     const logins = accounts.map(a => '<p>' + esc(a.name) + ' · <code>' + esc(a.email) + '</code><br>密码 · <code>' + esc(a.password) + '</code></p>').join('')
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(`<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>本机协作邀请验收</title><style>body{font:16px/1.65 system-ui;color-scheme:light dark;max-width:40rem;margin:9vh auto;padding:1.5rem}a{display:inline-block;margin-right:1.2rem}summary{cursor:pointer}code{user-select:all}</style><main><h1>工作区邀请</h1><p>打开成员邀请，用 Alice 登录并申请加入。再到宿主的「插件 → 开发机连接 → 成员与共享」选择「账号邀请验收」，确认 Alice。回到申请页刷新即可进入。</p><p><a href="${esc(invitation.href)}" target="_blank" rel="noreferrer">打开成员邀请</a><a href="${privatePath}/owner" target="_blank" rel="noreferrer">打开宿主</a></p><details><summary>本机测试账号和密码</summary>${logins}</details></main></html>`)
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(`<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>本机协作邀请验收</title><style>body{font:16px/1.65 system-ui;color-scheme:light dark;max-width:40rem;margin:9vh auto;padding:1.5rem}a{display:inline-block;margin-right:1.2rem}summary{cursor:pointer}code{user-select:all}</style><main><h1>工作区邀请</h1><p>打开成员邀请，用 Alice 登录并申请加入。再到宿主的「插件 → 开发机连接 → 成员与共享」选择「账号邀请验收」，确认 Alice。回到申请页刷新即可进入。</p><p><a href="${esc(invitation.href)}" target="_blank" rel="noreferrer">打开成员邀请</a><a href="${privatePath}/owner" target="_blank" rel="noreferrer">打开宿主</a></p><h2>在 Bob 的本地宿主保存会话</h2><p>复制下方邀请，在 Bob 的侧栏点「添加共享会话」。点开保存的入口后，用 Bob 的测试账号登录。</p><p><code style="overflow-wrap:anywhere">${esc(info.namedLink + '#title=' + encodeURIComponent('账号邀请验收'))}</code></p><a href="${privatePath}/bob" target="_blank" rel="noreferrer">打开 Bob 的本地宿主</a><details><summary>本机测试账号和密码</summary>${logins}</details></main></html>`)
   } catch { res.writeHead(503).end('本机验收入口正在准备中。') }
 })
 guideServer.listen(5201, '127.0.0.1')

@@ -18,7 +18,8 @@ export async function handleJoin(req: IncomingMessage, res: ServerResponse, host
     const match = applicationPath.exec(req.url ?? '')
     if (!match || !provider || match[1] !== host.id) return fail(404, '邀请不存在。')
     const state = store.snapshot(), invite = state.invites?.find(i => i.id === match[2])
-    if (!state.enabled || !invite || invite.revoked || (invite.expiresAt !== null && invite.expiresAt <= Date.now()) || !invite.memberId && invite.claimUntil <= Date.now()) return fail(410, '邀请已失效。')
+    if (invite?.revoked) return fail(410, '这次分享的访问权限已撤销。你可以在自己的宿主移除这个入口。')
+    if (!state.enabled || !invite || (invite.expiresAt !== null && invite.expiresAt <= Date.now()) || !invite.memberId && invite.claimUntil <= Date.now()) return fail(410, '邀请已失效。')
     const direct = provider.browserLogin && req.headers.host === new URL(provider.publicOrigin).host
     const form = direct && req.headers['content-type'] === 'application/x-www-form-urlencoded' && req.headers.origin === provider.publicOrigin
     if (req.method === 'POST' && (!form && req.headers['content-type'] !== 'application/json' || req.headers.origin && req.headers.origin !== provider.publicOrigin)) return fail(403, '申请来源无效。')
@@ -37,6 +38,9 @@ export async function handleJoin(req: IncomingMessage, res: ServerResponse, host
       else if (!account) content = '<a class="action" href="/collaboration/login?invite=' + encodeURIComponent(req.url!) + '">登录并查看邀请</a>'
       else {
         const identity = '<p>当前账号 · ' + escape(account.displayName ?? account.subjectId) + ' · <a href="/collaboration/login?switch=1&amp;invite=' + encodeURIComponent(req.url!) + '">切换账号</a></p>'
+        if (member && invite.kind === 'session') {
+          res.writeHead(303, { location: '/collaboration/host/#shared-session=' + encodeURIComponent(invite.resource) }).end(); return
+        }
         if (member) content = identity + '<p>已加入。</p><a class="action" href="/collaboration/host/">打开协作空间</a>'
         else if (invite.memberId || invite.recipient && accountId(invite.recipient) !== key) content = identity + '<p>当前账号无法接受此邀请。</p>'
         else if (pending) content = identity + '<p>申请已提交，等待宿主确认。</p><a href="">刷新状态</a>'

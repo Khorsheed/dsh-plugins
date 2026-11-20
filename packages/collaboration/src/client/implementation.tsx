@@ -34,10 +34,16 @@ export function apply(ctx: any): void {
   type SharedSession = { id: string; title: string }
   let sharedRows: SharedSession[] = []
   if (sharedIds.length) ctx.inject(['uiWorkspace', 'sessions', 'workspaces'], (scope: any) => {
+    let requested = (globalThis as any).__DSH_COLLABORATION_BROWSER__ ? new URLSearchParams(location.hash.slice(1)).get('shared-session') : null
     const refresh = () => {
       const sessions = scope.sessions.list.getSnapshot()
       sharedRows = sessions.phase === 'ready' && scope.workspaces.list.getSnapshot().phase === 'ready'
         ? sharedIds.filter(id => sessions.byId[id]).map(id => ({ id, title: sessions.byId[id].title || id })) : []
+      if (requested && sharedRows.some(row => row.id === requested)) {
+        const id = requested
+        requested = null
+        void scope.uiWorkspace.openSession(id)
+      }
       for (const listener of listeners) listener()
     }
     scope.effect(() => {
@@ -88,7 +94,7 @@ export function apply(ctx: any): void {
     return () => window.removeEventListener('beforeunload', guard)
   })
 
-  const destinationTypes = { share: '共享会话', member: '共享开发机' }
+  const destinationTypes = { share: '共享会话', member: '共享开发机', bookmark: '共享入口' }
 
   function Manager() {
     const [section, setSection] = useState<'connections' | 'members'>('connections')
@@ -129,7 +135,7 @@ export function apply(ctx: any): void {
                     <span className={css.initial} aria-hidden="true">{Array.from(destination.name)[0]}</span>
                     <div className={css.connectionMeta}>
                       <span>{type}</span>
-                      <span className={css.status} data-state={state} role="status">{labels[state]}</span>
+                      <span className={css.status} data-state={state} role="status">{destination.kind === 'bookmark' ? '已保存在本机' : labels[state]}</span>
                     </div>
                     {editing === destination.id ? <form className={css.rename} onSubmit={e => { e.preventDefault(); void saveName(destination.id) }}>
                       <input aria-label="连接新名称" value={rename} maxLength={80} onChange={e => setRename(e.target.value)} required />
@@ -139,8 +145,8 @@ export function apply(ctx: any): void {
                   </div>
                   {snapshot.statuses[destination.id]?.detail && <p>{snapshot.statuses[destination.id]?.detail}</p>}
                   <div className={css.actions}>
-                    <button className={css.open} disabled={saving} onClick={() => attempt(() => open(destination.id))}>{destination.kind === 'share' ? '进入协作' : '打开开发机'}</button>
-                    <button disabled={saving || snapshot.statuses[destination.id]?.state === 'checking'} onClick={() => { void connections.check(destination.id).catch(() => setError('连接已移除。')) }}>检查连接</button>
+                    {destination.kind === 'bookmark' ? <a className={css.bookmarkOpen} href={destination.address} target="_blank" rel="noreferrer">打开分享</a> : <button className={css.open} disabled={saving} onClick={() => attempt(() => open(destination.id))}>{destination.kind === 'share' ? '进入协作' : '打开开发机'}</button>}
+                    {destination.kind !== 'bookmark' && <button disabled={saving || snapshot.statuses[destination.id]?.state === 'checking'} onClick={() => { void connections.check(destination.id).catch(() => setError('连接已移除。')) }}>检查连接</button>}
                     {connections.canAuthorize(destination.id) && <>
                       <button disabled={saving} onClick={() => { setAuthorizing(destination.id); setLoginUrl(''); setError('') }}>授权连接</button>
                       <button disabled={saving} onClick={() => attempt(async () => { setSaving(true); try { await connections.disconnect(destination.id) } finally { setSaving(false) } })}>断开授权</button>
@@ -184,6 +190,31 @@ export function apply(ctx: any): void {
       </div>
     </PanelRoot>
   }
+  function SavedShares() {
+    const snapshot = useSyncExternalStore(connections.subscribe, connections.getSnapshot)
+    const [adding, setAdding] = useState(false), [name, setName] = useState(''), [link, setLink] = useState('')
+    const [busy, setBusy] = useState(false), [message, setMessage] = useState('')
+    const submit = async () => {
+      if (busy) return
+      setBusy(true); setMessage('')
+      try { await connections.bookmark(name, link); setAdding(false); setName(''); setLink(''); setMessage('已保存到侧栏。') }
+      catch (e) { setMessage(e instanceof Error ? e.message : '保存失败。') }
+      finally { setBusy(false) }
+    }
+    return <section aria-label="共享给我" className={css.savedShares}>
+      <button type="button" aria-expanded={adding} onClick={() => { setAdding(!adding); setMessage('') }}>添加共享会话</button>
+      {adding && <form onSubmit={e => { e.preventDefault(); void submit() }}>
+        <label>分享链接<input type="url" required autoFocus value={link} onChange={e => setLink(e.target.value)} /></label>
+        <label>本地名称（可选）<input maxLength={80} value={name} onChange={e => setName(e.target.value)} /></label>
+        <button disabled={busy}>保存到侧栏</button>
+      </form>}
+      {message && <small role="status">{message}</small>}
+      {snapshot.destinations.filter(d => d.kind === 'bookmark').map(d => <div className={css.bookmarkRow} key={d.id}>
+        <a href={d.address} target="_blank" rel="noreferrer"><strong>{d.name}</strong><small>来自 {new URL(d.address).host}</small></a>
+        <button aria-label={'移除共享入口 ' + d.name} title="移除本地入口" onClick={() => { void Promise.resolve(connections.remove(d.id)).then(() => setMessage('本地入口已移除。'), () => setMessage('移除失败，请重试。')) }}>×</button>
+      </div>)}
+    </section>
+  }
   function Picker() {
     const snapshot = useSyncExternalStore(connections.subscribe, connections.getSnapshot)
     const [error, setError] = useState('')
@@ -200,9 +231,10 @@ export function apply(ctx: any): void {
         try { open(e.target.value); setError('') } catch (error) { setError(error instanceof Error ? error.message : '暂时无法切换。') }
       }}>
         {!current && <option value="">当前开发机</option>}
-        {snapshot.destinations.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+        {snapshot.destinations.filter(d => d.kind !== 'bookmark').map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
         <option value="manage">配置开发机（插件）…</option>
       </select>
+      {entryMode && !viewMode && snapshot.entryId && <SavedShares />}
       {shared.length === 1 && <button type="button" onClick={() => openShared(shared[0]!.id)}>打开共享会话</button>}
       {shared.length > 1 && <select aria-label="打开共享会话" value="" onChange={e => openShared(e.target.value)}>
         <option value="">打开共享会话…</option>

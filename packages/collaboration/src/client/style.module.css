@@ -170,3 +170,14 @@
   .memberRow button { min-height: 36px; }
   .memberForm > fieldset { padding: 10px; }
 }
+
+.savedShares { display: grid; gap: 6px; margin-block-start: 6px; }
+.savedShares form, .savedShares label, .savedShares a { display: grid; gap: 3px; min-width: 0; }
+.savedShares form { gap: 8px; }
+.savedShares a, .bookmarkOpen { color: var(--dsw-alias-label-primary, inherit); text-decoration: none; padding: 5px 8px; border-radius: 6px; overflow-wrap: anywhere; }
+.savedShares a:hover, .bookmarkOpen:hover { background: var(--dsw-alias-interactive-bg-hover, #eee); }
+.savedShares small { color: var(--dsw-alias-label-secondary, #777); }
+.savedShares button, .savedShares input { color: inherit; font: inherit; min-width: 0; border-radius: 6px; border: 1px solid var(--dsw-alias-border-l2, #ddd); background: var(--dsw-alias-bg-layer-1, transparent); padding: 5px 8px; }
+.savedShares button { cursor: pointer; }
+.bookmarkRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.bookmarkRow button { border: 0; }

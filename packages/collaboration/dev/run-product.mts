@@ -23,7 +23,7 @@ const stop = () => { for (const child of children) if (child.exitCode === null) 
 process.on('SIGTERM', stop); process.on('SIGINT', stop)
 try {
   for (const [role, port] of [['target', targetPort], ['alice', targetPort - 2], ['bob', targetPort - 1]] as const) {
-    if (oidc && role !== 'target') continue
+    if (oidc && role === 'alice') continue
     const home = join(root, role), profile = join(home, 'profiles/product'), documents = join(home, 'documents')
     await mkdir(profile, { recursive: true }); await mkdir(documents, { recursive: true })
     const names = role !== 'target' ? ['collaboration'] : game ? ['collaboration', 'game', ...(canvas ? ['canvas'] : [])] : ['collaboration', 'room', 'local-agent', 'local-agent-kimi']
@@ -34,7 +34,7 @@ try {
     const rows: any[] = [
       { insert: [{ id: 'credentials', name: '@deepseek-ai/dsh-credentials-local', config: { path: join(home, 'credentials.yaml') } },
         ...(oidc ? [] : [{ id: 'collaboration-product-account', name: join(import.meta.dirname, 'product-accounts.mjs'), config: { role, file: identityFile } }])] },
-      ...(oidc ? [{ id: 'collaboration', config: { browserLogin: { issuer: 'http://127.0.0.1:5200/dex', clientId: 'dsh-collaboration', publicOrigin: 'http://localhost:5199' } } }] : []),
+      ...(oidc && role === 'target' ? [{ id: 'collaboration', config: { browserLogin: { issuer: 'http://127.0.0.1:5200/dex', clientId: 'dsh-collaboration', publicOrigin: 'http://localhost:5199' } } }] : []),
       { id: 'ui-settings-models', config: { credentialOnboarding: false } },
       { id: 'ui-settings-general', config: { welcomeNoticeVersion: '2026-09-28.1' } },
       { id: 'session-query-sqlite', config: { path: ':memory:', openAt: 'first-search' } },
