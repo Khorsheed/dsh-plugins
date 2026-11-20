@@ -280,6 +280,8 @@ export const ALLOWED_EDGES: Readonly<Record<string, ReadonlyArray<string>>> = {
   // chip row and list rows — the same inlined, zero-runtime source-plane edge.
   // …and ui-agent-nav, the destination follower (proposal agent-sidebar-navigation).
   'library': ['@khorsheed/dsh-client-ui-panel-kit', '@khorsheed/dsh-client-ui-agent-nav'],
+  // asset-manager uses the same inlined panel and destination-navigation kernels.
+  'asset-manager': ['@khorsheed/dsh-client-ui-panel-kit', '@khorsheed/dsh-client-ui-agent-nav'],
   // context-lens → ui-panel-kit: the request panel's root, header, tabs,
   // chip row and request rows (the panel lands with the client milestone) —
   // the same inlined, zero-runtime source-plane edge.
@@ -337,6 +339,8 @@ export const COMMUNITY_SERVICE_INJECTORS: Readonly<Record<string, RegExp>> = {
   // evaluation-family fold pattern): the preset's standing scope mounts before
   // the profile's bundle rows provide `library`, so the row pends on the core.
   library: /^library$/,
+  // asset-manager's preset-composed tool row injects its own core service.
+  assetManager: /^asset-manager$/,
   // video-studio's `./tool` entry injects its own core service (same pattern).
   videoStudio: /^video-studio$/,
 }

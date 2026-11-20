@@ -1,0 +1,36 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types",
+    "tsBuildInfoFile": "lib/tsconfig.client.tsbuildinfo",
+    "jsx": "react-jsx",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"]
+  },
+  "files": [
+    "src/css-modules.d.ts",
+    "src/types.ts",
+    "src/analysis.ts",
+    "src/operations.ts",
+    "src/performance.ts",
+    "src/draft-fx.ts",
+    "src/nav-line.ts",
+    "src/client/contract.ts",
+    "src/client/definition.tsx",
+    "src/client/icons.tsx",
+    "src/client/locales.ts",
+    "src/client/preset-visibility.ts",
+    "src/client/store.ts",
+    "src/client/format.ts",
+    "src/client/discussion.ts",
+    "src/client/InstitutionCombobox.tsx",
+    "src/client/SourceGallery.tsx",
+    "src/client/AssetStructure.tsx",
+    "src/client/AssetPlan.tsx",
+    "src/client/AccountEditor.tsx",
+    "src/client/OperationHistory.tsx",
+    "src/client/ConfirmDialog.tsx",
+    "src/client/AssetPanel.tsx",
+    "src/client/index.ts"
+  ]
+}

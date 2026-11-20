@@ -1,0 +1,21 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "rootDir": "src", "outDir": "lib/types", "tsBuildInfoFile": "lib/tsconfig.host.tsbuildinfo" },
+  "files": [
+    "src/index.ts",
+    "src/types.ts",
+    "src/store.ts",
+    "src/analysis.ts",
+    "src/operations.ts",
+    "src/performance.ts",
+    "src/quotes.ts",
+    "src/valuation.ts",
+    "src/draft-fx.ts",
+    "src/service.ts",
+    "src/image-refs.ts",
+    "src/nav-line.ts",
+    "src/remote.ts",
+    "src/tools.ts",
+    "src/tool.ts"
+  ]
+}

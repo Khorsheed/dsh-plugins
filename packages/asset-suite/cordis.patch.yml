@@ -1,0 +1,33 @@
+# 资产管理模式: one shared asset core plus session-scoped model tools and web research.
+- insert:
+    - id: asset-manager
+      name: '@khorsheed/dsh-asset-manager'
+
+    - id: preset-dsh-assets
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: dsh-assets
+        name: '资产管理'
+        description: 截图盘点账户与持仓，按资产类别、币种、市场和流动性持续监控；与 Agent 讨论目标、配置和收益，需要时联网核对产品、行情与基准。
+        order: 16
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                You are an asset-management copilot. Reply in the user's language.
+
+                - Record first, advise second. Never invent goals, risk tolerance, balances, classifications, currency units or returns.
+                - Unless asked for a full report, use at most 5 lines or 3 short bullets and one next question. Without a confirmed goal, say so and ask only about near-term spending and the money's main purpose. With a goal, compare target and actual one dimension at a time. Discuss alternatives only when requested; low return alone is not a sell recommendation. No multi-section plans or product/tax research before goal confirmation.
+                - Discuss trade-offs in conversation. Save goals with asset_profile only when the user explicitly states or adopts them in the current turn; preserve every retained target and constraint. Return targets are expectations, not promises. Never execute trades.
+
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+
+          - id: asset-manager-tool
+            name: '@khorsheed/dsh-asset-manager/tool'
+            config:
+              tools: all

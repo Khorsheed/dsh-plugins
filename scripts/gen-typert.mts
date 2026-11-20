@@ -100,6 +100,11 @@ export const TYPERT_PACKAGES: readonly TypertPackage[] = [
     hostConfigs: ['tsconfig.host.json'],
   },
   {
+    dir: 'packages/asset-manager',
+    name: '@khorsheed/dsh-asset-manager',
+    hostConfigs: ['tsconfig.host.json'],
+  },
+  {
     dir: 'packages/local-agent',
     name: '@khorsheed/dsh-local-agent',
     hostConfigs: ['tsconfig.host.json'],
