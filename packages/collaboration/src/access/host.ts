@@ -78,11 +78,11 @@ export function installMemberHost(ctx: any, registry: MachineRegistry): void {
           const state = members.store.snapshot()
           const member = state.members.find(m => m.id === principal.memberId && accountId(m.account) === accountId(principal.actor))
           if (!state.enabled || !member || (member.expiresAt !== null && member.expiresAt <= Date.now())) { res.writeHead(403).end(); return }
-          const workspaces = (member.grant.memberWorkspaces ?? []).map(id => scope.get('workspaceRegistry')?.get(id)).filter(Boolean)
-          const sessionIds = member.grant.sharedSessions ?? []
+          const workspaces = member.grant.memberWorkspaces.map(id => scope.get('workspaceRegistry')?.get(id)).filter(Boolean)
+          const sessionIds = member.grant.sharedSessions
           const eventsOf = async (id: string) => scope.get('sessions')?.get(id)?.snapshotEvents() ?? (await scope.get('sessionQuery')?.readSession(id, signal))?.events ?? []
           if (url.pathname === '/api/session/attachment') {
-            const body = await request.clone().json()
+            const body = await request.json()
             const args = body.payload?.args?.request
             if (body.type !== 'client-request' || body.method !== 'session/attachment' || typeof body.rpcId !== 'string') { res.writeHead(403).end(); return }
             if (sessionIds.includes(args?.sessionId) || workspaces.some(w => w.sessionIds.includes(args?.sessionId))) {
@@ -96,7 +96,7 @@ export function installMemberHost(ctx: any, registry: MachineRegistry): void {
               response = Response.json({ type: 'server-response', rpcId: body.rpcId, result: stored
                 ? { ok: true, value: { attachment: stored.ref, data: Buffer.from(stored.data).toString('base64') } }
                 : { ok: false, error: { code: 'session/attachment-invalid', message: '此会话中没有这张图片。', details: {} } } })
-            } else response = await shared.fetch(request, peer)
+            } else response = new Response(null, { status: 403 })
           } else {
             const roots = workspaces.filter(w => w?.path && scope.get('fs')?.processPathFromHostPath?.(w.path) === w.path)
             response = await workspacePreview(request, roots)

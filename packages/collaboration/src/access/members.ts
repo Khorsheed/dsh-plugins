@@ -2,11 +2,11 @@ import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { readFileSync, statSync } from 'node:fs'
-import { parseGrant, permissionBindings, type Binding, type PermissionGrant, type ResourceDirectory } from './permissions.ts'
+import { PERMISSIONS, parseGrant, permissionBindings, type Binding, type PermissionGrant, type ResourceDirectory } from './permissions.ts'
 
 export interface Account { providerId: string; tenantId: string; subjectId: string }
 export interface Member { id: string; account: Account; name: string; grant: PermissionGrant; expiresAt: number | null }
-export interface MemberState { version: 1; revision: number; enabled: boolean; members: Member[] }
+export interface MemberState { version: 2; revision: number; enabled: boolean; members: Member[] }
 export interface MemberPrincipal { kind: 'collaboration-member'; memberId: string; actor: Account & { displayName: string } }
 export class MemberError extends Error {
   constructor(readonly code: string, message: string) { super(message) }
@@ -31,20 +31,25 @@ function expiry(input: unknown): number | null {
   return input as number
 }
 function parse(input: any): MemberState {
-  if (input?.version !== 1 || !Number.isSafeInteger(input.revision) || input.revision < 0 || typeof input.enabled !== 'boolean' || !Array.isArray(input.members) || input.members.length > 1000) throw Error('invalid-members')
+  if ((input?.version !== 1 && input?.version !== 2) || !Number.isSafeInteger(input.revision) || input.revision < 0 || typeof input.enabled !== 'boolean' || !Array.isArray(input.members) || input.members.length > 1000) throw Error('invalid-members')
   const ids = new Set<string>(), accounts = new Set<string>()
   const members = input.members.map((row: any): Member => {
     const id = text(row.id, 100), account = accountOf(row.account), key = accountId(account)
     if (ids.has(id) || accounts.has(key)) throw Error('duplicate-member')
     ids.add(id); accounts.add(key)
-    return { id, account, name: text(row.name, 80), grant: parseGrant(row.grant), expiresAt: expiry(row.expiresAt) }
+    // Import explicit roles and administrative scopes from the prototype store.
+    // Old operation flags never imply workspace membership.
+    const old = row.grant
+    const grant = input.version === 1 ? parseGrant({ memberWorkspaces: old.memberWorkspaces, sharedSessions: old.sharedSessions,
+      permissions: old.permissions.filter((p: string) => Object.hasOwn(PERMISSIONS, p)), settings: old.settings, credentials: old.credentials }) : parseGrant(old)
+    return { id, account, name: text(row.name, 80), grant, expiresAt: expiry(row.expiresAt) }
   })
-  return { version: 1, revision: input.revision, enabled: input.enabled, members }
+  return { version: 2, revision: input.revision, enabled: input.enabled, members }
 }
 
 /** Target-owned membership; account verification belongs to the admission adapter, never this JSON file. */
 export class TargetMembers {
-  private state: MemberState = { version: 1, revision: 0, enabled: false, members: [] }
+  private state: MemberState = { version: 2, revision: 0, enabled: false, members: [] }
   private ready = false
   private stamp = ''
   private fault: MemberError | undefined

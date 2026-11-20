@@ -44,8 +44,8 @@ async function setup() {
   const connections: Record<string, string> = {}
   for (const actor of ['alice', 'bob']) {
     const who = context.accounts.find((a: any) => a.account.subjectId === actor)
-    await update({ action: 'put', ...who, expiresAt: null, grant: { ...emptyGrant(), workspaces: [workspaceId],
-      permissions: ['sessions.read', 'workspaces.read', 'canvas.read', ...(actor === 'bob' ? ['canvas.edit', 'game.tune'] : [])] } })
+    await update({ action: 'put', ...who, expiresAt: null, grant: { ...emptyGrant(),
+      ...(actor === 'bob' ? { memberWorkspaces: [workspaceId] } : { sharedSessions: [sessionId] }) } })
     const member = state.members.find((m: any) => m.account.subjectId === actor)
     const entry = processes[actor]
     const registry = await post(entry, 'collaboration.registry', { method: 'state' })
@@ -83,7 +83,7 @@ const page = `<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="v
 <main><h1>游戏设计室</h1><p>在两个标签页里打开同一场试玩会。</p><div class="roles">
 <a href="${path}/alice" target="_blank" rel="noreferrer"><b>以 Alice 身份进入 ↗</b><small>看画布、试玩游戏</small></a>
 <a href="${path}/bob" target="_blank" rel="noreferrer"><b>以 Bob 身份进入 ↗</b><small>改文字卡片、调游戏速度</small></a></div>
-<ol><li>展开左侧「游戏设计室」，打开「流星试玩会」。</li><li>打开右侧栏，选择「画布」。在 Bob 页点开一张文字卡片，选择「编辑」并保存，再看 Alice 页。</li><li>从右侧工具切到「游戏开发」，点击「开始试玩」。用 Bob 调整速度，Alice 的游戏也会更新。</li></ol></main></html>`
+<ol><li>Alice 点击「打开共享会话」。Bob 展开「游戏设计室」进入「流星试玩会」。首次初始化时，工作区的「新建会话」会打开已有的空白会话。</li><li>打开右侧栏，选择「画布」。在 Bob 页点开一张文字卡片，选择「编辑」并保存，再看 Alice 页。</li><li>从右侧工具切到「游戏开发」，点击「开始试玩」。用 Bob 调整速度，Alice 的游戏也会更新。</li></ol></main></html>`
 const server = createServer(async (req, res) => {
   const headers = { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY' }
   if (req.method !== 'GET' || req.headers.host !== '127.0.0.1:5099') { res.writeHead(404, headers).end(); return }

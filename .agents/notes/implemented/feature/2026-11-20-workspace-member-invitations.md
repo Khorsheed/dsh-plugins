@@ -8,7 +8,7 @@ A host could let someone prompt its Agent while that person's Files tab failed t
 
 ## Decision
 
-The host records workspace membership and single-session invitations independently of legacy grants and administrative permissions. The editor saves an explicit upgrade for each selected resource. A workspace membership enables supported collaborative actions and scoped file previews. A session invitation grants conversation access, persistent human feedback and previews tied to that conversation. Game verifies the session binding when serving a published build.
+The host compiles workspace membership, individual session invitations and administrative permissions directly. New and existing members use the same editor. The version-one storage reader imports identities, administrative grants and explicit roles. Old operation flags never confer membership. The next save writes version two. A workspace membership enables supported collaborative actions and scoped file previews. A session invitation grants conversation access, persistent human feedback and previews tied to that conversation. Game verifies the session binding when serving a published build.
 
 ## Alternatives considered
 

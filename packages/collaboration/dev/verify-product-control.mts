@@ -46,7 +46,7 @@ try {
   assert.equal((await rpc(pages[0],'pluginManager/listBundles',{})).ok,true)
   assert.equal((await rpc(pages[1],'pluginManager/listBundles',{})).ok,false)
   assert.equal((await rpc(pages[1],'settings/describe',{})).ok,false)
-  const grant={...alice.grant,permissions:[...new Set([...alice.grant.permissions,'sessions.write','settings.write','credentials.read','credentials.write'])],settings:['ui-theme'],credentials:['ACCEPTANCE_EXAMPLE']}
+  const grant={...alice.grant,permissions:[...new Set([...alice.grant.permissions,'settings.write','credentials.read','credentials.write'])],settings:['ui-theme'],credentials:['ACCEPTANCE_EXAMPLE']}
   assert.equal((await rpc(owner,'collaborationMembers/update',{request:{action:'put',revision:state.revision,account:alice.account,name:alice.name,expiresAt:null,grant}})).ok,true)
   await pages[0].reload({waitUntil:'domcontentloaded'}); await pages[0].waitForSelector('[aria-label="切换开发机"]')
   const settings=(await rpc(pages[0],'settings/describe',{})).value
@@ -78,7 +78,7 @@ try {
   assert.equal((await rpc(pages[0],'localAgentGateway/promptMember',{childSessionId:child,text:'只回复 REVOKED_INPUT_MUST_NOT_RUN，不调用工具。',requestId:aKey})).value.ok,true)
   assert.equal((await rpc(pages[1],'localAgentGateway/promptMember',{childSessionId:child,text:'只回复 BOB_STILL_ALLOWED，不调用工具。',requestId:bKey})).value.ok,true)
   state=(await rpc(owner,'collaborationMembers/state',{})).value
-  const readonly={...grant,permissions:grant.permissions.filter((p:string)=>p!=='sessions.write')}
+  const readonly={...grant,memberWorkspaces:[]}
   assert.equal((await rpc(owner,'collaborationMembers/update',{request:{action:'put',revision:state.revision,account:alice.account,name:alice.name,expiresAt:null,grant:readonly}})).ok,true)
   const inbox=(await rpc(owner,'localAgentGateway/memberInbox',{childSessionId:child})).value
   assert.equal(inbox.messages.find((r:any)=>r.key===aKey).status,'cancelled')

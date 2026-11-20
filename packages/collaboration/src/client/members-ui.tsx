@@ -19,28 +19,20 @@ interface ManagementContext {
 const keyOf = (a: Account) => JSON.stringify([a.providerId, a.tenantId, a.subjectId])
 const sections = [{ id: 'workspace', label: '工作区成员' }, { id: 'session', label: '会话分享' }, { id: 'host', label: '宿主管理' }] as const
 type Section = typeof sections[number]['id']
-const administrative = (Object.keys(PERMISSIONS) as Permission[]).filter(p => /^(plugins|settings|credentials|automation|members)\./.test(p))
+const administrative = Object.keys(PERMISSIONS) as Permission[]
 function localExpiry(timestamp: number | null | undefined): string {
   if (timestamp == null) return ''
   const date = new Date(timestamp)
   return new Date(timestamp - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
 }
 function membership(grant: PermissionGrant, section: Section, id: string): string {
-  if (section === 'host') return grant.permissions.some(p => administrative.includes(p)) ? '宿主管理' : ''
-  if (section === 'workspace') {
-    if (grant.memberWorkspaces?.includes(id)) return '工作区成员'
-    if (grant.workspaces.includes(id)) return '原有授权'
-  } else {
-    if (grant.sharedSessions?.includes(id)) return '会话分享'
-    if (grant.sessions.includes(id)) return '原有授权'
-  }
-  return ''
+  if (section === 'host') return grant.permissions.length ? '宿主管理' : ''
+  if (section === 'workspace') return grant.memberWorkspaces.includes(id) ? '工作区成员' : ''
+  return grant.sharedSessions.includes(id) ? '会话分享' : ''
 }
 function changeScope(grant: PermissionGrant, section: 'workspace' | 'session', id: string, include: boolean): PermissionGrant {
   const key = section === 'workspace' ? 'memberWorkspaces' : 'sharedSessions'
-  const legacy = section === 'workspace' ? 'workspaces' : 'sessions'
-  return { ...grant, [key]: [...(grant[key] ?? []).filter(value => value !== id), ...(include ? [id] : [])],
-    [legacy]: grant[legacy].filter(value => value !== id) }
+  return { ...grant, [key]: [...grant[key].filter(value => value !== id), ...(include ? [id] : [])] }
 }
 
 export function MembershipPanel({ ctx, initialSessionId }: { ctx: any; initialSessionId?: string }) {
@@ -78,9 +70,9 @@ export function MembershipPanel({ ctx, initialSessionId }: { ctx: any; initialSe
   const accounts = [...context.accounts]
   for (const m of members) if (!accounts.some(a => keyOf(a.account) === keyOf(m.account))) accounts.push(m)
   const resources = section === 'workspace' ? [...context.workspaces] : context.workspaces.flatMap(w => w.sessions ?? [])
-  // Keep orphaned legacy scopes visible so their owner can remove them.
+  // Keep previously shared resources visible so their owner can remove them.
   if (section !== 'host') for (const m of members) {
-    const ids = section === 'workspace' ? [...m.grant.workspaces, ...m.grant.memberWorkspaces ?? []] : [...m.grant.sessions, ...m.grant.sharedSessions ?? []]
+    const ids = section === 'workspace' ? m.grant.memberWorkspaces : m.grant.sharedSessions
     for (const id of ids) if (!resources.some(r => r.id === id)) resources.push({ id, name: id })
   }
   const resource = resources.find(row => row.id === filter) ?? resources[0]
@@ -130,9 +122,8 @@ export function MembershipPanel({ ctx, initialSessionId }: { ctx: any; initialSe
         <label>成员账号<select aria-label="协作账号" value={account} required onChange={e => choose(e.target.value, true)}><option value="">选择账号</option>{accounts.map(a => <option key={keyOf(a.account)} value={keyOf(a.account)}>{a.name}</option>)}</select></label>
         {section !== 'host' && <div className={css.scopeChoice}>
           <label className={css.checkRow}><input type="checkbox" aria-label={resource?.name} checked={status !== ''} onChange={e => setGrant(changeScope(grant, section, id, e.target.checked))} />
-            <span><strong>{status === '原有授权' ? '保留原有授权' : section === 'workspace' ? '加入工作区' : '分享此会话'}</strong>
-            <small>{status === '原有授权' ? '沿用该成员已保存的操作范围。' : section === 'workspace' ? '浏览项目文件和图片，在已有会话或新会话中与 Agent 共同修改项目。' : '查看对话、已分享的图片与画布，试玩会话绑定的游戏，给大家留言。'}</small></span></label>
-          {status === '原有授权' && <button type="button" onClick={() => setGrant(changeScope(grant, section, id, true))}>{section === 'workspace' ? '升级为工作区成员' : '改为会话分享'}</button>}
+            <span><strong>{section === 'workspace' ? '加入工作区' : '分享此会话'}</strong>
+            <small>{section === 'workspace' ? '浏览项目文件和图片，在已有会话或新会话中与 Agent 共同修改项目。' : '查看对话、已分享的图片与画布，试玩会话绑定的游戏，给大家留言。'}</small></span></label>
         </div>}
         {section === 'host' && <>
           {administrative.map(p => <label className={css.checkRow} key={p}><input type="checkbox" checked={grant.permissions.includes(p)} onChange={e => editPermission(p, e.target.checked)} />{PERMISSIONS[p][0]}</label>)}

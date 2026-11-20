@@ -80,7 +80,7 @@ it('leaves existing local queues untouched until membership has been configured,
 
 it('keeps conversation participation separate from credentials and fixes identity at admission', async () => {
   const f = await fixture()
-  await f.grant(alice, { permissions: ['sessions.read', 'sessions.write'], sessions: ['shared'] })
+  await f.grant(alice, { memberWorkspaces: ['project'] })
   const peer = f.service.admitVerifiedAccount(alice)
   expect(() => f.service.admitVerifiedAccount({ ...alice, tenantId: 'another-team' })).toThrow()
   expect(() => f.service.admitVerifiedAccount({ ...alice, subjectId: 'alice ' })).toThrow()
@@ -101,7 +101,7 @@ it('writes only explicitly granted credential references through the real creden
 })
 
 it('refuses alternate cwd and private-session reuse when creating in a granted workspace', async () => {
-  const f = await fixture(); await f.grant(alice, { permissions: ['sessions.create', 'sessions.read'], workspaces: ['project'] })
+  const f = await fixture(); await f.grant(alice, { memberWorkspaces: ['project'] })
   const peer = f.service.admitVerifiedAccount(alice)
   await expect(f.call(peer, 'session', 'create', { request: { workspaceId: 'project' } })).resolves.toEqual({ sessionId: 'created' })
   for (const request of [{}, { workspaceId: 'private' }, { workspaceId: 'project', cwd: '/home/user/private' }, { workspaceId: 'project', sessionId: 'private' }]) {
@@ -123,8 +123,8 @@ it('separates host-wide redacted settings read from writes to selected plugin se
 })
 
 it('ends active streams at revocation without ending another member connection', async () => {
-  const f = await fixture(); const grant = { permissions: ['sessions.read', 'sessions.write'] as const, sessions: ['shared'] }
-  await f.grant(alice, { ...grant, permissions: [...grant.permissions] }); await f.grant(bob, { ...grant, permissions: [...grant.permissions] })
+  const f = await fixture(); const grant = { memberWorkspaces: ['project'] }
+  await f.grant(alice, grant); await f.grant(bob, grant)
   const a = f.service.admitVerifiedAccount(alice), b = f.service.admitVerifiedAccount(bob)
   const stream = await f.ctx.typertGateway.stream({ peer: a as never, namespace: 'session', method: 'follow', args: { sessionId: 'shared' } })
   const iter = stream[Symbol.asyncIterator](); expect((await iter.next()).done).toBe(false)
@@ -137,15 +137,15 @@ it('ends active streams at revocation without ending another member connection',
 })
 
 it('expires active peer scopes and refuses later admission', async () => {
-  const f = await fixture(); await f.grant(alice, { permissions: ['sessions.read'], sessions: ['shared'] }, Date.now() + 100)
+  const f = await fixture(); await f.grant(alice, { sharedSessions: ['shared'] }, Date.now() + 100)
   const peer = f.service.admitVerifiedAccount(alice)
   await new Promise(resolve => peer.signal.addEventListener('abort', resolve, { once: true }))
   expect(() => f.service.admitVerifiedAccount(alice)).toThrow()
 })
 
 it('observes another process grant revocation before authorizing the next call', async () => {
-  const f = await fixture(); await f.grant(alice, { permissions: ['sessions.read', 'sessions.write'], sessions: ['shared'] })
-  await f.grant(bob, { permissions: ['sessions.read', 'sessions.write'], sessions: ['shared'] })
+  const f = await fixture(); await f.grant(alice, { memberWorkspaces: ['project'] })
+  await f.grant(bob, { memberWorkspaces: ['project'] })
   const a = f.service.admitVerifiedAccount(alice), b = f.service.admitVerifiedAccount(bob)
   const other = new TargetMembers(f.root, { sessionsIn: () => [] }); await other.load()
   await other.update({ action: 'revoke', revision: other.snapshot().revision, id: a.principal.memberId })
@@ -167,17 +167,30 @@ it('persists grants privately, rejects stale writes and does not reset corrupt m
 })
 
 it('prevents delegated membership administration from increasing its own authority', async () => {
-  const f = await fixture(); await f.grant(alice, { permissions: ['members.read', 'members.manage', 'sessions.read'], sessions: ['shared'] })
+  const f = await fixture(); await f.grant(alice, { permissions: ['members.read', 'members.manage'], sharedSessions: ['shared'] })
   const peer = f.service.admitVerifiedAccount(alice)
   const request = { action: 'put', revision: f.service.store.snapshot().revision, account: bob, name: 'Bob', expiresAt: null, grant: { ...emptyGrant(), permissions: ['credentials.write'], credentials: ['DEEPSEEK_API_KEY'] } }
   expect(await f.service.handle('collaborationMembers/update', { args: { request } }, peer.signal, peer)).toMatchObject({ ok: false, error: { code: 'access-denied' } })
-  request.grant = { ...emptyGrant(), permissions: ['sessions.read'], sessions: ['shared'] }
+  request.grant = { ...emptyGrant(), sharedSessions: ['shared'] }
   expect(await f.service.handle('collaborationMembers/update', { args: { request } }, peer.signal, peer)).toMatchObject({ ok: true })
   expect(f.service.admitVerifiedAccount(bob).principal.kind).toBe('collaboration-member')
 })
 
+it('reads prototype accounts without turning old access into workspace membership', async () => {
+  const f = await fixture()
+  const { members: [member], revision } = await f.grant(alice, { permissions: ['plugins.read'] })
+  const file = join(f.root, 'members.json')
+  await writeFile(file, JSON.stringify({ version: 1, enabled: true, revision, members: [{ ...member,
+    grant: { permissions: ['plugins.read', 'canvas.edit'], sessions: [], workspaces: ['project'], settings: [], credentials: [], sharedSessions: ['review'] },
+  }] }))
+  const state = f.service.store.snapshot()
+  expect(state.members[0]).toMatchObject({ id: member.id, grant: { ...emptyGrant(), sharedSessions: ['review'], permissions: ['plugins.read'] } })
+  await f.grant(alice, state.members[0]!.grant)
+  expect(JSON.parse(await readFile(file, 'utf8'))).toMatchObject({ version: 2, members: [{ id: member.id, grant: state.members[0]!.grant }] })
+})
+
 it('rejects unreviewed methods, wildcard authority and collaboration configuration backdoors', () => {
-  for (const patch of [{ permissions: ['pluginManager/newDangerousMethod'] }, { settings: ['*'] }, { credentials: ['COLLABORATION_MACHINE_TOKEN'] }, { settings: ['collaboration'] }]) {
+  for (const patch of [{ workspaces: ['project'] }, { permissions: ['canvas.edit'] }, { permissions: ['pluginManager/newDangerousMethod'] }, { settings: ['*'] }, { credentials: ['COLLABORATION_MACHINE_TOKEN'] }, { settings: ['collaboration'] }]) {
     expect(() => parseGrant({ ...emptyGrant(), ...patch })).toThrow()
   }
 })
@@ -205,7 +218,7 @@ it('includes true Agent children in the same directory, while excluding forks an
     { id: 'private-child', header: { id: 'private-child', origin: 'subagent', parentSession: 'shared', cwd: '/home/user/private' } },
     { id: 'private-fork', header: { id: 'private-fork', parentSession: 'shared', cwd: '/home/user/project' } },
   ] } as never)
-  await f.grant(alice, { permissions: ['sessions.read', 'sessions.write'], sessions: ['shared'] })
+  await f.grant(alice, { memberWorkspaces: ['project'] })
   const peer = f.service.admitVerifiedAccount(alice)
   expect(await f.call(peer, 'session', 'prompt', { sessionId: 'member', text: 'continue' })).toMatchObject({ text: 'continue' })
   for (const sessionId of ['private-child', 'private-fork']) await expect(f.call(peer, 'session', 'prompt', { sessionId, text: 'denied' })).rejects.toMatchObject({ code: 'remote-access/denied' })
@@ -213,7 +226,7 @@ it('includes true Agent children in the same directory, while excluding forks an
 
 it('cancels only revoked native work and attributed local-agent executions, preserving another member queue', async () => {
   const f = await fixture()
-  for (const account of [alice, bob]) await f.grant(account, { permissions: ['sessions.write'], sessions: ['shared'] })
+  for (const account of [alice, bob]) await f.grant(account, { memberWorkspaces: ['project'] })
   const a = f.service.admitVerifiedAccount(alice), b = f.service.admitVerifiedAccount(bob)
   const cancelled: string[] = []
   const agent = { session: { id: 'shared' }, cancel: () => cancelled.push('native-alice') }

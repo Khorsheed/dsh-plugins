@@ -164,7 +164,6 @@
 .members .checkRow { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: start; gap: 10px; line-height: 22px; padding: 5px 0; }
 .members .checkRow input[type=checkbox] { appearance: auto; width: 16px; height: 16px; margin: 3px 0 0; padding: 0; accent-color: var(--accent); }
 .scopeChoice { padding: 10px 14px; background: color-mix(in srgb,var(--accent) 6%,transparent); border-radius: 8px; }
-.scopeChoice button { margin: 6px 0 2px 28px; }
 .memberForm details label { margin-top: 10px; }
 @container dsh-panel (max-width: 560px) {
   .members { gap: 12px; }

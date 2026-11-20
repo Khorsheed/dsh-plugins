@@ -50,7 +50,6 @@ try {
     const account = JSON.stringify(['acceptance', 'local', actor])
     await click(owner, '邀请成员')
     await owner.select('[aria-label="协作账号"]', account)
-    if (await owner.evaluate(() => [...document.querySelectorAll('button')].some(b => b.textContent === '升级为工作区成员'))) await click(owner, '升级为工作区成员')
     await click(owner, '保存成员授权')
     await owner.waitForSelector('[aria-label="成员邀请链接"]')
     if (actor === 'alice') {

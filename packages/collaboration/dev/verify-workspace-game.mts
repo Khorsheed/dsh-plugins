@@ -50,7 +50,7 @@ const click = (page: any, label: string) => page.evaluate((text: string) => {
 try {
   for (const actor of ['alice', 'bob']) {
     const account = ctx.accounts.find((a: any) => a.account.subjectId === actor)
-    const grant = { ...emptyGrant(), workspaces: [shared.workspaceId], permissions: ['sessions.read', 'sessions.create', 'workspaces.read', ...(actor === 'bob' ? ['game.tune'] : [])] }
+    const grant = { ...emptyGrant(), memberWorkspaces: [shared.workspaceId] }
     const state = await update({ action: 'put', account: account.account, name: account.name, grant, expiresAt: null })
     const member = state.members.find((m: any) => m.account.subjectId === actor)
     ids.push(member.id)
@@ -91,13 +91,9 @@ try {
     })
     await page.waitForSelector('select[aria-label="工作区游戏"] option')
     assert.deepEqual(await page.$$eval('select[aria-label="工作区游戏"] option', (options: Element[]) => options.map(e => e.textContent)), ['共同试玩'])
-    assert.equal(await page.$eval('[aria-label="速度"]', (e: HTMLInputElement) => e.disabled), actor === 'alice')
+    assert.equal(await page.$eval('[aria-label="速度"]', (e: HTMLInputElement) => e.disabled), false)
     const privateBundle = await memberCall(page, 'game/workspaceBundle', { sessionId: shared.sessionId, request: { projectId: personal.project.id } })
     assert.ok(!privateBundle.ok || privateBundle.value.ok === false)
-    if (actor === 'alice') {
-      const readOnly = await memberCall(page, 'game/workspaceSetParam', { sessionId: shared.sessionId, request: { projectId: shared.project.id, key: 'speed', expected: 3, value: 4 } })
-      assert.equal(readOnly.ok, false)
-    }
     await page.waitForSelector('[aria-label^="开始试玩 v"]'); await page.click('[aria-label^="开始试玩 v"]')
     await page.waitForSelector('iframe[title^="共同试玩 v"]')
     console.log('PASS', actor, 'joins once, opens the native Game tab and sees only the workspace game')

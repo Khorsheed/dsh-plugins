@@ -10,7 +10,7 @@ Connect the target to an account service and enable member connections under hos
 
 - **Workspace members** can browse project files and images, work with the Agent, and collaborate through supported Game and Canvas views. Members see the same project. A separate Git worktree can be registered and shared as its own workspace.
 - **Session guests** can read the selected conversation, view shared images and bound canvas text cards, play the bound game’s published version, and leave feedback. Feedback stays in the session without starting an Agent turn.
-- **Host administration** separately grants access to plugins, settings, credentials, automation, and membership management. Existing invitations retain their original grants until an administrator explicitly upgrades a member.
+- **Host administration** separately grants access to plugins, settings, credentials, automation, and membership management.
 
 Agent tools follow the target’s execution policy. Revoking an invitation closes access and stops attributed work on providers that support cancellation.
 

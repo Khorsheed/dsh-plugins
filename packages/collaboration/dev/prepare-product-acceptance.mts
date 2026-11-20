@@ -37,8 +37,8 @@ if(process.env.COLLABORATION_RESET_ROOM==='1') {
 }
 let state=await rpc('collaborationMembers/state',{})
 for(const member of state.members){
- const permissions=['sessions.read','sessions.write','sessions.create','workspaces.read',...(member.account.subjectId==='alice'?['plugins.read','settings.read','settings.write','credentials.read','credentials.write','members.read']:[])]
- const grant={permissions,workspaces:previous.workspaces.slice(0,2).map((w:any)=>w.workspaceId),sessions:[],settings:member.account.subjectId==='alice'?['ui-theme']:[],credentials:member.account.subjectId==='alice'?['DEEPSEEK_API_KEY']:[]}
+ const permissions=[...(member.account.subjectId==='alice'?['plugins.read','settings.read','settings.write','credentials.read','credentials.write','members.read']:[])]
+ const grant={permissions,memberWorkspaces:previous.workspaces.slice(0,2).map((w:any)=>w.workspaceId),sharedSessions:[],settings:member.account.subjectId==='alice'?['ui-theme']:[],credentials:member.account.subjectId==='alice'?['DEEPSEEK_API_KEY']:[]}
  state=await rpc('collaborationMembers/update',{request:{action:'put',revision:state.revision,account:member.account,name:member.name,expiresAt:null,grant}})
 }
 const deadline=Date.now()+120000

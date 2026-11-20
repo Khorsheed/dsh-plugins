@@ -15,14 +15,9 @@ export interface CollaborationMembers {
   handle(endpoint: string, payload: unknown, signal: AbortSignal, peer: Peer): Promise<any>
 }
 function included(candidate: PermissionGrant, ceiling: PermissionGrant, resources: ResourceDirectory): boolean {
-  if (!(candidate.memberWorkspaces ?? []).every(id => ceiling.memberWorkspaces?.includes(id))) return false
-  if (!(candidate.sharedSessions ?? []).every(id => ceiling.sharedSessions?.includes(id) || ceiling.memberWorkspaces?.some(w => resources.sessionsIn(w).includes(id)))) return false
-  const direct = new Set([...ceiling.sessions, ...ceiling.workspaces.flatMap(id => [...resources.sessionsIn(id)])])
-  if (candidate.permissions.includes('canvas.read') && !candidate.sessions.every(id => direct.has(id))) return false
-  const sessions = new Set(direct)
-  for (const id of resources.relatedSessions?.([...sessions]) ?? []) sessions.add(id)
-  return candidate.permissions.every(p => ceiling.permissions.includes(p)) && candidate.sessions.every(id => sessions.has(id))
-    && candidate.workspaces.every(id => ceiling.workspaces.includes(id)) && candidate.settings.every(ns => ceiling.settings.includes(ns))
+  if (!candidate.memberWorkspaces.every(id => ceiling.memberWorkspaces.includes(id))) return false
+  if (!candidate.sharedSessions.every(id => ceiling.sharedSessions.includes(id) || ceiling.memberWorkspaces.some(w => resources.sessionsIn(w).includes(id)))) return false
+  return candidate.permissions.every(p => ceiling.permissions.includes(p)) && candidate.settings.every(ns => ceiling.settings.includes(ns))
     && candidate.credentials.every(ref => ceiling.credentials.includes(ref))
 }
 

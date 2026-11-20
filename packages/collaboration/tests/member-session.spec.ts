@@ -22,13 +22,14 @@ it('uses real Session admission and stored authors, and rechecks revoked input b
     await createSessionTestController(ctx, { defaultModelSelection: () => ({ provider: 'fixture', model: 'fixture' }), cwd: home })
     await ctx.plugin(Gateway)
     ctx.provide('connection', { createPeer: (options: any) => new Peer(ctx, options), fetch: { register: () => () => {} } } as never)
+    ctx.provide('workspaceRegistry', { archivedSessionIds: [], get: (id: string) => id === 'project' ? { sessionIds: ['shared'] } : undefined } as never)
     installMemberAccess(ctx, home)
     await new Promise<void>(resolve => setTimeout(resolve, 0))
     const service = ctx.get('collaborationMembers') as CollaborationMembers; await service.ready
     await service.store.update({ action: 'enable', enabled: true, revision: 0 })
     const alice = { providerId: 'fixture', tenantId: 'team', subjectId: 'alice' }, bob = { ...alice, subjectId: 'bob' }
     for (const account of [alice, bob]) await service.store.update({ action: 'put', account, name: account.subjectId, expiresAt: null,
-      revision: service.store.snapshot().revision, grant: { ...emptyGrant(), permissions: ['sessions.read', 'sessions.write'], sessions: ['shared'] } })
+      revision: service.store.snapshot().revision, grant: { ...emptyGrant(), memberWorkspaces: ['project'] } })
     const a = service.admitVerifiedAccount(alice), b = service.admitVerifiedAccount(bob)
     const prompt = (peer: any, sessionId: string, requestId: string) => ctx.typertGateway.invoke({ peer, namespace: 'session', method: 'prompt', args: { request: { sessionId, requestId, mode: 'queue', content: [{ type: 'text', text: 'hello' }] } } })
     await expect(prompt(a, 'private', 'denied')).rejects.toMatchObject({ code: 'remote-access/denied' })
