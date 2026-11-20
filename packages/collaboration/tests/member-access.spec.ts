@@ -224,3 +224,19 @@ it('cancels only revoked native work and attributed local-agent executions, pres
   expect(cancelled).toEqual(['native-alice', 'execution-0'])
   expect(b.signal.aborted).toBe(false)
 })
+
+it('keeps workspace participation separate from session-only invitations on the same account', async () => {
+  const f = await fixture()
+  await f.grant(alice, { memberWorkspaces: ['project'], sharedSessions: ['review'] })
+  const peer = f.service.admitVerifiedAccount(alice)
+  const allows = (id: string, action: string) => f.ctx.remoteAccess.decide({ principal: peer.principal, action, resources: [{ kind: 'session', id }] }).kind === 'allow'
+  expect(allows('shared', 'session/prompt')).toBe(true)
+  expect(allows('review', 'session/prompt')).toBe(false)
+  expect(allows('review', 'game/sessionGame')).toBe(true)
+  expect(allows('review', 'game/workspaceGames')).toBe(false)
+  expect(allows('review', 'workspaceFiles/list')).toBe(false)
+  expect(allows('review', 'canvas/editSharedCard')).toBe(false)
+  expect(allows('review', 'collaborationMembers/addFeedback')).toBe(true)
+  expect(allows('uninvited', 'collaborationMembers/addFeedback')).toBe(false)
+  expect(allows('shared', 'session/attachment')).toBe(false) // the checked HTTP view serves logged images
+})

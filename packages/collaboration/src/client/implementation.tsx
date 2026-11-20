@@ -30,6 +30,22 @@ export function apply(ctx: any): void {
   let managing = false
   const listeners = new Set<() => void>()
   const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } }
+  const sharedIds: string[] = (globalThis as any).__DSH_COLLABORATION_MEMBER__?.sharedSessions ?? []
+  type SharedSession = { id: string; title: string }
+  let sharedRows: SharedSession[] = []
+  if (sharedIds.length) ctx.inject(['uiWorkspace', 'sessions', 'workspaces'], (scope: any) => {
+    const refresh = () => {
+      const sessions = scope.sessions.list.getSnapshot()
+      sharedRows = sessions.phase === 'ready' && scope.workspaces.list.getSnapshot().phase === 'ready'
+        ? sharedIds.filter(id => sessions.byId[id]).map(id => ({ id, title: sessions.byId[id].title || id })) : []
+      for (const listener of listeners) listener()
+    }
+    scope.effect(() => {
+      const stopSessions = scope.sessions.list.subscribe(refresh), stopWorkspaces = scope.workspaces.list.subscribe(refresh)
+      refresh()
+      return () => { stopSessions(); stopWorkspaces() }
+    })
+  })
   const setManaging = (value: boolean) => { managing = value; for (const listener of listeners) listener() }
   const entryMode = (globalThis as any).__DSH_COLLABORATION_ENTRY__ === true
   const viewMode = !!(globalThis as any).__DSH_COLLABORATION_VIEW__
@@ -96,7 +112,7 @@ export function apply(ctx: any): void {
     if (viewMode) return <PanelRoot className={css.panel}><div className={css.content}><p>当前工作区、插件与设置属于所选宿主；开发机连接由你的入口管理。</p><button onClick={() => { const entry = snapshot.destinations.find(d => d.id === snapshot.entryId); if (entry) open(entry.id) }}>返回入口管理连接</button></div>{!(globalThis as any).__DSH_LIVESHARE_VIEWER__ && <MembershipPanel ctx={ctx} />}</PanelRoot>
     return <PanelRoot className={css.panel}>
       <div className={css.manager}>
-        <UnderlineTabs tabs={[{ id: 'connections', label: '开发机连接' }, { id: 'members', label: '此宿主的共享与权限' }]}
+        <UnderlineTabs tabs={[{ id: 'connections', label: '开发机连接' }, { id: 'members', label: '成员与共享' }]}
           value={section} onChange={setSection} label="连接与共享" />
         {section === 'members' ? <MembershipPanel ctx={ctx} /> :
         <div className={`${css.content} ${css.dashboard}`} data-collaboration-manager>
@@ -171,6 +187,12 @@ export function apply(ctx: any): void {
     const snapshot = useSyncExternalStore(connections.subscribe, connections.getSnapshot)
     const [error, setError] = useState('')
     const current = snapshot.destinations.find(d => snapshot.currentId ? d.id === snapshot.currentId : new URL(d.address).origin === location.origin)
+    const shared = useSyncExternalStore(subscribe, () => sharedRows)
+    const openShared = (id: string) => {
+      const navigation = ctx.get('uiWorkspace')
+      if (navigation?.openSession) navigation.openSession(id)
+      else setError('会话导航暂不可用。')
+    }
     return <div className={css.picker} data-collaboration-picker>
       <select aria-label="切换开发机" value={current?.id ?? ''} onChange={e => {
         if (e.target.value === 'manage') { ui.openManager(); return }
@@ -180,6 +202,11 @@ export function apply(ctx: any): void {
         {snapshot.destinations.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
         <option value="manage">配置开发机（插件）…</option>
       </select>
+      {shared.length === 1 && <button type="button" onClick={() => openShared(shared[0]!.id)}>打开共享会话</button>}
+      {shared.length > 1 && <select aria-label="打开共享会话" value="" onChange={e => openShared(e.target.value)}>
+        <option value="">打开共享会话…</option>
+        {shared.map(row => <option key={row.id} value={row.id}>{row.title}</option>)}
+      </select>}
       {error && <p role="alert">{error}</p>}
     </div>
   }

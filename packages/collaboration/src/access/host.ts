@@ -4,6 +4,7 @@ import { pipeline } from 'node:stream/promises'
 import { accountId, type Account } from './members.ts'
 import type { MachineRegistry } from '../registry.ts'
 import type { CollaborationMembers } from './service.ts'
+import { workspacePreview, isWorkspacePreview } from './workspace-preview.ts'
 import { MemberStreams } from './stream.ts'
 
 export const HOST_PREFIX = '/collaboration/host'
@@ -72,13 +73,58 @@ export function installMemberHost(ctx: any, registry: MachineRegistry): void {
         const request = new Request(url, { method: req.method!, headers: { 'content-type': req.headers['content-type'] ?? 'application/json' }, signal,
           ...(req.method === 'POST' ? { body: Readable.toWeb(req.pipe(bounded)) as ReadableStream<Uint8Array>, duplex: 'half' } : {}) } as RequestInit)
         let response: Response
-        if (url.pathname.startsWith('/api/collaborationMembers/')) response = await members.fetch(request, peer)
+        if (isWorkspacePreview(url.pathname) || url.pathname === '/api/session/attachment') {
+          const principal = peer.principal
+          const state = members.store.snapshot()
+          const member = state.members.find(m => m.id === principal.memberId && accountId(m.account) === accountId(principal.actor))
+          if (!state.enabled || !member || (member.expiresAt !== null && member.expiresAt <= Date.now())) { res.writeHead(403).end(); return }
+          const workspaces = (member.grant.memberWorkspaces ?? []).map(id => scope.get('workspaceRegistry')?.get(id)).filter(Boolean)
+          const sessionIds = member.grant.sharedSessions ?? []
+          const eventsOf = async (id: string) => scope.get('sessions')?.get(id)?.snapshotEvents() ?? (await scope.get('sessionQuery')?.readSession(id, signal))?.events ?? []
+          if (url.pathname === '/api/session/attachment') {
+            const body = await request.clone().json()
+            const args = body.payload?.args?.request
+            if (body.type !== 'client-request' || body.method !== 'session/attachment' || typeof body.rpcId !== 'string') { res.writeHead(403).end(); return }
+            if (sessionIds.includes(args?.sessionId) || workspaces.some(w => w.sessionIds.includes(args?.sessionId))) {
+              let ref
+              for (const event of await eventsOf(args.sessionId)) {
+                const blocks = event.type === 'user/message' ? event.data.content : event.type === 'tool/result' ? event.data.message?.content : undefined
+                if (Array.isArray(blocks)) ref = blocks.find(b => b?.type === 'image' && b.attachment?.attachmentId === args.attachment?.attachmentId)?.attachment
+                if (ref) break
+              }
+              const stored = ref && await scope.get('attachments')?.readImage(ref, signal)
+              response = Response.json({ type: 'server-response', rpcId: body.rpcId, result: stored
+                ? { ok: true, value: { attachment: stored.ref, data: Buffer.from(stored.data).toString('base64') } }
+                : { ok: false, error: { code: 'session/attachment-invalid', message: '此会话中没有这张图片。', details: {} } } })
+            } else response = await shared.fetch(request, peer)
+          } else {
+            const roots = workspaces.filter(w => w?.path && scope.get('fs')?.processPathFromHostPath?.(w.path) === w.path)
+            response = await workspacePreview(request, roots)
+            // A session guest receives the saved attachment even if its original path has changed.
+            const path = url.pathname === '/api/file' && req.method === 'GET' && url.searchParams.get('path')
+            if (response.status === 403 && path) for (const id of sessionIds) {
+              signal.throwIfAborted()
+              const events = await eventsOf(id)
+              const result = events.findLast((e: any) => e.type === 'tool/result' && e.data.meta?.path === path &&
+                e.data.message?.content?.some((b: any) => b.type === 'image' && b.attachment))
+              const ref = result?.data.message.content.find((b: any) => b.type === 'image' && b.attachment)?.attachment
+              if (!ref) continue
+              const stored = await scope.get('attachments')?.readImage(ref, signal)
+              if (stored && ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif'].includes(stored.ref.mediaType)) {
+                response = new Response(new Uint8Array(stored.data), { headers: { 'content-type': stored.ref.mediaType } })
+                break
+              }
+            }
+          }
+          signal.throwIfAborted()
+        } else if (url.pathname.startsWith('/api/collaborationMembers/')) response = await members.fetch(request, peer)
         else if (url.pathname.startsWith('/api/')) response = await shared.fetch(request, peer)
         else if (url.pathname === '/open-in-app/apps' && req.method === 'GET') response = Response.json({ apps: [] })
         else if (req.method !== 'POST' && url.pathname.startsWith('/plugins/')) response = await scope.get('clientModules')?.fetchBundle(request) ?? new Response(null, { status: 404 })
         else if (req.method !== 'POST' && (url.pathname === '/' || url.pathname.startsWith('/assets/') || ['/favicon.ico', '/favicon.svg', '/favicon-dark.svg', '/manifest.json'].includes(url.pathname))) response = await scope.webServer.readResource(request, peer)
         else response = new Response(null, { status: 403 })
-        res.writeHead(response.status, { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'content-type': response.headers.get('content-type') ?? 'application/octet-stream' })
+        res.writeHead(response.status, { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'content-type': response.headers.get('content-type') ?? 'application/octet-stream',
+          ...(url.pathname === '/api/file' ? { 'x-content-type-options': 'nosniff', 'content-security-policy': "sandbox; default-src 'none'" } : {}) })
         if (response.body) await pipeline(Readable.fromWeb(response.body as any), res, { signal }); else res.end()
       } catch {
         if (!res.headersSent) res.writeHead(403, { 'cache-control': 'no-store' })

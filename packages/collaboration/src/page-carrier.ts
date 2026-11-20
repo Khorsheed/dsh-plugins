@@ -188,6 +188,10 @@ export function installPageCarrier(ctx: any, registry: MachineRegistry, access: 
       if (response.status >= 300 && response.status < 400) { await response.body?.cancel(); res.writeHead(502, secureHeaders).end('目标返回了不支持的重定向。'); return }
       const outgoing = new Headers(secureHeaders)
       for (const key of ['content-type', 'content-disposition', 'content-range', 'accept-ranges']) if (response.headers.has(key)) outgoing.set(key, response.headers.get(key)!)
+      if (path === '/api/file') {
+        outgoing.set('x-content-type-options', 'nosniff')
+        outgoing.set('content-security-policy', "sandbox; default-src 'none'")
+      }
       if (path === '/' && req.method === 'GET' && response.ok) {
         const { row } = entryRow()
         const html = composePage(await response.text(), row, { currentId: admitted.id, entryOrigin: admitted.entryOrigin }, auth.participant)

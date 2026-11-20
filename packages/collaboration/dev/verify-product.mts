@@ -38,23 +38,37 @@ try {
   await owner.select('[aria-label="切换开发机"]', 'manage')
   await owner.waitForFunction(() => [...document.querySelectorAll('button')].some(n => n.textContent?.trim() === '开发机连接'))
   await click(owner, '开发机连接')
-  await click(owner, '此宿主的共享与权限')
+  await click(owner, '成员与共享')
   await owner.waitForSelector('[data-collaboration-members]')
-  if (!await owner.$eval('[aria-label="允许成员连接此宿主"]', (e: HTMLInputElement) => e.checked)) await owner.click('[aria-label="允许成员连接此宿主"]')
-  await owner.waitForFunction(() => !(document.querySelector('[aria-label="允许成员连接此宿主"]') as HTMLInputElement)?.disabled)
+  await click(owner, '宿主管理')
+  const enabled = '[data-collaboration-members] input[type="checkbox"]'
+  if (!await owner.$eval(enabled, (e: HTMLInputElement) => e.checked)) await owner.click(enabled)
+  await owner.waitForFunction((sel: string) => { const box = document.querySelector<HTMLInputElement>(sel); return box?.checked && !box.disabled }, {}, enabled)
   const invitations: Record<string, string> = {}
+  await click(owner, '工作区成员')
   for (const actor of ['alice', 'bob']) {
-    await owner.select('[aria-label="协作账号"]', JSON.stringify(['acceptance', 'local', actor]))
-    await owner.evaluate(() => { const field = [...document.querySelectorAll('fieldset')].find(e => e.querySelector('legend')?.textContent === '可访问工作区')!; for (const box of field.querySelectorAll<HTMLInputElement>('input')) if (!box.checked) box.click() })
-    // Alice can inspect/administer bounded settings; Bob participates without host administration.
-    await click(owner, '参与协作')
-    if (actor === 'alice') for (const label of ['查看插件', '查看设置（密钥已隐藏）', '查看成员和授权']) await owner.click('input[aria-label="' + label + '"]')
-    else await click(owner, '参与协作')
+    const account = JSON.stringify(['acceptance', 'local', actor])
+    await click(owner, '邀请成员')
+    await owner.select('[aria-label="协作账号"]', account)
+    if (await owner.evaluate(() => [...document.querySelectorAll('button')].some(b => b.textContent === '升级为工作区成员'))) await click(owner, '升级为工作区成员')
     await click(owner, '保存成员授权')
-    await owner.waitForFunction((name: string) => [...document.querySelectorAll('[data-member-id]')].some(e => e.textContent?.includes(name)), {}, actor === 'alice' ? 'Alice' : 'Bob')
-    await owner.waitForFunction(() => [...document.querySelectorAll('button')].some(e => e.textContent === '保存成员授权' && !e.disabled))
+    await owner.waitForSelector('[aria-label="成员邀请链接"]')
+    if (actor === 'alice') {
+      await click(owner, '宿主管理')
+      await click(owner, '添加管理授权')
+      await owner.select('[aria-label="协作账号"]', account)
+      for (const label of ['查看插件', '查看设置（密钥已隐藏）', '查看成员和授权']) {
+        await owner.evaluate((label: string) => {
+          const box = [...document.querySelectorAll('label')].find(node => node.textContent === label)?.querySelector('input')
+          if (!box) throw Error(label)
+          if (!box.checked) box.click()
+        }, label)
+      }
+      await click(owner, '保存成员授权')
+    }
     await owner.waitForSelector('[aria-label="成员邀请链接"]')
     invitations[actor] = await owner.$eval('[aria-label="成员邀请链接"]', (e: HTMLInputElement) => e.value)
+    if (actor === 'alice') await click(owner, '工作区成员')
   }
   pass('owner uses native plugin page to enable sharing and grant Alice/Bob separate permissions')
   const pages: any[] = []

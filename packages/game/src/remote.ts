@@ -62,6 +62,18 @@ export class GameRemoteService extends TypertRemoteService<GameRemoteConfig> {
     return this.store.workspaceGames(sessionId)
   }
 
+  /** Published game explicitly bound to this shared conversation. */
+  @Remote('sessionGame')
+  sessionGame(sessionId: SessionId): Promise<WorkspaceGame[]> {
+    return this.store.workspaceGames(sessionId, true)
+  }
+
+  /** The bound game's public build, rechecking the binding for each request. */
+  @Remote('sessionBundle')
+  sessionBundle(sessionId: SessionId, request: { projectId: string }): Promise<GameResult<{ readonly ok: true; readonly bundle: PlayBundle }>> {
+    return this.store.workspaceBundle(sessionId, request.projectId, true)
+  }
+
   /** Play a deployed build in this session's workspace. */
   @Remote('workspaceBundle')
   workspaceBundle(sessionId: SessionId, request: { projectId: string }): Promise<GameResult<{ readonly ok: true; readonly bundle: PlayBundle }>> {

@@ -42,7 +42,7 @@ The Game panel only appears in Game-dev-mode sessions; not seeing it in other mo
 - Games can't reach the internet; every image and sound has to live inside the project.
 - The per-round check uses Chrome on this computer; without Chrome it only checks the game's data and doesn't actually run it.
 
-On a shared development host, accept a workspace invitation to play its published games from the Game tab. Members with “Tune workspace games” permission can change sliders for everyone playing the same project.
+Workspace members can play published games from the Game tab and adjust the sliders for everyone playing the same project. A single-session invitation lets a guest play the published game bound to that conversation.
 
 ## Compatibility
 

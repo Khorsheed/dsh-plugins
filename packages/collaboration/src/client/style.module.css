@@ -130,3 +130,44 @@
   font-size: var(--dsh-panel-text-title, 17px);
   font-weight: 600;
 }
+
+.members {
+  --line: var(--dsw-alias-border-l2, #8885);
+  --accent: var(--dsw-alias-state-business-primary, #476dda);
+  display: grid;
+  gap: 16px;
+  padding: 18px 0;
+  max-width: 760px;
+  min-width: 0;
+  color: var(--dsw-alias-label-primary, inherit);
+}
+.memberHeader, .scopePicker, .memberActions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.memberHeader { justify-content: space-between; }
+.memberHeader h3, .members p { margin: 0; }
+.members button, .members select, .members input:not([type=checkbox]), .members textarea {
+  box-sizing: border-box; max-width: 100%; min-width: 0; padding: 7px 11px; border: 1px solid var(--line); border-radius: 8px;
+  font: inherit; color: inherit; background: var(--dsw-alias-bg-layer-1, Canvas);
+}
+.members button, .members summary, .checkRow { cursor: pointer; }
+.members button:disabled { opacity: .5; cursor: default; }
+.members .primaryAction { background: var(--accent); color: var(--dsw-alias-label-on-accent, white); border-color: transparent; }
+.members :is(button,input,select,summary,textarea):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.members small { display: block; margin-top: 3px; color: var(--dsw-alias-label-secondary, GrayText); line-height: 1.5; }
+.memberRow { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+.memberRow button { margin-inline-start: auto; }
+.monogram { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--accent); background: color-mix(in srgb,var(--accent) 12%,transparent); }
+.memberBlock, .memberForm > fieldset { min-width: 0; margin: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; }
+.memberForm fieldset { min-width: 0; }
+.memberForm > fieldset { display: grid; gap: 14px; }
+.memberForm legend { font-weight: 600; padding-inline: 5px; }
+.memberForm label:not(.checkRow), .members > label:not(.scopePicker) { display: grid; gap: 5px; }
+.members .checkRow { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: start; gap: 10px; line-height: 22px; padding: 5px 0; }
+.members .checkRow input[type=checkbox] { appearance: auto; width: 16px; height: 16px; margin: 3px 0 0; padding: 0; accent-color: var(--accent); }
+.scopeChoice { padding: 10px 14px; background: color-mix(in srgb,var(--accent) 6%,transparent); border-radius: 8px; }
+.scopeChoice button { margin: 6px 0 2px 28px; }
+.memberForm details label { margin-top: 10px; }
+@container dsh-panel (max-width: 560px) {
+  .members { gap: 12px; }
+  .memberRow button { min-height: 36px; }
+  .memberForm > fieldset { padding: 10px; }
+}

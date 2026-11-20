@@ -724,22 +724,27 @@ export class GameService {
   }
 
   /** Only project names, deployed versions and live tuning values are needed for shared play. */
-  async workspaceGames(sessionId: string): Promise<WorkspaceGame[]> {
+  async workspaceGames(sessionId: string, boundOnly: boolean = false): Promise<WorkspaceGame[]> {
     const result: WorkspaceGame[] = []
+    const bound = boundOnly ? await this.boundProject(sessionId) : undefined
     for (const row of await this.workspaceRows(sessionId)) {
+      if (boundOnly && row.id !== bound?.id) continue
       if (!await this.shareable(row)) continue
       const manifest = await this.manifestOf(row.root)
       if (manifest?.id !== row.id) continue
       const user = await this.userLayer(row.root)
       const record = await readJson<VersionRecord>(join(row.root, STATE_DIR, 'current.json'))
-      result.push({ id: row.id, title: manifest.title, version: record && Number.isSafeInteger(record.version) && record.version > 0 ? record.version : null,
+      const version = record && Number.isSafeInteger(record.version) && record.version > 0 ? record.version : null
+      if (boundOnly && version === null) continue
+      result.push({ id: row.id, title: manifest.title, version,
         params: manifest.params.map(param => ({ ...param, value: user.params[param.key] ?? param.value })) })
     }
     return result
   }
 
   /** Publish the current checked build only. Resolve every path on the target. */
-  async workspaceBundle(sessionId: string, projectId: string): Promise<GameResult<{ readonly ok: true; readonly bundle: PlayBundle }>> {
+  async workspaceBundle(sessionId: string, projectId: string, boundOnly: boolean = false): Promise<GameResult<{ readonly ok: true; readonly bundle: PlayBundle }>> {
+    if (boundOnly && (await this.boundProject(sessionId))?.id !== projectId) return { ok: false, error: 'denied' }
     const row = (await this.workspaceRows(sessionId)).find(project => project.id === projectId)
     if (!row || !await this.shareable(row)) return { ok: false, error: 'denied' }
     const record = await readJson<VersionRecord>(join(row.root, STATE_DIR, 'current.json'))

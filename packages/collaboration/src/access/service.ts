@@ -1,3 +1,5 @@
+import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { realpathSync } from 'node:fs'
 import { TargetMembers, MemberError, accountId, type Account, type MemberPrincipal, type MemberState } from './members.ts'
 import { parseGrant, type PermissionGrant, type ResourceDirectory } from './permissions.ts'
 import type { MachineRegistry } from '../registry.ts'
@@ -13,6 +15,8 @@ export interface CollaborationMembers {
   handle(endpoint: string, payload: unknown, signal: AbortSignal, peer: Peer): Promise<any>
 }
 function included(candidate: PermissionGrant, ceiling: PermissionGrant, resources: ResourceDirectory): boolean {
+  if (!(candidate.memberWorkspaces ?? []).every(id => ceiling.memberWorkspaces?.includes(id))) return false
+  if (!(candidate.sharedSessions ?? []).every(id => ceiling.sharedSessions?.includes(id) || ceiling.memberWorkspaces?.some(w => resources.sessionsIn(w).includes(id)))) return false
   const direct = new Set([...ceiling.sessions, ...ceiling.workspaces.flatMap(id => [...resources.sessionsIn(id)])])
   if (candidate.permissions.includes('canvas.read') && !candidate.sessions.every(id => direct.has(id))) return false
   const sessions = new Set(direct)
@@ -55,6 +59,19 @@ export function installMemberAccess(ctx: any, directory: string, registry?: Mach
     scope.on('session/created', (session: any) => { headers.set(session.id, session.header) })
     const resources: ResourceDirectory = {
       sessionsIn: id => scope.get('workspaceRegistry')?.get(id)?.sessionIds ?? [],
+      workspacesOfSessions: ids => (scope.get('workspaceRegistry')?.list?.() ?? []).filter((w: any) => w.sessionIds.some((id: string) => ids.includes(id))).map((w: any) => w.id),
+      fileRequestInWorkspace(workspaces, id, args) {
+        const registry = scope.get('workspaceRegistry')
+        const workspace = workspaces.map(w => registry?.get(w)).find(w => w?.sessionIds.includes(id))
+        if (!workspace?.path) return false
+        if (args.path === undefined) return true // search uses the session root
+        if (typeof args.path !== 'string') return false
+        try {
+          const path = realpathSync(resolve(workspace.path, args.path))
+          const rel = relative(workspace.path, path)
+          return rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel)
+        } catch { return false }
+      },
       relatedSessions(ids) {
         for (const session of scope.get('sessions')?.list?.() ?? []) headers.set(session.id, session.header)
         const result = new Set(ids)
@@ -133,10 +150,30 @@ export function installMemberAccess(ctx: any, directory: string, registry?: Mach
         try {
           await ready; signal.throwIfAborted(); peer.signal.throwIfAborted()
           if (peer.principal.kind !== 'owner' && peer.principal.kind !== 'collaboration-member') return deny()
-          if (!['collaborationMembers/state', 'collaborationMembers/update', 'collaborationMembers/context', 'collaborationMembers/people'].includes(endpoint)) throw new MemberError('not-found', '不支持的成员操作。')
-          const sessionId = payload?.args?.request?.sessionId
-          if (endpoint.endsWith('/people') && (typeof sessionId !== 'string' || !sessionId || sessionId.length > 200)) return deny()
-          if (scope.remoteAccess.decide({ principal: peer.principal, action: endpoint, resources: endpoint.endsWith('/people') ? [{ kind: 'session', id: sessionId }] : [{ kind: 'global' }] }).kind !== 'allow') return deny()
+          if (!['collaborationMembers/state', 'collaborationMembers/update', 'collaborationMembers/context', 'collaborationMembers/people', 'collaborationMembers/feedback', 'collaborationMembers/addFeedback'].includes(endpoint)) throw new MemberError('not-found', '不支持的成员操作。')
+          const request = payload?.args?.request
+          const sessionId = request?.sessionId
+          const feedback = endpoint.endsWith('/feedback') || endpoint.endsWith('/addFeedback')
+          if ((endpoint.endsWith('/people') || feedback) && (typeof sessionId !== 'string' || !sessionId || sessionId.length > 200)) return deny()
+          if (scope.remoteAccess.decide({ principal: peer.principal, action: endpoint, resources: endpoint.endsWith('/people') || feedback ? [{ kind: 'session', id: sessionId }] : [{ kind: 'global' }] }).kind !== 'allow') return deny()
+          if (feedback) {
+            const live = scope.get('sessions')?.get(sessionId)
+            if (endpoint.endsWith('/addFeedback')) {
+              const text = request.text?.trim()
+              if (typeof text !== 'string' || !text || text.length > 4000 || typeof request.id !== 'string' || !/^[a-f0-9-]{36}$/i.test(request.id)) throw new MemberError('invalid', '留言内容或标识无效。')
+              const session = live ?? (await scope.get('sessionController')?.resolveAgent(sessionId))?.agent?.session
+              signal.throwIfAborted(); peer.signal.throwIfAborted()
+              if (!session) throw new MemberError('unavailable', '此会话暂时无法保存留言。')
+              const author = peer.principal.kind === 'owner' ? '宿主用户' : peer.principal.actor.displayName
+              const actor = peer.principal.kind === 'owner' ? 'owner' : accountId(peer.principal.actor)
+              if (!session.snapshotEvents().some((e: any) => e.type === 'collaboration/feedback' && e.data.id === request.id && e.data.actor === actor)) {
+                session.append('collaboration/feedback', { id: request.id, actor, author, text })
+              }
+              return { ok: true, value: true }
+            }
+            const events = live?.snapshotEvents() ?? (await scope.get('sessionQuery')?.readSession(sessionId, signal))?.events ?? []
+            return { ok: true, value: events.filter((e: any) => e.type === 'collaboration/feedback').slice(-100).map((e: any) => ({ seq: e.seq, text: e.data.text, author: e.data.author })) }
+          }
           if (endpoint.endsWith('/people')) {
             const state = store.snapshot()
             const people = state.enabled ? state.members.flatMap(member => {
@@ -152,7 +189,13 @@ export function installMemberAccess(ctx: any, directory: string, registry?: Mach
             const owner = peer.principal.kind === 'owner'
             const canManage = owner || scope.remoteAccess.decide({ principal: peer.principal, action: 'collaborationMembers/update', resources: [{ kind: 'global' }] }).kind === 'allow'
             const directory = scope.get('workspaceRegistry')
-            const workspaces = (directory?.list?.() ?? []).filter((row: any) => owner || scope.remoteAccess.decide({ principal: peer.principal, action: 'workspace/follow', resources: [{ kind: 'workspace', id: row.id }] }).kind === 'allow').map((row: any) => ({ id: row.id, name: row.title ?? row.name ?? row.path }))
+            const workspaces = (directory?.list?.() ?? []).filter((row: any) => owner || scope.remoteAccess.decide({ principal: peer.principal, action: 'workspace/follow', resources: [{ kind: 'workspace', id: row.id }] }).kind === 'allow').map((row: any) => ({ id: row.id, name: row.title ?? row.name ?? row.path,
+              sessions: (row.sessionIds ?? []).filter((id: string) => owner || scope.remoteAccess.decide({ principal: peer.principal, action: 'session/list', resources: [{ kind: 'session', id }] }).kind === 'allow')
+                .map((id: string) => ({ id, name: id })) }))
+            const sessionRows = workspaces.flatMap((w: any) => w.sessions)
+            const titles = await scope.get('sessionQuery')?.readTitleSnapshots?.(sessionRows.map((s: any) => s.id), signal) ?? []
+            const names = new Map(titles.filter((t: any) => t.status === 'fulfilled' && t.value.title).map((t: any) => [t.value.session.id, t.value.title.title]))
+            for (const row of sessionRows) row.name = names.get(row.id) ?? row.id
             return { ok: true, value: { host: registry ? (await registry.read()).entry : undefined, origin: provider?.publicOrigin,
               sharedCanvas: typeof scope.get('canvasBoard')?.sharedBoard === 'function',
               workspaceGames: typeof scope.get('gameStore')?.workspaceGames === 'function',
@@ -178,13 +221,15 @@ export function installMemberAccess(ctx: any, directory: string, registry?: Mach
     })
     // Gateway owns the shared /api interceptor. Exact owner routes coexist with it;
     // authenticated member transport calls the same handler with its verified Peer.
-    for (const method of ['state', 'update', 'context', 'people']) scope.connection.fetch.register({
+    for (const method of ['state', 'update', 'context', 'people', 'feedback', 'addFeedback']) scope.connection.fetch.register({
       path: '/api/collaborationMembers/' + method, methods: ['POST'], requestBody: 'buffered',
       fetch: (request: Request) => service.fetch(request, scope.connection.browserPeer),
     })
     scope.effect(() => () => Promise.all([...peers.values()].flatMap(set => [...set]).map(peer => peer.dispose())))
     scope.on('webserver/index-inject', (table: any[], peer: Peer) => {
-      if (peer.principal.kind === 'collaboration-member') table.push({ kind: 'global', name: '__DSH_COLLABORATION_MEMBER__', value: peer.principal })
+      if (peer.principal.kind !== 'collaboration-member') return
+      const grant = store.snapshot().members.find(member => member.id === peer.principal.memberId)?.grant
+      table.push({ kind: 'global', name: '__DSH_COLLABORATION_MEMBER__', value: { ...peer.principal, sharedSessions: grant?.sharedSessions ?? [] } })
     })
     // The native queue persists the trusted caller. Recheck when a queued turn is about to execute.
     scope.on('agent/pre-step', async ({ agent }: any, next: () => Promise<any>) => {
