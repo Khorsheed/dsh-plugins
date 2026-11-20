@@ -43,6 +43,10 @@
     "dsh": ">=0.2.2-rc.3 <0.3.0-0"
   },
   "dsh": {
+    "runtimeDependencies": [
+      "openid-client",
+      "ws"
+    ],
     "bundle": {
       "patch": "./cordis.patch.yml"
     },
