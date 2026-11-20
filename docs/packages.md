@@ -4,10 +4,10 @@
 
 ## 概览
 
-- 包总数:**47**
-- 自挂载 bundle(`dsh.bundle.patch`):**43**
+- 包总数:**49**
+- 自挂载 bundle(`dsh.bundle.patch`):**45**
 - 组合组件(不自挂载,`dsh.composition.component`):**4** — `source-plane-library` 3、`sub-profile-patch` 1
-- 带浏览器半边(`dsh.client`):**32**
+- 带浏览器半边(`dsh.client`):**33**
 - 整合 profile(默认安装单元):**1** — `eval`
 
 **安装单元是 profile,不是单包。** 单包安装是高级路径:自挂载包 `dsh plugin add <pkg>` 即可,
@@ -18,6 +18,8 @@
 | 包 | 目录 | 版本 | 形态 | 组件 | 客户端 | minHost | 出现在 profile |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `@khorsheed/dsh-ankh-guard` | `packages/ankh-guard` | 0.4.5 | bundle | — | web | 0.1.5-rc.1 | eval |
+| `@khorsheed/dsh-asset-manager` | `packages/asset-manager` | 0.1.0 | bundle | — | web | 0.1.7-rc.1 | — |
+| `@khorsheed/dsh-asset-suite` | `packages/asset-suite` | 0.1.0 | bundle | — | — | 0.1.7-rc.1 | — |
 | `@khorsheed/dsh-basic` | `packages/basic` | 0.1.2 | bundle | — | — | 0.1.5-rc.1 | — |
 | `@khorsheed/dsh-bundle-local-agent` | `packages/bundle-local-agent` | 0.3.3 | bundle | — | — | 0.2.0-rc.1 | — |
 | `@khorsheed/dsh-canvas` | `packages/canvas` | 0.6.0 | bundle | — | web | 0.1.5-rc.1 | — |

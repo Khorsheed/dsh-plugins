@@ -1,0 +1,5 @@
+# The core provides the asset service, Remote and browser panel. Model tools are
+# deliberately absent here: asset-suite grants ./tool only to its preset sessions.
+- insert:
+    - id: asset-manager
+      name: '@khorsheed/dsh-asset-manager'

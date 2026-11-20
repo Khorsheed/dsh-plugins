@@ -23,6 +23,12 @@
       "bundles": ["@khorsheed/dsh-basic", "@khorsheed/dsh-learning-suite"]
     },
     {
+      "id": "assets",
+      "unpublished": true,
+      "title": { "zh": "资产管理", "en": "Assets" },
+      "bundles": ["@khorsheed/dsh-basic", "@khorsheed/dsh-asset-suite"]
+    },
+    {
       "id": "video",
       "title": { "zh": "剪辑", "en": "Video" },
       "bundles": ["@khorsheed/dsh-basic", "@khorsheed/dsh-video-suite"]

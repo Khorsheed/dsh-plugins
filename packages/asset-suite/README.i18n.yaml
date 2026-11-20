@@ -1,0 +1,3 @@
+# Bilingual-pair consistency record; regenerate with pnpm run verify-translation-pairing --write packages/asset-suite/README.en.md after editing either side.
+packages/asset-suite/README.en.md: 38233715a3bfb0d494c986c07d0a1d35188af69e
+packages/asset-suite/README.md: 0a239b56df70154e0a8b9d413167de1bba26450b
