@@ -1,4 +1,4 @@
-import { memberLink } from './member-link.ts'
+import { applicationPath, memberLink } from './member-link.ts'
 import { RegistryError, type MachineRegistry } from './registry.ts'
 
 /** Host-side account carrier: credentials never reach the browser or destination registry. */
@@ -7,7 +7,30 @@ export interface MemberConnector {
 }
 export class MemberAccess {
   constructor(private registry: MachineRegistry, private connector: () => MemberConnector | undefined) {}
+  async invitation(address: string, method: 'GET' | 'POST', signal: AbortSignal) {
+    const link = memberLink(address), match = applicationPath.exec(link.pathname)
+    if (!match) throw new RegistryError('invalid-invitation', '邀请地址无效。')
+    const connector = this.connector()
+    if (!connector) throw new RegistryError('participant-sign-in-required', '请在自己的入口连接协作账号。')
+    const connection = await connector.connect(link.origin, signal)
+    const response = await fetch(link.href, { method, signal, redirect: 'manual',
+      headers: { ...await connection.headers(link.pathname, method), accept: 'application/json', 'content-type': 'application/json' } })
+    if (!response.ok) {
+      await response.body?.cancel()
+      throw new RegistryError('invitation-unavailable', response.status === 401 ? '请先登录协作账号。' : response.status === 409 ? '宿主正在保存其他申请，请重试。' : '此账号无法使用该邀请，请检查账号或联系分享者。')
+    }
+    const result = await response.json()
+    if (result.hostId !== match[1]) throw new RegistryError('participant-unverified', '邀请宿主不匹配。')
+    if (result.status === 'pending' && result.memberId === null) return null
+    if (result.status !== 'approved' || typeof result.memberId !== 'string' || !/^[\w-]{1,100}$/.test(result.memberId)) throw new RegistryError('participant-unverified', '宿主还未确认此账号。')
+    return link.origin + '/?collaborationHost=' + match[1] + '&member=' + result.memberId
+  }
   async connect(address: string, signal: AbortSignal) {
+    if (applicationPath.test(memberLink(address).pathname)) {
+      const approved = await this.invitation(address, 'GET', signal)
+      if (!approved) throw new RegistryError('invitation-pending', '申请已提交，等待宿主确认。')
+      address = approved
+    }
     const link = memberLink(address), adapter = this.connector()
     if (!adapter) throw new RegistryError('participant-sign-in-required', '此入口尚未配置协作账号连接。')
     const connection = await adapter.connect(link.origin, signal)

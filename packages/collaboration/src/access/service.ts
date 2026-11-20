@@ -101,18 +101,29 @@ export function installMemberAccess(ctx: any, directory: string, registry?: Mach
     scope.remoteAccess.registerPolicy('collaboration-member', { bindings: (p: MemberPrincipal) => store.bindings(p) })
     const deny = () => { throw new MemberError('access-denied', '当前账号无权执行此操作。') }
     const authorizeChange = (principal: any, input: any, current: MemberState) => {
+      if (input.action === 'claim') return deny()
+      if (input.action === 'invite') {
+        const directory = scope.get('workspaceRegistry')
+        const exists = input.kind === 'workspace' ? directory?.get(input.resource)
+          : directory?.list?.().some((w: any) => w.sessionIds.includes(input.resource))
+        if (!exists) throw new MemberError('invalid-resource', '请选择宿主上已有的工作区或会话。')
+      }
       if (principal.kind === 'owner') return
       const caller = current.enabled && current.members.find(m => m.id === principal.memberId && accountId(m.account) === accountId(principal.actor))
       if (!caller || (caller.expiresAt !== null && caller.expiresAt <= Date.now()) || !caller.grant.permissions.includes('members.manage')) return deny()
       // Only the owner enables/disables host access. Delegation is bounded by the caller's own authority.
-      if (input.action === 'enable') return deny()
+      if (!['put', 'revoke'].includes(input.action)) return deny()
       const target = input.action === 'revoke' ? current.members.find(m => m.id === input.id)
         : current.members.find(m => accountId(m.account) === accountId(input.account ?? {}))
-      if (target && !included(target.grant, caller.grant, resources)) return deny()
+      if (target && (!included(target.grant, caller.grant, resources) || input.action === 'revoke' && current.invites?.some(i => !i.revoked && (i.memberId === target.id || i.recipient && accountId(i.recipient) === accountId(target.account))))) return deny()
       if (input.action === 'put') {
         if (!included(parseGrant(input.grant), caller.grant, resources)) return deny()
         if (caller.expiresAt !== null && (input.expiresAt === null || input.expiresAt > caller.expiresAt)) return deny()
       }
+    }
+    const visibleState = (state: MemberState, owner: boolean) => {
+      if (!owner) delete state.invites
+      return state
     }
     const service: CollaborationMembers = {
       ready, store,
@@ -120,7 +131,7 @@ export function installMemberAccess(ctx: any, directory: string, registry?: Mach
         const principal = store.principalForVerifiedAccount(account)
         const peer: Peer = scope.connection.createPeer({ principal, interactions: 'answer' })
         const set = peers.get(principal.memberId) ?? new Set(); set.add(peer); peers.set(principal.memberId, set)
-        const expiresAt = store.snapshot().members.find(m => m.id === principal.memberId)!.expiresAt
+        const expiresAt = store.effectiveMember(principal.memberId)!.expiresAt
         let timer: ReturnType<typeof setTimeout> | undefined
         const expire = () => {
           if (expiresAt === null || peer.signal.aborted) return
@@ -180,7 +191,7 @@ export function installMemberAccess(ctx: any, directory: string, registry?: Mach
           if (endpoint.endsWith('/people')) {
             const state = store.snapshot()
             const people = state.enabled ? state.members.flatMap(member => {
-              if (member.expiresAt !== null && member.expiresAt <= Date.now()) return []
+              if (!store.effectiveMember(member.id)) return []
               const principal = { kind: 'collaboration-member', memberId: member.id, actor: { ...member.account, displayName: member.name } }
               const can = (action: string) => scope.remoteAccess.decide({ principal, action, resources: [{ kind: 'session', id: sessionId }] }).kind === 'allow'
               return can('session/list') ? [{ identityKey: accountId(member.account), label: member.name, mode: can('session/prompt') ? 'write' : 'view' }] : []
@@ -204,13 +215,13 @@ export function installMemberAccess(ctx: any, directory: string, registry?: Mach
               workspaceGames: typeof scope.get('gameStore')?.workspaceGames === 'function',
               accountSource: provider?.label, accounts: canManage ? await provider?.accounts?.() ?? [] : [], workspaces,
               settings: owner ? (scope.get('settings')?.describe({ redactSecrets: true }) ?? []).map((row: any) => row.ns).filter((ns: string) => !/collaboration/i.test(ns)) : [],
-              owner, canManage, state: store.snapshot() } }
+              owner, canManage, state: visibleState(store.snapshot(), owner) } }
           }
           const value = endpoint.endsWith('/state') ? store.snapshot() : await store.update(payload?.args?.request, current => {
             signal.throwIfAborted(); peer.signal.throwIfAborted()
             authorizeChange(peer.principal, payload?.args?.request, current)
           })
-          return { ok: true, value }
+          return { ok: true, value: visibleState(value, peer.principal.kind === 'owner') }
         } catch (error) {
           return { ok: false, error: { code: error instanceof MemberError ? error.code : 'request-failed', message: error instanceof MemberError ? error.message : '成员操作未完成，请刷新后重试。', details: {} } }
         }
@@ -231,7 +242,7 @@ export function installMemberAccess(ctx: any, directory: string, registry?: Mach
     scope.effect(() => () => Promise.all([...peers.values()].flatMap(set => [...set]).map(peer => peer.dispose())))
     scope.on('webserver/index-inject', (table: any[], peer: Peer) => {
       if (peer.principal.kind !== 'collaboration-member') return
-      const grant = store.snapshot().members.find(member => member.id === peer.principal.memberId)?.grant
+      const grant = store.effectiveMember(peer.principal.memberId)?.grant
       table.push({ kind: 'global', name: '__DSH_COLLABORATION_MEMBER__', value: { ...peer.principal, sharedSessions: grant?.sharedSessions ?? [] } })
     })
     // The native queue persists the trusted caller. Recheck when a queued turn is about to execute.

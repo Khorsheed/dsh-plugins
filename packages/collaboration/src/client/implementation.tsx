@@ -13,7 +13,7 @@ export interface CollaborationUi {
   openManager(): void
 }
 
-const labels: Record<ConnectionState, string> = { saved: '已保存 · 尚未验证', checking: '正在检查…', ready: '已验证', authenticated: '认证已验证', 'sign-in-required': '需要授权', unavailable: '暂不可用', unsupported: '暂不支持此连接' }
+const labels: Record<ConnectionState, string> = { pending: '待宿主确认', saved: '已保存 · 尚未验证', checking: '正在检查…', ready: '已验证', authenticated: '认证已验证', 'sign-in-required': '需要授权', unavailable: '暂不可用', unsupported: '暂不支持此连接' }
 export const inject = ['slots']
 
 /** Decorates public seats only; the original workspace browser remains intact. */
@@ -110,6 +110,7 @@ export function apply(ctx: any): void {
     if (status === 'loading') return <PanelRoot><p role="status">正在读取入口配置…</p></PanelRoot>
     if (status === 'error') return <PanelRoot><p role="alert">{registryError} 请刷新后重试。</p></PanelRoot>
     if (viewMode) return <PanelRoot className={css.panel}><div className={css.content}><p>当前工作区、插件与设置属于所选宿主；开发机连接由你的入口管理。</p><button onClick={() => { const entry = snapshot.destinations.find(d => d.id === snapshot.entryId); if (entry) open(entry.id) }}>返回入口管理连接</button></div>{!(globalThis as any).__DSH_LIVESHARE_VIEWER__ && <MembershipPanel ctx={ctx} />}</PanelRoot>
+    if ((globalThis as any).__DSH_COLLABORATION_BROWSER__) return <PanelRoot><p>当前账号 · {(globalThis as any).__DSH_COLLABORATION_MEMBER__?.actor?.displayName}</p><form method="post" action="/collaboration/login/logout"><button>退出协作账号</button></form></PanelRoot>
     return <PanelRoot className={css.panel}>
       <div className={css.manager}>
         <UnderlineTabs tabs={[{ id: 'connections', label: '开发机连接' }, { id: 'members', label: '成员与共享' }]}

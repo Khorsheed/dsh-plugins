@@ -7,13 +7,14 @@ import { once } from 'node:events'
 import { randomBytes } from 'node:crypto'
 const repo = resolve(import.meta.dirname, '../../..'), pkg = resolve(import.meta.dirname, '..')
 const harness = process.env.DSH_HARNESS ?? join(homedir(), 'code/deepseek-harness')
+const oidc = process.argv.includes('--oidc')
 const canvas = process.argv.includes('--canvas')
-const game = canvas || process.argv.includes('--game')
-const targetPort = canvas ? 5098 : game ? 4998 : 4898
-const root = join(pkg, canvas ? 'dev/lib/canvas-demo' : game ? 'dev/lib/game-acceptance' : 'lib/product-acceptance'), runtimeFile = join(root, 'runtime.json')
+const game = oidc || canvas || process.argv.includes('--game')
+const targetPort = oidc ? 5198 : canvas ? 5098 : game ? 4998 : 4898
+const root = join(pkg, oidc ? 'dev/lib/oidc-acceptance' : canvas ? 'dev/lib/canvas-demo' : game ? 'dev/lib/game-acceptance' : 'lib/product-acceptance'), runtimeFile = join(root, 'runtime.json')
 await mkdir(root, { recursive: true, mode: 0o700 })
 const identityFile = join(root, 'accounts.json')
-try { await readFile(identityFile) } catch { await writeFile(identityFile, JSON.stringify({ origin: `http://127.0.0.1:${targetPort}`, keys: { alice: randomBytes(32).toString('base64url'), bob: randomBytes(32).toString('base64url') } }), { mode: 0o600 }) }
+if (!oidc) try { await readFile(identityFile) } catch { await writeFile(identityFile, JSON.stringify({ origin: `http://127.0.0.1:${targetPort}`, keys: { alice: randomBytes(32).toString('base64url'), bob: randomBytes(32).toString('base64url') } }), { mode: 0o600 }) }
 const source = process.env.COLLABORATION_AGENT_HOME ?? join(homedir(), '.dsh/local-agent/kimi')
 const endpoint = game ? undefined : JSON.parse(await readFile(join(source, 'endpoint-auth.json'), 'utf8'))
 if (!game && !endpoint.apiKey) throw Error('Kimi credential source is unavailable')
@@ -22,6 +23,7 @@ const stop = () => { for (const child of children) if (child.exitCode === null) 
 process.on('SIGTERM', stop); process.on('SIGINT', stop)
 try {
   for (const [role, port] of [['target', targetPort], ['alice', targetPort - 2], ['bob', targetPort - 1]] as const) {
+    if (oidc && role !== 'target') continue
     const home = join(root, role), profile = join(home, 'profiles/product'), documents = join(home, 'documents')
     await mkdir(profile, { recursive: true }); await mkdir(documents, { recursive: true })
     const names = role !== 'target' ? ['collaboration'] : game ? ['collaboration', 'game', ...(canvas ? ['canvas'] : [])] : ['collaboration', 'room', 'local-agent', 'local-agent-kimi']
@@ -31,7 +33,8 @@ try {
     try { await writeFile(join(profile, 'cordis.patch.yml'), '[]\n', { flag: 'wx' }) } catch (e: any) { if (e.code !== 'EEXIST') throw e }
     const rows: any[] = [
       { insert: [{ id: 'credentials', name: '@deepseek-ai/dsh-credentials-local', config: { path: join(home, 'credentials.yaml') } },
-        { id: 'collaboration-product-account', name: join(import.meta.dirname, 'product-accounts.mjs'), config: { role, file: identityFile } }] },
+        ...(oidc ? [] : [{ id: 'collaboration-product-account', name: join(import.meta.dirname, 'product-accounts.mjs'), config: { role, file: identityFile } }])] },
+      ...(oidc ? [{ id: 'collaboration', config: { browserLogin: { issuer: 'http://127.0.0.1:5200/dex', clientId: 'dsh-collaboration', publicOrigin: 'http://localhost:5199' } } }] : []),
       { id: 'ui-settings-models', config: { credentialOnboarding: false } },
       { id: 'ui-settings-general', config: { welcomeNoticeVersion: '2026-09-28.1' } },
       { id: 'session-query-sqlite', config: { path: ':memory:', openAt: 'first-search' } },

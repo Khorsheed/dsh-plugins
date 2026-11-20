@@ -92,13 +92,18 @@ export function composePage(html: string, row: any, meta: object, participant = 
   const injection = `<script>globalThis.__DSH_COLLABORATION_ENTRY__=false;globalThis.__DSH_COLLABORATION_VIEW__=${json(meta)}</script>`
   // The native document already has a relative base, assets and bundle graph.
   // Keeping its mount also gives the native RPC and WebSocket a common base.
-  const transport = `<script>{const mount=${json(PREFIX)};history.replaceState(null,'',mount+'/'+location.hash);const route=value=>{const u=new URL(value,location.origin);return mount+u.pathname+u.search};globalThis.__DSH_TRANSPORT__={fetch:(input,init)=>fetch(route(input),init),resolveAsset:route,loadBundle:url=>new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=route(url);s.onload=resolve;s.onerror=()=>reject(Error('开发机模块加载失败'));document.head.append(s)})};addEventListener('pageshow',e=>{if(e.persisted)location.reload()})}</script>`
+  const transport = browserTransport(PREFIX)
   if (!participant) return html.replace('<head>', '<head>' + transport).replace(marker, injection + marker)
   if (!html.includes('__DSH_LIVESHARE_VIEWER__')) throw Error('Unsupported participant bootstrap')
   // Keep the official Relay carrier's fetch and streams. Only mount local page routes.
   const mount = `<script>{const mount=${json(PREFIX)},original=globalThis.fetch;const route=value=>{const u=new URL(value,document.baseURI);return u.origin===location.origin&&!u.pathname.startsWith(mount+'/')?mount+u.pathname+u.search:u.href};globalThis.fetch=(input,init)=>original(input instanceof Request?new Request(route(input.url),input):route(input),init);globalThis.__DSH_COLLABORATION_ROUTE__=route;history.replaceState(null,'',mount+'/'+location.hash)}</script>`
   const assets = `<script>{const t=globalThis.__DSH_TRANSPORT__,route=globalThis.__DSH_COLLABORATION_ROUTE__;if(!t||!t.openStream)throw Error('Official participant carrier unavailable');t.resolveAsset=route;t.loadBundle=url=>new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=route(url);s.onload=resolve;s.onerror=()=>reject(Error('协作模块加载失败'));document.head.append(s)});addEventListener('pageshow',e=>{if(e.persisted)location.reload()})}</script>`
   return html.replace('<head>', '<head>' + mount).replace(marker, injection + assets + marker)
+}
+
+/** Mount the original DSH browser transport under a restricted member path. */
+export function browserTransport(prefix: string): string {
+  return `<script>{const mount=${json(prefix)};history.replaceState(null,'',mount+'/'+location.hash);const route=value=>{const u=new URL(value,location.origin);return mount+u.pathname+u.search};globalThis.__DSH_TRANSPORT__={fetch:(input,init)=>fetch(route(input),init),resolveAsset:route,loadBundle:url=>new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=route(url);s.onload=resolve;s.onerror=()=>reject(Error('开发机模块加载失败'));document.head.append(s)})};addEventListener('pageshow',e=>{if(e.persisted)location.reload()})}</script>`
 }
 
 export function installPageCarrier(ctx: any, registry: MachineRegistry, access: () => TargetAccess | undefined, participants?: ParticipantAccess, members?: MemberAccess) {

@@ -5,9 +5,12 @@ import { ParticipantAccess } from './participant-access.ts'
 import { installPageCarrier } from './page-carrier.ts'
 import { installMemberAccess } from './access/service.ts'
 import { installMemberHost } from './access/host.ts'
+import { applicationPath } from './member-link.ts'
 import { MemberAccess } from './member-access.ts'
 
-export interface Config { stateRoot?: string }
+import { installBrowserLogin, type BrowserLoginConfig } from './access/browser-login.ts'
+
+export interface Config { stateRoot?: string; browserLogin?: BrowserLoginConfig }
 /** Exact Connection fetch routes admit only native owner Peers. */
 export function registryHandler(registry: MachineRegistry) {
   return async (method: string, payload: unknown, signal: AbortSignal) => {
@@ -31,6 +34,10 @@ export function apply(ctx: any, config: Config = {}): void {
     await access.forget(id)
     pages?.revoke(id)
   })
+  if (config.browserLogin) {
+    try { installBrowserLogin(ctx, config.browserLogin) }
+    catch { console.warn('[collaboration] Browser login unavailable: check issuer, publicOrigin, clientId and clientSecretEnv in the host configuration.') }
+  }
   installMemberAccess(ctx, root, registry)
   installMemberHost(ctx, registry)
   // Serialize authorization and metadata mutations so removal cannot race a
@@ -57,7 +64,9 @@ export function apply(ctx: any, config: Config = {}): void {
         const signal = AbortSignal.any([request.signal, AbortSignal.timeout(15_000)])
         const result = await serial(async () => {
           if (body.method !== 'join') throw new RegistryError('invalid-action', '不支持的协作操作。')
-          if (new URL(body.address).searchParams.has('collaborationHost')) await members.connect(body.address, signal)
+          const url = new URL(body.address)
+          if (applicationPath.test(url.pathname)) await members.invitation(body.address, 'POST', signal)
+          else if (url.searchParams.has('collaborationHost')) await members.connect(body.address, signal)
           else await participants.inspect(body.address, signal)
           signal.throwIfAborted()
           return registry.update({ action: 'join', name: body.name, address: body.address, revision: body.revision })
@@ -84,8 +93,13 @@ export function apply(ctx: any, config: Config = {}): void {
           const machine = (await registry.read()).machines.find(m => m.id === body?.id)
           if (machine?.kind === 'member') {
             if (body.method !== 'check') throw new RegistryError('invalid-action', '协作权限由目标宿主管理。')
-            const identity = await members.connect(machine.address, signal)
-            return { state: 'authenticated', detail: `以 ${identity.name} 访问获授权的开发机。` }
+            try {
+              const identity = await members.connect(machine.address, signal)
+              return { state: 'authenticated', detail: `以 ${identity.name} 访问获授权的开发机。` }
+            } catch (error) {
+              if (error instanceof RegistryError && error.code === 'invitation-pending') return { state: 'pending', detail: error.message }
+              throw error
+            }
           }
           if (machine?.kind === 'share') {
             if (body.method !== 'check') throw new RegistryError('invalid-action', '协作授权由分享方管理；可以移除此入口中的连接。')

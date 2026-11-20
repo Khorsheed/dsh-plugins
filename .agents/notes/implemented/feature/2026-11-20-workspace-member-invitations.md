@@ -8,7 +8,9 @@ A host could let someone prompt its Agent while that person's Files tab failed t
 
 ## Decision
 
-The host compiles workspace membership, individual session invitations and administrative permissions directly. New and existing members use the same editor. The version-one storage reader imports identities, administrative grants and explicit roles. Old operation flags never confer membership. The next save writes version two. A workspace membership enables supported collaborative actions and scoped file previews. A session invitation grants conversation access, persistent human feedback and previews tied to that conversation. Game verifies the session binding when serving a published build.
+The host compiles workspace membership, individual session invitations and administrative permissions directly. Owners may issue one-person invitations without an account directory. A verified account applies, the owner approves one applicant, and known recipients accept only their own invitations. Each accepted invitation has its own scope, expiry and revocation. Its effective grant is combined at admission with the account's other current grants. The store commits approvals and membership under one lock, and checks them again on reads and stream admission. The version-one storage reader imports identities, administrative grants and explicit roles. Old operation flags never confer membership. The next save writes version two. A workspace membership enables supported collaborative actions and scoped file previews. A session invitation grants conversation access, persistent human feedback and previews tied to that conversation. Game verifies the session binding when serving a published build.
+
+A dedicated member origin can use an OpenID Connect provider. The browser signs in directly. The host checks PKCE, state, nonce and ID token signature through openid-client and stores only the verified identity in an expiring browser session. Liveshare's verified reader is bound to its share, so a reader credential cannot authenticate arbitrary workspace access.
 
 ## Alternatives considered
 

@@ -253,3 +253,38 @@ it('keeps workspace participation separate from session-only invitations on the 
   expect(allows('uninvited', 'collaborationMembers/addFeedback')).toBe(false)
   expect(allows('shared', 'session/attachment')).toBe(false) // the checked HTTP view serves logged images
 })
+
+it('admits verified first-time applicants only after approval and preserves independent expiring scopes on restart', async () => {
+  const { service, root } = await fixture()
+  const store = service.store
+  const update = (patch: object) => store.update({ ...patch, revision: store.snapshot().revision })
+  const create = async (kind: string, resource: string, recipient: typeof bob | null, expiresAt: number | null = null) =>
+    (await update({ action: 'invite', title: resource, kind, resource, recipient, expiresAt })).invites!.at(-1)!
+  const workspace = await create('workspace', 'project', null)
+  await store.requestInvite(workspace.id, { ...bob, displayName: 'Bob' })
+  const pending = store.snapshot()
+  await store.requestInvite(workspace.id, bob)
+  expect(store.snapshot().revision).toBe(pending.revision)
+  expect(() => store.principalForVerifiedAccount(bob)).toThrow()
+  await expect(update({ action: 'approve', id: workspace.id, account: alice })).rejects.toThrow()
+  await update({ action: 'approve', id: workspace.id, account: bob })
+  const principal = store.principalForVerifiedAccount(bob)
+  expect(principal.actor.displayName).toBe('Bob')
+  const session = await create('session', 'shared', bob, Date.now() + 60000)
+  await expect(store.requestInvite(session.id, { ...bob, tenantId: 'other' })).rejects.toThrow()
+  await store.requestInvite(session.id, bob)
+  expect(store.effectiveMember(principal.memberId)?.grant).toMatchObject({ memberWorkspaces: ['project'], sharedSessions: ['shared'] })
+  const restarted = new TargetMembers(root, { sessionsIn: () => [] }); await restarted.load()
+  await update({ action: 'withdraw', id: workspace.id })
+  expect(restarted.effectiveMember(principal.memberId)?.grant).toMatchObject({ memberWorkspaces: [], sharedSessions: ['shared'] })
+  await expect(store.requestInvite(workspace.id, bob)).rejects.toThrow()
+  const short = await create('workspace', 'project', bob, Date.now() + 120)
+  await store.requestInvite(short.id, bob)
+  const peer = service.admitVerifiedAccount(bob)
+  await new Promise(resolve => setTimeout(resolve, 160))
+  expect(peer.signal.aborted).toBe(true)
+  expect(store.effectiveMember(principal.memberId)?.grant.memberWorkspaces).toEqual([])
+  await update({ action: 'revoke', id: principal.memberId })
+  await expect(store.requestInvite(session.id, bob)).rejects.toThrow()
+  expect(() => restarted.principalForVerifiedAccount(bob)).toThrow()
+})

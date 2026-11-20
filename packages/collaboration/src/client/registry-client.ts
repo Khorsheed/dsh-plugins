@@ -24,6 +24,8 @@ export async function loadRegistry(connections: Connections, signal: AbortSignal
         const result = await response.json()
         if (!result.ok) { state = await call('state', {}); publish(); throw Error(result.error.message) }
         state = result.value; publish()
+        const joined = state.machines.find(m => m.address === address)
+        if (joined?.kind === 'member') await connections.check(joined.id)
       } } : {}),
       rename: (id, name) => update({ action: 'rename', id, name }),
       remove: id => update({ action: 'remove', id }),

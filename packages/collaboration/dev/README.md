@@ -52,3 +52,20 @@ Build Game and collaboration first. Start `pnpm exec tsx packages/collaboration/
 Build Canvas, Game and collaboration. Start `pnpm exec tsx packages/collaboration/dev/run-product.mts --canvas` and wait for all three hosts. In another terminal run `pnpm exec tsx packages/collaboration/dev/serve-canvas-demo.mts`. Open the private URL in `dev/lib/canvas-demo/guide.json`. Two tabs of one browser can open Alice and Bob from the same guide. The target on 5098 holds one pinned conversation with a bound canvas and a checked Game build. Alice joins the shared conversation and plays. Bob can also edit text and tune the game. The launcher on 5099 issues a fresh member handoff for each click. Existing fixture data persists across restarts. Run `pnpm exec tsx packages/collaboration/dev/verify-canvas-demo.mts` before handing over the fixture. It creates a new card in the owner’s native Canvas panel, reads it in both members’ native card pages, verifies a saved edit against the owner’s store and removes the temporary card. The separate private URL in `dev/lib/canvas-demo/owner-guide.json` opens the target as its administrator. Use the target’s own Canvas or Game to create in the granted workspace. Game’s conversational creation flow requires a configured model on that target.
 
 The starter uses native workspace and session creation. On a fresh demo the workspace’s new-session action opens its reusable blank, and Alice can use the shared-session shortcut. User messages and model turns are recorded by the native conversation flow.
+
+## Browser account login
+
+Configure the existing collaboration row in the target's private deployment patch. Register the exact `/collaboration/login/callback` URL at the identity provider. The client uses the authorization code flow with PKCE, the `openid profile` scopes and a signed ID token. A confidential client may supply the name of a private environment variable via `clientSecretEnv`. The default is a public client.
+
+```yaml
+- id: collaboration
+  config:
+    browserLogin:
+      issuer: https://login.example.org
+      clientId: dsh-collaboration
+      publicOrigin: https://members.example.org
+```
+
+Use a dedicated HTTPS origin for members. Forward only `/collaboration/join/`, `/collaboration/login` and its children, and `/collaboration/host/` to the target. Preserve the public Host header and WebSocket upgrades. Keep the owner web entry on a separate origin. Configure either browserLogin or a deployment-provided collaborationAdmission service on one target. Local HTTP works on loopback. Browser sign-in sessions live in host memory. After a host restart open the original link and sign in again. Grants and applications persist.
+
+For local acceptance, start `pnpm exec tsx packages/collaboration/dev/run-product.mts --oidc`, then `DEX_BIN=/path/to/dex pnpm exec tsx packages/collaboration/dev/serve-oidc.mts` (the Dex identity server and Apache htpasswd are required). Run `pnpm exec tsx packages/collaboration/dev/verify-oidc.mts`. This uses an isolated native DSH target on 5198, a member-only browser origin on 5199 and Dex on 5200. Credentials are generated into private ignored `dev/lib/oidc-acceptance/test-accounts.json`. `try-invite.json` holds an unclaimed workspace invitation. The browser check signs Bob and Alice in separately, approves an unknown account, exercises the original workspace, checks a forwarded named invitation and withdraws one scope while retaining another.

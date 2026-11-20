@@ -57,7 +57,7 @@
     },
     "compat": {
       "minHost": "0.2.2-rc.3",
-      "notes": "Browser acceptance uses loopback HTTP entries and root-mounted native targets. Same-window switching, account-bound membership, scoped conversations, native management grants and Room/local-agent continuation are implemented. Shared target access requires collaboration plus a deployment account adapter; the bundled dev identities are not production authentication. Existing official Liveshare invitations remain a separate optional path. Room child access requires the same working directory as the granted parent. Workspace file previews support regular files on local macOS and Linux filesystems. Direct image previews support PNG, JPEG, GIF, WebP and AVIF. Public/TLS entry routing, path-mounted targets, production Relay/account login and Desktop remain unverified."
+      "notes": "Browser acceptance uses loopback HTTP entries and root-mounted native targets. Same-window switching, account-bound membership, scoped conversations, native management grants and Room/local-agent continuation are implemented. A shared target supports browser sign-in through an OpenID Connect provider on a dedicated member origin, or a deployment account adapter for personal DSH entries. Two separate browser accounts have been verified with a local Dex server. Existing official Liveshare invitations remain a separate optional path. Room child access requires the same working directory as the granted parent. Workspace file previews support regular files on local macOS and Linux filesystems. Direct image previews support PNG, JPEG, GIF, WebP and AVIF. Public/TLS entry routing, path-mounted targets, production Relay/account login and Desktop remain unverified."
     }
   },
   "scripts": {
@@ -130,6 +130,7 @@
     "@deepseek-ai/dsh-session": "^0.2.2-rc.3"
   },
   "dependencies": {
+    "openid-client": "6.9.0",
     "ws": "^8.18.0"
   }
 }

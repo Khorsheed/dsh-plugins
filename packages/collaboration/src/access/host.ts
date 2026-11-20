@@ -1,7 +1,9 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { accountId, type Account } from './members.ts'
+import { browserTransport } from '../page-carrier.ts'
+import { handleJoin } from './join.ts'
+import { accountId, type Applicant } from './members.ts'
 import type { MachineRegistry } from '../registry.ts'
 import type { CollaborationMembers } from './service.ts'
 import { workspacePreview, isWorkspacePreview } from './workspace-preview.ts'
@@ -9,11 +11,13 @@ import { MemberStreams } from './stream.ts'
 
 export const HOST_PREFIX = '/collaboration/host'
 /** Supplied by a deployment's account integration. Production ships no hostname/header-based identity fallback. */
+export interface VerifiedAccount extends Applicant { sessionKey?: string; expiresAt?: number; signal?: AbortSignal }
 export interface AdmissionProvider {
   label: string
   publicOrigin: string
-  authenticate(request: Request): Promise<Account | undefined>
-  accounts?(): Promise<{ account: Account; name: string }[]>
+  browserLogin?: boolean
+  authenticate(request: Request): Promise<VerifiedAccount | undefined>
+  accounts?(): Promise<{ account: Applicant; name: string }[]>
 }
 export function installMemberHost(ctx: any, registry: MachineRegistry): void {
   ctx.inject(['webServer', 'connection', 'typertGateway', 'collaborationMembers'], (scope: any) => {
@@ -25,28 +29,45 @@ export function installMemberHost(ctx: any, registry: MachineRegistry): void {
     // Accounts never share a Peer; grant changes dispose it before re-admission.
     const admitted = new Map<string, { peer: ReturnType<CollaborationMembers['admitVerifiedAccount']>; timer: ReturnType<typeof setTimeout> }>()
     scope.effect(() => () => { for (const { peer, timer } of admitted.values()) { clearTimeout(timer); void peer.dispose() }; admitted.clear() })
-    const admit = async (req: IncomingMessage) => {
+    const authenticatedAccount = async (req: IncomingMessage) => {
       await members.ready
       const provider: AdmissionProvider | undefined = scope.get('collaborationAdmission')
       if (!provider) return
       const headers = new Headers()
       for (const [key, value] of Object.entries(req.headers)) if (typeof value === 'string') headers.set(key, value)
-      const account = await provider.authenticate(new Request(new URL(req.url!, provider.publicOrigin), { method: req.method!, headers }))
+      return provider.authenticate(new Request(new URL(req.url!, provider.publicOrigin), { method: req.method!, headers }))
+    }
+    const admit = async (req: IncomingMessage) => {
+      const account = await authenticatedAccount(req)
       if (!account) return
-      const id = accountId(account), existing = admitted.get(id)
+      const id = account.sessionKey ?? accountId(account), existing = admitted.get(id)
       // Recheck persisted authorization even when reusing the event carrier.
       members.store.principalForVerifiedAccount(account)
       if (existing && !existing.peer.signal.aborted) return existing.peer
       if (existing) clearTimeout(existing.timer)
       const peer = members.admitVerifiedAccount(account)
-      const timer = setTimeout(() => { admitted.delete(id); void peer.dispose() }, 8 * 3600_000); timer.unref()
+      const timer = setTimeout(() => { admitted.delete(id); void peer.dispose() }, Math.min(8 * 3600_000, account.expiresAt === undefined ? Infinity : Math.max(0, account.expiresAt - Date.now()))); timer.unref()
+      if (account.signal) {
+        const close = () => { void peer.dispose() }
+        account.signal.addEventListener('abort', close, { once: true })
+        peer.signal.addEventListener('abort', () => account.signal?.removeEventListener('abort', close), { once: true })
+      }
       admitted.set(id, { peer, timer })
       return peer
     }
+    scope.effect(() => scope.webServer.register({ kind: 'prefix', path: '/collaboration/join', handler: async (req: IncomingMessage, res: ServerResponse) => {
+      try {
+        await members.ready
+        await handleJoin(req, res, (await registry.read()).entry, members.store, scope.get('collaborationAdmission'), () => authenticatedAccount(req))
+      } catch { res.writeHead(503, { 'cache-control': 'no-store' }).end('协作服务暂不可用。') }
+    } }))
     scope.effect(() => scope.webServer.register({ kind: 'prefix', path: HOST_PREFIX, handler: async (req: IncomingMessage, res: ServerResponse) => {
       let peer: ReturnType<CollaborationMembers['admitVerifiedAccount']> | undefined
       const controller = new AbortController(); res.once('close', () => controller.abort())
       try {
+        const provider: AdmissionProvider | undefined = scope.get('collaborationAdmission')
+        const direct = provider?.browserLogin && req.headers.host === new URL(provider.publicOrigin).host
+        if (direct && req.method === 'POST' && req.headers.origin !== provider!.publicOrigin) { res.writeHead(403).end(); return }
         peer = await admit(req)
         if (!peer) { res.writeHead(401, { 'cache-control': 'no-store' }).end('请先完成账号认证。'); return }
         const path = req.url!.slice(HOST_PREFIX.length) || '/'
@@ -75,9 +96,8 @@ export function installMemberHost(ctx: any, registry: MachineRegistry): void {
         let response: Response
         if (isWorkspacePreview(url.pathname) || url.pathname === '/api/session/attachment') {
           const principal = peer.principal
-          const state = members.store.snapshot()
-          const member = state.members.find(m => m.id === principal.memberId && accountId(m.account) === accountId(principal.actor))
-          if (!state.enabled || !member || (member.expiresAt !== null && member.expiresAt <= Date.now())) { res.writeHead(403).end(); return }
+          const member = members.store.effectiveMember(principal.memberId)
+          if (!member || accountId(member.account) !== accountId(principal.actor)) { res.writeHead(403).end(); return }
           const workspaces = member.grant.memberWorkspaces.map(id => scope.get('workspaceRegistry')?.get(id)).filter(Boolean)
           const sessionIds = member.grant.sharedSessions
           const eventsOf = async (id: string) => scope.get('sessions')?.get(id)?.snapshotEvents() ?? (await scope.get('sessionQuery')?.readSession(id, signal))?.events ?? []
@@ -121,8 +141,12 @@ export function installMemberHost(ctx: any, registry: MachineRegistry): void {
         else if (url.pathname.startsWith('/api/')) response = await shared.fetch(request, peer)
         else if (url.pathname === '/open-in-app/apps' && req.method === 'GET') response = Response.json({ apps: [] })
         else if (req.method !== 'POST' && url.pathname.startsWith('/plugins/')) response = await scope.get('clientModules')?.fetchBundle(request) ?? new Response(null, { status: 404 })
-        else if (req.method !== 'POST' && (url.pathname === '/' || url.pathname.startsWith('/assets/') || ['/favicon.ico', '/favicon.svg', '/favicon-dark.svg', '/manifest.json'].includes(url.pathname))) response = await scope.webServer.readResource(request, peer)
+        else if (req.method !== 'POST' && (url.pathname === '/' || url.pathname.startsWith('/assets/') || ['/favicon.ico', '/favicon.svg', '/favicon-dark.svg', '/manifest.json', '/manifest.webmanifest'].includes(url.pathname))) response = await scope.webServer.readResource(request, peer)
         else response = new Response(null, { status: 403 })
+        if (direct && path === '/' && req.method === 'GET' && response.ok && response.headers.get('content-type')?.includes('text/html')) {
+          const html = (await response.text()).replace('<link rel="manifest"', '<link crossorigin="use-credentials" rel="manifest"').replace('<head>', '<head><script>globalThis.__DSH_COLLABORATION_BROWSER__=true</script>' + browserTransport(HOST_PREFIX))
+          res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'same-origin', 'x-frame-options': 'DENY' }).end(html); return
+        }
         res.writeHead(response.status, { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'content-type': response.headers.get('content-type') ?? 'application/octet-stream',
           ...(url.pathname === '/api/file' ? { 'x-content-type-options': 'nosniff', 'content-security-policy': "sandbox; default-src 'none'" } : {}) })
         if (response.body) await pipeline(Readable.fromWeb(response.body as any), res, { signal }); else res.end()
@@ -133,7 +157,10 @@ export function installMemberHost(ctx: any, registry: MachineRegistry): void {
     } }))
     scope.effect(() => scope.webServer.registerUpgrade({ path: HOST_PREFIX + '/api/remote.mux', handler: async (req: IncomingMessage, socket: any, head: Buffer) => {
       let peer: any
-      try { peer = await admit(req); if (!peer) { socket.destroy(); return }; mux.upgrade(req, socket, head, peer, false) }
+      try {
+        const provider: AdmissionProvider | undefined = scope.get('collaborationAdmission')
+        if (provider?.browserLogin && req.headers.origin !== provider.publicOrigin) { socket.destroy(); return }
+        peer = await admit(req); if (!peer) { socket.destroy(); return }; mux.upgrade(req, socket, head, peer, false) }
       catch { socket.destroy() }
     } }))
     scope.effect(() => () => mux.close())

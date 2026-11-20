@@ -2,11 +2,17 @@ import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { readFileSync, statSync } from 'node:fs'
-import { PERMISSIONS, parseGrant, permissionBindings, type Binding, type PermissionGrant, type ResourceDirectory } from './permissions.ts'
+import { emptyGrant, PERMISSIONS, parseGrant, permissionBindings, type Binding, type PermissionGrant, type ResourceDirectory } from './permissions.ts'
 
 export interface Account { providerId: string; tenantId: string; subjectId: string }
+export type Applicant = Account & { displayName?: string }
 export interface Member { id: string; account: Account; name: string; grant: PermissionGrant; expiresAt: number | null }
-export interface MemberState { version: 2; revision: number; enabled: boolean; members: Member[] }
+export interface WorkspaceInvite {
+  id: string; kind: 'workspace' | 'session'; resource: string; title: string
+  recipient: Account | null; applicants: Applicant[]; memberId: string | null
+  claimUntil: number; expiresAt: number | null; revoked: boolean
+}
+export interface MemberState { version: 2; revision: number; enabled: boolean; members: Member[]; invites?: WorkspaceInvite[] }
 export interface MemberPrincipal { kind: 'collaboration-member'; memberId: string; actor: Account & { displayName: string } }
 export class MemberError extends Error {
   constructor(readonly code: string, message: string) { super(message) }
@@ -24,11 +30,38 @@ export function accountOf(input: any): Account {
   }
   return { providerId: part(input?.providerId), tenantId: part(input?.tenantId), subjectId: part(input?.subjectId) }
 }
+function applicantOf(input: Applicant): Applicant {
+  const account = accountOf(input)
+  return input.displayName ? { ...account, displayName: text(input.displayName, 80) } : account
+}
 export const accountId = (account: Account) => [account.providerId, account.tenantId, account.subjectId].map(encodeURIComponent).join(':')
 function expiry(input: unknown): number | null {
   if (input === null) return null
   if (!Number.isSafeInteger(input) || (input as number) <= 0) throw new MemberError('invalid-expiry', '授权到期时间无效。')
   return input as number
+}
+function readInvite(row: any): WorkspaceInvite {
+  if (!row || !['workspace', 'session'].includes(row.kind) || typeof row.revoked !== 'boolean'
+    || !Array.isArray(row.applicants) || row.applicants.length > 32 || !Number.isSafeInteger(row.claimUntil)) throw Error('invalid-invitation')
+  return { id: text(row.id, 100), kind: row.kind, resource: text(row.resource, 512), title: text(row.title, 200),
+    recipient: row.recipient === null ? null : accountOf(row.recipient), applicants: row.applicants.map(applicantOf),
+    memberId: row.memberId === null ? null : text(row.memberId, 100), claimUntil: row.claimUntil,
+    expiresAt: expiry(row.expiresAt), revoked: row.revoked }
+}
+const unexpired = (end: number | null) => end === null || end > Date.now()
+function effective(state: MemberState, member: Member | undefined): Member | undefined {
+  if (!state.enabled || !member) return
+  const direct = unexpired(member.expiresAt) && (member.grant.permissions.length || member.grant.memberWorkspaces.length || member.grant.sharedSessions.length)
+  const invites = state.invites?.filter(i => i.memberId === member.id && !i.revoked && unexpired(i.expiresAt)) ?? []
+  if (!direct && !invites.length) return
+  const grant = direct ? structuredClone(member.grant) : emptyGrant()
+  for (const invite of invites) {
+    const ids = invite.kind === 'workspace' ? grant.memberWorkspaces : grant.sharedSessions
+    if (!ids.includes(invite.resource)) ids.push(invite.resource)
+  }
+  // Re-admit at the first scope expiry so open streams also lose the expired scope.
+  const ends = [...(direct ? [member.expiresAt] : []), ...invites.map(i => i.expiresAt)].filter((n): n is number => n !== null)
+  return { ...member, grant, expiresAt: ends.length ? Math.min(...ends) : null }
 }
 function parse(input: any): MemberState {
   if ((input?.version !== 1 && input?.version !== 2) || !Number.isSafeInteger(input.revision) || input.revision < 0 || typeof input.enabled !== 'boolean' || !Array.isArray(input.members) || input.members.length > 1000) throw Error('invalid-members')
@@ -44,7 +77,10 @@ function parse(input: any): MemberState {
       permissions: old.permissions.filter((p: string) => Object.hasOwn(PERMISSIONS, p)), settings: old.settings, credentials: old.credentials }) : parseGrant(old)
     return { id, account, name: text(row.name, 80), grant, expiresAt: expiry(row.expiresAt) }
   })
-  return { version: 2, revision: input.revision, enabled: input.enabled, members }
+  if (input.invites !== undefined && (!Array.isArray(input.invites) || input.invites.length > 1000)) throw Error('invalid-invitations')
+  const invites: WorkspaceInvite[] = (input.invites ?? []).map(readInvite)
+  if (new Set(invites.map(i => i.id)).size !== invites.length) throw Error('duplicate-invitation')
+  return { version: 2, revision: input.revision, enabled: input.enabled, members, ...(invites.length ? { invites } : {}) }
 }
 
 /** Target-owned membership; account verification belongs to the admission adapter, never this JSON file. */
@@ -71,7 +107,7 @@ export class TargetMembers {
       if (stamp === this.stamp && !this.fault) return
       const next = parse(JSON.parse(readFileSync(this.file, 'utf8')))
       const ids = [...new Set([...this.state.members, ...next.members].map(member => member.id))].filter(id =>
-        this.state.enabled !== next.enabled || JSON.stringify(this.state.members.find(m => m.id === id)) !== JSON.stringify(next.members.find(m => m.id === id)))
+        this.state.enabled !== next.enabled || JSON.stringify(this.state.invites?.filter(i => i.memberId === id)) !== JSON.stringify(next.invites?.filter(i => i.memberId === id)) || JSON.stringify(this.state.members.find(m => m.id === id)) !== JSON.stringify(next.members.find(m => m.id === id)))
       const initial = !this.stamp
       this.state = next; this.stamp = stamp; this.fault = undefined
       if (!initial) void this.changed(ids).catch(() => {})
@@ -93,24 +129,31 @@ export class TargetMembers {
   get needsQueueSweep(): boolean {
     return this.ready && (!!this.fault || this.state.revision > 0 || this.state.enabled || this.state.members.length > 0)
   }
-  private active(member: Member | undefined): member is Member {
-    return this.ready && this.state.enabled && !!member && (member.expiresAt === null || member.expiresAt > Date.now())
+  effectiveMember(id: string): Member | undefined {
+    this.refresh()
+    return effective(this.state, this.state.members.find(m => m.id === id))
   }
   /** In-process only. Call exclusively after authenticating this account through a trusted adapter. */
   principalForVerifiedAccount(account: Account): MemberPrincipal {
     this.refresh()
     const key = accountId(accountOf(account)), member = this.state.members.find(row => accountId(row.account) === key)
-    if (!this.active(member)) throw new MemberError('not-admitted', '成员授权不存在、已到期或已撤销。')
+    if (!member || !effective(this.state, member)) throw new MemberError('not-admitted', '成员授权不存在、已到期或已撤销。')
     return { kind: 'collaboration-member', memberId: member.id, actor: { ...member.account, displayName: member.name } }
   }
   bindings(principal: MemberPrincipal): Binding[] {
     this.refresh()
-    const member = this.state.members.find(row => row.id === principal.memberId)
-    if (!this.active(member) || accountId(member.account) !== accountId(principal.actor)) return []
+    const member = this.effectiveMember(principal.memberId)
+    if (!member || accountId(member.account) !== accountId(principal.actor)) return []
     return permissionBindings(member.grant, this.resources)
   }
   /** Owner-only mutation facade. The RPC layer separately checks delegate authority. */
   update(input: any, authorize: (current: MemberState) => void = () => {}): Promise<MemberState> {
+    return this.mutate(input, authorize)
+  }
+  requestInvite(id: string, account: Applicant): Promise<MemberState> {
+    return this.mutate({ action: 'claim', id }, () => {}, applicantOf(account))
+  }
+  private mutate(input: any, authorize: (current: MemberState) => void, applicant?: Applicant): Promise<MemberState> {
     const result = this.tail.then(async () => {
       if (!this.ready) throw new MemberError('not-ready', '成员授权正在加载。')
       this.refresh()
@@ -122,12 +165,56 @@ export class TargetMembers {
       try {
         let current = this.state
         try { current = parse(JSON.parse(await readFile(this.file, 'utf8'))) } catch (error: any) { if (error.code !== 'ENOENT') throw new MemberError('storage-unavailable', '成员授权存储不可用。') }
-        if (input?.revision !== current.revision) throw new MemberError('conflict', '授权已更新，请刷新后重试。')
+        if (!applicant && input?.revision !== current.revision) throw new MemberError('conflict', '授权已更新，请刷新后重试。')
         authorize(structuredClone(current))
         const next = structuredClone(current), changed = new Set<string>()
         if (input.action === 'enable' && typeof input.enabled === 'boolean') {
           next.enabled = input.enabled
           for (const member of next.members) changed.add(member.id)
+        } else if (input.action === 'invite') {
+          if (!next.enabled) throw new MemberError('disabled', '成员接入已关闭。')
+          const invites = next.invites ??= []
+          if (invites.length >= 1000) {
+            const stale = invites.findIndex(i => i.revoked || !unexpired(i.expiresAt) || !i.memberId && i.claimUntil <= Date.now())
+            if (stale < 0) throw new MemberError('limit', '邀请数量已达上限。')
+            invites.splice(stale, 1)
+          }
+          const invite = readInvite({ ...input, id: randomUUID(), claimUntil: Date.now() + 7 * 86400_000,
+            revoked: false, applicants: [], memberId: null })
+          if (!unexpired(invite.expiresAt)) throw new MemberError('invalid-expiry', '请选择未来的到期时间。')
+          invites.push(invite)
+        } else if (['claim', 'approve', 'withdraw'].includes(input.action)) {
+          const invite = next.invites?.find(i => i.id === input.id)
+          if (!invite || invite.revoked) throw new MemberError('unavailable', '邀请已关闭。')
+          if (input.action === 'withdraw') {
+            invite.revoked = true
+            if (invite.memberId) changed.add(invite.memberId)
+          } else {
+            if (!next.enabled || !unexpired(invite.expiresAt)) throw new MemberError('unavailable', '邀请已失效。')
+            const who = applicant ?? accountOf(input.account)
+            const key = accountId(who)
+            if (input.action === 'claim' && !applicant || invite.recipient && accountId(invite.recipient) !== key) throw new MemberError('account-mismatch', '请使用收到邀请的账号。')
+            if (invite.memberId) {
+              if (next.members.some(m => m.id === invite.memberId && accountId(m.account) === key)) return this.snapshot()
+              throw new MemberError('unavailable', '此邀请已被使用。')
+            }
+            if (!unexpired(invite.claimUntil)) throw new MemberError('expired', '邀请链接已到期，请联系分享者。')
+            const requested = invite.applicants.find(a => accountId(a) === key)
+            if (applicant && !invite.recipient) {
+              if (requested) return this.snapshot()
+              if (invite.applicants.length >= 32) throw new MemberError('limit', '申请人数已达上限。')
+              invite.applicants.push(who)
+            } else {
+              if (!applicant && !requested) throw new MemberError('unverified', '该账号还没有提交申请。')
+              let member = next.members.find(m => accountId(m.account) === key)
+              if (!member) {
+                if (next.members.length >= 1000) throw new MemberError('limit', '成员数量已达上限。')
+                member = { id: randomUUID(), account: accountOf(who), name: (applicant?.displayName ?? requested?.displayName ?? who.subjectId).slice(0, 80), grant: emptyGrant(), expiresAt: null }
+                next.members.push(member)
+              }
+              invite.memberId = member.id; invite.applicants = []; changed.add(member.id)
+            }
+          }
         } else if (input.action === 'put') {
           const account = accountOf(input.account), key = accountId(account)
           const previous = next.members.find(row => accountId(row.account) === key)
@@ -139,6 +226,11 @@ export class TargetMembers {
           changed.add(member.id)
         } else if (input.action === 'revoke') {
           if (!next.members.some(row => row.id === input.id)) throw new MemberError('not-found', '成员已移除。')
+          const removed = next.members.find(m => m.id === input.id)!
+          for (const i of next.invites ?? []) {
+            if (i.memberId === removed.id || i.recipient && accountId(i.recipient) === accountId(removed.account)) i.revoked = true
+            i.applicants = i.applicants.filter(a => accountId(a) !== accountId(removed.account))
+          }
           next.members = next.members.filter(row => row.id !== input.id); changed.add(input.id)
         } else throw new MemberError('invalid-action', '不支持的授权操作。')
         next.revision++
