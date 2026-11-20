@@ -26,7 +26,7 @@ try {
     if (oidc && role === 'alice') continue
     const home = join(root, role), profile = join(home, 'profiles/product'), documents = join(home, 'documents')
     await mkdir(profile, { recursive: true }); await mkdir(documents, { recursive: true })
-    const names = role !== 'target' ? ['collaboration'] : game ? ['collaboration', 'game', ...(canvas ? ['canvas'] : [])] : ['collaboration', 'room', 'local-agent', 'local-agent-kimi']
+    const names = role !== 'target' ? ['collaboration'] : game ? ['collaboration', 'game', ...(canvas ? ['canvas', 'room', 'local-agent', 'local-agent-kimi'] : [])] : ['collaboration', 'room', 'local-agent', 'local-agent-kimi']
     const dependencies = Object.fromEntries(names.map(name => ['@khorsheed/dsh-' + name, name === 'collaboration' && process.env.COLLABORATION_TARBALL ? 'file:' + resolve(process.env.COLLABORATION_TARBALL) : 'link:' + join(repo, 'packages', name)]))
     await writeFile(join(profile, 'package.json'), JSON.stringify({ name: 'collaboration-acceptance-' + role, private: true, dependencies, dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', ...Object.keys(dependencies)] } } }))
     await writeFile(join(profile, 'pnpm-workspace.yaml'), 'packages:\n  - .\nnodeLinker: hoisted\nautoInstallPeers: false\n')

@@ -199,7 +199,7 @@ export function installPageCarrier(ctx: any, registry: MachineRegistry, access: 
       }
       if (path === '/' && req.method === 'GET' && response.ok) {
         const { row } = entryRow()
-        const html = composePage(await response.text(), row, { currentId: admitted.id, entryOrigin: admitted.entryOrigin }, auth.participant)
+        const html = composePage(await response.text(), row, { currentId: admitted.id, entryOrigin: admitted.entryOrigin, guest: 'guest' in auth }, auth.participant)
         res.writeHead(200, Object.fromEntries(outgoing)).end(html); return
       }
       if (path === '/' && req.method === 'GET' && !response.ok) {

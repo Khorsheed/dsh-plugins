@@ -6,9 +6,9 @@ Install by pasting `@khorsheed/dsh-collaboration` into Plugins → Add plugin. T
 
 For your own machines, install on the entry and authorize each target with its startup login link. Saved addresses alone do not grant access. Disconnecting forgets the entry's authorization without deleting target files.
 
-Enable member connections under **Plugins → Machine Connections → Invite others → Host administration**. Select a workspace or conversation and create an invitation. First-time collaborators open the link, sign in with their own account and request access. Approve the person shown in the invitation. For someone you know, select their account when creating the invitation. Each invitation can expire or be withdrawn separately. [Configure browser login](dev/README.md#browser-account-login).
+Enable member access under **Plugins → Machine Connections → Invite others → Host administration**. Select a workspace or conversation and generate a single-use invitation. The recipient pastes the link in **Accept an invitation** on their personal host, enters a display name and joins. Opening a preview keeps the invitation available. Only one recipient can join.
 
-Save a received invitation under **Plugins → Machine Connections → Accept an invitation** on your personal host. The sidebar provides a shortcut to the saved conversation. Open the saved conversation to sign in on the sharing host. Your local host can use a different account. Removing the shortcut deletes only the local link.
+Open a joined share from the sidebar. Choose **Leave collaboration** under received invitations to end membership, or withdraw the invitation on the sharing host. Plain conversations and Rooms share the same human roster. Rooms also show their Agents. Human feedback appears in the conversation with its author. Existing account-bound invitations retain their original login flow. [Configure browser login](dev/README.md#browser-account-login).
 
 - **Workspace members** can browse project files and images, work with the Agent, and collaborate through supported Game and Canvas views. Members see the same project. A separate Git worktree can be registered and shared as its own workspace.
 - **Session guests** can read the selected conversation, view shared images and bound canvas text cards, play the bound game’s published version, and leave feedback. Feedback stays in the session without starting an Agent turn.
@@ -16,7 +16,7 @@ Save a received invitation under **Plugins → Machine Connections → Accept an
 
 Agent tools follow the target’s execution policy. Revoking an invitation closes access and stops attributed work on providers that support cancellation.
 
-New conversations are ordinary Sessions. Install Room and configure a local-agent provider on the target when you need persistent Agent members; ask the Agent to invite a member using Room's existing tools. The human roster uses the same account grants. Your messages appear on the right, other humans on the left. Historical owner messages without personal identity remain labeled “Host user”.
+New conversations are ordinary Sessions. Install Room and configure a local-agent provider on the target when you need persistent Agent members; ask the Agent to invite a member using Room's existing tools. Your messages appear on the right, other humans on the left. Historical owner messages without personal identity remain labeled “Host user”.
 
 ## Compatibility
 

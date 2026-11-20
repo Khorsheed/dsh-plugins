@@ -1,4 +1,4 @@
-import { applicationPath, bookmarkLink, memberLink } from '../member-link.ts'
+import { applicationPath, bookmarkLink, memberLink, oncePath, guestLink, membershipPath } from '../member-link.ts'
 export interface Destination { id: string; name: string; address: string; kind?: 'share' | 'member' | 'bookmark' }
 export type ConnectionState = 'saved' | 'pending' | 'checking' | 'ready' | 'authenticated' | 'sign-in-required' | 'unavailable' | 'unsupported'
 export interface ConnectionStatus { state: ConnectionState; detail?: string }
@@ -46,6 +46,8 @@ export function destinationAddress(value: string): string {
 /** Invitation metadata is not an owner login or an account credential. */
 export function invitationAddress(value: string): string {
   const url = new URL(value.trim())
+  if (oncePath.test(url.pathname)) return guestLink(value).href
+  if (membershipPath.test(url.pathname)) throw Error('请使用管理员生成的一次性邀请。')
   if (applicationPath.test(url.pathname)) return bookmarkLink(value).address
   if (url.searchParams.has('collaborationHost')) return memberLink(value).href
   destinationAddress(url.origin + '/')
@@ -121,6 +123,7 @@ export class Connections {
     if (!this.managed?.join) throw Error('请返回自己的实例接受邀请。')
     const address = invitationAddress(invitation)
     const url = new URL(address)
+    if (oncePath.test(url.pathname) && !name.trim()) throw Error('请填写你在会话中显示的名字。')
     const title = applicationPath.test(url.pathname) ? bookmarkLink(invitation).title : ''
     await this.managed.join(name.trim() || title || url.host, address)
   }

@@ -173,3 +173,7 @@
 .savedShares a, .bookmarkOpen { color: var(--dsw-alias-label-primary, inherit); text-decoration: none; padding: 5px 8px; border-radius: 6px; overflow-wrap: anywhere; }
 .savedShares a:hover, .bookmarkOpen:hover { background: var(--dsw-alias-interactive-bg-hover, #eee); }
 .savedShares small { color: var(--dsw-alias-label-secondary, #777); }
+
+.humanNote { display: grid; justify-items: start; gap: 4px; margin-block: 8px; }
+.humanNote[data-feedback-side="self"] { justify-items: end; }
+.humanNote p { margin: 0; max-width: min(80%, 48rem); padding: 8px 12px; border-radius: 10px; background: var(--dsw-alias-bg-layer-2, #8882); overflow-wrap: anywhere; white-space: pre-wrap; }

@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { browserTransport } from '../page-carrier.ts'
+import { guestRoute, guestAccount } from './guest.ts'
 import { handleJoin } from './join.ts'
 import { accountId, type Applicant } from './members.ts'
 import type { MachineRegistry } from '../registry.ts'
@@ -29,9 +30,10 @@ export function installMemberHost(ctx: any, registry: MachineRegistry): void {
     // Accounts never share a Peer; grant changes dispose it before re-admission.
     const admitted = new Map<string, { peer: ReturnType<CollaborationMembers['admitVerifiedAccount']>; timer: ReturnType<typeof setTimeout> }>()
     scope.effect(() => () => { for (const { peer, timer } of admitted.values()) { clearTimeout(timer); void peer.dispose() }; admitted.clear() })
-    const authenticatedAccount = async (req: IncomingMessage) => {
+    const authenticatedAccount = async (req: IncomingMessage): Promise<VerifiedAccount | undefined> => {
       await members.ready
       const provider: AdmissionProvider | undefined = scope.get('collaborationAdmission')
+      if (req.headers.authorization?.startsWith('DSH-Guest ')) return guestAccount(req, members.store)
       if (!provider) return
       const headers = new Headers()
       for (const [key, value] of Object.entries(req.headers)) if (typeof value === 'string') headers.set(key, value)
@@ -55,6 +57,12 @@ export function installMemberHost(ctx: any, registry: MachineRegistry): void {
       admitted.set(id, { peer, timer })
       return peer
     }
+    for (const path of ['/collaboration/once', '/collaboration/membership']) {
+      scope.effect(() => scope.webServer.register({ kind: 'prefix', path, handler: async (req: IncomingMessage, res: ServerResponse) => {
+        try { await members.ready; await guestRoute(req, res, (await registry.read()).entry.id, members.store) }
+        catch { res.writeHead(503).end('成员服务暂不可用。') }
+      } }))
+    }
     scope.effect(() => scope.webServer.register({ kind: 'prefix', path: '/collaboration/join', handler: async (req: IncomingMessage, res: ServerResponse) => {
       try {
         await members.ready
@@ -66,7 +74,7 @@ export function installMemberHost(ctx: any, registry: MachineRegistry): void {
       const controller = new AbortController(); res.once('close', () => controller.abort())
       try {
         const provider: AdmissionProvider | undefined = scope.get('collaborationAdmission')
-        const direct = provider?.browserLogin && req.headers.host === new URL(provider.publicOrigin).host
+        const direct = !req.headers.authorization?.startsWith('DSH-Guest ') && provider?.browserLogin && req.headers.host === new URL(provider.publicOrigin).host
         if (direct && req.method === 'POST' && req.headers.origin !== provider!.publicOrigin) { res.writeHead(403).end(); return }
         peer = await admit(req)
         if (!peer) { res.writeHead(401, { 'cache-control': 'no-store' }).end('请先完成账号认证。'); return }
@@ -159,7 +167,7 @@ export function installMemberHost(ctx: any, registry: MachineRegistry): void {
       let peer: any
       try {
         const provider: AdmissionProvider | undefined = scope.get('collaborationAdmission')
-        if (provider?.browserLogin && req.headers.origin !== provider.publicOrigin) { socket.destroy(); return }
+        if (!req.headers.authorization?.startsWith('DSH-Guest ') && provider?.browserLogin && req.headers.origin !== provider.publicOrigin) { socket.destroy(); return }
         peer = await admit(req); if (!peer) { socket.destroy(); return }; mux.upgrade(req, socket, head, peer, false) }
       catch { socket.destroy() }
     } }))

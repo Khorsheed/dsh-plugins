@@ -1,4 +1,5 @@
-import { applicationPath, memberLink } from './member-link.ts'
+import { applicationPath, memberLink, membershipPath, guestLink } from './member-link.ts'
+import { guestHeaders } from './access/guest.ts'
 import { RegistryError, type MachineRegistry } from './registry.ts'
 
 /** Host-side account carrier: credentials never reach the browser or destination registry. */
@@ -26,6 +27,15 @@ export class MemberAccess {
     return link.origin + '/?collaborationHost=' + match[1] + '&member=' + result.memberId
   }
   async connect(address: string, signal: AbortSignal) {
+    if (membershipPath.test(new URL(address).pathname)) {
+      const url = guestLink(address, true)
+      const proof = await guestHeaders(this.registry.directory, url)
+      const response = await fetch(url.origin + '/collaboration/host/context', { headers: proof, signal, redirect: 'error' })
+      if (!response.ok) throw new RegistryError('participant-unavailable', '已退出或已被移除。')
+      const context = await response.json()
+      if (context.host?.id !== membershipPath.exec(url.pathname)?.[1] || context.principal?.actor?.tenantId !== membershipPath.exec(url.pathname)?.[2]) throw new RegistryError('participant-unverified', '成员入口不匹配。')
+      return { guest: true, participant: false as const, member: true as const, origin: url.origin, prefix: '/collaboration/host', cookie: '', expiresAt: Date.now() + 8 * 3600_000, headers: async () => proof, name: context.principal.actor.displayName as string }
+    }
     if (applicationPath.test(memberLink(address).pathname)) {
       const approved = await this.invitation(address, 'GET', signal)
       if (!approved) throw new RegistryError('invitation-pending', '申请已提交，等待宿主确认。')

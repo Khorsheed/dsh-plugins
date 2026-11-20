@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { actorKey, authorSide } from './people.ts'
 import { MembershipPanel } from './members-ui.tsx'
 import css from './style.module.css'
 
@@ -40,6 +41,24 @@ function Feedback({ ctx, sessionId, close }: { ctx: any; sessionId: string; clos
 
 /** Human feedback stays on the session log without submitting a model turn. */
 export function registerFeedback(ctx: any, ownerView: boolean) {
+  const kind = 'collaboration-feedback'
+  ctx.inject(['uiConversation'], (scope: any) => scope.uiConversation.events.register({
+    kind, target: 'chat',
+    match: (event: any) => event.type === 'plugin:collaboration/feedback' ? { id: String(event.seq), role: 'start' } : null,
+    start: (_context: any, { event }: any) => ({ ...event.data, seq: event.seq }),
+    update: (context: any) => context.state,
+    buildViewNode: (context: any) => context.state && ({ key: context.key, kind, id: context.id, target: 'chat',
+      anchorSeq: context.state.seq, location: context.start?.location ?? { kind: 'unresolved' }, visibility: 'visible', data: context.state }),
+  }))
+  ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({ name: 'conversation.chat.node', key: kind },
+    ({ node }: any) => {
+      const { actor, author, text } = node.data
+      const current = (globalThis as any).__DSH_COLLABORATION_MEMBER__?.actor
+      const side = authorSide({ key: actor, host: actor === 'owner', name: author }, !ownerView, actorKey(current))
+      return <div className={css.humanNote} data-feedback-side={side}>
+        <strong>{author}</strong><p>{text}</p>
+      </div>
+    }))
   function Action({ sessionId, useSessionAccess }: any) {
     const [open, setOpen] = useState(false), [share, setShare] = useState(false)
     const sharing = useRef<HTMLDialogElement>(null)
@@ -52,5 +71,6 @@ export function registerFeedback(ctx: any, ownerView: boolean) {
       </dialog>}<button className={css.inviteTrigger} onClick={() => setOpen(true)}>留言</button>
       {open && <Feedback key={sessionId} ctx={ctx} sessionId={sessionId} close={() => setOpen(false)} />}</>
   }
+  ctx.slots.inject('conversation.hero.options', () => ctx.slots.register({ name: 'conversation.hero.options', id: 'collaboration-empty-feedback' }, Action))
   ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({ name: 'conversation.session.header.utilities', id: 'collaboration-feedback', order: -7 }, Action))
 }

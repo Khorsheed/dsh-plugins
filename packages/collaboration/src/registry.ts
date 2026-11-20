@@ -1,18 +1,21 @@
 import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { applicationPath, bookmarkLink } from './member-link.ts'
+import { applicationPath, bookmarkLink, membershipPath, guestLink } from './member-link.ts'
 import { destinationAddress, invitationAddress } from './client/connections.ts'
 
 function memberAddress(address: string): boolean {
   const url = new URL(address)
-  return url.searchParams.has('collaborationHost') || applicationPath.test(url.pathname)
+  return url.searchParams.has('collaborationHost') || applicationPath.test(url.pathname) || membershipPath.test(url.pathname)
 }
 
 export interface Machine { id: string; name: string; address: string; kind?: 'share' | 'member' | 'bookmark' }
 export interface RegistryState { version: 1; revision: number; entry: { id: string; name: string }; machines: Machine[] }
 export class RegistryError extends Error {
   constructor(readonly code: string, message: string) { super(message) }
+}
+function savedInvitation(value: string) {
+  return membershipPath.test(new URL(value).pathname) ? guestLink(value, true).href : invitationAddress(value)
 }
 function label(value: unknown): string {
   if (typeof value !== 'string' || !value.trim() || value.trim().length > 80) throw new RegistryError('invalid-name', '名称须为 1 至 80 个字符。')
@@ -31,7 +34,7 @@ function parse(text: string): RegistryState {
     if (typeof m?.id !== 'string' || !m.id || ids.has(m.id)) throw Error('Invalid machine identity')
     ids.add(m.id); label(m.name)
     if (m.kind !== undefined && m.kind !== 'share' && m.kind !== 'member' && m.kind !== 'bookmark') throw Error('Invalid destination kind')
-    const origin = m.kind === 'bookmark' ? bookmarkLink(m.address).address : m.kind ? invitationAddress(m.address) : new URL(address(m.address)).origin
+    const origin = m.kind === 'bookmark' ? bookmarkLink(m.address).address : m.kind ? savedInvitation(m.address) : new URL(address(m.address)).origin
     if (m.kind && m.kind !== 'bookmark' && memberAddress(origin) !== (m.kind === 'member')) throw Error('Invalid invitation kind')
     const key = m.kind === 'bookmark' ? 'bookmark:' + origin : origin
     if (origins.has(key)) throw Error('Duplicate origin')
@@ -92,7 +95,7 @@ export class MachineRegistry {
         } else if (patch.action === 'add' || patch.action === 'join') {
           if (state.machines.length >= 100) throw new RegistryError('limit', '开发机数量已达上限。')
           const shared = patch.action === 'join'
-          const url = shared ? invitationAddress(patch.address) : address(patch.address)
+          const url = shared ? savedInvitation(patch.address) : address(patch.address)
           if (state.machines.some(m => shared ? !!m.kind && m.kind !== 'bookmark' && m.address === url : !m.kind && new URL(m.address).origin === new URL(url).origin)) throw new RegistryError('duplicate', '此站点已有开发机入口。')
           state.machines.push({ id: randomUUID(), name: label(patch.name), address: url, ...(shared ? { kind: memberAddress(url) ? 'member' as const : 'share' as const } : {}) })
         } else if (patch.action === 'remove') {

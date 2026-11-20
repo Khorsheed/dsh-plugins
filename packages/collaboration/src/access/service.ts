@@ -101,13 +101,14 @@ export function installMemberAccess(ctx: any, directory: string, registry?: Mach
     scope.remoteAccess.registerPolicy('collaboration-member', { bindings: (p: MemberPrincipal) => store.bindings(p) })
     const deny = () => { throw new MemberError('access-denied', '当前账号无权执行此操作。') }
     const authorizeChange = (principal: any, input: any, current: MemberState) => {
-      if (input.action === 'claim') return deny()
+      if (['claim', 'guest-claim', 'guest-leave'].includes(input.action)) return deny()
       if (input.action === 'invite') {
         const directory = scope.get('workspaceRegistry')
         const exists = input.kind === 'workspace' ? directory?.get(input.resource)
           : directory?.list?.().some((w: any) => w.sessionIds.includes(input.resource))
         if (!exists) throw new MemberError('invalid-resource', '请选择宿主上已有的工作区或会话。')
       }
+      if (input.action === 'put' && input.account?.providerId === 'dsh-guest') return deny()
       if (principal.kind === 'owner') return
       const caller = current.enabled && current.members.find(m => m.id === principal.memberId && accountId(m.account) === accountId(principal.actor))
       if (!caller || (caller.expiresAt !== null && caller.expiresAt <= Date.now()) || !caller.grant.permissions.includes('members.manage')) return deny()
@@ -190,8 +191,11 @@ export function installMemberAccess(ctx: any, directory: string, registry?: Mach
           }
           if (endpoint.endsWith('/people')) {
             const state = store.snapshot()
+            const now = Date.now()
+            const joined = new Set(state.invites?.filter(i => i.kind === 'session' && i.resource === sessionId && !i.revoked && (i.expiresAt === null || i.expiresAt > now)).map(i => i.memberId))
             const people = state.enabled ? state.members.flatMap(member => {
               if (!store.effectiveMember(member.id)) return []
+              if (!joined.has(member.id) && !member.grant.sharedSessions.includes(sessionId)) return []
               const principal = { kind: 'collaboration-member', memberId: member.id, actor: { ...member.account, displayName: member.name } }
               const can = (action: string) => scope.remoteAccess.decide({ principal, action, resources: [{ kind: 'session', id: sessionId }] }).kind === 'allow'
               return can('session/list') ? [{ identityKey: accountId(member.account), label: member.name, mode: can('session/prompt') ? 'write' : 'view' }] : []

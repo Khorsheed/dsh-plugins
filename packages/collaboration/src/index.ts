@@ -5,7 +5,9 @@ import { ParticipantAccess } from './participant-access.ts'
 import { installPageCarrier } from './page-carrier.ts'
 import { installMemberAccess } from './access/service.ts'
 import { installMemberHost } from './access/host.ts'
-import { applicationPath, bookmarkLink } from './member-link.ts'
+import { applicationPath, bookmarkLink, oncePath, membershipPath, guestLink } from './member-link.ts'
+import { redeemGuest, guestHeaders } from './access/guest.ts'
+import { MemberError } from './access/members.ts'
 import { MemberAccess } from './member-access.ts'
 
 import { installBrowserLogin, type BrowserLoginConfig } from './access/browser-login.ts'
@@ -30,6 +32,14 @@ export function apply(ctx: any, config: Config = {}): void {
   let access: TargetAccess | undefined
   let pages: ReturnType<typeof installPageCarrier> | undefined
   const registry = new MachineRegistry(root, async id => {
+    const machine = (await registry.read()).machines.find(m => m.id === id)
+    if (machine && machine.kind === 'member' && membershipPath.test(new URL(machine.address).pathname)) {
+      const url = guestLink(machine.address, true)
+      const reply = await fetch(url, { method: 'POST', headers: await guestHeaders(root, url), signal: AbortSignal.timeout(10000), redirect: 'error' })
+      if (!reply.ok && reply.status !== 410) throw new RegistryError('leave-failed', '分享方未确认退出，请重试。')
+      pages?.revoke(id)
+      return
+    }
     if (!access) throw new RegistryError('credentials-unavailable', '凭据服务暂不可用，请稍后移除连接。')
     await access.forget(id)
     pages?.revoke(id)
@@ -65,6 +75,13 @@ export function apply(ctx: any, config: Config = {}): void {
         const result = await serial(async () => {
           if (body.method !== 'join') throw new RegistryError('invalid-action', '不支持的协作操作。')
           const url = new URL(body.address)
+          if (oncePath.test(url.pathname)) {
+            const local = await registry.read()
+            if (local.revision !== body.revision || local.machines.length >= 100) throw new RegistryError('conflict', '请刷新连接列表后重试。')
+            const joined = await redeemGuest(root, body.address, body.name, signal)
+            if (local.machines.some(m => m.address === joined.address && m.kind === 'member')) return local
+            return registry.update({ action: 'join', ...joined, revision: local.revision })
+          }
           if (applicationPath.test(url.pathname) && !scope.get('collaborationMemberConnector')) {
             return registry.update({ action: 'bookmark', name: body.name, address: body.address, revision: body.revision })
           }
@@ -75,7 +92,7 @@ export function apply(ctx: any, config: Config = {}): void {
           return registry.update({ action: 'join', name: body.name, address: body.address, revision: body.revision })
         })
         return Response.json({ ok: true, value: { ...result, participantInvitations: true } }, { headers })
-      } catch (error) { return Response.json({ ok: false, error: { code: error instanceof RegistryError ? error.code : 'participant-unavailable', message: error instanceof RegistryError ? error.message : '无法接受邀请，请检查邀请链接和账号授权。' } }, { headers }) }
+      } catch (error) { return Response.json({ ok: false, error: { code: error instanceof RegistryError ? error.code : 'participant-unavailable', message: error instanceof RegistryError || error instanceof MemberError ? error.message : '无法接受邀请，请检查邀请链接和账号授权。' } }, { headers }) }
     } })
     const handle = registryHandler(registry)
     scope.connection.fetch.register({ path: '/api/collaboration.registry', methods: ['POST'], requestBody: 'buffered', fetch: async (request: Request) => {

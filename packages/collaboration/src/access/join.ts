@@ -18,6 +18,7 @@ export async function handleJoin(req: IncomingMessage, res: ServerResponse, host
     const match = applicationPath.exec(req.url ?? '')
     if (!match || !provider || match[1] !== host.id) return fail(404, '邀请不存在。')
     const state = store.snapshot(), invite = state.invites?.find(i => i.id === match[2])
+    if (invite?.singleUse) return fail(404, '邀请不存在。')
     if (invite?.revoked) return fail(410, '这次分享的访问权限已撤销。你可以在自己的宿主移除这个入口。')
     if (!state.enabled || !invite || (invite.expiresAt !== null && invite.expiresAt <= Date.now()) || !invite.memberId && invite.claimUntil <= Date.now()) return fail(410, '邀请已失效。')
     const direct = provider.browserLogin && req.headers.host === new URL(provider.publicOrigin).host

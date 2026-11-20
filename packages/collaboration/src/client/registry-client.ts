@@ -1,3 +1,4 @@
+import { oncePath } from '../member-link.ts'
 import type { RegistryState } from '../registry.ts'
 import type { Connections } from './connections.ts'
 
@@ -24,7 +25,9 @@ export async function loadRegistry(connections: Connections, signal: AbortSignal
         const result = await response.json()
         if (!result.ok) { state = await call('state', {}); publish(); throw Error(result.error.message) }
         state = result.value; publish()
-        const joined = state.machines.find(m => m.address === address)
+        const url = new URL(address)
+        if (oncePath.test(url.pathname)) url.pathname = url.pathname.replace('/once/', '/membership/')
+        const joined = state.machines.find(m => m.address === url.href)
         if (joined?.kind === 'member') await connections.check(joined.id)
       } } : {}),
       rename: (id, name) => update({ action: 'rename', id, name }),

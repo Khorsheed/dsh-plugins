@@ -21,3 +21,13 @@ export function bookmarkLink(value: unknown) {
   if (!applicationPath.test(url.pathname) || url.search) throw Error('请粘贴工作区或会话的协作邀请链接。')
   return { address: memberLink(url.href).href, title: title.trim().slice(0, 80) }
 }
+
+export const oncePath = /^\/collaboration\/once\/([\w-]{1,100})\/([\w-]{1,100})$/
+export const membershipPath = /^\/collaboration\/membership\/([\w-]{1,100})\/([\w-]{1,100})$/
+export function guestLink(value: string, membership = false) {
+  const url = new URL(value)
+  if (value.length > 4096 || url.username || url.password || url.hash || url.search ||
+      !(membership ? membershipPath : oncePath).test(url.pathname) ||
+      !(url.protocol === 'https:' || url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))) throw Error('一次性邀请链接无效。')
+  return url
+}

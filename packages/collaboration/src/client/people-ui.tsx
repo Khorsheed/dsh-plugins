@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { PanelRoot } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import { Invitations } from './invitation-ui.tsx'
 import { PeopleStore, humanAuthor, authorSide, actorKey, type HumanAuthor } from './people.ts'
@@ -48,10 +48,10 @@ export function applyPeople(ctx: any): void {
         {!state?.available ? <p role="status">协作者列表暂不可用，请刷新；这不代表当前会话没有其他成员。</p> : <>
           <div className={css.person}><span className={css.avatar}>宿</span><div><strong>宿主用户</strong><small>宿主管理 · 历史消息未记录个人账号</small></div></div>
           {state.people.map(person => <div className={css.person} key={person.identityKey} data-person-key={person.identityKey}>
-            <span className={css.avatar}>{person.label.slice(0, 1).toUpperCase()}</span><div><strong>{person.label}</strong><small>{person.identityKey}</small></div><span>{person.mode === 'write' ? '参与对话' : '只读'} · 已授权</span>
+            <span className={css.avatar}>{person.label.slice(0, 1).toUpperCase()}</span><div><strong>{person.label}</strong></div><span>{person.mode === 'write' ? '参与对话' : '只读'}</span>
           </div>)}
           {state.additionalAccess && <p>此会话另有组织或其他分享授权，以上不是完整访问名单。</p>}
-          <p>这里显示当前会话的账号授权，不表示成员在线。Agent 仍使用下方的成员配置。</p>
+          <p>名单按当前会话显示。</p>
         </>}
         {open && shares && <Invitations ctx={scope} shares={shares} sessionId={sessionId} title="当前会话" close={() => setOpen(false)} />}
       </PanelRoot>
@@ -64,6 +64,49 @@ export function applyPeople(ctx: any): void {
         <span className={css.avatar} aria-hidden>{matched.name.slice(0, 1).toUpperCase()}</span><strong>{matched.name}</strong>
       </span>
     }
+    function EmptyMembers({ sessionId }: { sessionId: string }) {
+      const state = usePeople(sessionId)
+      const dialog = useRef<HTMLDialogElement>(null)
+      const [opened, setOpened] = useState(false)
+      useEffect(() => { if (opened) dialog.current?.showModal() }, [opened])
+      if (!state?.people.length) return null
+      return <><button type="button" onClick={() => setOpened(true)}>成员</button>
+        {opened && <dialog ref={dialog} aria-label="会话成员" onClose={() => setOpened(false)}>
+          <button type="button" onClick={() => dialog.current?.close()}>关闭</button><People sessionId={sessionId} />
+        </dialog>}</>
+    }
+    scope.slots.inject('conversation.hero.options', () => scope.slots.register({
+      name: 'conversation.hero.options', id: 'collaboration-empty-members',
+    }, EmptyMembers))
+    scope.inject(['sessions'], (sessionScope: any) => {
+      sessionScope.slots.inject('conversation.view', () => {
+        let roomTab = false, active: string | undefined, remove: (() => void) | undefined
+        const sync = () => {
+          const visible = !roomTab && !!active && !!store.snapshot(active)?.people.length
+          if (visible && !remove) remove = sessionScope.slots.register({
+            name: 'conversation.view', id: 'collaboration-members', order: 20, label: () => '成员',
+          }, People)
+          if (!visible && remove) { remove(); remove = undefined }
+        }
+        const refresh = () => { if (active) void store.refresh(active) }
+        const select = () => {
+          const rows = sessionScope.sessions.list.getSnapshot().byId
+          const id = (Object.values(rows) as any[]).find(row => row.retainedBy?.mainView > 0)?.id
+          if (id !== active) { active = id; sync(); refresh() }
+        }
+        const stopRoom = sessionScope.slots.inject('room.members.people', () => {
+          roomTab = true; sync()
+          return () => { roomTab = false; sync() }
+        })
+        const stopPeople = store.subscribe(sync), stopSession = sessionScope.sessions.list.subscribe(select)
+        select(); window.addEventListener('focus', refresh)
+        const timer = setInterval(refresh, 15000)
+        return () => {
+          active = undefined; stopRoom?.(); stopPeople(); stopSession(); remove?.()
+          window.removeEventListener('focus', refresh); clearInterval(timer)
+        }
+      })
+    })
     scope.slots.inject('room.members.people', () => scope.slots.register({ name: 'room.members.people', id: 'collaboration-people' }, People))
     scope.slots.inject('conversation.chat.user.before', () => scope.slots.register({ name: 'conversation.chat.user.before', priority: -20,
       select: (props: any) => props.kind === 'user' ? humanAuthor(props.source) ?? null : null,

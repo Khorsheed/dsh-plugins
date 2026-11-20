@@ -88,11 +88,26 @@ const server = createServer(async (req, res) => {
   const headers = { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY' }
   if (req.method !== 'GET' || req.headers.host !== '127.0.0.1:5099') { res.writeHead(404, headers).end(); return }
   if (req.url === path) { res.writeHead(200, { ...headers, 'content-type': 'text/html; charset=utf-8' }).end(page); return }
-  if (req.url === ownerPath) {
+  if (req.url === ownerPath + '/invitations') {
+    try {
+      const sessions = JSON.parse(await readFile(new URL('guest-sessions.json', root), 'utf8'))
+      const links = JSON.parse(await readFile(new URL('guest-invites.json', root), 'utf8'))
+      const fields = sessions.map((s: { id: string; room: boolean }) => {
+        const url = new URL(links[s.id])
+        assert.equal(url.origin, 'http://127.0.0.1:5098')
+        assert.match(url.pathname, /^\/collaboration\/once\/[\w-]+\/[\w-]+$/)
+        return '<label>' + (s.room ? 'Room · 设计讨论' : '普通对话 · 试玩交流') + '<input readonly onclick="this.select()" value="' + url.origin + url.pathname + '"></label>'
+      }).join('')
+      res.writeHead(200, { ...headers, 'content-type': 'text/html; charset=utf-8' }).end(`<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>加入会话</title><style>:root{color-scheme:light dark}body{font:16px/1.65 system-ui;max-width:38rem;margin:8vh auto;padding:1.5rem}label,input{display:block}label{margin:1.5rem 0;font-weight:600}input{width:100%;box-sizing:border-box;padding:.7rem}a{margin-right:1rem}</style><h1>加入会话</h1><p>复制一条邀请，在 Bob 宿主的「插件 → 开发机连接 → 接受协作邀请」粘贴，填名字后点「加入」。</p>${fields}<a href="${ownerPath}/bob" target="_blank" rel="noreferrer">打开 Bob 的本地宿主</a><a href="${ownerPath}" target="_blank" rel="noreferrer">打开分享方宿主</a><p>每条链接限一人使用。需要再次邀请时，在分享方的「邀请其他人 → 会话分享」生成新链接。</p></html>`)
+    } catch { res.writeHead(503, headers).end('体验邀请尚未准备好。') }
+    return
+  }
+  if (req.url === ownerPath || req.url === ownerPath + '/bob') {
     try {
       const { processes } = JSON.parse(await readFile(new URL('runtime.json', root), 'utf8'))
-      const targetUrl = new URL(processes.target.url)
-      assert.equal(targetUrl.origin, 'http://127.0.0.1:5098')
+      const bob = req.url.endsWith('/bob')
+      const targetUrl = new URL(bob ? processes.bob.url : processes.target.url)
+      assert.equal(targetUrl.origin, bob ? 'http://127.0.0.1:5097' : 'http://127.0.0.1:5098')
       res.writeHead(303, { ...headers, location: targetUrl.href }).end()
     } catch { res.writeHead(503, headers).end() }
     return

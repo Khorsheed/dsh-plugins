@@ -10,7 +10,7 @@ export interface Member { id: string; account: Account; name: string; grant: Per
 export interface WorkspaceInvite {
   id: string; kind: 'workspace' | 'session'; resource: string; title: string
   recipient: Account | null; applicants: Applicant[]; memberId: string | null
-  claimUntil: number; expiresAt: number | null; revoked: boolean
+  singleUse?: true; claimUntil: number; expiresAt: number | null; revoked: boolean
 }
 export interface MemberState { version: 2; revision: number; enabled: boolean; members: Member[]; invites?: WorkspaceInvite[] }
 export interface MemberPrincipal { kind: 'collaboration-member'; memberId: string; actor: Account & { displayName: string } }
@@ -44,7 +44,7 @@ function readInvite(row: any): WorkspaceInvite {
   if (!row || !['workspace', 'session'].includes(row.kind) || typeof row.revoked !== 'boolean'
     || !Array.isArray(row.applicants) || row.applicants.length > 32 || !Number.isSafeInteger(row.claimUntil)) throw Error('invalid-invitation')
   return { id: text(row.id, 100), kind: row.kind, resource: text(row.resource, 512), title: text(row.title, 200),
-    recipient: row.recipient === null ? null : accountOf(row.recipient), applicants: row.applicants.map(applicantOf),
+    ...(row.singleUse === true ? { singleUse: true as const } : {}), recipient: row.recipient === null ? null : accountOf(row.recipient), applicants: row.applicants.map(applicantOf),
     memberId: row.memberId === null ? null : text(row.memberId, 100), claimUntil: row.claimUntil,
     expiresAt: expiry(row.expiresAt), revoked: row.revoked }
 }
@@ -153,6 +153,12 @@ export class TargetMembers {
   requestInvite(id: string, account: Applicant): Promise<MemberState> {
     return this.mutate({ action: 'claim', id }, () => {}, applicantOf(account))
   }
+  claimGuest(id: string, actor: Applicant) {
+    return this.mutate({ action: 'guest-claim', id }, () => {}, applicantOf(actor))
+  }
+  leaveGuest(id: string, actor: Applicant) {
+    return this.mutate({ action: 'guest-leave', id }, () => {}, applicantOf(actor))
+  }
   private mutate(input: any, authorize: (current: MemberState) => void, applicant?: Applicant): Promise<MemberState> {
     const result = this.tail.then(async () => {
       if (!this.ready) throw new MemberError('not-ready', '成员授权正在加载。')
@@ -183,10 +189,18 @@ export class TargetMembers {
             revoked: false, applicants: [], memberId: null })
           if (!unexpired(invite.expiresAt)) throw new MemberError('invalid-expiry', '请选择未来的到期时间。')
           invites.push(invite)
-        } else if (['claim', 'approve', 'withdraw'].includes(input.action)) {
+        } else if (['claim', 'approve', 'withdraw', 'guest-claim', 'guest-leave'].includes(input.action)) {
           const invite = next.invites?.find(i => i.id === input.id)
+          const guest = input.action === 'guest-claim' || input.action === 'guest-leave'
+          if (guest && (!invite?.singleUse || !applicant || invite.recipient)) throw new MemberError('unavailable', '邀请不可用。')
+          if (input.action === 'guest-leave') {
+            const m = next.members.find(m => m.id === invite?.memberId)
+            if (!m || accountId(m.account) !== accountId(applicant!)) throw new MemberError('denied', '无法退出此成员身份。')
+            if (invite?.revoked) return this.snapshot()
+          }
+          if (invite?.singleUse && ['approve', 'claim'].includes(input.action)) throw new MemberError('unavailable', '请使用一次性邀请入口。')
           if (!invite || invite.revoked) throw new MemberError('unavailable', '邀请已关闭。')
-          if (input.action === 'withdraw') {
+          if (input.action === 'withdraw' || input.action === 'guest-leave') {
             invite.revoked = true
             if (invite.memberId) changed.add(invite.memberId)
           } else {
@@ -200,7 +214,7 @@ export class TargetMembers {
             }
             if (!unexpired(invite.claimUntil)) throw new MemberError('expired', '邀请链接已到期，请联系分享者。')
             const requested = invite.applicants.find(a => accountId(a) === key)
-            if (applicant && !invite.recipient) {
+            if (applicant && !invite.recipient && !guest) {
               if (requested) return this.snapshot()
               if (invite.applicants.length >= 32) throw new MemberError('limit', '申请人数已达上限。')
               invite.applicants.push(who)

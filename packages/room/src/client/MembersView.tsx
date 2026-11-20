@@ -203,17 +203,20 @@ export function MembersView({
   // action is its twin entry).
   if (roomStore.isRoomCached(sessionId) === false) {
     return (
-      <div className={css.guide}>
-        <span className={css.guideIcon} aria-hidden>
-          <IconAgentPresetOutlineMedium size={30} />
-        </span>
-        <p className={css.guideTitle}>{t('members.notRoomTitle')}</p>
-        <p className={css.guideHint}>{t('members.notRoom')}</p>
-        <Button variant="primary" onClick={openInvite}>
-          {t('members.notRoomAction')}
-        </Button>
-        {dialogNode}
-      </div>
+      <>
+        {renderSlot?.('room.members.people', { sessionId })}
+        <div className={css.guide}>
+          <span className={css.guideIcon} aria-hidden>
+            <IconAgentPresetOutlineMedium size={30} />
+          </span>
+          <p className={css.guideTitle}>{t('members.notRoomTitle')}</p>
+          <p className={css.guideHint}>{t('members.notRoom')}</p>
+          <Button variant="primary" onClick={openInvite}>
+            {t('members.notRoomAction')}
+          </Button>
+          {dialogNode}
+        </div>
+      </>
     )
   }
   if (state === undefined) return null
