@@ -26,7 +26,6 @@ export interface ManagedConnections {
   open?(id: string): void
   destinations: readonly Destination[]
   add(name: string, address: string): Promise<void>
-  bookmark?(name: string, address: string): Promise<void>
   join?(name: string, invitation: string): Promise<void>
   rename(id: string, name: string): Promise<void>
   remove(id: string): Promise<void>
@@ -117,16 +116,13 @@ export class Connections {
     if (this.saved.length >= 100) throw Error('连接数量已达上限，请先移除不再使用的连接。')
     this.save([...this.saved, { id: address, name: name.trim().slice(0, 80), address }])
   }
-  async bookmark(name: string, value: string): Promise<void> {
-    if (!this.managed?.bookmark) throw Error('请在自己的宿主添加共享会话。')
-    const { address, title } = bookmarkLink(value)
-    await this.managed.bookmark(name.trim() || title || new URL(address).host, address)
-  }
   canJoin(): boolean { return !!this.managed?.join }
   async join(name: string, invitation: string): Promise<void> {
-    if (!name.trim()) throw Error('请填写协作名称。')
     if (!this.managed?.join) throw Error('请返回自己的实例接受邀请。')
-    await this.managed.join(name.trim(), invitationAddress(invitation))
+    const address = invitationAddress(invitation)
+    const url = new URL(address)
+    const title = applicationPath.test(url.pathname) ? bookmarkLink(invitation).title : ''
+    await this.managed.join(name.trim() || title || url.host, address)
   }
   async rename(id: string, name: string): Promise<void> {
     if (this.managed) return this.managed.rename(id, name)

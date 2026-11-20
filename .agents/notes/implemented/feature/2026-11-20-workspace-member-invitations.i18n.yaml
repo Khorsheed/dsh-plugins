@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-11-20-workspace-member-invitations.md
-.agents/notes/implemented/feature/2026-11-20-workspace-member-invitations.md: 0a1a8e9379dad01c7d5a395dd97d7700e041d553
-.agents/notes/implemented/feature/2026-11-20-workspace-member-invitations.zh.md: 7094238cbb81f94a7d3c1d4d07d041f17e6db486
+.agents/notes/implemented/feature/2026-11-20-workspace-member-invitations.md: d6b70835198966d93118cdeae6b5af9928a65379
+.agents/notes/implemented/feature/2026-11-20-workspace-member-invitations.zh.md: 32bb0d325504345c82219c207f5306ead94a1000

@@ -38,7 +38,7 @@ try {
   await owner.select('[aria-label="切换开发机"]', 'manage')
   await owner.waitForFunction(() => [...document.querySelectorAll('button')].some(n => n.textContent?.trim() === '开发机连接'))
   await click(owner, '开发机连接')
-  await click(owner, '成员与共享')
+  await click(owner, '邀请其他人')
   await owner.waitForSelector('[data-collaboration-members]')
   await click(owner, '宿主管理')
   const enabled = '[data-collaboration-members] input[type="checkbox"]'

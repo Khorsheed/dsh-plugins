@@ -62,16 +62,16 @@ try {
     await page.waitForSelector('[aria-label="插件"]'); await page.click('[aria-label="插件"]')
     await page.waitForSelector('[aria-label="查看 开发机连接"]'); await page.click('[aria-label="查看 开发机连接"]')
     await page.waitForSelector('[data-collaboration-manager]')
+    await click(page, '接受协作邀请')
     // A re-run can replace Bob's previous, revoked invitation.
     if (await page.$('[data-connection-id] button') && await page.evaluate(() => [...document.querySelectorAll('button')].some(e => e.textContent === '移除连接'))) {
       await click(page, '移除连接')
-      await page.waitForFunction(() => document.querySelectorAll('[data-connection-id]').length === 1)
+      await page.waitForFunction(() => document.querySelectorAll('[data-connection-id]').length === 0)
     }
-    await click(page, '接受协作邀请')
     await page.type('[aria-label="协作名称"]', '试玩宿主')
     await page.type('[aria-label="协作邀请链接"]', ctx.origin + '/?collaborationHost=' + ctx.host.id + '&member=' + member.id)
     await click(page, '接受邀请')
-    await page.waitForFunction(() => document.querySelectorAll('[data-connection-id]').length === 2)
+    await page.waitForFunction(() => document.querySelectorAll('[data-connection-id]').length === 1)
     const id = await page.$eval('[data-connection-id]:last-child', (e: HTMLElement) => e.dataset.connectionId)
     await page.select('[aria-label="切换开发机"]', id)
     await page.waitForSelector('[data-row-key="workspace:' + shared.workspaceId + '"]')

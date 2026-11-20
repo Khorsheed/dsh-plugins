@@ -12,7 +12,7 @@ The host compiles workspace membership, individual session invitations and admin
 
 A dedicated member origin can use an OpenID Connect provider. The browser signs in directly. The host checks PKCE, state, nonce and ID token signature through openid-client and stores only the verified identity in an expiring browser session. Liveshare's verified reader is bound to its share, so a reader credential cannot authenticate arbitrary workspace access.
 
-The recipient can save the invitation in their personal host before authentication. The bookmark stores its canonical link and display name. Opening it in a new tab lets the sharing host check the browser identity, invitation and current grant on every visit. An approved session invitation opens its exact native session. Removing the local entry has no effect on the remote membership. Existing authenticated machine connections and Liveshare entries keep their own transport.
+The plugin has separate tabs for received invitations and inviting other people. The sidebar provides shortcuts to saved shares. The recipient can save the invitation in their personal host before authentication. The bookmark stores its canonical link and display name. Opening it in a new tab lets the sharing host check the browser identity, invitation and current grant on every visit. An approved session invitation opens its exact native session. Removing the local entry has no effect on the remote membership. Existing authenticated machine connections and Liveshare entries keep their own transport.
 
 ## Alternatives considered
 

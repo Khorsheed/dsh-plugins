@@ -53,7 +53,7 @@ try {
     let target = state.machines.find((m: any) => m.kind === 'share' && m.address === invitations.links[actor])
     if (!target) {
       await clickText(page, '接受邀请')
-      await page.waitForFunction(() => [...document.querySelectorAll('[data-connection-id]')].some(e => e.textContent?.includes('协作会话')), { timeout: 30000 })
+      await page.waitForFunction(() => [...document.querySelectorAll('[data-connection-id]')].some(e => e.textContent?.includes('共享会话')), { timeout: 30000 })
       state = (await call(page, '/api/collaboration.registry', { method: 'state' })).value
       target = state.machines.find((m: any) => m.kind === 'share' && m.address === invitations.links[actor])
     }
@@ -138,13 +138,13 @@ try {
   invitations.links.alice = fresh
   await writeFile(new URL('./lib/official-invitations.json', import.meta.url), JSON.stringify(invitations), { mode: 0o600 })
   await manager(pages[0])
+  await clickText(pages[0], '接受协作邀请')
   await pages[0].$eval(`[data-connection-id="${shared[0]}"]`, (row: Element) => [...row.querySelectorAll('button')].find(b => b.textContent === '移除连接')!.click())
   await pages[0].waitForFunction((id: string) => !document.querySelector(`[data-connection-id="${id}"]`), {}, shared[0])
-  await clickText(pages[0], '接受协作邀请')
   await pages[0].type('[aria-label="协作名称"]', '共同开发 · cloud Room')
   await pages[0].type('[aria-label="协作邀请链接"]', fresh)
   await clickText(pages[0], '接受邀请')
-  await pages[0].waitForFunction(() => [...document.querySelectorAll('[data-connection-id]')].some(e => e.textContent?.includes('协作会话')))
+  await pages[0].waitForFunction(() => [...document.querySelectorAll('[data-connection-id]')].some(e => e.textContent?.includes('共享会话')))
   const restored = (await call(pages[0], '/api/collaboration.registry', { method: 'state' })).value
   shared[0] = restored.machines.find((m: any) => m.address === fresh).id
   await enter(pages[0], shared[0]!)

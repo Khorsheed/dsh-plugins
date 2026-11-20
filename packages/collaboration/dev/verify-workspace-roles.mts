@@ -130,7 +130,7 @@ try {
     await ownerPage.waitForFunction((selector: string, label: string) => [...document.querySelectorAll(selector)].some(e => e.textContent?.trim() === label), {}, selector, label)
     await ownerPage.evaluate((selector: string, label: string) => [...document.querySelectorAll<HTMLElement>(selector)].find(e => e.textContent?.trim() === label)!.click(), selector, label)
   }
-  await clickText('成员与共享')
+  await clickText('邀请其他人')
   await ownerPage.waitForSelector('[aria-label="工作区"]')
   await ownerPage.select('[aria-label="工作区"]', workspaceId)
   await clickText('编辑 Bob 的权限')

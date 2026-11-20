@@ -97,10 +97,12 @@ export function apply(ctx: any): void {
   const destinationTypes = { share: '共享会话', member: '共享开发机', bookmark: '共享入口' }
 
   function Manager() {
-    const [section, setSection] = useState<'connections' | 'members'>('connections')
+    const [section, setSection] = useState<'connections' | 'members' | 'received'>('connections')
     const status = useSyncExternalStore(subscribe, () => registryStatus)
     const snapshot = useSyncExternalStore(connections.subscribe, connections.getSnapshot)
-    const [joining, setJoining] = useState(false)
+    const joining = section === 'received'
+    const [notice, setNotice] = useState('')
+    const destinations = snapshot.destinations.filter(d => joining ? !!d.kind : !d.kind)
     const [name, setName] = useState(''), [address, setAddress] = useState(''), [error, setError] = useState('')
     const [editing, setEditing] = useState<string | null>(null), [rename, setRename] = useState('')
     const [saving, setSaving] = useState(false)
@@ -119,15 +121,15 @@ export function apply(ctx: any): void {
     if ((globalThis as any).__DSH_COLLABORATION_BROWSER__) return <PanelRoot><p>当前账号 · {(globalThis as any).__DSH_COLLABORATION_MEMBER__?.actor?.displayName}</p><form method="post" action="/collaboration/login/logout"><button>退出协作账号</button></form></PanelRoot>
     return <PanelRoot className={css.panel}>
       <div className={css.manager}>
-        <UnderlineTabs tabs={[{ id: 'connections', label: '开发机连接' }, { id: 'members', label: '成员与共享' }]}
-          value={section} onChange={setSection} label="连接与共享" />
+        <UnderlineTabs tabs={[...(connections.canJoin() ? [{ id: 'received' as const, label: '接受协作邀请' }] : []), { id: 'members', label: '邀请其他人' }, { id: 'connections', label: '我的开发机' }]}
+          value={section} onChange={next => { setSection(next); setName(''); setAddress(''); setError(''); setNotice(''); setEditing(null) }} label="连接与共享" />
         {section === 'members' ? <MembershipPanel ctx={ctx} /> :
         <div className={`${css.content} ${css.dashboard}`} data-collaboration-manager>
-          <section className={css.directory} aria-label="已保存的连接">
-            <h3 className={css.sectionTitle}>已保存的连接 <span>{snapshot.destinations.length}</span></h3>
-            {!snapshot.destinations.length && <p>添加开发机后，可以从这里打开它。本地工作区可以照常使用。</p>}
+          <section className={css.directory} aria-label={joining ? '收到的邀请' : '已保存的连接'}>
+            <h3 className={css.sectionTitle}>{joining ? '收到的邀请' : '已保存的连接'} <span>{destinations.length}</span></h3>
+            {!destinations.length && <p>{joining ? '保存后，可以从这里再次打开邀请。' : '添加开发机后，可以从这里打开它。'}</p>}
             <div className={css.list}>
-              {snapshot.destinations.map(destination => {
+              {destinations.map(destination => {
                 const state = snapshot.statuses[destination.id]?.state ?? 'saved'
                 const type = destination.id === snapshot.entryId ? '当前入口' : destination.kind ? destinationTypes[destination.kind] : '开发机'
                 return <section key={destination.id} className={css.destination} data-connection-id={destination.id}>
@@ -168,57 +170,37 @@ export function apply(ctx: any): void {
                 </section>
               })}
             </div>
-            {snapshot.destinations.some(d => connections.canRemove(d.id) || connections.canAuthorize(d.id)) &&
+            {!joining && destinations.some(d => connections.canRemove(d.id) || connections.canAuthorize(d.id)) &&
               <p className={css.hint}>断开授权会清除此入口保存的凭据，移除操作还会删除连接记录。目标上的文件和会话会保留。</p>}
           </section>
           <section className={css.setup} aria-label="接入方式">
-            <h3 className={css.sectionTitle}>新建连接</h3>
-            {connections.canJoin() && <div className={css.modes}>
-              <button type="button" aria-pressed={!joining} onClick={() => { setJoining(false); setAddress(''); setError('') }}>添加自己的开发机</button>
-              <button type="button" aria-pressed={joining} onClick={() => { setJoining(true); setAddress(''); setError('') }}>接受协作邀请</button>
-            </div>}
-            <form className={css.form} onSubmit={event => { event.preventDefault(); void attempt(async () => { if (joining) await connections.join(name, address); else await connections.add(name, address); setName(''); setAddress('') }) }}>
-              <label>{joining ? '协作名称' : '开发机名称'}<input aria-label={joining ? '协作名称' : '开发机名称'} value={name} maxLength={80} onChange={e => setName(e.target.value)} placeholder={joining ? '例如：游戏项目组' : '例如：云端游戏开发机'} required /></label>
+            <h3 className={css.sectionTitle}>{joining ? '添加收到的邀请' : '添加自己的开发机'}</h3>
+            <form className={css.form} onSubmit={event => { event.preventDefault(); if (saving) return
+              setSaving(true); setNotice('')
+              void attempt(async () => {
+                if (joining) { await connections.join(name, address); setNotice('邀请已保存。可在「收到的邀请」中查看。') }
+                else await connections.add(name, address)
+                setName(''); setAddress('')
+              }).finally(() => setSaving(false))
+             }}>
+              <label>{joining ? '本地名称（可选）' : '开发机名称'}<input aria-label={joining ? '协作名称' : '开发机名称'} value={name} maxLength={80} onChange={e => setName(e.target.value)} placeholder={joining ? '例如：游戏项目组' : '例如：云端游戏开发机'} required={!joining} /></label>
               <label>{joining ? '邀请链接' : '访问地址'}<input aria-label={joining ? '协作邀请链接' : '开发机访问地址'} value={address} onChange={e => setAddress(e.target.value)} placeholder="https://…" type="url" required /></label>
-              <p className={css.hint}>{joining ? '粘贴协作者发来的邀请链接。' : entryMode ? '地址保存在此入口。首次连接自己的开发机时，还需在这里授权。' : '手动添加的地址保存在此浏览器。首次访问时，请在目标页面登录。'}</p>
-              <button className={css.submit} type="submit">{joining ? '接受邀请' : '添加开发机'}</button>
+              <p className={css.hint}>{joining ? '粘贴分享方发来的工作区或会话邀请。访问权限由分享方确认。' : entryMode ? '地址保存在此入口。首次连接自己的开发机时，还需在这里授权。' : '手动添加的地址保存在此浏览器。首次访问时，请在目标页面登录。'}</p>
+              <button className={css.submit} type="submit" disabled={saving}>{joining ? '接受邀请' : '添加开发机'}</button>
             </form>
           </section>
+          {notice && <p className={css.feedback} role="status">{notice}</p>}
           {error && <p className={css.feedback} role="alert">{error}</p>}
           {snapshot.descriptions.map(text => <p className={css.feedback} key={text} role="note">{text}</p>)}
         </div>}
       </div>
     </PanelRoot>
   }
-  function SavedShares() {
-    const snapshot = useSyncExternalStore(connections.subscribe, connections.getSnapshot)
-    const [adding, setAdding] = useState(false), [name, setName] = useState(''), [link, setLink] = useState('')
-    const [busy, setBusy] = useState(false), [message, setMessage] = useState('')
-    const submit = async () => {
-      if (busy) return
-      setBusy(true); setMessage('')
-      try { await connections.bookmark(name, link); setAdding(false); setName(''); setLink(''); setMessage('已保存到侧栏。') }
-      catch (e) { setMessage(e instanceof Error ? e.message : '保存失败。') }
-      finally { setBusy(false) }
-    }
-    return <section aria-label="共享给我" className={css.savedShares}>
-      <button type="button" aria-expanded={adding} onClick={() => { setAdding(!adding); setMessage('') }}>添加共享会话</button>
-      {adding && <form onSubmit={e => { e.preventDefault(); void submit() }}>
-        <label>分享链接<input type="url" required autoFocus value={link} onChange={e => setLink(e.target.value)} /></label>
-        <label>本地名称（可选）<input maxLength={80} value={name} onChange={e => setName(e.target.value)} /></label>
-        <button disabled={busy}>保存到侧栏</button>
-      </form>}
-      {message && <small role="status">{message}</small>}
-      {snapshot.destinations.filter(d => d.kind === 'bookmark').map(d => <div className={css.bookmarkRow} key={d.id}>
-        <a href={d.address} target="_blank" rel="noreferrer"><strong>{d.name}</strong><small>来自 {new URL(d.address).host}</small></a>
-        <button aria-label={'移除共享入口 ' + d.name} title="移除本地入口" onClick={() => { void Promise.resolve(connections.remove(d.id)).then(() => setMessage('本地入口已移除。'), () => setMessage('移除失败，请重试。')) }}>×</button>
-      </div>)}
-    </section>
-  }
   function Picker() {
     const snapshot = useSyncExternalStore(connections.subscribe, connections.getSnapshot)
     const [error, setError] = useState('')
     const current = snapshot.destinations.find(d => snapshot.currentId ? d.id === snapshot.currentId : new URL(d.address).origin === location.origin)
+    const bookmarks = snapshot.destinations.filter(d => d.kind === 'bookmark')
     const shared = useSyncExternalStore(subscribe, () => sharedRows)
     const openShared = (id: string) => {
       const navigation = ctx.get('uiWorkspace')
@@ -234,7 +216,9 @@ export function apply(ctx: any): void {
         {snapshot.destinations.filter(d => d.kind !== 'bookmark').map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
         <option value="manage">配置开发机（插件）…</option>
       </select>
-      {entryMode && !viewMode && snapshot.entryId && <SavedShares />}
+      {entryMode && !viewMode && bookmarks.length > 0 && <nav className={css.savedShares} aria-label="共享给我">
+        {bookmarks.map(d => <a key={d.id} href={d.address} target="_blank" rel="noreferrer"><strong>{d.name}</strong><small>来自 {new URL(d.address).host}</small></a>)}
+      </nav>}
       {shared.length === 1 && <button type="button" onClick={() => openShared(shared[0]!.id)}>打开共享会话</button>}
       {shared.length > 1 && <select aria-label="打开共享会话" value="" onChange={e => openShared(e.target.value)}>
         <option value="">打开共享会话…</option>

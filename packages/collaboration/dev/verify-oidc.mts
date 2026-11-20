@@ -44,10 +44,17 @@ async function run() {
     const remoteRequests: string[] = []
     local.on('request', (request: any) => { if (request.url().startsWith('http://localhost:5199/')) remoteRequests.push(request.url()) })
     await local.goto(localBob.url)
-    await local.waitForSelector('button::-p-text(添加共享会话)')
-    await local.click('button::-p-text(添加共享会话)')
-    await local.type('[aria-label="共享给我"] input[type=url]', link)
-    await local.click('button::-p-text(保存到侧栏)')
+    const received = async () => {
+      await local.waitForSelector('[aria-label="插件"]')
+      await local.click('[aria-label="插件"]')
+      await local.waitForSelector('[aria-label="查看 开发机连接"]')
+      await local.click('[aria-label="查看 开发机连接"]')
+      await local.waitForSelector('button::-p-text(接受协作邀请)')
+      await local.click('button::-p-text(接受协作邀请)')
+    }
+    await received()
+    await local.type('[aria-label="协作邀请链接"]', link)
+    await local.click('button::-p-text(接受邀请)')
     const saved = '[aria-label="共享给我"] a[href="' + address + '"]'
     await local.waitForSelector(saved)
     await local.reload()
@@ -73,7 +80,9 @@ async function run() {
     const revoked = await openBookmark()
     await revoked.waitForFunction(() => document.body.innerText.includes('已撤销'))
     await revoked.close()
-    await local.click('[aria-label="移除共享入口 书签验收"]')
+    await received()
+    const row = await local.waitForSelector('[aria-label="收到的邀请"] [data-connection-id]:has(a[href="' + address + '"])')
+    await (await row.waitForSelector('button::-p-text(移除连接)')).click()
     await local.waitForFunction((selector: string) => !document.querySelector(selector), {}, saved)
     console.log('PASS connector-free personal host saved and reloaded offline, opened the invited session with Bob, reused login, and showed revocation')
     return
@@ -97,7 +106,7 @@ async function run() {
   await owner.click('[aria-label="插件"]')
   await owner.waitForSelector('[aria-label="查看 开发机连接"]')
   await owner.click('[aria-label="查看 开发机连接"]')
-  await owner.click('button::-p-text(成员与共享)')
+  await owner.click('button::-p-text(邀请其他人)')
   await owner.waitForSelector('[aria-label="工作区"]')
   await owner.select('[aria-label="工作区"]', shared.workspaceId)
   await owner.click('button::-p-text(邀请成员)')

@@ -99,9 +99,6 @@
   border-radius: 14px;
   background: linear-gradient(150deg, color-mix(in srgb, var(--accent) 6%, transparent), transparent 65%);
 }
-.modes { display: flex; flex-wrap: wrap; gap: 3px; padding: 3px; background: var(--dsw-alias-interactive-bg-hover, #8882); border-radius: 9px; }
-.modes button { flex: 1 1 auto; padding: 6px; background: transparent; color: var(--dsw-alias-label-secondary, GrayText); }
-.modes button[aria-pressed='true'] { background: var(--dsw-alias-bg-layer-1, Canvas); color: var(--dsw-alias-label-primary, CanvasText); box-shadow: 0 1px 3px var(--line); }
 .setup .form { gap: 14px; }
 .setup .hint { margin: 0; }
 .setup .submit { justify-self: start; font-weight: 600; padding-inline: 18px; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 48%, transparent); }
@@ -172,12 +169,7 @@
 }
 
 .savedShares { display: grid; gap: 6px; margin-block-start: 6px; }
-.savedShares form, .savedShares label, .savedShares a { display: grid; gap: 3px; min-width: 0; }
-.savedShares form { gap: 8px; }
+.savedShares a { display: grid; gap: 3px; min-width: 0; }
 .savedShares a, .bookmarkOpen { color: var(--dsw-alias-label-primary, inherit); text-decoration: none; padding: 5px 8px; border-radius: 6px; overflow-wrap: anywhere; }
 .savedShares a:hover, .bookmarkOpen:hover { background: var(--dsw-alias-interactive-bg-hover, #eee); }
 .savedShares small { color: var(--dsw-alias-label-secondary, #777); }
-.savedShares button, .savedShares input { color: inherit; font: inherit; min-width: 0; border-radius: 6px; border: 1px solid var(--dsw-alias-border-l2, #ddd); background: var(--dsw-alias-bg-layer-1, transparent); padding: 5px 8px; }
-.savedShares button { cursor: pointer; }
-.bookmarkRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
-.bookmarkRow button { border: 0; }
