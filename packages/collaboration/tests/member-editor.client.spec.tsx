@@ -11,9 +11,11 @@ function mount() {
   const alice = { ...accounts[0], id: 'alice', grant, expiresAt: new Date(2030, 5, 15, 12).getTime() }
   const state = { revision: 4, enabled: true, members: [alice] }
   const context = { accounts, accountSource: 'test', canManage: true, state,
-    workspaces: [{ name: '游戏 A', id: 'project', sessions: [{ id: 's', name: '试玩会' }] }], settings: ['theme'] }
+    workspaces: [{ name: '游戏 A', id: 'project', sessions: [{ id: 'blank', name: 'blank' }, { id: 's', name: '试玩会' }, { id: 'untitled', name: 'untitled' }] }], settings: ['theme'] }
   const call = vi.fn(async (_channel, method, _args) => ({ ok: true, value: method.endsWith('/update') ? state : context }))
-  render(<MembershipPanel ctx={{ get: () => ({ rpc: { call } }) }} />)
+  const snapshot = { byId: { blank: { blank: true }, s: { blank: false, title: '试玩会' }, untitled: { blank: false } } }
+  const sessions = { list: { subscribe: () => () => {}, getSnapshot: () => snapshot } }
+  render(<MembershipPanel ctx={{ get: (key: string) => key === 'sessions' ? sessions : { rpc: { call } } }} />)
   return { call, grant }
 }
 it('removes one workspace membership while preserving unrelated settings and expiry', async () => {
@@ -27,6 +29,7 @@ it('removes one workspace membership while preserving unrelated settings and exp
 it('invites a new account to one session without workspace or host access', async () => {
   const { call } = mount()
   fireEvent.click(await screen.findByText('会话分享'))
+  expect(Array.from((screen.getByLabelText('会话') as HTMLSelectElement).options, option => option.text)).toEqual(['试玩会', '未命名会话'])
   fireEvent.click(screen.getByText('分享会话'))
   const select = screen.getByLabelText('协作账号') as HTMLSelectElement
   fireEvent.change(select, { target: { value: select.options[2]!.value } })

@@ -16,6 +16,8 @@ A dedicated member origin can use an OpenID Connect provider. The browser signs 
 
 The plugin has separate tabs for received invitations and inviting other people. The sidebar provides shortcuts to saved shares. The recipient can save the invitation in their personal host before authentication. The bookmark stores its canonical link and display name. Opening it in a new tab lets the sharing host check the browser identity, invitation and current grant on every visit. An approved session invitation opens its exact native session. Removing the local entry has no effect on the remote membership. Existing authenticated machine connections and Liveshare entries keep their own transport.
 
+The sharing picker intersects registered workspace sessions with the host’s live session list. Blank New Session placeholders and internal subagents are excluded. A conversation without a title remains selectable once it has content. Existing shares remain available for revocation if the host no longer lists their target.
+
 ## Alternatives considered
 
 Implicitly converting old grants would give read-only invitees new powers. A version selector in every plugin would duplicate workspace navigation and would need separate semantics for external stores.

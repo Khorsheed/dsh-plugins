@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { UnderlineTabs } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import { PERMISSIONS, emptyGrant, type Permission, type PermissionGrant } from '../access/permissions.ts'
 import type { MemberState, Account, Member } from '../access/members.ts'
 import css from './style.module.css'
 
-interface Resource { id: string; name: string }
+interface Resource { id: string; name: string; previousShare?: boolean }
+type SessionList = { byId: Record<string, { blank: boolean; origin?: string; title?: string }> }
+const noSessions = () => undefined
+const noSubscription = () => () => {}
 interface ManagementContext {
   host?: Resource
   origin?: string
@@ -36,6 +39,8 @@ function changeScope(grant: PermissionGrant, section: 'workspace' | 'session', i
 }
 
 export function MembershipPanel({ ctx, initialSessionId }: { ctx: any; initialSessionId?: string }) {
+  const list = ctx.get('sessions')?.list
+  const sessions = useSyncExternalStore<SessionList | undefined>(list?.subscribe ?? noSubscription, list?.getSnapshot ?? noSessions)
   const [context, setContext] = useState<ManagementContext>(), [error, setError] = useState(''), [busy, setBusy] = useState(false)
   const [section, setSection] = useState<Section>(initialSessionId ? 'session' : 'workspace'), [filter, setFilter] = useState(initialSessionId ?? '')
   const [inviting, setInviting] = useState(false)
@@ -81,13 +86,28 @@ export function MembershipPanel({ ctx, initialSessionId }: { ctx: any; initialSe
   const members = context.state.members
   const accounts = [...context.accounts]
   for (const m of members) if (m.account.providerId !== 'dsh-guest' && !accounts.some(a => keyOf(a.account) === keyOf(m.account))) accounts.push(m)
-  const resources = section === 'workspace' ? [...context.workspaces] : context.workspaces.flatMap(w => w.sessions ?? [])
-  // Keep previously shared resources visible so their owner can remove them.
-  if (section !== 'host') for (const m of members) {
-    const ids = section === 'workspace' ? m.grant.memberWorkspaces : m.grant.sharedSessions
-    for (const id of ids) if (!resources.some(r => r.id === id)) resources.push({ id, name: id })
+  const resources: Resource[] = section === 'workspace' ? [...context.workspaces] : context.workspaces.flatMap(w =>
+    (w.sessions ?? []).flatMap(row => {
+      if (!list) return [row]
+      const summary = sessions?.byId[row.id]
+      if (!summary || summary.blank || summary.origin === 'subagent') return []
+      return [{ id: row.id, name: summary.title || (row.name !== row.id ? row.name : '未命名会话') }]
+    }))
+  // Keep existing shares manageable even after their target disappears from the host list.
+  if (section !== 'host') {
+    const previous = new Map<string, string>()
+    for (const m of members) {
+      const ids = section === 'workspace' ? m.grant.memberWorkspaces : m.grant.sharedSessions
+      for (const id of ids) previous.set(id, id)
+    }
+    for (const invite of context.state.invites ?? []) {
+      if (invite.kind === section && !invite.revoked) previous.set(invite.resource, invite.title)
+    }
+    for (const [id, title] of previous) {
+      if (!resources.some(r => r.id === id)) resources.push({ id, name: title + '（已有分享）', previousShare: true })
+    }
   }
-  const resource = resources.find(row => row.id === filter) ?? resources[0]
+  const resource = filter ? resources.find(row => row.id === filter) : resources[0]
   const id = resource?.id ?? ''
   const status = membership(grant, section, id)
   const selected = accounts.find(a => keyOf(a.account) === account)
@@ -115,9 +135,10 @@ export function MembershipPanel({ ctx, initialSessionId }: { ctx: any; initialSe
     : context.origin + '/collaboration/join/' + context.host?.id + '/' + invite.id + '#' + new URLSearchParams({ title: invite.title })
   const startInvite = () => {
     if (!context.owner || section === 'host') { choose('', true); return }
-    setInviting(true); setAccount(''); setUntil(''); setNotice(''); setLink('')
+    setFilter(id); setInviting(true); setAccount(''); setUntil(''); setNotice(''); setLink('')
   }
   const createInvite = async () => {
+    if (!resource || resource.previousShare) return
     const state = await update({ action: 'invite', kind: section, resource: id, title: resource?.name,
       singleUse: true, recipient: null, expiresAt: until ? new Date(until).getTime() : null })
     const invite = state?.invites?.at(-1)
@@ -126,22 +147,22 @@ export function MembershipPanel({ ctx, initialSessionId }: { ctx: any; initialSe
   const kind = section === 'workspace' ? '工作区' : '会话'
   return <div className={css.members} data-collaboration-members>
     <header className={css.memberHeader}><h3>成员与共享</h3>
-      {context.canManage && !editing && !inviting && <button className={css.primaryAction} disabled={busy || !context.state.enabled || (section === 'host' && !context.accountSource) || (section !== 'host' && !resource)} onClick={startInvite}>{section === 'host' ? '添加管理授权' : section === 'session' ? '分享会话' : '邀请成员'}</button>}
+      {context.canManage && !editing && !inviting && <button className={css.primaryAction} disabled={busy || !context.state.enabled || (section === 'host' && !context.accountSource) || (section !== 'host' && (!resource || resource.previousShare))} onClick={startInvite}>{section === 'host' ? '添加管理授权' : section === 'session' ? '分享会话' : '邀请成员'}</button>}
     </header>
-    <UnderlineTabs tabs={[...sections]} value={section} onChange={changeSection} label="共享范围" />
+    <UnderlineTabs className={css.scopeTabs} tabs={sections} value={section} onChange={changeSection} label="共享范围" />
     {section === 'host' && <section className={css.memberBlock}>
       {context.owner && <label className={css.checkRow}><input type="checkbox" checked={context.state.enabled} disabled={busy} onChange={e => { void update({ action: 'enable', enabled: e.target.checked }) }} />允许成员连接此宿主</label>}
       {context.accountSource && <small>账号服务 · {context.accountSource}</small>}
     </section>}
     {!context.state.enabled && <p role="status">成员接入已关闭，可在「宿主管理」开启。</p>}
     {section !== 'host' && <label className={css.scopePicker}>{kind}<select aria-label={kind} disabled={busy} value={id} onChange={e => { setFilter(e.target.value); setEditing(false); setInviting(false); setNotice(''); setLink('') }}>
-      {!resources.length && <option value="">暂无可选{kind}</option>}{resources.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>}
+      {!resource && <option value="">{resources.length ? '请选择' : '暂无可选'}{kind}</option>}{resources.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>}
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
     {inviting && <form className={css.memberForm} onSubmit={e => { e.preventDefault(); void createInvite() }}>
       <fieldset disabled={busy}><legend>邀请加入「{resource?.name}」</legend>
         <p>每条链接限一人加入。对方在自己的协作插件填写名字即可加入。</p>
         <label>访问到期时间（可选）<input type="datetime-local" value={until} onChange={e => setUntil(e.target.value)} /></label>
-        <div className={css.memberActions}><button className={css.primaryAction}>创建邀请链接</button><button type="button" onClick={() => setInviting(false)}>取消</button></div>
+        <div className={css.memberActions}><button className={css.primaryAction} disabled={!resource || resource.previousShare}>创建邀请链接</button><button type="button" onClick={() => setInviting(false)}>取消</button></div>
       </fieldset></form>}
     {!editing && !inviting && context.owner && invitations.map(i => {
       const joined = members.find(m => m.id === i.memberId)
