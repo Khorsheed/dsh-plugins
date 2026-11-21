@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { applyPeople } from '../src/client/people-ui.tsx'
-import { MembershipPanel } from '../src/client/members-ui.tsx'
+import { MachineAccess, MembershipPanel } from '../src/client/members-ui.tsx'
 import { emptyGrant } from '../src/access/permissions.ts'
 
 afterEach(cleanup)
@@ -34,6 +34,29 @@ it('creates a one-use session invitation without collecting an account', async (
   await waitFor(() => expect(call.mock.calls.at(-1)?.[2].args.request).toMatchObject({ action: 'invite', kind: 'session', resource: 's', singleUse: true }))
 })
 
+it('opens the sharing machine from a closed invitation panel and keeps the switch on its card', async () => {
+  let enabled = false
+  const openSettings = vi.fn(), admissionChanged = vi.fn()
+  const call = vi.fn(async (_channel, method, { args }) => {
+    if (method.endsWith('/update')) enabled = args.request.enabled
+    const state = { revision: 2, enabled, members: [] }
+    return { ok: true, value: method.endsWith('/update') ? state : { host: { name: '云端游戏机' }, owner: true, canManage: true, workspaces: [], state } }
+  })
+  const ctx = { get: (id: string) => id === 'connection' ? { rpc: { call } } : id === 'collaborationPeopleUi' ? { admissionChanged } : undefined }
+  const panel = render(<MembershipPanel ctx={ctx} onOpenSettings={openSettings} />)
+  expect(await screen.findByText(/云端游戏机.*协作者接入已关闭/)).toBeTruthy()
+  expect(screen.queryByText('宿主管理')).toBeNull()
+  expect(screen.queryByRole('switch')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: /前往开启/ }))
+  expect(openSettings).toHaveBeenCalledOnce()
+  panel.unmount()
+  render(<MachineAccess ctx={ctx} />)
+  fireEvent.click(await screen.findByRole('switch', { name: '允许协作者接入' }))
+  await screen.findByText('已开启')
+  expect(admissionChanged).toHaveBeenCalledOnce()
+  expect(call.mock.calls.find(([, method]) => method.endsWith('/update'))?.[2].args.request).toEqual({ revision: 2, action: 'enable', enabled: true })
+})
+
 it('keeps sharing from a conversation bound to that conversation', async () => {
   const { call } = mount('untitled')
   await screen.findByRole('heading', { name: '未命名会话' })
@@ -63,7 +86,7 @@ it.each([false, true])('gates roster and toolbar invitations on host admission (
   applyPeople({ inject: (_keys: string[], apply: (ctx: unknown) => void) => apply(scope) })
   if (!People) throw Error('Missing members view')
   render(<><People sessionId="ordinary" />{actions.map((Action, i) => <Action key={i} sessionId="ordinary" />)}</>)
-  expect(await screen.findByText(enabled ? /1 人/ : /成员接入已关闭/)).toBeTruthy()
+  expect(await screen.findByText(enabled ? /1 人/ : /协作者接入已关闭/)).toBeTruthy()
   expect(screen.getByText('管理员')).toBeTruthy()
   expect(screen.queryAllByRole('button', { name: '邀请协作者' })).toHaveLength(enabled ? 3 : 0)
 })

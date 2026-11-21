@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { PanelRoot, PanelHeader, UnderlineTabs } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import { membershipPath, oncePath } from '../member-link.ts'
-import { Connections, type ConnectionAdapter, type ConnectionState } from './connections.ts'
+import { Connections, MACHINE_SETTINGS_HASH, type ConnectionAdapter, type ConnectionState } from './connections.ts'
 import css from './style.module.css'
 import { loadRegistry, loadView } from './registry-client.ts'
 import { applyPeople } from './people-ui.tsx'
-import { MembershipPanel } from './members-ui.tsx'
+import { MachineAccess, MembershipPanel } from './members-ui.tsx'
 
 export interface CollaborationUi {
   connections: Connections
@@ -17,6 +17,27 @@ export interface CollaborationUi {
 const labels: Record<ConnectionState, string> = { pending: '待宿主确认', saved: '已保存 · 尚未验证', checking: '正在检查…', ready: '已验证', authenticated: '认证已验证', 'sign-in-required': '需要授权', unavailable: '暂不可用', unsupported: '暂不支持此连接' }
 export const inject = ['slots']
 
+function RemoteMachineAccess({ connections, id, status, manage }: { connections: Connections; id: string; status: ConnectionState; manage: () => void }) {
+  const [enabled, setEnabled] = useState<boolean | null>()
+  useEffect(() => {
+    let controller: AbortController | undefined
+    const refresh = () => {
+      controller?.abort()
+      controller = new AbortController()
+      const { signal } = controller
+      void connections.readAdmission(id, signal).then(value => {
+        if (!signal.aborted) setEnabled(value)
+      }, () => { if (!signal.aborted) setEnabled(null) })
+    }
+    setEnabled(undefined)
+    refresh()
+    window.addEventListener('focus', refresh)
+    return () => { controller?.abort(); window.removeEventListener('focus', refresh) }
+  }, [connections, id, status])
+  return <div className={css.accessRow}><span>协作者接入 <small>{enabled === undefined ? '正在读取…' : enabled === null ? '状态未知' : enabled ? '已开启' : '已关闭'}</small></span>
+    <button type="button" onClick={manage}>前往管理</button></div>
+}
+
 /** Decorates public seats only; the original workspace browser remains intact. */
 export function apply(ctx: any): void {
   // The official viewer receives owner bundles too; management is not a participant surface.
@@ -27,8 +48,8 @@ export function apply(ctx: any): void {
     storage = { getItem: () => null, setItem: () => { throw Error('浏览器无法保存连接，请检查存储权限。') } } as unknown as Storage
   }
   const connections = new Connections(storage)
-  let hostSettings = false
-  let managing = false
+  let managing = location.hash === MACHINE_SETTINGS_HASH && !(globalThis as any).__DSH_LIVESHARE_VIEWER__
+  if (managing) history.replaceState(history.state, '', location.pathname + location.search)
   const listeners = new Set<() => void>()
   const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } }
   const sharedIds: string[] = (globalThis as any).__DSH_COLLABORATION_MEMBER__?.sharedSessions ?? []
@@ -67,8 +88,7 @@ export function apply(ctx: any): void {
     }).finally(() => { if (!controller.signal.aborted) for (const listener of listeners) listener() })
     return () => controller.abort()
   })
-  const ui: CollaborationUi = { connections, registerAdapter: adapter => connections.registerAdapter(adapter), openHostSettings: () => { hostSettings = true; setManaging(true) }, openManager: () => {
-    hostSettings = false
+  const ui: CollaborationUi = { connections, registerAdapter: adapter => connections.registerAdapter(adapter), openHostSettings: () => setManaging(true), openManager: () => {
     const navigation = ctx.get('pluginNavigation')
     if (viewMode) setManaging(true)
     else if (navigation) navigation.openList()
@@ -85,10 +105,10 @@ export function apply(ctx: any): void {
     if (state && !['plain', 'claimed'].includes(state.phase)) return '消息正在提交，请等待提交结果后再切换。'
     return ''
   }
-  const open = (id: string) => {
+  const open = (id: string, settings = false) => {
     const reason = blocked()
     if (reason) throw Error(reason)
-    connections.open(id, address => location.assign(address))
+    connections.open(id, address => location.assign(address), settings)
   }
   ctx.effect(() => {
     const guard = (event: BeforeUnloadEvent) => { if (blocked()) { event.preventDefault(); event.returnValue = '' } }
@@ -98,13 +118,17 @@ export function apply(ctx: any): void {
 
   const destinationTypes = { share: '共享会话', member: '共享开发机', bookmark: '共享入口' }
 
-  function Manager({ host = false }: { host?: boolean }) {
-    const [section, setSection] = useState<'connections' | 'members' | 'received'>(host ? 'members' : 'connections')
+  function Manager() {
+    const [section, setSection] = useState<'connections' | 'members' | 'received'>('connections')
     const status = useSyncExternalStore(subscribe, () => registryStatus)
     const snapshot = useSyncExternalStore(connections.subscribe, connections.getSnapshot)
     const joining = section === 'received'
     const [notice, setNotice] = useState('')
-    const destinations = snapshot.destinations.filter(d => joining ? !!d.kind : !d.kind)
+    const current = snapshot.currentId ? snapshot.destinations.find(d => d.id === snapshot.currentId)
+      : snapshot.destinations.find(d => !d.kind && d.address === location.origin + '/')
+    const local = current ?? { id: 'current', name: '当前开发机', address: location.origin + '/' }
+    const destinations = joining ? snapshot.destinations.filter(d => d.kind)
+      : [local, ...(viewMode ? [] : snapshot.destinations.filter(d => !d.kind && d.id !== local.id))]
     const [name, setName] = useState(''), [address, setAddress] = useState(''), [error, setError] = useState('')
     let oneTime = true
     try { oneTime = oncePath.test(new URL(address).pathname) } catch { /* The invitation may still be incomplete. */ }
@@ -121,26 +145,30 @@ export function apply(ctx: any): void {
     }
     if (status === 'loading') return <PanelRoot><p role="status">正在读取入口配置…</p></PanelRoot>
     if (status === 'error') return <PanelRoot><p role="alert">{registryError} 请刷新后重试。</p></PanelRoot>
-    if (viewMode) return <PanelRoot className={css.panel}><div className={css.content}><p>当前工作区、插件与设置属于所选宿主；开发机连接由你的入口管理。</p><button onClick={() => { const entry = snapshot.destinations.find(d => d.id === snapshot.entryId); if (entry) open(entry.id) }}>返回入口管理连接</button></div>{!(globalThis as any).__DSH_LIVESHARE_VIEWER__ && <MembershipPanel ctx={ctx} initialHost={host} />}</PanelRoot>
+    const returnToEntry = <button type="button" onClick={() => { if (snapshot.entryId) open(snapshot.entryId) }}>返回入口管理连接</button>
+    if (participantView) return <PanelRoot className={css.panel}><div className={css.content}>{returnToEntry}</div></PanelRoot>
     return <PanelRoot className={css.panel}>
       <div className={css.manager}>
+        {viewMode && <div className={css.content}>{returnToEntry}</div>}
         <UnderlineTabs tabs={[...(connections.canJoin() ? [{ id: 'received' as const, label: '接受协作邀请' }] : []), { id: 'members', label: '邀请其他人' }, { id: 'connections', label: '我的开发机' }]}
           value={section} onChange={next => { setSection(next); setName(''); setAddress(''); setError(''); setNotice(''); setEditing(null) }} label="连接与共享" />
-        {section === 'members' ? <MembershipPanel ctx={ctx} initialHost={host} /> :
+        {section === 'members' ? <MembershipPanel ctx={ctx} onOpenSettings={() => setSection('connections')} /> :
         <div className={`${css.content} ${css.dashboard}`} data-collaboration-manager>
-          <section className={css.directory} aria-label={joining ? '收到的邀请' : '已保存的连接'}>
-            <h3 className={css.sectionTitle}>{joining ? '收到的邀请' : '已保存的连接'} <span>{destinations.length}</span></h3>
-            {!destinations.length && <p>{joining ? '加入后，可以从这里再次打开分享。' : '添加开发机后，可以从这里打开它。'}</p>}
+          <section className={css.directory} aria-label={joining ? '收到的邀请' : '开发机列表'}>
+            <h3 className={css.sectionTitle}>{joining ? '收到的邀请' : '开发机列表'} <span>{destinations.length}</span></h3>
+            {joining && !destinations.length && <p>加入后，可以从这里再次打开分享。</p>}
             <div className={css.list}>
               {destinations.map(destination => {
                 const state = snapshot.statuses[destination.id]?.state ?? 'saved'
-                const type = destination.id === snapshot.entryId ? '当前入口' : membershipPath.test(new URL(destination.address).pathname) ? '已加入的分享' : destination.kind ? destinationTypes[destination.kind] : '开发机'
+                const isCurrent = !joining && destination.id === local.id
+                const canEditConnection = !viewMode && (destination.id !== local.id || !!current)
+                const type = isCurrent ? '当前开发机' : membershipPath.test(new URL(destination.address).pathname) ? '已加入的分享' : destination.kind ? destinationTypes[destination.kind] : '开发机'
                 return <section key={destination.id} className={css.destination} data-connection-id={destination.id}>
                   <div className={css.identity}>
                     <span className={css.initial} aria-hidden="true">{Array.from(destination.name)[0]}</span>
                     <div className={css.connectionMeta}>
                       <span>{type}</span>
-                      <span className={css.status} data-state={state} role="status">{destination.kind === 'bookmark' ? '已保存在本机' : labels[state]}</span>
+                      <span className={css.status} data-state={state} role="status">{isCurrent ? '已连接' : destination.kind === 'bookmark' ? '已保存在本机' : labels[state]}</span>
                     </div>
                     {editing === destination.id ? <form className={css.rename} onSubmit={e => { e.preventDefault(); void saveName(destination.id) }}>
                       <input aria-label="连接新名称" value={rename} maxLength={80} onChange={e => setRename(e.target.value)} required />
@@ -149,16 +177,26 @@ export function apply(ctx: any): void {
                     <span className={css.address}>{destination.address}</span>
                   </div>
                   {snapshot.statuses[destination.id]?.detail && <p>{snapshot.statuses[destination.id]?.detail}</p>}
-                  <div className={css.actions}>
-                    {destination.kind === 'bookmark' ? <a className={css.bookmarkOpen} href={destination.address} target="_blank" rel="noreferrer">打开分享</a> : <button className={css.open} disabled={saving} onClick={() => attempt(() => open(destination.id))}>{destination.kind === 'share' || membershipPath.test(new URL(destination.address).pathname) ? '进入协作' : '打开开发机'}</button>}
-                    {destination.kind !== 'bookmark' && <button disabled={saving || snapshot.statuses[destination.id]?.state === 'checking'} onClick={() => { void connections.check(destination.id).catch(() => setError('连接已移除。')) }}>检查连接</button>}
+                  {isCurrent ? <MachineAccess ctx={ctx} /> : !joining && <RemoteMachineAccess connections={connections} id={destination.id} status={state}
+                    manage={() => void attempt(async () => {
+                      if (connections.canAuthorize(destination.id)) {
+                        await connections.check(destination.id)
+                        const checked = connections.getSnapshot().statuses[destination.id]
+                        if (checked?.state === 'sign-in-required') { setAuthorizing(destination.id); setLoginUrl(''); return }
+                        if (checked?.state !== 'authenticated') throw Error(checked?.detail ?? '暂时无法打开此开发机。')
+                      }
+                      open(destination.id, true)
+                    })} />}
+                  {canEditConnection && <div className={css.actions}>
+                    {!isCurrent && (destination.kind === 'bookmark' ? <a className={css.bookmarkOpen} href={destination.address} target="_blank" rel="noreferrer">打开分享</a> : <button className={css.open} disabled={saving} onClick={() => attempt(() => open(destination.id))}>{destination.kind === 'share' || membershipPath.test(new URL(destination.address).pathname) ? '进入协作' : '打开开发机'}</button>)}
+                    {!isCurrent && destination.kind !== 'bookmark' && <button disabled={saving || snapshot.statuses[destination.id]?.state === 'checking'} onClick={() => { void connections.check(destination.id).catch(() => setError('连接已移除。')) }}>检查连接</button>}
                     {connections.canAuthorize(destination.id) && <>
                       <button disabled={saving} onClick={() => { setAuthorizing(destination.id); setLoginUrl(''); setError('') }}>授权连接</button>
                       <button disabled={saving} onClick={() => attempt(async () => { setSaving(true); try { await connections.disconnect(destination.id) } finally { setSaving(false) } })}>断开授权</button>
                     </>}
                     {connections.canRename(destination.id) && <button disabled={saving} onClick={() => { setEditing(destination.id); setRename(destination.name) }}>重命名</button>}
                     {connections.canRemove(destination.id) && <button disabled={saving} onClick={() => attempt(async () => { await connections.remove(destination.id); setNotice(membershipPath.test(new URL(destination.address).pathname) ? '已退出协作。' : '已移除连接。') })}>{membershipPath.test(new URL(destination.address).pathname) ? '退出协作' : '移除连接'}</button>}
-                  </div>
+                  </div>}
                   {authorizing === destination.id && <form className={css.form} onSubmit={e => {
                     e.preventDefault()
                     if (saving) return
@@ -173,10 +211,10 @@ export function apply(ctx: any): void {
                 </section>
               })}
             </div>
-            {!joining && destinations.some(d => connections.canRemove(d.id) || connections.canAuthorize(d.id)) &&
+            {!joining && !viewMode && destinations.some(d => d.id !== local.id && (connections.canRemove(d.id) || connections.canAuthorize(d.id))) &&
               <p className={css.hint}>断开授权会清除此入口保存的凭据，移除操作还会删除连接记录。目标上的文件和会话会保留。</p>}
           </section>
-          <section className={css.setup} aria-label="接入方式">
+          {!viewMode && <section className={css.setup} aria-label="接入方式">
             <h3 className={css.sectionTitle}>{joining ? '添加收到的邀请' : '添加自己的开发机'}</h3>
             <form className={css.form} onSubmit={event => { event.preventDefault(); if (saving) return
               setSaving(true); setNotice('')
@@ -191,7 +229,7 @@ export function apply(ctx: any): void {
               <p className={css.hint}>{joining ? '粘贴邀请链接，填写你在协作中使用的名字。' : entryMode ? '地址保存在此入口。首次连接自己的开发机时，还需在这里授权。' : '手动添加的地址保存在此浏览器。首次访问时，请在目标页面登录。'}</p>
               <button className={css.submit} type="submit" disabled={saving}>{joining ? '加入' : '添加开发机'}</button>
             </form>
-          </section>
+          </section>}
           {notice && <p className={css.feedback} role="status">{notice}</p>}
           {error && <p className={css.feedback} role="alert">{error}</p>}
           {snapshot.descriptions.map(text => <p className={css.feedback} key={text} role="note">{text}</p>)}
@@ -236,7 +274,7 @@ export function apply(ctx: any): void {
     useEffect(() => { if (visible) ref.current?.showModal(); else ref.current?.close() }, [visible])
     return <dialog ref={ref} className={css.dialog} aria-label="管理开发机连接" onCancel={() => setManaging(false)} onClose={() => setManaging(false)}>
       <button className={css.close} aria-label="关闭连接管理" onClick={() => setManaging(false)}>×</button>
-      {visible && <><PanelHeader title="开发机连接" moreLabel="更多" /><Manager host={hostSettings} /></>}
+      {visible && <><PanelHeader title="开发机连接" moreLabel="更多" /><Manager /></>}
     </dialog>
   }
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({ name: 'shell.overlay', id: 'collaboration-connections' }, Overlay))

@@ -1,6 +1,6 @@
 import { oncePath } from '../member-link.ts'
 import type { RegistryState } from '../registry.ts'
-import type { Connections } from './connections.ts'
+import { MACHINE_SETTINGS_HASH, type Connections } from './connections.ts'
 
 /** Talks through the native authenticated carrier, never an invented owner Peer. */
 export async function loadRegistry(connections: Connections, signal: AbortSignal): Promise<void> {
@@ -12,12 +12,20 @@ export async function loadRegistry(connections: Connections, signal: AbortSignal
     if (!result.ok) throw Error(result.error.message)
     return result.value
   }
+  const access = async (id: string, method: string, checkSignal?: AbortSignal, loginUrl?: string) => {
+    const response = await fetch('/api/collaboration.access', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ method, id, loginUrl }), signal: checkSignal ? AbortSignal.any([signal, checkSignal]) : signal })
+    if (!response.ok) throw Error(response.status === 401 || response.status === 403 ? '请重新登录入口宿主。' : '连接服务暂不可用。')
+    const result = await response.json()
+    if (!result.ok) throw Error(result.error.message)
+    return result.value
+  }
   const publish = () => {
     if (signal.aborted) return
     connections.setManaged({
       entryId: state.entry.id,
       currentId: state.entry.id,
-      open: id => location.assign(id === state.entry.id ? '/' : '/api/collaboration.open?id=' + encodeURIComponent(id)),
+      open: (id, settings) => location.assign((id === state.entry.id ? '/' : '/api/collaboration.open?id=' + encodeURIComponent(id)) + (settings ? MACHINE_SETTINGS_HASH : '')),
+      admission: (id, signal) => access(id, 'admission', signal),
       destinations: [{ ...state.entry, address: location.origin + '/' }, ...state.machines],
       add: (name, address) => update({ action: 'add', name, address }),
       ...(state.participantInvitations ? { join: async (name: string, address: string) => {
@@ -32,13 +40,7 @@ export async function loadRegistry(connections: Connections, signal: AbortSignal
       } } : {}),
       rename: (id, name) => update({ action: 'rename', id, name }),
       remove: id => update({ action: 'remove', id }),
-      access: async (id, method, loginUrl, checkSignal) => {
-        const response = await fetch('/api/collaboration.access', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ method, id, loginUrl }), signal: checkSignal ? AbortSignal.any([signal, checkSignal]) : signal })
-        if (!response.ok) throw Error(response.status === 401 || response.status === 403 ? '请重新登录入口宿主。' : '连接服务暂不可用。')
-        const result = await response.json()
-        if (!result.ok) throw Error(result.error.message)
-        return result.value
-      },
+      access: (id, method, loginUrl, checkSignal) => access(id, method, checkSignal, loginUrl),
     })
   }
   const update = async (patch: object) => {

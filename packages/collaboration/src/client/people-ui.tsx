@@ -83,7 +83,7 @@ export function applyPeople(ctx: any): void {
             </li>)}
           </ul>
           {editing && mine && <ProfileEditor profile={mine.profile} save={saveProfile} close={() => setEditing(false)} />}
-          {!viewer && state?.accessEnabled === false && <p className={css.note}>成员接入已关闭 <button onClick={() => scope.get('collaborationUi')?.openHostSettings()}>前往宿主管理 ›</button></p>}
+          {!viewer && state?.accessEnabled === false && <p className={css.note}>「{scope.get('collaborationUi')?.connections?.currentName() || '当前开发机'}」的协作者接入已关闭 <button onClick={() => scope.get('collaborationUi')?.openHostSettings()}>前往开启 ›</button></p>}
           {!state ? <p role="status">正在读取成员…</p> : !state.available ?
             (state.accessEnabled === false && !viewer ? null : <p role="status">暂时无法读取成员，请刷新重试。</p>) : <>
             {state.additionalAccess && <p>另有成员通过其他分享方式访问此会话。</p>}

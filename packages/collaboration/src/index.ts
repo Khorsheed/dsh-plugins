@@ -100,6 +100,10 @@ export function apply(ctx: any, config: Config = {}): void {
       try {
         const body = await request.json() as any
         const signal = AbortSignal.any([request.signal, AbortSignal.timeout(10_000)])
+        if (body?.method === 'admission') {
+          const enabled = access ? await access.admission(body.id, signal) : null
+          return Response.json({ ok: true, value: enabled }, { headers })
+        }
         const value = await serial(async () => {
           signal.throwIfAborted()
           const machine = (await registry.read()).machines.find(m => m.id === body?.id)

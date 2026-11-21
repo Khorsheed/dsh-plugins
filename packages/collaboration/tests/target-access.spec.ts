@@ -50,6 +50,26 @@ describe('native target authentication', () => {
     await expect(access.authorize(machine.id, launch, signal())).rejects.toMatchObject({ code: 'unsupported-login' })
     expect(request).toHaveBeenCalledTimes(1)
   })
+  it('reads admission from the authorized target and distinguishes closed from unreadable', async () => {
+    const { access, machine, request } = await setup()
+    expect(await access.admission(machine.id, signal())).toBeNull()
+    expect(request).not.toHaveBeenCalled()
+    await access.authorize(machine.id, launch, signal())
+    request.mockImplementationOnce(async (url, options) => {
+      expect(String(url)).toBe(origin + '/api/collaborationMembers/context')
+      expect(options?.redirect).toBe('manual')
+      expect((options?.headers as Record<string, string>).cookie).toBe(cookie)
+      const body = JSON.parse(String(options?.body))
+      expect(body.payload.args.request).toEqual({ view: 'panel', admissionOnly: true, includeTitles: false })
+      return Response.json({ type: 'server-response', rpcId: body.rpcId, result: { ok: true, value: { enabled: false } } })
+    })
+    expect(await access.admission(machine.id, signal())).toBe(false)
+    request.mockImplementationOnce(async (_url, options) => Response.json({ type: 'server-response', rpcId: JSON.parse(String(options?.body)).rpcId,
+      result: { ok: true, value: { state: { enabled: true } } } }))
+    expect(await access.admission(machine.id, signal())).toBe(true)
+    request.mockResolvedValueOnce(new Response(null, { status: 403 }))
+    expect(await access.admission(machine.id, signal())).toBeNull()
+  })
   it('stores only the target-issued cookie in the credential provider and restores after entry restart', async () => {
     const { access, machine, records, registry, vault, request, directory } = await setup()
     expect((await access.check(machine.id, signal())).state).toBe('sign-in-required')

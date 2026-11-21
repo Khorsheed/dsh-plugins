@@ -38,13 +38,13 @@ try {
   await owner.select('[aria-label="切换开发机"]', 'manage')
   await owner.waitForFunction(() => [...document.querySelectorAll('button')].some(n => n.textContent?.trim() === '开发机连接'))
   await click(owner, '开发机连接')
-  await click(owner, '邀请其他人')
-  await owner.waitForSelector('[data-collaboration-members]')
-  await click(owner, '宿主管理')
-  const enabled = '[data-collaboration-members] input[type="checkbox"]'
+  await click(owner, '我的开发机')
+  const enabled = '[data-machine-access] input[role="switch"]'
+  await owner.waitForSelector(enabled)
   if (!await owner.$eval(enabled, (e: HTMLInputElement) => e.checked)) await owner.click(enabled)
   await owner.waitForFunction((sel: string) => { const box = document.querySelector<HTMLInputElement>(sel); return box?.checked && !box.disabled }, {}, enabled)
   const invitations: Record<string, string> = {}
+  await click(owner, '邀请其他人')
   await click(owner, '工作区成员')
   for (const actor of ['alice', 'bob']) {
     await click(owner, '邀请成员')

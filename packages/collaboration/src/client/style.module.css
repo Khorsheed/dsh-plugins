@@ -144,7 +144,7 @@
   box-sizing: border-box; max-width: 100%; min-width: 0; padding: 7px 11px; border: 1px solid var(--line); border-radius: 8px;
   font: inherit; color: inherit; background: var(--dsw-alias-bg-layer-1, Canvas);
 }
-.members button, .members summary, .checkRow { cursor: pointer; }
+.members button, .members summary { cursor: pointer; }
 .members button:disabled { opacity: .5; cursor: default; }
 .members button.primaryAction {
   --action-bg: color-mix(in srgb, var(--accent) 48%, #162a55);
@@ -176,13 +176,11 @@
 .memberRow { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--line); }
 .memberRow button { margin-inline-start: auto; }
 .monogram { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--accent); background: color-mix(in srgb,var(--accent) 12%,transparent); }
-.memberBlock, .memberForm > fieldset { min-width: 0; margin: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; }
+.memberForm > fieldset { min-width: 0; margin: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; }
 .memberForm fieldset { min-width: 0; }
 .memberForm > fieldset { display: grid; gap: 14px; }
 .memberForm legend { font-weight: 600; padding-inline: 5px; }
-.memberForm label:not(.checkRow), .members > label:not(.scopePicker) { display: grid; gap: 5px; }
-.members .checkRow { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: start; gap: 10px; line-height: 22px; padding: 5px 0; }
-.members .checkRow input[type=checkbox] { appearance: auto; width: 16px; height: 16px; margin: 3px 0 0; padding: 0; accent-color: var(--accent); }
+.memberForm label, .members > label:not(.scopePicker) { display: grid; gap: 5px; }
 @container dsh-panel (max-width: 560px) {
   .members { gap: 12px; }
   .memberRow button { min-height: 36px; }
@@ -227,3 +225,14 @@
 .inviteHistory .invitationItem { padding: 7px 0; }
 .shareLink { display: grid; gap: 5px; }
 .shareLink input { flex: 1 1 160px; }
+
+
+.machineAccess { display: grid; gap: 8px; }
+.machineAccess summary { cursor: pointer; color: var(--dsw-alias-label-secondary, #666); font-size: var(--dsh-panel-text-caption, 12px); }
+.accessRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0 4px; border-top: 1px solid var(--line); }
+.accessRow small { margin-inline-start: 4px; color: var(--dsw-alias-label-secondary, #666); }
+.content .accessRow input[role=switch] { appearance: none; flex: none; position: relative; width: 30px; height: 18px; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--dsw-alias-interactive-bg-hover, #ddd); cursor: pointer; }
+.accessRow input[role=switch]::before { content: ''; position: absolute; inset: 2px auto auto 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--dsw-alias-label-secondary, #666); }
+.content .accessRow input:checked { background: var(--accent); border-color: var(--accent); }
+.accessRow input:checked::before { transform: translateX(12px); background: white; }
+.accessRow input:disabled { opacity: .55; }

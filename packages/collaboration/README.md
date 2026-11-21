@@ -6,7 +6,7 @@ Install by pasting `@khorsheed/dsh-collaboration` into Plugins → Add plugin. T
 
 For your own machines, install on the entry and authorize each target with its startup login link. Saved addresses alone do not grant access. Disconnecting forgets the entry's authorization without deleting target files.
 
-Enable member access under **Plugins → Machine Connections → Invite others → Host administration**. Select a workspace or conversation and generate a single-use invitation. The recipient pastes the link in **Accept an invitation** on their personal host, enters a display name and joins. Opening a preview keeps the invitation available. Only one recipient can join.
+Enable member access under **Plugins → Machine Connections → My machines** on the machine you want to share. Authorized remote machines show their admission status. Choose **Manage** to open the target. Receiving an invitation works with local admission off. Under **Invite others**, select a workspace or conversation and generate a single-use invitation. The recipient pastes the link in **Accept an invitation** on their personal host, enters a display name and joins. Opening a preview keeps the invitation available. Only one recipient can join.
 
 Open a joined share from the sidebar. Choose **Leave collaboration** under received invitations to end membership, or withdraw the invitation on the sharing host. Plain conversations and Rooms share the same human roster. Rooms also show their Agents. Members can open optional official Liveshare sharing under More actions. Existing account integrations use a deployment-provided adapter.
 

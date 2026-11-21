@@ -23,7 +23,8 @@ export interface ConnectionSnapshot {
 export interface ManagedConnections {
   entryId: string
   currentId?: string
-  open?(id: string): void
+  open?(id: string, settings?: boolean): void
+  admission?(id: string, signal: AbortSignal): Promise<boolean | null>
   destinations: readonly Destination[]
   add(name: string, address: string): Promise<void>
   join?(name: string, invitation: string): Promise<void>
@@ -31,6 +32,7 @@ export interface ManagedConnections {
   remove(id: string): Promise<void>
   access?(id: string, method: 'check' | 'authorize' | 'disconnect', loginUrl?: string, signal?: AbortSignal): Promise<ConnectionStatus>
 }
+export const MACHINE_SETTINGS_HASH = '#collaboration-machine-settings'
 export const STORAGE_KEY = 'dsh.collaboration.connections.v1'
 
 /** Save only credential-free browser destinations, never owner-token links. */
@@ -78,6 +80,11 @@ export class Connections {
     this.publish()
   }
   readonly getSnapshot = (): ConnectionSnapshot => this.snapshot
+  currentName(): string {
+    const { currentId, destinations } = this.snapshot
+    const current = destinations.find(d => d.id === currentId)
+    return current?.name && current.name !== '此宿主' ? current.name : new URL(current?.address ?? location.href).host
+  }
   readonly subscribe = (listener: () => void): (() => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener) } }
   private publish(): void {
     const all = this.managed?.destinations ?? [...this.saved, ...[...this.adapters.values()].flatMap(adapter => adapter.destinations ?? [])]
@@ -176,11 +183,19 @@ export class Connections {
     if (controller.signal.aborted || this.checks.get(id) !== controller) return
     this.checks.delete(id); this.statuses[id] = status; this.publish()
   }
-  open(id: string, navigate: (address: string) => void): void {
+  readAdmission(id: string, signal: AbortSignal): Promise<boolean | null> {
+    return this.managed?.admission?.(id, signal) ?? Promise.resolve(null)
+  }
+  open(id: string, navigate: (address: string) => void, settings = false): void {
     const destination = this.destination(id)
-    if (this.managed?.open) { this.managed.open(id); return }
+    if (this.managed?.open) {
+      if (settings) this.managed.open(id, true)
+      else this.managed.open(id)
+      return
+    }
     const adapter = [...this.adapters.values()].find(a => a.accepts(destination))
     if (adapter) adapter.open(destination)
+    else if (settings) { const url = new URL(destination.address); url.hash = MACHINE_SETTINGS_HASH; navigate(url.href) }
     else navigate(destination.address)
   }
   dispose(): void { for (const c of this.checks.values()) c.abort(); this.checks.clear(); this.adapters.clear(); this.listeners.clear() }

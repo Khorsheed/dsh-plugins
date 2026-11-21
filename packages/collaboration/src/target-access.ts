@@ -74,6 +74,25 @@ export class TargetAccess {
     return { state: 'authenticated', detail: '目标认证有效，可以打开原生工作区。' }
   }
 
+  /** Read only the target's admission flag using its stored owner authorization. */
+  async admission(id: unknown, signal: AbortSignal): Promise<boolean | null> {
+    const machine = await this.machine(id)
+    if (machine.kind) throw new RegistryError('invalid-action', '请在自己的开发机查看接入设置。')
+    const grant = await this.grant(machine)
+    if (!grant) return null
+    const method = 'collaborationMembers/context', rpcId = randomUUID()
+    const response = await this.request(grant.origin + '/api/' + method, {
+      method: 'POST', redirect: 'manual', signal, headers: { cookie: grant.cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ type: 'client-request', rpcId, method, payload: { args: { request: { view: 'panel', admissionOnly: true, includeTitles: false } } } }),
+    })
+    if (!response.ok) { await response.body?.cancel(); return null }
+    const reply = await response.json()
+    if (reply?.type !== 'server-response' || reply.rpcId !== rpcId || !reply.result?.ok) return null
+    // Earlier collaboration hosts return the authorized panel snapshot.
+    const enabled = reply.result.value?.enabled ?? reply.result.value?.state?.enabled
+    return typeof enabled === 'boolean' ? enabled : null
+  }
+
   async check(id: unknown, signal: AbortSignal): Promise<ConnectionStatus> {
     const machine = await this.machine(id)
     if (!originOf(machine)) return unsupported()

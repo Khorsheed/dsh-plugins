@@ -187,6 +187,8 @@ export function installMemberAccess(ctx: any, directory: string, registry?: Mach
             const provider: AdmissionProvider | undefined = scope.get('collaborationAdmission')
             const owner = peer.principal.kind === 'owner'
             const canManage = owner || scope.remoteAccess.decide({ principal: peer.principal, action: 'collaborationMembers/update', resources: [{ kind: 'global' }] }).kind === 'allow'
+            if (request?.view === 'panel' && request.admissionOnly === true) return { ok: true, value: { enabled: store.snapshot().enabled } }
+            if (request?.view === 'machine') return { ok: true, value: { owner, canManage, workspaces: [], state: visibleState(store.snapshot(), owner) } }
             const directory = scope.get('workspaceRegistry')
             const panel = request?.view === 'panel'
             const pinned = panel && typeof sessionId === 'string' ? sessionId : undefined

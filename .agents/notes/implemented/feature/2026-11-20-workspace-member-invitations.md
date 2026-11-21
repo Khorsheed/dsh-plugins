@@ -37,3 +37,5 @@ The invitation panel uses the native session list for titles. Opening one conver
 The host admission switch controls invitation buttons in both the conversation toolbar and the member list. The native plus button opens a session-bound single-use invitation. Closing admission hides these actions while retaining the host roster and the separate Liveshare controls.
 
 Room and standalone conversations use the same self-profile editor. Profile changes are bound to the authenticated caller, independent of workspace permissions. Room owns the agent section and the first invite action. Host chat labels use the message time and host profile effective at that time.
+
+Admission belongs to each machine in My machines. Remote cards read a single flag with the saved target authorization. Opening settings navigates to that target, where the existing owner check governs changes. Receiving invitations is independent of local admission.
