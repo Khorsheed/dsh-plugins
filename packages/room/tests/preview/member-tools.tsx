@@ -178,7 +178,7 @@ function InviteScene() {
   useEffect(() => {
     if (params.get('open') !== '1') return
     const timer = setInterval(() => {
-      const button = [...document.querySelectorAll('button')].find(entry => entry.textContent === dictionary['members.invite'])
+      const button = [...document.querySelectorAll('button')].find(entry => entry.textContent === dictionary['members.notRoomAction'])
       if (button !== undefined) { button.click(); clearInterval(timer) }
     }, 50)
   }, [])

@@ -165,13 +165,12 @@ async function bench(options: {
 }
 
 describe('MembersView', () => {
-  it('shows the centered guide state for a plain session (inviting IS the promotion)', async () => {
+  it('shows the agent section for a plain session (inviting IS the promotion)', async () => {
     const { face } = await bench({ room: false })
-    // Glyph → title → one-line explainer → primary action.
     expect(document.querySelector('svg')).not.toBeNull()
-    expect(screen.getByText('把会话变成多 agent 协作间')).toBeDefined()
-    expect(screen.getByText(/邀请 agent 进来即可开始协作/)).toBeDefined()
-    fireEvent.click(screen.getByRole('button', { name: '邀请 agent' }))
+    expect(screen.getByText('智能体')).toBeDefined()
+    expect(screen.getByText(/邀请后，可以在对话中/)).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     expect(await screen.findByRole('dialog')).toBeDefined()
     expect(face.listProviders).toHaveBeenCalled()
   })
@@ -264,7 +263,7 @@ describe('MembersView', () => {
 
   it('the dashed invite card opens the invite dialog', async () => {
     await bench()
-    fireEvent.click(screen.getByRole('button', { name: '＋ 邀请成员' }))
+    fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     await screen.findByRole('dialog')
   })
 
@@ -343,7 +342,7 @@ describe('MembersView', () => {
   it('the invite dialog greys logged-out providers and submits the invite', async () => {
     const { face } = await bench()
     face.invite.mockResolvedValue({ ok: true, pendingFirstTask: true })
-    fireEvent.click(screen.getByRole('button', { name: '＋ 邀请成员' }))
+    fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     const dialog = await screen.findByRole('dialog')
     await waitFor(() => { expect(face.listProviders).toHaveBeenCalled() })
     await screen.findByText('Kimi Code', { selector: 'option' })
@@ -376,7 +375,7 @@ describe('MembersView', () => {
 
   it('omits cwd from the invite when the field is left empty (inherit)', async () => {
     const { face } = await bench()
-    fireEvent.click(screen.getByRole('button', { name: '＋ 邀请成员' }))
+    fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     const dialog = await screen.findByRole('dialog')
     await screen.findByText('Kimi Code', { selector: 'option' })
     fireEvent.change(screen.getByPlaceholderText('ada'), { target: { value: 'dora' } })
@@ -390,7 +389,7 @@ describe('MembersView', () => {
 
   it('the model field sits in the main form (out of the advanced drawer), right after the provider row', async () => {
     await bench()
-    fireEvent.click(screen.getByRole('button', { name: '＋ 邀请成员' }))
+    fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     const dialog = await screen.findByRole('dialog')
     await screen.findByText('Kimi Code', { selector: 'option' })
     // Promoted: the 默认模型 label lives outside the folded advanced drawer.
@@ -403,7 +402,7 @@ describe('MembersView', () => {
 
   it('the fallback model menu prefills the saved harness choice', async () => {
     const { face } = await bench({ modelSurface: modelInfo() })
-    fireEvent.click(screen.getByRole('button', { name: '＋ 邀请成员' }))
+    fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     const dialog = await screen.findByRole('dialog')
     await screen.findByText('Kimi Code', { selector: 'option' })
     const modelInput = screen.getByLabelText('默认模型') as HTMLInputElement
@@ -424,7 +423,7 @@ describe('MembersView', () => {
 
   it('picking a menu model fills the field and the invite submits it', async () => {
     const { face } = await bench({ modelSurface: modelInfo() })
-    fireEvent.click(screen.getByRole('button', { name: '＋ 邀请成员' }))
+    fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     await screen.findByRole('dialog')
     await screen.findByText('Kimi Code', { selector: 'option' })
     await waitFor(() => { expect(face.modelSurface).toHaveBeenCalledWith('kimi') })
@@ -450,7 +449,7 @@ describe('MembersView', () => {
         />
       ),
     })
-    fireEvent.click(screen.getByRole('button', { name: '＋ 邀请成员' }))
+    fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     await screen.findByRole('dialog')
     await screen.findByText('Kimi Code', { selector: 'option' })
     await waitFor(() => { expect(face.modelSurface).toHaveBeenCalledWith('kimi') })
@@ -464,7 +463,7 @@ describe('MembersView', () => {
 
   it('the 默认 item clears the field back to follow-default; the invite then omits the model', async () => {
     const { face } = await bench({ modelSurface: modelInfo() })
-    fireEvent.click(screen.getByRole('button', { name: '＋ 邀请成员' }))
+    fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     await screen.findByRole('dialog')
     await screen.findByText('Kimi Code', { selector: 'option' })
     await waitFor(() => { expect(face.modelSurface).toHaveBeenCalledWith('kimi') })
@@ -483,7 +482,7 @@ describe('MembersView', () => {
 
   it('keeps the model field a plain input when the harness serves no surface (family absent or brokerless)', async () => {
     const { face } = await bench({ modelSurface: undefined })
-    fireEvent.click(screen.getByRole('button', { name: '＋ 邀请成员' }))
+    fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     const dialog = await screen.findByRole('dialog')
     await screen.findByText('Kimi Code', { selector: 'option' })
     const modelInput = screen.getByLabelText('默认模型') as HTMLInputElement
@@ -496,7 +495,7 @@ describe('MembersView', () => {
   it('shows the host rejection inside the dialog and keeps it open', async () => {
     const { face } = await bench()
     face.invite.mockResolvedValue({ ok: false, message: '名字已被占用' })
-    fireEvent.click(screen.getByRole('button', { name: '＋ 邀请成员' }))
+    fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     const dialog = await screen.findByRole('dialog')
     await screen.findByText('Kimi Code', { selector: 'option' })
     fireEvent.change(screen.getByPlaceholderText('ada'), { target: { value: 'ada' } })
@@ -509,14 +508,14 @@ describe('MembersView', () => {
 
   it('degrades the provider section when the facade is absent', async () => {
     await bench({ providers: { localAgentAvailable: false, providers: [] } })
-    fireEvent.click(screen.getByRole('button', { name: '＋ 邀请成员' }))
+    fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     await screen.findByText(/没有装本机 Agent 委派插件/)
     expect((screen.getByRole('button', { name: '邀请入队' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('the dialog separates the public role from the private instructions', async () => {
     await bench()
-    fireEvent.click(screen.getByRole('button', { name: '＋ 邀请成员' }))
+    fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     const dialog = await screen.findByRole('dialog')
     expect(dialog.textContent).toContain('职责')
     expect(dialog.textContent).toContain('其他成员和团队视图只看到这一项')
@@ -527,7 +526,7 @@ describe('MembersView', () => {
 
   it('instructions are optional: a blank role is omitted from the invite, not sent', async () => {
     const { face } = await bench()
-    fireEvent.click(screen.getByRole('button', { name: '＋ 邀请成员' }))
+    fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     await screen.findByRole('dialog')
     await screen.findByText('Kimi Code', { selector: 'option' })
     fireEvent.change(screen.getByPlaceholderText('ada'), { target: { value: 'dora' } })
@@ -542,7 +541,7 @@ describe('MembersView', () => {
       { id: 'standard', name: '标准模式', isDefault: true },
       { id: 'review', name: '审查模式', description: '只读', isDefault: false },
     ] } })
-    fireEvent.click(screen.getByRole('button', { name: '＋ 邀请成员' }))
+    fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     await screen.findByRole('dialog')
     await screen.findByText('Kimi Code', { selector: 'option' })
     const mode = () => screen.getByRole('combobox', { name: '模式' }) as HTMLSelectElement
@@ -561,7 +560,7 @@ describe('MembersView', () => {
   it('a failed browse keeps the field and explains the miss inline', async () => {
     const { face } = await bench()
     face.browseDirectory.mockRejectedValue(new Error('no native capability'))
-    fireEvent.click(screen.getByRole('button', { name: '＋ 邀请成员' }))
+    fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     await screen.findByRole('dialog')
     await screen.findByText('Kimi Code', { selector: 'option' })
     fireEvent.click(screen.getByRole('button', { name: '浏览…' }))
@@ -572,7 +571,7 @@ describe('MembersView', () => {
     const listDirectory = vi.fn()
     const { face } = await bench({ listDirectory })
     face.browseDirectory.mockResolvedValue(null)
-    fireEvent.click(screen.getByRole('button', { name: '＋ 邀请成员' }))
+    fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     await screen.findByRole('dialog')
     fireEvent.click(screen.getByRole('button', { name: '浏览…' }))
     await waitFor(() => { expect(face.browseDirectory).toHaveBeenCalledOnce() })
@@ -605,7 +604,7 @@ describe('MembersView', () => {
     })
     const { face } = await bench({ listDirectory })
     face.browseDirectory.mockRejectedValue(new Error('native pick unavailable'))
-    fireEvent.click(screen.getByRole('button', { name: '＋ 邀请成员' }))
+    fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     await screen.findByRole('dialog')
     fireEvent.click(screen.getByRole('button', { name: '浏览…' }))
 
@@ -628,7 +627,7 @@ describe('MembersView', () => {
 
   it('previews the member card live as the form changes', async () => {
     await bench()
-    fireEvent.click(screen.getByRole('button', { name: '＋ 邀请成员' }))
+    fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     const dialog = await screen.findByRole('dialog')
     await screen.findByText('Kimi Code', { selector: 'option' })
     // Empty name: the placeholder identity, always idle, no action foot.
@@ -655,7 +654,7 @@ describe('MembersView', () => {
 
   it('the name dice rolls a pool name that is neither taken nor current', async () => {
     await bench()
-    fireEvent.click(screen.getByRole('button', { name: '＋ 邀请成员' }))
+    fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     await screen.findByRole('dialog')
     const nameInput = screen.getByPlaceholderText('ada') as HTMLInputElement
     fireEvent.click(screen.getByRole('button', { name: '随机起名' }))
@@ -673,7 +672,7 @@ describe('MembersView', () => {
 
   it('the advanced drawer is folded on invite and open on edit', async () => {
     await bench()
-    fireEvent.click(screen.getByRole('button', { name: '＋ 邀请成员' }))
+    fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     const dialog = await screen.findByRole('dialog')
     const details = dialog.querySelector('details') as HTMLDetailsElement
     expect(details.textContent).toContain('高级设置')

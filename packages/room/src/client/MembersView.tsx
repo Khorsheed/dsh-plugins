@@ -17,8 +17,7 @@ import { useEffect, useState, useSyncExternalStore, type CSSProperties, type Rea
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { memberColor } from './member-color.ts'
 import { memberModeName, roomPresetOf, useMemberModeNames } from './member-mode.ts'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
-import { IconAgentPresetOutlineMedium } from './icons.tsx'
+import { Button, IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { RoomMember, RoomRemoval } from '../types.ts'
 import { RemoveMemberConfirm, removalImpact } from './RemoveMemberConfirm.tsx'
 import { MemberCard } from './MemberCard.tsx'
@@ -197,34 +196,21 @@ export function MembersView({
     />
   )
 
-  // A plain session gets the centered guide state (the official empty-state
-  // shape: glyph → title → one-line explainer → primary action) instead of
-  // the bare "not a room": inviting an agent IS the promotion (the header
-  // action is its twin entry).
+  const inviteAction = <Button size="sm" variant="outline" icon={<IconPlusOutlineRegular size={16} />}
+    onClick={openInvite}>{t('members.notRoomAction')}</Button>
   if (roomStore.isRoomCached(sessionId) === false) {
-    return (
-      <>
-        {renderSlot?.('room.members.people', { sessionId })}
-        <div className={css.guide}>
-          <span className={css.guideIcon} aria-hidden>
-            <IconAgentPresetOutlineMedium size={30} />
-          </span>
-          <p className={css.guideTitle}>{t('members.notRoomTitle')}</p>
-          <p className={css.guideHint}>{t('members.notRoom')}</p>
-          <Button variant="primary" onClick={openInvite}>
-            {t('members.notRoomAction')}
-          </Button>
-          {dialogNode}
-        </div>
-      </>
-    )
+    return <div className={css.members}>
+      {renderSlot?.('room.members.people', { sessionId })}
+      <div className={css.toolbar}><span className={css.count}>{t('members.notRoomTitle')}</span>{inviteAction}</div>
+      <p className={css.guideHint}>{t('members.notRoom')}</p>
+      {dialogNode}
+    </div>
   }
   if (state === undefined) return null
 
   return (
     <div className={css.members}>
       {renderSlot?.('room.members.people', { sessionId })}
-      <RoomSettingsView settings={state.settings ?? DEFAULT_ROOM_SETTINGS} onChange={setSettings} t={t} />
       <div className={css.toolbar}>
         <span className={css.count}>{t('members.count', { count: state.members.length })}</span>
         {state.runs.some(run => run.state === 'running') && (
@@ -233,7 +219,9 @@ export function MembersView({
         {openTeam !== undefined && (
           <button type="button" className={css.teamButton} onClick={() => { openTeam() }}>{t('team.open')}</button>
         )}
+        {inviteAction}
       </div>
+      <RoomSettingsView settings={state.settings ?? DEFAULT_ROOM_SETTINGS} onChange={setSettings} t={t} />
       <div className={css.grid}>
         {state.members.map((member) => {
           const run = state.runs.find(entry => entry.member === member.name)
@@ -276,9 +264,6 @@ export function MembersView({
             />
           )
         })}
-        <button type="button" className={css.invite} onClick={openInvite}>
-          {t('members.invite')}
-        </button>
       </div>
       {/* Outside sessions on the member list: a shortcut for asking them —
           each keeps working in its own session, its usage stays there. */}

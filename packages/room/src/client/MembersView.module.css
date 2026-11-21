@@ -20,13 +20,13 @@
 }
 
 .count {
+  margin-inline-end: auto;
   color: var(--dsw-alias-label-primary, #1f2329);
   font-size: 13px;
   font-weight: 600;
 }
 
 .teamButton {
-  margin-left: auto;
   padding: 3px 12px;
   border: 1px solid var(--dsw-alias-border-l2-darkmode-thin, rgba(0, 0, 0, 0.16));
   border-radius: 8px;
@@ -44,7 +44,7 @@
 /* Two columns when the tab is wide, one when narrow. */
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
   gap: 10px;
 }
 
@@ -328,31 +328,11 @@
   cursor: default;
 }
 
-/* The trailing grid cell: the dashed invite card. */
-.invite {
-  display: grid;
-  place-items: center;
-  min-height: 96px;
-  border: 1px dashed var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.4));
-  border-radius: 12px;
-  background: transparent;
-  font-size: 13px;
-  line-height: 20px;
-  color: var(--dsw-alias-label-tertiary, rgba(127, 127, 127, 0.8));
-  cursor: pointer;
-}
-
-.invite:hover {
-  background: var(--dsw-alias-interactive-bg-hover, rgba(127, 127, 127, 0.14));
-  color: var(--dsw-alias-label-primary, #1f2329);
-}
-
 /* Focus rings: keyboard navigation keeps the visible ring, a mouse click
    never raises one. */
 .chipRunning:focus:not(:focus-visible),
 .expandToggle:focus:not(:focus-visible),
-.action:focus:not(:focus-visible),
-.invite:focus:not(:focus-visible) {
+.action:focus:not(:focus-visible) {
   outline: none;
 }
 
@@ -472,36 +452,6 @@
   font-size: 12px;
   line-height: 18px;
   color: var(--dsw-alias-text-error, #d9363e);
-}
-
-/* The non-room guide: the official empty-state shape (cf. HeroShell) —
-   vertically/horizontally centered, glyph → title → one-line explainer →
-   primary action. The button is the ui-primitives Button (primary variant);
-   only the stack geometry and ink live here. */
-.guide {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  height: 100%;
-  min-height: 280px;
-  padding: 24px;
-  text-align: center;
-}
-
-.guideIcon {
-  display: inline-flex;
-  margin-bottom: 2px;
-  color: var(--dsw-alias-label-tertiary, rgba(127, 127, 127, 0.8));
-}
-
-.guideTitle {
-  margin: 0;
-  color: var(--dsw-alias-label-primary, #1f2329);
-  font-size: 15px;
-  line-height: 22px;
-  font-weight: 500;
 }
 
 .guideHint {
