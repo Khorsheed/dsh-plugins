@@ -22,6 +22,6 @@ describe('human attribution', () => {
     const store = new PeopleStore(async () => { calls++; if (fail) throw Error(); return { available: true, people: [], additionalAccess: false, currentIdentityKey: 'p:t:alice' } })
     await Promise.all([store.refresh('a'), store.refresh('a')]); expect(calls).toBe(1)
     expect(store.snapshot('a')?.currentIdentityKey).toBe('p:t:alice')
-    fail = true; await store.refresh('a'); expect(store.snapshot('a')).toBeUndefined()
+    fail = true; await store.refresh('a'); expect(store.snapshot('a')).toEqual({ available: false, people: [], additionalAccess: false })
   })
 })

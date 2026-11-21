@@ -31,3 +31,5 @@ Owners can register another Git worktree as a separate workspace. Git only versi
 Members can open official Liveshare under More actions. Existing bookmarks can be opened or removed. The separate feedback UI and its read/write APIs have been retired. Stored session logs are preserved.
 
 A personal loopback DSH host redeemed a workspace invitation on a root-mounted public HTTPS target, then left. The consumed link returned 410 and the cloud grant was revoked. This checks a public target with a local entry.
+
+The invitation panel uses the native session list for titles. Opening one conversation scopes the request to that session. Refreshes avoid folding stored conversation logs. The host roster remains visible when admission is off and explains how to enable it.

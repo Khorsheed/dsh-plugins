@@ -38,32 +38,47 @@ export function MembershipPanel({ ctx, initialSessionId }: { ctx: any; initialSe
     if (!answer.ok) throw Error(answer.error.message ?? '协作权限暂不可用。')
     return answer.value
   }
+  const includeTitles = !list && section === 'session'
+  const readContext = (signal?: AbortSignal) => call('context', { view: 'panel', sessionId: initialSessionId, includeTitles }, signal)
   useEffect(() => {
     const controller = new AbortController()
-    void call('context', undefined, controller.signal).then(value => { if (!controller.signal.aborted) setContext(value) }, cause => { if (!controller.signal.aborted) setError(cause.message) })
+    void readContext(controller.signal).then(value => { if (!controller.signal.aborted) setContext(value) }, cause => { if (!controller.signal.aborted) setError(cause.message) })
     return () => controller.abort()
-  }, [])
+  }, [initialSessionId, includeTitles])
   useEffect(() => {
     if (inviting || busy || !context?.owner) return
     const controller = new AbortController()
-    const refresh = () => { if (document.visibilityState !== 'hidden') void call('context', undefined, controller.signal)
-      .then(value => { if (!controller.signal.aborted) setContext(current => !current || current.state.revision <= value.state.revision ? value : current) }).catch(() => {}) }
+    let pending = false
+    const refresh = async () => {
+      if (pending || document.visibilityState === 'hidden') return
+      pending = true
+      try {
+        if (includeTitles) {
+          const state: MemberState = await call('state', undefined, controller.signal)
+          if (!controller.signal.aborted) setContext(current => current && current.state.revision < state.revision ? { ...current, state } : current)
+        } else {
+          const value: ManagementContext = await readContext(controller.signal)
+          if (!controller.signal.aborted) setContext(current => !current || current.state.revision <= value.state.revision ? value : current)
+        }
+      } catch { /* Keep the last successful read while the host reconnects. */ }
+      finally { pending = false }
+    }
     const timer = setInterval(refresh, 10000)
     window.addEventListener('focus', refresh)
     return () => { controller.abort(); clearInterval(timer); window.removeEventListener('focus', refresh) }
-  }, [inviting, busy, context?.owner])
+  }, [inviting, busy, context?.owner, initialSessionId, includeTitles])
   const update = async (patch: object) => {
     if (!context || busy) return
     setBusy(true); setError(''); setNotice('')
     try {
       // New invites add an independent grant; an open form may predate another guest joining or leaving.
-      const revision = 'action' in patch && patch.action === 'invite' ? (await call('context')).state.revision : context.state.revision
+      const revision = 'action' in patch && patch.action === 'invite' ? (await call('state')).revision : context.state.revision
       const state: MemberState = await call('update', { ...patch, revision })
       setContext({ ...context, state }); return state
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '操作未完成。')
       // An obsolete draft must never overwrite a concurrent edit on retry.
-      await call('context').then(setContext).catch(() => {})
+      await readContext().then(setContext).catch(() => {})
     } finally { setBusy(false) }
   }
   if (!context) return <div className={css.content}><p role={error ? 'alert' : 'status'}>{error || '正在读取成员…'}</p></div>
@@ -112,7 +127,7 @@ export function MembershipPanel({ ctx, initialSessionId }: { ctx: any; initialSe
   const kind = section === 'workspace' ? '工作区' : '会话'
   return <div className={css.members} data-collaboration-members data-session-share={initialSessionId ? true : undefined}>
     <header className={css.memberHeader}><div><h3>{initialSessionId ? resource?.name ?? sessions?.byId[initialSessionId]?.title ?? '当前会话' : '成员与共享'}</h3>
-      {initialSessionId && <small>{resource ? '每条邀请链接仅限一人加入此会话。' : '此会话暂不可分享。'}</small>}</div>
+      {initialSessionId && <small>{resource ? '每条邀请链接仅限一人加入此会话。' : sessions?.byId[initialSessionId]?.blank ? '请先发送第一条消息，再分享此会话。' : '此会话暂不可分享。'}</small>}</div>
       {context.owner && section !== 'host' && !inviting && <button className={css.primaryAction} disabled={busy || !context.state.enabled || !resource || resource.previousShare} onClick={startInvite}>{initialSessionId ? '邀请协作者' : section === 'session' ? '分享会话' : '邀请成员'}</button>}
     </header>
     {!initialSessionId && <UnderlineTabs className={css.scopeTabs} tabs={sections} value={section} onChange={changeSection} label="共享范围" />}

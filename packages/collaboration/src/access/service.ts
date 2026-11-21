@@ -164,11 +164,9 @@ export function installMemberAccess(ctx: any, directory: string, registry?: Mach
           if (scope.remoteAccess.decide({ principal: peer.principal, action: endpoint, resources: endpoint.endsWith('/people') ? [{ kind: 'session', id: sessionId }] : [{ kind: 'global' }] }).kind !== 'allow') return deny()
           if (endpoint.endsWith('/people')) {
             const state = store.snapshot()
-            const now = Date.now()
-            const joined = new Set(state.invites?.filter(i => i.kind === 'session' && i.resource === sessionId && !i.revoked && (i.expiresAt === null || i.expiresAt > now)).map(i => i.memberId))
             const people = state.enabled ? state.members.flatMap(member => {
-              if (!store.effectiveMember(member.id)) return []
-              if (!joined.has(member.id) && !member.grant.sharedSessions.includes(sessionId)) return []
+              const grant = store.effectiveMember(member.id)?.grant
+              if (!grant || !(grant.sharedSessions.includes(sessionId) || grant.memberWorkspaces.some(id => resources.sessionsIn(id).includes(sessionId)))) return []
               const principal = { kind: 'collaboration-member', memberId: member.id, actor: { ...member.account, displayName: member.name } }
               const can = (action: string) => scope.remoteAccess.decide({ principal, action, resources: [{ kind: 'session', id: sessionId }] }).kind === 'allow'
               return can('session/list') ? [{ identityKey: accountId(member.account), label: member.name, mode: can('session/prompt') ? 'write' : 'view' }] : []
@@ -180,19 +178,26 @@ export function installMemberAccess(ctx: any, directory: string, registry?: Mach
             const owner = peer.principal.kind === 'owner'
             const canManage = owner || scope.remoteAccess.decide({ principal: peer.principal, action: 'collaborationMembers/update', resources: [{ kind: 'global' }] }).kind === 'allow'
             const directory = scope.get('workspaceRegistry')
+            const panel = request?.view === 'panel'
+            const pinned = panel && typeof sessionId === 'string' ? sessionId : undefined
             const workspaces = (directory?.list?.() ?? []).filter((row: any) => owner || scope.remoteAccess.decide({ principal: peer.principal, action: 'workspace/follow', resources: [{ kind: 'workspace', id: row.id }] }).kind === 'allow').map((row: any) => ({ id: row.id, name: row.title ?? row.name ?? row.path,
-              sessions: (row.sessionIds ?? []).filter((id: string) => owner || scope.remoteAccess.decide({ principal: peer.principal, action: 'session/list', resources: [{ kind: 'session', id }] }).kind === 'allow')
+              sessions: (row.sessionIds ?? []).filter((id: string) => pinned === undefined || id === pinned).filter((id: string) => owner || scope.remoteAccess.decide({ principal: peer.principal, action: 'session/list', resources: [{ kind: 'session', id }] }).kind === 'allow')
                 .map((id: string) => ({ id, name: id })) }))
+            const context = { host: registry ? (await registry.read()).entry : undefined, origin: provider?.publicOrigin,
+              workspaces, owner, canManage, state: visibleState(store.snapshot(), owner) }
+            // The native session list already supplies titles, including live renames.
+            if (panel && request.includeTitles !== true) return { ok: true, value: context }
             const sessionRows = workspaces.flatMap((w: any) => w.sessions)
             const titles = await scope.get('sessionQuery')?.readTitleSnapshots?.(sessionRows.map((s: any) => s.id), signal) ?? []
             const names = new Map(titles.filter((t: any) => t.status === 'fulfilled' && t.value.title).map((t: any) => [t.value.session.id, t.value.title.title]))
             for (const row of sessionRows) row.name = names.get(row.id) ?? row.id
-            return { ok: true, value: { host: registry ? (await registry.read()).entry : undefined, origin: provider?.publicOrigin,
+            if (panel) return { ok: true, value: context }
+            return { ok: true, value: { ...context,
               sharedCanvas: typeof scope.get('canvasBoard')?.sharedBoard === 'function',
               workspaceGames: typeof scope.get('gameStore')?.workspaceGames === 'function',
-              accountSource: provider?.label, accounts: canManage ? await provider?.accounts?.() ?? [] : [], workspaces,
+              accountSource: provider?.label, accounts: canManage ? await provider?.accounts?.() ?? [] : [],
               settings: owner ? (scope.get('settings')?.describe({ redactSecrets: true }) ?? []).map((row: any) => row.ns).filter((ns: string) => !/collaboration/i.test(ns)) : [],
-              owner, canManage, state: visibleState(store.snapshot(), owner) } }
+            } }
           }
           const value = endpoint.endsWith('/state') ? store.snapshot() : await store.update(payload?.args?.request, current => {
             signal.throwIfAborted(); peer.signal.throwIfAborted()

@@ -1,5 +1,6 @@
 export interface PeopleSnapshot {
   available: boolean
+  accessEnabled?: boolean
   people: readonly { identityKey: string; label: string; mode: 'view' | 'write' }[]
   additionalAccess: boolean
   currentIdentityKey?: string
@@ -38,7 +39,7 @@ export class PeopleStore {
   refresh(id: string): Promise<void> {
     const pending = this.reads.get(id)
     if (pending) return pending
-    const task = this.read(id).then(state => { this.states.set(id, state) }, () => { this.states.delete(id) })
+    const task = this.read(id).then(state => { this.states.set(id, state) }, () => { this.states.set(id, { available: false, people: [], additionalAccess: false }) })
       .finally(() => { this.reads.delete(id); this.listeners.forEach(listener => listener()) })
     this.reads.set(id, task)
     return task

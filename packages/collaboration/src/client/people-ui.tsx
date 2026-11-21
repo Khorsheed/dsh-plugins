@@ -14,15 +14,17 @@ export function applyPeople(ctx: any): void {
     const viewer = legacy || !!member
     if (!viewer) registerSessionShare(scope)
     const store = new PeopleStore(async sessionId => {
+      let accessEnabled: boolean | undefined
       if (!legacy) {
         const current = await scope.connection.rpc.call('/api', 'collaborationMembers/people', { args: { request: { sessionId } } })
+        if (current.ok) accessEnabled = current.value.available
         if (current.ok && (current.value.available || member)) return current.value
       }
       const remote = scope.get('remote.room')
-      if (!remote?.getParticipants) return { available: false, people: [], additionalAccess: false }
-      const result = await remote.getParticipants({ sessionId })
-      if (!result?.ok) throw Error('无法读取协作者')
-      return result.value
+      if (!remote?.getParticipants) return { available: false, accessEnabled, people: [], additionalAccess: false }
+      const result = await remote.getParticipants({ sessionId }).catch(() => undefined)
+      if (!result?.ok) return { available: false, accessEnabled, people: [], additionalAccess: false }
+      return { ...result.value, accessEnabled }
     })
     scope.provide('collaborationPeopleUi', { refresh: (id: string) => store.refresh(id) })
     function usePeople(sessionId: string) {
@@ -41,17 +43,18 @@ export function applyPeople(ctx: any): void {
         const timer = setInterval(refresh, 15000)
         return () => { clearInterval(timer); window.removeEventListener('focus', refresh) }
       }, [sessionId])
-      if (!state?.available && !viewer && !shares) return null
       return <PanelRoot className={css.people}>
         <div className={css.heading}><strong>协作者</strong>{!viewer && <button type="button" onClick={() => setAccessOpen(v => !v)}>邀请协作者</button>}{shares && <details><summary>更多操作</summary><button type="button" onClick={() => setOpen(true)}>官方 Liveshare 分享</button></details>}<button type="button" onClick={() => { void store.refresh(sessionId) }}>刷新</button></div>
         {accessOpen && <MembershipPanel key={sessionId} ctx={scope} initialSessionId={sessionId} />}
-        {!state?.available ? <p role="status">协作者列表暂不可用，请刷新；这不代表当前会话没有其他成员。</p> : <>
-          <div className={css.person}><span className={css.avatar}>宿</span><div><strong>宿主用户</strong><small>宿主管理 · 历史消息未记录个人账号</small></div></div>
+        {(!viewer || state?.available) && <div className={css.person}><span className={css.avatar}>宿</span><div><strong>宿主用户</strong><small>宿主管理</small></div></div>}
+        {!viewer && state?.accessEnabled === false && <p role="status">成员接入已关闭。可在「开发机连接 → 邀请其他人 → 宿主管理」开启。</p>}
+        {!state ? <p role="status">正在读取成员…</p> : !state.available ?
+          (state.accessEnabled === false && !viewer ? null : <p role="status">暂时无法读取成员，请刷新重试。</p>) : <>
           {state.people.map(person => <div className={css.person} key={person.identityKey} data-person-key={person.identityKey}>
             <span className={css.avatar}>{person.label.slice(0, 1).toUpperCase()}</span><div><strong>{person.label}</strong></div><span>{person.mode === 'write' ? '参与对话' : '只读'}</span>
           </div>)}
           {state.additionalAccess && <p>此会话另有组织或其他分享授权，以上不是完整访问名单。</p>}
-          <p>名单按当前会话显示。</p>
+          {!state.people.length && !state.additionalAccess && state.accessEnabled !== false && <p>此会话还没有已加入的协作者。</p>}
         </>}
         {open && shares && <Invitations ctx={scope} shares={shares} sessionId={sessionId} title="当前会话" close={() => setOpen(false)} />}
       </PanelRoot>

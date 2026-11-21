@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { applyPeople } from '../src/client/people-ui.tsx'
 import { MembershipPanel } from '../src/client/members-ui.tsx'
 import { emptyGrant } from '../src/access/permissions.ts'
 
@@ -12,7 +13,7 @@ function mount(initialSessionId?: string) {
   const state = { revision: 4, enabled: true, members: [alice] }
   const context = { owner: true, accounts, accountSource: 'test', canManage: true, state,
     workspaces: [{ name: '游戏 A', id: 'project', sessions: [{ id: 'blank', name: 'blank' }, { id: 's', name: '试玩会' }, { id: 'untitled', name: 'untitled' }] }], settings: ['theme'] }
-  const call = vi.fn(async (_channel, method, _args) => ({ ok: true, value: method.endsWith('/update') ? state : context }))
+  const call = vi.fn(async (_channel, method, _args) => ({ ok: true, value: method.endsWith('/context') ? context : state }))
   const snapshot = { byId: { blank: { blank: true }, s: { blank: false, title: '试玩会' }, untitled: { blank: false } } }
   const sessions = { list: { subscribe: () => () => {}, getSnapshot: () => snapshot } }
   render(<MembershipPanel initialSessionId={initialSessionId} ctx={{ get: (key: string) => key === 'sessions' ? sessions : { rpc: { call } } }} />)
@@ -36,6 +37,7 @@ it('creates a one-use session invitation without collecting an account', async (
 it('keeps sharing from a conversation bound to that conversation', async () => {
   const { call } = mount('untitled')
   await screen.findByRole('heading', { name: '未命名会话' })
+  expect(call.mock.calls[0]?.[2].args.request).toMatchObject({ view: 'panel', sessionId: 'untitled', includeTitles: false })
   expect(screen.queryByRole('tablist')).toBeNull()
   expect(screen.queryByRole('combobox', { name: '会话' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: '邀请协作者' }))
@@ -43,4 +45,22 @@ it('keeps sharing from a conversation bound to that conversation', async () => {
   await waitFor(() => expect(call.mock.calls.at(-1)?.[2].args.request).toMatchObject({
     kind: 'session', resource: 'untitled', singleUse: true,
   }))
+})
+
+it('shows the owner and a way to invite when member access is disabled', async () => {
+  let People: React.ComponentType<{ sessionId: string }> | undefined
+  const scope = {
+    connection: { rpc: { call: async () => ({ ok: true, value: { available: false, people: [], additionalAccess: false } }) } },
+    get: () => undefined, provide: () => {}, inject: () => {},
+    slots: {
+      inject: (name: string, register: () => void) => { if (name === 'room.members.people') register() },
+      register: (_slot: unknown, component: NonNullable<typeof People>) => { People = component },
+    },
+  }
+  applyPeople({ inject: (_keys: string[], apply: (ctx: unknown) => void) => apply(scope) })
+  if (!People) throw Error('Missing members view')
+  render(<People sessionId="ordinary" />)
+  expect(await screen.findByText(/成员接入已关闭/)).toBeTruthy()
+  expect(screen.getByText('宿主用户')).toBeTruthy()
+  expect(screen.getByRole('button', { name: '邀请协作者' })).toBeTruthy()
 })

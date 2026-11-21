@@ -265,3 +265,34 @@ it('retires targeted invitations and removes only the selected direct grant', as
   const next = await update({ action: 'unshare', id: member.id, scope: 'memberWorkspaces', resource: 'project' })
   expect(next.members.find(m => m.id === member.id)?.grant).toEqual({ ...grant, memberWorkspaces: ['other'] })
 })
+
+it('opens member panels without reading conversation histories or the account directory', async () => {
+  const { ctx, service } = await fixture(false)
+  const sessionIds = Array.from({ length: 340 }, (_, i) => 'session-' + i)
+  Object.assign(ctx.get('workspaceRegistry')!, { list: () => [{ id: 'project', title: 'Project', sessionIds }] })
+  ctx.provide('sessionQuery', { readTitleSnapshots: () => { throw Error('unexpected history read') } } as never)
+  ctx.provide('collaborationAdmission', { accounts: () => { throw Error('unexpected account lookup') } } as never)
+  const peer = ctx.connection.createPeer({ principal: { kind: 'owner' }, interactions: 'answer' })
+  const context = (request: object) => service.handle('collaborationMembers/context', { args: { request } }, peer.signal, peer)
+  const panel = await context({ view: 'panel' })
+  expect(panel).toMatchObject({ ok: true, value: { state: { enabled: false }, workspaces: [{ id: 'project' }] } })
+  expect((panel as any).value.workspaces[0].sessions).toHaveLength(340)
+  const pinned = await context({ view: 'panel', sessionId: 'session-17' })
+  expect((pinned as any).value.workspaces[0].sessions).toEqual([{ id: 'session-17', name: 'session-17' }])
+})
+
+it('lists workspace collaborators and session guests only within their current scopes', async () => {
+  const { ctx, service, grant } = await fixture()
+  await grant(bob, { memberWorkspaces: ['project'] })
+  await grant(alice, { sharedSessions: ['shared'] })
+  const owner = ctx.connection.createPeer({ principal: { kind: 'owner' }, interactions: 'answer' })
+  const people = async (sessionId: string) => {
+    const result = await service.handle('collaborationMembers/people', { args: { request: { sessionId } } }, owner.signal, owner)
+    expect(result.ok).toBe(true)
+    return (result as any).value.people
+  }
+  expect(await people('shared')).toMatchObject([{ mode: 'write', label: bob.subjectId }, { mode: 'view', label: alice.subjectId }])
+  expect(await people('private')).toEqual([])
+  await grant(bob, { memberWorkspaces: [] })
+  expect(await people('shared')).toMatchObject([{ label: alice.subjectId }])
+})
