@@ -120,7 +120,7 @@ export class Connections {
   add(name: string, value: string): void | Promise<void> {
     if (!name.trim()) throw Error('请填写开发机名称。')
     const address = destinationAddress(value)
-    if (this.snapshot.destinations.some(d => new URL(d.address).origin === new URL(address).origin)) throw Error('此站点已有开发机入口，请在目标开发机里切换工作区。')
+    if (this.snapshot.destinations.some(d => !d.kind && new URL(d.address).origin === new URL(address).origin)) throw Error('此站点已有开发机入口，请在目标开发机里切换工作区。')
     if (this.managed) return this.managed.add(name, address)
     if (this.saved.length >= 100) throw Error('连接数量已达上限，请先移除不再使用的连接。')
     this.save([...this.saved, { id: address, name: name.trim().slice(0, 80), address }])

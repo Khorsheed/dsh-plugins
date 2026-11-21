@@ -35,6 +35,13 @@ describe('connection preferences and authorization boundaries', () => {
     store.add('Separate machine', 'https://other.example.test/')
     expect(store.getSnapshot().destinations).toHaveLength(2)
   })
+  it('can save an owned machine after receiving a session from the same origin', async () => {
+    const store = new Connections(memory()), add = vi.fn(async () => {})
+    store.setManaged({ entryId: 'entry', destinations: [{ id: 'guest', name: 'Session', address: address + '?shareId=guest', kind: 'share' }],
+      add, rename: async () => {}, remove: async () => {} })
+    await store.add('Cloud', address)
+    expect(add).toHaveBeenCalledWith('Cloud', address)
+  })
   it('does not turn failed persistence into a successful UI change', () => {
     const store = new Connections({ getItem: () => null, setItem: () => { throw Error('quota') } })
     expect(() => store.add('Cloud', address)).toThrow('quota')
