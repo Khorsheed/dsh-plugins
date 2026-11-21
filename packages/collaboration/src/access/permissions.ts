@@ -58,7 +58,7 @@ const actions = (namespace: string, methods: string[]) => methods.map(method => 
 const sessionRead = [...actions('session', ['list', 'search', 'page', 'events', 'observeEvent', 'observeProjections', 'state', 'observeState', 'wait', 'follow', 'projections']), 'workspace/follow']
 const sessionWrite = [...actions('session', ['prompt', 'updateQueue', 'cancel', 'rename']), ...actions('workspace', ['archiveSession', 'unarchiveSession', 'pinSession', 'unpinSession'])]
 const conversationRead = [
-  'terminal/watch', 'job/list', 'session/control', 'commands/list', 'skills/list', 'goals/get', 'toolResults/watch', 'collaborationMembers/people',
+  'terminal/watch', 'job/list', 'session/control', 'commands/list', 'skills/list', 'goals/get', 'toolResults/watch', 'collaborationMembers/people', 'collaborationMembers/profile',
   ...['activity', 'added', 'error', 'removed', 'status'].map(name => `event:api-session/${name}`),
   ...actions('room', ['getState', 'isRoom', 'getParticipants', 'listProviders', 'pendingCards']),
   ...actions('localAgentGateway', ['memberContext', 'memberOf', 'memberDirectory', 'followMemberDirectory', 'modelDirectory', 'followModelDirectory', 'followMemberOutput', 'followMembers', 'memberTools', 'memberBackgroundTasks', 'memberSubagentCalls', 'memberModel', 'memberConfiguration', 'followMemberConfiguration', 'memberInbox']),

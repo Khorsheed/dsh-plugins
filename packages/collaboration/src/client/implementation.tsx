@@ -10,6 +10,7 @@ import { MembershipPanel } from './members-ui.tsx'
 export interface CollaborationUi {
   connections: Connections
   registerAdapter(adapter: ConnectionAdapter): () => void
+  openHostSettings(): void
   openManager(): void
 }
 
@@ -26,6 +27,7 @@ export function apply(ctx: any): void {
     storage = { getItem: () => null, setItem: () => { throw Error('浏览器无法保存连接，请检查存储权限。') } } as unknown as Storage
   }
   const connections = new Connections(storage)
+  let hostSettings = false
   let managing = false
   const listeners = new Set<() => void>()
   const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } }
@@ -65,7 +67,8 @@ export function apply(ctx: any): void {
     }).finally(() => { if (!controller.signal.aborted) for (const listener of listeners) listener() })
     return () => controller.abort()
   })
-  const ui: CollaborationUi = { connections, registerAdapter: adapter => connections.registerAdapter(adapter), openManager: () => {
+  const ui: CollaborationUi = { connections, registerAdapter: adapter => connections.registerAdapter(adapter), openHostSettings: () => { hostSettings = true; setManaging(true) }, openManager: () => {
+    hostSettings = false
     const navigation = ctx.get('pluginNavigation')
     if (viewMode) setManaging(true)
     else if (navigation) navigation.openList()
@@ -95,8 +98,8 @@ export function apply(ctx: any): void {
 
   const destinationTypes = { share: '共享会话', member: '共享开发机', bookmark: '共享入口' }
 
-  function Manager() {
-    const [section, setSection] = useState<'connections' | 'members' | 'received'>('connections')
+  function Manager({ host = false }: { host?: boolean }) {
+    const [section, setSection] = useState<'connections' | 'members' | 'received'>(host ? 'members' : 'connections')
     const status = useSyncExternalStore(subscribe, () => registryStatus)
     const snapshot = useSyncExternalStore(connections.subscribe, connections.getSnapshot)
     const joining = section === 'received'
@@ -118,12 +121,12 @@ export function apply(ctx: any): void {
     }
     if (status === 'loading') return <PanelRoot><p role="status">正在读取入口配置…</p></PanelRoot>
     if (status === 'error') return <PanelRoot><p role="alert">{registryError} 请刷新后重试。</p></PanelRoot>
-    if (viewMode) return <PanelRoot className={css.panel}><div className={css.content}><p>当前工作区、插件与设置属于所选宿主；开发机连接由你的入口管理。</p><button onClick={() => { const entry = snapshot.destinations.find(d => d.id === snapshot.entryId); if (entry) open(entry.id) }}>返回入口管理连接</button></div>{!(globalThis as any).__DSH_LIVESHARE_VIEWER__ && <MembershipPanel ctx={ctx} />}</PanelRoot>
+    if (viewMode) return <PanelRoot className={css.panel}><div className={css.content}><p>当前工作区、插件与设置属于所选宿主；开发机连接由你的入口管理。</p><button onClick={() => { const entry = snapshot.destinations.find(d => d.id === snapshot.entryId); if (entry) open(entry.id) }}>返回入口管理连接</button></div>{!(globalThis as any).__DSH_LIVESHARE_VIEWER__ && <MembershipPanel ctx={ctx} initialHost={host} />}</PanelRoot>
     return <PanelRoot className={css.panel}>
       <div className={css.manager}>
         <UnderlineTabs tabs={[...(connections.canJoin() ? [{ id: 'received' as const, label: '接受协作邀请' }] : []), { id: 'members', label: '邀请其他人' }, { id: 'connections', label: '我的开发机' }]}
           value={section} onChange={next => { setSection(next); setName(''); setAddress(''); setError(''); setNotice(''); setEditing(null) }} label="连接与共享" />
-        {section === 'members' ? <MembershipPanel ctx={ctx} /> :
+        {section === 'members' ? <MembershipPanel ctx={ctx} initialHost={host} /> :
         <div className={`${css.content} ${css.dashboard}`} data-collaboration-manager>
           <section className={css.directory} aria-label={joining ? '收到的邀请' : '已保存的连接'}>
             <h3 className={css.sectionTitle}>{joining ? '收到的邀请' : '已保存的连接'} <span>{destinations.length}</span></h3>
@@ -233,7 +236,7 @@ export function apply(ctx: any): void {
     useEffect(() => { if (visible) ref.current?.showModal(); else ref.current?.close() }, [visible])
     return <dialog ref={ref} className={css.dialog} aria-label="管理开发机连接" onCancel={() => setManaging(false)} onClose={() => setManaging(false)}>
       <button className={css.close} aria-label="关闭连接管理" onClick={() => setManaging(false)}>×</button>
-      {visible && <><PanelHeader title="开发机连接" moreLabel="更多" /><Manager /></>}
+      {visible && <><PanelHeader title="开发机连接" moreLabel="更多" /><Manager host={hostSettings} /></>}
     </dialog>
   }
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({ name: 'shell.overlay', id: 'collaboration-connections' }, Overlay))

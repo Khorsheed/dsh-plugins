@@ -25,12 +25,12 @@ function membership(grant: PermissionGrant, section: Section, id: string): strin
   if (section === 'workspace') return grant.memberWorkspaces.includes(id) ? '工作区成员' : ''
   return grant.sharedSessions.includes(id) ? '会话分享' : ''
 }
-export function MembershipPanel({ ctx, initialSessionId }: { ctx: any; initialSessionId?: string }) {
+export function MembershipPanel({ ctx, initialSessionId, initialHost = false }: { ctx: any; initialSessionId?: string; initialHost?: boolean }) {
   const linkId = useId()
   const list = ctx.get('sessions')?.list
   const sessions = useSyncExternalStore<SessionList | undefined>(list?.subscribe ?? noSubscription, list?.getSnapshot ?? noSessions)
   const [context, setContext] = useState<ManagementContext>(), [error, setError] = useState(''), [busy, setBusy] = useState(false)
-  const [section, setSection] = useState<Section>(initialSessionId ? 'session' : 'workspace'), [filter, setFilter] = useState(initialSessionId ?? '')
+  const [section, setSection] = useState<Section>(initialSessionId ? 'session' : initialHost ? 'host' : 'workspace'), [filter, setFilter] = useState(initialSessionId ?? '')
   const [inviting, setInviting] = useState(false)
   const [until, setUntil] = useState('')
   const [link, setLink] = useState(''), [notice, setNotice] = useState('')
@@ -137,7 +137,7 @@ export function MembershipPanel({ ctx, initialSessionId }: { ctx: any; initialSe
     {section === 'host' && <section className={css.memberBlock}>
       {context.owner && <label className={css.checkRow}><input type="checkbox" checked={context.state.enabled} disabled={busy} onChange={e => { void update({ action: 'enable', enabled: e.target.checked }) }} />允许成员连接此宿主</label>}
     </section>}
-    {!context.state.enabled && <p role="status">成员接入已关闭，可在协作插件的「宿主管理」开启。</p>}
+    {!context.state.enabled && <p role="status">成员接入已关闭。{context.owner && section !== 'host' && <button type="button" onClick={() => initialSessionId ? ctx.get('collaborationUi')?.openHostSettings() : changeSection('host')}>前往宿主管理 ›</button>}</p>}
     {!initialSessionId && section !== 'host' && <label className={css.scopePicker}>{kind}<select aria-label={kind} disabled={busy} value={id} onChange={e => { setFilter(e.target.value); setInviting(false); setNotice(''); setLink('') }}>
       {!resource && <option value="">{resources.length ? '请选择' : '暂无可选'}{kind}</option>}{resources.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>}
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}

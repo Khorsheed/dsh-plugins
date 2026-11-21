@@ -296,3 +296,23 @@ it('lists workspace collaborators and session guests only within their current s
   await grant(bob, { memberWorkspaces: [] })
   expect(await people('shared')).toMatchObject([{ label: alice.subjectId }])
 })
+
+it('edits only the authenticated profile, without granting access to another session', async () => {
+  const { service, grant, ctx, root } = await fixture(false)
+  const rpc = (peer: any, method: string, request: object) => service.handle('collaborationMembers/' + method,
+    { args: { request } }, new AbortController().signal, peer)
+  const owner = ctx.connection.browserPeer
+  expect(await rpc(owner, 'profile', { sessionId: 'shared', name: 'Alice', avatar: '🌙' })).toMatchObject({ ok: true })
+  await service.store.update({ action: 'enable', revision: service.store.snapshot().revision, enabled: true })
+  await grant(bob, { sharedSessions: ['shared'] })
+  const peer = service.admitVerifiedAccount(bob)
+  expect(await rpc(peer, 'profile', { sessionId: 'private', name: 'Wrong', avatar: '' })).toMatchObject({ ok: false })
+  expect(await rpc(peer, 'profile', { sessionId: 'shared', name: 'B', avatar: '🎮', id: 'owner' })).toMatchObject({ ok: true })
+  expect(await rpc(peer, 'profile', { sessionId: 'shared', name: ' ', avatar: '' })).toMatchObject({ ok: false })
+  expect(await rpc(owner, 'people', { sessionId: 'shared' })).toMatchObject({ ok: true, value: {
+    ownerProfiles: [{ name: 'Alice', avatar: '🌙' }], people: [{ label: 'B', avatar: '🎮' }],
+  } })
+  const stored = JSON.parse(await readFile(join(root, 'members.json'), 'utf8'))
+  expect(stored.members[0].grant.sharedSessions).toEqual(['shared'])
+  expect(stored.ownerProfiles[0].name).toBe('Alice')
+})

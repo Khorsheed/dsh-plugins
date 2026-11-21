@@ -63,7 +63,30 @@ it.each([false, true])('gates roster and toolbar invitations on host admission (
   applyPeople({ inject: (_keys: string[], apply: (ctx: unknown) => void) => apply(scope) })
   if (!People) throw Error('Missing members view')
   render(<><People sessionId="ordinary" />{actions.map((Action, i) => <Action key={i} sessionId="ordinary" />)}</>)
-  expect(await screen.findByText(enabled ? /还没有其他协作者/ : /成员接入已关闭/)).toBeTruthy()
-  expect(screen.getByText('宿主用户')).toBeTruthy()
+  expect(await screen.findByText(enabled ? /1 人/ : /成员接入已关闭/)).toBeTruthy()
+  expect(screen.getByText('管理员')).toBeTruthy()
   expect(screen.queryAllByRole('button', { name: '邀请协作者' })).toHaveLength(enabled ? 3 : 0)
+})
+
+it('attributes owner messages to the profile in effect when the host recorded the message', async () => {
+  const sources = [{ kind: 'user' }, { kind: 'user' }, { kind: 'user' }]
+  const nodes = sources.map((source, i) => ({ data: { kind: 'user', source, time: i * 1000 } }))
+  const state = { available: true, people: [{ label: 'Bob' }], additionalAccess: false,
+    ownerProfiles: [{ name: 'Alice', avatar: '🌙', since: 100 }, { name: 'Alice QA', avatar: '🎮', since: 2000 }] }
+  let Author: React.ComponentType<any> | undefined
+  const scope = {
+    connection: { rpc: { call: async () => ({ ok: true, value: state }) } },
+    get: () => ({ binding: () => ({ target: () => ({ getSnapshot: () => ({ nodes }) }) }) }), provide: () => {}, inject: () => {},
+    slots: {
+      inject: (key: string, callback: () => void) => { if (key === 'conversation.chat.user.before') callback() },
+      register: (_slot: unknown, renderer: React.ComponentType<any>) => { Author = renderer },
+    },
+  }
+  applyPeople({ inject: (_keys: string[], apply: (ctx: unknown) => void) => apply(scope) })
+  if (!Author) throw Error('Missing message author')
+  const Label = Author
+  render(<>{sources.map((source, i) => <Label key={i} sessionId="s" source={source} matched={{ name: '管理员', host: true }} />)}</>)
+  await screen.findByText('管理员')
+  expect(screen.getByText('Alice')).toBeTruthy()
+  expect(screen.getByText('Alice QA')).toBeTruthy()
 })

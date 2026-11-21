@@ -1,7 +1,9 @@
+import type { OwnerProfile } from '../profile.ts'
 export interface PeopleSnapshot {
+  ownerProfiles?: readonly OwnerProfile[]
   available: boolean
   accessEnabled?: boolean
-  people: readonly { identityKey: string; label: string; mode: 'view' | 'write' }[]
+  people: readonly { identityKey: string; label: string; avatar?: string; mode: 'view' | 'write' }[]
   additionalAccess: boolean
   currentIdentityKey?: string
 }
@@ -14,7 +16,7 @@ export function actorKey(actor: any): string | undefined {
 }
 export function humanAuthor(source: any): HumanAuthor | undefined {
   if (source?.kind !== 'user') return
-  if (!source.principal || source.principal.kind === 'owner') return { name: '宿主用户', host: true }
+  if (!source.principal || source.principal.kind === 'owner') return { name: '管理员', host: true }
   if (!['share-viewer', 'collaboration-member'].includes(source.principal.kind)) return
   const key = actorKey(source.principal.actor)
   if (!key) return

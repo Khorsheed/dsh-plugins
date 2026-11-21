@@ -157,11 +157,21 @@ export function installMemberAccess(ctx: any, directory: string, registry?: Mach
         try {
           await ready; signal.throwIfAborted(); peer.signal.throwIfAborted()
           if (peer.principal.kind !== 'owner' && peer.principal.kind !== 'collaboration-member') return deny()
-          if (!['collaborationMembers/state', 'collaborationMembers/update', 'collaborationMembers/context', 'collaborationMembers/people'].includes(endpoint)) throw new MemberError('not-found', '不支持的成员操作。')
+          if (!['collaborationMembers/state', 'collaborationMembers/update', 'collaborationMembers/context', 'collaborationMembers/people', 'collaborationMembers/profile'].includes(endpoint)) throw new MemberError('not-found', '不支持的成员操作。')
           const request = payload?.args?.request
           const sessionId = request?.sessionId
-          if (endpoint.endsWith('/people') && (typeof sessionId !== 'string' || !sessionId || sessionId.length > 200)) return deny()
-          if (scope.remoteAccess.decide({ principal: peer.principal, action: endpoint, resources: endpoint.endsWith('/people') ? [{ kind: 'session', id: sessionId }] : [{ kind: 'global' }] }).kind !== 'allow') return deny()
+          const sessionScoped = endpoint.endsWith('/people') || endpoint.endsWith('/profile')
+          if (sessionScoped && (typeof sessionId !== 'string' || !sessionId || sessionId.length > 200)) return deny()
+          const checkAccess = () => {
+            if (scope.remoteAccess.decide({ principal: peer.principal, action: endpoint, resources: sessionScoped ? [{ kind: 'session', id: sessionId }] : [{ kind: 'global' }] }).kind !== 'allow') return deny()
+          }
+          checkAccess()
+          if (endpoint.endsWith('/profile')) {
+            await store.saveMyProfile(peer.principal, request, () => {
+              signal.throwIfAborted(); peer.signal.throwIfAborted(); checkAccess()
+            })
+            return { ok: true, value: true }
+          }
           if (endpoint.endsWith('/people')) {
             const state = store.snapshot()
             const people = state.enabled ? state.members.flatMap(member => {
@@ -169,9 +179,9 @@ export function installMemberAccess(ctx: any, directory: string, registry?: Mach
               if (!grant || !(grant.sharedSessions.includes(sessionId) || grant.memberWorkspaces.some(id => resources.sessionsIn(id).includes(sessionId)))) return []
               const principal = { kind: 'collaboration-member', memberId: member.id, actor: { ...member.account, displayName: member.name } }
               const can = (action: string) => scope.remoteAccess.decide({ principal, action, resources: [{ kind: 'session', id: sessionId }] }).kind === 'allow'
-              return can('session/list') ? [{ identityKey: accountId(member.account), label: member.name, mode: can('session/prompt') ? 'write' : 'view' }] : []
+              return can('session/list') ? [{ identityKey: accountId(member.account), label: member.name, avatar: member.avatar ?? '', mode: can('session/prompt') ? 'write' : 'view' }] : []
             }) : []
-            return { ok: true, value: { available: state.enabled, people, additionalAccess: false, ...(peer.principal.kind === 'collaboration-member' ? { currentIdentityKey: accountId(peer.principal.actor) } : {}) } }
+            return { ok: true, value: { available: state.enabled, ownerProfiles: state.ownerProfiles ?? [], people, additionalAccess: false, ...(peer.principal.kind === 'collaboration-member' ? { currentIdentityKey: accountId(peer.principal.actor) } : {}) } }
           }
           if (endpoint.endsWith('/context')) {
             const provider: AdmissionProvider | undefined = scope.get('collaborationAdmission')
@@ -217,7 +227,7 @@ export function installMemberAccess(ctx: any, directory: string, registry?: Mach
     })
     // Gateway owns the shared /api interceptor. Exact owner routes coexist with it;
     // authenticated member transport calls the same handler with its verified Peer.
-    for (const method of ['state', 'update', 'context', 'people']) scope.connection.fetch.register({
+    for (const method of ['state', 'update', 'context', 'people', 'profile']) scope.connection.fetch.register({
       path: '/api/collaborationMembers/' + method, methods: ['POST'], requestBody: 'buffered',
       fetch: (request: Request) => service.fetch(request, scope.connection.browserPeer),
     })

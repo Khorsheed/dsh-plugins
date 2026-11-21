@@ -13,7 +13,7 @@ describe('human attribution', () => {
   it('does not assign a personal name to historical owner input or decorate system input', () => {
     expect(humanAuthor({ kind: 'system' })).toBeUndefined()
     const host = humanAuthor({ kind: 'user' })!
-    expect(host.name).toBe('宿主用户')
+    expect(host.name).toBe('管理员')
     expect(authorSide(host, false)).toBe('self')
     expect(authorSide(host, true)).toBe('other')
   })

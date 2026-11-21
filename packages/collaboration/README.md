@@ -16,7 +16,7 @@ Open a joined share from the sidebar. Choose **Leave collaboration** under recei
 
 Agent tools follow the target’s execution policy. Revoking an invitation closes access and stops attributed work on providers that support cancellation.
 
-New conversations are ordinary Sessions. Install Room and configure a local-agent provider on the target when you need persistent Agent members; ask the Agent to invite a member using Room's existing tools. Your messages appear on the right, other humans on the left. Historical owner messages without personal identity remain labeled “Host user”.
+New conversations are ordinary Sessions. Install Room and configure a local-agent provider on the target when you need persistent Agent members; ask the Agent to invite a member using Room's existing tools. Your messages appear on the right, other humans on the left. Use Edit profile on your own row in Members to choose a name and avatar. The host appears as “Administrator” until named. Older host messages keep their original attribution.
 
 ## Compatibility
 

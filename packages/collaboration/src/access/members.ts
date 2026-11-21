@@ -1,3 +1,4 @@
+import { avatarChoices, type Profile, type OwnerProfile } from '../profile.ts'
 import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -6,13 +7,13 @@ import { emptyGrant, PERMISSIONS, parseGrant, permissionBindings, type Binding, 
 
 export interface Account { providerId: string; tenantId: string; subjectId: string }
 export type Applicant = Account & { displayName?: string }
-export interface Member { id: string; account: Account; name: string; grant: PermissionGrant; expiresAt: number | null }
+export interface Member { id: string; account: Account; name: string; avatar?: string; grant: PermissionGrant; expiresAt: number | null }
 export interface WorkspaceInvite {
   id: string; kind: 'workspace' | 'session'; resource: string; title: string
   recipient: Account | null; applicants: Applicant[]; memberId: string | null
   singleUse?: true; claimUntil: number; expiresAt: number | null; revoked: boolean
 }
-export interface MemberState { version: 2; revision: number; enabled: boolean; members: Member[]; invites?: WorkspaceInvite[] }
+export interface MemberState { version: 2; revision: number; enabled: boolean; members: Member[]; ownerProfiles?: OwnerProfile[]; invites?: WorkspaceInvite[] }
 export interface MemberPrincipal { kind: 'collaboration-member'; memberId: string; actor: Account & { displayName: string } }
 export class MemberError extends Error {
   constructor(readonly code: string, message: string) { super(message) }
@@ -20,6 +21,10 @@ export class MemberError extends Error {
 function text(value: unknown, max: number): string {
   if (typeof value !== 'string' || !value.trim() || value.length > max || /[\x00-\x1f\x7f]/.test(value)) throw new MemberError('invalid-member', '成员信息不完整。')
   return value.trim()
+}
+function profileOf(value: any): Profile {
+  if (!avatarChoices.some(avatar => avatar === value?.avatar)) throw new MemberError('invalid-avatar', '请选择列表中的头像。')
+  return { name: text(value.name, 80), avatar: value.avatar }
 }
 export function accountOf(input: any): Account {
   const part = (value: unknown) => {
@@ -63,6 +68,9 @@ function effective(state: MemberState, member: Member | undefined): Member | und
   const ends = [...(direct ? [member.expiresAt] : []), ...invites.map(i => i.expiresAt)].filter((n): n is number => n !== null)
   return { ...member, grant, expiresAt: ends.length ? Math.min(...ends) : null }
 }
+function accessFingerprint(member: Member | undefined) {
+  return member && JSON.stringify([member.account, member.grant, member.expiresAt])
+}
 function parse(input: any): MemberState {
   if ((input?.version !== 1 && input?.version !== 2) || !Number.isSafeInteger(input.revision) || input.revision < 0 || typeof input.enabled !== 'boolean' || !Array.isArray(input.members) || input.members.length > 1000) throw Error('invalid-members')
   const ids = new Set<string>(), accounts = new Set<string>()
@@ -75,12 +83,15 @@ function parse(input: any): MemberState {
     const old = row.grant
     const grant = input.version === 1 ? parseGrant({ memberWorkspaces: old.memberWorkspaces, sharedSessions: old.sharedSessions,
       permissions: old.permissions.filter((p: string) => Object.hasOwn(PERMISSIONS, p)), settings: old.settings, credentials: old.credentials }) : parseGrant(old)
-    return { id, account, name: text(row.name, 80), grant, expiresAt: expiry(row.expiresAt) }
+    return { id, account, ...profileOf({ name: row.name, avatar: row.avatar ?? '' }), grant, expiresAt: expiry(row.expiresAt) }
   })
   if (input.invites !== undefined && (!Array.isArray(input.invites) || input.invites.length > 1000)) throw Error('invalid-invitations')
   const invites: WorkspaceInvite[] = (input.invites ?? []).map(readInvite)
   if (new Set(invites.map(i => i.id)).size !== invites.length) throw Error('duplicate-invitation')
-  return { version: 2, revision: input.revision, enabled: input.enabled, members, ...(invites.length ? { invites } : {}) }
+  return { version: 2, revision: input.revision, enabled: input.enabled, members, ...(input.ownerProfiles ? { ownerProfiles: input.ownerProfiles.map((item: OwnerProfile) => {
+    if (!Number.isSafeInteger(item.since)) throw Error('invalid-profile-time')
+    return { ...profileOf(item), since: item.since }
+  }) } : {}), ...(invites.length ? { invites } : {}) }
 }
 
 /** Target-owned membership; account verification belongs to the admission adapter, never this JSON file. */
@@ -107,10 +118,10 @@ export class TargetMembers {
       if (stamp === this.stamp && !this.fault) return
       const next = parse(JSON.parse(readFileSync(this.file, 'utf8')))
       const ids = [...new Set([...this.state.members, ...next.members].map(member => member.id))].filter(id =>
-        this.state.enabled !== next.enabled || JSON.stringify(this.state.invites?.filter(i => i.memberId === id)) !== JSON.stringify(next.invites?.filter(i => i.memberId === id)) || JSON.stringify(this.state.members.find(m => m.id === id)) !== JSON.stringify(next.members.find(m => m.id === id)))
+        this.state.enabled !== next.enabled || JSON.stringify(this.state.invites?.filter(i => i.memberId === id)) !== JSON.stringify(next.invites?.filter(i => i.memberId === id)) || accessFingerprint(this.state.members.find(m => m.id === id)) !== accessFingerprint(next.members.find(m => m.id === id)))
       const initial = !this.stamp
       this.state = next; this.stamp = stamp; this.fault = undefined
-      if (!initial) void this.changed(ids).catch(() => {})
+      if (!initial && ids.length) void this.changed(ids).catch(() => {})
     } catch (error: any) {
       if (error.code === 'ENOENT' && !this.stamp && !this.state.members.length && !this.state.enabled) return
       const ids = this.state.members.map(member => member.id)
@@ -156,7 +167,10 @@ export class TargetMembers {
   leaveGuest(id: string, actor: Applicant) {
     return this.mutate({ action: 'guest-leave', id }, () => {}, applicantOf(actor))
   }
-  private mutate(input: any, authorize: (current: MemberState) => void, applicant?: Applicant): Promise<MemberState> {
+  saveMyProfile(principal: { kind: 'owner' } | MemberPrincipal, profile: Profile, authorize: () => void) {
+    return this.mutate({ action: 'profile', ...profileOf(profile) }, authorize, undefined, principal)
+  }
+  private mutate(input: any, authorize: (current: MemberState) => void, applicant?: Applicant, self?: { kind: 'owner' } | MemberPrincipal): Promise<MemberState> {
     const result = this.tail.then(async () => {
       if (!this.ready) throw new MemberError('not-ready', '成员授权正在加载。')
       this.refresh()
@@ -168,10 +182,22 @@ export class TargetMembers {
       try {
         let current = this.state
         try { current = parse(JSON.parse(await readFile(this.file, 'utf8'))) } catch (error: any) { if (error.code !== 'ENOENT') throw new MemberError('storage-unavailable', '成员授权存储不可用。') }
-        if (!applicant && input?.revision !== current.revision) throw new MemberError('conflict', '授权已更新，请刷新后重试。')
+        if (!applicant && !self && input?.revision !== current.revision) throw new MemberError('conflict', '授权已更新，请刷新后重试。')
         authorize(structuredClone(current))
         const next = structuredClone(current), changed = new Set<string>()
-        if (input.action === 'enable' && typeof input.enabled === 'boolean') {
+        if (self) {
+          const profile = profileOf(input)
+          if (self.kind === 'owner') {
+            const profiles = next.ownerProfiles ??= []
+            const last = profiles.at(-1)
+            if (last?.name === profile.name && last.avatar === profile.avatar) return current
+            profiles.push({ ...profile, since: Date.now() })
+          } else {
+            const m = next.members.find(m => m.id === self.memberId && accountId(m.account) === accountId(self.actor))
+            if (!m || !effective(next, m)) throw new MemberError('denied', '此成员身份已失效。')
+            Object.assign(m, profile)
+          }
+        } else if (input.action === 'enable' && typeof input.enabled === 'boolean') {
           next.enabled = input.enabled
           for (const member of next.members) changed.add(member.id)
         } else if (input.action === 'invite') {
@@ -229,7 +255,7 @@ export class TargetMembers {
           if (!previous && next.members.length >= 1000) throw new MemberError('limit', '成员数量已达上限。')
           let grant: PermissionGrant
           try { grant = parseGrant(input.grant) } catch { throw new MemberError('invalid-grant', '授权范围无效；不能通过设置或凭据修改协作自身的权限。') }
-          const member: Member = { id: previous?.id ?? randomUUID(), account, name: text(input.name, 80), grant, expiresAt: expiry(input.expiresAt) }
+          const member: Member = { id: previous?.id ?? randomUUID(), account, name: text(input.name, 80), ...(previous?.avatar ? { avatar: previous.avatar } : {}), grant, expiresAt: expiry(input.expiresAt) }
           next.members = [...next.members.filter(row => row.id !== member.id), member]
           changed.add(member.id)
         } else if (input.action === 'revoke') {
@@ -253,7 +279,7 @@ export class TargetMembers {
         // Refresh the file stamp without triggering an additional change notification for our own write.
         this.stamp = ''
         this.refresh()
-        await this.changed([...changed])
+        if (!self) await this.changed([...changed])
         return this.snapshot()
       } finally { await lock.close(); await unlink(lockPath) }
     })

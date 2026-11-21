@@ -35,3 +35,5 @@ A personal loopback DSH host redeemed a workspace invitation on a root-mounted p
 The invitation panel uses the native session list for titles. Opening one conversation scopes the request to that session. Refreshes avoid folding stored conversation logs. The host roster remains visible when admission is off and explains how to enable it.
 
 The host admission switch controls invitation buttons in both the conversation toolbar and the member list. The native plus button opens a session-bound single-use invitation. Closing admission hides these actions while retaining the host roster and the separate Liveshare controls.
+
+Room and standalone conversations use the same self-profile editor. Profile changes are bound to the authenticated caller, independent of workspace permissions. Room owns the agent section and the first invite action. Host chat labels use the message time and host profile effective at that time.
