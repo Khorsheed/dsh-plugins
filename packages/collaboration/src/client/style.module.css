@@ -85,8 +85,8 @@
 .machineName { font-size: var(--dsh-panel-text-title, 16px); }
 .destination .address { font-variant-numeric: tabular-nums; }
 .destination .actions { margin-top: 6px; gap: 4px; }
-.destination .actions button { padding: 6px 9px; background: transparent; }
-.destination .actions button:hover { background: var(--dsw-alias-interactive-bg-hover, #8882); }
+.destination .actions > button { padding: 6px 9px; background: transparent; }
+.destination .actions > button:hover { background: var(--dsw-alias-interactive-bg-hover, #8882); }
 .destination .actions .open { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
 .rename { display: flex; flex-wrap: wrap; gap: 4px; }
 .rename input { flex: 1 1 10em; min-width: 0; }
@@ -236,3 +236,62 @@
 .content .accessRow input:checked { background: var(--accent); border-color: var(--accent); }
 .accessRow input:checked::before { transform: translateX(12px); background: white; }
 .accessRow input:disabled { opacity: .55; }
+
+.listHeading, .formActions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.formActions { justify-content: flex-end; }
+.fleet { grid-template-columns: minmax(0, 1fr); gap: 12px; max-width: 880px; }
+.fleet .directory .list { margin-top: 16px; gap: 12px; }
+.fleet .listHeading .sectionTitle { gap: 10px; }
+.fleet .addButton, .fleet .submit {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 13px;
+  background: var(--dsw-alias-label-primary, CanvasText); color: var(--dsw-alias-bg-layer-1, Canvas); font-weight: 600;
+}
+.fleet .destination {
+  grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 16px;
+  padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--dsw-alias-bg-layer-1, Canvas);
+}
+.fleet .destination > :not(.identity, .actions) { grid-column: 1 / -1; }
+.fleet .identity { padding: 16px 0 16px 18px; gap: 5px 12px; }
+.fleet .identity .initial {
+  grid-row: 1 / 3; width: 38px; height: 38px; border: 0; border-radius: 10px;
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--dsw-alias-bg-layer-1, Canvas));
+}
+.fleet [data-current=true] .initial { color: var(--dsw-alias-label-secondary, GrayText); background: var(--dsw-alias-interactive-bg-hover, #8882); }
+.fleet .connectionMeta { grid-column: 3; grid-row: 1; justify-content: flex-start; gap: 8px; }
+.fleet .connectionMeta > span:first-child { border-radius: 5px; padding: 2px 6px; background: var(--dsw-alias-interactive-bg-hover, #8882); }
+.fleet .identity { grid-template-columns: auto fit-content(60%) minmax(0, 1fr); }
+.fleet .machineName, .fleet .rename { grid-column: 2; grid-row: 1; }
+.fleet .identity:has(.rename) .rename { grid-column: 2 / -1; }
+.fleet .identity:has(.rename) .connectionMeta { display: none; }
+.fleet .address { grid-column: 2 / -1; grid-row: 2; }
+.fleet .actions { justify-self: end; align-items: center; margin: 0; padding-inline-end: 14px; }
+.fleet .actions .open { padding: 6px 12px; border: 1px solid var(--line); color: inherit; background: transparent; font-weight: 500; }
+.fleet .moreButton { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; background: transparent; color: var(--dsw-alias-label-secondary, GrayText); }
+.fleet .moreButton:hover, .fleet .moreButton[aria-expanded=true] { background: var(--dsw-alias-interactive-bg-hover, #8882); }
+.fleet .destination > .accessRow, .fleet .machineAccess {
+  padding: 9px 18px; border-top: 1px solid var(--line); border-radius: 0 0 12px 12px;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary, CanvasText) 2.5%, var(--dsw-alias-bg-layer-1, Canvas));
+}
+.fleet .machineAccess { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; }
+.fleet .machineAccess > details[open] { width: 100%; }
+.fleet .machineAccess .accessRow { border: none; padding: 0; }
+.fleet .accessRow { min-height: 26px; }
+.fleet .accessRow button { background: transparent; color: var(--dsw-alias-label-secondary, GrayText); padding: 3px 0 3px 8px; }
+.fleet .accessRow button:hover { color: var(--accent); }
+.fleet .destination > p { margin: 0; padding: 0 18px 10px; }
+.fleet .destination > .form { border-top: 1px solid var(--line); padding: 14px 18px; }
+.fleet .setup { margin-top: 12px; background: var(--dsw-alias-bg-layer-1, Canvas); }
+.fleet .setup .form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.fleet .setup :is(.hint, .formActions) { grid-column: 1 / -1; }
+@container dsh-panel (max-width: 560px) {
+  .fleet .destination { gap: 0 6px; }
+  .fleet .identity { grid-template-columns: auto minmax(0, 1fr); padding: 12px 0 12px 12px; gap: 3px 9px; }
+  .fleet .identity .initial { grid-row: 1 / 4; width: 32px; height: 32px; }
+  .fleet .connectionMeta { grid-column: 2; grid-row: 2; }
+  .fleet .connectionMeta > span:first-child { background: transparent; padding: 0; }
+  .fleet .address { grid-row: 3; }
+  .fleet .actions { padding-inline-end: 6px; }
+  .fleet .actions .open { padding-inline: 6px; }
+  .fleet .destination > .accessRow, .fleet .machineAccess { padding-inline: 12px; }
+  .fleet .setup .form { grid-template-columns: minmax(0, 1fr); }
+}

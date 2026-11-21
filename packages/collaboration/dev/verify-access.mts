@@ -48,6 +48,7 @@ try {
   assert.equal((await access('check', id!)).value.state, 'sign-in-required')
   await page.reload({ waitUntil: 'domcontentloaded' })
   await page.waitForSelector('[aria-label="插件"]'); await manager()
+  await page.click(`[data-connection-id="${id}"] [aria-haspopup="menu"]`)
   await click('授权连接', id!)
   await page.type('[aria-label="目标启动登录链接"]', target.url)
   const [authorized] = await Promise.all([
@@ -96,7 +97,9 @@ try {
   finally { assert.equal((await rpc('credentials/unset', { ref })).ok, true) }
   pass('the stored grant creates a native session and saves/removes a disposable target credential without remote-access policy bypasses')
 
-  await manager(); await click('断开授权', id!)
+  await manager()
+  await page.click(`[data-connection-id="${id}"] [aria-haspopup="menu"]`)
+  await click('断开授权', id!)
   await page.waitForFunction((id: string) => [...document.querySelectorAll('[data-connection-id]')].find(e => e.getAttribute('data-connection-id') === id)?.textContent?.includes('需要授权'), {}, id)
   assert.equal((await access('check', id!)).value.state, 'sign-in-required')
   assert.equal(yaml.parse(await readFile(entry.home + '/credentials.yaml', 'utf8')).records[targetCredentialKey(id!)], undefined)

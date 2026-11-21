@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { IconLayersOutlineRegular, IconGlobeOutlineRegular, IconEllipsisOutlineRegular, IconPlusOutlineRegular, Menu } from '@deepseek-ai/dsh-client-ui-primitives'
 import { PanelRoot, PanelHeader, UnderlineTabs } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import { membershipPath, oncePath } from '../member-link.ts'
 import { Connections, MACHINE_SETTINGS_HASH, type ConnectionAdapter, type ConnectionState } from './connections.ts'
@@ -16,6 +17,17 @@ export interface CollaborationUi {
 
 const labels: Record<ConnectionState, string> = { pending: '待宿主确认', saved: '已保存 · 尚未验证', checking: '正在检查…', ready: '已验证', authenticated: '认证已验证', 'sign-in-required': '需要授权', unavailable: '暂不可用', unsupported: '暂不支持此连接' }
 export const inject = ['slots']
+
+interface ConnectionAction { label: string; run: () => void; disabled?: boolean; danger?: boolean }
+
+function MachineOptions({ name, actions }: { name: string; actions: ConnectionAction[] }) {
+  const [expanded, setExpanded] = useState(false)
+  if (!actions.length) return null
+  return <Menu open={expanded} align="end" dense autoFocus items={actions.map(({ label, disabled, danger }) => ({ id: label, label, disabled: !!disabled, danger: !!danger }))}
+    onClose={() => setExpanded(false)} onSelect={label => { setExpanded(false); actions.find(action => action.label === label)?.run() }}
+    anchor={<button type="button" className={css.moreButton} aria-label={name + '的更多操作'} title="更多操作"
+      aria-haspopup="menu" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}><IconEllipsisOutlineRegular size={18} /></button>} />
+}
 
 function RemoteMachineAccess({ connections, id, status, manage }: { connections: Connections; id: string; status: ConnectionState; manage: () => void }) {
   const [enabled, setEnabled] = useState<boolean | null>()
@@ -133,6 +145,8 @@ export function apply(ctx: any): void {
     let oneTime = true
     try { oneTime = oncePath.test(new URL(address).pathname) } catch { /* The invitation may still be incomplete. */ }
     const [editing, setEditing] = useState<string | null>(null), [rename, setRename] = useState('')
+    const [adding, setAdding] = useState(false)
+    const addButton = useRef<HTMLButtonElement>(null)
     const [saving, setSaving] = useState(false)
     const [authorizing, setAuthorizing] = useState<string | null>(null), [loginUrl, setLoginUrl] = useState('')
     const attempt = async (action: () => void | Promise<void>) => { try { await action(); setError('') } catch (error) { setError(error instanceof Error ? error.message : '操作失败，请重试。') } }
@@ -147,35 +161,72 @@ export function apply(ctx: any): void {
     if (status === 'error') return <PanelRoot><p role="alert">{registryError} 请刷新后重试。</p></PanelRoot>
     const returnToEntry = <button type="button" onClick={() => { if (snapshot.entryId) open(snapshot.entryId) }}>返回入口管理连接</button>
     if (participantView) return <PanelRoot className={css.panel}><div className={css.content}>{returnToEntry}</div></PanelRoot>
+    const setup = !viewMode && <section className={css.setup} aria-label={joining ? '接受邀请' : '添加开发机'}>
+      <h3 className={css.sectionTitle}>{joining ? '添加收到的邀请' : '添加自己的开发机'}</h3>
+      <form className={css.form} onSubmit={event => { event.preventDefault(); if (saving) return
+        setSaving(true); setNotice('')
+        void attempt(async () => {
+          if (joining) { await connections.join(name, address); setNotice(oneTime ? '已加入，可从侧栏打开。' : '已加入，可从「收到的邀请」打开。') }
+          else { await connections.add(name, address); setAdding(false); setNotice('已添加「' + name.trim() + '」。'); addButton.current?.focus() }
+          setName(''); setAddress('')
+        }).finally(() => setSaving(false))
+       }}>
+        <label>{joining ? '邀请链接' : '访问地址'}<input autoFocus={!joining} aria-label={joining ? '协作邀请链接' : '开发机访问地址'} value={address} onChange={e => setAddress(e.target.value)} placeholder="https://…" type="url" required /></label>
+        <label>{joining ? (oneTime ? '你的名字' : '本地名称（可选）') : '开发机名称'}<input aria-label={joining ? '协作名称' : '开发机名称'} value={name} maxLength={80} onChange={e => setName(e.target.value)} placeholder={joining ? '例如：Bob' : '例如：云端游戏开发机'} required={!joining || oneTime} /></label>
+        <p className={css.hint}>{joining ? '粘贴邀请链接，填写你在协作中使用的名字。' : entryMode ? '地址保存在此入口。首次连接自己的开发机时，还需在这里授权。' : '手动添加的地址保存在此浏览器。首次访问时，请在目标页面登录。'}</p>
+        <div className={css.formActions}>{!joining && <button type="button" disabled={saving} onClick={() => { setAdding(false); setAddress(''); setName(''); setError(''); addButton.current?.focus() }}>取消</button>}<button className={css.submit} type="submit" disabled={saving}>{joining ? '加入' : '保存开发机'}</button></div>
+      </form>
+    </section>
     return <PanelRoot className={css.panel}>
       <div className={css.manager}>
         {viewMode && <div className={css.content}>{returnToEntry}</div>}
         <UnderlineTabs tabs={[...(connections.canJoin() ? [{ id: 'received' as const, label: '接受协作邀请' }] : []), { id: 'members', label: '邀请其他人' }, { id: 'connections', label: '我的开发机' }]}
-          value={section} onChange={next => { setSection(next); setName(''); setAddress(''); setError(''); setNotice(''); setEditing(null) }} label="连接与共享" />
+          value={section} onChange={next => { setSection(next); setName(''); setAddress(''); setError(''); setNotice(''); setEditing(null); setAdding(false); setAuthorizing(null); setLoginUrl('') }} label="连接与共享" />
         {section === 'members' ? <MembershipPanel ctx={ctx} onOpenSettings={() => setSection('connections')} /> :
-        <div className={`${css.content} ${css.dashboard}`} data-collaboration-manager>
+        <div className={`${css.content} ${css.dashboard} ${joining ? '' : css.fleet}`} data-collaboration-manager>
           <section className={css.directory} aria-label={joining ? '收到的邀请' : '开发机列表'}>
-            <h3 className={css.sectionTitle}>{joining ? '收到的邀请' : '开发机列表'} <span>{destinations.length}</span></h3>
+            <div className={css.listHeading}><h3 className={css.sectionTitle}>{joining ? '收到的邀请' : '开发机列表'} <span>{destinations.length}{joining ? '' : ' 台'}</span></h3>
+              {!joining && !viewMode && <button ref={addButton} className={css.addButton} type="button" aria-expanded={adding} onClick={() => { setAdding(!adding); setName(''); setAddress(''); setError(''); setNotice('') }}><IconPlusOutlineRegular size={15} />添加开发机</button>}
+            </div>
+            {!joining && adding && setup}
             {joining && !destinations.length && <p>加入后，可以从这里再次打开分享。</p>}
             <div className={css.list}>
               {destinations.map(destination => {
                 const state = snapshot.statuses[destination.id]?.state ?? 'saved'
                 const isCurrent = !joining && destination.id === local.id
                 const canEditConnection = !viewMode && (destination.id !== local.id || !!current)
-                const type = isCurrent ? '当前开发机' : membershipPath.test(new URL(destination.address).pathname) ? '已加入的分享' : destination.kind ? destinationTypes[destination.kind] : '开发机'
-                return <section key={destination.id} className={css.destination} data-connection-id={destination.id}>
+                const type = isCurrent ? '当前开发机' : membershipPath.test(new URL(destination.address).pathname) ? '已加入的分享' : destination.kind ? destinationTypes[destination.kind] : '远端开发机'
+                const secondary: ConnectionAction[] = []
+                if (canEditConnection) {
+                  if (!isCurrent && destination.kind !== 'bookmark') secondary.push({ label: '检查连接', disabled: saving || state === 'checking',
+                    run: () => void attempt(() => connections.check(destination.id)) })
+                  if (connections.canAuthorize(destination.id)) secondary.push(
+                    { label: '授权连接', disabled: saving, run: () => { setAuthorizing(destination.id); setLoginUrl(''); setError('') } },
+                    { label: '断开授权', disabled: saving, danger: true, run: () => void attempt(async () => {
+                      setSaving(true); try { await connections.disconnect(destination.id) } finally { setSaving(false) }
+                    }) },
+                  )
+                  if (connections.canRename(destination.id)) secondary.push({ label: '重命名', disabled: saving, run: () => { setEditing(destination.id); setRename(destination.name) } })
+                  if (connections.canRemove(destination.id)) secondary.push({ label: membershipPath.test(new URL(destination.address).pathname) ? '退出协作' : '移除连接',
+                    disabled: saving, danger: true, run: () => void attempt(async () => { await connections.remove(destination.id); setNotice(membershipPath.test(new URL(destination.address).pathname) ? '已退出协作。' : '已移除「' + destination.name + '」。') }) })
+                }
+                return <section key={destination.id} className={css.destination} data-current={isCurrent} data-connection-id={destination.id}>
                   <div className={css.identity}>
-                    <span className={css.initial} aria-hidden="true">{Array.from(destination.name)[0]}</span>
+                    <span className={css.initial} aria-hidden="true">{joining ? Array.from(destination.name)[0] : isCurrent ? <IconLayersOutlineRegular size={22} /> : <IconGlobeOutlineRegular size={22} />}</span>
                     <div className={css.connectionMeta}>
                       <span>{type}</span>
-                      <span className={css.status} data-state={state} role="status">{isCurrent ? '已连接' : destination.kind === 'bookmark' ? '已保存在本机' : labels[state]}</span>
+                      {(joining || (!isCurrent && state !== 'saved')) && <span className={css.status} data-state={state} role="status">{destination.kind === 'bookmark' ? '已保存在本机' : labels[state]}</span>}
                     </div>
                     {editing === destination.id ? <form className={css.rename} onSubmit={e => { e.preventDefault(); void saveName(destination.id) }}>
-                      <input aria-label="连接新名称" value={rename} maxLength={80} onChange={e => setRename(e.target.value)} required />
+                      <input autoFocus aria-label="连接新名称" value={rename} maxLength={80} onChange={e => setRename(e.target.value)} required />
                       <button type="submit" disabled={saving}>保存名称</button><button type="button" disabled={saving} onClick={() => setEditing(null)}>取消</button>
                     </form> : <strong className={css.machineName}>{destination.name}</strong>}
                     <span className={css.address}>{destination.address}</span>
                   </div>
+                  {canEditConnection && <div className={css.actions}>
+                    {!isCurrent && (destination.kind === 'bookmark' ? <a className={css.bookmarkOpen} href={destination.address} target="_blank" rel="noreferrer">打开分享</a> : <button className={css.open} disabled={saving} onClick={() => attempt(() => open(destination.id))}>{destination.kind === 'share' || membershipPath.test(new URL(destination.address).pathname) ? '进入协作' : '打开开发机'}</button>)}
+                    {joining ? secondary.map(action => <button key={action.label} disabled={action.disabled} onClick={action.run}>{action.label}</button>) : <MachineOptions name={destination.name} actions={secondary} />}
+                  </div>}
                   {snapshot.statuses[destination.id]?.detail && <p>{snapshot.statuses[destination.id]?.detail}</p>}
                   {isCurrent ? <MachineAccess ctx={ctx} /> : !joining && <RemoteMachineAccess connections={connections} id={destination.id} status={state}
                     manage={() => void attempt(async () => {
@@ -187,49 +238,22 @@ export function apply(ctx: any): void {
                       }
                       open(destination.id, true)
                     })} />}
-                  {canEditConnection && <div className={css.actions}>
-                    {!isCurrent && (destination.kind === 'bookmark' ? <a className={css.bookmarkOpen} href={destination.address} target="_blank" rel="noreferrer">打开分享</a> : <button className={css.open} disabled={saving} onClick={() => attempt(() => open(destination.id))}>{destination.kind === 'share' || membershipPath.test(new URL(destination.address).pathname) ? '进入协作' : '打开开发机'}</button>)}
-                    {!isCurrent && destination.kind !== 'bookmark' && <button disabled={saving || snapshot.statuses[destination.id]?.state === 'checking'} onClick={() => { void connections.check(destination.id).catch(() => setError('连接已移除。')) }}>检查连接</button>}
-                    {connections.canAuthorize(destination.id) && <>
-                      <button disabled={saving} onClick={() => { setAuthorizing(destination.id); setLoginUrl(''); setError('') }}>授权连接</button>
-                      <button disabled={saving} onClick={() => attempt(async () => { setSaving(true); try { await connections.disconnect(destination.id) } finally { setSaving(false) } })}>断开授权</button>
-                    </>}
-                    {connections.canRename(destination.id) && <button disabled={saving} onClick={() => { setEditing(destination.id); setRename(destination.name) }}>重命名</button>}
-                    {connections.canRemove(destination.id) && <button disabled={saving} onClick={() => attempt(async () => { await connections.remove(destination.id); setNotice(membershipPath.test(new URL(destination.address).pathname) ? '已退出协作。' : '已移除连接。') })}>{membershipPath.test(new URL(destination.address).pathname) ? '退出协作' : '移除连接'}</button>}
-                  </div>}
                   {authorizing === destination.id && <form className={css.form} onSubmit={e => {
                     e.preventDefault()
                     if (saving) return
                     const submitted = loginUrl; setLoginUrl(''); setSaving(true)
                     void attempt(async () => { try { await connections.authorize(destination.id, submitted); setAuthorizing(null) } finally { setSaving(false) } })
                   }}>
-                    <p>授权此入口管理你自己的开发机，包括会话、文件与模型设置。此处不是邀请协作者加入 Room。</p>
-                    <label>目标启动登录链接<input aria-label="目标启动登录链接" type="password" autoComplete="off" value={loginUrl} onChange={e => setLoginUrl(e.target.value)} maxLength={4096} required /></label>
-                    <button type="submit" disabled={saving}>确认授权</button>
-                    <button type="button" disabled={saving} onClick={() => { setAuthorizing(null); setLoginUrl('') }}>取消授权</button>
+                    <p>使用目标开发机的启动登录链接授权此入口管理会话、文件和模型设置。</p>
+                    <label>目标启动登录链接<input autoFocus aria-label="目标启动登录链接" type="password" autoComplete="off" value={loginUrl} onChange={e => setLoginUrl(e.target.value)} maxLength={4096} required /></label>
+                    <div className={css.formActions}><button type="button" disabled={saving} onClick={() => { setAuthorizing(null); setLoginUrl('') }}>取消授权</button>
+                      <button type="submit" className={css.submit} disabled={saving}>确认授权</button></div>
                   </form>}
                 </section>
               })}
             </div>
-            {!joining && !viewMode && destinations.some(d => d.id !== local.id && (connections.canRemove(d.id) || connections.canAuthorize(d.id))) &&
-              <p className={css.hint}>断开授权会清除此入口保存的凭据，移除操作还会删除连接记录。目标上的文件和会话会保留。</p>}
           </section>
-          {!viewMode && <section className={css.setup} aria-label="接入方式">
-            <h3 className={css.sectionTitle}>{joining ? '添加收到的邀请' : '添加自己的开发机'}</h3>
-            <form className={css.form} onSubmit={event => { event.preventDefault(); if (saving) return
-              setSaving(true); setNotice('')
-              void attempt(async () => {
-                if (joining) { await connections.join(name, address); setNotice(oneTime ? '已加入，可从侧栏打开。' : '已加入，可从「收到的邀请」打开。') }
-                else await connections.add(name, address)
-                setName(''); setAddress('')
-              }).finally(() => setSaving(false))
-             }}>
-              <label>{joining ? '邀请链接' : '访问地址'}<input aria-label={joining ? '协作邀请链接' : '开发机访问地址'} value={address} onChange={e => setAddress(e.target.value)} placeholder="https://…" type="url" required /></label>
-              <label>{joining ? (oneTime ? '你的名字' : '本地名称（可选）') : '开发机名称'}<input aria-label={joining ? '协作名称' : '开发机名称'} value={name} maxLength={80} onChange={e => setName(e.target.value)} placeholder={joining ? '例如：Bob' : '例如：云端游戏开发机'} required={!joining || oneTime} /></label>
-              <p className={css.hint}>{joining ? '粘贴邀请链接，填写你在协作中使用的名字。' : entryMode ? '地址保存在此入口。首次连接自己的开发机时，还需在这里授权。' : '手动添加的地址保存在此浏览器。首次访问时，请在目标页面登录。'}</p>
-              <button className={css.submit} type="submit" disabled={saving}>{joining ? '加入' : '添加开发机'}</button>
-            </form>
-          </section>}
+          {joining && setup}
           {notice && <p className={css.feedback} role="status">{notice}</p>}
           {error && <p className={css.feedback} role="alert">{error}</p>}
           {snapshot.descriptions.map(text => <p className={css.feedback} key={text} role="note">{text}</p>)}

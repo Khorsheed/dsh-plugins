@@ -39,3 +39,5 @@ The host admission switch controls invitation buttons in both the conversation t
 Room and standalone conversations use the same self-profile editor. Profile changes are bound to the authenticated caller, independent of workspace permissions. Room owns the agent section and the first invite action. Host chat labels use the message time and host profile effective at that time.
 
 Admission belongs to each machine in My machines. Remote cards read a single flag with the saved target authorization. Opening settings navigates to that target, where the existing owner check governs changes. Receiving invitations is independent of local admission.
+
+My machines uses a single list with the target address and admission controls grouped on each card. Opening a machine stays visible. The native overflow menu holds connection maintenance, and adding a machine opens an inline form.

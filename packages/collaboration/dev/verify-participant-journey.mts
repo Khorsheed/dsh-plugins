@@ -40,6 +40,7 @@ try {
     await page.type('[contenteditable="true"]', actor.toUpperCase() + '_LOCAL_DRAFT')
     await manager(page)
     const own = `[data-connection-id="${state.entry.id}"]`
+    await page.click(own + ' button[aria-haspopup="menu"]')
     await page.$eval(own, (row: Element) => [...row.querySelectorAll('button')].find(b => b.textContent === '重命名')!.click())
     await page.$eval('[aria-label="连接新名称"]', (e: HTMLInputElement) => { e.focus(); e.select() })
     await page.type('[aria-label="连接新名称"]', actor === 'alice' ? 'Alice 的实例' : 'Bob 的实例')
