@@ -84,6 +84,13 @@ export const IconPaperclipOutlineMedium = ({ size = 16, className }: IconProps) 
   </svg>
 )
 
+export const IconPlusOutlineRegular = ({ size = 16, className }: IconProps) => (
+  <svg width={size} height={size} className={className} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" strokeWidth={1}>
+    <path d="M8 2V14" stroke="currentColor" />
+    <path d="M2 8H14" stroke="currentColor" />
+  </svg>
+)
+
 export const IconQueueOutlineMedium = ({ size = 14, className }: IconProps) => (
   <svg width={size} height={size} className={className} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" strokeWidth={1.3}>
     <path d="M5 6.75H11" stroke="currentColor" />

@@ -2,8 +2,8 @@
  * Members view: the room session's 成员 conversation-view tab. Owns
  * everything member-related — a card grid (member-color avatar block with the
  * uppercased name, provider/kind, clamped role instructions with an inline
- * expander, status chip, per-card [轨迹→] [编辑] [移除]) and the dashed
- * invite card. The running chip is the "去看看它在干什么" jump into the
+ * expander, status chip, per-card [轨迹→] [编辑] [移除]) and the section header
+ * invite action. The running chip is the "去看看它在干什么" jump into the
  * member's child session; interrupt deliberately does NOT live here — it
  * belongs to the run surfaces (the chat-stream run row's stop, the member
  * session's own Stop). Data rides the room store (refreshed on entering the
@@ -17,7 +17,8 @@ import { useEffect, useState, useSyncExternalStore, type CSSProperties, type Rea
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { memberColor } from './member-color.ts'
 import { memberModeName, roomPresetOf, useMemberModeNames } from './member-mode.ts'
-import { Button, IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconPlusOutlineRegular } from './icons.tsx'
 import type { RoomMember, RoomRemoval } from '../types.ts'
 import { RemoveMemberConfirm, removalImpact } from './RemoveMemberConfirm.tsx'
 import { MemberCard } from './MemberCard.tsx'
