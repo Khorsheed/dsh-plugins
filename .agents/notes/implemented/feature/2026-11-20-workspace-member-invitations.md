@@ -33,3 +33,5 @@ Members can open official Liveshare under More actions. Existing bookmarks can b
 A personal loopback DSH host redeemed a workspace invitation on a root-mounted public HTTPS target, then left. The consumed link returned 410 and the cloud grant was revoked. This checks a public target with a local entry.
 
 The invitation panel uses the native session list for titles. Opening one conversation scopes the request to that session. Refreshes avoid folding stored conversation logs. The host roster remains visible when admission is off and explains how to enable it.
+
+The host admission switch controls invitation buttons in both the conversation toolbar and the member list. The native plus button opens a session-bound single-use invitation. Closing admission hides these actions while retaining the host roster and the separate Liveshare controls.

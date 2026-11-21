@@ -28,7 +28,7 @@ it('creates a one-use session invitation without collecting an account', async (
   const { call } = mount()
   fireEvent.click(await screen.findByText('会话分享'))
   expect(Array.from((screen.getByLabelText('会话') as HTMLSelectElement).options, option => option.text)).toEqual(['试玩会', '未命名会话'])
-  fireEvent.click(screen.getByText('分享会话'))
+  fireEvent.click(screen.getByText('邀请协作者'))
   expect(screen.queryByLabelText('协作账号')).toBeNull()
   fireEvent.click(screen.getByText('创建邀请链接'))
   await waitFor(() => expect(call.mock.calls.at(-1)?.[2].args.request).toMatchObject({ action: 'invite', kind: 'session', resource: 's', singleUse: true }))
@@ -40,27 +40,30 @@ it('keeps sharing from a conversation bound to that conversation', async () => {
   expect(call.mock.calls[0]?.[2].args.request).toMatchObject({ view: 'panel', sessionId: 'untitled', includeTitles: false })
   expect(screen.queryByRole('tablist')).toBeNull()
   expect(screen.queryByRole('combobox', { name: '会话' })).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: '邀请协作者' }))
   fireEvent.click(screen.getByRole('button', { name: '创建邀请链接' }))
   await waitFor(() => expect(call.mock.calls.at(-1)?.[2].args.request).toMatchObject({
     kind: 'session', resource: 'untitled', singleUse: true,
   }))
 })
 
-it('shows the owner and a way to invite when member access is disabled', async () => {
+it.each([false, true])('gates roster and toolbar invitations on host admission (%s)', async enabled => {
+  const actions: React.ComponentType<{ sessionId: string }>[] = []
   let People: React.ComponentType<{ sessionId: string }> | undefined
   const scope = {
-    connection: { rpc: { call: async () => ({ ok: true, value: { available: false, people: [], additionalAccess: false } }) } },
-    get: () => undefined, provide: () => {}, inject: () => {},
+    connection: { rpc: { call: async () => ({ ok: true, value: { available: enabled, people: [], additionalAccess: false } }) } },
+    get: (key: string) => key === 'remote.room' ? { getParticipants: async () => ({ ok: true, value: { available: true, people: [], additionalAccess: false } }) } : undefined, provide: () => {}, inject: () => {},
     slots: {
-      inject: (name: string, register: () => void) => { if (name === 'room.members.people') register() },
-      register: (_slot: unknown, component: NonNullable<typeof People>) => { People = component },
+      inject: (name: string, register: () => void) => { register() },
+      register: (slot: { id: string }, component: NonNullable<typeof People>) => {
+        if (slot.id === 'collaboration-people') People = component
+        if (slot.id === 'collaboration-session-share') actions.push(component)
+      },
     },
   }
   applyPeople({ inject: (_keys: string[], apply: (ctx: unknown) => void) => apply(scope) })
   if (!People) throw Error('Missing members view')
-  render(<People sessionId="ordinary" />)
-  expect(await screen.findByText(/成员接入已关闭/)).toBeTruthy()
+  render(<><People sessionId="ordinary" />{actions.map((Action, i) => <Action key={i} sessionId="ordinary" />)}</>)
+  expect(await screen.findByText(enabled ? /还没有其他协作者/ : /成员接入已关闭/)).toBeTruthy()
   expect(screen.getByText('宿主用户')).toBeTruthy()
-  expect(screen.getByRole('button', { name: '邀请协作者' })).toBeTruthy()
+  expect(screen.queryAllByRole('button', { name: '邀请协作者' })).toHaveLength(enabled ? 3 : 0)
 })

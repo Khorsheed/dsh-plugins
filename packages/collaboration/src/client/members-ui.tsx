@@ -1,3 +1,4 @@
+import { IconLinkOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useEffect, useId, useState, useSyncExternalStore } from 'react'
 import { UnderlineTabs } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import { type PermissionGrant } from '../access/permissions.ts'
@@ -74,7 +75,9 @@ export function MembershipPanel({ ctx, initialSessionId }: { ctx: any; initialSe
       // New invites add an independent grant; an open form may predate another guest joining or leaving.
       const revision = 'action' in patch && patch.action === 'invite' ? (await call('state')).revision : context.state.revision
       const state: MemberState = await call('update', { ...patch, revision })
-      setContext({ ...context, state }); return state
+      setContext({ ...context, state })
+      if (state.enabled !== context.state.enabled) ctx.get('collaborationPeopleUi')?.admissionChanged?.()
+      return state
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '操作未完成。')
       // An obsolete draft must never overwrite a concurrent edit on retry.
@@ -118,7 +121,7 @@ export function MembershipPanel({ ctx, initialSessionId }: { ctx: any; initialSe
     setFilter(id); setInviting(true); setUntil(''); setNotice(''); setLink('')
   }
   const createInvite = async () => {
-    if (!resource || resource.previousShare) return
+    if (!context.state.enabled || !resource || resource.previousShare) return
     const state = await update({ action: 'invite', kind: section, resource: id, title: resource?.name,
       singleUse: true, recipient: null, expiresAt: until ? new Date(until).getTime() : null })
     const invite = state?.invites?.at(-1)
@@ -126,9 +129,9 @@ export function MembershipPanel({ ctx, initialSessionId }: { ctx: any; initialSe
   }
   const kind = section === 'workspace' ? '工作区' : '会话'
   return <div className={css.members} data-collaboration-members data-session-share={initialSessionId ? true : undefined}>
-    <header className={css.memberHeader}><div><h3>{initialSessionId ? resource?.name ?? sessions?.byId[initialSessionId]?.title ?? '当前会话' : '成员与共享'}</h3>
-      {initialSessionId && <small>{resource ? '每条邀请链接仅限一人加入此会话。' : sessions?.byId[initialSessionId]?.blank ? '请先发送第一条消息，再分享此会话。' : '此会话暂不可分享。'}</small>}</div>
-      {context.owner && section !== 'host' && !inviting && <button className={css.primaryAction} disabled={busy || !context.state.enabled || !resource || resource.previousShare} onClick={startInvite}>{initialSessionId ? '邀请协作者' : section === 'session' ? '分享会话' : '邀请成员'}</button>}
+    <header className={css.memberHeader}>{initialSessionId && <span className={css.sessionIcon}><IconLinkOutlineRegular size={20} /></span>}<div><h3>{initialSessionId ? resource?.name ?? sessions?.byId[initialSessionId]?.title ?? '当前会话' : '成员与共享'}</h3>
+      {initialSessionId && <small>{resource ? '对方填写名字后即可加入此会话。' : sessions?.byId[initialSessionId]?.blank ? '请先发送第一条消息，再分享此会话。' : '此会话暂不可分享。'}</small>}</div>
+      {context.owner && context.state.enabled && !initialSessionId && section !== 'host' && !inviting && <button className={css.primaryAction} disabled={busy || !resource || resource.previousShare} onClick={startInvite}>{section === 'session' ? '邀请协作者' : '邀请成员'}</button>}
     </header>
     {!initialSessionId && <UnderlineTabs className={css.scopeTabs} tabs={sections} value={section} onChange={changeSection} label="共享范围" />}
     {section === 'host' && <section className={css.memberBlock}>
@@ -142,23 +145,30 @@ export function MembershipPanel({ ctx, initialSessionId }: { ctx: any; initialSe
       <input id={linkId} aria-label="成员邀请链接" readOnly value={link} onFocus={e => e.target.select()} />
       <button type="button" onClick={() => void copyLink(link)}>复制邀请</button>
     </div></div>}
-    {inviting && <form className={css.memberForm} onSubmit={e => { e.preventDefault(); void createInvite() }}>
+    {initialSessionId && context.owner && context.state.enabled && resource && !resource.previousShare && <div className={css.inviteSetup}>
+      {link ? <button type="button" onClick={() => { setLink(''); setNotice(''); setUntil('') }}>再创建一条邀请</button> : <>
+        <p>每条链接限一人领取，7 天内有效。</p>
+        <details><summary>访问到期时间（可选）</summary><label>访问到期时间<input type="datetime-local" value={until} onChange={e => setUntil(e.target.value)} /></label></details>
+        <button type="button" className={css.primaryAction} disabled={busy} onClick={() => void createInvite()}>创建邀请链接</button>
+      </>}
+    </div>}
+    {!initialSessionId && inviting && <form className={css.memberForm} onSubmit={e => { e.preventDefault(); void createInvite() }}>
       <fieldset disabled={busy}><legend>邀请加入「{resource?.name}」</legend>
         <p>每条链接限一人加入。对方在自己的协作插件填写名字即可加入。</p>
         <label>访问到期时间（可选）<input type="datetime-local" value={until} onChange={e => setUntil(e.target.value)} /></label>
         <div className={css.memberActions}><button className={css.primaryAction} disabled={!resource || resource.previousShare}>创建邀请链接</button><button type="button" onClick={() => setInviting(false)}>取消</button></div>
       </fieldset></form>}
-    {!inviting && context.owner && <MemberInvitations invitations={invitations} members={members} busy={busy}
+    {(!inviting || initialSessionId) && context.owner && <MemberInvitations invitations={invitations} members={members} busy={busy}
       copyLink={invite => { setLink(''); void copyLink(applicationLink(invite)) }}
       withdraw={id => { void update({ action: 'withdraw', id }).then(state => { if (state) setLink('') }) }} />}
-    {!inviting && (rows.length > 0 || !invitations.length) && <div className={css.memberList}>{rows.map(m => <section className={css.memberRow} key={m.id} data-member-id={m.id}>
+    {!inviting && (rows.length > 0 || !initialSessionId && !invitations.length) && <div className={css.memberList}>{rows.map(m => <section className={css.memberRow} key={m.id} data-member-id={m.id}>
       <span className={css.monogram} aria-hidden="true">{[...m.name][0]}</span>
       <div><strong>{m.name}</strong><small>{membership(m.grant, section, id)} · {m.expiresAt === null ? '长期有效' : new Date(m.expiresAt).toLocaleString()}</small></div>
       {section !== 'host' && context.canManage && <button disabled={busy} onClick={() => {
         const key = section === 'workspace' ? 'memberWorkspaces' : 'sharedSessions'
         void update({ action: 'unshare', id: m.id, scope: key, resource: id })
       }}>撤销此{kind}授权</button>}
-    </section>)}{!rows.length && !invitations.length && <p>{section === 'host' ? '暂无额外的宿主管理授权。' : '尚未向成员分享此' + kind + '。'}</p>}</div>}
+    </section>)}{!initialSessionId && !rows.length && !invitations.length && <p>{section === 'host' ? '暂无额外的宿主管理授权。' : '尚未向成员分享此' + kind + '。'}</p>}</div>}
     {section === 'host' && context.canManage && members.length > 0 && <details className={css.memberBlock}><summary>撤销账号的全部访问</summary>{members.map(m => <div className={css.memberRow} key={m.id}><strong>{m.name}</strong><button disabled={busy} onClick={() => { if (window.confirm('撤销 ' + m.name + ' 在此宿主上的全部访问？')) void update({ action: 'revoke', id: m.id }).then(state => { if (state) { setLink('') } }) }}>撤销全部访问</button></div>)}</details>}
 
   </div>

@@ -1,14 +1,22 @@
-.people { font-size: var(--dsh-panel-text-body, 13px); margin-bottom: 20px; }
-.heading { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-.heading details { position: relative; }
-.heading summary { cursor: pointer; padding: 7px 10px; color: var(--dsw-alias-label-secondary); }
-.heading details[open] > button { position: absolute; inset-inline-end: 0; z-index: 1; width: max-content; max-width: 100vw; background: var(--dsw-alias-bg-layer-1); }
-.heading strong { margin-right: auto; }
-.heading button { color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; padding: 7px 12px; cursor: pointer; font: inherit; }
-.person { display: flex; gap: 12px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--dsw-alias-border-l1); flex-wrap: wrap; }
-.person > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.person small { display: block; color: var(--dsw-alias-label-secondary); }
-.people p { color: var(--dsw-alias-label-secondary); }
+.people { color: var(--dsw-alias-label-primary, CanvasText); font-size: var(--dsh-panel-text-body, 14px); }
+.roster { box-sizing: border-box; width: min(100%, 680px); margin: 28px auto; padding-inline: 20px; }
+.heading, .controls, .heading h3 { display: flex; align-items: center; }
+.heading { justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 14px; }
+.heading h3 { margin: 0; gap: 8px; font-size: var(--dsh-panel-text-title, 16px); line-height: 24px; font-weight: 600; }
+.heading h3 svg, .person small, .roster p, .controls summary { color: var(--dsw-alias-label-secondary, GrayText); }
+.controls { flex-wrap: wrap; gap: 6px; }
+.controls details { position: relative; }
+.controls summary { cursor: pointer; padding: 6px 8px; }
+.controls details[open] > button { position: absolute; inset-inline-end: 0; z-index: 1; width: max-content; max-width: 90vw; background: var(--dsw-alias-bg-layer-1, Canvas); color: inherit; border: 1px solid var(--dsw-alias-border-l2, #8884); border-radius: 8px; padding: 8px 12px; cursor: pointer; }
+.personList { padding: 0 16px; margin: 0; list-style: none; background: var(--dsw-alias-bg-layer-1, Canvas); border: 1px solid var(--dsw-alias-border-l2, #8884); border-radius: 12px; }
+.personList:empty { display: none; }
+.person { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px 0; }
+.person + .person { border-block-start: 1px solid var(--dsw-alias-border-l1, #8883); }
+.person strong { font-weight: 550; overflow-wrap: anywhere; }
+.person small { font-size: var(--dsh-panel-text-caption, 12px); }
+.roster p { margin: 12px 2px 0; font-size: var(--dsh-panel-text-meta, 13px); line-height: 1.6; }
+.note strong { margin-inline-end: .65em; font-weight: 550; }
+.person > .avatar { width: 34px; height: 34px; background: color-mix(in srgb, var(--dsw-alias-state-business-primary, Highlight) 12%, transparent); color: var(--dsw-alias-label-primary, CanvasText); }
 .avatar { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-2, color-mix(in srgb, currentColor 8%, transparent)); font-size: var(--dsh-content-font-size-secondary, 13px); }
 .author { display: inline-flex; align-items: center; gap: 8px; color: var(--dsw-alias-label-secondary); font-size: var(--dsh-content-font-size-secondary, 13px); }
 .author strong { font-weight: 500; color: var(--dsw-alias-label-primary); }
@@ -26,4 +34,7 @@
   :global(div:has(> [data-slot="conversation.chat.user.before"] > [data-collaboration-author][data-side="other"]) > div) { align-items: flex-start; }
   :global(div:has(> [data-slot="conversation.chat.user.before"] > [data-collaboration-author][data-side="other"]) [data-message-bubble]) { background: var(--dsw-alias-bg-layer-1, transparent); border: 1px solid var(--dsw-alias-border-l1, color-mix(in srgb, currentColor 15%, transparent)); border-radius: 12px; }
 }
-@container dsh-panel (max-width: 560px) { .heading button { min-height: 40px; } }
+@container dsh-panel (max-width: 560px) {
+  .roster { margin-block: 16px; padding-inline: 12px; }
+  .personList { padding-inline: 12px; }
+}

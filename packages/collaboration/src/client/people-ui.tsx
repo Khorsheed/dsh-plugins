@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { PanelRoot } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import { Invitations } from './invitation-ui.tsx'
 import { PeopleStore, humanAuthor, authorSide, actorKey, type HumanAuthor } from './people.ts'
-import { registerSessionShare } from './session-share.tsx'
-import { MembershipPanel } from './members-ui.tsx'
+import { SessionInvite } from './session-share.tsx'
+import { Button, IconRefreshOutlineRegular, IconUsersOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import css from './people.module.css'
 
 /** Room owns the optional seat; absence never replaces its native Agent roster. */
@@ -12,13 +12,12 @@ export function applyPeople(ctx: any): void {
     const member = (globalThis as any).__DSH_COLLABORATION_MEMBER__
     const legacy = !!(globalThis as any).__DSH_LIVESHARE_VIEWER__
     const viewer = legacy || !!member
-    if (!viewer) registerSessionShare(scope)
     const store = new PeopleStore(async sessionId => {
       let accessEnabled: boolean | undefined
       if (!legacy) {
         const current = await scope.connection.rpc.call('/api', 'collaborationMembers/people', { args: { request: { sessionId } } })
         if (current.ok) accessEnabled = current.value.available
-        if (current.ok && (current.value.available || member)) return current.value
+        if (current.ok && (current.value.available || member)) return { ...current.value, accessEnabled }
       }
       const remote = scope.get('remote.room')
       if (!remote?.getParticipants) return { available: false, accessEnabled, people: [], additionalAccess: false }
@@ -26,16 +25,22 @@ export function applyPeople(ctx: any): void {
       if (!result?.ok) return { available: false, accessEnabled, people: [], additionalAccess: false }
       return { ...result.value, accessEnabled }
     })
-    scope.provide('collaborationPeopleUi', { refresh: (id: string) => store.refresh(id) })
+    scope.provide('collaborationPeopleUi', { refresh: (id: string) => store.refresh(id), admissionChanged: () => store.invalidate() })
     function usePeople(sessionId: string) {
       const value = useSyncExternalStore(store.subscribe, () => store.snapshot(sessionId))
-      useEffect(() => { if (!store.snapshot(sessionId)) void store.refresh(sessionId) }, [sessionId])
+      useEffect(() => { if (sessionId && !value) void store.refresh(sessionId) }, [sessionId, value])
       return value
+    }
+    function InviteAction({ sessionId }: { sessionId: string }) {
+      const state = usePeople(sessionId)
+      return state?.accessEnabled === true ? <SessionInvite ctx={scope} sessionId={sessionId} iconOnly /> : null
+    }
+    if (!viewer) for (const name of ['conversation.hero.options', 'conversation.session.header.utilities']) {
+      scope.slots.inject(name, () => scope.slots.register({ name, id: 'collaboration-session-share', order: -7 }, InviteAction))
     }
     function People({ sessionId }: { sessionId: string }) {
       const state = usePeople(sessionId)
       const [open, setOpen] = useState(false)
-      const [accessOpen, setAccessOpen] = useState(false)
       const shares = viewer ? undefined : scope.get('remote.liveshareShares')
       useEffect(() => {
         const refresh = () => { void store.refresh(sessionId) }
@@ -44,18 +49,29 @@ export function applyPeople(ctx: any): void {
         return () => { clearInterval(timer); window.removeEventListener('focus', refresh) }
       }, [sessionId])
       return <PanelRoot className={css.people}>
-        <div className={css.heading}><strong>协作者</strong>{!viewer && <button type="button" onClick={() => setAccessOpen(v => !v)}>邀请协作者</button>}{shares && <details><summary>更多操作</summary><button type="button" onClick={() => setOpen(true)}>官方 Liveshare 分享</button></details>}<button type="button" onClick={() => { void store.refresh(sessionId) }}>刷新</button></div>
-        {accessOpen && <MembershipPanel key={sessionId} ctx={scope} initialSessionId={sessionId} />}
-        {(!viewer || state?.available) && <div className={css.person}><span className={css.avatar}>宿</span><div><strong>宿主用户</strong><small>宿主管理</small></div></div>}
-        {!viewer && state?.accessEnabled === false && <p role="status">成员接入已关闭。可在「开发机连接 → 邀请其他人 → 宿主管理」开启。</p>}
-        {!state ? <p role="status">正在读取成员…</p> : !state.available ?
-          (state.accessEnabled === false && !viewer ? null : <p role="status">暂时无法读取成员，请刷新重试。</p>) : <>
-          {state.people.map(person => <div className={css.person} key={person.identityKey} data-person-key={person.identityKey}>
-            <span className={css.avatar}>{person.label.slice(0, 1).toUpperCase()}</span><div><strong>{person.label}</strong></div><span>{person.mode === 'write' ? '参与对话' : '只读'}</span>
-          </div>)}
-          {state.additionalAccess && <p>此会话另有组织或其他分享授权，以上不是完整访问名单。</p>}
-          {!state.people.length && !state.additionalAccess && state.accessEnabled !== false && <p>此会话还没有已加入的协作者。</p>}
-        </>}
+        <section className={css.roster} aria-label="会话成员">
+          <header className={css.heading}>
+            <h3><IconUsersOutlineRegular size={19} />会话成员</h3>
+            <div className={css.controls}>
+              {!viewer && state?.accessEnabled === true && <SessionInvite ctx={scope} sessionId={sessionId} />}
+              {shares && <details><summary>更多操作</summary><button type="button" onClick={() => setOpen(true)}>官方 Liveshare 分享</button></details>}
+              <Button variant="ghost" size="sm" aria-label="刷新成员" title="刷新成员" icon={<IconRefreshOutlineRegular size={16} />} onClick={() => { void store.refresh(sessionId) }} />
+            </div>
+          </header>
+          <ul className={css.personList}>
+            {(!viewer || state?.available) && <li className={css.person}><span aria-hidden="true" className={css.avatar}>宿</span><strong>宿主用户</strong><small>宿主</small></li>}
+            {state?.available && state.people.map(person => <li className={css.person} key={person.identityKey} data-person-key={person.identityKey}>
+              <span aria-hidden="true" className={css.avatar}>{person.label.slice(0, 1).toUpperCase()}</span>
+              <strong>{person.label}</strong><small>{person.mode === 'write' ? '参与对话' : '只读'}</small>
+            </li>)}
+          </ul>
+          {!viewer && state?.accessEnabled === false && <p className={css.note} role="status"><strong>成员接入已关闭</strong>可在「开发机连接 → 邀请其他人 → 宿主管理」开启。</p>}
+          {!state ? <p role="status">正在读取成员…</p> : !state.available ?
+            (state.accessEnabled === false && !viewer ? null : <p role="status">暂时无法读取成员，请刷新重试。</p>) : <>
+            {state.additionalAccess && <p>另有成员通过其他分享方式访问此会话。</p>}
+            {!state.people.length && !state.additionalAccess && state.accessEnabled !== false && <p>还没有其他协作者。</p>}
+          </>}
+        </section>
         {open && shares && <Invitations ctx={scope} shares={shares} sessionId={sessionId} title="当前会话" close={() => setOpen(false)} />}
       </PanelRoot>
     }

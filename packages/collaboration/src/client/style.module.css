@@ -25,7 +25,6 @@
 .permission input { width: auto; }
 .content fieldset { border: 1px solid var(--dsw-alias-border-l2, #ddd); border-radius: 8px; padding: 10px; min-width: 0; }
 .content textarea { width: 100%; box-sizing: border-box; min-height: 70px; background: var(--dsw-alias-bg-layer-1, transparent); color: inherit; font: inherit; border: 1px solid var(--dsw-alias-border-l2, #ddd); border-radius: 8px; }
-.inviteTrigger { color: var(--dsw-alias-label-secondary, inherit); background: transparent; border: 0; cursor: pointer; font-size: var(--dsh-panel-text-body, 13px); }
 .invitationList { display: grid; margin-top: 16px; }
 .invitationRow { display: grid; gap: 8px; padding: 14px 0; border-top: 1px solid var(--dsw-alias-border-l2, #ddd); overflow-wrap: anywhere; }
 .invitationRow > span { color: var(--dsw-alias-label-secondary, inherit); font-size: var(--dsh-panel-text-meta, 12px); }
@@ -33,7 +32,7 @@
 .content select option { background: var(--dsw-alias-bg-layer-1, Canvas); color: var(--dsw-alias-label-primary, CanvasText); }
 @media (pointer: coarse) {
   .content input, .content select { font-size: max(16px, var(--dsh-panel-text-body, 13px)); }
-  .content button, .inviteTrigger { min-height: 44px; }
+  .content button { min-height: 44px; }
 }
 @container dsh-panel (max-width: 560px) {
   .content { padding: 8px 0; }
@@ -197,24 +196,19 @@
 .savedShares small { color: var(--dsw-alias-label-secondary, #777); }
 
 
-.shareDialog {
-  width: min(540px, calc(100vw - 24px)); padding: 0;
-  box-shadow: 0 14px 50px rgb(0 0 0 / 18%);
-}
-.shareHeading {
-  display: flex; justify-content: space-between; align-items: center; gap: 12px;
-  padding: 14px 20px; border-bottom: 1px solid var(--dsw-alias-border-l2, #8884);
-}
-.shareHeading h2, .inviteGroup h4 { margin: 0; font-size: var(--dsh-panel-text-body, 14px); font-weight: 600; }
-.shareHeading button {
-  display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%;
-  font: inherit; font-size: 22px; line-height: 1; cursor: pointer; color: var(--dsw-alias-label-secondary, GrayText);
-  background: var(--dsw-alias-interactive-bg-hover, #8882);
-}
-.shareDialog .members, .shareDialog .content { padding: 20px; }
-.members[data-session-share] .memberHeader { align-items: center; gap: 12px; }
-.members[data-session-share] .memberHeader > div { flex: 1 1 160px; min-width: 0; }
-.members[data-session-share] h3 { font-size: var(--dsh-panel-text-title, 20px); overflow-wrap: anywhere; }
+.shareDialog { width: min(430px, calc(100vw - 24px)); padding: 0; box-shadow: 0 16px 56px rgb(0 0 0 / 18%); }
+.shareHeading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 18px 0 20px; }
+.shareHeading h2 { margin: 0; font-size: var(--dsh-panel-text-title, 17px); font-weight: 600; }
+.shareDialog .members, .shareDialog .content { padding: 16px 20px 20px; gap: 16px; font-size: var(--dsh-panel-text-body, 14px); }
+.members[data-session-share] .memberHeader { justify-content: start; flex-wrap: nowrap; gap: 12px; padding: 12px; border-radius: 10px; background: var(--dsw-alias-interactive-bg-hover, #8882); }
+.members[data-session-share] .memberHeader > div { min-width: 0; }
+.members[data-session-share] h3 { font-size: var(--dsh-panel-text-body, 15px); line-height: 1.45; overflow-wrap: anywhere; }
+.sessionIcon { display: grid; flex: none; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--dsw-alias-bg-layer-1, Canvas); color: var(--accent); }
+.inviteSetup { display: grid; gap: 12px; }
+.inviteSetup p, .inviteSetup details { color: var(--dsw-alias-label-secondary, GrayText); line-height: 1.55; }
+.inviteSetup label { display: grid; gap: 4px; margin-top: 8px; }
+.inviteSetup button.primaryAction { --action-bg: var(--dsw-alias-button-primary-fill, #476dda); color: var(--dsw-alias-label-primary-foreground, white); min-height: 36px; }
+.inviteGroup h4 { margin: 0; font-size: var(--dsh-panel-text-body, 14px); font-weight: 600; }
 .inviteGroup ul, .inviteHistory ul { list-style: none; padding: 0; margin: 0; }
 .inviteGroup h4 { margin-bottom: 6px; color: var(--dsw-alias-label-secondary, GrayText); }
 .inviteGroup ul { padding: 0 12px; border-radius: 10px; background: var(--dsw-alias-interactive-bg-hover, #8882); }

@@ -36,11 +36,22 @@ export class PeopleStore {
   constructor(private read: (sessionId: string) => Promise<PeopleSnapshot>) {}
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener) } }
   snapshot = (id: string) => this.states.get(id)
+  invalidate() {
+    const pending = [...this.reads.keys()]
+    this.states.clear()
+    this.reads.clear()
+    for (const id of pending) void this.refresh(id)
+    this.listeners.forEach(listener => listener())
+  }
   refresh(id: string): Promise<void> {
     const pending = this.reads.get(id)
     if (pending) return pending
-    const task = this.read(id).then(state => { this.states.set(id, state) }, () => { this.states.set(id, { available: false, people: [], additionalAccess: false }) })
-      .finally(() => { this.reads.delete(id); this.listeners.forEach(listener => listener()) })
+    const task = this.read(id).catch((): PeopleSnapshot => ({ available: false, people: [], additionalAccess: false })).then(state => {
+      if (this.reads.get(id) !== task) return
+      this.states.set(id, state)
+      this.reads.delete(id)
+      this.listeners.forEach(listener => listener())
+    })
     this.reads.set(id, task)
     return task
   }

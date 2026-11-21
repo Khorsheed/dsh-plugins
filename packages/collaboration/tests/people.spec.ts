@@ -24,4 +24,18 @@ describe('human attribution', () => {
     expect(store.snapshot('a')?.currentIdentityKey).toBe('p:t:alice')
     fail = true; await store.refresh('a'); expect(store.snapshot('a')).toEqual({ available: false, people: [], additionalAccess: false })
   })
+  it('rechecks an in-flight invitation decision when admission changes', async () => {
+    const replies: ((enabled: boolean) => void)[] = []
+    const store = new PeopleStore(() => new Promise(resolve => {
+      replies.push(enabled => resolve({ available: enabled, accessEnabled: enabled, people: [], additionalAccess: false }))
+    }))
+    const before = store.refresh('a')
+    store.invalidate()
+    const after = store.refresh('a')
+    replies[1]!(false)
+    await after
+    replies[0]!(true)
+    await before
+    expect(store.snapshot('a')?.accessEnabled).toBe(false)
+  })
 })

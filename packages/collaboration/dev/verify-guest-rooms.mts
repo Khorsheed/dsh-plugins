@@ -77,7 +77,7 @@ try {
     const realRoom = await rpc('room/isRoom', { request: { sessionId: id } })
     assert.equal(realRoom, room)
     await host.waitForSelector('select[aria-label="会话"]'); await host.select('select[aria-label="会话"]', id)
-    await click(host, '分享会话'); await click(host, '创建邀请链接')
+    await click(host, '邀请协作者'); await click(host, '创建邀请链接')
     await host.waitForSelector('[aria-label="成员邀请链接"]')
     const invite = await host.$eval('[aria-label="成员邀请链接"]', (e: any) => e.value)
     assert.ok(new URL(invite).pathname.startsWith('/collaboration/once/'))
