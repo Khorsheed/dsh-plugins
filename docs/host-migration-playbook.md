@@ -26,6 +26,7 @@
 | 会话记录是 released format | 插件写进 source 的扩展成员被下一代迁移器拒收（34e88d4） | 不写规格外成员；已污染的历史数据用 `scripts/repair-session-source-op.ts` 修复 |
 | 新增官方传递依赖未钉版 | 既有 pins 全覆盖只代表当时；新依赖按 release-age 落到旧 RC，lockfile 出现混合类型面 | `minimumReleaseAgeExclude` 与 `overrides` 同时补包并重生成 lockfile；逐版本 grep 旧线，不能沿用旧清单直接收尾 |
 | Desktop/浏览器二进制缺失 | Electron worker 或 Playwright 报 executable 不存在，功能代码无关 | 单独跑 Electron `install.js`（可用官方 `ELECTRON_MIRROR`，保留 SHA-256 校验），并按 CI 安装匹配版本 Playwright Chromium；缺二进制不得记为跳过或通过 |
+| 客户端构建记录缺失 | 分别跑 `build:lib` / `build:web` 后代码正常，但设置页没有 Current version 行 | 与 CI 一样跑宿主根 `pnpm run build`，让 `writeClientBuildRecord` 生成完整构建记录；不能用跳过版本断言掩盖 |
 
 ## 阶段 2：集成验证实例（link: 全量挂载）
 

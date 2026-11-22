@@ -36,7 +36,7 @@ The first wave contains only baseline/configuration, one message-restore fix and
 
 ## Testing
 
-The exact rc.5 checkout completed dependency installation, `build:lib`, `build:web` and the native addon build. Official targeted suites passed 200 tests across `dsh-web`, `tool-web`, DeepSeek streaming and LiveShare TunnelWorker.
+The exact rc.5 checkout completed dependency installation and the full root `pnpm run build`, including native addons and the client build record with 371 artifacts and `DSH_CLIENT_VERSION=0.2.2-rc.5`. Official targeted suites passed 200 tests across `dsh-web`, `tool-web`, DeepSeek streaming and LiveShare TunnelWorker.
 
 Message-tools passed 14 files / 249 tests, including a real Service/Session composition proving refused text is absent from restored model messages. `local-agent-dsh` passed 19 files / 253 tests, headless passed 9 files / 60 tests, eval-suite passed 8 tests, collaboration passed 16 files / 98 tests, and checker suites passed 394 tests with two environment-dependent suites skipped.
 

@@ -36,7 +36,7 @@ message-tools 识别 `assistant/attempt` 流内的 `CONTENT_REFUSED` 并在恢�
 
 ## Testing
 
-准确的 rc.5 检出完成依赖安装、`build:lib`、`build:web` 与原生 addon 构建。官方 `dsh-web`、`tool-web`、DeepSeek 流与 LiveShare TunnelWorker 定向套件共 200 项测试通过。
+准确的 rc.5 检出完成依赖安装与宿主根 `pnpm run build`，包括原生 addon 和记录 371 个客户端产物及 `DSH_CLIENT_VERSION=0.2.2-rc.5` 的构建元数据。官方 `dsh-web`、`tool-web`、DeepSeek 流与 LiveShare TunnelWorker 定向套件共 200 项测试通过。
 
 message-tools 通过 14 个文件 / 249 项测试，其中真实 Service/Session 组合证明拒答文本不在恢复后的模型消息中。`local-agent-dsh` 通过 19 个文件 / 253 项，headless 通过 9 个文件 / 60 项，eval-suite 通过 8 项，collaboration 通过 16 个文件 / 98 项，规范脚本通过 394 项，另有 2 个环境相关套件跳过。
 
