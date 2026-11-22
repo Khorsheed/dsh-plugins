@@ -24,6 +24,8 @@
 | notify 只唤醒 inject 声明者 | 可选服务「后到不激活」 | 探测后注册必须用嵌套 `ctx.plugin({inject: [...]})` 形态 |
 | Typert Remote 加可选参数 = breaking | 客户端 arity 校验按声明参数个数，单参调用当场抛（195982e，四个 provider 授权卡片全灭） | 给 Remote 方法加参数时同步改全部调用方；回归测试钉住参数个数 |
 | 会话记录是 released format | 插件写进 source 的扩展成员被下一代迁移器拒收（34e88d4） | 不写规格外成员；已污染的历史数据用 `scripts/repair-session-source-op.ts` 修复 |
+| 新增官方传递依赖未钉版 | 既有 pins 全覆盖只代表当时；新依赖按 release-age 落到旧 RC，lockfile 出现混合类型面 | `minimumReleaseAgeExclude` 与 `overrides` 同时补包并重生成 lockfile；逐版本 grep 旧线，不能沿用旧清单直接收尾 |
+| Desktop/浏览器二进制缺失 | Electron worker 或 Playwright 报 executable 不存在，功能代码无关 | 单独跑 Electron `install.js`（可用官方 `ELECTRON_MIRROR`，保留 SHA-256 校验），并按 CI 安装匹配版本 Playwright Chromium；缺二进制不得记为跳过或通过 |
 
 ## 阶段 2：集成验证实例（link: 全量挂载）
 

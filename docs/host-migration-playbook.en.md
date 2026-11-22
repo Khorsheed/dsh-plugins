@@ -24,6 +24,8 @@
 | notify wakes only inject declarers | An optional service arriving late never activates the consumer | Probe-then-register must use the nested `ctx.plugin({inject: [...]})` form |
 | Adding an optional parameter to a Typert Remote is breaking | The client validates arity against the declared count; a one-arg call throws on the spot (195982e — four provider auth cards all read "logged out") | Update every caller when a Remote signature grows; pin the arity in a regression test |
 | Session records are a released format | Extension members a plugin wrote into `source` are refused by the next strict migrator (34e88d4) | Never write out-of-spec members; repair polluted history with `scripts/repair-session-source-op.ts` |
+| New official transitive dependencies are not pinned | Existing pins covered only the old dependency graph; release-age resolution selects an older RC and creates a mixed type surface | Add every such package to both `minimumReleaseAgeExclude` and `overrides`, regenerate the lockfile, and grep for every old line instead of reusing the previous pin list |
+| Desktop/browser binaries are missing | Electron worker or Playwright reports a missing executable although product code is unchanged | Run Electron's `install.js` separately (the official `ELECTRON_MIRROR` is allowed with SHA-256 checks kept), then install the CI-matching Playwright Chromium; missing binaries never count as a skip or a pass |
 
 ## Phase 2: Integration instance (link: full mount)
 
