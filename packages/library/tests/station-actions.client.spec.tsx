@@ -104,6 +104,37 @@ describe('station learning and quiz actions', () => {
     expect(onLesson).not.toHaveBeenCalled()
   })
 
+  it('recommends the first station that still needs work instead of stopping on mastered points', async () => {
+    const { p: base } = face()
+    const mastered = node('implicit', '隐函数求导', {
+      points: [{ id: 'implicit-point', title: '隐函数' }],
+      quizStats: { attempts: 2, bestRatio: 1, lastRatio: 1 },
+    })
+    const passed = node('exponents', '指数与对数', { state: 'done' })
+    const next = node('graphs', '导数与函数图像', { points: [{ id: 'graph-point', title: '图像' }] })
+    const paper = {
+      id: 'paper-implicit', type: 'quiz' as const, scope: { resourceId: RESOURCE.id, nodeId: mastered.id }, createdAt: '2026-01-01T00:00:00.000Z',
+      questions: ['q1', 'q2', 'q3'].map(id => ({ id, kind: 'choice' as const, prompt: id, answer: '对', options: ['对', '错'], point: 'implicit-point', target: { kind: 'topic' as const }, evidence: { kind: 'knowledge' as const } })),
+    }
+    const sitting = (id: string, at: string, tasks: string[]) => ({
+      id, assessmentId: paper.id, at, ratio: 1,
+      verdicts: tasks.map(task => ({ task, criterion: task, pass: true, evidence: 'e', by: 'self' as const })),
+    })
+    const p = {
+      ...base,
+      listAssessments: () => ok({ assessments: [paper] }),
+      listAttempts: () => ok({ attempts: [sitting('a1', '2026-01-01T00:00:00.000Z', ['q1', 'q2']), sitting('a2', '2026-01-02T00:00:00.000Z', ['q3'])] }),
+    } as unknown as ViewProps['p']
+    render(<Path p={p} projectId="math" resource={RESOURCE} roadmap={roadmap([mastered, passed, next])} onOpen={vi.fn()} onLesson={vi.fn()} onQuiz={vi.fn()} onRetake={vi.fn()} />)
+
+    await screen.findByTitle('隐函数 · 掌握')
+    expect(screen.getByText('隐函数求导').closest('li')?.dataset.next).toBeUndefined()
+    const recommended = document.querySelectorAll('li[data-next="true"]')
+    expect(recommended).toHaveLength(1)
+    expect(recommended[0]?.textContent).toContain('导数与函数图像')
+    expect([...document.querySelectorAll('b')].map(el => el.parentElement?.textContent)).toContain('1 / 3 站过关')
+  })
+
   it('a prepared path station keeps its lesson and quiz as separate destinations', () => {
     const { p } = face()
     const next = node('continuity', '连续性与可导性', { notes: { text: '## 连续性', updatedAt: '2026-01-01T00:00:00.000Z', revisions: 1 } })

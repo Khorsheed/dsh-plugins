@@ -53,3 +53,9 @@ Rejected: generating or sending a quiz request immediately from 直接考试. Ex
 The first connector drew only from a station disc to the end of its own list item. A following part heading therefore broke the rail, and the next card's background hid the segment inside it. Each item now has an incoming `::after` segment (top to disc) and an outgoing `::before` segment (disc to item bottom), so adjacent items meet even across part headings. A done station colors both its own outgoing segment and the next item's incoming segment green. Connectors sit above the selected card tint but below the disc; the first incoming and last outgoing segments are absent.
 
 Browser acceptance at 390px dark verifies continuity through both a part heading and the selected card, with computed first-incoming `none`, last-outgoing `none`, last-incoming 36px, and connector/disc stacking 1/2.
+
+## Follow-up (2026-11-22): the next station still needs learning
+
+A station can have every point mastered without a passing paper: point mastery and the assessment-ratio gate are different facts. The recommended next station therefore skips a level with no open misses and every point mastered instead of simply choosing the first level not yet passed. Stations without points still need their gate, and open misses keep a station recommended. This changes neither the station's stored state nor the passed count; automatically marking such a station done was rejected because it would erase that distinction.
+
+`tests/station-actions.client.spec.tsx` covers an out-of-order path where the first current station is fully mastered, a later station is done, and the recommendation lands on the following unfinished station while the passed count stays unchanged; 7/7 targeted tests pass.

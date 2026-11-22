@@ -3,8 +3,9 @@
  * library-slimming §5, option A): one row per station with its full title,
  * a disc that says where the learner stands, and its knowledge points as
  * mastery dots. Rows group under the contents' parts. Nothing is locked
- * (D6): the next station — the first not yet passed — is only highlighted
- * and opens its card (learning / direct quiz / retake when misses are open).
+ * (D6): the next station — the first not yet passed that is not already fully
+ * mastered — is only highlighted and opens its card (learning / direct quiz /
+ * retake when misses are open).
  *
  * @module @khorsheed/dsh-library/client/views/path
  */
@@ -66,8 +67,13 @@ export function Path({ p, projectId, resource, roadmap, onOpen, onLesson, onQuiz
   const passed = levels.filter(row => row.status === 'done').length
   const allPoints = rows.flatMap(row => row.mastery.points)
   const mastered = allPoints.filter(point => point.state === 'mastered').length
-  // The recommended next station: the first level not yet passed.
-  const next = levels.find(row => row.status !== 'done')?.node.id
+  // Passing and mastery stay separate: a station with nothing open and every
+  // point mastered needs no learning recommendation, but does not gain a pass.
+  const next = levels.find(row => row.status !== 'done' && (
+    row.mastery.open.length > 0
+    || row.mastery.points.length === 0
+    || row.mastery.points.some(point => point.state !== 'mastered')
+  ))?.node.id
   let lastPart: string | undefined
   let number = 0
   return (
