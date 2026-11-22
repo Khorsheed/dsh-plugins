@@ -81,3 +81,9 @@ Bare preview sent Chinese prose and formulas to KaTeX as one formula, so source 
 Rejected: replacing every source space with an explicit TeX space. That would alter formula kerning and can break structural commands; literal prose and math need separate renderers.
 
 `tests/math.client.spec.tsx` covers boundary text, a formula beginning with `\frac`, `\text{中文}`, and a Chinese `aligned` environment. Browser acceptance confirms the spaces after 「得」 are visible in both positions.
+
+## Follow-up (2026-11-22): the retake door opens the retake
+
+The conversation card's 去订正 used to open the station's quiz tab, where the learner had to press 开始订正 again. Its station destination now carries `retake: true`. An automatic navigation follower has no user gesture, so it still opens only the chapter quiz and creates nothing. The conversation card's door is user-initiated: it calls `createRetake` and opens the returned retake paper directly; a failed creation falls back to the chapter quiz. This preserves the rejection of auto-creating a retake during grading and prevents duplicate papers when the learner navigates back.
+
+`tests/nav-line.spec.ts` pins the automatic-follower / card-door split, the direct retake destination, the failure fallback, and the chapter-only route used by a follower. `tests/tool.spec.ts` pins the destination's retake intent; 68/68 targeted tests pass.

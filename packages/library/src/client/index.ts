@@ -30,6 +30,7 @@ import type { LibraryPaneInjected } from './contract.ts'
 import type { LibraryNavParams } from '../nav-line.ts'
 import { LIBRARY_KIND, LIBRARY_TAB_ID, libraryDefinition } from './definition.tsx'
 import { LibraryPane } from './LibraryPane.tsx'
+import { openLibraryDestination } from './destination.ts'
 import { LibraryBindChip, type LibraryBindInjected } from './bind/BindChip.tsx'
 import { createLibraryStore } from './store.ts'
 import { followerHostOf, registerDestinationCards, releaseInteraction, startNavFollower, updateCards } from '@khorsheed/dsh-client-ui-agent-nav/src/client/index.ts'
@@ -129,16 +130,22 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
    * Open the library tab at one address (proposal
    * 2026-10-30-agent-sidebar-navigation): the tab kind with its navigation
    * params, which the pane applies once per revision. Every way in from
-   * outside — a destination, a room's desk row — lands here.
+   * outside — a destination, a room's desk row — lands here. A card door is
+   * user-initiated; only that gesture creates the retake paper it names.
    */
-  const go = (params: LibraryNavParams): void => {
-    try {
-      (ctx.get('sidebarRight') as { openTab?: (kind: string, options?: { params?: unknown }) => void } | undefined)
-        ?.openTab?.(LIBRARY_KIND, { params })
-    } catch (error) {
-      // No on-screen sidebar surface, or the tab is not offered here.
-      ctx.logger.warn('library: openTab failed (tab type not registered?)', error)
-    }
+  const go = (params: LibraryNavParams, userInitiated = false): void => {
+    void openLibraryDestination(params, userInitiated, {
+      createRetake: request => remote.createRetake(request),
+      open: next => {
+        try {
+          (ctx.get('sidebarRight') as { openTab?: (kind: string, options?: { params?: unknown }) => void } | undefined)
+            ?.openTab?.(LIBRARY_KIND, { params: next })
+        } catch (error) {
+          // No on-screen sidebar surface, or the tab is not offered here.
+          ctx.logger.warn('library: openTab failed (tab type not registered?)', error)
+        }
+      },
+    })
   }
 
   // The follower: a library tool's answer names where it wrote; watched
@@ -306,7 +313,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       locale: NS,
       face: () => ({
         copy: () => ({ kind: t('card.kind'), running: t('card.running'), failed: t('card.failed'), open: t('card.open') }),
-        go: () => destination => { go(destination.params as unknown as LibraryNavParams) },
+        go: () => destination => { go(destination.params as unknown as LibraryNavParams, true) },
       }),
     },
   )

@@ -41,7 +41,7 @@ export type LibraryNavParams =
   | { readonly view: 'project'; readonly projectId: string }
   /** `draft`: the book's roadmap waiting to be 采用 (its card hears the adoption; the pane lands on the book). */
   | { readonly view: 'book'; readonly projectId: string; readonly resourceId: string; readonly draft?: true }
-  | { readonly view: 'station'; readonly projectId: string; readonly resourceId: string; readonly nodeId: string; readonly tab?: LibraryNavTab }
+  | { readonly view: 'station'; readonly projectId: string; readonly resourceId: string; readonly nodeId: string; readonly tab?: LibraryNavTab; readonly retake?: true }
   | { readonly view: 'lesson'; readonly projectId: string; readonly resourceId: string; readonly nodeId: string }
   | { readonly view: 'quiz'; readonly projectId: string; readonly resourceId?: string; readonly quizId: string }
   | { readonly view: 'cards'; readonly projectId: string; readonly filter?: LibraryNavCardFilter }

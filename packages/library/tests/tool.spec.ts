@@ -780,7 +780,7 @@ describe('the slim surface (2026-10-26)', () => {
     ] })) as { quiz: { id: string } }
     const graded = (await call('library_assess', { quiz: quiz.quiz.id, verdicts: [{ task: 'q1', pass: false, why: '没有答出膜电位' }, { task: 'q2', pass: true, why: '选对' }] })) as Record<string, unknown>
     expect(graded[NAV_KEY]).toMatchObject({
-      params: { view: 'station', projectId: project, resourceId: book, nodeId: 's1', tab: 'quiz' },
+      params: { view: 'station', projectId: project, resourceId: book, nodeId: 's1', tab: 'quiz', retake: true },
       label: '待订正（1 题）',
       card: { status: '等你订正', awaiting: true, door: '去订正 →' },
     })

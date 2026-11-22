@@ -90,7 +90,7 @@ export function libraryAssessTool(kit: ToolKit): ToolDefinition {
       const station = path.roadmap?.nodes.find(candidate => candidate.id === nodeId)
       const open = station === undefined ? 0 : stationMastery(station, assessments.assessments, attempts.attempts).open.length
       if (open === 0) return next as unknown as JsonValue
-      return landed(exec, next, { view: 'station', projectId, resourceId, nodeId, tab: 'quiz' }, `待订正（${open} 题）`, undefined, { status: '等你订正', awaiting: true, door: '去订正 →' }) as unknown as JsonValue
+      return landed(exec, next, { view: 'station', projectId, resourceId, nodeId, tab: 'quiz', retake: true }, `待订正（${open} 题）`, undefined, { status: '等你订正', awaiting: true, door: '去订正 →' }) as unknown as JsonValue
     },
   })
 }

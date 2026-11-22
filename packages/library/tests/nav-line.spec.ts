@@ -4,11 +4,12 @@
  * render that writes it after the answer — to the reference reader of
  * @khorsheed/dsh-client-ui-agent-nav, and each address to the screens it opens.
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { NAV_MARK as REFERENCE_MARK, readDestinations } from '@khorsheed/dsh-client-ui-agent-nav/src/destination.ts'
-import { NAV_KEY, NAV_MARK, RECORD_KIND } from '../src/nav-line.ts'
+import { NAV_KEY, NAV_MARK, RECORD_KIND, type LibraryNavParams } from '../src/nav-line.ts'
 import { jsonOutput, landed } from '../src/tools/kit.ts'
 import { stackOf } from '../src/client/store.ts'
+import { openLibraryDestination } from '../src/client/destination.ts'
 
 describe('library destination line', () => {
   it('renders after the answer JSON, which no longer carries it', () => {
@@ -75,5 +76,32 @@ describe('the card data a write hands the shell', () => {
 
   it('the roadmap draft still opens the book', () => {
     expect(stackOf({ view: 'book', projectId: 'p', resourceId: 'r', draft: true }).map(route => route.view)).toEqual(['today', 'project', 'resource'])
+  })
+})
+
+describe('the station retake door', () => {
+  const destination: LibraryNavParams = { view: 'station', projectId: 'p', resourceId: 'r', nodeId: 'n', tab: 'quiz', retake: true }
+
+  it('an automatic follower opens only the chapter quiz and never creates a paper', async () => {
+    const host = { open: vi.fn(), createRetake: vi.fn() }
+    await openLibraryDestination(destination, false, host)
+    expect(host.open).toHaveBeenCalledExactlyOnceWith(destination)
+    expect(host.createRetake).not.toHaveBeenCalled()
+    expect(stackOf(destination).at(-1)).toEqual({ view: 'node', projectId: 'p', resourceId: 'r', nodeId: 'n', tab: 'quiz' })
+  })
+
+  it('the learner\'s door creates the retake and opens that paper directly', async () => {
+    const host = { open: vi.fn(), createRetake: vi.fn() }
+    host.createRetake.mockResolvedValue({ ok: true, value: { ok: true, assessment: { id: 'retake-1' } } })
+    await openLibraryDestination(destination, true, host)
+    expect(host.createRetake).toHaveBeenCalledExactlyOnceWith({ projectId: 'p', resourceId: 'r', nodeId: 'n' })
+    expect(host.open).toHaveBeenCalledExactlyOnceWith({ view: 'quiz', projectId: 'p', resourceId: 'r', quizId: 'retake-1' })
+  })
+
+  it('a failed creation falls back to the chapter quiz without throwing', async () => {
+    const host = { open: vi.fn(), createRetake: vi.fn() }
+    host.createRetake.mockRejectedValue(new Error('offline'))
+    await openLibraryDestination(destination, true, host)
+    expect(host.open).toHaveBeenCalledExactlyOnceWith(destination)
   })
 })
