@@ -17,8 +17,15 @@ import { IconCheckOutlineMedium, IconInfoOutlineMedium } from '../icons.tsx'
 import { outcome, StateLine, useLoad, value, when, type ViewProps } from '../ui.tsx'
 import { MASTERY_MIN_RIGHT, MASTERY_MIN_SITTINGS, stationMastery, type LibraryPointMastery } from '../../mastery.ts'
 import { MathText } from '../math.tsx'
+import { loadQuizDraft } from '../quiz-drafts.ts'
 import css from '../LibraryPane.module.css'
 import { QuizRows, sourceMix } from './book.tsx'
+
+/** A locally handed-over sitting stays pending only until a newer graded attempt lands. */
+function awaitingDraft(quizId: string, attempt: LibraryAttempt | undefined) {
+  const draft = loadQuizDraft(quizId)
+  return draft?.handedOver === true && (attempt === undefined || attempt.at < draft.at) ? draft : undefined
+}
 
 /** The right answer as a row caption: choice questions get their letter. */
 function answerText(question: LibraryQuizQuestion): string {
@@ -47,7 +54,8 @@ function MissRow({ p, row, variant, book }: { p: ViewProps['p']; row: Pick<Misse
  * 章节考 on a quiz / read station, one line of travel (proposal
  * 2026-10-19-library-point-mastery): the pass line, the points map (tap a
  * point for why and what to do), then ONE primary action by state — an
- * untaken paper → 开始作答; open misses → 开始订正 (a retake paper, judged
+ * untaken paper → 开始作答; a locally handed-over paper → 查看已交试卷 until
+ * its graded attempt lands; open misses → 开始订正 (a retake paper, judged
  * here, never counted toward passing); else → 出题, its settings folded into
  * a one-line summary beside the button. Earlier papers fold at the bottom.
  * The settings and the pending ask live in the pane store per station.
@@ -92,13 +100,14 @@ export function QuizTab({ p, projectId, resourceId, node, passRatio, onPrime, on
   for (const attempt of [...allAttempts].sort((a, b) => b.at.localeCompare(a.at))) {
     if (attempt.assessmentId !== undefined && !latestByQuiz.has(attempt.assessmentId)) latestByQuiz.set(attempt.assessmentId, attempt)
   }
-  const untaken = latest !== undefined && !latestByQuiz.has(latest.id) ? latest : undefined
+  const awaiting = latest === undefined ? undefined : awaitingDraft(latest.id, latestByQuiz.get(latest.id))
+  const untaken = latest !== undefined && !latestByQuiz.has(latest.id) && awaiting === undefined ? latest : undefined
   const mastery = stationMastery(node, all, allAttempts)
   const open = mastery.open
   const voided = collectVoided(allAttempts, latest === undefined ? [] : [latest])
   const weakTitles = mastery.points.filter(point => point.state === 'weak').map(point => point.title)
   const pickedTitles = mastery.points.filter(point => picked.includes(point.id)).map(point => point.title)
-  const primary: 'answer' | 'retake' | 'ask' = untaken !== undefined ? 'answer' : open.length > 0 ? 'retake' : 'ask'
+  const primary: 'answer' | 'awaiting' | 'retake' | 'ask' = awaiting !== undefined ? 'awaiting' : untaken !== undefined ? 'answer' : open.length > 0 ? 'retake' : 'ask'
 
   const openPaper = (quiz: LibraryAssessment): void => {
     actions.push({ view: 'quiz', projectId, ...(quiz.scope.resourceId === undefined ? (resourceId === undefined ? {} : { resourceId }) : { resourceId: quiz.scope.resourceId }), quizId: quiz.id })
@@ -175,6 +184,15 @@ export function QuizTab({ p, projectId, resourceId, node, passRatio, onPrime, on
             })}
           </div>
           {showPointsHint && <div className={css.muted}>{t('node.pointsRule')}</div>}
+        </section>
+      )}
+      {latest !== undefined && awaiting !== undefined && (
+        <section className={css.stepBox}>
+          <span className={css.stepText}>
+            <strong>{t('node.awaitingBox', { count: String(latest.questions?.length ?? 0) })}</strong>
+            <span className={css.muted}>{[t(`focus.${latest.focus ?? 'mixed'}`), sourceMix((latest.questions ?? []).map(question => question.evidence.kind), t), when(awaiting.at, t)].join(' · ')}</span>
+          </span>
+          <button type="button" className={css.primary} onClick={() => { openPaper(latest) }}>{t('quiz.viewHandedOver')}</button>
         </section>
       )}
       {untaken !== undefined && (
@@ -283,12 +301,13 @@ export function QuizTab({ p, projectId, resourceId, node, passRatio, onPrime, on
           <summary>{t('node.earlier', { count: String(papers.length) })}</summary>
           {[...papers].reverse().map(quiz => {
             const sat = latestByQuiz.get(quiz.id)
+            const awaiting = awaitingDraft(quiz.id, sat)
             return (
               <ListRow
                 key={quiz.id}
                 title={t('node.quizRow', { count: String(quiz.questions?.length ?? 0) })}
-                meta={[sat === undefined ? t('node.paperUntaken') : `${Math.round(sat.ratio * 100)}%`, t(`focus.${quiz.focus ?? 'mixed'}`), when(quiz.createdAt, t)].join(' · ')}
-                trailing={<span className={css.linkText}>{sat === undefined ? t('quiz.start') : t('node.redoSame')}</span>}
+                meta={[awaiting !== undefined ? t('quiz.handedOverButton') : sat === undefined ? t('node.paperUntaken') : `${Math.round(sat.ratio * 100)}%`, t(`focus.${quiz.focus ?? 'mixed'}`), when(awaiting?.at ?? quiz.createdAt, t)].join(' · ')}
+                trailing={<span className={css.linkText}>{awaiting !== undefined ? t('quiz.viewHandedOver') : sat === undefined ? t('quiz.start') : t('node.redoSame')}</span>}
                 onSelect={() => { openPaper(quiz) }}
               />
             )

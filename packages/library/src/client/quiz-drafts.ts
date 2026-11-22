@@ -20,6 +20,8 @@ export interface QuizDraft {
   readonly answers: Readonly<Record<string, QuizDraftAnswer>>
   /** Open-answer text not yet submitted. */
   readonly drafts: Readonly<Record<string, string>>
+  /** The whole sitting is with the coach, awaiting a graded attempt. */
+  readonly handedOver?: boolean
   readonly at: string
 }
 

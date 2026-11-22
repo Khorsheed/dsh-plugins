@@ -68,7 +68,7 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
   const [notice, setNotice] = useState<string | undefined>()
   const [busy, setBusy] = useState(false)
   // Open answers go to the coach through the conversation: once handed over, 交卷 is done — not clickable again.
-  const [handedOver, setHandedOver] = useState(false)
+  const [handedOver, setHandedOver] = useState(initialDraft?.handedOver === true)
   const assessment = loaded.data?.assessment
   // The project's profile decides how a fill is judged and whether answers preview math.
   const project = useLoad(() => outcome(p.getProject(projectId)).then(detail => detail.project), [projectId])
@@ -111,7 +111,7 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
   const record = (id: string, entry: Answered): void => {
     setAnswers(previous => {
       const next = { ...previous, [id]: entry }
-      saveQuizDraft(quizId, { answers: next, drafts, at: new Date().toISOString() })
+      saveQuizDraft(quizId, { answers: next, drafts, handedOver, at: new Date().toISOString() })
       return next
     })
   }
@@ -119,7 +119,7 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
   const recordDraft = (id: string, text: string): void => {
     setDrafts(previous => {
       const next = { ...previous, [id]: text }
-      saveQuizDraft(quizId, { answers, drafts: next, at: new Date().toISOString() })
+      saveQuizDraft(quizId, { answers, drafts: next, handedOver, at: new Date().toISOString() })
       return next
     })
   }
@@ -133,7 +133,7 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
     const nextDrafts = { ...drafts, [id]: given }
     setAnswers(rest)
     setDrafts(nextDrafts)
-    saveQuizDraft(quizId, { answers: rest, drafts: nextDrafts, at: new Date().toISOString() })
+    saveQuizDraft(quizId, { answers: rest, drafts: nextDrafts, handedOver, at: new Date().toISOString() })
   }
 
   // 讲讲这题: a draft in the conversation input naming the question — before
@@ -171,7 +171,10 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
       })
       const primed = p.primeConversation(t('prime.grade', { quiz: quiz.id, answers: lines.join('\n') }))
       setNotice(primed ? t('quiz.handedOver') : t('notice.noConversation'))
-      if (primed) setHandedOver(true)
+      if (primed) {
+        saveQuizDraft(quiz.id, { answers, drafts, handedOver: true, at: new Date().toISOString() })
+        setHandedOver(true)
+      }
       return
     }
     const verdicts: LibraryVerdict[] = quiz.questions.map(item => {

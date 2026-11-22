@@ -11,8 +11,9 @@ import type { TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
 import { zh } from '../src/client/locales.ts'
 import { loadQuizDraft, saveQuizDraft } from '../src/client/quiz-drafts.ts'
 import { QuizView } from '../src/client/views/quiz.tsx'
+import { QuizTab } from '../src/client/views/station-quiz.tsx'
 import type { ViewProps } from '../src/client/ui.tsx'
-import type { LibraryAttempt, LibraryQuizQuestion } from '../src/types.ts'
+import type { LibraryAssessment, LibraryAttempt, LibraryQuizQuestion, RoadmapNode } from '../src/types.ts'
 
 const t = ((key: keyof typeof zh, params?: Record<string, string>): string =>
   zh[key].replace(/\{(\w+)\}/g, (match, name: string) => params?.[name] ?? match)) as TranslateNS<'library'>
@@ -29,7 +30,7 @@ const QUESTIONS = [
   question('q3', 'free'),
 ]
 
-function mount(questions: readonly LibraryQuizQuestion[] = QUESTIONS, options: { attempts?: LibraryAttempt[] } = {}): { primeConversation: ReturnType<typeof vi.fn>; actions: { pop: ReturnType<typeof vi.fn>; replace: ReturnType<typeof vi.fn> } } {
+function mount(questions: readonly LibraryQuizQuestion[] = QUESTIONS, options: { attempts?: LibraryAttempt[] } = {}): { primeConversation: ReturnType<typeof vi.fn>; actions: { pop: ReturnType<typeof vi.fn>; replace: ReturnType<typeof vi.fn> }; unmount: () => void } {
   const primeConversation = vi.fn(() => true)
   const actions = { pop: vi.fn(), replace: vi.fn() }
   const p = {
@@ -42,8 +43,25 @@ function mount(questions: readonly LibraryQuizQuestion[] = QUESTIONS, options: {
     bindTarget: vi.fn(),
     primeConversation,
   } as unknown as ViewProps['p']
-  render(<QuizView p={p} projectId="p1" resourceId={undefined} quizId="quiz-1" />)
-  return { primeConversation, actions }
+  const view = render(<QuizView p={p} projectId="p1" resourceId={undefined} quizId="quiz-1" />)
+  return { primeConversation, actions, unmount: view.unmount }
+}
+
+const PAPER: LibraryAssessment = { id: 'quiz-1', type: 'quiz', scope: { resourceId: 'r1', nodeId: 'n1' }, questions: QUESTIONS, createdAt: '2026-01-01T00:00:00.000Z' }
+const NODE: RoadmapNode = { id: 'n1', title: '一站', gate: 'quiz', state: 'current', goals: [], dependsOn: [], covers: [] }
+
+function mountTab(attempts: LibraryAttempt[] = []): { push: ReturnType<typeof vi.fn> } {
+  const actions = { push: vi.fn(), replace: vi.fn(), setQuizSettings: vi.fn() }
+  const p = {
+    t,
+    actions,
+    listAssessments: () => Promise.resolve({ ok: true, value: { assessments: [PAPER] } }),
+    listAttempts: () => Promise.resolve({ ok: true, value: { attempts } }),
+    listCards: () => Promise.resolve({ ok: true, value: { cards: [], total: 0 } }),
+    useStore: (selector: (state: { rev: number; quiz: Record<string, never> }) => unknown) => selector({ rev: 0, quiz: {} }),
+  } as unknown as ViewProps['p']
+  render(<QuizTab p={p} projectId="p1" resourceId="r1" node={NODE} passRatio={0.8} onPrime={vi.fn()} onReplace={vi.fn()} />)
+  return actions
 }
 
 beforeEach(() => {
@@ -126,6 +144,49 @@ describe('QuizView 改答案', () => {
     fireEvent.click(screen.getByText('交卷'))
     expect(primeConversation).toHaveBeenCalledOnce()
     expect(screen.queryByText('改答案')).toBeNull()
+  })
+
+  it('stays handed over after the paper unmounts and opens again', async () => {
+    const first = mount()
+    await screen.findByText('q1 的题干')
+    fireEvent.click(screen.getByText('乙选项'))
+    const [box2, box3] = screen.getAllByRole('textbox')
+    fireEvent.change(box2!, { target: { value: '甲' } })
+    fireEvent.change(box3!, { target: { value: '乙' } })
+    for (const button of screen.getAllByText('提交')) fireEvent.click(button)
+    fireEvent.click(screen.getByText('交卷'))
+    first.unmount()
+
+    const second = mount()
+    await screen.findByText('q1 的题干')
+    expect((screen.getByText('已交给教练判') as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.queryByText('改答案')).toBeNull()
+    expect((screen.getAllByRole('textbox')[0] as HTMLTextAreaElement).value).toBe('甲')
+    expect(second.primeConversation).not.toHaveBeenCalled()
+  })
+})
+
+describe('QuizTab handed-over paper', () => {
+  it('shows the paper as awaiting grading instead of unanswered and opens it read-only', async () => {
+    saveQuizDraft('quiz-1', {
+      answers: { q1: { given: '乙选项', pass: true }, q2: { given: '甲' }, q3: { given: '乙' } },
+      drafts: {}, handedOver: true, at: '2026-01-02T00:00:00.000Z',
+    })
+    const actions = mountTab()
+    expect(await screen.findByText('考卷 · 3 题 · 已交卷，待判分')).toBeTruthy()
+    expect(screen.queryByText('新考卷 · 3 题 · 未作答')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '查看已交试卷', exact: true }))
+    expect(actions.push).toHaveBeenCalledWith({ view: 'quiz', projectId: 'p1', resourceId: 'r1', quizId: 'quiz-1' })
+  })
+
+  it('lets a newer graded attempt supersede the handed-over draft', async () => {
+    saveQuizDraft('quiz-1', { answers: {}, drafts: {}, handedOver: true, at: '2026-01-02T00:00:00.000Z' })
+    mountTab([{ id: 'a1', assessmentId: 'quiz-1', at: '2026-01-03T00:00:00.000Z', ratio: 1, verdicts: [] }])
+    await screen.findByText('之前的考卷 · 1')
+    await waitFor(() => {
+      expect(screen.queryByText('考卷 · 3 题 · 已交卷，待判分')).toBeNull()
+      expect(screen.queryByText('新考卷 · 3 题 · 未作答')).toBeNull()
+    })
   })
 })
 
