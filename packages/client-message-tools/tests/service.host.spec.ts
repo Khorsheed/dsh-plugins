@@ -111,6 +111,40 @@ describe('MessageToolsService (real composition)', () => {
     expect(assistant.sourceEventSeqs).toEqual([first + 1])
   })
 
+  it('restore keeps a provider-refused draft out of the model surface', async () => {
+    const { ctx, service } = await boot()
+    ctx.sessions.create(SESSION, { meta: {} })
+    const first = appendUser(ctx, 'Show the handling of a refused response.')
+    ctx.sessions.get(SESSION)!.append('assistant/attempt', {
+      turn: 1,
+      step: 1,
+      stream: [
+        { type: 'text-chunks', time0: 0, index: 0, dt: [], texts: ['Draft returned before the provider refusal.'] },
+        {
+          type: 'chunk',
+          time: 0,
+          chunk: {
+            type: 'finish',
+            reason: {
+              kind: 'error',
+              failure: { message: 'DeepSeek refused to answer under its content safety review', code: 'CONTENT_REFUSED' },
+            },
+          },
+        },
+      ],
+    })
+    await service.withdraw({ sessionId: SESSION, targetSeq: first })
+
+    expect(await service.restore({ sessionId: SESSION, targetSeq: first })).toMatchObject({ ok: true })
+    const session = ctx.sessions.get(SESSION)!
+    const replay = session.surface.nodes.at(-1)
+    expect(replay).toBeDefined()
+    const restored = session.snapshotEvents()[replay!]!
+    expect(restored.type).toBe('user/message')
+    expect(restored.sourceEventSeqs).toEqual([first])
+    expect(JSON.stringify(session.deriveMessages())).not.toContain('Draft returned before the provider refusal.')
+  })
+
   it('restore rejects a message still on the surface', async () => {
     const { ctx, service } = await boot()
     ctx.sessions.create(SESSION, { meta: {} })

@@ -39,11 +39,12 @@ Message Tools comes with Basic Essentials. Once installed, the button row sits u
 
 - Edit and withdraw bring back text only: images in the original message are not resent or put back in the composer — upload them again if you need them (they stay visible in the withdrawal record).
 - Restore puts the content back at the end of the conversation, not in its original place; the agent's tool calls from back then are not replayed.
+- A draft explicitly refused by the provider never re-enters the model context through restore; ordinary interrupted replies still restore as before.
 - Messages still waiting in the queue are not covered — edit those from the queue bar above the composer.
 
 ## Compatibility
 
-Requires DSH 0.1.5-rc.1 or later; verified on 0.2.1-rc.5.
+Requires DSH 0.1.5-rc.1 or later; verified on 0.2.2-rc.5.
 
 ## For developers
 

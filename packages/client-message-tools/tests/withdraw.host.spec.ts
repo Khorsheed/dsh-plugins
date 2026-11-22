@@ -369,6 +369,29 @@ describe('planRestore', () => {
     })
   })
 
+  it('does not replay a provider-refused assistant attempt', () => {
+    reset()
+    const events = [
+      userMessage('问'),
+      assistantAttempt(0, 1, [
+        { type: 'text-chunks', time0: 1000, index: 0, dt: [], texts: ['拒答前的草稿'] },
+        {
+          type: 'chunk',
+          time: 1001,
+          chunk: {
+            type: 'finish',
+            reason: { kind: 'error', failure: { message: 'provider refused', code: 'CONTENT_REFUSED' } },
+          },
+        },
+      ]),
+      withdrawalReplacement(0, 0, [0]),
+    ]
+    expect(planRestore(events, [2], 0)).toEqual({
+      ok: true,
+      plan: { entries: [{ role: 'user', content: [{ type: 'text', text: '问' }], sourceSeq: 0 }] },
+    })
+  })
+
   it('preserves reasoning-only interrupted assistant content', () => {
     reset()
     const events = [

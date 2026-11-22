@@ -227,6 +227,16 @@ function findWithdrawnSpan(
   return undefined
 }
 
+/** Whether an attempt ended in the provider's content refusal rather than an ordinary interruption. */
+function isContentRefusedAttempt(event: SessionEvent<'assistant/attempt'>): boolean {
+  return event.data.stream.some(record =>
+    record.type === 'chunk'
+    && record.chunk.type === 'finish'
+    && record.chunk.reason.kind === 'error'
+    && record.chunk.reason.failure.code === 'CONTENT_REFUSED',
+  )
+}
+
 /**
  * Fold one withdrawn span into its replay entries, in span (original) order.
  * Replayed: user-source messages, edit replacements (their content is the
@@ -238,11 +248,12 @@ function findWithdrawnSpan(
  * cancelled turn finalizes its delivered prefix there with `interrupted:
  * true`). An attempt that committed no surface message — failed, retried, or
  * stream-error — settles as an `assistant/attempt` log event carrying its
- * exact compact stream. Each such attempt folds into one assistant replay
- * when no final `assistant/message` exists for that step, so
+ * exact compact stream. Each non-refused attempt folds into one assistant
+ * replay when no final `assistant/message` exists for that step, so
  * withdrawing/restoring an interrupted reply does not lose the partial
- * assistant content. A retried step's earlier attempts are superseded by the
- * step's final message and do not replay.
+ * assistant content. Provider-refused attempts stay log-only: their drafts
+ * never re-enter model history through a restore. A retried step's earlier
+ * attempts are superseded by the step's final message and do not replay.
  */
 function replayEntries(
   events: readonly SessionEvent[],
@@ -273,7 +284,7 @@ function replayEntries(
       continue
     }
     if (event.type === 'assistant/attempt') {
-      if (finalizedSteps.has(`${event.data.turn}:${event.data.step}`)) continue
+      if (finalizedSteps.has(`${event.data.turn}:${event.data.step}`) || isContentRefusedAttempt(event)) continue
       pushAssistantText(joinAttemptStreamText(event.data.stream), seq)
       continue
     }
