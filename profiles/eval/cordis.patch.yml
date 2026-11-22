@@ -50,6 +50,15 @@
 # 随发行版的 standard / code / minimal 等预设仍在名册上、仍可被人选中，本层删不
 # 掉它们。这条钉的是**新会话默认拿到什么**，不是**人能够到什么**——决策 12 针对
 # 的是「agent 误操作」，而 agent 没有切换自身预设的工具，切换是人的动作。
+
+# 宿主 0.2.2-rc.5 起未配置的搜索会按模型路由切换提供方。评测装置不能随
+# 宿主默认值漂移：本层保留此前的 Search API + 原始 HTTP 抓取。改用 Messages
+# 搜索必须另开 run、另记装置基线，不能与旧结果混比。
+- id: web
+  config:
+    searchProvider: deepseek-search-api
+    fetchProvider: http
+
 - id: agent-preset-registry
   config:
     default: eval

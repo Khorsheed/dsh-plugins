@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
@@ -21,6 +21,19 @@ import {
   scanTree,
   stripCodeComments,
 } from './check-plugin-independence.ts'
+
+describe('evaluation search apparatus', () => {
+  it('pins the same pre-rc.5 providers in every evaluation composition', () => {
+    const expected = '- id: web\n  config:\n    searchProvider: deepseek-search-api\n    fetchProvider: http\n'
+    for (const file of [
+      'packages/eval-suite/cordis.patch.yml',
+      'packages/local-agent-dsh-headless/cordis.patch.yml',
+      'profiles/eval/cordis.patch.yml',
+    ]) {
+      expect(readFileSync(join(import.meta.dirname, '..', file), 'utf8'), file).toContain(expected)
+    }
+  })
+})
 
 describe('parsePatchNames', () => {
   it('reads quoted names and flags unquoted ones (@ is YAML-reserved)', () => {

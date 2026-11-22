@@ -103,6 +103,8 @@ local-agent 家族需要在多次委派之间续接**同一个** dsh 对话：�
 
 startup provider 解析 task 位置参数与互斥的 `--session-id` / `--resume`（或 `--serve`）并发布调用；runner 等整棵 loader 树落定之后才动 agent——一次性模式经 `agents.create` / `agents.resume` 创建或续接该会话、驱动任务、打印最终助手文本并退出，serve 模式转入常驻 wire 循环（`src/serve.ts`）。子 profile 本身由父级 provider 在运行时 provision（`provisionDshSubProfile`）到 dsh harness 的 scoped home 下：manifest 只列 `@deepseek-ai/dsh-base`，本 bundle 的 patch 从包内 `cordis.patch.yml` 逐字节拷贝为该 profile 自己的 patch 层（本包不声明 `dsh.bundle`，见已知限制），另加一条解析本 bundle 的符号链接供 loader 解析 insert 行。
 
+**Web 搜索。** patch 显式保留 `searchProvider: deepseek-search-api` 与 `fetchProvider: http`，不让子 dsh 随宿主 0.2.2-rc.5 的模型路由默认值切换 Messages 搜索。这样评测装置保持可比，自定义模型网关的地址与凭据也不会在升级时静默落到另一条搜索路由。后续启用 Messages 搜索需要独立配置与验收。
+
 **wire 契约（`src/wire.ts`）。** 家族内部的行分隔 JSON-RPC 2.0 over stdio，帧格式与官方 `JsonRpcLineTransport`（`@deepseek-ai/dsh-sdk-protocol`）完全一致，将来换成官方 SDK server 只是机械替换——官方 server 今天用不了：它的 wire 没有轮次级中断（只有 `initialize` / `session/prompt` / `shutdown`），而优雅中断正是 live driver 存在的理由（上游 seam 登记：SDK-wire-interrupt 条目）。所有请求都是快速应答（`turn/start` 应答即「已受理」），轮次的事件与结局全部以通知回流，长轮永远不占着一条请求。`turn/start` 带上父侧的轮次号，并在本轮每个 `session/event` / `session/idle` 通知上回显，父侧借此丢弃被取消轮次的迟到收尾，不让它误 settle 下一轮；`session/idle` 在会话日志落盘**之后**才发出，父侧随即做的文件对账看到的就是完整一轮。握手（`initialize`）回报 server 名与协议版本（当前 1）；`session/prepare` 让父侧在起轮之前校验常驻进程绑定的模型与推理强度——不建会话、不生成。一个常驻进程服务一个成员。
 
 **preset roster（可选）。** 如果子 profile 的 patch 多带一层 `@deepseek-ai/dsh-agent-presets`（父级 provider 在这个 scope 声明了 preset 时写进去的），agent loader 会在 `setup` 里 join 它——在 agent 发布之前，因此 preset 的工具与提示词片段在第一次组装提示词之前就在位。没有这一层就什么也不做，模型可见的行留在宿主面、agent 从全局层读，与本行为出现之前逐字节相同。roster **拒绝**（preset id 不存在、composition 坏了）不会被降级绕过：mount 抛错，agent 创建回滚，启动带着 preset 名失败——一个被要求跑 preset X 却悄悄跑了全局层的子 dsh，会把这一轮归到它从没有过的能力面上。

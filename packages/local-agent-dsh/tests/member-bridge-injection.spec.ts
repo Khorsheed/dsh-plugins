@@ -166,4 +166,12 @@ describe('headless bundle member-bridge row', () => {
     expect(patch).toContain('DSH_MEMBER_BRIDGE_ENTRY')
     expect(patch).toContain('failOnStartupError: false')
   })
+
+  it('keeps the pre-rc.5 search provider for delegated runs', () => {
+    const patch = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), '../../local-agent-dsh-headless/cordis.patch.yml'),
+      'utf8',
+    )
+    expect(patch).toContain('- id: web\n  config:\n    searchProvider: deepseek-search-api\n    fetchProvider: http\n')
+  })
 })

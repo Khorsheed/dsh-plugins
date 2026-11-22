@@ -556,6 +556,44 @@ describe('mirrorDshLiveEvent', () => {
     // released-log reader — an open turn at EOF is a legal interrupted tail.
     expectValidReleasedLog(child)
   })
+
+  it('ignores auxiliary search request records without disturbing incremental progress', async () => {
+    const home = tempHome()
+    const child = Session.create(SessionId('child-search-request'))
+    child.append('turn/start', { turn: 1 })
+    writeSubDshSession(home, 'child-search-request', [
+      { type: 'session', version: 0, id: 'x' },
+      { type: 'turn/start', seq: 0, time: 1, data: { turn: 1 } },
+      userLine('查一下', 'user'),
+      {
+        type: 'web/deepseek-search-llm-request',
+        seq: 0,
+        time: 1,
+        data: {
+          endpoint: 'https://example.test/messages',
+          apiVersion: '2023-06-01',
+          body: {
+            model: 'deepseek-chat',
+            max_tokens: 100,
+            messages: [{ role: 'user', content: [{ type: 'text', text: 'Perform a web search for the query: dsh' }] }],
+            tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 1 }],
+          },
+        },
+      },
+      stepLine('step/start', 1, 1),
+      assistantLine(1, '答案'),
+      stepLine('step/end', 1, 1),
+      { type: 'turn/end', seq: 0, time: 1, data: { turn: 1, reason: { kind: 'completed' } } },
+    ])
+
+    const first = await mirrorDshSession(fakeCtx(), child, home, 'child-search-request')
+    const second = await mirrorDshSession(fakeCtx(), child, home, 'child-search-request')
+    expect(first.texts).toEqual(['查一下', '答案'])
+    expect(second).toMatchObject({ texts: [], total: first.total })
+    expect(child.snapshotEvents().filter(event => event.type === 'assistant/message')).toHaveLength(1)
+    expect(child.snapshotEvents().map(event => event.type as string)).not.toContain('web/deepseek-search-llm-request')
+    expectValidReleasedLog(child)
+  })
 })
 
 // --- the copied interrupted tail vs the released-log reader -------------------

@@ -33,7 +33,7 @@ This plugin comes with the 「多Agent协作」 (multi-agent) suite; all the loc
 
 ## Compatibility
 
-Needs DSH 0.2.2-rc.1 or later. On DSH 0.2.1 or earlier, stay on the previous release line. DeepSeek account delegation needs 0.2.2-rc.2 or later; API-key routes still support 0.2.2-rc.1.
+Needs DSH 0.2.2-rc.1 or later. On DSH 0.2.1 or earlier, stay on the previous release line. DeepSeek account delegation needs 0.2.2-rc.2 or later; API-key routes still support 0.2.2-rc.1. Delegated sessions stay on DeepSeek Search API and local HTTP fetch instead of following the 0.2.2-rc.5 model-routed search default; verified on that release.
 
 ## For developers
 

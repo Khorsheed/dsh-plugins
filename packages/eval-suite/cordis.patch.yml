@@ -1,13 +1,14 @@
 # @khorsheed/dsh-eval-suite bundle patch: the 评测模式 (dsh-eval) mode pack —
 # the evaluation family's rows (datasets / lab / eval and its mission row), the
 # local-agent delegation family's rows (the core plus the kimi / codex /
-# claude-code / dsh providers, with the two bare overrides), and the mode's own
-# preset row. Member rows (and the bare overrides) are re-mounted VERBATIM from
-# each member package's own cordis.patch.yml (the canonical rows); the preset
-# row is canonical here (the @khorsheed/dsh-presets copy it once mirrored
-# retired 2026-10-24). check-plugin-independence's `mode` sanction pins
-# this file to exactly that union minus the members' companion composition rows
-# (the ./tool entries a preset grants), plus the one preset row.
+# claude-code / dsh providers, with the two disabled official tool rows), the
+# mode's own preset row, and one evaluation-owned web provider override. Member
+# rows (and the disabled official tool rows) are re-mounted VERBATIM from each
+# member package's own cordis.patch.yml (the canonical rows); the preset row is
+# canonical here (the @khorsheed/dsh-presets copy it once mirrored retired
+# 2026-10-24). check-plugin-independence's `mode` sanction pins this file to
+# exactly that union minus the members' companion composition rows (the ./tool
+# entries a preset grants), plus the one preset row and the web override.
 #
 # Why no double mount: `dsh plugin add` reconciles only the profile's DIRECT
 # dependencies into the bundles layer (apps/cli plugin.ts reconcilePlugins).
@@ -24,9 +25,12 @@
 # local-agent ./tool row, and the delegation tools stay out of evaluation
 # sessions by design.
 #
-# The two bare overrides disable the official preset rows whose model-facing
+# The two disabled rows turn off the official preset rows whose model-facing
 # tool names the family takes (subagent_codex / subagent_claude_code) — carried
-# verbatim from the codex / claude-code providers' own patches.
+# verbatim from the codex / claude-code providers' own patches. The web override
+# keeps the evaluation apparatus on the pre-0.2.2-rc.5 Search API + HTTP fetch
+# behavior instead of drifting with the host's model-routed default. Messages
+# search requires a separately recorded evaluation baseline.
 #
 # The model TOOLS are not here by design: since the family fold each core
 # ships its tool row as its own `./tool` composition entry
@@ -46,6 +50,11 @@
 
 - id: tool-subagent-claude-code
   disabled: true
+
+- id: web
+  config:
+    searchProvider: deepseek-search-api
+    fetchProvider: http
 
 - insert:
     # Dataset registry, read-only materialization, the 题集 tab.

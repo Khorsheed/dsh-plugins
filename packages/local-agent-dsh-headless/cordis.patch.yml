@@ -18,6 +18,14 @@
 # session id comes from the caller, never from stdout parsing — the official
 # headless stdout stays format-pure.
 
+# Host 0.2.2-rc.5 otherwise selects Messages search for DeepSeek model sessions.
+# Delegated runs keep the previous provider until endpoint/credential routing and
+# evaluation comparability are explicitly accepted; fetch remains local HTTP.
+- id: web
+  config:
+    searchProvider: deepseek-search-api
+    fetchProvider: http
+
 - id: system-prompt
   config:
     # Host 0.2.1 split `persona` into personaPrefix/personaSuffix and removed the

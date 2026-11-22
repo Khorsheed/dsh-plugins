@@ -1222,6 +1222,9 @@ function scanCrossPackage(pkgs: Pkg[]): { findings: Finding[]; ledger: string[] 
     const covered = new Set<string>()
     for (const row of parseTopLevelPatchRows(patchText)) {
       if (modePresetRowId !== undefined && row.id === modePresetRowId && row.name === AGENT_PRESET_ROW_NAME) continue
+      // Evaluation owns its search provider as part of the measured apparatus.
+      // This is the only non-member bare override sanctioned for a family bundle.
+      if (pkg.dir === 'eval-suite' && row.id === 'web' && row.name === undefined) continue
       if (isCanonicalRow(allowed, row)) {
         for (const [member, rows] of memberRows) {
           if (rows.some((r) => !isCompanionRow(r) && r.id === row.id && r.name === row.name)) covered.add(member)

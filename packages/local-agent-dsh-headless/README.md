@@ -20,10 +20,11 @@ dsh --profile headless-local-agent-dsh --serve                               # �
 
 - 不要把它加进交互式 profile：它的配置专供子 DSH 使用，混进来会影响真实会话，启动时会直接报错。
 - 用 `dsh plugin add` 直接装它不会挂载任何东西；经 `@khorsheed/dsh-local-agent-dsh` 间接安装即可，子 profile 会自动准备好。
+- 委派会话继续使用 DeepSeek Search API 与本地 HTTP 抓取，不跟随宿主 0.2.2-rc.5 的模型路由自动搜索默认值；这样自定义网关的地址与凭据行为不会在升级时静默改变。
 
 ## Compatibility
 
-需要 DSH 0.2.2-rc.1 或更新版本；账号委派需要 0.2.2-rc.2 或更新版本，API Key 委派仍支持 0.2.2-rc.1。
+需要 DSH 0.2.2-rc.1 或更新版本；账号委派需要 0.2.2-rc.2 或更新版本，API Key 委派仍支持 0.2.2-rc.1。已在 0.2.2-rc.5 上验证。
 
 ## 给开发者
 

@@ -20,10 +20,11 @@ dsh --profile headless-local-agent-dsh --serve                               # r
 
 - Don't add it to an interactive profile: its configuration is meant only for the sub-DSH, would leak into real sessions, and fails loudly at boot.
 - Installing it directly with `dsh plugin add` mounts nothing; install it through `@khorsheed/dsh-local-agent-dsh`, which prepares the sub-profile for you.
+- Delegated sessions keep DeepSeek Search API and local HTTP fetch instead of following the host 0.2.2-rc.5 model-routed search default, so a custom gateway's endpoint and credential behavior cannot change silently during this upgrade.
 
 ## Compatibility
 
-Needs DSH 0.2.2-rc.1 or later. Account delegation needs 0.2.2-rc.2 or later; API-key delegation still supports 0.2.2-rc.1.
+Needs DSH 0.2.2-rc.1 or later. Account delegation needs 0.2.2-rc.2 or later; API-key delegation still supports 0.2.2-rc.1. Verified on 0.2.2-rc.5.
 
 ## For developers
 

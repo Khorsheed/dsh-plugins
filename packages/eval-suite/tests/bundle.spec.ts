@@ -28,7 +28,7 @@ function memberRows(pkgName: string): PatchRow[] {
 const sameRow = (a: PatchRow, b: PatchRow): boolean => a.id === b.id && a.name === b.name
 
 describe('cordis.patch.yml', () => {
-  it('mounts exactly the members’ canonical rows plus the one mode preset row (mounted last), verbatim', () => {
+  it('mounts the members’ canonical rows, one mode preset row and the evaluation web override', () => {
     const rows = parseTopLevelPatchRows(patch)
     const canonical = FAMILY_MEMBERS.flatMap((member) => memberRows(member))
     const presetRows = rows.filter((row) => row.name === '@deepseek-ai/dsh-agent-preset')
@@ -38,8 +38,12 @@ describe('cordis.patch.yml', () => {
     // The local-agent members contribute the two bare tool-subagent-* overrides
     // alongside their insert rows; both sit at the top level, so membership is
     // checked order-insensitively (the preset row still mounts last).
-    expect(memberSide).toHaveLength(canonical.length)
-    for (const row of memberSide) {
+    const webOverrides = memberSide.filter((row) => row.id === 'web' && row.name === undefined)
+    expect(webOverrides).toHaveLength(1)
+    expect(patch).toContain('- id: web\n  config:\n    searchProvider: deepseek-search-api\n    fetchProvider: http\n')
+    const memberRowsOnly = memberSide.filter((row) => row.id !== 'web')
+    expect(memberRowsOnly).toHaveLength(canonical.length)
+    for (const row of memberRowsOnly) {
       expect(
         canonical.some((r) => sameRow(r, row)),
         `row ${row.id ?? '(no id)'} (${row.name ?? 'no name'}) must be member row`,

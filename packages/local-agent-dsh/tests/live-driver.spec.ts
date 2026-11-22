@@ -617,15 +617,18 @@ describe('dsh live driver rounds', () => {
     await m.driver.disposeAll()
   })
 
-  it('settles error when the turn closes with an error reason', async () => {
+  it.each([
+    { code: 'SERVER', message: 'provider down' },
+    { code: 'CONTENT_REFUSED', message: 'DeepSeek refused to answer under its content safety review' },
+  ])('preserves the native $code failure through settlement', async ({ code, message }) => {
     const m = mount()
-    const child = Session.create(SessionId('child-live-4'))
+    const child = Session.create(SessionId(`child-live-4-${code}`))
     m.queueChild(new FakeServeChild({
-      turn: () => ({ events: answerEvents(1, 't', ''), reason: { kind: 'error', error: { code: 'SERVER', message: 'provider down' } } }),
+      turn: () => ({ events: answerEvents(1, 't', ''), reason: { kind: 'error', error: { code, message } } }),
     }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     expect((await run.result).stopReason).toBe('error')
-    expect(child.snapshotEvents().filter(e => e.type === 'turn/end').at(-1)?.data).toMatchObject({ reason: { kind: 'error', error: { code: 'SERVER', message: 'provider down' } } })
+    expect(child.snapshotEvents().filter(e => e.type === 'turn/end').at(-1)?.data).toMatchObject({ reason: { kind: 'error', error: { code, message } } })
     expectValidReleasedLog(child)
     await m.driver.disposeAll()
   })

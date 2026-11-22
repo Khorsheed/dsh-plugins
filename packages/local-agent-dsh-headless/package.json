@@ -48,8 +48,8 @@
     },
     "compat": {
       "minHost": "0.2.2-rc.1",
-      "notes": "DeepSeek account launches require host 0.2.2-rc.2 or later; API-key launches preserve the base account service and the rc.1 floor.",
-      "verifiedHost": "0.2.1-rc.5"
+      "notes": "DeepSeek account launches require host 0.2.2-rc.2 or later; API-key launches preserve the base account service and the rc.1 floor. Delegated sessions explicitly retain DeepSeek Search API and local HTTP fetch rather than following the 0.2.2-rc.5 model-routed search default, keeping custom gateway routing and evaluation behavior steady; Messages search needs separate configuration and acceptance.",
+      "verifiedHost": "0.2.2-rc.5"
     }
   },
   "files": [
