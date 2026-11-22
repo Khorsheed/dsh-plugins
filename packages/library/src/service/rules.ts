@@ -247,7 +247,7 @@ export function lessonProblems(text: string, node: RoadmapNode, authored: boolea
       if (body.length < LESSON_SECTION_MIN) thin.push(point.title)
     }
     if (missing.length > 0) problems.push(`the 讲义 are the lesson itself — the learner learns from them, not from a reading list: give each knowledge point its own section headed by its title (## ${points[0]!.title}) — missing: ${missing.join('、')}`)
-    if (thin.length > 0) problems.push(`too thin to learn from (each point: explain it plainly → an example or the steps → a common mistake → a 思考题; outside links belong in a final ## 参考): ${thin.join('、')}`)
+    if (thin.length > 0) problems.push(`too thin to learn from (each point: explain it plainly through a concrete example or steps, in short paragraphs; add a common mistake or thought question only where useful; outside links belong in a final ## 参考): ${thin.join('、')}`)
   }
   return problems.length === 0 ? undefined : problems.join('; ')
 }

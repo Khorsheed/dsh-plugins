@@ -3,14 +3,16 @@
  * the station's guide (打开讲义) or opened by itself once the coach has written
  * them after 开始学习. The markdown splits at its `##` headings — one
  * section per knowledge point — so the contents can jump between them and
- * show each point's mastery; wide panes keep the contents beside the text.
+ * show each point's mastery. A compact dropdown replaces the permanent tree;
+ * the reading column stays capped and the active section follows.
  * Also the station guide's lesson card (LessonCard).
  *
  * @module @khorsheed/dsh-library/client/views/lesson
  */
-import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { MarkdownText, type MarkdownLabels } from '@deepseek-ai/dsh-client-ui-primitives'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { MarkdownText, Menu, type MarkdownLabels, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
 import { PanelHeader } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
+import { IconChevronDownOutlineMedium } from '../icons.tsx'
 import type { LibraryPointMastery } from '../../mastery.ts'
 import { stationMastery } from '../../mastery.ts'
 import type { LibraryResource, RoadmapNode } from '../../types.ts'
@@ -73,12 +75,33 @@ export function LessonView({ p, projectId, resourceId, nodeId }: ViewProps & { p
   const points = useStationPoints(p, projectId, node)
   const sections = useMemo(() => lessonSections(node?.notes?.text ?? ''), [node?.notes?.text])
   const [active, setActive] = useState<string | undefined>()
+  const [tocOpen, setTocOpen] = useState(false)
   const [notice, setNotice] = useState<string | undefined>()
   const refs = useRef(new Map<string, HTMLElement>())
   const markdownLabels = useMemo<MarkdownLabels>(() => ({
     code: { copyLabel: t('markdown.copy'), copiedLabel: t('markdown.copied') },
     footnotes: t('markdown.footnotes'),
   }), [t])
+  const currentId = sections.some(section => section.id === active) ? active : sections[0]?.id
+  const currentIndex = Math.max(0, sections.findIndex(section => section.id === currentId))
+  const currentSection = sections[currentIndex]
+  const currentTitle = currentSection?.title ?? (currentIndex === 0 ? t('lesson.opening') : '')
+  const tocItems: MenuEntry[] = sections.map((section, index) => {
+    const point = pointOf(section.title, points)
+    return {
+      id: section.id,
+      label: <span className={css.lessonTocMenuItem}><i className={css.lessonDot} data-state={point?.state ?? 'none'} aria-hidden="true" /><span>{section.title ?? (index === 0 ? t('lesson.opening') : '')}</span></span>,
+    }
+  })
+  useEffect(() => {
+    if (sections.length === 0 || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(entries => {
+      const first = entries.filter(entry => entry.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0]
+      if (first !== undefined) setActive((first.target as HTMLElement).dataset.lessonSection)
+    }, { rootMargin: '-12px 0px -65% 0px', threshold: 0 })
+    for (const element of refs.current.values()) observer.observe(element)
+    return () => { observer.disconnect() }
+  }, [sections])
   const jump = (id: string): void => {
     setActive(id)
     refs.current.get(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -103,26 +126,39 @@ export function LessonView({ p, projectId, resourceId, nodeId }: ViewProps & { p
         {node !== undefined && node.notes === undefined && <div className={css.muted}>{t('lesson.none')}</div>}
         {node?.notes !== undefined && (
           <div className={css.lesson}>
-            <nav className={css.lessonToc} aria-label={t('lesson.contents')}>
-              <span className={css.lessonTocHead}>{t('lesson.contentsMeta', { count: String(points.length) })}</span>
-              {sections.map((section, index) => {
-                const point = pointOf(section.title, points)
-                return (
-                  <button key={section.id} type="button" className={css.lessonTocItem} aria-current={active === section.id ? 'true' : undefined} onClick={() => { jump(section.id) }}>
-                    <i className={css.lessonDot} data-state={point?.state ?? 'none'} aria-hidden="true" />
-                    <span>{section.title ?? (index === 0 ? t('lesson.opening') : '')}</span>
-                  </button>
-                )
-              })}
-              <div className={css.lessonTocActions}>
-                <button type="button" className={css.primary} onClick={() => { actions.replace({ view: 'node', projectId, resourceId, nodeId, tab: 'quiz' }) }}>{t('lesson.toQuiz')}</button>
-                <button type="button" className={css.ghost} onClick={ask}>{t('lesson.ask')}</button>
-              </div>
-            </nav>
             <article className={css.lessonBody}>
-              <div className={css.muted}>{t('lesson.meta', { at: when(node.notes.updatedAt, t), count: String(titled.length) })}{node.notes.revisions > 1 ? ` · ${t('lesson.revised', { n: String(node.notes.revisions - 1) })}` : ''}</div>
+              <div className={css.lessonTools}>
+                <nav className={css.lessonToc} aria-label={t('lesson.contents')}>
+                  <Menu
+                    open={tocOpen}
+                    portal
+                    dense
+                    minWidthFromAnchor
+                    items={tocItems}
+                    selectedId={currentId}
+                    onSelect={id => { setTocOpen(false); jump(id) }}
+                    onClose={() => { setTocOpen(false) }}
+                    listClassName={css.lessonTocMenu}
+                    anchor={(
+                      <button
+                        type="button"
+                        className={css.lessonTocToggle}
+                        aria-label={t('lesson.contents')}
+                        aria-haspopup="menu"
+                        aria-expanded={tocOpen}
+                        title={currentTitle}
+                        onClick={() => { setTocOpen(open => !open) }}
+                      >
+                        <span className={css.lessonTocCurrent}>{currentIndex + 1}/{sections.length} · {currentTitle}</span>
+                        <IconChevronDownOutlineMedium size={13} />
+                      </button>
+                    )}
+                  />
+                </nav>
+                <div className={css.muted}>{t('lesson.meta', { at: when(node.notes.updatedAt, t), count: String(titled.length) })}{node.notes.revisions > 1 ? ` · ${t('lesson.revised', { n: String(node.notes.revisions - 1) })}` : ''}</div>
+              </div>
               {sections.map(section => (
-                <section key={section.id} ref={element => { if (element === null) refs.current.delete(section.id); else refs.current.set(section.id, element) }} className={css.lessonSection}>
+                <section key={section.id} ref={element => { if (element === null) refs.current.delete(section.id); else refs.current.set(section.id, element) }} className={css.lessonSection} data-lesson-section={section.id}>
                   {section.title !== undefined && <h2 className={css.lessonHeading}>{section.title}</h2>}
                   <MarkdownText text={section.body} labels={markdownLabels} />
                 </section>

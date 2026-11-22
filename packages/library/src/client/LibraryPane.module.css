@@ -2564,6 +2564,7 @@ textarea.input { resize: vertical; font: inherit; line-height: 1.5; }
   .primary, .secondary, .ghost, .danger { min-height: 44px; }
   .option, .rateButton, .point { min-height: 44px; }
   .infoButton { min-width: 40px; min-height: 40px; margin: -10px 0; padding: 0; }
+  .lessonTocToggle { min-height: 40px; }
   .input, .answer { font-size: 16px; }
   .textButton { min-height: 40px; }
   .order button { width: 36px; height: 30px; }
@@ -2599,46 +2600,56 @@ textarea.input { resize: vertical; font: inherit; line-height: 1.5; }
 .toolChip[data-done='true'] { border-color: transparent; background: var(--lib-ok-soft); color: var(--lib-ok); }
 .toolChip[data-on='true'] { border-color: transparent; background: var(--lib-bad-soft); color: var(--lib-bad); }
 
-/* 讲义页：窄屏目录是顶部一排，侧栏够宽时目录在左、正文在右 */
+/* 讲义页：紧凑下拉目录、受限阅读列、递减排版 */
 .lesson {
   display: grid;
   gap: 14px;
 }
 
-.lessonToc {
+.lessonTools {
   position: sticky;
   top: 0;
   z-index: 1;
   display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  padding: 6px 0 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 4px 0 8px;
   background: var(--dsw-alias-bg-base);
 }
 
-.lessonTocHead,
-.lessonTocActions { display: none; }
+.lessonToc { min-width: 0; }
 
-.lessonTocItem {
+.lessonTocToggle {
   display: inline-flex;
-  flex: none;
   align-items: center;
   gap: 6px;
-  min-height: 28px;
-  padding: 0 10px;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 0 8px;
   border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: 999px;
+  border-radius: var(--dsw-radius-sm, 6px);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font: inherit;
   font-size: var(--dsh-panel-text-meta, 12px);
-  white-space: nowrap;
   cursor: pointer;
 }
 
-.lessonTocItem:hover { color: var(--dsw-alias-label-primary); background: var(--dsw-alias-interactive-bg-hover); }
-.lessonTocItem[aria-current='true'] { border-color: var(--lib-accent); color: var(--lib-accent); }
-.lessonTocItem:focus-visible { outline: 2px solid var(--lib-accent); outline-offset: 1px; }
+.lessonTocCurrent {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lessonTocToggle svg { flex: none; transition: transform 0.15s; }
+.lessonTocToggle[aria-expanded='true'] svg { transform: rotate(180deg); }
+.lessonTocToggle:hover { color: var(--dsw-alias-label-primary); background: var(--dsw-alias-interactive-bg-hover); }
+.lessonTocToggle:focus-visible { outline: 2px solid var(--lib-accent); outline-offset: 1px; }
+.lessonTocMenu { max-width: min(360px, calc(100vw - 24px)); }
+.lessonTocMenuItem { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.lessonTocMenuItem > span:last-child { overflow-wrap: anywhere; }
 
 .lessonDot {
   flex: none;
@@ -2655,20 +2666,41 @@ textarea.input { resize: vertical; font: inherit; line-height: 1.5; }
 
 .lessonBody {
   display: grid;
-  gap: 18px;
+  gap: 20px;
+  width: min(100%, 44rem);
   min-width: 0;
+  justify-self: center;
 }
 
 .lessonSection {
   display: grid;
-  gap: 8px;
+  gap: 0;
   min-width: 0;
   scroll-margin-top: 48px;
 }
 
+.lessonSection + .lessonSection { margin-top: 8px; }
+
 .lessonHeading {
-  margin: 0;
+  margin: 0 0 12px;
+  font-size: var(--dsh-panel-text-heading, 20px);
+  line-height: 1.35;
+  font-weight: 600;
+}
+
+.lessonBody .lessonSection h3 {
+  margin: 22px 0 10px;
+  font-size: var(--dsh-panel-text-title, 16px);
+  line-height: 1.45;
+  font-weight: 600;
+}
+
+.lessonBody .lessonSection h3:first-child { margin-top: 12px; }
+
+.lessonBody .lessonSection h4 {
+  margin: 18px 0 8px;
   font-size: var(--dsh-panel-text-title, 15px);
+  line-height: 1.45;
   font-weight: 600;
 }
 
@@ -2681,46 +2713,6 @@ textarea.input { resize: vertical; font: inherit; line-height: 1.5; }
 }
 
 .lessonPoints > span { display: inline-flex; align-items: center; gap: 5px; }
-
-@container dsh-panel (min-width: 720px) {
-  .lesson {
-    grid-template-columns: 200px minmax(0, 1fr);
-    align-items: start;
-    gap: 24px;
-  }
-
-  .lessonToc {
-    top: 8px;
-    flex-direction: column;
-    overflow: visible;
-    padding: 0;
-    background: transparent;
-  }
-
-  .lessonTocHead {
-    display: block;
-    padding: 0 8px 4px;
-    font-size: var(--dsh-panel-text-meta, 12px);
-    color: var(--dsw-alias-label-secondary);
-  }
-
-  .lessonTocItem {
-    justify-content: flex-start;
-    border: none;
-    border-radius: var(--dsw-radius-md, 10px);
-    white-space: normal;
-    text-align: left;
-    color: var(--dsw-alias-label-primary);
-  }
-
-  .lessonTocItem[aria-current='true'] { background: var(--dsw-alias-interactive-bg-hover); }
-
-  .lessonTocActions {
-    display: grid;
-    gap: 6px;
-    margin-top: 10px;
-  }
-}
 
 /* 路线：竖排课程轨道，一站一行（方案 A） */
 .railHead { display: grid; gap: 6px; }

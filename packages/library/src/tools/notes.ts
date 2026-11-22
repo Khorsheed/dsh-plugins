@@ -15,8 +15,10 @@ export function libraryNotesTool(kit: ToolKit): ToolDefinition {
     name: 'library_notes',
     description:
       'Write or rewrite a station\'s 讲义 (markdown, math in $…$), for THIS learner, when they start the station. The 讲义 are the lesson itself — the learner learns from them without leaving the page, whatever the textbook: '
-      + 'open with the core question and 「你将学到」 (the points, numbered) and one or two warm-up questions; then one ## section per knowledge point, headed by its title — explain it plainly, give a concrete example or the steps to try, a common mistake, and a 思考题; '
-      + 'then 小结. Outside material (a manual page, a video, the learner\'s book pages) goes only in a final ## 参考 section, never as the lesson. No change logs or internal words.',
+      + 'open with one core question, a SHORT preview of the point titles without repeating their explanations, and one warm-up question. '
+      + 'Then one ## section per knowledge point, headed by its title: explain plainly through a concrete example or steps, in short paragraphs of 2–4 sentences; add a common mistake or thought question only where useful, and bold key terms rather than whole sentences. '
+      + 'When the lesson introduces at least 3 new terms or abbreviations, add ## 核心术语 before the summary with 3–8 one-line learner-friendly definitions; otherwise skip it. '
+      + 'End with ## 小结: ask the learner to close the page and answer the opening core question in their own words, then name what remains unclear. Outside material (a manual page, a video, the learner\'s book pages) goes only in a final ## 参考 section, never as the lesson. No change logs or internal words.',
     parameters: {
       ...textbookParams,
       node: { type: 'string', required: true, description: 'The station id.' },
