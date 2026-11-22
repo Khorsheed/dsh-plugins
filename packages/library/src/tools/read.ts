@@ -16,12 +16,12 @@ import {
 } from './kit.ts'
 
 /**
- * A path as the coach needs it: each station's id, title, state, rows and
- * points, and whether its 讲义 exist — never the 讲义 text itself (a read of
- * an 11-station path once returned 7,300 characters).
+ * The adopted path is a light index; the pending draft keeps its full review
+ * detail. Station mastery stays on `library_read · station · node`; the 讲义
+ * text itself is never returned.
  */
 function compactRoadmap(read: { roadmap?: LibraryRoadmap; draft?: LibraryRoadmap }): Record<string, unknown> {
-  const stations = (roadmap: LibraryRoadmap) => roadmap.nodes.map(node => ({
+  const fullStations = (roadmap: LibraryRoadmap) => roadmap.nodes.map(node => ({
     id: node.id,
     title: node.title,
     state: node.state,
@@ -33,9 +33,17 @@ function compactRoadmap(read: { roadmap?: LibraryRoadmap; draft?: LibraryRoadmap
     ...(node.notes === undefined ? {} : { notes: `${node.notes.text.length} chars, revision ${node.notes.revisions}` }),
     ...(node.quizStats === undefined ? {} : { best: node.quizStats.bestRatio }),
   }))
+  const adoptedStations = (roadmap: LibraryRoadmap) => roadmap.nodes.map(node => ({
+    id: node.id,
+    title: node.title,
+    state: node.state,
+    ...(node.gate === 'quiz' ? {} : { gate: node.gate }),
+    ...(node.notes === undefined ? {} : { notes: `${node.notes.text.length} chars, revision ${node.notes.revisions}` }),
+    ...(node.quizStats?.bestRatio === undefined ? {} : { best: node.quizStats.bestRatio }),
+  }))
   return {
-    ...(read.roadmap === undefined ? { adopted: null } : { adopted: { stations: stations(read.roadmap) } }),
-    ...(read.draft === undefined ? {} : { draft: { stations: stations(read.draft), note: read.draft.note } }),
+    ...(read.roadmap === undefined ? { adopted: null } : { adopted: { stations: adoptedStations(read.roadmap) } }),
+    ...(read.draft === undefined ? {} : { draft: { stations: fullStations(read.draft), note: read.draft.note } }),
   }
 }
 
@@ -45,15 +53,16 @@ export function libraryReadTool(kit: ToolKit): ToolDefinition {
   return defineTool({
     name: 'library_read',
     description:
-      'Read the library: projects (all, with this session\'s binding) | resources (one project\'s textbooks in study order) | toc (a textbook\'s contents rows) | roadmap (a textbook\'s path and pending draft) | station (points and mastery; node) | pages (photographed pages) | cards (the learner\'s cards, weakest first) | quiz (one quiz, or the list). project and resource default to the binding.',
+      'Read the library: projects | resources | toc | roadmap (adopted-path summary and full pending draft) | station (point mastery; node) | pages | cards (12 by default) | quiz. project and resource default to the binding.',
     parameters: {
       what: { type: 'string', description: 'One of the reads above.' },
       project: { type: 'string' },
       resource: { type: 'string' },
-      node: { type: 'string', description: 'A station (pages / cards).' },
+      node: { type: 'string', description: 'A station id (station / pages / cards).' },
       quiz: { type: 'string', description: 'A quiz id.' },
       query: { type: 'string', description: 'cards: search term, gloss, sentences.' },
       due: { type: 'boolean', description: 'cards: only those due for review.' },
+      limit: { type: 'integer', description: 'cards: maximum entries to return (default 12).' },
     },
     output: jsonOutput(),
     isConcurrencySafe: () => true,
@@ -108,7 +117,7 @@ export function libraryReadTool(kit: ToolKit): ToolDefinition {
             ...(['photo', 'chat', 'quiz', 'manual'].includes(String(argsAny.source ?? '')) ? { source: argsAny.source as LibraryCardSourceType } : {}),
             ...(typeof argsAny.weakMin === 'number' ? { weakMin: argsAny.weakMin } : {}),
             ...(args.due === true ? { due: true } : {}),
-            limit: typeof argsAny.limit === 'number' ? argsAny.limit : 30,
+            limit: typeof argsAny.limit === 'number' ? argsAny.limit : 12,
           })
           // The model needs the card, not its whole ledger: sources compress to counts.
           return {

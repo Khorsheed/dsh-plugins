@@ -27,7 +27,7 @@ export function libraryCardsTool(kit: ToolKit): ToolDefinition {
   return defineTool({
     name: 'library_cards',
     description:
-      'Make requested flashcards: cards [{front,back}] or [{key,fields}] with shared asks [{key,front,back}] using {{field}}. Reuse keys to add questions; use a returned card id to edit fields. Pass node for a known station. For learner difficulty: subject {point,gloss}, language {term,gloss,sentence?}.',
+      'Make requested flashcards or weak-point notes. Use cards for entries and asks for shared templates using {{field}}; reuse keys to add questions and returned ids to edit. Pass node for a known station. Difficulty: subject {point,gloss}; language {term,gloss,sentence?}.',
     parameters: {
       ...scopeParams,
       resource: { type: 'string', description: 'The textbook (defaults to the binding\'s).' },

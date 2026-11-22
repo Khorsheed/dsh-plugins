@@ -26,11 +26,10 @@ export function libraryQuizTool(kit: ToolKit): ToolDefinition {
   return defineTool({
     name: 'library_quiz',
     description:
-      'Store a quiz, then reply with one line — the learner answers in the sidebar. node = the station it tests (omit: a whole-textbook quiz; resource null: a free quiz). '
-      + 'focus is the learner\'s choice: mine = only their cards; book = the chapter only; mixed = their cards, then the chapter. '
-      + 'Every question names its point; quiz weak and untested points first, then practicing ones. '
-      + 'Solve each question again before storing; fix any disagreement. choice: answer = the right option verbatim. fill: a short value (1/2), several blanks comma-separated, alternatives " / ". free: say what a good answer covers. '
-      + 'Math only in $…$. The prompt carries no kind label or chapter reference. A material textbook needs quote (the page text). Replace voided (「这题有问题」) questions on the same points.',
+      'Store a quiz; the learner answers in the sidebar. node = station (omit for a textbook quiz; resource null = free quiz). '
+      + 'focus: mine (cards only) | book (chapter only) | mixed (cards then chapter). Ask weak and untested points first. '
+      + 'Solve and check each question before storing. choice: answer = exact option. fill: short value(s), alternatives " / ". free: expected coverage. '
+      + 'Math in $…$. No kind label or chapter reference in prompts. Material textbooks require quote. Replace voided questions on the same points.',
     parameters: {
       ...scopeParams,
       resource: { type: 'json', description: 'The textbook (defaults to the binding\'s); null = a free quiz.' },

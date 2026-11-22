@@ -746,15 +746,28 @@ describe('the slim surface (2026-10-26)', () => {
     expect(read.draft.stations.map(station => [station.id, station.gate ?? 'quiz', station.points.length])).toEqual([['s1', 'quiz', 3], ['s2', 'quiz', 3]])
   })
 
-  it('a read of the path never carries the 讲义 text; a forgotten what reads what the arguments point at', async () => {
+  it('a read of the path returns a light adopted index without dropping the draft review or carrying the 讲义 text', async () => {
     const { project, book } = await seed()
     await call('library_roadmap', { resource: book, nodes: [{ id: 's1', title: '离子通道', chapters: '1', points: pts }] })
     await service.adoptRoadmap({ projectId: project, resourceId: book })
     const written = (await call('library_notes', { node: 's1', text: lessonFor(['门控', '选择性', '结构'], '\n讲义正文') })) as { next: string }
     expect(written.next).toMatch(/then wait/)
-    const read = (await call('library_read', { resource: book })) as { adopted: { stations: { notes?: string }[] } }
+    const read = (await call('library_read', { resource: book })) as { adopted: { stations: Record<string, unknown>[] } }
+    expect(Object.keys(read.adopted.stations[0]!).sort()).toEqual(['id', 'notes', 'state', 'title'].sort())
     expect(read.adopted.stations[0]?.notes).toMatch(/chars, revision 1/)
     expect(JSON.stringify(read)).not.toContain('讲义正文')
+  })
+
+  it('cards default to 12 entries, with an explicit limit for more', async () => {
+    const { project, book } = await seed()
+    await service.writeCards({ projectId: project, resourceId: book, cards: Array.from({ length: 13 }, (_, index) => ({
+      kind: 'concept', term: String.fromCharCode(97 + index), gloss: `meaning ${index}`, source: { type: 'manual', ref: 'test' },
+    })) })
+    const first = (await call('library_read', { what: 'cards' })) as { total: number; cards: unknown[] }
+    expect(first.total).toBe(13)
+    expect(first.cards).toHaveLength(12)
+    const all = (await call('library_read', { what: 'cards', limit: 20 })) as { total: number; cards: unknown[] }
+    expect(all.cards).toHaveLength(13)
   })
 
   it('questions without ids are numbered; a verdict needs only task, pass and why', async () => {
