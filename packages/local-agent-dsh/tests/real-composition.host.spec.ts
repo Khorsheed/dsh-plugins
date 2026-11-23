@@ -8,7 +8,7 @@
  */
 
 import * as toolEntry from '../src/tool.ts'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
@@ -119,7 +119,21 @@ describe('local-agent-dsh (real composition)', () => {
     expect((await harness.effectiveSettings!(home)).drive).toBe('exec')
   })
 
+  it('keeps Messages search absent through schema parsing and the real composition', async () => {
+    expect(localAgentDsh.Config({ live: false }).messagesSearch).toBeUndefined()
+    const { ctx } = await boot({ live: false })
+    const harness = ctx.localAgent.get('dsh')!
+    const home = ctx.localAgent.homeDir('dsh')
+    const patch = readFileSync(join(home, 'profiles', 'headless-local-agent-dsh', 'cordis.patch.yml'), 'utf8')
+    expect(patch).toContain('searchProvider: deepseek-search-api')
+    expect(patch).not.toContain('searchProvider: deepseek-official')
+    const settings = await harness.effectiveSettings!(home)
+    expect(settings).not.toHaveProperty('searchProvider')
+    expect(settings).not.toHaveProperty('messagesSearch')
+  })
+
   it('reports explicit Messages search in the evaluation settings snapshot only when configured', async () => {
+    expect(localAgentDsh.Config({ live: false, messagesSearch: {} }).messagesSearch).toEqual({})
     const { ctx } = await boot({
       live: false,
       messagesSearch: {

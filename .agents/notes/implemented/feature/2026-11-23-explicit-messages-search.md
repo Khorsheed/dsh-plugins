@@ -10,7 +10,7 @@ Host 0.2.2-rc.5 offers DeepSeek Messages search, but delegated dsh profiles deli
 
 ## Decision
 
-`local-agent-dsh` adds optional `messagesSearch` configuration with `baseURL`, `apiKeyEnv`, `model`, `maxTokens` and `maxUses`. Absence preserves the headless Search API plus local HTTP pin. Presence patches the sub-profile to official `deepseek-official` Messages search, retaining local HTTP fetch; an empty object selects all official defaults. Only explicitly supplied provider fields are written. The option requires rc.5 and does not raise the default path's `minHost`.
+`local-agent-dsh` adds optional `messagesSearch` configuration with `baseURL`, `apiKeyEnv`, `model`, `maxTokens` and `maxUses`. Absence preserves the headless Search API plus local HTTP pin. Presence patches the sub-profile to official `deepseek-official` Messages search, retaining local HTTP fetch; an empty object selects all official defaults. Only explicitly supplied provider fields are written. The nested schema object is explicitly optional so an omitted row cannot be materialized as `{}` and mistaken for an opt-in. The option requires rc.5 and does not raise the default path's `minHost`.
 
 No endpoint or credential is inferred from the conversation model. The official default API-key/account chain remains intact. A custom environment-style `apiKeyEnv` is resolved by the parent credential service and forwarded through the existing explicit environment layer to live, exec and container children. Literal keys are not accepted in configuration. Custom key material joins the resident runtime's in-memory fingerprint; only its reference name is persisted.
 
@@ -36,7 +36,7 @@ The child log and Context Lens now preserve request evidence. They do not prove 
 
 ## Testing
 
-Provisioning tests cover absence, defaults, withdrawal, every explicit field and invalid values. Launch tests cover custom credential forwarding, missing credentials and fingerprint rotation. Mirror tests cover live/file parity, dedupe, no text delta, no usage and released-log validation. Context Lens tests cover real Session events, backfill, child-scope dedupe and the rendered request facts. Package builds/tests and repository-wide acceptance gate the delivered batch.
+Provisioning tests cover absence, defaults, withdrawal, every explicit field and invalid values. Launch tests cover custom credential forwarding, missing credentials and fingerprint rotation. Mirror tests cover live/file parity, dedupe, no text delta, no usage and released-log validation. Context Lens tests cover real Session events, backfill, child-scope dedupe and the rendered request facts. A real-composition regression parses an omitted row through `Config` and checks both the provisioned patch and `effectiveSettings`, so schema materialization cannot silently opt in. Package builds/tests and repository-wide acceptance gate the delivered batch.
 
 ## Related
 

@@ -10,7 +10,7 @@ Status: implemented
 
 ## Decision
 
-`local-agent-dsh` 新增可选 `messagesSearch` 配置，字段为 `baseURL`、`apiKeyEnv`、`model`、`maxTokens` 和 `maxUses`。缺省时保留 headless 的 Search API + 本地 HTTP 固定路线；配置后将子 profile 切到官方 `deepseek-official` Messages 搜索，本地 HTTP 抓取不变，空对象使用全部官方默认值。只写入明确提供的 provider 字段。该选项要求 rc.5，不抬高默认路径的 `minHost`。
+`local-agent-dsh` 新增可选 `messagesSearch` 配置，字段为 `baseURL`、`apiKeyEnv`、`model`、`maxTokens` 和 `maxUses`。缺省时保留 headless 的 Search API + 本地 HTTP 固定路线；配置后将子 profile 切到官方 `deepseek-official` Messages 搜索，本地 HTTP 抓取不变，空对象使用全部官方默认值。只写入明确提供的 provider 字段。嵌套的 schema 对象显式标记为可选，缺省行不会被物化为 `{}` 而误判为显式选择。该选项要求 rc.5，不抬高默认路径的 `minHost`。
 
 绝不从聊天模型推导端点或凭据，官方默认 API Key／账号授权链保持不变。自定义环境变量式 `apiKeyEnv` 由父实例凭据服务解析，经既有显式环境层传给 live、exec 和容器轮子 dsh。配置不接受字面密钥。自定义密钥材料加入常驻 runtime 的内存指纹，只有引用名会持久化。
 
@@ -36,7 +36,7 @@ Status: implemented
 
 ## Testing
 
-供给测试覆盖缺省、默认值、撤回、每个显式字段和非法值。启动测试覆盖自定义凭据转发、缺失凭据和指纹轮换。镜像测试覆盖 live／file 一致性、去重、无文本增量、无 usage 和 released-log 校验。Context Lens 测试覆盖真实 Session 事件、历史回填、子作用域去重和实际渲染。包级构建／测试与全仓验收门禁约束本批交付。
+供给测试覆盖缺省、默认值、撤回、每个显式字段和非法值。启动测试覆盖自定义凭据转发、缺失凭据和指纹轮换。镜像测试覆盖 live／file 一致性、去重、无文本增量、无 usage 和 released-log 校验。Context Lens 测试覆盖真实 Session 事件、历史回填、子作用域去重和实际渲染。真实组合回归经 `Config` 解析缺省行，并检查供给出的 patch 与 `effectiveSettings`，防止 schema 物化造成静默启用。包级构建／测试与全仓验收门禁约束本批交付。
 
 ## Related
 

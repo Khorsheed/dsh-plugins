@@ -146,13 +146,16 @@ export const Config: z = z.object({
   headlessBundleDir: z.string(),
   unitHeadlessBundleDir: z.string(),
   permissions: z.union([z.const('read-only'), z.const('workspace-write'), z.const('danger-full-access')]),
-  messagesSearch: z.object({
-    baseURL: z.string(),
-    apiKeyEnv: z.string(),
-    model: z.string(),
-    maxTokens: z.number().step(1).min(1),
-    maxUses: z.number().step(1).min(1),
-  }),
+  messagesSearch: z.union([
+    z.const(undefined),
+    z.object({
+      baseURL: z.string(),
+      apiKeyEnv: z.string(),
+      model: z.string(),
+      maxTokens: z.number().step(1).min(1),
+      maxUses: z.number().step(1).min(1),
+    }),
+  ]),
   // `model` deliberately carries NO default: an unset key must resolve to
   // undefined, which is what keeps the pre-key behavior byte-identical.
   model: z.string().volatile(),
