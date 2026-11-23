@@ -910,6 +910,7 @@ export function RoomComposer({
         useProjection={useProjection}
         state={state}
         membersOnly={external}
+        modelDirectory={modelDirectory}
         renderMemberTools={renderMemberTools}
         coordinatorSession={external ? coordinator.childSessionId : undefined}
         t={t}

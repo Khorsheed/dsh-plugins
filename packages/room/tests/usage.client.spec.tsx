@@ -57,24 +57,47 @@ describe('member usage', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('includes native DSH projections in the member total, including with an external coordinator', () => {
+  it('includes native DSH projections, model and context in the member total, including with an external coordinator', () => {
     const useProjection = ((key: string) => key === 'sessionStats'
       ? { turns: 2, steps: 3, llmMs: 45_200, toolMs: 0, ttftMs: 600, ttftSteps: 2, decodeMs: 2_000, decodeTokens: 80 }
       : key === 'tokenUsage'
         ? { uncachedInputTokens: 400, cacheReadTokens: 400, cacheWriteTokens: 200, outputTokens: 500 }
-        : undefined) as unknown as RoomStatsLineProps['useProjection']
-    render(<RoomStatsLine useProjection={useProjection} state={STATE} membersOnly t={t} />)
+        : key === 'contextPressure'
+          ? { pressureTokens: 32_000, projectedTokens: 30_000, contextWindow: 128_000 }
+          : undefined) as unknown as RoomStatsLineProps['useProjection']
+    const modelSnapshot = { current: { provider: 'deepseek', model: 'deepseek-v4-pro' }, groups: [], status: 'ready', error: null }
+    const modelDirectory = {
+      store: {
+        subscribe: () => () => {},
+        getSnapshot: () => modelSnapshot,
+      },
+      load: async () => undefined,
+      select: async () => ({ ok: true, value: undefined }),
+    } as unknown as RoomStatsLineProps['modelDirectory']
+    render(<RoomStatsLine useProjection={useProjection} state={STATE} membersOnly modelDirectory={modelDirectory} t={t} />)
     const chip = screen.getByRole('button', { name: /成员 3 位 · 158K tok/ })
     expect(screen.queryByText('输入 1K tok · 输出 500 tok')).toBeNull()
     fireEvent.click(chip)
     const breakdown = screen.getByRole('dialog', { name: '成员用量' })
     const native = [...breakdown.querySelectorAll('tbody tr')].find(row => row.textContent?.includes('dsh'))!
+    expect(native.textContent).toContain('deepseek-v4-pro')
     expect(native.textContent).toContain('2')
     expect(native.textContent).toContain('1.5K')
     expect(native.textContent).toContain('1K')
     expect(native.textContent).toContain('40%')
     expect(native.textContent).toContain('500')
     expect(native.textContent).toContain('45.2s')
+    expect(native.textContent).toContain('23%')
+  })
+
+  it('shows the native coordinator context meter outside the breakdown', () => {
+    const useProjection = ((key: string) => key === 'sessionStats'
+      ? { turns: 1, steps: 1, llmMs: 100, toolMs: 0, ttftMs: 0, ttftSteps: 0, decodeMs: 0, decodeTokens: 0 }
+      : key === 'contextPressure'
+        ? { pressureTokens: 32_000, contextWindow: 128_000 }
+        : undefined) as unknown as RoomStatsLineProps['useProjection']
+    render(<RoomStatsLine useProjection={useProjection} state={{ ...STATE, executions: [] }} t={t} />)
+    expect(screen.getByText('25%')).toBeDefined()
   })
 
   it('a room with no member runs keeps the plain row', () => {

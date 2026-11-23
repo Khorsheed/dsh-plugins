@@ -51,7 +51,7 @@ dsh plugin --profile web remove @khorsheed/dsh-room
 ## Compatibility
 
 - npm 发布线（`@deepseek-ai/dsh@0.2.0-rc.1` 起）：✅ 支持、带一处设计内降级——`minHost` 钉在 0.2.0-rc.1（2026-11-02 起，面向 0.1.x 宿主的兼容分支已移除）。外部成员依赖 local-agent 家族（core + provider），该家族尚未发布到 npm：缺失时成员准备、共享模型/强度控制与认证成员工具返回不可用，原生 DSH Room 功能保持完整。候选 tarball 在 npm 宿主上的全新安装与升级检查通过，旧 Room 状态得到保留。
-- 源码线（deepseek-harness master）：✅（verifiedHost: 0.2.2-rc.5）——对 rc.5 的 64 个测试文件、752 项测试及包构建全部通过，包含经真实 local-agent core 的恢复路径。中断 authority 接受 rc.2 的裸 user 形态，同时以结构字段保留旧宿主需要的 parent id。由于 rc.2 随官方包发布源码，Room 会向源码导入与根导出两份事件目录实例注册词汇；旧宿主降级仍保留。本次源码验证不代表重新部署生产，也不关闭下述 Codex/Claude 与完整 P95 验收缺口。
+- 源码线（deepseek-harness master）：✅（verifiedHost: 0.2.2-rc.5）——对 rc.5 的 64 个测试文件、753 项测试及包构建全部通过，包含经真实 local-agent core 的恢复路径。中断 authority 接受 rc.2 的裸 user 形态，同时以结构字段保留旧宿主需要的 parent id。由于 rc.2 随官方包发布源码，Room 会向源码导入与根导出两份事件目录实例注册词汇；旧宿主降级仍保留。本次源码验证不代表重新部署生产，也不关闭下述 Codex/Claude 与完整 P95 验收缺口。
 - 早期兼容记录（0.2.1-rc.1）：host-021 波对 0.2.1-rc.1 树全量 build+test 绿（含 3080 生产部署验收）。Session V4 适配把主 agent followup 的 source 改为生产者归属 kind `room`（V4 原生准入在落盘写入时拒收退役的 `kind: 'plugin'` 包装），读侧兼认 `room` 与 `plugin:@khorsheed/dsh-room`（V3→V4 迁移形态——V3 文件先经官方迁移才被读到）。`conversation.chat.node` rc.1 契约复验通过（5 个 room 渲染器均不触 hookContext 与 disclosure 工厂）。DSH/Kimi 协调者、委派、两阶段验收与中断恢复已端到端实测——见[验收记录](../../../docs/acceptance/room-coordinator-2026-09-19.md)。
 
 ## 已知限制
@@ -78,7 +78,7 @@ dsh plugin --profile web remove @khorsheed/dsh-room
 
 **家族耦合。** 与 local-agent 家族唯一的耦合是探测式门面——`ctx.get('localAgent')` 加方法存在性鸭子类型判断，类型仅作 type-only 导入、编译期漂移检查。门面缺席时 CLI 成员降级（邀请返回结构化 `local-agent-unavailable`，派发落 `failed` 运行记录），绝不影响 boot。通知闸门的 `receiveMemberMessage` 由家族桥鸭子调用，跨无类型包边界做运行时校验。
 
-**用量不在房间里存（批 5 S6）。** 房间不再把成员一轮的用量抄进 `room/execution-metadata`（新写入只带观测到的 `model`/`effort`），`room/member-compacted` 也不再抄压缩前后大小与压缩用量。`getState` 对带 `executionId` 的运行调用核心的只读 `readExecution`，把结果作为 `reading` 挂在该运行上（每次读时计算，从不写日志）。回复下的用量：CLI 自报了整轮合计（claude-code、codex）就显示它，逐次调用之和与它相差超过 1%（至少 50 tok）时在该轮旁加一句轻提示，如「逐次合计比 CLI 报告少 1.2K，可能有未记录的内部调用」；没有 CLI 合计（kimi、dsh）就显示逐次之和。压缩行的数字读该运行的压缩事实。CLI 成员统计、任务行与团队页按每轮显示的同一个数相加；底部成员用量还把原生 DSH 的宿主 `sessionStats` / `tokenUsage` 投影合成一行，不把投影再写进执行记录，外部协调者在场也保留。S6 之前的运行与压缩行照旧显示当时存下的数，新旧不混算。没有 local-agent 或核心不带 `readExecution` 时静默降级：新运行不显示用量。决策模型调用的用量仍只在 `room/decision` 上。
+**用量不在房间里存（批 5 S6）。** 房间不再把成员一轮的用量抄进 `room/execution-metadata`（新写入只带观测到的 `model`/`effort`），`room/member-compacted` 也不再抄压缩前后大小与压缩用量。`getState` 对带 `executionId` 的运行调用核心的只读 `readExecution`，把结果作为 `reading` 挂在该运行上（每次读时计算，从不写日志）。回复下的用量：CLI 自报了整轮合计（claude-code、codex）就显示它，逐次调用之和与它相差超过 1%（至少 50 tok）时在该轮旁加一句轻提示，如「逐次合计比 CLI 报告少 1.2K，可能有未记录的内部调用」；没有 CLI 合计（kimi、dsh）就显示逐次之和。压缩行的数字读该运行的压缩事实。CLI 成员统计、任务行与团队页按每轮显示的同一个数相加；底部成员用量还把原生 DSH 的宿主 `sessionStats` / `tokenUsage` 投影合成一行，不把投影再写进执行记录，外部协调者在场也保留。原生行另从 `RoomModelDirectory.current` 取当前模型，从 `contextPressure` 取当前上下文占用；它们是当前值，不把累计用量误当上下文。S6 之前的运行与压缩行照旧显示当时存下的数，新旧不混算。没有 local-agent 或核心不带 `readExecution` 时静默降级：新运行不显示用量。决策模型调用的用量仍只在 `room/decision` 上。
 
 **排队交给 local-agent（批 5 S7），重启恢复只有一条规则（2026-11-09）。** CLI 成员的派活直接交给核心的执行账本排队，房间不再自己排。被重启打断的一轮关掉，记为「被重启打断」（核心行 `cancelled` + `interrupted`，房间投递与运行卡片 `cancelled` + `endedBy`，都是已有记录上的可选字段）：不是失败、不是未知，不挡任何后续工作，也不给派活人发任何中间消息。接着做是新的一轮，成员先核对已经做完的部分——房间自动继续和人按「全部继续」是同一个动作，人发给它的第一条消息、协调者派的活、跨房间求助也算继续；接着做的那一轮结束后，派活人收到一条正常的回报。排在被打断那轮后面的消息等它被继续（或被「停止」）后按顺序送达，不合并、不取代。人只有「停止」：不再继续，派活人收到一句「被重启打断，已停止」。旧日志里的「待对账」「按没做完处理」「被取代」读出来都是「被重启打断」（看数据，不看日期）；排着的旧「结果不确定」回报不再送达。
 

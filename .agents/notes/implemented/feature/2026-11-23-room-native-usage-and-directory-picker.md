@@ -8,7 +8,7 @@ The members usage breakdown omitted the native DSH main agent and hid its separa
 
 ## Decision
 
-The members chip now includes a native DSH row derived from the room session's existing `sessionStats` and `tokenUsage` projections. CLI rows continue to use execution readings. Native execution records are not added a second time, and `membersOnly` hides only the separate room summary when an external coordinator is active, never the native member row.
+The members chip now includes a native DSH row derived from the room session's existing `sessionStats` and `tokenUsage` projections. Its model comes from the same `RoomModelDirectory.current` selection used by the official main-agent picker, and its occupancy comes from `contextPressure` with the provider-reported pressure or projected next-request figure and route capacity. CLI rows continue to use execution readings. Native execution records are not added a second time, and `membersOnly` hides only the separate room summary when an external coordinator is active, never the native member row. A native coordinator also keeps the occupancy meter at the composer footer.
 
 The working-directory field stays in the main invite/edit form. The directory dialog offers saved Workspaces with title/path-fragment search and a browse view. Browsing hides hidden entries by default, provides a show-hidden toggle, and filters the current level; a dot-led filter reveals matching hidden entries without requiring the toggle. Manual paths remain a fallback, and a missing Workspace service removes only the saved-Workspace view.
 
@@ -26,4 +26,4 @@ The implementation consumes the host's public Workspace snapshot and directory-l
 
 Native and CLI spend now sum to one member total in either coordinator configuration. Users can select a known Workspace by a title or path fragment and browse without typing a full path. Hidden-entry filtering is client-side and bounded by the host's current-level listing; truncated listings retain their warning. Older compositions without Workspace data keep directory browsing and manual path entry.
 
-Room's 64 test files and 752 tests cover the new native-total and directory flows alongside the existing suite. Second-stage session derivation and third-stage invite shortcuts were intentionally not changed.
+Room's 64 test files and 753 tests cover the new native-total, model/context and directory flows alongside the existing suite. Second-stage session derivation and third-stage invite shortcuts were intentionally not changed.

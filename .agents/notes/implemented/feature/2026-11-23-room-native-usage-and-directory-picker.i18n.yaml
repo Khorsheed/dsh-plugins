@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-11-23-room-native-usage-and-directory-picker.md
-.agents/notes/implemented/feature/2026-11-23-room-native-usage-and-directory-picker.md: aa644a4f8a1beb2803c46e3a9f2a4e2bf751b577
-.agents/notes/implemented/feature/2026-11-23-room-native-usage-and-directory-picker.zh.md: 0d860ab8c3d873ed3c460e77537416209085a781
+.agents/notes/implemented/feature/2026-11-23-room-native-usage-and-directory-picker.md: 106cf4117e67e5a0ebbe5b5606ea4f2d42e3802a
+.agents/notes/implemented/feature/2026-11-23-room-native-usage-and-directory-picker.zh.md: 5cd954f9e70b4d1693da8b5f5a2a43e6339afc73

@@ -223,3 +223,28 @@
   align-items: center;
   gap: 4px;
 }
+
+.nativeMeter {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.nativeMeter svg {
+  width: 12px;
+  height: 12px;
+}
+
+.contextTrack {
+  fill: none;
+  stroke: var(--dsw-alias-border-l3, rgba(127, 127, 127, 0.3));
+  stroke-width: 2;
+}
+
+.contextFill {
+  fill: none;
+  stroke: var(--dsw-alias-label-tertiary, rgba(127, 127, 127, 0.8));
+  stroke-width: 2;
+  stroke-linecap: round;
+}

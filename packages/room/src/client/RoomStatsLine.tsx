@@ -14,13 +14,13 @@
  * alongside each CLI member's child-session execution records, with model,
  * rounds, total / input / cache-hit share / output and run time per member.
  */
-import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { UseProjection } from '@deepseek-ai/dsh-api-session-controller/client'
 // Type-only: merges the sessionStats key into SessionProjectionMap for useProjection.
 import type { SessionStatsProjection } from '@deepseek-ai/dsh-session-stats/client'
-import type { TokenUsageProjection } from '@deepseek-ai/dsh-token-meter/client'
-import type { RoomComposerInjected, RoomComposerProps } from './slots.ts'
+import type { ContextPressureProjection, TokenUsageProjection } from '@deepseek-ai/dsh-token-meter/client'
+import type { RoomComposerInjected, RoomComposerProps, RoomModelDirectory } from './slots.ts'
 import type { RoomState } from '../types.ts'
 import { IconChevronDownOutlineMedium } from './icons.tsx'
 import { roundUsage } from './round-usage.ts'
@@ -85,6 +85,38 @@ export function cacheHitPercent(usage: TokenUsageProjection): number | null {
   return denominator === 0
     ? null
     : Math.round(usage.cacheReadTokens / denominator * 100)
+}
+
+const CONTEXT_RADIUS = 5.5
+const CONTEXT_CIRCUMFERENCE = 2 * Math.PI * CONTEXT_RADIUS
+const NO_SUBSCRIBE = (): (() => void) => () => {}
+
+function NativeContextMeter({ pressure, t }: { readonly pressure?: ContextPressureProjection | undefined; readonly t: RoomComposerProps['t'] }): ReactNode {
+  const used = pressure?.projectedTokens ?? pressure?.pressureTokens
+  const contextWindow = pressure?.contextWindow
+  if (used === undefined || contextWindow === undefined) {
+    return <span className={css.nativeMeter} title={t('stats.contextUnknown')}>—</span>
+  }
+  const percent = Math.min(100, Math.round(used / contextWindow * 100))
+  const reading = `${percent}%`
+  return (
+    <Tooltip label={t('stats.contextUsage', { percent: reading, used: formatTokens(used), window: formatTokens(contextWindow) })} side="top" delayMs={200}>
+      <span className={css.nativeMeter}>
+        <svg viewBox="0 0 14 14" width="14" height="14" aria-hidden>
+          <circle className={css.contextTrack} cx="7" cy="7" r={CONTEXT_RADIUS} />
+          <circle
+            className={css.contextFill}
+            cx="7"
+            cy="7"
+            r={CONTEXT_RADIUS}
+            strokeDasharray={`${CONTEXT_CIRCUMFERENCE * percent / 100} ${CONTEXT_CIRCUMFERENCE}`}
+            transform="rotate(-90 7 7)"
+          />
+        </svg>
+        <span>{reading}</span>
+      </span>
+    </Tooltip>
+  )
 }
 
 /** One member's share of the room's work. */
@@ -170,21 +202,34 @@ export interface RoomStatsLineProps {
   readonly state?: RoomState | undefined
   /** Members chip only: an external coordinator's room, where the room session's own figures are not the coordinator's. */
   readonly membersOnly?: boolean | undefined
-  /** CLI members' occupancy rings and reminder tools (local-agent); absent = no 上下文 column, no ring. */
+  /** The native DSH model directory, shared with the official main-agent picker. */
+  readonly modelDirectory?: RoomModelDirectory | undefined
+  /** CLI members' occupancy rings and reminder tools (local-agent). */
   readonly renderMemberTools?: RoomComposerInjected['renderMemberTools']
   /** An external coordinator's session: its ring ends the line, like the host composer's. */
   readonly coordinatorSession?: string | undefined
   readonly t: RoomComposerProps['t']
 }
 
-export const RoomStatsLine = memo(function RoomStatsLine({ useProjection, state, membersOnly = false, renderMemberTools, coordinatorSession, t }: RoomStatsLineProps): ReactNode {
+export const RoomStatsLine = memo(function RoomStatsLine({ useProjection, state, membersOnly = false, modelDirectory, renderMemberTools, coordinatorSession, t }: RoomStatsLineProps): ReactNode {
   const stats = useProjection('sessionStats')
   const usage = useProjection('tokenUsage')
-  const members = memberUsage(state, stats, usage)
+  const pressure = useProjection('contextPressure')
+  const modelSnapshot = useSyncExternalStore(
+    modelDirectory?.store.subscribe ?? NO_SUBSCRIBE,
+    () => modelDirectory?.store.getSnapshot(),
+  )
+  const nativeName = state?.members.find(member => member.kind === 'main-agent')?.name
+  const nativeModel = modelSnapshot?.current?.model
+  const members = memberUsage(state, stats, usage).map(row => nativeModel !== undefined && row.member === nativeName ? { ...row, model: nativeModel } : row)
   // CLI members with a session: the 上下文 column and the chip's attention dot read them.
   const sessions = new Map((state?.members ?? []).flatMap(member => member.childSessionId === undefined || member.kind === 'main-agent' ? [] : [[member.name, member.childSessionId as string] as const]))
   const coordinatorName = coordinatorSession === undefined ? undefined : state?.members.find(member => member.childSessionId === coordinatorSession)?.name
-  const meter = coordinatorSession === undefined ? null : renderMemberTools?.(coordinatorSession, 'meter', { memberName: coordinatorName }) ?? null
+  const nativeUsed = pressure?.projectedTokens ?? pressure?.pressureTokens
+  const nativeMeter = <NativeContextMeter pressure={pressure} t={t} />
+  const meter = coordinatorSession === undefined
+    ? nativeUsed !== undefined && pressure?.contextWindow !== undefined ? nativeMeter : null
+    : renderMemberTools?.(coordinatorSession, 'meter', { memberName: coordinatorName }) ?? null
   const [open, setOpen] = useState(false)
   const membersRef = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
@@ -262,7 +307,8 @@ export const RoomStatsLine = memo(function RoomStatsLine({ useProjection, state,
     return <div className={css.withMembers}>{own}{meter}</div>
   }
   const total = members.reduce((sum, row) => sum + row.tokens, 0)
-  const contexts = renderMemberTools !== undefined && members.some(row => sessions.has(row.member))
+  const contexts = members.some(row => row.member === nativeName)
+    || (renderMemberTools !== undefined && members.some(row => sessions.has(row.member)))
   return (
     <div className={css.withMembers} ref={membersRef}>
       {own}
@@ -298,7 +344,7 @@ export const RoomStatsLine = memo(function RoomStatsLine({ useProjection, state,
                   <td className={`${css.num} ${css.optional}`}>{row.elapsedMs > 0 ? formatDuration(row.elapsedMs) : '—'}</td>
                   {contexts && (
                     <td className={css.context}>
-                      {sessions.has(row.member) && (
+                      {row.member === nativeName ? nativeMeter : sessions.has(row.member) && (
                         <span className={css.contextCell}>
                           {renderMemberTools?.(sessions.get(row.member)!, 'meter', { memberName: row.member })}
                           {renderMemberTools?.(sessions.get(row.member)!, 'row', { memberName: row.member })}
