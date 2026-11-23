@@ -707,11 +707,15 @@ export interface LibraryCardContext {
   readonly nodeId?: string
 }
 
-/** One card's review mastery: the Leitner box, the next review moment, the streak. */
+/** One card's review mastery: the Leitner box, the next review moment, and answer statistics. */
 export interface LibraryMastery {
   readonly box: number
   readonly dueAt: string
   readonly streak: number
+  /** Graded answers across flashcard review and assessments. */
+  readonly reviews: number
+  /** How many of those answers were recalled / passed. */
+  readonly recalled: number
 }
 
 export interface LibraryFlashcardResult {
@@ -756,6 +760,8 @@ export interface LibraryCard {
   readonly weakness: number
   readonly mastery: LibraryMastery
   readonly flash?: LibraryFlashcard
+  /** A learner-owned bookmark; it never changes the review schedule. */
+  readonly favorite?: boolean
   readonly status: 'active' | 'mastered' | 'deleted'
   readonly createdAt: string
   readonly updatedAt: string
@@ -806,11 +812,14 @@ export interface LibraryCardQuery {
   readonly source?: LibraryCardSourceType
   readonly weakMin?: number
   readonly due?: boolean
+  readonly favorite?: boolean
+  /** An explicit status takes precedence over includeMastered. */
+  readonly status?: 'active' | 'mastered'
   /** Include mastered cards (default: active only). */
   readonly includeMastered?: boolean
   readonly limit?: number
-  /** `weak` (default): weakness, then due date; `recent`: newest first; `due`: due date. */
-  readonly sort?: 'weak' | 'recent' | 'due'
+  /** `weak` (default): weakness, then due date; `favorite`: bookmarks first; `random`: shuffled; `recent`: newest first; `due`: due date. */
+  readonly sort?: 'weak' | 'favorite' | 'random' | 'recent' | 'due'
 }
 
 /** A learner's self-rating on a review flashcard. */

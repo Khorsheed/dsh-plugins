@@ -61,7 +61,7 @@ const card: LibraryCard = {
   contexts: [],
   sources: [{ type: 'chat', at: '2026-10-06T00:00:00.000Z' }],
   weakness: 1,
-  mastery: { box: 0, dueAt: '2026-10-06T00:00:00.000Z', streak: 0 },
+  mastery: { box: 0, dueAt: '2026-10-06T00:00:00.000Z', streak: 0, reviews: 0, recalled: 0 },
   status: 'active',
   createdAt: '2026-10-06T00:00:00.000Z',
   updatedAt: '2026-10-06T00:00:00.000Z',
@@ -191,6 +191,15 @@ describe('the ledgers', () => {
     const normalized = normalizeCard({ ...card, weakness: 9, mastery: { box: -2, dueAt: card.mastery.dueAt, streak: 1 } })
     expect(normalized?.weakness).toBe(3)
     expect(normalized?.mastery.box).toBe(0)
+  })
+
+  it('reads favorite and answer statistics, defaulting legacy cards to zero', () => {
+    const normalized = normalizeCard({ ...card, favorite: true, mastery: { ...card.mastery, reviews: 4, recalled: 3 } })
+    expect(normalized?.favorite).toBe(true)
+    expect(normalized?.mastery).toMatchObject({ reviews: 4, recalled: 3 })
+    const legacy = normalizeCard({ ...card, mastery: { box: 0, dueAt: card.mastery.dueAt, streak: 0 } })
+    expect(legacy?.mastery).toMatchObject({ reviews: 0, recalled: 0 })
+    expect(legacy?.favorite).toBeUndefined()
   })
 
   it('appends pages under their resource (pages/<id>.jsonl)', async () => {

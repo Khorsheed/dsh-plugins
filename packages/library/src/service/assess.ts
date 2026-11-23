@@ -377,7 +377,13 @@ export class LibraryServiceAssess extends LibraryServicePages {
           const box = passed ? Math.min(card.mastery.box + 1, MAX_BOX) : 0
           const next: LibraryCard = {
             ...card,
-            mastery: { box, dueAt: leitnerDueAt(box, now), streak: passed ? card.mastery.streak + 1 : 0 },
+            mastery: {
+              box,
+              dueAt: leitnerDueAt(box, now),
+              streak: passed ? card.mastery.streak + 1 : 0,
+              reviews: card.mastery.reviews + 1,
+              recalled: card.mastery.recalled + (passed ? 1 : 0),
+            },
             weakness: clampWeakness(card.weakness + (passed ? -1 : 1)),
             sources: passed ? card.sources : [...card.sources, { type: 'quiz', ref: assessment.id, note: verdict.criterion.slice(0, 120), weakened: true, at }],
             updatedAt: at,
@@ -535,7 +541,7 @@ export class LibraryServiceAssess extends LibraryServicePages {
           if (!live(existing)) continue
           const next: LibraryCard = {
             ...existing,
-            mastery: { box: 0, dueAt: leitnerDueAt(0, now), streak: 0 },
+            mastery: { box: 0, dueAt: leitnerDueAt(0, now), streak: 0, reviews: existing.mastery.reviews + 1, recalled: existing.mastery.recalled },
             weakness: clampWeakness(existing.weakness + 1),
             sources: [...existing.sources, { type: 'quiz', note: verdict.criterion.slice(0, 120), weakened: true, at }],
             updatedAt: at,
@@ -553,7 +559,7 @@ export class LibraryServiceAssess extends LibraryServicePages {
           contexts: [],
           sources: [{ type: 'quiz', note: verdict.criterion.slice(0, 120), weakened: true, at }],
           weakness: 1,
-          mastery: { box: 0, dueAt: leitnerDueAt(0, now), streak: 0 },
+          mastery: { box: 0, dueAt: leitnerDueAt(0, now), streak: 0, reviews: 0, recalled: 0 },
           status: 'active',
           createdAt: at,
           updatedAt: at,
@@ -757,7 +763,7 @@ export class LibraryServiceAssess extends LibraryServicePages {
       ...(resourceId === undefined ? {} : { resourceId }),
       sources: [{ type: 'quiz', ref: quiz.id, note: verdict.criterion.slice(0, 120), weakened: true, at }],
       weakness: 1,
-      mastery: { box: 0, dueAt: leitnerDueAt(0, new Date(at)), streak: 0 },
+      mastery: { box: 0, dueAt: leitnerDueAt(0, new Date(at)), streak: 0, reviews: 0, recalled: 0 },
       status: 'active',
       createdAt: at,
       updatedAt: at,

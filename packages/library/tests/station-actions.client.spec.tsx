@@ -50,7 +50,11 @@ describe('station learning and quiz actions', () => {
     const { p: base, actions, primeConversation } = face()
     const next = node('limits', '极限')
     const station = { resourceId: RESOURCE.id, nodeId: next.id }
-    const card = { id: 'c', term: '什么是极限？', gloss: '函数趋近的值', contexts: [], sources: [] } as unknown as LibraryCard
+    const card = {
+      id: 'c', kind: 'concept', term: '什么是极限？', gloss: '函数趋近的值', aliases: [], contexts: [], sources: [], weakness: 0,
+      mastery: { box: 0, dueAt: '2026-01-01T00:00:00.000Z', streak: 0, reviews: 0, recalled: 0 },
+      status: 'active', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+    } as LibraryCard
     const listCards = vi.fn(() => ok({ cards: [card], total: 1 }))
     const p = {
       ...base, getProject: () => ok({ ok: true, project: { name: '数学' }, resources: [RESOURCE] }),
@@ -58,12 +62,14 @@ describe('station learning and quiz actions', () => {
     } as unknown as ViewProps['p']
     render(<NodeView p={p} projectId="math" resourceId={RESOURCE.id} nodeId={next.id} tab="pages" />)
     expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['学习', '章节考', '我的记录'])
-    fireEvent.click(await screen.findByRole('button', { name: card.term }))
-    expect(screen.getByText(card.gloss)).toBeTruthy()
+    fireEvent.click(await screen.findByRole('button', { name: /什么是极限？/ }))
+    expect(screen.getAllByText(card.gloss)).toHaveLength(2)
     expect(actions.push).not.toHaveBeenCalled()
     expect(listCards).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'math', ...station }))
-    fireEvent.click(screen.getByRole('button', { name: '复习 1 张' }))
+    fireEvent.click(screen.getByRole('button', { name: '到期复习 1 张' }))
     expect(actions.push).toHaveBeenCalledWith({ view: 'review', projectId: 'math', station })
+    fireEvent.click(screen.getByRole('button', { name: '批量练习' }))
+    expect(actions.push).toHaveBeenCalledWith({ view: 'practice', projectId: 'math', station, filter: 'all' })
     fireEvent.click(screen.getByRole('button', { name: '新增卡片' }))
     fireEvent.click(screen.getByRole('button', { name: '从对话整理' }))
     expect(primeConversation.mock.calls[0]![0]).toContain('站点 limits')

@@ -252,7 +252,7 @@ export class LibraryRemoteService extends TypertRemoteService<LibraryRemoteConfi
   editCard(request: {
     projectId: string
     cardId: string
-    patch: { term?: string; gloss?: string; userGloss?: string; aliases?: readonly string[]; status?: LibraryCard['status']; resourceId?: string | null }
+    patch: { term?: string; gloss?: string; userGloss?: string; aliases?: readonly string[]; status?: LibraryCard['status']; favorite?: boolean; resourceId?: string | null }
   }): Promise<LibraryOutcome<{ card: LibraryCard }>> {
     return this.core.editCard(request)
   }

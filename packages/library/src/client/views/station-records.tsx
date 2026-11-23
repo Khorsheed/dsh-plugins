@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import type { LibraryCard, LibraryPage, RoadmapNode } from '../../types.ts'
 import { IconChevronDownOutlineMedium, IconPlusOutlineMedium } from '../icons.tsx'
 import { IconCameraOutlineMedium, IconChatOutlineMedium } from '../icons-local.tsx'
-import { CardActions } from './cards.tsx'
+import { CardActions, CardReviewBar, CardRow } from './cards.tsx'
 import { MathText } from '../math.tsx'
 import { outcome, StateLine, useLoad, value, type ViewProps } from '../ui.tsx'
 import css from '../LibraryPane.module.css'
@@ -43,15 +43,19 @@ export function StationRecords({ p, projectId, resourceId, node, onPrime }: View
     <section className={css.records}>
       <header className={css.recordsHead}>
         <h3>{t('cards.station')}{cards.data && <small>{t('cards.stationCount', { count: String(cards.data.total) })}</small>}</h3>
-        <div className={css.actions}>
-          <button type="button" className={empty ? css.primary : css.secondary} aria-expanded={adding} onClick={() => { if (adding) closeAdd(); else { setAdding(true); setNotice('') } }}>
-            <IconPlusOutlineMedium size={14} />{t(empty ? 'cards.addFirst' : 'cards.make')}
-          </button>
-          {!!due.data?.total && <button type="button" className={css.primary} onClick={() => { actions.push({ view: 'review', projectId, station }) }}>
-            {t('cards.reviewCount', { count: String(due.data.total) })}
-          </button>}
-        </div>
+        <button type="button" className={empty ? css.primary : css.secondary} aria-expanded={adding} onClick={() => { if (adding) closeAdd(); else { setAdding(true); setNotice('') } }}>
+          <IconPlusOutlineMedium size={14} />{t(empty ? 'cards.addFirst' : 'cards.make')}
+        </button>
       </header>
+      {cards.data !== undefined && due.data !== undefined && cards.data.total > 0 && (
+        <CardReviewBar
+          p={p}
+          total={cards.data.total}
+          due={due.data.total}
+          onReview={() => { actions.push({ view: 'review', projectId, station }) }}
+          onPractice={() => { actions.push({ view: 'practice', projectId, station, filter: 'all' }) }}
+        />
+      )}
       {adding && (
         <div className={css.addOptions}>
           {!file ? <>
@@ -79,14 +83,22 @@ export function StationRecords({ p, projectId, resourceId, node, onPrime }: View
       {notice && <div role="status" className={css.notice}>{notice}</div>}
       <StateLine loaded={cards} t={t} />
       {due.error && <StateLine loaded={due} t={t} />}
-      {cards.data?.cards.map(card => (
-        <div key={card.id} className={css.questionRow} data-new={Date.parse(card.createdAt) > firstVisit.current || undefined}>
-          <button type="button" className={css.questionToggle} aria-expanded={openCard === card.id} onClick={() => setOpenCard(openCard === card.id ? undefined : card.id)}>
-            <span><MathText text={card.term} /></span><IconChevronDownOutlineMedium />
-          </button>
-          {openCard === card.id && <StationAnswer p={p} projectId={projectId} card={card} pages={materials} />}
-        </div>
-      ))}
+      <div className={css.cardList}>
+        {cards.data?.cards.map(card => (
+          <CardRow
+            key={card.id}
+            p={p}
+            projectId={projectId}
+            card={card}
+            showBook={false}
+            isNew={Date.parse(card.createdAt) > firstVisit.current}
+            open={openCard === card.id}
+            onToggle={() => { setOpenCard(openCard === card.id ? undefined : card.id) }}
+          >
+            <StationAnswer p={p} projectId={projectId} card={card} pages={materials} />
+          </CardRow>
+        ))}
+      </div>
       {cards.data && cards.data.total > cards.data.cards.length && <button type="button" className={css.textButton} onClick={() => setLimit(limit + 50)}>{t('cards.showMore')}</button>}
       {pages.error && <StateLine loaded={pages} t={t} />}
       {materials.length > 0 && <section className={css.materials}>

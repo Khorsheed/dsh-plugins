@@ -747,9 +747,36 @@ describe('pages and cards', () => {
     if (!written.ok) throw new Error(written.message)
     const id = written.added[0]!.id
     const recalled = await service.reviewCard({ projectId, cardId: id, rating: 'recalled' })
-    expect(recalled.ok && [recalled.card.mastery.box, recalled.card.weakness]).toEqual([1, 1])
+    expect(recalled.ok && [recalled.card.mastery.box, recalled.card.weakness, recalled.card.mastery.reviews, recalled.card.mastery.recalled]).toEqual([1, 1, 1, 1])
     const forgot = await service.reviewCard({ projectId, cardId: id, rating: 'forgot' })
-    expect(forgot.ok && forgot.card.mastery.box).toBe(0)
+    expect(forgot.ok && [forgot.card.mastery.box, forgot.card.mastery.reviews, forgot.card.mastery.recalled]).toEqual([0, 2, 1])
+    await service.editCard({ projectId, cardId: id, patch: { status: 'mastered' } })
+    const blocked = await service.reviewCard({ projectId, cardId: id, rating: 'recalled' })
+    expect(blocked.ok).toBe(false)
+    expect((await service.dueCards({ projectId })).cards).toEqual([])
+  })
+
+  it('filters by favorite, weakness and status, with bookmarks first', async () => {
+    const { projectId } = await seed()
+    const first = await service.writeCards({ projectId, cards: [{ kind: 'concept', term: '薄弱卡', gloss: 'a', source: { type: 'chat' }, weaken: true }] })
+    if (!first.ok) throw new Error(first.message)
+    const id = first.added[0]!.id
+    await service.writeCards({ projectId, cards: [{ kind: 'concept', term: '薄弱卡', gloss: 'a', source: { type: 'chat' }, weaken: true }] })
+    const second = await service.writeCards({ projectId, cards: [{ kind: 'concept', term: '收藏卡', gloss: 'b', source: { type: 'manual' } }] })
+    if (!second.ok) throw new Error(second.message)
+    const favoriteId = second.added[0]!.id
+    await service.editCard({ projectId, cardId: favoriteId, patch: { favorite: true } })
+
+    expect((await service.listCards({ projectId, weakMin: 2 })).cards.map(card => card.id)).toEqual([id])
+    expect((await service.listCards({ projectId, favorite: true })).cards.map(card => card.id)).toEqual([favoriteId])
+    expect((await service.listCards({ projectId, sort: 'favorite', includeMastered: true })).cards[0]?.id).toBe(favoriteId)
+
+    await service.editCard({ projectId, cardId: id, patch: { status: 'mastered' } })
+    expect((await service.listCards({ projectId })).cards.map(card => card.id)).toEqual([favoriteId])
+    expect((await service.listCards({ projectId, status: 'mastered' })).cards.map(card => card.id)).toEqual([id])
+    expect((await service.listCards({ projectId, includeMastered: true })).total).toBe(2)
+    const restored = await service.editCard({ projectId, cardId: id, patch: { status: 'active' } })
+    expect(restored.ok && restored.card.status).toBe('active')
   })
 })
 

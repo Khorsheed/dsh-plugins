@@ -7,12 +7,12 @@
  * @module @khorsheed/dsh-library/client/store
  */
 import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
-import type { LibraryAssessResult, LibraryQuizFocus, LibraryQuizQuestion } from '../types.ts'
+import type { LibraryAssessResult, LibraryCardQuery, LibraryQuizFocus, LibraryQuizQuestion } from '../types.ts'
 import type { LibraryStationRef } from '../types.ts'
 import type { LibraryNavParams } from '../nav-line.ts'
 
-/** The card list's filters. */
-export type LibraryCardFilter = 'all' | 'photo' | 'chat' | 'quiz' | 'due'
+/** The card list's learner-state filters. */
+export type LibraryCardFilter = 'all' | 'favorite' | 'due' | 'weak' | 'mastered'
 
 /** The node page's tabs. */
 export type LibraryNodeTab = 'guide' | 'pages' | 'notes' | 'quiz'
@@ -26,9 +26,10 @@ export type LibraryRoute =
   | { readonly view: 'node'; readonly projectId: string; readonly resourceId: string; readonly nodeId: string; readonly tab: LibraryNodeTab }
   | { readonly view: 'lesson'; readonly projectId: string; readonly resourceId: string; readonly nodeId: string }
   | { readonly view: 'cards'; readonly projectId: string; readonly filter: LibraryCardFilter; readonly station?: LibraryStationRef }
+  | { readonly view: 'practice'; readonly projectId: string; readonly station?: LibraryStationRef; readonly filter: LibraryCardFilter; readonly query?: string }
   | { readonly view: 'quiz'; readonly projectId: string; readonly resourceId?: string; readonly quizId: string }
   | { readonly view: 'result'; readonly projectId: string; readonly resourceId?: string; readonly result: LibraryAssessResult }
-  | { readonly view: 'review'; readonly projectId?: string; readonly station?: LibraryStationRef }
+  | { readonly view: 'review'; readonly projectId?: string; readonly station?: LibraryStationRef; readonly practice?: Omit<LibraryCardQuery, 'projectId'> }
 
 /** A station's 章节考 settings, as the learner left them. */
 export interface LibraryQuizSettings {
@@ -87,7 +88,10 @@ export function stackOf(params: LibraryNavParams): LibraryRoute[] {
   if (params.view === 'today') return [TODAY]
   const project: LibraryRoute = { view: 'project', projectId: params.projectId }
   if (params.view === 'project') return [TODAY, project]
-  if (params.view === 'cards') return [TODAY, project, { view: 'cards', projectId: params.projectId, filter: params.filter ?? 'all' }]
+  if (params.view === 'cards') {
+    const filter: LibraryCardFilter = params.filter === 'favorite' || params.filter === 'due' || params.filter === 'weak' || params.filter === 'mastered' ? params.filter : 'all'
+    return [TODAY, project, { view: 'cards', projectId: params.projectId, filter }]
+  }
   if (params.view === 'quiz') {
     const quiz: LibraryRoute = { view: 'quiz', projectId: params.projectId, ...(params.resourceId === undefined ? {} : { resourceId: params.resourceId }), quizId: params.quizId }
     return params.resourceId === undefined
