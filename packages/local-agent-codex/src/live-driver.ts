@@ -22,7 +22,7 @@
  * @module @khorsheed/dsh-local-agent-codex/live-driver
  */
 
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { StringDecoder } from 'node:string_decoder'
 import type { Context } from '@deepseek-ai/cordis'
 import type { ContentBlock, ReasoningEffortId, TokenUsage } from '@deepseek-ai/dsh-llm'
@@ -170,6 +170,8 @@ export interface CodexLiveRoundSpec {
   readonly cwd: string
   /** The codex harness's scoped home, injected as the runtime's `CODEX_HOME`. */
   readonly homeDir: string
+  /** The named credential scope this round belongs to; absent means the default scope. */
+  readonly scope?: string | undefined
   /** dsh subagent session recording this delegation (always live on this path). */
   readonly childSession: Session
   /** The delegating session (member-channel registration). */
@@ -201,6 +203,14 @@ type JsonObject = Record<string, unknown>
 
 function thrown(value: unknown): Error {
   return value instanceof Error ? value : new Error(String(value))
+}
+
+function endpointFingerprint(endpoint: CodexEndpointAuth | undefined): string {
+  return createHash('sha256').update(JSON.stringify([
+    endpoint?.baseUrl,
+    endpoint?.apiKey,
+    endpoint?.wireApi,
+  ])).digest('hex')
 }
 
 /**
@@ -551,6 +561,8 @@ class CodexLiveRuntime {
    */
   configurationKey: string | undefined
   boundModel: string | undefined
+  /** In-memory only: the endpoint and key material this process was spawned with. */
+  endpointFingerprint: string | undefined
   /** Turn ids of settled/interrupted rounds — their late notifications are tagged out. */
   readonly retiredTurnIds = new Set<string>()
   /** The active round's notification sink; installed per round, cleared at settle. */
@@ -676,11 +688,10 @@ export class CodexLiveDriver {
        */
       model?: (childSessionId: string) => string | undefined
       /**
-       * Resolver for the scope's endpoint credential, read at each RUNTIME
-       * SPAWN so a settings-card write reaches the next respawn without a
-       * reload. A resolution carrying a key routes the app-server at the
-       * relay (custom `model_providers` `-c` overrides plus the key in the
-       * process env), exactly as on the exec path.
+       * Resolver for the scope's endpoint credential, read at each ROUND.
+       * A changed fingerprint retires the resident process before this round;
+       * the next spawn routes at the resolved endpoint through the same
+       * custom provider overrides and process env as the exec path.
        */
       endpoint?: (scopeHome: string) => Promise<CodexEndpointAuth>
     },
@@ -880,6 +891,10 @@ export class CodexLiveDriver {
     const key = String(spec.childSession.id)
     this.lastSpecs.set(key, spec)
     const startModel = spec.startModel?.trim()
+    const endpoint = this.config.endpoint === undefined
+      ? undefined
+      : await this.config.endpoint(spec.homeDir).catch(() => undefined)
+    const endpointKey = endpointFingerprint(endpoint)
     const existing = this.runtimes.get(key)
     if (existing !== undefined && !existing.dead) {
       // A round that names its own start model never runs on a runtime bound
@@ -887,7 +902,8 @@ export class CodexLiveDriver {
       // (the codex thread resumes — only the process is replaced).
       if ((spec.configuration !== undefined && existing.configurationKey !== JSON.stringify(spec.configuration))
         || (spec.configuration === undefined && existing.configurationKey !== undefined)
-        || (startModel !== undefined && startModel !== '' && existing.boundModel !== startModel)) {
+        || (startModel !== undefined && startModel !== '' && existing.boundModel !== startModel)
+        || existing.endpointFingerprint !== endpointKey) {
         await this.reclaim(key)
       } else {
         this.clearIdleTimer(key)
@@ -897,8 +913,12 @@ export class CodexLiveDriver {
       this.runtimes.delete(key)
     }
     const pending = this.ensuring.get(key)
-    if (pending !== undefined) return pending
-    const spawn = this.spawnRuntime(spec, signal)
+    if (pending !== undefined) {
+      return pending.then(runtime => runtime.endpointFingerprint === endpointKey
+        ? runtime
+        : this.ensureRuntime(spec, signal))
+    }
+    const spawn = this.spawnRuntime(spec, signal, endpoint, endpointKey)
       .finally(() => { this.ensuring.delete(key) })
     this.ensuring.set(key, spawn)
     return spawn
@@ -909,7 +929,12 @@ export class CodexLiveDriver {
    * handshake. Failure trips the channel breaker; a cancellation mid-spawn
    * reclaims the half-started process without touching the breaker.
    */
-  private async spawnRuntime(spec: CodexLiveRoundSpec, signal: AbortSignal): Promise<CodexLiveRuntime> {
+  private async spawnRuntime(
+    spec: CodexLiveRoundSpec,
+    signal: AbortSignal,
+    endpoint: CodexEndpointAuth | undefined,
+    endpointKey: string,
+  ): Promise<CodexLiveRuntime> {
     const key = String(spec.childSession.id)
     if (this.disposed) {
       throw new LiveChannelUnavailableError('the live driver is disposed')
@@ -931,13 +956,8 @@ export class CodexLiveDriver {
     const startModel = spec.startModel?.trim()
     const model = spec.configuration !== undefined ? spec.configuration.model
       : startModel !== undefined && startModel !== '' ? startModel : this.config.model?.(key)?.trim()
-    // The endpoint credential routes the resident process too: with a key the
-    // app-server spawns onto the relay's custom provider (the same `-c`
-    // overrides the exec path carries), so a live round never consults
-    // auth.json either. Read per spawn — a card write reaches the next respawn.
-    const endpoint = this.config.endpoint === undefined
-      ? undefined
-      : await this.config.endpoint(spec.homeDir).catch(() => undefined)
+    // ensureRuntime resolves the endpoint each round and retires a runtime
+    // whose credential fingerprint no longer matches.
     const spawnSpec: SubprocessSpawnSpec = {
       argv: [
         'codex', 'app-server',
@@ -970,6 +990,7 @@ export class CodexLiveDriver {
     // carries so a later start-model comparison never retires needlessly.
     runtime.boundModel = model === undefined || model === '' ? undefined : model
     runtime.configurationKey = spec.configuration === undefined ? undefined : JSON.stringify(spec.configuration)
+    runtime.endpointFingerprint = endpointKey
     runtime.onDead = () => {
       // Delete only OUR registration (crash-then-respawn interleave safety).
       if (this.runtimes.get(key) === runtime) this.runtimes.delete(key)
@@ -1025,9 +1046,9 @@ export class CodexLiveDriver {
    * mark (the exec path's post-exit 401 detection ported to a process that
    * never exits: the match runs against the settled error instead).
    */
-  private reportAuthIfShaped(error: Error): void {
+  private reportAuthIfShaped(error: Error, scope?: string): void {
     if (!CODEX_LIVE_AUTH_FAILURE.test(error.message)) return
-    this.ctx.localAgent.reportAuthFailure('codex', error.message.split('\n').find(line => line.trim() !== '') ?? error.message)
+    this.ctx.localAgent.reportAuthFailure('codex', error.message.split('\n').find(line => line.trim() !== '') ?? error.message, scope)
   }
 
   /**
@@ -1797,15 +1818,18 @@ export class CodexLiveDriver {
       return { output, stopReason: 'completed' as const }
     })
 
+    let failureDiagnostic: string | undefined
     const result: Promise<SubagentResult> = settleRunResult({
       attempt: () => Promise.race([attempt, abortBranch]),
       collectOutput,
+      collectDiagnostic: () => failureDiagnostic,
       cancelled: () => runAbort.signal.aborted,
       onError: (error: Error, stopReason: SubagentStopReason) => {
+        failureDiagnostic = error.message
         const diagnostics = runtime?.diagnostics ?? ''
         const suffix = diagnostics === '' ? '' : `; ${diagnostics}`
         this.ctx.logger.warn(`subagent-codex: live round failed (${stopReason}): ${error.message}${suffix}`)
-        this.reportAuthIfShaped(error)
+        this.reportAuthIfShaped(error, spec.scope)
       },
       signal: request.signal,
       onAbort,
@@ -1822,7 +1846,7 @@ export class CodexLiveDriver {
         closeOpenStep()
         streams.clear()
         activeStream = undefined
-        closeMirrorTurn(childSession, turn, settled.stopReason, 'the live round did not complete')
+        closeMirrorTurn(childSession, turn, settled.stopReason, settled.diagnostic ?? 'the live round did not complete')
         if (runtime !== undefined) recordRoundContext(childSession, runtime, autoCompactions)
       }
       // Settlement retires the turn: its late notifications are tagged out,

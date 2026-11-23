@@ -11,7 +11,7 @@ import { bindCardSettingsScope, type SettingsScopeSnapshot } from '@khorsheed/ds
  * standalone install, family bundle, or mode pack — so the card follows the
  * served namespace rather than any carrier bundle, and a composition without
  * the row shows no trace of it. The card carries the family core's shared
- * ProviderAuthBlock (login/logout/device-code, backed by the core's
+ * ProviderAuthBlock (credential status and clearing, backed by the core's
  * localAgentGateway Remote and the commands channel), the endpoint credential
  * form, the family core's shared ModelListSection (the curated ordered
  * shortlist — first entry is the default model — edited through the

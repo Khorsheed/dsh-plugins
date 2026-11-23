@@ -226,6 +226,7 @@ export type {
 } from './types.ts'
 
 export { delegationEnv, LOCAL_AGENT_MEMBER_ENV, LOCAL_AGENT_ROOM_ENV, memberIdentityEnv, withMemberProcessIdentity, currentMemberProcessIdentity } from './env.ts'
+export { credentialHint } from './credential-hint.ts'
 export type { MemberProcessIdentity } from './env.ts'
 export { ModelDirectoryCache, extendModelDirectory, modelDirectoryContextKey } from './model-directory.ts'
 export { MODEL_LIST_FILE, firstModelOf, normalizeModelList, readModelList, readModelListSync, writeModelList } from './model-list.ts'

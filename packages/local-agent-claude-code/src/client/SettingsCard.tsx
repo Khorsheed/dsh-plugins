@@ -134,9 +134,9 @@ function useCardState(
   // The endpoint credential form talks to the harness's OWN credential store
   // through the endpointAuth face — never the settings scope, so no key ever
   // lands in the profile patch document. baseUrl echoes (it is not a
-  // secret); the two keys never do — a set key shows as a "configured"
-  // placeholder and the input holds only the draft of a REPLACEMENT. A blank
-  // write clears the field (the config layer then answers for it again).
+  // secret); only presence and masked hints cross for the two keys. The input
+  // holds only the draft of a REPLACEMENT. A blank write clears the field
+  // (the config layer then answers for it again).
   const [endpointState, setEndpointState] = useState<LocalAgentEndpointAuthState | null | 'unavailable'>(null)
   const [baseUrlDraft, setBaseUrlDraft] = useState<string | null>(null)
   const [apiKeyDraft, setApiKeyDraft] = useState<string | null>(null)
@@ -222,7 +222,7 @@ function CardBody({ state, active, auth, authT, modelList, modelDirectory, check
 }) {
   const {
     snapshot, saved, error, ready, live, write,
-    endpointUnavailable, endpointLoading,
+    endpointUnavailable, endpointLoading, endpointState,
     baseUrlValue, apiKeyConfigured, authTokenConfigured, apiKeyDraft, authTokenDraft,
     endpointSaved, endpointError, endpointDirty, saveEndpoint,
     setBaseUrlDraft, setApiKeyDraft, setAuthTokenDraft,
@@ -284,7 +284,10 @@ function CardBody({ state, active, auth, authT, modelList, modelDirectory, check
           <label className={css.endpointField}>
             <span className={css.endpointLabel}>
               {t('endpoint.apiKey')}
-              {apiKeyConfigured && <span className={css.configuredChip}>{t('endpoint.configured')}</span>}
+              {apiKeyConfigured && <span className={css.configuredChip}>
+                {t('endpoint.configured')}
+                {endpointState !== null && endpointState !== 'unavailable' && endpointState.apiKeyHint !== undefined ? ` ${endpointState.apiKeyHint}` : ''}
+              </span>}
             </span>
             <input
               type="password"
@@ -300,7 +303,10 @@ function CardBody({ state, active, auth, authT, modelList, modelDirectory, check
           <label className={css.endpointField}>
             <span className={css.endpointLabel}>
               {t('endpoint.authToken')}
-              {authTokenConfigured && <span className={css.configuredChip}>{t('endpoint.configured')}</span>}
+              {authTokenConfigured && <span className={css.configuredChip}>
+                {t('endpoint.configured')}
+                {endpointState !== null && endpointState !== 'unavailable' && endpointState.authTokenHint !== undefined ? ` ${endpointState.authTokenHint}` : ''}
+              </span>}
             </span>
             <input
               type="password"

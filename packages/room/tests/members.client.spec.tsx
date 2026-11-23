@@ -350,7 +350,7 @@ describe('MembersView', () => {
     await screen.findByText('Kimi Code', { selector: 'option' })
     const codex = screen.getByText(/Codex/, { selector: 'option' }) as HTMLOptionElement
     expect(codex.disabled).toBe(true)
-    expect(dialog.textContent).toContain('置灰的 provider 未登录')
+    expect(dialog.textContent).toContain('置灰的 provider 凭据不可用')
 
     fireEvent.change(screen.getByPlaceholderText('ada'), { target: { value: 'dora' } })
     // Empty inherits the room cwd (the placeholder). Both the official

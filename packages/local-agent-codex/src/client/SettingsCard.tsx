@@ -129,9 +129,9 @@ function useCardState(
   // The endpoint credential form talks to the harness's OWN credential store
   // through the endpointAuth face — never the settings scope, so no key ever
   // lands in the profile patch document. baseUrl echoes (it is not a
-  // secret); the key never does — a set key shows as a "configured"
-  // placeholder and the input holds only the draft of a REPLACEMENT. A blank
-  // write clears the field (the web login then answers for the scope again).
+  // secret); only presence and a masked hint cross for the key. The input
+  // holds only the draft of a REPLACEMENT. A blank write clears the field,
+  // falling back to any deployment-level credential.
   const [endpointState, setEndpointState] = useState<LocalAgentEndpointAuthState | null | 'unavailable'>(null)
   const [baseUrlDraft, setBaseUrlDraft] = useState<string | null>(null)
   const [apiKeyDraft, setApiKeyDraft] = useState<string | null>(null)
@@ -171,8 +171,8 @@ function useCardState(
         if (state !== undefined && state !== null) {
           setEndpointState(state)
           // Flip the status dot with the write's own answer — but only in
-          // the authenticated direction: clearing the key may still leave
-          // the web login's auth.json, which the next scheduled probe sees.
+          // the authenticated direction: clearing the key may still leave a
+          // deployment-level credential, which the next scheduled probe sees.
           if (state.apiKeySet) publishAuthStatus('codex', 'authenticated')
         }
         setBaseUrlDraft(null)
@@ -213,7 +213,7 @@ function CardBody({ state, active, auth, authT, modelList, modelDirectory, check
 }) {
   const {
     snapshot, saved, error, ready, live, write,
-    endpointUnavailable, endpointLoading,
+    endpointUnavailable, endpointLoading, endpointState,
     baseUrlValue, apiKeyConfigured, apiKeyDraft,
     endpointSaved, endpointError, endpointDirty, saveEndpoint,
     setBaseUrlDraft, setApiKeyDraft,
@@ -275,7 +275,10 @@ function CardBody({ state, active, auth, authT, modelList, modelDirectory, check
           <label className={css.endpointField}>
             <span className={css.endpointLabel}>
               {t('endpoint.apiKey')}
-              {apiKeyConfigured && <span className={css.configuredChip}>{t('endpoint.configured')}</span>}
+              {apiKeyConfigured && <span className={css.configuredChip}>
+                {t('endpoint.configured')}
+                {endpointState !== null && endpointState !== 'unavailable' && endpointState.apiKeyHint !== undefined ? ` ${endpointState.apiKeyHint}` : ''}
+              </span>}
             </span>
             <input
               type="password"

@@ -17,7 +17,7 @@ import z from '@deepseek-ai/schemastery'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import type { CommandInvocation, CommandResult } from '@deepseek-ai/dsh-commands'
 import type {} from '@deepseek-ai/dsh-settings'
-import { cliSubagentSessionId, firstModelOf, readModelList, readModelListSync, settingsFace, vol, writeModelList } from '@khorsheed/dsh-local-agent'
+import { cliSubagentSessionId, credentialHint, firstModelOf, readModelList, readModelListSync, settingsFace, vol, writeModelList } from '@khorsheed/dsh-local-agent'
 import type {} from '@khorsheed/dsh-local-agent'
 import type { LocalAgentUnrecordedDeclaration } from '@khorsheed/dsh-local-agent'
 import { endpointHost } from '@khorsheed/dsh-local-agent/types'
@@ -374,7 +374,7 @@ export function apply(ctx: Context, config: Config): void {
       // credential is missing). Session-less via the gateway Remote.
       checkEndpoint: home => resolveEndpoint(home).then(endpoint => checkKimiEndpoint(endpoint)),
       // The settings card's credential form: read the resolved per-field
-      // state (the key as a boolean), write edits into the scope's own
+      // state (presence plus a masked key hint), write edits into the scope's own
       // endpoint-auth.json — the harness's 0600 store, never the profile
       // patch document. A cleared field falls back to the config pair. The
       // managed provider's base_url follows the resolved endpoint through the
@@ -382,10 +382,12 @@ export function apply(ctx: Context, config: Config): void {
       endpointAuth: {
         read: async (home) => {
           const endpoint = await resolveEndpoint(home)
+          const apiKeyHint = credentialHint(endpoint.apiKey)
           return {
             ...endpoint.baseUrl === undefined ? {} : { baseUrl: endpoint.baseUrl },
             apiKeySet: endpoint.apiKey !== undefined,
             authTokenSet: false,
+            ...apiKeyHint === undefined ? {} : { apiKeyHint },
           }
         },
         write: async (home, fields) => {
