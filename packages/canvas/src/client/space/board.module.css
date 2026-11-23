@@ -1004,3 +1004,22 @@
   border-radius: 50%;
   background: var(--dsw-alias-state-warn-primary);
 }
+
+.newCardTop { display: flex; justify-content: flex-end; margin-bottom: 6px; }
+.newCardButtons, .newTileActions { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.newTileActions { margin-top: 8px; }
+.newCardButtons button, .newTileActions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 3px 9px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 7px;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsh-panel-text-meta, 12px)/1.5 var(--dsw-font-family);
+  cursor: pointer;
+}
+.newCardButtons button:hover, .newTileActions button:hover { color: var(--dsw-alias-brand-primary); border-color: var(--dsw-alias-brand-primary); }
+.newTile { cursor: default; }

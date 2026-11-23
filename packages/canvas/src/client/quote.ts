@@ -17,9 +17,10 @@
  * @module @khorsheed/dsh-canvas/client
  */
 import type { TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
-import { withoutDrawLines } from '../blocks.ts'
+import { withoutDrawLines } from '../text-blocks.ts'
 import { cardTitleOf, detectCardFormat } from '../card-format.ts'
 import type { BoardCard } from '../types.ts'
+import { contentOf, strokeCountOf } from './content.tsx'
 import type {} from './locales.ts'
 
 /** Longest run of one card's words a quote carries (the input box is not a dump). */
@@ -54,7 +55,7 @@ export function cardQuoteOf(
       ? `${text.slice(0, MAX_QUOTE_CARD_CHARS)}…\n${t('quote.truncated', { count: String(text.length) })}`
       : text)
   }
-  const strokes = Object.values(card.drawings ?? {}).reduce((sum, ink) => sum + ink.length, 0)
+  const strokes = strokeCountOf(contentOf(card))
   if (strokes > 0) lines.push(t('quote.draw', { strokes: String(strokes) }))
   const comments = card.comments.slice(-MAX_QUOTE_COMMENTS)
   for (const comment of comments) {

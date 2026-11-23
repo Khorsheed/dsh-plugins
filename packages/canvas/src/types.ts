@@ -11,6 +11,7 @@
  *
  * @module @khorsheed/dsh-canvas/types
  */
+import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import {
   MAX_TYPE_BRIEF_LENGTH, normalizeDefinition, normalizeFieldValues, normalizeTypeHistory, normalizeTypeProposal,
   type FieldValue, type TypeDefinition, type TypeProposal, type TypeRevision,
@@ -390,14 +391,8 @@ export interface BoardCategory {
    * reversible act (the alternative was dropping a card's whole row).
    */
   enabled: boolean
-  /**
-   * The type's brief (card types, P1a): what the user wants this kind of card
-   * to hold and look like, written for the agent in the card editor — the same
-   * markdown, `draw://` lines naming {@link briefDrawings}. Constrains nothing.
-   */
+  /** The type's markdown brief; text only, just like every other mixed-block legacy path. */
   brief?: string
-  /** The brief's drawings, by id — the same shape a card's `drawings` has. */
-  briefDrawings?: Record<string, CanvasStroke[]>
   /** The adopted definition; absent means a plain note card, as before. */
   definition?: TypeDefinition
   /** The agent's pending draft (one at a time; a new draft replaces it). */
@@ -653,11 +648,9 @@ export function normalizeCategories(raw: unknown): BoardCategory[] {
  * @param record - one parsed `categories[]` entry.
  * @returns only the parts that survived.
  */
-export function categoryTypeOf(record: Readonly<Record<string, unknown>>): Pick<BoardCategory, 'brief' | 'briefDrawings' | 'definition' | 'proposal' | 'history' | 'draft'> {
-  const part: { brief?: string; briefDrawings?: Record<string, CanvasStroke[]>; definition?: TypeDefinition; proposal?: TypeProposal; history?: TypeRevision[]; draft?: true } = {}
+export function categoryTypeOf(record: Readonly<Record<string, unknown>>): Pick<BoardCategory, 'brief' | 'definition' | 'proposal' | 'history' | 'draft'> {
+  const part: { brief?: string; definition?: TypeDefinition; proposal?: TypeProposal; history?: TypeRevision[]; draft?: true } = {}
   if (typeof record['brief'] === 'string' && record['brief'].trim() !== '') part.brief = record['brief'].slice(0, MAX_TYPE_BRIEF_LENGTH)
-  const drawings = normalizeDrawings(record['briefDrawings'])
-  if (hasDrawings(drawings)) part.briefDrawings = drawings
   const definition = normalizeDefinition(record['definition'])
   if (definition !== undefined) part.definition = definition
   const proposal = normalizeTypeProposal(record['proposal'])
@@ -785,134 +778,6 @@ export const MAX_DRAW_POINTS = 120
 
 /** Widest a pen half-width may be, in the logical box's units. */
 export const MAX_DRAW_WIDTH = 14
-
-/** One sampled point: box units, plus the pen's half-width at that instant. */
-export interface CanvasDrawPoint {
-  readonly x: number
-  readonly y: number
-  readonly w: number
-}
-
-/**
- * Which token a stroke inks with. Deliberately NOT a colour: a drawing must
- * follow the theme the way every other surface here does, so the renderer owns
- * the mapping and the card stores the intent.
- */
-export type CanvasStrokeColor = 'ink' | 'faint'
-
-/**
- * How broad a pen a stroke was drawn with. `medium` is the default and is never
- * stored, so a stroke from before widths existed reads as 中 (2026-09-28).
- */
-export type CanvasStrokeSize = 'thin' | 'medium' | 'bold'
-
-/** One unbroken stroke: the sampled points, in the order they were drawn. */
-export interface CanvasStroke {
-  readonly pts: readonly CanvasDrawPoint[]
-  readonly color: CanvasStrokeColor
-  /** The pen width; absent means `medium`. */
-  readonly size?: CanvasStrokeSize
-}
-
-/** Whether a value is a pen width the renderer knows. */
-export function isCanvasStrokeSize(value: unknown): value is CanvasStrokeSize {
-  return value === 'thin' || value === 'medium' || value === 'bold'
-}
-
-/** Whether a value is a stroke colour the renderer knows how to ink. */
-export function isCanvasStrokeColor(value: unknown): value is CanvasStrokeColor {
-  return value === 'ink' || value === 'faint'
-}
-
-/** One finite number inside `[min, max]`, or undefined (never a rounded guess). */
-function boxNumber(value: unknown, min: number, max: number): number | undefined {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return undefined
-  return Math.min(max, Math.max(min, value))
-}
-
-/**
- * Read an untrusted drawing into the strokes this package can actually draw.
- * Per-entry problems drop that entry; the rest survive, because a hand-edited
- * `canvas.json` must never make a card unreadable (§11.3's per-field rule).
- * A stroke needs two points to be a line, and a point is kept only with a
- * finite coordinate pair and a positive width.
- * @param raw - a `draw` value from a file or a wire request.
- * @returns at most {@link MAX_DRAW_STROKES} well-formed strokes.
- */
-export function normalizeDraw(raw: unknown): CanvasStroke[] {
-  if (!Array.isArray(raw)) return []
-  const strokes: CanvasStroke[] = []
-  for (const entry of raw as unknown[]) {
-    if (strokes.length >= MAX_DRAW_STROKES) break
-    if (typeof entry !== 'object' || entry === null) continue
-    const points = (entry as Record<string, unknown>)['pts']
-    const color = (entry as Record<string, unknown>)['color']
-    const size = (entry as Record<string, unknown>)['size']
-    if (!Array.isArray(points)) continue
-    const pts: CanvasDrawPoint[] = []
-    for (const item of points as unknown[]) {
-      if (pts.length >= MAX_DRAW_POINTS) break
-      if (typeof item !== 'object' || item === null) continue
-      const point = item as Record<string, unknown>
-      const x = boxNumber(point['x'], 0, DRAW_BOX.width)
-      const y = boxNumber(point['y'], 0, DRAW_BOX.height)
-      const w = boxNumber(point['w'], 0.5, MAX_DRAW_WIDTH)
-      if (x === undefined || y === undefined || w === undefined) continue
-      pts.push({ x, y, w })
-    }
-    if (pts.length < 2) continue
-    strokes.push({
-      pts,
-      color: isCanvasStrokeColor(color) ? color : 'ink',
-      ...(isCanvasStrokeSize(size) && size !== 'medium' ? { size } : {}),
-    })
-  }
-  return strokes
-}
-
-/** Most drawings one card holds (each is its own block in the card's flow). */
-export const MAX_CARD_DRAWINGS = 12
-
-/**
- * The id the card's first drawing has always had: a card from before drawings
- * could sit between paragraphs stored ONE drawing under `draw`, which the read
- * files under this id. The body names no place for it, so it renders last,
- * where it always was.
- */
-export const LEGACY_DRAWING_ID = 'main'
-
-const DRAWING_ID = /^[a-z0-9]{1,16}$/
-
-/** Whether a string can name one drawing on a card (and so appear in a `draw://` pointer). */
-export function isDrawingId(value: unknown): value is string {
-  return typeof value === 'string' && DRAWING_ID.test(value)
-}
-
-/**
- * Read an untrusted drawings map: a bad id or an inkless drawing drops out,
- * the rest survive, in the order they were written.
- * @param raw - a `drawings` value from a file or a wire request.
- * @returns at most {@link MAX_CARD_DRAWINGS} drawings, each with ink.
- */
-export function normalizeDrawings(raw: unknown): Record<string, CanvasStroke[]> {
-  const drawings: Record<string, CanvasStroke[]> = {}
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return drawings
-  let count = 0
-  for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
-    if (count >= MAX_CARD_DRAWINGS) break
-    if (!isDrawingId(id)) continue
-    const strokes = normalizeDraw(value)
-    if (strokes.length === 0) continue
-    drawings[id] = strokes
-    count += 1
-  }
-  return drawings
-}
-
-/** Whether a drawings map holds any ink at all. */
-export function hasDrawings(drawings: Readonly<Record<string, readonly CanvasStroke[]>> | undefined): boolean {
-  return drawings !== undefined && Object.values(drawings).some(strokes => strokes.length > 0)
-}
 
 /* ------------------------------------------------------------- board layout (§11.3) */
 
@@ -1081,7 +946,38 @@ export function normalizePositions(raw: unknown): BoardCardPosition[] {
   return positions
 }
 
-/** One board card. */
+export interface TextContent {
+  readonly kind: 'text'
+  readonly text: string
+}
+
+export interface HandwritingContent {
+  readonly kind: 'handwriting'
+  readonly document: JsonValue
+}
+
+export type CardContent = TextContent | HandwritingContent
+
+export function normalizeHandwriting(value: unknown): JsonValue | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const document = value as Record<string, unknown>
+  if (document['version'] !== 1 || !Array.isArray(document['strokes']) || !Array.isArray(document['images'])) return undefined
+  if (document['strokes'].length > 5000 || document['images'].length > 128) return undefined
+  if (typeof document['width'] !== 'number' || document['width'] < 240 || document['width'] > 4096) return undefined
+  if (typeof document['height'] !== 'number' || document['height'] < 240 || document['height'] > 16384) return undefined
+  try {
+    return JSON.stringify(document).length <= 2_000_000 ? document as JsonValue : undefined
+  } catch {
+    return undefined
+  }
+}
+
+export function hasHandwriting(value: unknown): boolean {
+  const document = normalizeHandwriting(value) as { strokes?: unknown[]; images?: unknown[] } | undefined
+  return document !== undefined && ((document.strokes?.length ?? 0) > 0 || (document.images?.length ?? 0) > 0)
+}
+
+/** One board card. Text is always empty when handwriting is present: a card has exactly one content kind. */
 export interface BoardCard {
   readonly id: string
   /** The category this card is filed under (a catalog id, stage ⑤). */
@@ -1092,12 +988,8 @@ export interface BoardCard {
   /** Present only on question cards. */
   question?: { state: QuestionState }
   comments: BoardComment[]
-  /**
-   * The card's drawings by id, absent when nothing was ever inked (§11.4's
-   * field, grown from one drawing to several). The text places each one with
-   * a `![](draw://<id>)` line; one the text does not place renders last.
-   */
-  drawings?: Record<string, CanvasStroke[]>
+  /** The shared handwriting document; mutually exclusive with text. */
+  handwriting?: JsonValue
   /**
    * The card's field values under its category's definition (card types,
    * P1a), by field key. A value whose field the definition dropped stays.
@@ -1256,11 +1148,11 @@ function normalizeCard(raw: unknown, now: string): BoardCard | undefined {
     createdAt: typeof record['createdAt'] === 'string' ? record['createdAt'] : now,
     updatedAt: typeof record['updatedAt'] === 'string' ? record['updatedAt'] : now,
   }
-  const drawings = normalizeDrawings(record['drawings'])
-  // A card from before drawings could interleave kept ONE, under `draw`.
-  const legacy = normalizeDraw(record['draw'])
-  if (legacy.length > 0 && drawings[LEGACY_DRAWING_ID] === undefined) drawings[LEGACY_DRAWING_ID] = legacy
-  if (Object.keys(drawings).length > 0) card.drawings = drawings
+  const handwriting = normalizeHandwriting(record['handwriting'])
+  if (handwriting !== undefined) {
+    card.text = ''
+    card.handwriting = handwriting
+  }
   const fields = normalizeFieldValues(record['fields'])
   if (Object.keys(fields).length > 0) card.fields = fields
   if (record['unseen'] === true && status !== 'archived') card.unseen = true
@@ -1571,37 +1463,26 @@ export type BoardReadOutcome =
   | ({ readonly ok: true } & BoardReadResult)
   | { readonly ok: false; readonly error: CanvasError }
 
-/**
- * Add one user card (createdBy user, straight to kept — the board's CRUD).
- * `text` may be empty only when the card carries a drawing: a picture is
- * content, not a missing caption (§11.4).
- */
+/** Add one single-content card, created by the user directly in the kept state. */
 export interface BoardPutCardRequest {
   readonly canvasId: string
   /** A category id from this canvas's catalog, enabled or the write is refused. */
   readonly kind: CardCategoryId
-  readonly text: string
+  readonly content: CardContent
   readonly source?: BoardCardSource
-  readonly drawings?: Readonly<Record<string, readonly CanvasStroke[]>>
   /** Field values under the category's definition (tolerantly read, never refused). */
   readonly fields?: Readonly<Record<string, FieldValue>>
 }
 
-/**
- * Edit one card: text, its drawings, a status transition, or a question-state
- * transition. `drawings` arrives WHOLE and replaces the card's map — `{}`
- * clears every drawing, absent leaves them alone; the two must stay
- * distinguishable, or 「清空」 could never be saved.
- */
+/** Edit one card's content or metadata. Content replaces the whole single-content value. */
 export interface BoardPatchCardRequest {
   readonly canvasId: string
   readonly cardId: string
   /** Refiles the card under another category (the batch bar's 「改分类」). */
   readonly kind?: CardCategoryId
-  readonly text?: string
+  readonly content?: CardContent
   readonly status?: BoardCardStatus
   readonly question?: { state: QuestionState }
-  readonly drawings?: Readonly<Record<string, readonly CanvasStroke[]>>
   /** The card's field values, WHOLE (`{}` clears them, absent leaves them alone). */
   readonly fields?: Readonly<Record<string, FieldValue>>
 }
@@ -1842,15 +1723,11 @@ export interface BoardMarkSeenRequest {
 
 /* ------------------------------------------------------------- card types (P1a) */
 
-/**
- * Write one type's brief: the markdown and its drawings, whole (the editor
- * owns both, like a card's text and drawings). An empty brief clears it.
- */
+/** Write one type's markdown brief. An empty brief clears it. */
 export interface BoardSetTypeBriefRequest {
   readonly canvasId: string
   readonly kind: CardCategoryId
   readonly brief: string
-  readonly drawings?: Readonly<Record<string, readonly CanvasStroke[]>>
 }
 
 /**

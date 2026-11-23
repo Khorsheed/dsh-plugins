@@ -573,8 +573,7 @@
   padding: 1px 8px;
 }
 
-/* A markdown card read as its flow: words, drawings and images in the order
-   the card places them, each block on its own row. */
+/* One content body: markdown with text images, never mixed handwriting blocks. */
 .flow {
   display: flex;
   flex-direction: column;

@@ -1,0 +1,47 @@
+# Agent Note: Shared handwriting with single-content consumers
+
+Status: implemented
+
+## Problem
+
+The library needed handwritten answers without hiding the question, and the canvas needed a better full handwriting editor. Their business semantics differ: a quiz answer chooses one input form, while a canvas card is deliberately single-content after the user rejected the existing text/drawing/image block editor. The old lightweight canvas pad had fixed geometry and low stroke caps, and mixed blocks made creation and editing harder rather than richer. No real handwritten card files needed migration.
+
+On iPad, the product is still the Web library inside DSH Mobile's sidebar, not a separate native answering application. A native workspace and toolbar would create a second answering experience without serving that scenario.
+
+## Decision
+
+`@khorsheed/dsh-client-ui-handwriting` is a private source-plane package, not an installable plugin or runtime service. Consumers inline the same versioned document, pressure-aware strokes, long pages, image objects, erasing, undo/redo and SVG/PNG rendering into their own clients. Attachments, persistence, quizzes, grading, cards and navigation stay with those consumers.
+
+The same Web editor runs in desktop browsers and the iPad Mobile sidebar. WebKit supplies Pointer Events from Apple Pencil; the editor stores real pen pressure and coalesced samples, falls back to a fixed value for mouse or unavailable pressure, and never turns touch contacts into strokes. The PencilKit experiment, provider protocol and native shell capability were removed rather than left as unused infrastructure.
+
+The library adds handwriting only to free-response questions through a compact keyboard/handwriting switch. Keyboard remains the default and keeps its whole-paper flow. Unsubmitted handwriting is vector JSON in localStorage, never PNG base64. Submission saves a PNG attachment, then a durable `sittings/<assessmentId>.json` answer with its document, attachment reference and per-question revision. `library_assess` with `question + revision` records feedback only. A new revision invalidates the old review. `finishSitting` verifies the Sitting under the project lock, then calls the existing `putAttempt` cascade exactly once. Attempts retain answer snapshots and whitelisted attachment references; the active Sitting is removed after settlement.
+
+The canvas uses `TextContent | HandwritingContent` for create/edit requests. Existing text cards keep their `text`; a new handwriting card stores the shared `handwriting` document and always has empty text, so the two never mix. Creation chooses the type at the top action and bottom create tile. Read/edit/source show a handwriting preview, the shared editor and structured JSON respectively. There is no editor-level type conversion. Type briefs are plain Markdown. `text-blocks.ts` handles only text images and filters legacy `draw://` pointers; `blocks.ts`, `raster.ts`, `client/draw.ts`, `BlockEditor`, `CardPad`, `DrawFigure`, multiple drawing ids and mixed-block behavior were deleted without a legacy handwriting migration.
+
+## Alternatives considered
+
+**One installable handwriting plugin.** Rejected because it creates runtime inter-plugin dependencies and makes either consumer fail when the companion is absent.
+
+**Reuse the old lightweight canvas pad.** Rejected because fixed 600×400 geometry and low stroke/point caps do not fit long derivations or full handwritten documents.
+
+**Keep mixed blocks behind a simplified UI.** Rejected because hiding ordering, insertion and conversion semantics would preserve the complexity. Single-content cards are the deliberate simplification; future mixed layouts must be designed from observed scenarios.
+
+**A native PencilKit workspace or toolbar.** Rejected after the iPad scenario was clarified as the same Web sidebar used on desktop. It would require a second toolbar and answering flow. No dormant provider is retained for a hypothetical native future.
+
+**Keep legacy request and mixed-block compatibility.** Rejected because the user explicitly wanted one clean implementation. Existing text and text images remain readable, but old handwriting is not migrated and mixed-block write paths are not retained.
+
+## Consequences
+
+One Web toolbar and one document model now serve desktop and iPad without a second native experience. The library cannot pass a station from a single reviewed question: mastery, cards and completion move only on final settlement. Revision checks stop stale coach feedback being applied to a changed answer.
+
+Canvas creation and editing no longer offer block mixing or type conversion. Existing text cards and text images continue to work, while old `draw://` pointers are filtered rather than treated as a live drawing format. This intentionally gives up mixed layouts and old lightweight raster editing; any future mixed design must justify its own content model.
+
+GoodNotes integration, PencilKit, image move/resize, lasso, shape recognition, infinite canvas and mixed blocks are out of scope. PNG remains a derived artifact, never the source of truth. Physical Apple Pencil latency, palm rejection and sidebar scrolling still require device acceptance; browser and component evidence is not presented as physical-device proof.
+
+## Testing
+
+- Shared handwriting: build and 21 tests green, including pen pressure, empty coalesced-sample fallback and touch rejection.
+- Library: build and 257 tests green, covering stale reviews, no early station completion, one final Attempt, answer snapshots, whitelisted image reads, draft restoration and revision invalidation.
+- Canvas: build and 578 tests green, covering single-content persistence, outer text/handwriting creation, previews, source editing and text images.
+- Repository scripts: 394 tests green; independence, package-map, hygiene, panel and Agent Note checks green.
+- Real browser acceptance completed for the library sidebar and canvas detail: switch to handwriting, draw a stroke, submit/save and see the result, with no console errors. Physical Apple Pencil acceptance remains open.

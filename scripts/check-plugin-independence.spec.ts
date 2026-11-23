@@ -994,6 +994,7 @@ describe('isAllowedEdge', () => {
     expect(isAllowedEdge('local-agent-kimi', '@khorsheed/dsh-local-agent')).toBe(true)
     expect(isAllowedEdge('file-preview', '@khorsheed/dsh-client-ui-content-preview')).toBe(true)
     expect(isAllowedEdge('library', '@khorsheed/dsh-client-ui-handwriting')).toBe(true)
+    expect(isAllowedEdge('canvas', '@khorsheed/dsh-client-ui-handwriting')).toBe(true)
     expect(isAllowedEdge('client-ui-handwriting', '@khorsheed/dsh-library')).toBe(false)
     expect(isAllowedEdge('whalesong', '@khorsheed/dsh-file-preview')).toBe(false)
     expect(isAllowedEdge('file-preview', '@khorsheed/dsh-client-ui-file-preview')).toBe(false)

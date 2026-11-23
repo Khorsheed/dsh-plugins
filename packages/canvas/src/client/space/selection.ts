@@ -30,7 +30,7 @@
  * @module @khorsheed/dsh-canvas/client
  */
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { CardCategoryId } from '../../types.ts'
+import type { CardCategoryId, CardContent } from '../../types.ts'
 
 /**
  * Where one canvas row stands inside its canvas: the board, one card of it,
@@ -41,7 +41,7 @@ import type { CardCategoryId } from '../../types.ts'
 export type CanvasPlace =
   | { readonly kind: 'board' }
   | { readonly kind: 'card'; readonly cardId: string; readonly heading: string }
-  | { readonly kind: 'draft'; readonly catKind: CardCategoryId; readonly heading: string }
+  | { readonly kind: 'draft'; readonly catKind: CardCategoryId; readonly heading: string; readonly contentKind: CardContent['kind'] }
   | { readonly kind: 'manuscript'; readonly manuscriptId: string; readonly heading: string }
   | { readonly kind: 'type'; readonly catKind: CardCategoryId; readonly heading: string }
   | { readonly kind: 'categories'; readonly heading: string }
@@ -206,8 +206,8 @@ export class CanvasSelectionStore {
   }
 
   /** Open one canvas's draft inside its row (re-categorizing an open one). */
-  openDraftTab(canvasId: string, catKind: CardCategoryId, heading: string): void {
-    this.ensure(canvasId, { kind: 'draft', catKind, heading })
+  openDraftTab(canvasId: string, catKind: CardCategoryId, heading: string, contentKind: CardContent['kind']): void {
+    this.ensure(canvasId, { kind: 'draft', catKind, heading, contentKind })
   }
 
   /** Open one manuscript inside its canvas's row. */
@@ -349,7 +349,7 @@ export class CanvasSelectionStore {
 
 /** True when two places name the same thing with the same words. */
 function samePlace(a: CanvasPlace, b: CanvasPlace): boolean {
-  if (a.kind === 'draft' && b.kind === 'draft') return a.catKind === b.catKind && a.heading === b.heading
+  if (a.kind === 'draft' && b.kind === 'draft') return a.catKind === b.catKind && a.heading === b.heading && a.contentKind === b.contentKind
   if (a.kind === 'card' && b.kind === 'card') return a.cardId === b.cardId && a.heading === b.heading
   if (a.kind === 'manuscript' && b.kind === 'manuscript') return a.manuscriptId === b.manuscriptId && a.heading === b.heading
   if (a.kind === 'type' && b.kind === 'type') return a.catKind === b.catKind && a.heading === b.heading

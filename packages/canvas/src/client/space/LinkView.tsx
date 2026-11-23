@@ -32,11 +32,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { IconCloseOutlineMedium, IconEditOutlineMedium, IconPlusOutlineMedium } from '../icons.tsx'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
-import { firstDrawingOf, withoutDrawLines } from '../../blocks.ts'
+import { withoutDrawLines } from '../../text-blocks.ts'
 import { detectCardFormat, htmlTitleOf } from '../../card-format.ts'
 import { typedTitleOf } from '../../card-types.ts'
 import { makeBoardId, type BoardCard, type BoardLane, type BoardLink, type CanvasBoard } from '../../types.ts'
-import { DrawFigure } from '../detail/DrawFigure.tsx'
+import { HandwritingPreview } from '../content.tsx'
 import {
   dragLane, isLinked, isMarqueeClick, laneAt, marqueeHits, marqueeRect, resizeLane,
   wirePathOf,
@@ -681,7 +681,6 @@ export function LinkView({
           {placed.map(node => {
             const card = cardById.get(node.id)
             if (card === undefined) return null
-            const ink = firstDrawingOf(card.text, card.drawings)
             const lane = laneAt(lanes, node)
             const text = previewOf(card, board)
             return (
@@ -700,7 +699,7 @@ export function LinkView({
                   {labels.get(card.kind) ?? card.kind}
                   {lane === undefined ? '' : ` · ${laneName(lane, t)}`}
                 </span>
-                {ink.length > 0 && <span className={css.nodeInk}><DrawFigure strokes={ink} /></span>}
+                {card.handwriting !== undefined && <span className={css.nodeInk}><HandwritingPreview document={card.handwriting} /></span>}
                 <span className={css.nodeText}>{text === '' ? t('link.nodeEmpty') : text}</span>
                 {!readonly && (
                   <>

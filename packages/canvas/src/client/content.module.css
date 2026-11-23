@@ -1,0 +1,6 @@
+.preview { max-height: 70vh; overflow: auto; border: 1px solid var(--dsw-alias-border-l2); border-radius: 10px; }
+.preview svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+.editor { display: grid; gap: 8px; }
+.text { min-height: 48vh; }
+.actions { display: flex; align-items: center; gap: 8px; padding: 8px 0; }
+.hint { flex: 1; color: var(--dsw-alias-label-tertiary); font-size: var(--dsh-panel-text-meta, 12px); }

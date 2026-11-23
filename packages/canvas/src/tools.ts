@@ -25,7 +25,7 @@ import { defineTool, type ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { Session } from '@deepseek-ai/dsh-session'
 import type { CanvasBoardService } from './store.ts'
-import { cardBlocksOf } from './blocks.ts'
+import { textBlocksOf } from './text-blocks.ts'
 import { cardTitleOf } from './card-format.ts'
 import {
   checkFieldValues, fieldSignature, fieldValueText, renderDefinition, typedTitleOf,
@@ -385,16 +385,14 @@ export function canvasMainSessionToolDefinitions(board: CanvasBoardService): Too
     const seesImages = await board.routeSeesImages(exec.agent, exec.signal)
     const images: CanvasImageRef[] = []
     const brief: string[] = []
-    for (const block of cardBlocksOf(category.brief ?? '', category.briefDrawings, { images: true })) {
+    for (const block of textBlocksOf(category.brief ?? '')) {
       if (block.kind === 'text') { brief.push(block.text); continue }
-      const label = block.kind === 'draw' ? '手绘' : '贴图'
-      if (!seesImages) { brief.push(`[${label}：当前模型不支持看图]`); continue }
-      if (images.length >= MAX_TYPE_IMAGES) { brief.push(`[${label}：图太多，未附上]`); continue }
-      const strokes = block.kind === 'draw' ? category.briefDrawings?.[block.id] : undefined
-      const ref = block.kind === 'image' ? imageRefOf(block.src) : strokes === undefined ? undefined : await board.drawingImage(strokes)
-      if (ref === undefined) { brief.push(`[${label}：读不出来]`); continue }
+      if (!seesImages) { brief.push('[贴图：当前模型不支持看图]'); continue }
+      if (images.length >= MAX_TYPE_IMAGES) { brief.push('[贴图：图太多，未附上]'); continue }
+      const ref = imageRefOf(block.src)
+      if (ref === undefined) { brief.push('[贴图：读不出来]'); continue }
       images.push(ref)
-      brief.push(`[${label} ${images.length}：见附图 ${images.length}]`)
+      brief.push(`[贴图 ${images.length}：见附图 ${images.length}]`)
     }
     const lines = [`分类：${category.id}（${categoryNameOf(category)}）${category.draft === true ? '　草拟中，等用户采用' : ''}`, '', '参考稿：']
     lines.push(brief.length === 0 ? '（用户还没写参考稿）' : brief.join('\n\n'))

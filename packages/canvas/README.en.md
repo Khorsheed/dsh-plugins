@@ -16,6 +16,7 @@ To collaborate through Machine Connections, bind a canvas to the shared conversa
 
 - **One canvas per topic**: the Canvas tab in the right sidebar has a row of tabs, one per canvas; switch away and back and you're still on the card you were reading.
 - **Write down whatever comes up**: cards come as Fragment, Question, Grounding, Reference and Document, and you can rename, add or retire categories; paste in web pages, tables and images, or sketch something by hand. A pasted image is saved as an attachment; removing it or deleting the card only takes it off the card, and the attachment itself stays.
+- **Choose text or handwriting when creating**: both the top action and the bottom create tile offer the choice. Handwriting supports pressure, pen styles, erasers, undo and paper backgrounds, and never mixes with text.
 - **The agent suggests, you decide**: cards the agent suggests land on the board with a dashed outline; "Accept" keeps one, "Reject" moves it to the archive rather than deleting it.
 - **Link cards into groups**: switch to "Links" to drag cards into place, draw a line from one card to another, and drag out a box around the ones that belong together.
 

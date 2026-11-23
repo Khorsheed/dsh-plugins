@@ -23,7 +23,7 @@ import { imageSrcOf } from '../src/image-token.ts'
 import { zh } from '../src/client/locales.ts'
 import type {
   BoardAttachImageOutcome, BoardMutationResult,
-  BoardReadOutcome, CanvasBoard, CanvasImageRef, CanvasStroke,
+  BoardReadOutcome, CanvasBoard, CanvasImageRef, CardContent,
 } from '../src/types.ts'
 import { defaultCategories } from '../src/types.ts'
 
@@ -143,16 +143,15 @@ function makeHarness(
   }))
   const mocks = {
     readBoard: vi.fn(async (): Promise<Result<BoardReadOutcome>> => ok({ ok: true, board: current.board, version: '1' })),
-    patchCard: vi.fn(async (_sessionId: string, request: { cardId: string; text?: string; status?: 'kept' | 'archived'; drawings?: Record<string, readonly CanvasStroke[]> }): Promise<Result<BoardMutationResult>> => {
+    patchCard: vi.fn(async (_sessionId: string, request: { cardId: string; content?: CardContent; status?: 'kept' | 'archived' }): Promise<Result<BoardMutationResult>> => {
       const target = current.board.cards.find(candidate => candidate.id === request.cardId)
       if (target !== undefined) {
-        if (request.text !== undefined) target.text = request.text
-        if (request.status !== undefined) target.status = request.status
-        // The fake mirrors the host: an empty map takes the field away.
-        if (request.drawings !== undefined) {
-          if (Object.keys(request.drawings).length === 0) delete target.drawings
-          else target.drawings = { ...request.drawings }
+        if (request.content !== undefined) {
+          target.text = request.content.kind === 'text' ? request.content.text : ''
+          if (request.content.kind === 'handwriting') target.handwriting = request.content.document
+          else delete target.handwriting
         }
+        if (request.status !== undefined) target.status = request.status
       }
       return ok({ ok: true, board: current.board, version: '2' })
     }),
@@ -289,7 +288,7 @@ describe('CanvasDetailView', () => {
     fireEvent.change(editor, { target: { value: '改过的正文' } })
     fireEvent.keyDown(editor, { key: 'Enter', metaKey: true })
     await waitFor(() => {
-      expect(mocks.patchCard).toHaveBeenCalledWith('s1', { canvasId: CANVAS_ID, cardId: 'c_1', text: '改过的正文' })
+      expect(mocks.patchCard).toHaveBeenCalledWith('s1', { canvasId: CANVAS_ID, cardId: 'c_1', content: { kind: 'text', text: '改过的正文' } })
     })
     await screen.findByText('改过的正文')
     expect(screen.queryByDisplayValue('改过的正文')).toBeNull()
@@ -590,219 +589,9 @@ describe('CanvasDetailView', () => {
   })
 })
 
-/**
- * The pad's field: the element whose viewBox is the logical box. Found by that
- * contract rather than by a class name, because the class is a CSS-module hash
- * and the box is what the coordinate math is actually about.
- */
-function padField(container: HTMLElement): HTMLElement | undefined {
-  const svg = Array.from(container.querySelectorAll('svg'))
-    .find(candidate => candidate.getAttribute('viewBox') === '0 0 600 400')
-  const box = svg?.parentElement
-  if (box === undefined) return undefined
-  // jsdom ships neither pointer capture nor a measured layout: the pad needs
-  // both, and the rect below is the 300×200 px seat its tests are written for.
-  box.setPointerCapture = () => {}
-  box.releasePointerCapture = () => {}
-  box.getBoundingClientRect = () => ({
-    left: 0, top: 0, width: 300, height: 200, right: 300, bottom: 200, x: 0, y: 0,
-    toJSON: () => ({}),
-  }) as DOMRect
-  return box
-}
-
-function padBox(container: HTMLElement): HTMLElement {
-  const box = padField(container)
-  if (box === undefined) throw new Error('expected the pad to have a field')
-  return box
-}
-
-/** One drag: press, sweep through the given screen points, release. */
-function drag(box: HTMLElement, through: readonly (readonly [number, number])[]): void {
-  const [first, ...rest] = through
-  fireEvent.pointerDown(box, { pointerId: 1, clientX: first![0], clientY: first![1] })
-  for (const [x, y] of rest) {
-    fireEvent.pointerMove(box, { pointerId: 1, clientX: x, clientY: y })
-  }
-  fireEvent.pointerUp(box, { pointerId: 1 })
-}
-
-/** An HTML card: a page, whose one drawing sits under it (§11.4). */
 const PAGE = '<!doctype html><html><body><p>页</p></body></html>'
 
-describe('the card pad (§11.4)', () => {
-  it('sends a stroke to patchCard the moment it ends, in box units', async () => {
-    const { view, mocks, props } = makeHarness([card('c_1', { text: PAGE })])
-    view.select('c_1')
-    const { container } = render(<CanvasDetailView {...props} />)
-    await screen.findByRole('button', { name: '铅笔' })
-    fireEvent.click(screen.getByRole('button', { name: '铅笔' }))
-    const box = padBox(container)
-    // 60×40 px of a 300×200 box is 120×80 of the logical 600×400.
-    drag(box, [[60, 40], [120, 80], [180, 60]])
-    await waitFor(() => {
-      expect(mocks.patchCard).toHaveBeenCalledWith('s1', { canvasId: CANVAS_ID, cardId: 'c_1', drawings: { main: expect.any(Array) } })
-    })
-    const draw = mocks.patchCard.mock.calls.at(-1)![1].drawings.main as CanvasStroke[]
-    expect(draw).toHaveLength(1)
-    expect(draw[0]!.pts[0]).toEqual({ x: 120, y: 80, w: 5 })
-    expect(draw[0]!.pts.length).toBe(3)
-  })
-
-  it('stores the pen width on the stroke, 中 by leaving it out, and keeps the width for the next pad', async () => {
-    const { view, mocks, props } = makeHarness([card('c_1', { text: PAGE })])
-    view.select('c_1')
-    const { container, unmount } = render(<CanvasDetailView {...props} />)
-    await screen.findByRole('button', { name: '铅笔' })
-    // The width only shows with the pen in hand.
-    expect(screen.queryByRole('group', { name: '笔触粗细' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: '铅笔' }))
-    const widths = screen.getByRole('group', { name: '笔触粗细' })
-    expect(within(widths).getByRole('button', { name: '中' }).getAttribute('aria-pressed')).toBe('true')
-    drag(padBox(container), [[60, 40], [120, 80]])
-    await waitFor(() => { expect(mocks.patchCard).toHaveBeenCalled() })
-    expect(mocks.patchCard.mock.calls.at(-1)![1].drawings.main[0]).not.toHaveProperty('size')
-    fireEvent.click(within(widths).getByRole('button', { name: '粗' }))
-    drag(padBox(container), [[30, 30], [90, 90]])
-    await waitFor(() => {
-      expect(mocks.patchCard.mock.calls.at(-1)![1].drawings.main).toHaveLength(2)
-    })
-    expect(mocks.patchCard.mock.calls.at(-1)![1].drawings.main[1].size).toBe('bold')
-    unmount()
-    // A new pad opens with the pen last picked.
-    render(<CanvasDetailView {...props} />)
-    await screen.findByRole('button', { name: '铅笔' })
-    fireEvent.click(screen.getByRole('button', { name: '铅笔' }))
-    const again = screen.getByRole('group', { name: '笔触粗细' })
-    expect(within(again).getByRole('button', { name: '粗' }).getAttribute('aria-pressed')).toBe('true')
-    fireEvent.click(within(again).getByRole('button', { name: '中' }))
-  })
-
-  it('keeps finished ink on screen with the pen put down, and takes one stroke back per 撤一笔', async () => {
-    const two: CanvasStroke[] = [
-      { pts: [{ x: 100, y: 100, w: 5 }, { x: 300, y: 200, w: 4 }], color: 'ink' },
-      { pts: [{ x: 200, y: 100, w: 5 }, { x: 400, y: 200, w: 4 }], color: 'ink' },
-    ]
-    const { view, mocks, props } = makeHarness([card('c_1', { text: PAGE, drawings: { main: two } })])
-    view.select('c_1')
-    const { container } = render(<CanvasDetailView {...props} />)
-    await screen.findByRole('button', { name: '铅笔' })
-    // The pad never waits for the pen: content that hides when you stop making
-    // it reads as lost work.
-    expect(padField(container)).toBeDefined()
-    fireEvent.click(screen.getByRole('button', { name: '撤一笔' }))
-    await waitFor(() => {
-      expect(mocks.patchCard).toHaveBeenLastCalledWith('s1', { canvasId: CANVAS_ID, cardId: 'c_1', drawings: { main: [two[0]] } })
-    })
-    expect(padField(container)).toBeDefined()
-    fireEvent.click(screen.getByRole('button', { name: '撤一笔' }))
-    await waitFor(() => {
-      expect(padField(container)).toBeUndefined()
-    })
-  })
-
-  it('takes the whole stroke the eraser lights, and only that one', async () => {
-    const two: CanvasStroke[] = [
-      { pts: [{ x: 60, y: 40, w: 5 }, { x: 120, y: 80, w: 5 }], color: 'ink' },
-      { pts: [{ x: 400, y: 300, w: 5 }, { x: 460, y: 320, w: 5 }], color: 'ink' },
-    ]
-    const { view, mocks, props } = makeHarness([card('c_1', { text: PAGE, drawings: { main: two } })])
-    view.select('c_1')
-    const { container } = render(<CanvasDetailView {...props} />)
-    await screen.findByRole('button', { name: '铅笔' })
-    fireEvent.click(screen.getByRole('button', { name: '橡皮' }))
-    const box = padBox(container)
-    fireEvent.pointerDown(box, { pointerId: 1, clientX: 30, clientY: 20 })
-    await waitFor(() => {
-      expect(mocks.patchCard).toHaveBeenCalledWith('s1', { canvasId: CANVAS_ID, cardId: 'c_1', drawings: { main: [two[1]] } })
-    })
-  })
-
-  it('misses loudly: an eraser click on empty paper says so and changes nothing', async () => {
-    const drawn: CanvasStroke[] = [{ pts: [{ x: 60, y: 40, w: 5 }, { x: 120, y: 80, w: 5 }], color: 'ink' }]
-    const { view, mocks, props } = makeHarness([card('c_1', { text: PAGE, drawings: { main: drawn } })])
-    view.select('c_1')
-    const { container } = render(<CanvasDetailView {...props} />)
-    await screen.findByRole('button', { name: '铅笔' })
-    const before = mocks.patchCard.mock.calls.length
-    fireEvent.click(screen.getByRole('button', { name: '橡皮' }))
-    fireEvent.pointerDown(padBox(container), { pointerId: 1, clientX: 250, clientY: 180 })
-    await screen.findByText(/这里没有笔画/)
-    expect(mocks.patchCard.mock.calls.length).toBe(before)
-  })
-
-  it('puts the pen away on Esc, from the keyboard rather than the mouse', async () => {
-    const { view, props } = makeHarness([card('c_1', { text: PAGE })])
-    view.select('c_1')
-    render(<CanvasDetailView {...props} />)
-    await screen.findByRole('button', { name: '铅笔' })
-    fireEvent.click(screen.getByRole('button', { name: '铅笔' }))
-    await screen.findByText('铅笔开着，直接在框里画')
-    fireEvent.keyDown(window, { key: 'Escape' })
-    await screen.findByText('画笔收起了，接着打字')
-  })
-
-  it('never lets a tap become a stored stroke', async () => {
-    const { view, mocks, props } = makeHarness([card('c_1', { text: PAGE })])
-    view.select('c_1')
-    const { container } = render(<CanvasDetailView {...props} />)
-    await screen.findByRole('button', { name: '铅笔' })
-    fireEvent.click(screen.getByRole('button', { name: '铅笔' }))
-    drag(padBox(container), [[60, 40]])
-    expect(mocks.patchCard).not.toHaveBeenCalled()
-  })
-
-  it('hides the pen on a card nobody may edit, and on a read-only seat', async () => {
-    const { view, props } = makeHarness([card('c_g', { status: 'proposed', createdBy: 'agent' })])
-    view.select('c_g')
-    render(<CanvasDetailView {...props} />)
-    await screen.findByText('AGENT 提议 · 待你确认')
-    expect(screen.queryByRole('button', { name: '铅笔' })).toBeNull()
-  })
-
-  it('makes a genuinely session-less kept card read-only across menus, fields, body and comments', async () => {
-    const { view, props, current, mocks } = makeHarness([card('c_1', { fields: { name: '林澈' } })])
-    current.board.categories[0] = {
-      ...current.board.categories[0]!,
-      definition: { version: 2, layout: 'profile', fields: [{ key: 'name', label: '姓名', type: 'line', required: true }], example: { name: '林澈' } },
-    }
-    view.select('c_1')
-    render(<CanvasDetailView {...props} sessionId={undefined} />)
-    await screen.findByText('卡片 c_1 的正文')
-    expect(screen.getByText('林澈')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: zh['action.more'] })).toBeNull()
-    expect(screen.queryByRole('button', { name: zh['field.edit'] })).toBeNull()
-    expect(screen.queryByRole('button', { name: zh['detail.edit'] })).toBeNull()
-    expect(screen.queryByRole('button', { name: zh['detail.source'] })).toBeNull()
-    expect(screen.queryByRole('button', { name: '铅笔' })).toBeNull()
-    expect(screen.queryByPlaceholderText(zh['comment.placeholder'])).toBeNull()
-    expect(screen.queryByRole('textbox')).toBeNull()
-    expect(mocks.patchCard).not.toHaveBeenCalled()
-    expect(mocks.addComment).not.toHaveBeenCalled()
-  })
-})
-
 describe('a markdown card as a flow', () => {
-  const INK: CanvasStroke[] = [{ pts: [{ x: 100, y: 100, w: 5 }, { x: 300, y: 200, w: 4 }], color: 'ink' }]
-
-  it('reads its drawing in place, and saves the edited flow with its drawings', async () => {
-    const { view, mocks, props } = makeHarness([card('c_1', { text: '甲\n\n![](draw://d1)\n\n乙', drawings: { d1: INK } })])
-    view.select('c_1')
-    const { container } = render(<CanvasDetailView {...props} />)
-    await screen.findByText('甲')
-    const pads = () => Array.from(container.querySelectorAll('svg')).filter(svg => svg.getAttribute('viewBox') === '0 0 600 400')
-    expect(pads()).toHaveLength(1)
-    expect(container.textContent).not.toContain('draw://')
-    fireEvent.click(screen.getByRole('button', { name: '编辑' }))
-    fireEvent.click(await screen.findByRole('button', { name: zh['block.removeDraw'] }))
-    fireEvent.click(screen.getByRole('button', { name: zh['block.save'] }))
-    await waitFor(() => {
-      expect(mocks.patchCard).toHaveBeenCalledWith('s1', {
-        canvasId: CANVAS_ID, cardId: 'c_1', text: '甲\n\n乙', drawings: {},
-      })
-    })
-  })
-
   it('keeps an HTML card a page: render, source and split, never the flow editor', async () => {
     const { view, props } = makeHarness([card('c_1', { text: PAGE })])
     view.select('c_1')

@@ -134,7 +134,7 @@ async function created(): Promise<{
 
 /** Add one card and unwrap its id. */
 async function putCard(board: BoardService, canvasId: string, text: string): Promise<string> {
-  const result = await board.putCard({ canvasId, kind: 'fragment', text }, SESSION)
+  const result = await board.putCard({ canvasId, kind: 'fragment', content: { kind: 'text', text } }, SESSION)
   if (!result.ok) throw new Error(`expected a card, got ${result.error}`)
   const card = result.board.cards.find(candidate => candidate.text === text)
   if (card === undefined) throw new Error('the card did not land')

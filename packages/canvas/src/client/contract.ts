@@ -39,7 +39,7 @@ import type {
   BoardSelectGenreRequest, BoardSetTypeBriefRequest,
   CanvasGenreSummary,
   CardCategoryId,
-  CanvasStroke,
+  CardContent,
   ManuscriptDeleteRequest, ManuscriptExportRequest, ManuscriptExportResult,
   ManuscriptPatchRequest, ManuscriptReadOutcome, ManuscriptReadRequest,
   ManuscriptWriteRequest, ManuscriptWriteResult,
@@ -119,7 +119,7 @@ export interface CanvasManuscriptInjected {
  * conversation, and the Agent drafts through `canvas_propose_type`.
  */
 export interface CanvasTypeInjected {
-  /** Write one type's brief (markdown and drawings, whole). */
+  /** Write one type's markdown brief. */
   setTypeBrief: (sessionId: SessionId, request: BoardSetTypeBriefRequest) => Promise<RemoteResult<BoardMutationResult>>
   /** Adopt or reject the pending proposal. */
   decideType: (sessionId: SessionId, request: BoardDecideTypeRequest) => Promise<RemoteResult<BoardMutationResult>>
@@ -214,7 +214,7 @@ export interface CanvasTabInjected
    * menu re-categorizes the draft that is already open instead of producing a
    * second blank one.
    */
-  openCardDraft: (canvasId: string, kind: CardCategoryId, heading: string) => void
+  openCardDraft: (canvasId: string, kind: CardCategoryId, heading: string, contentKind: CardContent['kind']) => void
   /** Show a strip row that is already open (the strip's own gesture). */
   activateTab: (id: string) => void
   /**
@@ -315,18 +315,12 @@ export interface CanvasDetailInjected extends CanvasTalkInjected, CanvasImageInj
 export interface CanvasDetailCreate {
   /** The category picked in the ＋新卡 menu (a catalog id, stage ⑤). */
   readonly kind: CardCategoryId
-  /** The draft's current text (the owner's, reported by `onTextChange`). */
-  readonly text: string
-  /** The draft's current drawings by id (the owner's too, reported by `onDrawingsChange`). */
-  readonly drawings: Readonly<Record<string, readonly CanvasStroke[]>>
-  /** Reports every keystroke, so the owner's dirty flag can gate the discard confirm. */
-  onTextChange: (text: string) => void
-  /** Reports the drawings after each committed stroke; a draft's ink costs nothing until the save. */
-  onDrawingsChange: (drawings: Readonly<Record<string, readonly CanvasStroke[]>>) => void
+  /** The draft's one content value; it never mixes text and handwriting. */
+  readonly content: CardContent
+  /** Reports every content edit, so the owner's dirty flag can gate the discard confirm. */
+  onContentChange: (content: CardContent) => void
   /** The first save; resolves true once the card is on the board. */
-  onSave: (
-    kind: CardCategoryId, text: string, drawings: Readonly<Record<string, readonly CanvasStroke[]>>,
-  ) => Promise<boolean>
+  onSave: (kind: CardCategoryId, content: CardContent) => Promise<boolean>
   /**
    * The draft's ONE exit (Esc, the same gesture the crumb's ‹ fires): the
    * OWNER decides whether to ask first — it holds the draft's content.

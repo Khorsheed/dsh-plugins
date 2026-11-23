@@ -9,10 +9,10 @@ import { createCanvasInbox, type CanvasInboxRemote } from '../src/client/inbox.t
 const ok = <T,>(value: T) => ({ ok: true as const, value })
 
 function remote(categories: { id: string; label: string; enabled: boolean }[]) {
-  const putCard = vi.fn(async (_sessionId: string, request: { kind: string; text: string }) => ok({
+  const putCard = vi.fn(async (_sessionId: string, request: { kind: string; content: { kind: 'text'; text: string } }) => ok({
     ok: true as const,
     version: 'v2',
-    board: { categories, cards: [{ id: 'old' }, { id: 'new', kind: request.kind, text: request.text }] },
+    board: { categories, cards: [{ id: 'old' }, { id: 'new', kind: request.kind, text: request.content.text }] },
   }))
   const face = {
     listCanvases: async () => ok({ items: [
@@ -38,7 +38,7 @@ describe('the canvas inbox', () => {
     const inbox = createCanvasInbox(() => face, category => category.label, () => null, () => undefined)
     const outcome = await inbox.addCard('s1' as never, { canvasId: 'b', text: 'hello', source: { type: 'url', ref: 'https://x' } })
     expect(outcome).toEqual({ ok: true, cardId: 'new' })
-    expect(putCard).toHaveBeenCalledWith('s1', { canvasId: 'b', kind: 'fragment', text: 'hello', source: { type: 'url', ref: 'https://x' } })
+    expect(putCard).toHaveBeenCalledWith('s1', { canvasId: 'b', kind: 'fragment', content: { kind: 'text', text: 'hello' }, source: { type: 'url', ref: 'https://x' } })
   })
 
   it('asks for a category when the canvas retired 灵感', async () => {

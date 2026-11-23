@@ -41,10 +41,10 @@ import type { CanvasTabProps } from '../contract.ts'
 import {
   summarizeBoard,
   type BoardCardStatus,
-  type BoardLink, type BoardMutationResult, type CanvasBoard, type CanvasError, type CanvasStroke,
-  type CanvasGenreSummary, type CanvasSummary, type CardCategoryId,
+  type BoardLink, type BoardMutationResult, type CanvasBoard, type CanvasError,
+  type CanvasGenreSummary, type CanvasSummary, type CardCategoryId, type CardContent,
 } from '../../types.ts'
-import { withoutDrawLines } from '../../blocks.ts'
+import { emptyContent, hasContent, strokeCountOf } from '../content.tsx'
 import { cardNameOf } from '../../card-format.ts'
 import { categoryLabelMap, categoryLabelOf } from '../category-label.ts'
 import { canvasErrorText } from '../error-text.ts'
@@ -84,20 +84,10 @@ const useNoWorkspaces = ((selector: (snapshot: { items: readonly [] }) => unknow
  */
 const BOARD_FALLBACK_MS = 30_000
 
-/** One open draft's content, held by the row that owns it. */
-interface DraftContent {
-  readonly text: string
-  readonly drawings: Readonly<Record<string, readonly CanvasStroke[]>>
-}
+type DraftContent = CardContent
 
-/** How many strokes a draft's drawings hold, all told. */
-function strokesOf(draft: DraftContent | undefined): number {
-  return Object.values(draft?.drawings ?? {}).reduce((sum, ink) => sum + ink.length, 0)
-}
-
-/** Whether a draft holds anything worth asking about. */
 function dirtyOf(draft: DraftContent | undefined): boolean {
-  return draft !== undefined && (withoutDrawLines(draft.text).length > 0 || strokesOf(draft) > 0)
+  return hasContent(draft)
 }
 
 /**
@@ -388,32 +378,14 @@ export function CanvasTab(props: CanvasTabProps): ReactNode {
   }, [selection.tabs, drafts, leave])
   const closeRow = useCallback((rowId: string) => { leaveRow(rowId, 'close') }, [leaveRow])
 
-  /** Report one keystroke of a draft, keeping the half that did not change. */
-  const setDraftText = useCallback((id: string, text: string) => {
-    setDrafts(current => ({ ...current, [id]: { text, drawings: current[id]?.drawings ?? {} } }))
+  const setDraftContent = useCallback((id: string, content: DraftContent) => {
+    setDrafts(current => ({ ...current, [id]: content }))
   }, [])
 
-  const setDraftDrawings = useCallback((id: string, drawings: DraftContent['drawings']) => {
-    setDrafts(current => ({ ...current, [id]: { text: current[id]?.text ?? '', drawings } }))
-  }, [])
-
-  /**
-   * The first save. The card lands on its board and the writer goes back there
-   * with it: the canvas row steps back to its board and shows what just
-   * arrived. The toast lives at the tab's root, so it survives the page it
-   * reports on.
-   */
-  const saveDraft = useCallback(async (
-    canvasId: string, kind: CardCategoryId, text: string, drawings: DraftContent['drawings'],
-  ): Promise<boolean> => {
-    if (sessionId === undefined) return false
-    const trimmed = text.trim()
-    const inked = strokesOf({ text, drawings }) > 0
-    if (trimmed.length === 0 && !inked) return false
-    const result = await putCard(sessionId, {
-      canvasId, kind, text: trimmed,
-      ...(inked ? { drawings } : {}),
-    })
+  /** The first save writes exactly one content value, then returns to the board. */
+  const saveDraft = useCallback(async (canvasId: string, kind: CardCategoryId, content: DraftContent): Promise<boolean> => {
+    if (sessionId === undefined || !hasContent(content)) return false
+    const result = await putCard(sessionId, { canvasId, kind, content })
     if (!result.ok) {
       showToast(result.error.message)
       return false
@@ -432,9 +404,9 @@ export function CanvasTab(props: CanvasTabProps): ReactNode {
   const newCardSlot = useMemo<NewCardSlot | undefined>(() => {
     if (openId === null) return undefined
     return {
-      onStart: kind => {
+      onStart: (kind, contentKind) => {
         const category = openBoard?.board.categories.find(c => c.id === kind)
-        openCardDraft(openId, kind, category === undefined ? kind : categoryLabelOf(category, t))
+        openCardDraft(openId, kind, category === undefined ? kind : categoryLabelOf(category, t), contentKind)
       },
     }
   }, [openId, openBoard, openCardDraft, t])
@@ -1134,13 +1106,11 @@ export function CanvasTab(props: CanvasTabProps): ReactNode {
           }}
           create={activeRow.at.kind === 'draft' ? {
             kind: activeRow.at.catKind,
-            text: drafts[draftTabId(activeRow.canvasId)]?.text ?? '',
-            drawings: drafts[draftTabId(activeRow.canvasId)]?.drawings ?? {},
-            onTextChange: text => { setDraftText(draftTabId(activeRow.canvasId), text) },
-            onDrawingsChange: drawings => { setDraftDrawings(draftTabId(activeRow.canvasId), drawings) },
-            onSave: (kind, text, drawings) => saveDraft(activeRow.canvasId, kind, text, drawings),
+            content: drafts[draftTabId(activeRow.canvasId)] ?? emptyContent(activeRow.at.contentKind),
+            onContentChange: content => { setDraftContent(draftTabId(activeRow.canvasId), content) },
+            onSave: (kind, content) => saveDraft(activeRow.canvasId, kind, content),
             onLeave: () => { leaveRow(activeRow.id, 'back') },
-            onKind: (kind, label) => { openCardDraft(activeRow.canvasId, kind, label) },
+            onKind: (kind, label) => { openCardDraft(activeRow.canvasId, kind, label, activeRow.at.kind === 'draft' ? activeRow.at.contentKind : 'text') },
           } : undefined}
         />
       ) : (
@@ -1452,11 +1422,6 @@ export function CanvasTab(props: CanvasTabProps): ReactNode {
 
 /** The discard question names what is actually in danger: words, ink, or both. */
 function discardBodyOf(draft: DraftContent | undefined, t: CanvasTabProps['t']): string {
-  const words = withoutDrawLines(draft?.text ?? '').length
-  const strokes = String(strokesOf(draft))
-  return words === 0
-    ? t('confirm.discardBodyInk', { strokes })
-    : strokesOf(draft) > 0
-      ? t('confirm.discardBodyBoth', { count: String(words), strokes })
-      : t('confirm.discardBody', { count: String(words) })
+  if (draft?.kind === 'handwriting') return t('confirm.discardBodyInk', { strokes: String(strokeCountOf(draft)) })
+  return t('confirm.discardBody', { count: String(draft?.text.trim().length ?? 0) })
 }

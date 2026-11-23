@@ -17,11 +17,10 @@
  * text it would produce (§11.6 item 3). A pasted image's bytes go to the host's
  * attachment store and only its pointer enters the text (§10.3); the row's
  * `pathImages` and `images` resolve that pointer back for both renderers.
- * A markdown card reads and edits as a flow of blocks (step 6 of the
- * 2026-09-27 redesign): 阅读 renders words, drawings and images in the order
- * the card holds them, 编辑 is the BlockEditor over the same flow, and 源码 is
- * the raw markdown with its `draw://` lines. An HTML card is one page, so it
- * keeps render / source / split and its single pen field underneath.
+ * A card has exactly one content kind: markdown (with text images) or a shared
+ * handwriting document. 阅读 shows that content, 编辑 uses its matching editor,
+ * and 源码 is either raw markdown or structured handwriting JSON. An HTML card
+ * keeps render / source / split without a mixed drawing region.
  *
  * @module @khorsheed/dsh-canvas/client
  */
@@ -38,14 +37,15 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { attachBridge } from '@khorsheed/dsh-inline-html-render/src/client/bridge.ts'
 import { buildCardSrcDoc } from '@khorsheed/dsh-inline-html-render/src/client/srcdoc.ts'
 import { cardNameOf, cardTitleOf, detectCardFormat, htmlTitleOf, plainInline } from '../../card-format.ts'
-import { cardBlocksOf, withoutDrawLines } from '../../blocks.ts'
+import { withoutDrawLines } from '../../text-blocks.ts'
 import { imageHtmlOf, imageMarkdownOf } from '../../image-token.ts'
 import { CardMarkdown } from './CardMarkdown.tsx'
 import {
-  documentHeadingOf, hasDrawings, LEGACY_DRAWING_ID,
+  documentHeadingOf,
   type BoardCard, type BoardManuscript, type BoardMutationResult, type CanvasBoard,
-  type CanvasError, type CanvasImageError,
+  type CanvasError, type CanvasImageError, type CardContent,
 } from '../../types.ts'
+import { CardContentEditor, contentOf, contentSource, HandwritingPreview, parseContentSource } from '../content.tsx'
 import type { CanvasDetailProps } from '../contract.ts'
 import { categoryLabelMap } from '../category-label.ts'
 import { KindTag } from './DetailCrumbs.tsx'
@@ -59,10 +59,7 @@ import { CardTextarea } from '../space/CardTextarea.tsx'
 import { agoOf, basenameOf, messageOf } from '../text.ts'
 import { FollowUp } from '../follow-up.tsx'
 import { cardQuoteOf, commentQuoteOf } from '../quote.ts'
-import type { PadTool } from '../draw.ts'
-import { CardPad } from './CardPad.tsx'
 import { useImageLightbox } from './image-lightbox.tsx'
-import { BlockEditor, type CardDrawings } from './BlockEditor.tsx'
 import { typedTitleOf } from '../../card-types.ts'
 import { FieldForm, FieldList, type RefCandidate } from '../type/fields.tsx'
 import { cardDeleteNoteOf, cardSectionsOf, manuscriptsOwned, useGenreSeats } from '../genre-seats.tsx'
@@ -132,38 +129,20 @@ function ModeSeg({ modes, mode, onMode, t }: {
  * text places it — or after the words, when the text does not. A picture
  * opens large on a click.
  */
-export function CardFlow({ t, text, drawings, labels, pathImages }: {
+export function CardFlow({ t, content, labels, pathImages }: {
   readonly t: CanvasDetailProps['t']
-  readonly text: string
-  readonly drawings: CardDrawings | undefined
+  readonly content: CardContent
   readonly labels: MarkdownLabels
   readonly pathImages: CanvasDetailProps['pathImages']
 }): ReactNode {
+  if (content.kind === 'handwriting') return <HandwritingPreview document={content.document} />
+  const text = withoutDrawLines(content.text)
+  if (text.trim().length === 0) return <div className={css.notice}>{t('detail.nothingToRender')}</div>
   const { onClick, lightbox } = useImageLightbox(t)
-  const blocks = cardBlocksOf(text, drawings)
-  if (blocks.length === 0) return <div className={css.notice}>{t('detail.nothingToRender')}</div>
   return (
     <div className={css.flow} onClick={onClick}>
       {lightbox}
-      {blocks.map((block, index) => block.kind === 'draw' ? (
-        <CardPad
-          key={`d:${block.id}`}
-          t={t}
-          strokes={drawings?.[block.id] ?? []}
-          tool="text"
-          onTool={() => undefined}
-          onStrokes={() => undefined}
-          notify={() => undefined}
-          editing={false}
-        />
-      ) : (
-        <CardMarkdown
-          key={`t:${index}`}
-          text={block.kind === 'text' ? block.text : block.line}
-          labels={labels}
-          pathImages={pathImages}
-        />
-      ))}
+      <CardMarkdown text={text} labels={labels} pathImages={pathImages} />
     </div>
   )
 }
@@ -218,8 +197,7 @@ export function CanvasDetailView(props: CanvasDetailProps): ReactNode {
   /** How the body shows; `modeFor` maps it onto the card's format. */
   const [memberDraft, setMemberDraft] = useState<{ original: string; text: string } | null>(null)
   const [mode, setMode] = useState<Mode>('read')
-  /** An HTML card's pen field tool (§11.4): the pad takes the editor's place while this says so. */
-  const [tool, setTool] = useState<PadTool>('text')
+  const [contentDraft, setContentDraft] = useState<CardContent | null>(null)
   const [toast, setToast] = useState<{ text: string; seq: number; undo?: () => void } | null>(null)
   const [fatal, setFatal] = useState<string | null>(null)
   const [askDelete, setAskDelete] = useState(false)
@@ -235,14 +213,6 @@ export function CanvasDetailView(props: CanvasDetailProps): ReactNode {
     toastSeqRef.current += 1
     setToast({ text, seq: toastSeqRef.current, ...(undo === undefined ? {} : { undo }) })
   }, [])
-
-  /** Put the pen up or down, and say which happened (the pad's only channel). */
-  const chooseTool = useCallback((next: PadTool) => {
-    setTool(next)
-    if (next === 'pen') showToast(t('draw.penOn'))
-    if (next === 'erase') showToast(t('draw.eraseOn'))
-    if (next === 'text') showToast(t('draw.off'))
-  }, [showToast, t])
 
   /** Localized copy for one shared error code. */
   const errorText = useCallback((error: CanvasError): string => canvasErrorText(t, error), [t])
@@ -289,11 +259,9 @@ export function CanvasDetailView(props: CanvasDetailProps): ReactNode {
     return () => { cancelled = true }
   }, [canvasId, boardRev, readBoard, run, errorText])
 
-  // Turning to another card always returns the body to the reading state — and
-  // puts the pen down: leaving the card is one of its three exits (§11.2 row 8).
+  // Turning to another card returns the body to the reading state.
   useEffect(() => {
     setMode('read')
-    setTool('text')
   }, [canvasId, cardId])
 
   // A draft opens where the work is: an empty reading pane is not a writing
@@ -356,10 +324,6 @@ export function CanvasDetailView(props: CanvasDetailProps): ReactNode {
     else if (lines.length > 0) showToast(t('paste.image'))
     return lines
   }, [attachImage, run, showToast, t])
-
-  /** The block editor's uploads: always markdown, it only edits markdown cards. */
-  const uploadFlowImages = useCallback(
-    (files: readonly CanvasImageFile[]) => uploadImages(files, false), [uploadImages])
 
   /** The image arm inside one raw textarea: upload, then insert where the paste was. */
   const pasteImages = useCallback(async (
@@ -496,52 +460,50 @@ export function CanvasDetailView(props: CanvasDetailProps): ReactNode {
         </DetailHeader>
         <div className={css.body} data-mode={draftMode === 'edit' ? 'edit' : undefined}>
           {draftMode === 'edit' ? (
-            <BlockEditor
+            <CardContentEditor
               t={t}
-              text={create.text}
-              drawings={create.drawings}
-              submitOn="auto-enter"
+              content={create.content}
               placeholder={t('board.newCardPlaceholder')}
               autoFocus
-              // The chord the box just agreed to: one line says ⏎, two say ⌘⏎.
-              hint={t(withoutDrawLines(create.text).includes('\n') ? 'detail.createHintMulti' : 'detail.createHint')}
-              saveLabel={t('block.save')}
-              markdownLabels={markdownLabels}
-              pathImages={pathImages}
-              notify={showToast}
-              uploadImages={uploadFlowImages}
+              hint={t(contentSource(create.content).includes('\n') ? 'detail.createHintMulti' : 'detail.createHint')}
+              submitOn="auto-enter"
               onPaste={onPaste}
-              onChange={(text, drawings) => {
-                create.onTextChange(text)
-                create.onDrawingsChange(drawings)
-              }}
-              onSave={(text, drawings) => { void create.onSave(create.kind, text, drawings) }}
+              onChange={create.onContentChange}
+              onSave={content => { void create.onSave(create.kind, content) }}
               onCancel={create.onLeave}
             />
           ) : draftMode === 'source' ? (
             <div className={css.sourcePane}>
               <CardTextarea
                 className={css.editor}
-                defaultValue={create.text}
+                defaultValue={contentSource(create.content)}
                 placeholder={t('board.newCardPlaceholder')}
-                submitOn="auto-enter"
+                submitOn={create.content.kind === 'text' ? 'auto-enter' : 'mod-enter'}
                 blurSubmits={false}
                 autoFocus
-                onPaste={onPaste}
-                onTextChange={create.onTextChange}
-                onSubmit={text => { void create.onSave(create.kind, text, create.drawings) }}
+                {...(create.content.kind === 'text' ? { onPaste } : {})}
+                onTextChange={source => {
+                  const next = parseContentSource(create.content.kind, source)
+                  if (next !== undefined) create.onContentChange(next)
+                }}
+                onSubmit={source => {
+                  const next = parseContentSource(create.content.kind, source)
+                  if (next !== undefined) void create.onSave(create.kind, next)
+                }}
                 onCancel={create.onLeave}
               />
               <span className={css.editHint}>
-                {t(create.text.includes('\n') ? 'detail.createHintMulti' : 'detail.createHint')}
+                {t(contentSource(create.content).includes('\n') ? 'detail.createHintMulti' : 'detail.createHint')}
               </span>
             </div>
           ) : (
             <div className={css.renderPane}>
-              {detectCardFormat(create.text) === 'html' ? (
-                <HtmlFrame html={images.cardHtml(create.text)} />
+              {create.content.kind === 'handwriting' ? (
+                <HandwritingPreview document={create.content.document} />
+              ) : detectCardFormat(create.content.text) === 'html' ? (
+                <HtmlFrame html={images.cardHtml(create.content.text)} />
               ) : (
-                <CardFlow t={t} text={create.text} drawings={create.drawings} labels={markdownLabels} pathImages={pathImages} />
+                <CardFlow t={t} content={create.content} labels={markdownLabels} pathImages={pathImages} />
               )}
             </div>
           )}
@@ -577,13 +539,10 @@ export function CanvasDetailView(props: CanvasDetailProps): ReactNode {
     ? (format === 'html' ? (htmlTitleOf(card.text) !== undefined ? { title: htmlTitleOf(card.text)!, body: '' } : undefined) : documentHeadingOf(card.text))
     : undefined
   const created = Date.parse(card.createdAt)
-  // An HTML card is a page: it renders whole, keeps its source view, and its
-  // one drawing sits under it. Markdown is a flow of words, drawings, images.
+  // HTML renders as one page; markdown keeps text images, and handwriting is a separate content kind.
   const html = detectCardFormat(card.text) === 'html'
   const view = modeFor(mode, html)
-  /** Whether an HTML card's pad has the editor's place right now (a read-only seat never does). */
-  const drawing = html && !readonly && tool !== 'text'
-  const pageDrawing = card.drawings?.[LEGACY_DRAWING_ID] ?? []
+  const content = contentOf(card)
   const updated = Date.parse(card.updatedAt)
   // The page you read a card on is where you decide it is done, so its fate
   // lives here too: archive (undoable) for a kept card, and a true delete
@@ -835,108 +794,102 @@ export function CanvasDetailView(props: CanvasDetailProps): ReactNode {
             } catch { showToast(t('shared.stale')) }
           }} />
       ) : html ? (
-        <>
-          {!drawing && (
-            <div className={css.body} data-mode={view}>
-              {view === 'source' || view === 'split' ? (
-                <div className={css.sourcePane}>
-                  <CardTextarea
-                    className={css.editor}
-                    defaultValue={card.text}
-                    submitOn="mod-enter"
-                    autoFocus={view === 'source'}
-                    onPaste={onPaste}
-                    onSubmit={text => {
-                      const trimmed = text.trim()
-                      setMode('render')
-                      if (trimmed.length === 0 || trimmed === card.text) return
-                      void mutate(sid => patchCard(sid, {
-                        canvasId: open.board.id, cardId: card.id, text: trimmed,
-                      }), 'toast.cardSaved')
-                    }}
-                    onCancel={() => { setMode('render') }}
-                  />
-                  <span className={css.editHint}>{t('card.editHint')}</span>
-                </div>
-              ) : null}
-              {view === 'render' || view === 'split' ? (
-                <div className={css.renderPane}>
-                  <HtmlFrame key={card.id} html={props.sharedText ? card.text : images.cardHtml(card.text)} />
-                </div>
-              ) : null}
+        <div className={css.body} data-mode={view}>
+          {view === 'source' || view === 'split' ? (
+            <div className={css.sourcePane}>
+              <CardTextarea
+                className={css.editor}
+                defaultValue={card.text}
+                submitOn="mod-enter"
+                autoFocus={view === 'source'}
+                onPaste={onPaste}
+                onSubmit={text => {
+                  const trimmed = text.trim()
+                  setMode('render')
+                  if (trimmed.length === 0 || trimmed === card.text) return
+                  void mutate(sid => patchCard(sid, {
+                    canvasId: open.board.id, cardId: card.id, content: { kind: 'text', text: trimmed },
+                  }), 'toast.cardSaved')
+                }}
+                onCancel={() => { setMode('render') }}
+              />
+              <span className={css.editHint}>{t('card.editHint')}</span>
             </div>
-          )}
-          <CardPad
-            key={card.id}
-            t={t}
-            strokes={pageDrawing}
-            tool={tool}
-            onTool={chooseTool}
-            onStrokes={next => {
-              const { [LEGACY_DRAWING_ID]: _gone, ...others } = card.drawings ?? {}
-              void mutate(sid => patchCard(sid, {
-                canvasId: open.board.id, cardId: card.id,
-                drawings: next.length > 0 ? { ...others, [LEGACY_DRAWING_ID]: next } : others,
-              }))
-            }}
-            notify={showToast}
-            editing={!readonly && !proposed && !archived}
-          />
-        </>
+          ) : null}
+          {view === 'render' || view === 'split' ? (
+            <div className={css.renderPane}>
+              <HtmlFrame key={card.id} html={props.sharedText ? card.text : images.cardHtml(card.text)} />
+            </div>
+          ) : null}
+        </div>
       ) : view === 'edit' && !readonly && !proposed && !archived ? (
-        <BlockEditor
+        <CardContentEditor
           key={card.id}
           t={t}
-          text={card.text}
-          drawings={card.drawings ?? {}}
-          submitOn="mod-enter"
+          content={contentDraft ?? content}
           placeholder={t('block.placeholder')}
           autoFocus
           hint={t('block.hint')}
-          saveLabel={t('block.save')}
-          markdownLabels={markdownLabels}
-          pathImages={pathImages}
-          notify={showToast}
-          uploadImages={uploadFlowImages}
           onPaste={onPaste}
-          onSave={(text, drawings) => {
+          onChange={next => { setContentDraft(next) }}
+          onSave={next => {
             setMode('read')
-            const trimmed = text.trim()
-            if (trimmed.length === 0 && !hasDrawings(drawings)) return
-            if (trimmed === card.text && JSON.stringify(drawings) === JSON.stringify(card.drawings ?? {})) return
+            setContentDraft(null)
+            if (JSON.stringify(next) === JSON.stringify(content)) return
             void mutate(sid => patchCard(sid, {
-              canvasId: open.board.id, cardId: card.id, text: trimmed, drawings,
+              canvasId: open.board.id, cardId: card.id, content: next,
             }), 'toast.cardSaved')
           }}
-          onCancel={() => { setMode('read') }}
+          onCancel={() => { setMode('read'); setContentDraft(null) }}
         />
       ) : view === 'source' && !readonly && !proposed && !archived ? (
-        <MarkdownEditor
-          text={card.text}
-          submitOn="mod-enter"
-          autoFocus
-          hint={t('card.editHint')}
-          markdownLabels={markdownLabels}
-          pathImages={pathImages}
-          onPaste={onPaste}
-          onSave={text => {
-            const trimmed = text.trim()
-            setMode('read')
-            if (trimmed.length === 0 || trimmed === card.text) return
-            void mutate(sid => patchCard(sid, {
-              canvasId: open.board.id, cardId: card.id, text: trimmed,
-            }), 'toast.cardSaved')
-          }}
-          onCancel={() => { setMode('read') }}
-        />
-      ) : definition !== undefined && card.text.trim() === '' && !hasDrawings(card.drawings ?? {}) ? (
+        content.kind === 'handwriting' ? (
+          <div className={css.sourcePane}>
+            <CardTextarea
+              className={css.editor}
+              defaultValue={contentSource(content)}
+              submitOn="mod-enter"
+              autoFocus
+              onSubmit={source => {
+                const next = parseContentSource('handwriting', source)
+                if (next === undefined) return
+                setMode('read')
+                void mutate(sid => patchCard(sid, {
+                  canvasId: open.board.id, cardId: card.id, content: next,
+                }), 'toast.cardSaved')
+              }}
+              onCancel={() => { setMode('read') }}
+            />
+            <span className={css.editHint}>{t('card.editHint')}</span>
+          </div>
+        ) : (
+          <MarkdownEditor
+            text={card.text}
+            submitOn="mod-enter"
+            autoFocus
+            hint={t('card.editHint')}
+            markdownLabels={markdownLabels}
+            pathImages={pathImages}
+            onPaste={onPaste}
+            onSave={text => {
+              const trimmed = text.trim()
+              setMode('read')
+              if (trimmed.length === 0 || trimmed === card.text) return
+              void mutate(sid => patchCard(sid, {
+                canvasId: open.board.id, cardId: card.id, content: { kind: 'text', text: trimmed },
+              }), 'toast.cardSaved')
+            }}
+            onCancel={() => { setMode('read') }}
+          />
+        )
+      ) : definition !== undefined && card.text.trim() === '' && card.handwriting === undefined ? (
         // A typed card whose fields are its whole content: no empty body, and
         // no "write the text first" — the fields above are what it holds.
         null
       ) : (
         <div className={css.body} data-mode="read">
           <div className={css.renderPane}>
-            <CardFlow t={t} text={card.text} drawings={card.drawings} labels={markdownLabels} pathImages={pathImages} />
+            <CardFlow t={t} content={content} labels={markdownLabels} pathImages={pathImages} />
           </div>
         </div>
       )}

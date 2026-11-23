@@ -361,14 +361,16 @@ describe('CanvasTab — list, switcher, board', () => {
 
   /** Whether this seat renders a drawing: the logical box is the give-away. */
   function hasFigure(container: HTMLElement): boolean {
-    return Array.from(container.querySelectorAll('svg'))
-      .some(candidate => candidate.getAttribute('viewBox') === '0 0 600 400')
+    return container.querySelector('[data-handwriting-preview]') !== null
   }
 
   it('shows a drawn card’s ink on the board, where an empty body would read as blank', async () => {
     const drawn = card('c_ink', {
       text: '',
-      drawings: { main: [{ pts: [{ x: 100, y: 100, w: 5 }, { x: 300, y: 200, w: 4 }], color: 'ink' }] },
+      handwriting: {
+        version: 1, width: 960, height: 600, background: 'grid', paperColor: '#ffffff', images: [],
+        strokes: [{ id: 's1', tool: 'pen', color: '#252a33', size: 'medium', points: [{ x: 20, y: 30, pressure: 0.7 }, { x: 80, y: 90, pressure: 0.8 }] }],
+      },
     })
     const { props } = makeHarness({ boards: [board(CANVAS_ID, [card('c_1'), drawn])] })
     const { container } = render(<CanvasTab {...props} />)
@@ -596,8 +598,8 @@ describe('CanvasTab — the category catalog (stage ⑤)', () => {
     render(<CanvasTab {...props} />)
     await screen.findByText('卡片 c_1')
     fireEvent.click(screen.getByRole('button', { name: /^反方观点/ }))
-    fireEvent.click(await screen.findByRole('button', { name: '新增反方观点卡片' }))
-    expect(mocks.openCardDraft).toHaveBeenCalledWith(CANVAS_ID, custom.id, '反方观点')
+    fireEvent.click(screen.getAllByRole('button', { name: '文本卡' }).at(-1)!)
+    expect(mocks.openCardDraft).toHaveBeenCalledWith(CANVAS_ID, custom.id, '反方观点', 'text')
   })
 })
 
@@ -610,7 +612,7 @@ describe('CanvasTab — the detail openings (stage ⑧)', () => {
     // The heading travels with it: the host freezes a chip's title at open time.
     expect(mocks.openCardDetail).toHaveBeenCalledWith(CANVAS_ID, 'c_1', '卡片 c_1')
     // Opening a tab is not a drill — the board is still here, ＋ tile included.
-    await screen.findByRole('button', { name: NEW_TILE })
+    await screen.findAllByRole('button', { name: '文本卡' })
     expect(screen.queryByRole('button', { name: /返回画布/ })).toBeNull()
   })
 
@@ -678,8 +680,8 @@ describe('CanvasTab — the detail openings (stage ⑧)', () => {
     const { mocks, props } = makeHarness({ boards: [board(CANVAS_ID, [card('c_1')])] })
     render(<CanvasTab {...props} />)
     await screen.findByText('卡片 c_1')
-    fireEvent.click(screen.getByRole('button', { name: NEW_TILE }))
-    expect(mocks.openCardDraft).toHaveBeenCalledWith(CANVAS_ID, 'fragment', '灵感')
+    fireEvent.click(screen.getAllByRole('button', { name: '文本卡' }).at(-1)!)
+    expect(mocks.openCardDraft).toHaveBeenCalledWith(CANVAS_ID, 'fragment', '灵感', 'text')
     expect(screen.queryByPlaceholderText(/写点什么/)).toBeNull()
   })
 
@@ -687,9 +689,9 @@ describe('CanvasTab — the detail openings (stage ⑧)', () => {
     const { mocks, props } = makeHarness({ boards: [board(CANVAS_ID, [])] })
     render(<CanvasTab {...props} />)
     const tile = await screen.findByText('记下一条灵感、问题、共识或来源')
-    expect(tile.closest('button')?.textContent).toContain('新增灵感卡片')
-    fireEvent.click(tile)
-    expect(mocks.openCardDraft).toHaveBeenCalledWith(CANVAS_ID, 'fragment', '灵感')
+    expect(tile.closest('[data-empty]')?.textContent).toContain('新增灵感卡片')
+    fireEvent.click(screen.getAllByRole('button', { name: '文本卡' }).at(-1)!)
+    expect(mocks.openCardDraft).toHaveBeenCalledWith(CANVAS_ID, 'fragment', '灵感', 'text')
   })
 })
 

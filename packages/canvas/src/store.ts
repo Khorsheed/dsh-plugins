@@ -34,21 +34,19 @@ import {
   normalizeDefinition, normalizeFieldValues, normalizeRenames,
 } from './card-types.ts'
 import { exportBaseNameOf, rewriteImagesForExport } from './manuscript.ts'
-import { rasterizeDrawing } from './raster.ts'
 import { canvasErrorOf } from './service.ts'
 import {
   CANVAS_FILE_NAME, CANVAS_STATE_DIR_NAME, computeKindCounts, defaultCategories, documentHeadingOf,
   emptyStats, isBoardCardKind, isBoardCardStatus, isCardCategoryId, isGenreId, isManuscriptId, isManuscriptStatus, isQuestionState, makeBoardId,
   manuscriptFileName, MANUSCRIPT_DIR_NAME, MAX_BOARD_MANUSCRIPTS, MAX_MANUSCRIPT_TEXT_LENGTH,
   MAX_CARD_TEXT_LENGTH, MAX_COMMENT_TEXT_LENGTH, normalizeBoard, normalizeCanvasId, normalizeManuscriptSources,
-  hasDrawings, normalizeCategories, normalizeDrawings, normalizeLanes, normalizeLinks, normalizePositions,
+  hasHandwriting, normalizeHandwriting, normalizeCategories, normalizeLanes, normalizeLinks, normalizePositions,
   reconcileCategories, sanitizeCategoryLabel,
   sanitizeCanvasTitle, summarizeBoard,
   type BoardAddCommentRequest, type BoardArchiveRequest,
   type BoardAttachImageOutcome, type BoardAttachImageRequest,
   type BoardCard, type BoardCardKind, type BoardCategory, type BoardCreateRequest, type BoardDecideTypeRequest,
   type BoardProposeTypeRequest, type BoardProposeTypeResult, type BoardSetTypeBriefRequest,
-  type CanvasImageRef, type CanvasStroke,
   type BoardDeleteCanvasRequest, type BoardDeleteCanvasResult, type BoardDeleteCardRequest, type BoardWorkspaceRequest,
   type SharedCanvas, type SharedCardEdit, type BoardFocusRequest, type BoardFocusResult,
   type BoardBindRequest, type BoardBindResult, type BoardSelectGenreRequest,
@@ -122,7 +120,6 @@ function applyGenre(board: CanvasBoard, genre: CanvasGenreDefinition, now: strin
 function typePartOf(category: BoardCategory): Partial<BoardCategory> {
   return {
     ...(category.brief === undefined ? {} : { brief: category.brief }),
-    ...(category.briefDrawings === undefined ? {} : { briefDrawings: category.briefDrawings }),
     ...(category.definition === undefined ? {} : { definition: category.definition }),
     ...(category.proposal === undefined ? {} : { proposal: category.proposal }),
     ...(category.history === undefined ? {} : { history: category.history }),
@@ -230,6 +227,12 @@ export type WriteBytes = (path: string, data: Uint8Array) => Promise<void>
 const writeBytesOnDisk: WriteBytes = async (path, data) => {
   await mkdir(dirname(path), { recursive: true })
   await writeFile(path, data)
+}
+
+function normalizedContent(content: BoardPutCardRequest['content']): { text: string; handwriting?: BoardCard['handwriting'] } {
+  if (content.kind === 'text') return { text: content.text.trim().slice(0, MAX_CARD_TEXT_LENGTH) }
+  const handwriting = normalizeHandwriting(content.document)
+  return { text: '', ...(handwriting === undefined ? {} : { handwriting }) }
 }
 
 /**
@@ -494,15 +497,11 @@ export class CanvasBoardService {
    */
   async putCard(request: BoardPutCardRequest, session: Session): Promise<BoardMutationResult> {
     if (!isCardCategoryId(request.kind)) return { ok: false, error: 'invalid-name' }
-    const text = request.text.trim().slice(0, MAX_CARD_TEXT_LENGTH)
-    const drawings = normalizeDrawings(request.drawings)
+    const { text, handwriting } = normalizedContent(request.content)
     const fields = normalizeFieldValues(request.fields)
     const hasFields = Object.keys(fields).length > 0
-    if (text.length === 0 && !hasDrawings(drawings) && !hasFields) return { ok: false, error: 'invalid-name' }
+    if (text.length === 0 && !hasHandwriting(handwriting) && !hasFields) return { ok: false, error: 'invalid-name' }
     return this.mutate(request.canvasId, session, (board, now) => {
-      // The catalog is per canvas, so "is this a category" can only be asked of
-      // the board the card is landing on — and a retired row refuses writes
-      // while still showing the cards filed under it.
       const category = board.categories.find(candidate => candidate.id === request.kind)
       if (category === undefined || !category.enabled) return 'invalid-name'
       const card: BoardCard = {
@@ -515,7 +514,7 @@ export class CanvasBoardService {
         createdAt: now,
         updatedAt: now,
         ...(request.kind === 'question' ? { question: { state: 'open' as const } } : {}),
-        ...(hasDrawings(drawings) ? { drawings } : {}),
+        ...(handwriting === undefined ? {} : { handwriting }),
         ...(hasFields ? { fields } : {}),
         ...(request.source === undefined ? {} : { source: request.source }),
       }
@@ -525,12 +524,9 @@ export class CanvasBoardService {
   }
 
   /**
-   * Edit one card: text, its drawings, a status transition, or a question-state
-   * transition. The proposed → kept/archived transitions feed the acceptance
-   * counters (the ghost's ✓/✗); archiving never deletes, exactly the pad's
-   * semantics. Drawings arrive whole (the editor owns the stroke lists, so the
-   * fence covers a lost write the same way it covers a lost keystroke); `{}`
-   * clears them, `undefined` leaves them alone.
+   * Edit one card's single content, status, or question state. Content replaces
+   * the whole TextContent or HandwritingContent value; status transitions feed
+   * the acceptance counters and archiving never deletes.
    * @param request - canvas id, card id, and the fields to change.
    * @param session - the session that owns the gesture; supplies the fence.
    * @returns the fresh board and token, or the failure code.
@@ -541,30 +537,25 @@ export class CanvasBoardService {
     return this.mutate(request.canvasId, session, (board, now) => {
       const card = board.cards.find(candidate => candidate.id === request.cardId)
       if (card === undefined) return 'missing'
-      // An empty body is fine on a card that still says something through its
-      // drawings or its fields; a card left with nothing at all is refused.
-      if (request.text !== undefined && request.text.trim().length === 0) {
-        const drawings = request.drawings === undefined ? card.drawings : normalizeDrawings(request.drawings)
+      if (request.content !== undefined || request.fields !== undefined) {
+        const { text, handwriting } = normalizedContent(request.content ?? (card.handwriting === undefined ? { kind: 'text', text: card.text } : { kind: 'handwriting', document: card.handwriting }))
         const fields = request.fields === undefined ? card.fields : normalizeFieldValues(request.fields)
-        if (!hasDrawings(drawings) && Object.keys(fields ?? {}).length === 0) return 'invalid-name'
+        if (text.length === 0 && !hasHandwriting(handwriting) && Object.keys(fields ?? {}).length === 0) return 'invalid-name'
       }
       if (request.kind !== undefined) {
         const category = board.categories.find(candidate => candidate.id === request.kind)
         if (category === undefined || !category.enabled) return 'invalid-name'
         if (category.id !== card.kind) {
           card.kind = category.id
-          // The question lifecycle rides the built-in, so it moves with the card.
           if (category.id === 'question') card.question = card.question ?? { state: 'open' }
           else delete card.question
         }
       }
-      if (request.text !== undefined) {
-        card.text = request.text.trim().slice(0, MAX_CARD_TEXT_LENGTH)
-      }
-      if (request.drawings !== undefined) {
-        const drawings = normalizeDrawings(request.drawings)
-        if (hasDrawings(drawings)) card.drawings = drawings
-        else delete card.drawings
+      if (request.content !== undefined) {
+        const { text, handwriting } = normalizedContent(request.content)
+        card.text = text
+        if (handwriting === undefined) delete card.handwriting
+        else card.handwriting = handwriting
       }
       if (request.fields !== undefined) {
         const fields = normalizeFieldValues(request.fields)
@@ -738,7 +729,7 @@ export class CanvasBoardService {
       // from the board as stored — a client holding an older read must never
       // wipe a definition adopted since by sending its whole catalog back.
       const stored = new Map(board.categories.map(category => [category.id, category]))
-      const rows = wanted.map(({ brief: _brief, briefDrawings: _drawings, definition: _definition, proposal: _proposal, history: _history, draft: _draft, role: _role, ...row }) => {
+      const rows = wanted.map(({ brief: _brief, definition: _definition, proposal: _proposal, history: _history, draft: _draft, role: _role, ...row }) => {
         const previous = stored.get(row.id)
         return previous === undefined ? row : { ...row, ...typePartOf(previous) }
       })
@@ -833,22 +824,19 @@ export class CanvasBoardService {
   /* ------------------------------------------------------------ card types (P1a) */
 
   /**
-   * Write one type's brief (the type page's ① 参考稿): markdown and drawings,
-   * whole. An empty brief with no drawings clears it.
-   * @param request - canvas id, category id, the brief and its drawings.
+   * Write one type's brief (the type page's ① 参考稿): Markdown, whole.
+   * An empty brief clears it.
+   * @param request - canvas id, category id and the brief.
    * @param session - the session that owns the gesture; supplies the fence.
    * @returns the fresh board and token, or the failure code.
    */
   async setTypeBrief(request: BoardSetTypeBriefRequest, session: Session): Promise<BoardMutationResult> {
     const brief = typeof request.brief === 'string' ? request.brief.trim().slice(0, MAX_TYPE_BRIEF_LENGTH) : ''
-    const drawings = normalizeDrawings(request.drawings)
     return this.mutate(request.canvasId, session, (board) => {
       const category = board.categories.find(candidate => candidate.id === request.kind)
       if (category === undefined) return 'missing'
       if (brief === '') delete category.brief
       else category.brief = brief
-      if (hasDrawings(drawings)) category.briefDrawings = drawings
-      else delete category.briefDrawings
       return board
     })
   }
@@ -955,19 +943,6 @@ export class CanvasBoardService {
       }
       return board
     })
-  }
-
-  /**
-   * Paint one drawing and commit it to the attachment store, so a tool result
-   * can carry it as an image (`canvas_read` with a kind). Content-addressed, so the
-   * same strokes land on the same object every time.
-   * @param strokes - the drawing.
-   * @returns the image reference, or undefined when no store takes it.
-   */
-  async drawingImage(strokes: readonly CanvasStroke[]): Promise<CanvasImageRef | undefined> {
-    const png = rasterizeDrawing(strokes)
-    const stored = await this.attachImage({ data: Buffer.from(png).toString('base64'), mediaType: 'image/png', name: 'drawing.png' })
-    return stored.ok ? stored.ref : undefined
   }
 
   /**

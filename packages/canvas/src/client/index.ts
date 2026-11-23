@@ -351,7 +351,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         // An unknown target throws on some host lines; the link can be retried.
       }
     },
-    openCardDraft: (canvasId, kind, heading) => { selection.openDraftTab(canvasId, kind, heading) },
+    openCardDraft: (canvasId, kind, heading, contentKind) => { selection.openDraftTab(canvasId, kind, heading, contentKind) },
     activateTab: id => { selection.activate(id) },
     closeTab: id => { selection.close(id) },
     openCanvas: canvasId => { selection.openCanvas(canvasId) },

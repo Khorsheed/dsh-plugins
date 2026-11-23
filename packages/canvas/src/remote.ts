@@ -246,9 +246,9 @@ export class CanvasRemoteService extends TypertRemoteService<CanvasRemoteConfig>
   }
 
   /**
-   * Write one type's brief — the type page's reference draft, text and drawings.
+   * Write one type's brief — the type page's markdown reference draft.
    * @param sessionId - the calling session (see panel-session.ts); it fences the write.
-   * @param request - canvas id, category id, the brief and its drawings.
+   * @param request - canvas id, category id and the markdown brief.
    * @returns the fresh board and token, or the failure code.
    */
   @Remote('setTypeBrief')

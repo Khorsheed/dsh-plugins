@@ -19,7 +19,7 @@ import type { Session } from '@deepseek-ai/dsh-session'
 import { describe, expect, it } from 'vitest'
 import { CanvasService } from '../src/service.ts'
 import { CanvasBoardService } from '../src/store.ts'
-import { DRAW_BOX, MAX_CARD_DRAWINGS, normalizeBoard, type CanvasBoard, type CanvasStroke } from '../src/types.ts'
+import { normalizeBoard, type CanvasBoard } from '../src/types.ts'
 
 type Entry = { kind: 'dir' } | { kind: 'file'; content: string; version: number }
 
@@ -29,8 +29,10 @@ type SeenPolicy = { mode: string; workspaceRoot: string; sessionId?: string } | 
 /** The deployment fallback root (a call with no policy lands here). */
 const HOST_CWD = '/host-cwd'
 
-/** One two-point stroke, the smallest thing the pen can leave behind. */
-const STROKE: CanvasStroke = { pts: [{ x: 20, y: 30, w: 5 }, { x: 80, y: 90, w: 3 }], color: 'ink' }
+const HANDWRITING = {
+  version: 1, width: 960, height: 600, background: 'grid', paperColor: '#ffffff', images: [],
+  strokes: [{ id: 's1', tool: 'pen', color: '#252a33', size: 'medium', points: [{ x: 20, y: 30, pressure: 0.7 }, { x: 80, y: 90, pressure: 0.8 }] }],
+}
 
 /** The minimal `ctx.fs` the services touch, over a path → entry map. */
 class FakeFs {
@@ -207,8 +209,8 @@ it('shares only kept text from the durable binding and rejects stale edits and p
   const { board } = harness()
   const shared = await createBoard(board)
   const personal = await createBoard(board, 'Private')
-  await board.putCard({ canvasId: shared.id, kind: 'fragment', text: 'First' }, SESSION)
-  await board.putCard({ canvasId: shared.id, kind: 'fragment', text: 'Archived' }, SESSION)
+  await board.putCard({ canvasId: shared.id, kind: 'fragment', content: { kind: 'text', text: 'First'  } }, SESSION)
+  await board.putCard({ canvasId: shared.id, kind: 'fragment', content: { kind: 'text', text: 'Archived'  } }, SESSION)
   const [first, archived] = (await readBoard(board, shared.id)).cards
   await board.patchCard({ canvasId: shared.id, cardId: archived!.id, status: 'archived' }, SESSION)
   expect(await board.sharedBoard(SESSION.id)).toBeNull()
@@ -248,7 +250,7 @@ describe('CanvasBoardService.createCanvas + readBoard', () => {
     const { board } = harness()
     expect(await board.readBoard({ canvasId: 'canvas_01234567abcdefgh' })).toEqual({ ok: false, error: 'missing' })
     expect(await board.readBoard({ canvasId: '../etc' })).toEqual({ ok: false, error: 'invalid-name' })
-    expect(await board.putCard({ canvasId: '../etc', kind: 'fragment', text: 'x' }, SESSION))
+    expect(await board.putCard({ canvasId: '../etc', kind: 'fragment', content: { kind: 'text', text: 'x'  } }, SESSION))
       .toEqual({ ok: false, error: 'invalid-name' })
   })
 
@@ -258,7 +260,7 @@ describe('CanvasBoardService.createCanvas + readBoard', () => {
     fs.seed(`${STATE}/${created.id}/canvas.json`, '{ not json')
     const writesBefore = fs.policies.length
     expect(await board.readBoard({ canvasId: created.id })).toEqual({ ok: false, error: 'io' })
-    expect(await board.putCard({ canvasId: created.id, kind: 'fragment', text: 'x' }, SESSION))
+    expect(await board.putCard({ canvasId: created.id, kind: 'fragment', content: { kind: 'text', text: 'x'  } }, SESSION))
       .toEqual({ ok: false, error: 'io' })
     // The corrupt file survived — the mutation refused to clobber it.
     expect(fs.policies).toHaveLength(writesBefore)
@@ -276,7 +278,7 @@ describe('CanvasBoardService.listCanvases', () => {
     const first = await createBoard(board, 'first')
     const second = await createBoard(board, 'second')
     // first is older: a mutation on it makes it the most recently active.
-    await board.putCard({ canvasId: first.id, kind: 'fragment', text: 'revived' }, SESSION)
+    await board.putCard({ canvasId: first.id, kind: 'fragment', content: { kind: 'text', text: 'revived'  } }, SESSION)
     fs.seed(`${STATE}/not-a-canvas/canvas.json`, '{}')
     fs.seed(`${STATE}/canvas_broken01abcd/canvas.json`, '{ nope')
     const listed = await board.listCanvases()
@@ -289,7 +291,7 @@ describe('CanvasBoardService.putCard', () => {
   it('adds a kept user card and feeds the kind counts', async () => {
     const { board } = harness()
     const created = await createBoard(board)
-    const put = await board.putCard({ canvasId: created.id, kind: 'fragment', text: '  沉默并不总是因为恐惧  ' }, SESSION)
+    const put = await board.putCard({ canvasId: created.id, kind: 'fragment', content: { kind: 'text', text: '  沉默并不总是因为恐惧  '  } }, SESSION)
     if (!put.ok) throw new Error('expected the card to land')
     expect(put.board.cards).toHaveLength(1)
     expect(put.board.cards[0]).toMatchObject({
@@ -302,7 +304,7 @@ describe('CanvasBoardService.putCard', () => {
   it('starts a question card open', async () => {
     const { board } = harness()
     const created = await createBoard(board)
-    const put = await board.putCard({ canvasId: created.id, kind: 'question', text: '不表达是因为害怕吗？' }, SESSION)
+    const put = await board.putCard({ canvasId: created.id, kind: 'question', content: { kind: 'text', text: '不表达是因为害怕吗？'  } }, SESSION)
     if (!put.ok) throw new Error('expected the card to land')
     expect(put.board.cards[0]?.question).toEqual({ state: 'open' })
   })
@@ -310,133 +312,76 @@ describe('CanvasBoardService.putCard', () => {
   it('refuses an empty text and a foreign kind', async () => {
     const { board } = harness()
     const created = await createBoard(board)
-    expect(await board.putCard({ canvasId: created.id, kind: 'fragment', text: '   ' }, SESSION))
+    expect(await board.putCard({ canvasId: created.id, kind: 'fragment', content: { kind: 'text', text: '   '  } }, SESSION))
       .toEqual({ ok: false, error: 'invalid-name' })
-    expect(await board.putCard({ canvasId: created.id, kind: 'misc' as never, text: 'x' }, SESSION))
+    expect(await board.putCard({ canvasId: created.id, kind: 'misc' as never, content: { kind: 'text', text: 'x'  } }, SESSION))
       .toEqual({ ok: false, error: 'invalid-name' })
   })
 
-  it('takes a drawing-only card: ink is content, not a card missing its caption', async () => {
+  it('takes a handwriting-only card and roundtrips the shared document', async () => {
     const { board } = harness()
     const created = await createBoard(board)
-    const put = await board.putCard({
-      canvasId: created.id, kind: 'fragment', text: '', drawings: { main: [STROKE] },
-    }, SESSION)
-    if (!put.ok) throw new Error('expected the drawing to land')
+    const put = await board.putCard({ canvasId: created.id, kind: 'fragment', content: { kind: 'handwriting', document: HANDWRITING } }, SESSION)
+    if (!put.ok) throw new Error('expected the handwriting to land')
     expect(put.board.cards[0]?.text).toBe('')
-    expect(put.board.cards[0]?.drawings).toEqual({ main: [STROKE] })
-    // The round trip through canvas.json is where a field can be dropped.
+    expect(put.board.cards[0]?.handwriting).toEqual(HANDWRITING)
     const reread = await readBoard(board, created.id)
-    expect(reread.cards[0]?.drawings).toEqual({ main: [STROKE] })
+    expect(reread.cards[0]?.handwriting).toEqual(HANDWRITING)
   })
 
-  it('reads a card from before drawings interleaved: its one `draw` is drawing `main`', () => {
-    const board = normalizeBoard({
-      id: 'c1', title: 't', cards: [{ id: 'c_1', kind: 'fragment', text: '旧', draw: [STROKE] }],
-    }, 'c1', '2026-09-27T00:00:00.000Z')
-    expect(board?.cards[0]?.drawings).toEqual({ main: [STROKE] })
-    expect(board?.cards[0]).not.toHaveProperty('draw')
-  })
-
-  it('keeps a card to its drawing cap and drops a bad id or an inkless drawing', async () => {
+  it('refuses empty or malformed handwriting', async () => {
     const { board } = harness()
     const created = await createBoard(board)
-    const many = Object.fromEntries(Array.from({ length: MAX_CARD_DRAWINGS + 3 }, (_, n) => [`d${n}`, [STROKE]]))
-    const put = await board.putCard({
-      canvasId: created.id, kind: 'fragment', text: '多幅',
-      drawings: { ...many, 'Bad Id': [STROKE], empty: [] },
-    }, SESSION)
-    if (!put.ok) throw new Error('expected the card to land')
-    const ids = Object.keys(put.board.cards[0]?.drawings ?? {})
-    expect(ids).toHaveLength(MAX_CARD_DRAWINGS)
-    expect(ids).not.toContain('Bad Id')
-    expect(ids).not.toContain('empty')
-  })
-
-  it('normalizes the drawing on the way in: clamped, and malformed strokes dropped', async () => {
-    const { board } = harness()
-    const created = await createBoard(board)
-    const put = await board.putCard({
-      canvasId: created.id,
-      kind: 'fragment',
-      text: '一张画',
-      drawings: { main: [
-        // Out of the box, out of the pen, and one value that is not a number.
-        { pts: [{ x: -50, y: 900, w: 40 }, { x: Number.NaN, y: 12, w: 1 }, { x: 90, y: 20, w: 3 }], color: 'ink' },
-        { pts: [{ x: 1, y: 1, w: 4 }], color: 'ink' },
-        { pts: 'not points', color: 'faint' } as never,
-      ] },
-    }, SESSION)
-    if (!put.ok) throw new Error('expected the card to land')
-    const draw = put.board.cards[0]?.drawings?.['main'] ?? []
-    // The one-point stroke and the non-array both drop; the sloppiest survives, fixed.
-    expect(draw).toHaveLength(1)
-    expect(draw[0]).toEqual({
-      color: 'ink',
-      // Clamped into the box and the pen; the point with no finite x is gone.
-      pts: [{ x: 0, y: DRAW_BOX.height, w: 14 }, { x: 90, y: 20, w: 3 }],
-    })
+    expect(await board.putCard({ canvasId: created.id, kind: 'fragment', content: { kind: 'handwriting', document: { ...HANDWRITING, strokes: [] } } }, SESSION))
+      .toEqual({ ok: false, error: 'invalid-name' })
+    expect(await board.putCard({ canvasId: created.id, kind: 'fragment', content: { kind: 'handwriting', document: { ...HANDWRITING, width: 100 } } }, SESSION))
+      .toEqual({ ok: false, error: 'invalid-name' })
   })
 })
 
 describe('CanvasBoardService.patchCard', () => {
-  it('replaces, clears, and leaves alone a card’s drawing', async () => {
+  it('keeps content through metadata edits and replaces handwriting wholesale', async () => {
     const { board } = harness()
     const created = await createBoard(board)
-    const put = await board.putCard({
-      canvasId: created.id, kind: 'fragment', text: '初稿', drawings: { main: [STROKE] },
-    }, SESSION)
+    const put = await board.putCard({ canvasId: created.id, kind: 'fragment', content: { kind: 'handwriting', document: HANDWRITING } }, SESSION)
     if (!put.ok) throw new Error('expected the card to land')
     const cardId = put.board.cards[0]!.id
 
-    // A text-only patch never touches the ink (§11.4: the two are one card's
-    // content, but they arrive from different gestures).
-    const words = await board.patchCard({ canvasId: created.id, cardId, text: '改过的' }, SESSION)
-    if (!words.ok) throw new Error('expected the patch to land')
-    expect(words.board.cards[0]?.drawings).toEqual({ main: [STROKE] })
+    const archived = await board.patchCard({ canvasId: created.id, cardId, status: 'archived' }, SESSION)
+    if (!archived.ok) throw new Error('expected the metadata patch to land')
+    expect(archived.board.cards[0]?.handwriting).toEqual(HANDWRITING)
 
-    const redrawn = await board.patchCard({ canvasId: created.id, cardId, drawings: { main: [STROKE, STROKE], d1: [STROKE] } }, SESSION)
-    if (!redrawn.ok) throw new Error('expected the drawing to land')
-    expect(redrawn.board.cards[0]?.drawings?.['main']).toHaveLength(2)
-    expect(Object.keys(redrawn.board.cards[0]?.drawings ?? {})).toEqual(['main', 'd1'])
-
-    // The empty list is the eraser's 「清空」: the field, not just its contents.
-    const cleared = await board.patchCard({ canvasId: created.id, cardId, drawings: {} }, SESSION)
-    if (!cleared.ok) throw new Error('expected the clear to land')
-    expect(cleared.board.cards[0]?.drawings).toBeUndefined()
-    // And the card still has its words, so it survives the text-or-ink rule.
-    expect(cleared.board.cards[0]?.text).toBe('改过的')
+    const document = { ...HANDWRITING, strokes: [...HANDWRITING.strokes, { ...HANDWRITING.strokes[0]!, id: 's2' }] }
+    const redrawn = await board.patchCard({ canvasId: created.id, cardId, content: { kind: 'handwriting', document } }, SESSION)
+    if (!redrawn.ok) throw new Error('expected the handwriting patch to land')
+    expect(redrawn.board.cards[0]?.handwriting).toEqual(document)
+    expect(redrawn.board.cards[0]?.text).toBe('')
   })
 
-  it('lets the last stroke go: clearing is a gesture, never a trap', async () => {
+  it('refuses to erase a handwriting-only card into an empty card', async () => {
     const { board } = harness()
     const created = await createBoard(board)
-    const put = await board.putCard({
-      canvasId: created.id, kind: 'fragment', text: '', drawings: { main: [STROKE] },
-    }, SESSION)
-    if (!put.ok) throw new Error('expected the drawing to land')
+    const put = await board.putCard({ canvasId: created.id, kind: 'fragment', content: { kind: 'handwriting', document: HANDWRITING } }, SESSION)
+    if (!put.ok) throw new Error('expected the card to land')
     const cardId = put.board.cards[0]!.id
-    const cleared = await board.patchCard({ canvasId: created.id, cardId, drawings: {} }, SESSION)
-    if (!cleared.ok) throw new Error('expected the clear to land')
-    // The card stays on the board, blank and editable — refusing here would
-    // strand anyone who drew the wrong thing on an ink-only card.
-    expect(cleared.board.cards[0]).toMatchObject({ text: '' })
-    expect(cleared.board.cards[0]?.drawings).toBeUndefined()
+    const cleared = await board.patchCard({ canvasId: created.id, cardId, content: { kind: 'handwriting', document: { ...HANDWRITING, strokes: [] } } }, SESSION)
+    expect(cleared).toEqual({ ok: false, error: 'invalid-name' })
+    expect((await readBoard(board, created.id)).cards[0]?.handwriting).toEqual(HANDWRITING)
   })
 
 
   it('edits text and refuses an empty replacement', async () => {
     const { board } = harness()
     const created = await createBoard(board)
-    const put = await board.putCard({ canvasId: created.id, kind: 'fragment', text: '初稿' }, SESSION)
+    const put = await board.putCard({ canvasId: created.id, kind: 'fragment', content: { kind: 'text', text: '初稿'  } }, SESSION)
     if (!put.ok) throw new Error('expected the card to land')
     const cardId = put.board.cards[0]!.id
-    const patched = await board.patchCard({ canvasId: created.id, cardId, text: '改过的' }, SESSION)
+    const patched = await board.patchCard({ canvasId: created.id, cardId, content: { kind: 'text', text: '改过的'  } }, SESSION)
     if (!patched.ok) throw new Error('expected the patch to land')
     expect(patched.board.cards[0]?.text).toBe('改过的')
-    expect(await board.patchCard({ canvasId: created.id, cardId, text: '  ' }, SESSION))
+    expect(await board.patchCard({ canvasId: created.id, cardId, content: { kind: 'text', text: '  '  } }, SESSION))
       .toEqual({ ok: false, error: 'invalid-name' })
-    expect(await board.patchCard({ canvasId: created.id, cardId: 'c_nope', text: 'x' }, SESSION))
+    expect(await board.patchCard({ canvasId: created.id, cardId: 'c_nope', content: { kind: 'text', text: 'x'  } }, SESSION))
       .toEqual({ ok: false, error: 'missing' })
   })
 
@@ -473,7 +418,7 @@ describe('CanvasBoardService.patchCard', () => {
   it('does not count a kept → archived transition as a ghost verdict', async () => {
     const { board } = harness()
     const created = await createBoard(board)
-    const put = await board.putCard({ canvasId: created.id, kind: 'fragment', text: '自己的卡' }, SESSION)
+    const put = await board.putCard({ canvasId: created.id, kind: 'fragment', content: { kind: 'text', text: '自己的卡'  } }, SESSION)
     if (!put.ok) throw new Error('expected the card to land')
     const archived = await board.patchCard({ canvasId: created.id, cardId: put.board.cards[0]!.id, status: 'archived' }, SESSION)
     if (!archived.ok) throw new Error('expected archive to land')
@@ -484,7 +429,7 @@ describe('CanvasBoardService.patchCard', () => {
   it('settles a question answered; refuses a foreign status', async () => {
     const { board } = harness()
     const created = await createBoard(board)
-    const put = await board.putCard({ canvasId: created.id, kind: 'question', text: '为什么？' }, SESSION)
+    const put = await board.putCard({ canvasId: created.id, kind: 'question', content: { kind: 'text', text: '为什么？'  } }, SESSION)
     if (!put.ok) throw new Error('expected the card to land')
     const cardId = put.board.cards[0]!.id
     const settled = await board.patchCard({ canvasId: created.id, cardId, question: { state: 'answered' } }, SESSION)
@@ -541,7 +486,7 @@ describe('CanvasBoardService.addComment', () => {
   it('appends a user comment without touching the question state', async () => {
     const { board } = harness()
     const created = await createBoard(board)
-    const put = await board.putCard({ canvasId: created.id, kind: 'question', text: '为什么？' }, SESSION)
+    const put = await board.putCard({ canvasId: created.id, kind: 'question', content: { kind: 'text', text: '为什么？'  } }, SESSION)
     if (!put.ok) throw new Error('expected the card to land')
     const commented = await board.addComment({ canvasId: created.id, cardId: put.board.cards[0]!.id, text: '我自己先记一笔' }, SESSION)
     if (!commented.ok) throw new Error('expected the comment to land')
@@ -553,7 +498,7 @@ describe('CanvasBoardService.addComment', () => {
   it('moves an open question to exploring on an AGENT comment (the §4 rule), never to answered', async () => {
     const { board } = harness()
     const created = await createBoard(board)
-    const put = await board.putCard({ canvasId: created.id, kind: 'question', text: '为什么？' }, SESSION)
+    const put = await board.putCard({ canvasId: created.id, kind: 'question', content: { kind: 'text', text: '为什么？'  } }, SESSION)
     if (!put.ok) throw new Error('expected the card to land')
     const commented = await board.addComment({ canvasId: created.id, cardId: put.board.cards[0]!.id, text: '这里隐含一个假设', author: 'agent' }, SESSION)
     if (!commented.ok) throw new Error('expected the comment to land')
@@ -567,7 +512,7 @@ describe('CanvasBoardService.addComment', () => {
   it('refuses an empty comment and a missing card', async () => {
     const { board } = harness()
     const created = await createBoard(board)
-    const put = await board.putCard({ canvasId: created.id, kind: 'fragment', text: 'x' }, SESSION)
+    const put = await board.putCard({ canvasId: created.id, kind: 'fragment', content: { kind: 'text', text: 'x'  } }, SESSION)
     if (!put.ok) throw new Error('expected the card to land')
     expect(await board.addComment({ canvasId: created.id, cardId: put.board.cards[0]!.id, text: ' ' }, SESSION))
       .toEqual({ ok: false, error: 'invalid-name' })
@@ -639,7 +584,7 @@ describe('CanvasBoardService.deleteCard', () => {
     const created = await createBoard(board)
     const ids: string[] = []
     for (const text of ['一', '二', '三']) {
-      const put = await board.putCard({ canvasId: created.id, kind: 'fragment', text }, SESSION)
+      const put = await board.putCard({ canvasId: created.id, kind: 'fragment', content: { kind: 'text', text } }, SESSION)
       if (!put.ok) throw new Error('expected a card')
       ids.push(put.board.cards.at(-1)!.id)
     }
@@ -671,7 +616,7 @@ describe('the whole-board version guard', () => {
       cards: [{ id: 'c_ext', kind: 'fragment', text: '另一个窗口加的', status: 'kept', comments: [], createdBy: 'user', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }],
     }
     await fs.writeText(`${STATE}/${created.id}/canvas.json`, `${JSON.stringify(external)}\n`, { kind: 'replaceIfVersion', version: read.version })
-    const put = await board.putCard({ canvasId: created.id, kind: 'question', text: '这边的问题' }, SESSION)
+    const put = await board.putCard({ canvasId: created.id, kind: 'question', content: { kind: 'text', text: '这边的问题'  } }, SESSION)
     if (!put.ok) throw new Error('expected the retry to land')
     // Both cards survive: the mutation re-applied onto the fresh board.
     expect(put.board.cards.map(card => card.text)).toEqual(['另一个窗口加的', '这边的问题'])
@@ -738,11 +683,11 @@ describe('the raised card cap (0.4.3)', () => {
     const { board } = harness()
     const created = await createBoard(board)
     const exact = '长'.repeat(256_000)
-    const put = await board.putCard({ canvasId: created.id, kind: 'document', text: exact }, SESSION)
+    const put = await board.putCard({ canvasId: created.id, kind: 'document', content: { kind: 'text', text: exact  } }, SESSION)
     if (!put.ok) throw new Error('expected the card to land')
     expect(put.board.cards[0]?.text).toBe(exact)
     const over = '长'.repeat(256_001)
-    const putOver = await board.putCard({ canvasId: created.id, kind: 'document', text: over }, SESSION)
+    const putOver = await board.putCard({ canvasId: created.id, kind: 'document', content: { kind: 'text', text: over  } }, SESSION)
     if (!putOver.ok) throw new Error('expected the card to land')
     expect(putOver.board.cards[1]?.text).toHaveLength(256_000)
   })

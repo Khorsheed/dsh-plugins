@@ -249,7 +249,7 @@ export const ALLOWED_EDGES: Readonly<Record<string, ReadonlyArray<string>>> = {
   // the face tabs and the chip row) — the same inlined, zero-runtime edge.
   // canvas and canvas-novel also take ui-agent-nav (the destination follower,
   // proposal agent-sidebar-navigation) — the same inlined, zero-runtime edge.
-  'canvas': ['@khorsheed/dsh-inline-html-render', '@khorsheed/dsh-client-ui-panel-kit', '@khorsheed/dsh-client-ui-agent-nav'],
+  'canvas': ['@khorsheed/dsh-inline-html-render', '@khorsheed/dsh-client-ui-panel-kit', '@khorsheed/dsh-client-ui-agent-nav', '@khorsheed/dsh-client-ui-handwriting'],
   // local-files / worktrees → ui-content-preview: the two file surfaces render
   // through ONE shared content pane (proposal preview-kernel). Same shape as
   // the canvas edge above — a compile-time SOURCE-plane import

@@ -4,7 +4,6 @@
  * verbs (brief, propose, adopt / reject with renames, the catalog verb never
  * wiping a type), and the two type tools plus `fields` on the card proposal.
  */
-import { inflateSync } from 'node:zlib'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { Context } from '@deepseek-ai/cordis'
 import type { Session } from '@deepseek-ai/dsh-session'
@@ -12,10 +11,10 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   applyRenames, checkFieldValues, faceFieldsOf, fieldSignature, normalizeDefinition, titleFieldOf, typedTitleOf,
 } from '../src/card-types.ts'
-import { rasterizeDrawing } from '../src/raster.ts'
 import { CanvasBoardService } from '../src/store.ts'
 import { canvasMainSessionToolDefinitions } from '../src/tools.ts'
-import { DRAW_BOX, type CanvasBoard, type CanvasImageRef } from '../src/types.ts'
+import { imageMarkdownOf } from '../src/image-token.ts'
+import type { CanvasBoard, CanvasImageRef } from '../src/types.ts'
 import { FakeFs } from './fake-fs.ts'
 import { readDestinations } from '@khorsheed/dsh-client-ui-agent-nav/src/destination.ts'
 
@@ -91,21 +90,6 @@ describe('checkFieldValues', () => {
   })
 })
 
-describe('rasterizeDrawing', () => {
-  it('paints a stroke as dark pixels in a grayscale PNG the size of the drawing box', () => {
-    const png = rasterizeDrawing([{ color: 'ink', size: 'bold', pts: [{ x: 100, y: 200, w: 1 }, { x: 500, y: 200, w: 1 }] }])
-    expect([...png.subarray(1, 4)].map(code => String.fromCharCode(code)).join('')).toBe('PNG')
-    const view = new DataView(png.buffer, png.byteOffset)
-    expect(view.getUint32(16)).toBe(DRAW_BOX.width)
-    expect(view.getUint32(20)).toBe(DRAW_BOX.height)
-    const idatLength = view.getUint32(33)
-    const raw = inflateSync(png.subarray(41, 41 + idatLength))
-    const pixel = (x: number, y: number): number => raw[y * (DRAW_BOX.width + 1) + 1 + x]!
-    expect(pixel(300, 200)).toBeLessThan(60)
-    expect(pixel(300, 100)).toBe(255)
-  })
-})
-
 interface Bench {
   board: CanvasBoardService
   canvasId: string
@@ -154,7 +138,7 @@ describe('the store type verbs', () => {
     expect(row).toMatchObject({ label: '人物', enabled: false, draft: true })
     expect(row.proposal?.definition.version).toBe(1)
     // Filing under a draft is refused until the user adopts.
-    expect((await board.putCard({ canvasId, kind: proposed.kind as never, text: 'x' }, SESSION)).ok).toBe(false)
+    expect((await board.putCard({ canvasId, kind: proposed.kind as never, content: { kind: 'text', text: 'x'  } }, SESSION)).ok).toBe(false)
 
     expect((await board.decideType({ canvasId, kind: proposed.kind as never, decision: 'adopt' }, SESSION)).ok).toBe(true)
     const adopted = (await read()).categories.find(category => category.id === proposed.kind)!
@@ -175,7 +159,7 @@ describe('the store type verbs', () => {
     if (!first.ok) throw new Error('expected a draft')
     const kind = first.kind as never
     await board.decideType({ canvasId, kind, decision: 'adopt' }, SESSION)
-    await board.putCard({ canvasId, kind, text: '', fields: { name: '林澈', role: '主角' } }, SESSION)
+    await board.putCard({ canvasId, kind, content: { kind: 'text', text: '' }, fields: { name: '林澈', role: '主角' } }, SESSION)
     const renamed = { ...PERSON, fields: PERSON.fields.map(field => (field.key === 'role' ? { ...field, key: 'part' } : field)) }
     await board.proposeType({ canvasId, kind, definition: renamed, rationale: '', renames: { role: 'part' } }, SESSION)
     expect((await read()).categories.find(category => category.id === first.kind)?.proposal?.definition.version).toBe(2)
@@ -220,39 +204,35 @@ describe('the store type verbs', () => {
 
   it('lets a card with fields but no body stand, and refuses a card emptied of both', async () => {
     const { board, canvasId, read } = await bench()
-    const put = await board.putCard({ canvasId, kind: 'fragment', text: '', fields: { name: '甲' } }, SESSION)
+    const put = await board.putCard({ canvasId, kind: 'fragment', content: { kind: 'text', text: '' }, fields: { name: '甲' } }, SESSION)
     expect(put.ok).toBe(true)
     const cardId = (await read()).cards[0]!.id
-    expect((await board.patchCard({ canvasId, cardId, fields: {}, text: '' }, SESSION)).ok).toBe(false)
-    expect((await board.patchCard({ canvasId, cardId, fields: {}, text: '有正文了' }, SESSION)).ok).toBe(true)
+    expect((await board.patchCard({ canvasId, cardId, fields: {}, content: { kind: 'text', text: '' } }, SESSION)).ok).toBe(false)
+    expect((await board.patchCard({ canvasId, cardId, fields: {}, content: { kind: 'text', text: '有正文了' } }, SESSION)).ok).toBe(true)
     expect((await read()).cards[0]?.fields).toBeUndefined()
   })
 })
 
 describe('the type tools', () => {
-  it('reads a type with its brief, marking drawings as unseen on a text-only route', async () => {
+  it('reads a type with its brief, marking a text image as unseen on a text-only route', async () => {
     const { board, canvasId, execute, saveImage } = await bench()
-    await board.setTypeBrief({
-      canvasId, kind: 'fragment', brief: '人物卡要像档案\n\n![](draw://sketch1)',
-      drawings: { sketch1: [{ color: 'ink', pts: [{ x: 1, y: 1, w: 1 }, { x: 50, y: 50, w: 1 }] }] },
-    }, SESSION)
+    const image = imageMarkdownOf({ attachmentId: `sha256:${'ab'.repeat(32)}`, mediaType: 'image/png', bytes: 3, width: 4, height: 2 }, '档案')
+    await board.setTypeBrief({ canvasId, kind: 'fragment', brief: `人物卡要像档案\n\n${image}` }, SESSION)
     const read = await execute('canvas_read', { kind: 'fragment' }) as { text: string; images: CanvasImageRef[] }
     expect(read.images).toEqual([])
     expect(read.text).toContain('人物卡要像档案')
-    expect(read.text).toContain('[手绘：当前模型不支持看图]')
+    expect(read.text).toContain('[贴图：当前模型不支持看图]')
     expect(saveImage).not.toHaveBeenCalled()
   })
 
-  it('attaches the rasterized drawing when the route sees images', async () => {
+  it('attaches a text image when the route sees images', async () => {
     const { board, canvasId, execute, saveImage } = await bench({ images: true })
-    await board.setTypeBrief({
-      canvasId, kind: 'fragment', brief: '![](draw://sketch1)',
-      drawings: { sketch1: [{ color: 'ink', pts: [{ x: 1, y: 1, w: 1 }, { x: 50, y: 50, w: 1 }] }] },
-    }, SESSION)
+    const image = imageMarkdownOf({ attachmentId: `sha256:${'ab'.repeat(32)}`, mediaType: 'image/png', bytes: 3, width: 4, height: 2 }, '档案')
+    await board.setTypeBrief({ canvasId, kind: 'fragment', brief: image }, SESSION)
     const read = await execute('canvas_read', { kind: 'fragment' }) as { text: string; images: CanvasImageRef[] }
-    expect(saveImage).toHaveBeenCalledOnce()
     expect(read.images).toHaveLength(1)
-    expect(read.text).toContain('[手绘 1：见附图 1]')
+    expect(read.text).toContain('[贴图 1：见附图 1]')
+    expect(saveImage).not.toHaveBeenCalled()
   })
 
   it('proposes a type, then checks a card proposal\'s fields against the adopted definition', async () => {

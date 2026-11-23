@@ -33,7 +33,7 @@ import { defaultCategories, type BoardCategory } from '../src/types.ts'
 import type {
   BoardAttachImageOutcome, BoardFocusResult,
   BoardListResult, BoardMutationResult, BoardReadOutcome,
-  CanvasBoard, CanvasSummary,
+  CanvasBoard, CanvasSummary, CardContent,
 } from '../src/types.ts'
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: { code: string; message: string } }
@@ -151,8 +151,8 @@ describe('CanvasSelectionStore — the rows', () => {
   it('re-categorizes the open draft instead of seating a second blank one', () => {
     const store = new CanvasSelectionStore()
     store.openCanvas(CANVAS_ID)
-    store.openDraftTab(CANVAS_ID, 'question', '问题')
-    store.openDraftTab(CANVAS_ID, custom.id, '反方观点')
+    store.openDraftTab(CANVAS_ID, 'question', '问题', 'text')
+    store.openDraftTab(CANVAS_ID, custom.id, '反方观点', 'text')
     const state = store.source.getSnapshot()
     expect(state.tabs).toHaveLength(1)
     const at = state.tabs[0]?.at
@@ -205,7 +205,7 @@ describe('CanvasSelectionStore — the rows', () => {
 
   it('caps the strip by evicting the oldest canvas, sparing a draft, the showing row and the new one', () => {
     const store = new CanvasSelectionStore()
-    store.openDraftTab(CANVAS_ID, 'question', '问题')
+    store.openDraftTab(CANVAS_ID, 'question', '问题', 'text')
     for (let index = 0; index < 20; index += 1) {
       store.openCanvas(`canvas_n${String(index).padStart(2, '0')}abcdefgh`)
     }
@@ -227,7 +227,7 @@ describe('CanvasSelectionStore — the rows', () => {
     expect(restored.active).toBe(boardTabId(CANVAS_ID))
 
     // A draft's words never rode the stash, so its row comes back on its board.
-    first.openDraftTab(OTHER_ID, 'question', '问题')
+    first.openDraftTab(OTHER_ID, 'question', '问题', 'text')
     expect(new CanvasSelectionStore().source.getSnapshot().tabs[0]?.at).toEqual({ kind: 'board' })
 
     sessionStorage.setItem('dsh-canvas.tabs', JSON.stringify({ tabs: [{ id: 'x', kind: 'who-knows' }], active: 'x' }))
@@ -307,9 +307,10 @@ function makeBench(boards: CanvasBoard[] = [board()]): Bench {
     return ok({ ok: true, board: value, version: '2' })
   }
   const mocks = {
-    putCard: vi.fn(async (_sid: string, request: { canvasId: string; kind: string; text: string }): Promise<Result<BoardMutationResult>> => {
+    putCard: vi.fn(async (_sid: string, request: { canvasId: string; kind: string; content: CardContent }): Promise<Result<BoardMutationResult>> => {
       const value = current.get(request.canvasId)
-      value?.cards.push(card(`c_new${request.text.length}`, { kind: request.kind, text: request.text }))
+      const text = request.content.kind === 'text' ? request.content.text : ''
+      value?.cards.push(card(`c_new${text.length}`, { kind: request.kind, text, ...(request.content.kind === 'handwriting' ? { handwriting: request.content.document } : {}) }))
       return mutationFor(request.canvasId)
     }),
     readBoard: vi.fn(async (request: { canvasId: string }): Promise<Result<BoardReadOutcome>> => {
@@ -347,8 +348,8 @@ function makeBench(boards: CanvasBoard[] = [board()]): Bench {
     // The production wiring, verb for verb (src/client/index.ts).
     openCanvas: (canvasId: string) => { store.openCanvas(canvasId) },
     openCardDetail: (canvasId: string, cardId: string, heading: string) => { store.openCardTab(canvasId, cardId, heading) },
-    openCardDraft: (canvasId: string, kind: Parameters<typeof store.openDraftTab>[1], heading: string) => {
-      store.openDraftTab(canvasId, kind, heading)
+    openCardDraft: (canvasId: string, kind: Parameters<typeof store.openDraftTab>[1], heading: string, contentKind: Parameters<typeof store.openDraftTab>[3]) => {
+      store.openDraftTab(canvasId, kind, heading, contentKind)
     },
     backToBoard: (canvasId: string) => { store.backToBoard(canvasId) },
     activateTab: (id: string) => { store.activate(id) },
@@ -380,28 +381,7 @@ function makeBench(boards: CanvasBoard[] = [board()]): Bench {
   return { store, mocks, props, titleProps }
 }
 
-/** The registry's own kind string (the chip's fallback text lives there). */
-/** The board's dashed new-card tile, named for the kind it starts (新增灵感卡片). */
-const NEW_TILE = /^新增.*卡片$/
-
 const CANVAS_KIND_PAGE = 'canvas'
-
-/** One drag: press, sweep, release, in the pad's screen box. */
-function drawOneStroke(container: HTMLElement): void {
-  const svg = Array.from(container.querySelectorAll('svg'))
-    .find(candidate => candidate.getAttribute('viewBox') === '0 0 600 400')
-  const box = svg?.parentElement
-  if (box === undefined) throw new Error('expected the draft to offer a pad')
-  box.setPointerCapture = () => {}
-  box.releasePointerCapture = () => {}
-  box.getBoundingClientRect = () => ({
-    left: 0, top: 0, width: 300, height: 200, right: 300, bottom: 200, x: 0, y: 0,
-    toJSON: () => ({}),
-  }) as DOMRect
-  fireEvent.pointerDown(box, { pointerId: 1, clientX: 60, clientY: 40 })
-  fireEvent.pointerMove(box, { pointerId: 1, clientX: 120, clientY: 80 })
-  fireEvent.pointerUp(box, { pointerId: 1 })
-}
 
 /** The strip's rows, left to right, as the user reads them. */
 function stripLabels(): string[] {
@@ -457,11 +437,11 @@ describe('CanvasTab — the strip routes its rows', () => {
     // The canvas's name in the crumb is a way back too.
     fireEvent.click(within(screen.getByRole('navigation', { name: '所在位置' }))
       .getByRole('button', { name: '为什么人们不愿表达异议' }))
-    await screen.findByRole('button', { name: NEW_TILE })
+    await screen.findAllByRole('button', { name: '文本卡' })
     expect(store.source.getSnapshot().tabs[0]?.at).toEqual({ kind: 'board' })
     await clickCard('会上没人开口')
     backToBoard()
-    await screen.findByRole('button', { name: NEW_TILE })
+    await screen.findAllByRole('button', { name: '文本卡' })
   })
 
   it('steps through the board’s shown order, and hides the stepper for a lone card', async () => {
@@ -550,7 +530,7 @@ describe('CanvasTab — the draft row', () => {
    */
   async function pickCategory(label: string, cardText = '卡片 c_1'): Promise<void> {
     await screen.findByText(cardText)
-    fireEvent.click(screen.getByRole('button', { name: NEW_TILE }))
+    fireEvent.click(screen.getAllByRole('button', { name: '文本卡' }).at(-1)!)
     await screen.findByPlaceholderText(/写点什么/)
     if (label === '灵感') return
     fireEvent.click(screen.getByRole('button', { name: /灵感/ }))
@@ -593,12 +573,10 @@ describe('CanvasTab — the draft row', () => {
     fireEvent.blur(editor)
     expect(mocks.putCard).not.toHaveBeenCalled()
     fireEvent.keyDown(editor, { key: 'Enter' })
-    await waitFor(() => {
-      expect(mocks.putCard).toHaveBeenCalledWith('s1', {
-        canvasId: CANVAS_ID, kind: custom.id, text: '会上其实有人想反对',
-      })
-    })
     await screen.findByText('已建卡')
+    expect(mocks.putCard.mock.calls[0]?.[1]).toMatchObject({
+      canvasId: CANVAS_ID, kind: custom.id, content: { kind: 'text', text: '会上其实有人想反对' },
+    })
     // The draft's work is done: the row goes back to the board that took the card.
     expect(store.source.getSnapshot().tabs).toEqual([
       { id: boardTabId(CANVAS_ID), canvasId: CANVAS_ID, at: { kind: 'board' } },
@@ -621,32 +599,31 @@ describe('CanvasTab — the draft row', () => {
     fireEvent.keyDown(editor, { key: 'Enter', shiftKey: true })
     expect(mocks.putCard).not.toHaveBeenCalled()
     fireEvent.keyDown(editor, { key: 'Enter', metaKey: true })
-    await waitFor(() => {
-      expect(mocks.putCard).toHaveBeenCalledWith('s1', {
-        canvasId: CANVAS_ID, kind: custom.id, text: '只有一行',
-      })
-    })
     await screen.findByText('已建卡')
+    expect(mocks.putCard.mock.calls[0]?.[1]).toMatchObject({
+      canvasId: CANVAS_ID, kind: custom.id, content: { kind: 'text', text: '只有一行' },
+    })
     expect(store.source.getSnapshot().tabs[0]?.at).toEqual({ kind: 'board' })
   })
 
-  it('saves a draft that is only ink, with the drawing placed by its pointer line', async () => {
-    const { mocks, props } = makeBench([board(CANVAS_ID, [card('c_1')])])
-    const { container } = render(<CanvasTab {...props} />)
-    await pickCategory('灵感')
-    await screen.findByPlaceholderText(/写点什么/)
-    // 手绘 adds a drawing block with the pen already out.
-    const add = screen.getByRole('button', { name: '手绘' })
-    fireEvent.click(add)
-    drawOneStroke(container)
-    fireEvent.keyDown(add, { key: 'Enter', metaKey: true })
-    await waitFor(() => {
-      expect(mocks.putCard).toHaveBeenCalledWith('s1', expect.objectContaining({
-        canvasId: CANVAS_ID, kind: 'fragment', text: '![](draw://d1)',
-      }))
-    })
-    const request = mocks.putCard.mock.calls[0]![1] as { drawings?: Record<string, readonly unknown[]> }
-    expect(request.drawings?.d1).toHaveLength(1)
+  it('creates a handwriting-only card from the outer handwriting choice', async () => {
+    const { mocks, store, props } = makeBench([board(CANVAS_ID, [card('c_1')])])
+    render(<CanvasTab {...props} />)
+    fireEvent.click((await screen.findAllByRole('button', { name: '手写卡' })).at(-1)!)
+    expect(store.source.getSnapshot().tabs[0]?.at).toMatchObject({ kind: 'draft', contentKind: 'handwriting' })
+    const svg = await screen.findByRole('img', { name: '手写区域' }) as SVGSVGElement
+    Object.defineProperty(svg, 'getBoundingClientRect', { value: () => ({ left: 0, top: 0, width: 960, height: 600, right: 960, bottom: 600, x: 0, y: 0, toJSON: () => ({}) }) })
+    Object.defineProperty(svg, 'setPointerCapture', { value: () => undefined })
+    fireEvent.pointerDown(svg, { button: 0, pointerId: 1, pointerType: 'pen', pressure: 0.5, clientX: 20, clientY: 30 })
+    fireEvent.pointerMove(svg, { pointerId: 1, pointerType: 'pen', pressure: 0.6, clientX: 100, clientY: 120 })
+    fireEvent.pointerUp(svg, { pointerId: 1, pointerType: 'pen' })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    await waitFor(() => { expect(mocks.putCard).toHaveBeenCalledOnce() })
+    const content = mocks.putCard.mock.calls[0]![1].content as CardContent
+    expect(content.kind).toBe('handwriting')
+    expect(content).not.toHaveProperty('text')
+    expect((content.document as { strokes: readonly unknown[] }).strokes).toHaveLength(1)
+    expect(store.source.getSnapshot().tabs[0]?.at).toEqual({ kind: 'board' })
   })
 
   it('leaves an untouched draft without a question, and asks once about a drafted one', async () => {

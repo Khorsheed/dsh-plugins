@@ -60,7 +60,7 @@ describe('canvas genres', () => {
   it('leaves a canvas without a genre free of every genre key on disk', async () => {
     const { fs, board } = bench()
     const id = await plainCanvas(board)
-    const put = await board.putCard({ canvasId: id, kind: 'fragment', text: '甲' }, SESSION)
+    const put = await board.putCard({ canvasId: id, kind: 'fragment', content: { kind: 'text', text: '甲'  } }, SESSION)
     expect(put.ok).toBe(true)
     const text = await fs.readText(`${STATE}/${id}/canvas.json`)
     expect(text).not.toContain('"genre"')
@@ -138,14 +138,14 @@ describe('canvas genres', () => {
       }),
     })
     const character = categoryOfRole(seeded.board, 'character')!.id
-    const put = await board.putCard({ canvasId: id, kind: character, text: '甲' }, SESSION)
+    const put = await board.putCard({ canvasId: id, kind: character, content: { kind: 'text', text: '甲'  } }, SESSION)
     if (!put.ok) throw new Error(put.error)
     expect(put.board.genre?.version).toBe('novel@2')
     const upgraded = categoryOfRole(put.board, 'foreshadow')!.definition!
     expect(upgraded.fields.map(field => [field.key, field.label])).toEqual([['name', '名称'], ['question', '谜面']])
     expect(upgraded.version).toBe(stored.version + 1)
     // Caught up: the next write leaves the type alone.
-    const again = await board.putCard({ canvasId: id, kind: character, text: '乙' }, SESSION)
+    const again = await board.putCard({ canvasId: id, kind: character, content: { kind: 'text', text: '乙'  } }, SESSION)
     if (!again.ok) throw new Error(again.error)
     expect(categoryOfRole(again.board, 'foreshadow')!.definition).toEqual(upgraded)
   })
@@ -163,12 +163,12 @@ describe('canvas genres', () => {
       categories: [...NOVEL.categories, { role: 'relation', label: '关系' }],
     })
     const character = categoryOfRole(seeded.board, 'character')!.id
-    const put = await board.putCard({ canvasId: id, kind: character, text: '甲' }, SESSION)
+    const put = await board.putCard({ canvasId: id, kind: character, content: { kind: 'text', text: '甲'  } }, SESSION)
     if (!put.ok) throw new Error(put.error)
     const relation = categoryOfRole(put.board, 'relation')
     expect(relation?.label).toBe('关系')
     expect(relation!.order).toBeGreaterThan(Math.max(...seeded.board.categories.map(category => category.order)))
-    const again = await board.putCard({ canvasId: id, kind: character, text: '乙' }, SESSION)
+    const again = await board.putCard({ canvasId: id, kind: character, content: { kind: 'text', text: '乙'  } }, SESSION)
     if (!again.ok) throw new Error(again.error)
     expect(again.board.categories.filter(category => category.role === 'relation')).toHaveLength(1)
   })
@@ -194,7 +194,7 @@ describe('canvas genres', () => {
     const before = await board.readBoard({ canvasId: id })
     if (!before.ok) throw new Error(before.error)
     // One built-in holds a card: it stays on.
-    const kept = await board.putCard({ canvasId: id, kind: 'fragment', text: '一个梦里的灯塔' }, SESSION)
+    const kept = await board.putCard({ canvasId: id, kind: 'fragment', content: { kind: 'text', text: '一个梦里的灯塔'  } }, SESSION)
     if (!kept.ok) throw new Error(kept.error)
     const novel = await board.selectGenre({ canvasId: id, genreId: 'novel' }, SESSION)
     if (!novel.ok) throw new Error(novel.error)

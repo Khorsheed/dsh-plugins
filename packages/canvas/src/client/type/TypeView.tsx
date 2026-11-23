@@ -27,14 +27,14 @@ import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import { cardNameOf } from '../../card-format.ts'
 import { typedTitleOf, type TypeDefinition, type TypeRevision } from '../../card-types.ts'
 import { imageMarkdownOf } from '../../image-token.ts'
-import { hasDrawings, type BoardMutationResult, type CanvasBoard, type CanvasError } from '../../types.ts'
+import { type BoardMutationResult, type CanvasBoard, type CanvasError } from '../../types.ts'
 import type { CanvasTypeViewProps } from '../contract.ts'
 import { categoryLabelMap } from '../category-label.ts'
 import { canvasErrorText } from '../error-text.ts'
 import { base64Of, imageFilesOf, type CanvasImageFile } from '../images.ts'
 import { messageOf } from '../text.ts'
-import { BlockEditor } from '../detail/BlockEditor.tsx'
-import { CardFlow } from '../detail/CanvasDetailView.tsx'
+import { MarkdownEditor } from '../detail/MarkdownEditor.tsx'
+import { CardMarkdown } from '../detail/CardMarkdown.tsx'
 import { DetailCrumbs } from '../detail/DetailCrumbs.tsx'
 import { IconEditOutlineMedium, IconSparkleMedium } from '../icons.tsx'
 import { typedExcerptOf } from '../space/BoardView.tsx'
@@ -175,8 +175,7 @@ export function TypeView(props: CanvasTypeViewProps): ReactNode {
     return typedTitleOf(def, card.fields) || cardNameOf(card) || card.id
   }
   const brief = category.brief ?? ''
-  const briefDrawings = category.briefDrawings ?? {}
-  const hasBrief = brief.trim() !== '' || hasDrawings(briefDrawings)
+  const hasBrief = brief.trim() !== ''
 
   const redesign = definition !== undefined
   const history = category.history ?? []
@@ -330,34 +329,29 @@ export function TypeView(props: CanvasTypeViewProps): ReactNode {
           <div className={css.briefBox}>
             {editing ? (
               <div className={css.briefEditor}>
-                <BlockEditor
-                  t={t}
+                <MarkdownEditor
                   text={brief}
-                  drawings={briefDrawings}
                   submitOn="mod-enter"
                   placeholder={t('type.briefPlaceholder')}
                   autoFocus
                   hint={t('type.briefHint')}
-                  saveLabel={t('block.save')}
                   markdownLabels={markdownLabels}
                   pathImages={pathImages}
-                  notify={showToast}
-                  uploadImages={uploadImages}
                   onPaste={onPaste}
-                  onSave={(text, drawings) => {
+                  onSave={text => {
                     setEditing(false)
                     const trimmed = text.trim()
-                    if (trimmed === brief && JSON.stringify(drawings) === JSON.stringify(briefDrawings)) return
-                    if (sessionId === undefined) return
-                    void run(() => setTypeBrief(sessionId, { canvasId, kind, brief: trimmed, drawings }))
+                    if (trimmed === brief || sessionId === undefined) return
+                    void run(() => setTypeBrief(sessionId, { canvasId, kind, brief: trimmed }))
                       .then(value => landed(value, 'type.briefSaved'))
                   }}
                   onCancel={() => { setEditing(false) }}
+                  actions={{ cancelLabel: t('block.cancel'), saveLabel: t('block.save') }}
                 />
               </div>
             ) : hasBrief ? (
               <div className={css.brief}>
-                <CardFlow t={t} text={brief} drawings={briefDrawings} labels={markdownLabels} pathImages={pathImages} />
+                <CardMarkdown text={brief} labels={markdownLabels} pathImages={pathImages} />
               </div>
             ) : (
               <p className={css.none}>{t('type.briefEmpty')}</p>

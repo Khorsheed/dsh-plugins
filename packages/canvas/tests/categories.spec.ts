@@ -297,7 +297,7 @@ describe('the store: every card write asks THIS board', () => {
     const { fs, board, fileOf } = harness()
     const created = await createBoard(board)
     const id = created.id
-    const put = await board.putCard({ canvasId: id, kind: 'fragment', text: '沉默并不总是因为恐惧' }, SESSION)
+    const put = await board.putCard({ canvasId: id, kind: 'fragment', content: { kind: 'text', text: '沉默并不总是因为恐惧'  } }, SESSION)
     if (!put.ok) throw new Error('expected a card')
     // The exact shape an upgraded canvas has on disk: everything but the catalog.
     const file = fileOf(id)
@@ -322,16 +322,16 @@ describe('the store: every card write asks THIS board', () => {
     ]
     expect((await board.setCategories({ canvasId: id, categories: catalog }, SESSION)).ok).toBe(true)
 
-    const landed = await board.putCard({ canvasId: id, kind: CAT, text: '反对意见也可以是数据' }, SESSION)
+    const landed = await board.putCard({ canvasId: id, kind: CAT, content: { kind: 'text', text: '反对意见也可以是数据'  } }, SESSION)
     expect(landed.ok).toBe(true)
     if (!landed.ok) return
     expect(landed.board.cards[landed.board.cards.length - 1]?.kind).toBe(CAT)
 
     // Retired: no new cards, even though the row and its old cards still exist.
-    expect(await board.putCard({ canvasId: id, kind: CAT2, text: '进不来' }, SESSION))
+    expect(await board.putCard({ canvasId: id, kind: CAT2, content: { kind: 'text', text: '进不来'  } }, SESSION))
       .toMatchObject({ ok: false, error: 'invalid-name' })
     // Unknown: a legal id that this canvas never adopted.
-    expect(await board.putCard({ canvasId: id, kind: 'cat_999999999zz', text: '进不来' }, SESSION))
+    expect(await board.putCard({ canvasId: id, kind: 'cat_999999999zz', content: { kind: 'text', text: '进不来'  } }, SESSION))
       .toMatchObject({ ok: false, error: 'invalid-name' })
   })
 
@@ -339,7 +339,7 @@ describe('the store: every card write asks THIS board', () => {
     const { board } = harness()
     const created = await createBoard(board)
     const id = created.id
-    const first = await board.putCard({ canvasId: id, kind: 'reference', text: '一份排期记录' }, SESSION)
+    const first = await board.putCard({ canvasId: id, kind: 'reference', content: { kind: 'text', text: '一份排期记录'  } }, SESSION)
     if (!first.ok) throw new Error('expected the card to land')
     const cardId = first.board.cards[first.board.cards.length - 1]!.id
     expect((await board.setCategories(
@@ -363,7 +363,7 @@ describe('the store: every card write asks THIS board', () => {
     const catalog = [...created.categories.map(row => ({ ...row })), { id: CAT, label: '反方观点', order: 60, enabled: true }]
     const withCat = await board.setCategories({ canvasId: id, categories: catalog }, SESSION)
     if (!withCat.ok) throw new Error('expected the catalog to land')
-    const put = await board.putCard({ canvasId: id, kind: 'question', text: '为什么没人说？' }, SESSION)
+    const put = await board.putCard({ canvasId: id, kind: 'question', content: { kind: 'text', text: '为什么没人说？'  } }, SESSION)
     if (!put.ok) throw new Error('expected a question card')
     const cardId = put.board.cards[put.board.cards.length - 1]!.id
     expect(put.board.cards.find(c => c.id === cardId)?.question).toEqual({ state: 'open' })
@@ -406,7 +406,7 @@ describe('the store: every card write asks THIS board', () => {
     const { fs, board, fileOf } = harness()
     const created = await createBoard(board)
     const id = created.id
-    const withCards = await board.putCard({ canvasId: id, kind: 'fragment', text: '沉默并不总是因为恐惧' }, SESSION)
+    const withCards = await board.putCard({ canvasId: id, kind: 'fragment', content: { kind: 'text', text: '沉默并不总是因为恐惧'  } }, SESSION)
     if (!withCards.ok) throw new Error('expected a card')
     const proposed = await board.proposeCard({ canvasId: id, kind: 'fragment', text: '一条待确认的灵感' }, SESSION)
     if (!proposed.ok) throw new Error('expected a proposal')
@@ -449,7 +449,7 @@ describe('the store: every card write asks THIS board', () => {
     const catalog = [...created.categories.map(row => ({ ...row })), { id: CAT, label: '反方观点', order: 60, enabled: true }]
     const withCat = await board.setCategories({ canvasId: id, categories: catalog }, SESSION)
     if (!withCat.ok) throw new Error('expected the catalog to land')
-    const put = await board.putCard({ canvasId: id, kind: CAT, text: '一张自定义卡' }, SESSION)
+    const put = await board.putCard({ canvasId: id, kind: CAT, content: { kind: 'text', text: '一张自定义卡'  } }, SESSION)
     if (!put.ok) throw new Error('expected the custom card to land')
 
     // Hand-edit the file: someone deleted the custom row and renamed nothing.

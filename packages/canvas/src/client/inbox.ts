@@ -96,7 +96,7 @@ export function createCanvasInbox(
       const put = await remote().putCard(sessionId, {
         canvasId: request.canvasId,
         kind: category.id,
-        text: request.text,
+        content: { kind: 'text', text: request.text },
         ...(request.source === undefined ? {} : { source: request.source }),
       })
       if (!put.ok) return { ok: false, error: put.error.message }

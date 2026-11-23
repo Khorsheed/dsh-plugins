@@ -33,14 +33,14 @@ import type {} from '../locales.ts'
 import { categoryColorOf, categoryLabelMap, kindIconOf } from '../category-label.ts'
 import { basenameOf } from '../text.ts'
 import { FollowUp } from '../follow-up.tsx'
-import { firstDrawingOf, withoutDrawLines } from '../../blocks.ts'
+import { withoutDrawLines } from '../../text-blocks.ts'
 import { cardNameOf, detectCardFormat, htmlTitleOf, opensWithHeading } from '../../card-format.ts'
 import { typedTitleOf, type TypeDefinition } from '../../card-types.ts'
 import { TypedFace, type CardNameOf } from '../type/fields.tsx'
 import { withHtmlBlocksMarked } from '../../html-blocks.ts'
-import { DrawFigure } from '../detail/DrawFigure.tsx'
+import { HandwritingPreview } from '../content.tsx'
 import { CardTextarea } from './CardTextarea.tsx'
-import { DraftTile, type NewCardSlot } from './DraftTile.tsx'
+import { DraftTile, NewCardButtons, type NewCardSlot } from './DraftTile.tsx'
 import { useDismiss } from '../use-dismiss.ts'
 import { IconCheckDoubleOutline16, IconSlidersOutline16, IconSparkFill16 } from '../icons-local.tsx'
 import { MoreMenu } from '../more-menu.tsx'
@@ -191,11 +191,8 @@ function CardSummary({ t, card, definition, nameOf }: {
   readonly definition?: TypeDefinition | undefined
   readonly nameOf: CardNameOf
 }): ReactNode {
-  // A drawing is content, so the board shows it (demand ④): a card whose body
-  // is ink would otherwise read as a card with nothing in it.
-  const ink = firstDrawingOf(card.text, card.drawings)
-  const thumb = ink.length === 0 ? null : (
-    <div className={css.cardDraw}><DrawFigure strokes={ink} /></div>
+  const thumb = card.handwriting === undefined ? null : (
+    <div className={css.cardDraw}><HandwritingPreview document={card.handwriting} /></div>
   )
   // Format wins over kind: an HTML card renders a compact placeholder on the
   // board (the full sandbox render is the detail page's), never the raw markup.
@@ -547,6 +544,9 @@ export function BoardView({
           the category can change (or the picked cards be acted on) from
           anywhere down the grid. */}
       <div className={css.boardHead}>
+        {newCard !== undefined && chips.length > 0 && (
+          <div className={css.newCardTop}><NewCardButtons t={t} slot={newCard} defaultKind={draftKind} /></div>
+        )}
         {/* The row's tools ride the kit's tools slot, outside the sideways
             scroll so they never slide away: ✓✓ lights only while there is
             something new to mark, and 管理分类 is an icon beside it rather

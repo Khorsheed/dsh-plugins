@@ -67,9 +67,9 @@ function bench(options: {
 async function seedBoard(board: CanvasBoardService): Promise<{ canvas: CanvasBoard; cardA: string; cardB: string }> {
   const created = await board.createCanvas({ title: '雨夜', attachedWorkspaces: [WS] }, SESSION)
   if (!created.ok) throw new Error(created.error)
-  const a = await board.putCard({ canvasId: created.board.id, kind: 'fragment', text: '甲' }, SESSION)
+  const a = await board.putCard({ canvasId: created.board.id, kind: 'fragment', content: { kind: 'text', text: '甲'  } }, SESSION)
   if (!a.ok) throw new Error(a.error)
-  const b = await board.putCard({ canvasId: created.board.id, kind: 'fragment', text: '乙' }, SESSION)
+  const b = await board.putCard({ canvasId: created.board.id, kind: 'fragment', content: { kind: 'text', text: '乙'  } }, SESSION)
   if (!b.ok) throw new Error(b.error)
   return { canvas: b.board, cardA: b.board.cards[0]!.id, cardB: b.board.cards[1]!.id }
 }

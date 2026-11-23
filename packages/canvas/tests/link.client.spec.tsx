@@ -371,8 +371,7 @@ const infoOf = async (): Promise<string> => {
  * an SVG element's `viewBox` can only be read back by hand — and a node always
  * carries an icon svg (the pen button), which is not the figure.
  */
-const figureOf = (node: HTMLElement): SVGSVGElement | undefined => [...node.querySelectorAll('svg')]
-  .find(candidate => candidate.getAttribute('viewBox') === '0 0 600 400')
+const figureOf = (node: HTMLElement): SVGSVGElement | undefined => node.querySelector('[data-handwriting-preview]') ?? undefined
 
 /** Press and release without travelling: under the 3px threshold, so a click. */
 function tap(el: Element, at: Point = { x: 10, y: 10 }): void {
@@ -490,7 +489,10 @@ describe('LinkView — the stage mounts from the board', () => {
   it('fills an empty body with the 「（空卡）」 placeholder, ghosts a proposal, and shows a drawn one as ink', async () => {
     const drawn = card('c_ink', {
       text: '',
-      drawings: { main: [{ pts: [{ x: 100, y: 100, w: 5 }, { x: 300, y: 200, w: 4 }], color: 'ink' }] },
+      handwriting: {
+        version: 1, width: 960, height: 600, background: 'grid', paperColor: '#ffffff', images: [],
+        strokes: [{ id: 's1', tool: 'pen', color: '#252a33', size: 'medium', points: [{ x: 20, y: 30, pressure: 0.7 }, { x: 80, y: 90, pressure: 0.8 }] }],
+      },
     })
     const bench = makeHarness({
       boards: [board(CANVAS_ID, [card('c_1'), card('c_2', { text: '' }), card('c_ghost', { status: 'proposed' }), drawn])],
