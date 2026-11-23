@@ -5,22 +5,20 @@
  * figure rides the durable whole-log projections through the framework's
  * `useProjection` seat: `sessionStats` for turn/step counts and wall times,
  * `tokenUsage` for billing. A key with no served value drops its groups;
- * with neither projection served the row does not render at all (silent
+ * with neither projected nor member activity the row does not render (silent
  * degrade). Unlike the official row there is no window-fold fallback — the
  * takeover has no business re-deriving what the host already projects.
  *
  * Semantics: the projected figures are the ROOM SESSION's own — its main
- * agent's turns and billing. Members consume in their own child sessions, so
- * when the room has member runs the row adds a members chip (how many
- * members worked, their billed tokens) whose breakdown lists each member's
- * model, rounds, total / input / cache-hit share / output and run time from the
- * room's execution records.
+ * agent's turns and billing. The members chip includes that native DSH activity
+ * alongside each CLI member's child-session execution records, with model,
+ * rounds, total / input / cache-hit share / output and run time per member.
  */
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { UseProjection } from '@deepseek-ai/dsh-api-session-controller/client'
 // Type-only: merges the sessionStats key into SessionProjectionMap for useProjection.
-import type {} from '@deepseek-ai/dsh-session-stats/client'
+import type { SessionStatsProjection } from '@deepseek-ai/dsh-session-stats/client'
 import type { TokenUsageProjection } from '@deepseek-ai/dsh-token-meter/client'
 import type { RoomComposerInjected, RoomComposerProps } from './slots.ts'
 import type { RoomState } from '../types.ts'
@@ -108,16 +106,21 @@ export interface MemberUsage {
 }
 
 /**
- * Per-member usage from the room's execution records: every run but the
- * main agent's (its turns are the projected figures already), in roster
- * order. Runs group by member id, so a renamed member stays one row under
- * its current name. Members without a run do not appear.
+ * Per-member usage in roster order. CLI rows come from their execution records;
+ * the native DSH row comes from the room session's whole-log projections.
  * @param state - the replayed room state.
- * @returns one row per member that ran.
+ * @param stats - the room session's turn and wall-time projection.
+ * @param tokenUsage - the room session's billing projection.
+ * @returns one row per member with recorded activity.
  */
-export function memberUsage(state: RoomState | undefined): readonly MemberUsage[] {
+export function memberUsage(
+  state: RoomState | undefined,
+  stats?: SessionStatsProjection | undefined,
+  tokenUsage?: TokenUsageProjection | undefined,
+): readonly MemberUsage[] {
   if (state === undefined) return []
   const byId = new Map(state.members.flatMap(member => member.id === undefined ? [] : [[member.id, member] as const]))
+  const native = state.members.find(member => member.kind === 'main-agent')
   const main = new Set(state.members.filter(member => member.kind === 'main-agent').map(member => member.name))
   const rows = new Map<string, { member: string; model?: string; rounds: number; tokens: number; input?: number; cacheRead?: number; output?: number; elapsedMs: number }>()
   for (const run of state.executions ?? []) {
@@ -140,6 +143,21 @@ export function memberUsage(state: RoomState | undefined): readonly MemberUsage[
     if (run.model !== undefined) row.model = run.model
     rows.set(key, row)
   }
+  const input = tokenUsage === undefined ? undefined : billedInputTokens(tokenUsage)
+  if (native !== undefined && ((stats?.turns ?? 0) > 0 || (input ?? 0) > 0 || (tokenUsage?.outputTokens ?? 0) > 0)) {
+    rows.set(native.id ?? native.name, {
+      member: native.name,
+      ...native.model === undefined ? {} : { model: native.model },
+      rounds: stats?.turns ?? 0,
+      tokens: (input ?? 0) + (tokenUsage?.outputTokens ?? 0),
+      ...tokenUsage === undefined ? {} : {
+        input: billedInputTokens(tokenUsage),
+        cacheRead: tokenUsage.cacheReadTokens,
+        output: tokenUsage.outputTokens,
+      },
+      elapsedMs: (stats?.llmMs ?? 0) + (stats?.toolMs ?? 0),
+    })
+  }
   const order = state.members.map(member => member.name)
   return [...rows.values()]
     .sort((a, b) => order.indexOf(a.member) - order.indexOf(b.member))
@@ -160,7 +178,9 @@ export interface RoomStatsLineProps {
 }
 
 export const RoomStatsLine = memo(function RoomStatsLine({ useProjection, state, membersOnly = false, renderMemberTools, coordinatorSession, t }: RoomStatsLineProps): ReactNode {
-  const members = memberUsage(state)
+  const stats = useProjection('sessionStats')
+  const usage = useProjection('tokenUsage')
+  const members = memberUsage(state, stats, usage)
   // CLI members with a session: the 上下文 column and the chip's attention dot read them.
   const sessions = new Map((state?.members ?? []).flatMap(member => member.childSessionId === undefined || member.kind === 'main-agent' ? [] : [[member.name, member.childSessionId as string] as const]))
   const coordinatorName = coordinatorSession === undefined ? undefined : state?.members.find(member => member.childSessionId === coordinatorSession)?.name
@@ -176,8 +196,6 @@ export const RoomStatsLine = memo(function RoomStatsLine({ useProjection, state,
     document.addEventListener('keydown', close)
     return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', close) }
   }, [open])
-  const stats = useProjection('sessionStats')
-  const usage = useProjection('tokenUsage')
   // Pipe-separated groups, mirroring the official assembly; a group with no
   // data drops out whole.
   const groups: string[] = []
