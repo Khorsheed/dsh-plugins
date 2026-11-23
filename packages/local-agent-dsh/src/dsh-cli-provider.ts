@@ -11,7 +11,7 @@
  * @module @khorsheed/dsh-local-agent-dsh/dsh-cli-provider
  */
 
-import { localModelLaunch } from './model-launch.ts'
+import { localModelLaunch, messagesSearchLaunchEnv } from './model-launch.ts'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
@@ -673,7 +673,7 @@ export async function startDshCliRun(
   // Resolve the sub-dsh credential BEFORE spawning: the key travels in the
   // explicit env layer, which is the only way past the shared env scrub.
   const modelEnv = spec.exec === undefined ? (await localModelLaunch(ctx, config, spec.model)).env
-    : { DEEPSEEK_API_KEY: await resolveApiKey(ctx, config) }
+    : { DEEPSEEK_API_KEY: await resolveApiKey(ctx, config), ...await messagesSearchLaunchEnv(ctx, config) }
   const turn = spec.resume?.turn ?? 1
   // The turn opens at the real spawn moment so the timing projection
   // measures actual CLI runtime.

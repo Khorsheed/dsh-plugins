@@ -51,6 +51,7 @@ scoped home（`$DSH_HOME/local-agent/dsh`）被有意保留——里面存着子
 | `unitHeadlessBundleDir` | 不写 | 只给**容器轮**用的 headless bundle 路径（单元文件系统里的路径）。写了之后宿主轮的子 profile 链向本实例自己的安装，容器轮改用 `<profileName>-unit` 孪生子 profile 链向这里，见下文「双文件系统契约」 |
 | `permissions` | 不写（跟随 dsh-base） | 子 dsh 的权限档：`read-only` / `workspace-write` / `danger-full-access`，由 provisioning 写进子 profile 的 patch 层，见下文「权限边界」 |
 | `model` | 不写（跟随宿主默认） | 每轮委派以它起子 dsh（`--model <provider/model>`），见下文「默认模型」 |
+| `messagesSearch` | 不写（固定 Search API） | rc.5 起显式选用官方 Messages 搜索；可配 `baseURL` / `apiKeyEnv` / `model` / `maxTokens` / `maxUses`，见下文「Messages 搜索」 |
 | `live` | `false` | 长驻驱动：每成员常驻一个 `--serve` 子 dsh 进程，委派 = 向活着的 runtime 发 turn（runtime 级优雅中断、事件推送镜像）；关闭或通道不可用即回一次性 exec 路径 |
 | `liveIdleMs` | `1800000`（30 分钟） | 长驻 runtime 的空闲回收时限 |
 
@@ -73,6 +74,25 @@ T30a 给三家 CLI harness 加了 `model` 插件配置键时，dsh 没拿到—�
 **这不是评测的缺口。**评测 run 的条件在建立时冻结：run 跑到一半改这个键，下一轮的模型回读会发现声明模型 ≠ 实测模型，run 直接判为 misattributed 而失败（冻结决策 5）。
 
 **评测快照（effectiveSettings）。** 本 harness 向注册表声明的公平性设置快照有 drive(exec/live)、端点未固定、CLI 版本(拿委派真正要 spawn 的那条 launch argv 去问 `--version`,按入口脚本路径+mtime 缓存——Desktop 使用其官方 CLI，其他环境复制父实例自己的 build)与已配置模型(读宿主 `agentDefaultModel` 的当前选择,`provider/model` 格式——无头子 dsh 继承它;服务缺位或选择不可读就不给字段,绝不猜值)：`sandbox` 是子 profile 钉住的权限档，**配了才报**（缺位仍然是诚实的条件输入——这个作用域不钉边界，跑的就是 dsh-base 组成的那一档），端点即宿主实例的模型配置，本 provider 从不覆盖。`/dsh status` 与 `LocalAgentStatus` Remote 附带同一份快照。
+
+### Messages 搜索（`messagesSearch`）
+
+**不写 = 继续固定 DeepSeek Search API + 本地 HTTP 抓取**，与第一轮兼容基线相同，也不跟随 rc.5 的自动模型路由。**写了 = 显式选用官方 `deepseek-official` Messages provider**，本地 HTTP 抓取不变；`messagesSearch: {}` 就使用官方全部默认值。该选项要求宿主 0.2.2-rc.5，旧宿主不要配置。
+
+```yaml
+messagesSearch:
+  baseURL: https://api.deepseek.com/anthropic/v1
+  apiKeyEnv: MESSAGES_SEARCH_KEY
+  model: deepseek-v4-flash
+  maxTokens: 4096
+  maxUses: 5
+```
+
+这些值只配置**辅助搜索**，不会从聊天模型的 `baseURL`、网关或凭据推导。缺省 `apiKeyEnv` 走官方 `DEEPSEEK_API_KEY` / DeepSeek 账号授权链。自定义引用必须是环境变量式名称；父实例从凭据服务取值，经既有显式环境层传给 live、exec 和容器轮子 dsh，不写进 profile、日志或 argv。自定义钥匙变化会进入常驻 runtime 的内存指纹，下一轮重建；profile 中只保留引用名。没有可用凭据时明确失败，不静默换路。
+
+官方 `web/deepseek-search-llm-request` 会随子会话镜像，live 推送与文件对账共享去重计数。它保留端点、API 版本和脱敏请求体，不包含响应或 usage；Context Lens 将其单列为搜索事实，不纳入普通模型请求编号或 token 汇总，不能据此声称精确成本。精确成本需要上游补响应/usage。
+
+`messagesSearch` 及其非密钥设置只在该选项存在时进入 `effectiveSettings`，默认条件的哈希不变。改变搜索提供方、端点、模型或上限后，评测必须新开 run、重新 provision 并记录新装置基线，不能与历史 run 混比。
 
 ## Compatibility
 

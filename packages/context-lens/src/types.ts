@@ -549,6 +549,18 @@ export interface ListTurnsResult {
 /** A JSON value as recorded in a session log (the room's decision calls). */
 export type LensJsonValue = null | boolean | number | string | LensJsonValue[] | { [key: string]: LensJsonValue }
 
+/** The official secret-free Messages search request; no response or usage is recorded. */
+export interface MessagesSearchRequest {
+  seq?: number
+  at?: number
+  endpoint: string
+  apiVersion: string
+  model?: string
+  maxTokens?: number
+  maxUses?: number
+  body: { [key: string]: LensJsonValue }
+}
+
 /**
  * One decision-model call the room made on its own (a `room/decision` event
  * carrying a call), shown as a request in the turn's 房间 tab. Read
@@ -649,6 +661,8 @@ export interface AgentScopeOverview {
    * Absent while the scope holds no captured content yet.
    */
   origin?: CaptureOrigin
+  /** Auxiliary Messages calls in this scope, kept outside model-request and usage aggregates. */
+  searchRequests?: MessagesSearchRequest[]
   requests: RequestListItem[]
 }
 

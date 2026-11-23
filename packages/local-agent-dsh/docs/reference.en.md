@@ -51,6 +51,7 @@ The scoped home (`$DSH_HOME/local-agent/dsh`) is kept on purpose — it holds th
 | `unitHeadlessBundleDir` | unset | headless bundle path for **container rounds only** (a path in the unit's filesystem). When set, the host round's sub-profile links to this instance's own installation and container rounds use a `<profileName>-unit` twin sub-profile linking here — see "the dual-filesystem contract" below |
 | `permissions` | unset (follows dsh-base) | the sub-dsh's permission preset: `read-only` / `workspace-write` / `danger-full-access`, written into the sub-profile's patch layer by provisioning — see "Permission boundary" |
 | `model` | unset (follows the host default) | every delegation round starts the sub-dsh with it (`--model <provider/model>`) — see "Default model" |
+| `messagesSearch` | unset (Search API pinned) | On rc.5, explicitly select official Messages search; optional `baseURL` / `apiKeyEnv` / `model` / `maxTokens` / `maxUses`, see “Messages search” below |
 | `live` | `false` | live driver: one resident `--serve` sub-dsh process per member; a delegation round is a turn sent to the living runtime (runtime-level graceful interrupt, push-mode mirroring); off — or a channel that cannot come up — means the one-shot exec path |
 | `liveIdleMs` | `1800000` (30 min) | idle lifetime of a resident runtime before reclaim |
 
@@ -73,6 +74,25 @@ The rich directory additionally retains public adapter labels, resolved route na
 **This is not an evaluation gap.** A run freezes its condition at setup: change the key mid-run and the next round's model read-back sees declared ≠ observed and fails the run as misattributed (frozen decision 5).
 
 **Evaluation snapshot (`effectiveSettings`).** The harness's fairness snapshot carries the drive (exec/live), the no-pinned-endpoint flag, the CLI version (the very launch argv a delegation spawns, asked `--version`, cached against that entry script's path + mtime — Desktop uses its official CLI, while other hosts replicate the parent instance's own build), and the configured model (the host `agentDefaultModel` selection the sub-dsh inherits, formatted `provider/model`; when the service is absent or the selection unreadable the field drops out — never guessed): `sandbox` is the permission preset the sub-profile pins, reported **only when one is configured** (absence is still the honest condition-hash input — this scope pins no boundary and runs what dsh-base composes), and the endpoint is the host instance's model config, which this provider never overrides. `/dsh status` and the `LocalAgentStatus` Remote attach the same snapshot.
+
+### Messages search (`messagesSearch`)
+
+**Unset means DeepSeek Search API plus local HTTP fetch stays pinned**, exactly as in the compatibility baseline, rather than following rc.5's automatic model routing. **Set means explicitly selecting the official `deepseek-official` Messages provider**, with local HTTP fetch unchanged; `messagesSearch: {}` uses every official default. This option requires host 0.2.2-rc.5 — do not configure it on an older host.
+
+```yaml
+messagesSearch:
+  baseURL: https://api.deepseek.com/anthropic/v1
+  apiKeyEnv: MESSAGES_SEARCH_KEY
+  model: deepseek-v4-flash
+  maxTokens: 4096
+  maxUses: 5
+```
+
+These values configure **auxiliary search only**; no URL, gateway or credential is inferred from the conversation model. An unset `apiKeyEnv` follows the official `DEEPSEEK_API_KEY` / DeepSeek account authorization chain. A custom reference must be an environment-variable-style name: the parent resolves it through its credential service and forwards the value through the existing explicit environment layer to live, exec and container children, never into a profile, transcript or argv. A custom key rotation joins the resident runtime's in-memory fingerprint and rebuilds it on the next round; only the reference name is persisted. A missing credential fails loudly rather than silently switching routes.
+
+The official `web/deepseek-search-llm-request` event crosses the child-session mirror, with live push and file reconciliation sharing one dedupe count. It carries the endpoint, API version and secret-free request body, but no response or usage. Context Lens shows it separately as search evidence, outside ordinary request numbering and token totals, so it cannot support an exact-cost claim. Exact cost needs upstream response/usage data.
+
+`messagesSearch` and its non-secret settings enter `effectiveSettings` only when configured, leaving default condition hashes unchanged. After changing provider, endpoint, model or limits, evaluation needs a new run, fresh provisioning and a new apparatus baseline rather than comparison with historical runs.
 
 ## Compatibility
 

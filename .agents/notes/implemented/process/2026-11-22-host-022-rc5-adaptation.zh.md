@@ -18,7 +18,7 @@ message-tools 识别 `assistant/attempt` 流内的 `CONTENT_REFUSED` 并在恢�
 
 子 dsh headless patch、独立 eval profile 与 eval-suite 显式保留 `searchProvider: deepseek-search-api` 和 `fetchProvider: http`，使委派轮次与评测装置保持 rc.5 前行为，也覆盖自定义模型网关。普通开发、写作、学习与游戏开发模式继续继承官方自动搜索选择。独立性检查器和 eval-suite 自己的规范只放行这一条非成员 `web` 覆盖，不放行任意 bundle 覆盖。
 
-不退役任何整包或仍有效的上游绕行。reader 的原始抓取提供方、capture、collaboration、local-agent 的中断 wire 与 context-lens 的滚动适配仍然必要。独立产品批以后可以把拒答映射为子代理 `refusal`、阻止 eval 将其视为基础设施失败，并提供显式配置的 Messages 搜索；这些产品变化不藏进本轮兼容。
+不退役任何整包或仍有效的上游绕行。reader 的原始抓取提供方、capture、collaboration、local-agent 的中断 wire 与 context-lens 的滚动适配仍然必要。独立产品批随后已将[拒答映射为子代理 `refusal` 与 eval 模型结果](../bug-fix/2026-11-23-subagent-refusal-outcomes.zh.md)，并加入[显式配置的 Messages 搜索与仅限请求的观测](../feature/2026-11-23-explicit-messages-search.zh.md)；这些产品变化没有藏进本轮兼容。
 
 ## Alternatives considered
 

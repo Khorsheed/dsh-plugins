@@ -18,7 +18,7 @@ Message-tools recognizes `CONTENT_REFUSED` inside an `assistant/attempt` stream 
 
 The sub-dsh headless patch, standalone eval profile and eval-suite explicitly retain `searchProvider: deepseek-search-api` and `fetchProvider: http`. This preserves the pre-rc.5 behavior for delegated runs and the evaluation apparatus, including custom model gateways. Ordinary development, writing, learning and game-development modes still inherit the official automatic search selection. The independence checker and eval-suite's own spec allow exactly this one non-member `web` override, not arbitrary bundle overrides.
 
-No whole package or active upstream workaround retires. In particular, reader's raw-fetch provider, capture, collaboration, the local-agent interrupt wire and context-lens scrolling remain necessary. The independent product batch may later map refusals to subagent `refusal`, stop eval from treating them as infrastructure failures, and offer explicitly configured Messages search; those product changes are not hidden in this compatibility wave.
+No whole package or active upstream workaround retires. In particular, reader's raw-fetch provider, capture, collaboration, the local-agent interrupt wire and context-lens scrolling remain necessary. The independent product batch subsequently mapped [refusals to subagent `refusal` and eval model outcomes](../bug-fix/2026-11-23-subagent-refusal-outcomes.md), and added [explicitly configured Messages search with request-only observability](../feature/2026-11-23-explicit-messages-search.md); those product changes were not hidden in this compatibility wave.
 
 ## Alternatives considered
 

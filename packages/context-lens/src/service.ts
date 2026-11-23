@@ -41,6 +41,7 @@ import {
   foldLogRows,
   IN_PROCESS_PROVIDERS,
   isSessionLogReader,
+  messagesSearchRequestOf,
   openCursor,
   reconstructSession,
   type SessionLogCursor,
@@ -237,6 +238,12 @@ export class InspectorService {
       return
     }
 
+    if (eventType === 'web/deepseek-search-llm-request') {
+      const request = messagesSearchRequestOf(event.data as unknown as Record<string, unknown>, event)
+      if (request !== undefined) this.store.noteMessagesSearch(sessionId, request)
+      return
+    }
+
     switch (event.type) {
       case 'turn/start':
         this.store.turnStart(sessionId, event.data.turn, at, event.seq)
@@ -417,6 +424,7 @@ export class InspectorService {
       for (const request of foldLogRows(cursor, events, {
         replacement: fact => this.store.noteReplacement(rootSessionId, fact),
         execution: record => this.store.noteExecution(childId, record),
+        searchRequest: (hostTurn, request) => this.store.appendLogMessagesSearch(rootSessionId, childId, hostTurn, request),
         // An external member's catalog rows are its CLI's own subagents
         // (local-agent grandchild sessions): one more view under the member.
         // A host-native child's nesting stays as it is.

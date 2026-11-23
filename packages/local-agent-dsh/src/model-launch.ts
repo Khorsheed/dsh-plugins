@@ -52,6 +52,27 @@ export interface LocalModelLaunch {
   readonly fingerprint: string
 }
 
+/** Resolve only an explicitly separate Messages credential; default and account routes stay official. */
+export async function messagesSearchLaunchEnv(ctx: Context, config: LocalAgentDshConfig): Promise<Record<string, string>> {
+  const ref = config.messagesSearch?.apiKeyEnv?.trim()
+  const customRef = ref === undefined || ref === '' || ref === 'DEEPSEEK_API_KEY' ? undefined : ref
+  if (customRef === undefined) return {}
+  const credential = await ctx.get('credentials')?.resolve(credentialRef(customRef))
+  if (!credential?.value) throw new Error(`subagent-dsh: credential ${customRef} is unavailable for Messages search`)
+  return { [customRef]: credential.value }
+}
+
+async function withMessagesSearch(ctx: Context, config: LocalAgentDshConfig, env: Record<string, string>): Promise<LocalModelLaunch> {
+  if (config.messagesSearch === undefined) {
+    return { env, fingerprint: createHash('sha256').update(JSON.stringify(env)).digest('hex') }
+  }
+  const launchEnv = { ...env, ...await messagesSearchLaunchEnv(ctx, config) }
+  return {
+    env: launchEnv,
+    fingerprint: createHash('sha256').update(JSON.stringify({ env: launchEnv, messagesSearch: config.messagesSearch ?? null })).digest('hex'),
+  }
+}
+
 /** Snapshot only the selected local route and resolve only its explicitly named credential. */
 export async function localModelLaunch(ctx: Context, config: LocalAgentDshConfig, model?: string): Promise<LocalModelLaunch> {
   const provider = model?.includes('/') ? model.slice(0, model.indexOf('/')) : 'deepseek-official'
@@ -67,7 +88,7 @@ export async function localModelLaunch(ctx: Context, config: LocalAgentDshConfig
       [ACCOUNT_ORIGIN_ENV]: new URL(baseURL).origin,
       [ACCOUNT_TOKEN_ENV]: token,
     }
-    return { env, fingerprint: createHash('sha256').update(JSON.stringify(env)).digest('hex') }
+    return withMessagesSearch(ctx, config, env)
   }
   let inherited: ObjectValue, ref: string, keyName: string
   if (provider === 'deepseek-official') {
@@ -87,5 +108,5 @@ export async function localModelLaunch(ctx: Context, config: LocalAgentDshConfig
   const credential = await ctx.get('credentials')?.resolve(credentialRef(ref))
   if (!credential?.value) throw new Error(`subagent-dsh: credential ${ref} is unavailable for model provider "${provider}"`)
   const env = { [MODEL_CONFIG_ENV]: JSON.stringify(inherited), [keyName]: credential.value }
-  return { env, fingerprint: createHash('sha256').update(JSON.stringify(env)).digest('hex') }
+  return withMessagesSearch(ctx, config, env)
 }

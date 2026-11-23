@@ -397,6 +397,47 @@ describe('mirrorDshSession', () => {
     expectStepBoundaries(child)
   })
 
+  it('mirrors the secret-free Messages request once without adding answer text or usage', async () => {
+    const home = tempHome()
+    const search = {
+      type: 'web/deepseek-search-llm-request', seq: 2, time: 3,
+      data: {
+        endpoint: 'https://search.example/anthropic/v1/messages', apiVersion: '2023-06-01',
+        body: {
+          model: 'search-model', max_tokens: 2048,
+          messages: [{ role: 'user', content: [{ type: 'text', text: 'Perform a web search for the query: rc5' }] }],
+          tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3 }],
+          thinking: { type: 'disabled' },
+        },
+      },
+    }
+    const rows = [
+      { type: 'session', version: 0, id: 'x' },
+      { type: 'turn/start', seq: 0, time: 1, data: { turn: 1 } },
+      stepLine('step/start', 1, 1), search, assistantLine(1, '回复'), stepLine('step/end', 1, 1),
+    ]
+    writeSubDshSession(home, 'child-search', rows)
+    const child = Session.create(SessionId('child-search'))
+    child.append('turn/start', { turn: 1 })
+    const first = await mirrorDshSession(fakeCtx(), child, home, 'child-search')
+    expect(first.total).toBe(4)
+    expect(first.texts).toEqual(['回复'])
+    expect(first.usage).toEqual({ inputTokens: 100, outputTokens: 10 })
+    expect(child.snapshotEvents().filter(event => event.type === 'web/deepseek-search-llm-request')).toHaveLength(1)
+    await mirrorDshSession(fakeCtx(), child, home, 'child-search')
+    expect(child.snapshotEvents().filter(event => event.type === 'web/deepseek-search-llm-request')).toHaveLength(1)
+
+    const live = Session.create(SessionId('child-search-live'))
+    live.append('turn/start', { turn: 1 })
+    mirrorDshLiveEvent(live, rows[2] as never)
+    expect(mirrorDshLiveEvent(live, search as never)).toBeUndefined()
+    mirrorDshLiveEvent(live, rows[4] as never)
+    mirrorDshLiveEvent(live, rows[5] as never)
+    await mirrorDshSession(fakeCtx(), live, home, 'child-search')
+    expect(live.snapshotEvents().filter(event => event.type === 'web/deepseek-search-llm-request')).toHaveLength(1)
+    expect(live.snapshotEvents().filter(event => event.type === 'assistant/message')).toHaveLength(1)
+  })
+
   it('passes todo/write through as the standing snapshot, idempotent across passes', async () => {
     const home = tempHome()
     const todos1 = { todos: [
@@ -557,7 +598,7 @@ describe('mirrorDshLiveEvent', () => {
     expectValidReleasedLog(child)
   })
 
-  it('ignores auxiliary search request records without disturbing incremental progress', async () => {
+  it('preserves auxiliary search request records without disturbing incremental progress', async () => {
     const home = tempHome()
     const child = Session.create(SessionId('child-search-request'))
     child.append('turn/start', { turn: 1 })
@@ -589,9 +630,12 @@ describe('mirrorDshLiveEvent', () => {
     const first = await mirrorDshSession(fakeCtx(), child, home, 'child-search-request')
     const second = await mirrorDshSession(fakeCtx(), child, home, 'child-search-request')
     expect(first.texts).toEqual(['查一下', '答案'])
+    expect(first.total).toBe(5)
     expect(second).toMatchObject({ texts: [], total: first.total })
     expect(child.snapshotEvents().filter(event => event.type === 'assistant/message')).toHaveLength(1)
-    expect(child.snapshotEvents().map(event => event.type as string)).not.toContain('web/deepseek-search-llm-request')
+    const requests = child.snapshotEvents().filter(event => event.type === 'web/deepseek-search-llm-request')
+    expect(requests).toHaveLength(1)
+    expect(requests[0]?.data).toMatchObject({ endpoint: 'https://example.test/messages', apiVersion: '2023-06-01' })
     expectValidReleasedLog(child)
   })
 })

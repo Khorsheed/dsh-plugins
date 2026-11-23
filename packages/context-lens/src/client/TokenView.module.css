@@ -84,3 +84,13 @@
 .diffLine ins { color: var(--dsw-alias-state-success-primary); background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 14%, transparent); }
 
 .dot[data-cat="compaction"], [data-cat="compaction"] { background: var(--dsw-alias-state-business-primary); }
+
+.searchFacts { border: 1px solid var(--dsw-alias-border-l2); border-radius: 10px; padding: 10px 12px; color: var(--dsw-alias-label-secondary); font-size: var(--dsh-panel-text-meta,12px); }
+.searchFacts > summary { cursor: pointer; font-weight: 600; }
+.searchNote { margin: 8px 0 0; color: var(--dsw-alias-label-tertiary); }
+.searchList { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.searchList > section { border-top: 1px solid var(--dsw-alias-border-l2); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.searchMeta { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.searchMeta > span:first-child { color: var(--dsw-alias-label-tertiary); }
+.searchMeta code { overflow-wrap: anywhere; }
+.searchBody { margin: 6px 0 0; max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--dsh-panel-text-meta,11px); }

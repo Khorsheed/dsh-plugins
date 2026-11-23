@@ -4,6 +4,7 @@ import type { AgentScopeOverview, CapturedRequest, RequestLink, RequestListItem 
 import { requestNumberText, aggregateCategories, cachePct, duplicateStats, fmt, fmtSpan, fmtK, inputTotal, summaryText, type CompositionFilter } from './aggregate.ts'
 import type { InspectorTabProps } from './contract.ts'
 import { CacheFacts, RequestFacts } from './RequestFacts.tsx'
+import { SearchFacts } from './SearchFacts.tsx'
 import { RawView } from './RawView.tsx'
 import { Exchange, SegmentBlocks, categoryLabelKey, type SegmentBlocksProps } from './SegmentBlocks.tsx'
 import css from './TokenView.module.css'
@@ -75,6 +76,7 @@ export function TokenView({ scope, selectedSeq, request, filterCat, previousResp
       {request === null || selectedItem === undefined ? <div className={css.stateNote} role="status">{t('state.loading')}</div> : <>
         {onReturn && <button type="button" className={css.jsonToggle} onClick={onReturn}>← {t('compaction.return')}</button>}
         <RequestFacts request={request} t={t} raw={raw} onToggleRaw={() => setRaw(v => !v)} />
+        <SearchFacts requests={scope.searchRequests ?? []} t={t} />
         {raw ? <RawView request={request} t={t} /> : <>
           {request.compaction && <div className={css.prefix}>
             <b>{t('compaction.title')}{request.compaction.hostTurn === undefined ? '' : ` · ${t('lens.sourceTurn', { turn: String(request.compaction.hostTurn) })}`}</b>

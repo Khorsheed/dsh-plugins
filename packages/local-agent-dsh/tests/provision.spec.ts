@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
-  DEFAULT_SUB_PROFILE_NAME, permissionBoundaryLayer, presetRegistryLayer, provisionDshSubProfile,
+  DEFAULT_SUB_PROFILE_NAME, messagesSearchLayer, permissionBoundaryLayer, presetRegistryLayer, provisionDshSubProfile,
   readSubProfilePermissions, readSubProfilePreset, resolveHeadlessBundleDir, unitSubProfileName,
 } from '../src/provision.ts'
 
@@ -187,6 +187,48 @@ describe('preset registry layer', () => {
     // The headless bundle IS linked: it is a @khorsheed package the dsh
     // installation does not carry.
     expect(lstatSync(join(profileDir, 'node_modules', '@khorsheed', 'dsh-local-agent-dsh-headless')).isSymbolicLink()).toBe(true)
+  })
+})
+
+describe('Messages search layer', () => {
+  it('writes nothing without an explicit opt-in', () => {
+    expect(messagesSearchLayer(undefined)).toBe('')
+  })
+
+  it('opts into official defaults and removes the layer when withdrawn', () => {
+    const home = mkdtempSync(join(tmpdir(), 'dsh-messages-default-'))
+    const bundleDir = makeBundleDir('- id: runner\n')
+    const profile = provisionDshSubProfile(home, { headlessBundleDir: bundleDir, messagesSearch: {} })
+    const patch = readFileSync(join(profile, 'cordis.patch.yml'), 'utf8')
+    expect(patch).toContain('    searchProvider: deepseek-official')
+    expect(patch).toContain('    fetchProvider: http')
+    expect(patch).not.toContain('- id: web-search-deepseek\n')
+    provisionDshSubProfile(home, { headlessBundleDir: bundleDir })
+    expect(readFileSync(join(profile, 'cordis.patch.yml'), 'utf8')).toBe('- id: runner\n')
+  })
+
+  it('serializes only explicit non-secret provider settings', () => {
+    const layer = messagesSearchLayer({
+      baseURL: 'https://search.example/anthropic/v1', apiKeyEnv: 'MESSAGES_KEY',
+      model: 'search-model', maxTokens: 2048, maxUses: 3,
+    })
+    expect(layer).toContain('    baseURL: "https://search.example/anthropic/v1"')
+    expect(layer).toContain('    apiKeyEnv: "MESSAGES_KEY"')
+    expect(layer).toContain('    model: "search-model"')
+    expect(layer).toContain('    maxTokens: 2048')
+    expect(layer).toContain('    maxUses: 3')
+    expect(layer).not.toContain('apiKey:')
+  })
+
+  it.each([
+    [{ baseURL: 'not a url' }, /baseURL/],
+    [{ baseURL: 'file:///tmp/search' }, /baseURL/],
+    [{ apiKeyEnv: 'credential:messages' }, /apiKeyEnv/],
+    [{ model: ' ' }, /model/],
+    [{ maxTokens: 0 }, /maxTokens/],
+    [{ maxUses: 1.5 }, /maxUses/],
+  ])('rejects invalid explicit config %#', (config, expected) => {
+    expect(() => messagesSearchLayer(config)).toThrow(expected)
   })
 })
 

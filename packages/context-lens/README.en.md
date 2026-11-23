@@ -25,6 +25,7 @@ When you're tuning a prompt or building a plugin, the questions are always the s
 - **Subagents add up correctly**: each delegated subagent gets its own entry, and its time isn't counted twice in the main conversation.
 - **Turns from before you installed it**: when you open it, it fills in earlier turns from the session's record.
 - **Whole-log totals too**: when the host provides official statistics, the trend shows native turns, steps, input/output tokens and model/tool wall time, independent of the loaded window.
+- **Messages search evidence too**: the host's rc.5 search events show the endpoint, model, limits and secret-free request body, including mirrored sub-dsh events; they do not appear as extra ordinary model requests.
 - **It only looks**: it never changes what's sent to the model, and what it collects stays in memory rather than being written into the session.
 
 ## Install
@@ -44,10 +45,11 @@ The context lens comes with the Dev Suite, and with 「多Agent协作」 (multi-
 - Model blocks, request bounds and tool execution for external CLI members are filled in from their original CLI records. Each CLI preserves a different level of detail; unknown intervals remain in “other” rather than inventing Deepseek's token-level precision.
 - In a room, a round splits its requests by member only when it recorded which member requests belong to it. Rounds left by older plugins or by members that record nothing show "No room-level request view"; use "View in member session" to read them in the member's own lens. When no round in the room has records, this is said once at the top. Decisions and compactions with no recorded round go under "Unattributed" instead of being guessed by time. Numbers a member does not report (sizes before and after a compaction, per-call usage) are marked "not recorded".
 - What you see is the content as assembled before sending, not the raw bytes that finally go to the model provider.
+- A Messages search event contains only the request, not its response or usage; the panel states that boundary instead of estimating token cost.
 
 ## Compatibility
 
-Needs DSH 0.2.0-rc.1 or later; verified on 0.2.2-rc.2. Official whole-log totals appear when their projections are available.
+Needs DSH 0.2.0-rc.1 or later; verified on 0.2.2-rc.2. Official whole-log totals appear when their projections are available. Messages search facts require 0.2.2-rc.5; older hosts without the event do not show this section.
 
 ## For developers
 

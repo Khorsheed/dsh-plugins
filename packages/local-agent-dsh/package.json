@@ -59,7 +59,7 @@
     },
     "compat": {
       "minHost": "0.2.2-rc.1",
-      "notes": "DeepSeek account delegation requires host 0.2.2-rc.2 or later; API-key delegation retains the rc.1 floor. Packaged Desktop uses the official runtime CLI when available, with cliLaunch still overriding it. Delegated sessions retain Search API and local HTTP fetch rather than following the 0.2.2-rc.5 model-routed search default, so custom gateway routing and evaluation behavior stay steady.",
+      "notes": "DeepSeek account delegation requires host 0.2.2-rc.2 or later; API-key delegation retains the rc.1 floor. Packaged Desktop uses the official runtime CLI when available, with cliLaunch still overriding it. Delegated sessions retain Search API and local HTTP fetch by default rather than following the 0.2.2-rc.5 model-routed search default, so custom gateway routing and evaluation behavior stay steady. Explicit messagesSearch selects the official Messages provider on rc.5, with independent auxiliary endpoint and credential configuration; native CONTENT_REFUSED maps to subagent refusal on hosts that emit it.",
       "verifiedHost": "0.2.2-rc.5"
     },
     "runtimeDependencies": [
@@ -98,6 +98,7 @@
     "@deepseek-ai/dsh-subagent": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1",
     "@deepseek-ai/dsh-subprocess": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1",
     "@deepseek-ai/dsh-tools": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1",
+    "@deepseek-ai/dsh-web-search-deepseek": "^0.2.2-rc.5",
     "react": "^18.2.0"
   },
   "peerDependenciesMeta": {
@@ -120,6 +121,9 @@
       "optional": true
     },
     "@deepseek-ai/dsh-client-ui-slots": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-web-search-deepseek": {
       "optional": true
     },
     "react": {
@@ -153,6 +157,7 @@
     "@deepseek-ai/dsh-tool-todo": "^0.2.0-rc.1",
     "@deepseek-ai/dsh-system-prompt": "^0.2.0-rc.1",
     "@deepseek-ai/dsh-tools": "^0.2.0-rc.1",
+    "@deepseek-ai/dsh-web-search-deepseek": "^0.2.2-rc.5",
     "@testing-library/dom": "^10.4.1",
     "@testing-library/react": "^16.3.2",
     "@types/js-yaml": "^4.0.9",

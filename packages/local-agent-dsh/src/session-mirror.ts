@@ -8,7 +8,8 @@
  * mirror copies finalized `user/message`/`assistant/message` events verbatim
  * (no parsing, no re-encoding): reasoning blocks render natively and usage
  * rides the assistant events' own `usage` field into the tokenUsage
- * projection.
+ * projection. The log-only `web/deepseek-search-llm-request` event also crosses
+ * verbatim for auxiliary-search audit; it contributes no answer text or usage.
  *
  * Round scoping: the parent provider appends one `turn/start` per delegation
  * round, and the sub-dsh session numbers its turns identically (fresh = 1,
@@ -54,8 +55,9 @@ import { zstdDecompress } from 'node:zlib'
 import type { Context } from '@deepseek-ai/cordis'
 import type { TokenUsage } from '@deepseek-ai/dsh-llm'
 import type { Session, SessionEvent, SessionEventMap, SessionSeq } from '@deepseek-ai/dsh-session'
-// Type-only: the 'todo/write' SessionEventMap merge (the passthrough mirror).
+// Type-only: official SessionEventMap merges mirrored by this module.
 import type {} from '@deepseek-ai/dsh-tool-todo'
+import type {} from '@deepseek-ai/dsh-web-search-deepseek'
 import type { LocalAgentToolCalls } from '@khorsheed/dsh-local-agent/types'
 import { MIRROR_INTERRUPTED_TOOL_RESULT, persistChildSession } from '@khorsheed/dsh-local-agent'
 
@@ -375,6 +377,11 @@ function appendMirroredMessageEvent(childSession: Session, event: SessionEvent):
   return mirroredEventText(event)
 }
 
+/** Copy the official secret-free auxiliary request without treating it as model I/O or usage. */
+function appendMirroredSearchRequest(childSession: Session, event: SessionEvent): void {
+  childSession.append('web/deepseek-search-llm-request', event.data as never)
+}
+
 /**
  * The placeholder text of the synthesized result for a tool call the sub-dsh
  * started but never resolved (its process died between `tool/call` and
@@ -554,6 +561,10 @@ export function mirrorDshLiveEvent(
     appendMirroredStepBoundary(childSession, event)
     return undefined
   }
+  if (event.type === 'web/deepseek-search-llm-request') {
+    appendMirroredSearchRequest(childSession, event)
+    return undefined
+  }
   return undefined
 }
 
@@ -623,7 +634,8 @@ export async function mirrorDshSession(
       .filter(event =>
         event.type === 'user/message' || event.type === 'assistant/message'
         || event.type === 'tool/call' || event.type === 'tool/result'
-        || event.type === 'step/start' || event.type === 'step/end')
+        || event.type === 'step/start' || event.type === 'step/end'
+        || event.type === 'web/deepseek-search-llm-request')
       .length
     const roundSpan = events.slice(start, end)
       .filter(event =>
@@ -632,7 +644,8 @@ export async function mirrorDshSession(
         || event.type === 'tool/call'
         || event.type === 'tool/result'
         || event.type === 'step/start'
-        || event.type === 'step/end')
+        || event.type === 'step/end'
+        || event.type === 'web/deepseek-search-llm-request')
     const span = roundSpan.slice(mirrored)
     const texts: string[] = []
     let appended = 0
@@ -642,6 +655,10 @@ export async function mirrorDshSession(
         // A boundary is structure, not content: it crosses verbatim (its own
         // (turn, step) coordinates) but contributes no delta text.
         appendMirroredStepBoundary(childSession, event)
+        continue
+      }
+      if (event.type === 'web/deepseek-search-llm-request') {
+        appendMirroredSearchRequest(childSession, event)
         continue
       }
       texts.push(

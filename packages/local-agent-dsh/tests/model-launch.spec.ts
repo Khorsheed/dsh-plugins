@@ -62,6 +62,38 @@ describe('local DSH selected model inheritance', () => {
     expect(resolve.mock.calls).toEqual([['OVERRIDE'], ['HOST_KEY']])
   })
 
+  it('forwards only an explicitly separate Messages credential and fingerprints its rotation', async () => {
+    const ctx = new Context()
+    ctx.provide('settings', { describe: () => [{ ns: 'llm-deepseek', value: { apiKeyEnv: 'HOST_KEY' } }] })
+    let searchKey = 'messages-key'
+    const resolve = vi.fn(async (ref: string) => {
+      if (ref === 'HOST_KEY') return { value: 'chat-key' }
+      if (ref === 'MESSAGES_KEY') return { value: searchKey }
+      return undefined
+    })
+    ctx.provide('credentials', { resolve })
+    const config = { messagesSearch: { baseURL: 'https://search.example/anthropic/v1', apiKeyEnv: 'MESSAGES_KEY' } }
+    const first = await localModelLaunch(ctx, config, 'deepseek-official/chat')
+    expect(first.env.MESSAGES_KEY).toBe('messages-key')
+    expect(first.env.DEEPSEEK_API_KEY).toBe('chat-key')
+    expect(first.env[MODEL_CONFIG_ENV]).not.toContain('messages-key')
+    expect(resolve.mock.calls).toEqual([['HOST_KEY'], ['MESSAGES_KEY']])
+    expect((await localModelLaunch(ctx, config, 'deepseek-official/chat')).fingerprint).toBe(first.fingerprint)
+    searchKey = 'rotated-messages-key'
+    expect((await localModelLaunch(ctx, config, 'deepseek-official/chat')).fingerprint).not.toBe(first.fingerprint)
+  })
+
+  it('does not resolve a second credential for default Messages search, and rejects a missing custom one', async () => {
+    const ctx = new Context()
+    ctx.provide('settings', { describe: () => [{ ns: 'llm-deepseek', value: { apiKeyEnv: 'HOST_KEY' } }] })
+    const resolve = vi.fn(async (ref: string) => ref === 'HOST_KEY' ? { value: 'chat-key' } : undefined)
+    ctx.provide('credentials', { resolve })
+    await localModelLaunch(ctx, { messagesSearch: {} }, 'deepseek-official/chat')
+    expect(resolve.mock.calls).toEqual([['HOST_KEY']])
+    await expect(localModelLaunch(ctx, { messagesSearch: { apiKeyEnv: 'MISSING_KEY' } }, 'deepseek-official/chat'))
+      .rejects.toThrow('credential MISSING_KEY is unavailable for Messages search')
+  })
+
   it('inherits the official account route through its own token, never an API key', async () => {
     const ctx = new Context()
     const resolve = vi.fn()

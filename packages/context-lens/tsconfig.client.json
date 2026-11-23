@@ -28,6 +28,7 @@
     "src/client/preset-visibility.ts",
     "src/client/RawView.tsx",
     "src/client/scroll-sync.ts",
+    "src/client/SearchFacts.tsx",
     "src/client/SegCtl.tsx",
     "src/client/SegmentBlocks.tsx",
     "src/client/ToolCatalog.tsx",

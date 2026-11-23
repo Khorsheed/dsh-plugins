@@ -25,7 +25,7 @@
  * @module @khorsheed/dsh-context-lens/log-lane
  */
 import { countToolCalls } from './tool-summary.ts'
-import type { RequestConfig, RequestUsage, ResponseSummary } from './types.ts'
+import type { MessagesSearchRequest, RequestConfig, RequestUsage, ResponseSummary } from './types.ts'
 import type { CapturedResponse } from './types.ts'
 import type { AssistantStreamRecord } from '@deepseek-ai/dsh-llm'
 import { responseFromSpans, toolExecutionFromMeta, type BlockSpan, type StoredRequest, type ToolExecutionInterval } from './store.ts'
@@ -163,6 +163,29 @@ export interface SessionLogCursor {
 /** A request row built from the log, before the store assigns its sequence. */
 export type BuiltLogRequest = Omit<StoredRequest, 'seq' | 'sessionId' | 'scopeId' | 'turnSeq'>
 
+/** Read the official auxiliary request structurally; malformed rows never become facts. */
+export function messagesSearchRequestOf(data: Record<string, unknown>, row: Pick<SessionLogRow, 'seq' | 'time'>): MessagesSearchRequest | undefined {
+  const endpoint = data['endpoint']
+  const apiVersion = data['apiVersion']
+  const body = data['body']
+  if (typeof endpoint !== 'string' || endpoint === '' || typeof apiVersion !== 'string'
+    || typeof body !== 'object' || body === null || Array.isArray(body)) return undefined
+  const record = body as Record<string, unknown>
+  const tools = Array.isArray(record['tools']) ? record['tools'] : []
+  const searchTool = tools.find(tool => typeof tool === 'object' && tool !== null
+    && (tool as { name?: unknown }).name === 'web_search') as { max_uses?: unknown } | undefined
+  return {
+    ...row.seq === undefined ? {} : { seq: row.seq },
+    ...row.time === undefined ? {} : { at: row.time },
+    endpoint,
+    apiVersion,
+    ...typeof record['model'] === 'string' ? { model: record['model'] } : {},
+    ...typeof record['max_tokens'] === 'number' ? { maxTokens: record['max_tokens'] } : {},
+    ...typeof searchTool?.max_uses === 'number' ? { maxUses: searchTool.max_uses } : {},
+    body: record as MessagesSearchRequest['body'],
+  }
+}
+
 /** Optional fold hooks beyond the request rows (the backfill driver uses them all). */
 export interface FoldSink {
   turnStart?(hostTurn: number, at: number | undefined, seq?: number): void
@@ -175,6 +198,8 @@ export interface FoldSink {
   closingMessage?(hostTurn: number | undefined, messageId: string): void
   /** One completed request, tagged with its host turn when the log scopes it. */
   request?(hostTurn: number | undefined, request: BuiltLogRequest): void
+  /** One official auxiliary Messages request, tagged with its host turn when known. */
+  searchRequest?(hostTurn: number | undefined, request: MessagesSearchRequest): void
   /** One delegation run, emitted when its tool/result lands (or at fold flush). */
   delegation?(delegation: LogDelegation): void
   /** A surface replacement the log implies without a replace op (a CLI member's compaction). */
@@ -327,6 +352,11 @@ export function foldLogRows(
         if (cursor.lastEventAt === undefined) delete cursor.stepPrevAt
         else cursor.stepPrevAt = cursor.lastEventAt
         break
+      case 'web/deepseek-search-llm-request': {
+        const request = messagesSearchRequestOf(data, row)
+        if (request !== undefined) sink.searchRequest?.(cursor.turnHost, request)
+        break
+      }
       case 'subagent/descriptor': {
         const provider = data['provider']
         if (typeof provider === 'string' && !IN_PROCESS_PROVIDERS.has(provider)) cursor.external = true
@@ -811,6 +841,10 @@ export function reconstructSession(
     delegation: (delegation) => {
       place(delegation)
     },
+    searchRequest: (hostTurn, request) => {
+      const turn = turnFor(hostTurn, request.at)
+      if (turn !== undefined) (turn.searchRequests ??= []).push(request)
+    },
     ...onReplacement === undefined ? {} : { replacement: onReplacement },
   }
   foldLogRows(cursor, rows, sink)
@@ -841,6 +875,8 @@ export interface LogTurn {
   /** The turn/end reason kind; absent when the log never closed the turn. */
   endReasonKind?: string
   endError?: string
+  /** Auxiliary Messages calls are facts about this turn, not additional model-request rows. */
+  searchRequests?: MessagesSearchRequest[]
   requests: BuiltLogRequest[]
   delegations: LogDelegation[]
 }

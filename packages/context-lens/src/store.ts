@@ -37,6 +37,7 @@ import type {
   CapturedRequest,
   CapturedResponse,
   ListTurnsResult,
+  MessagesSearchRequest,
   SessionTrend,
   RequestConfig,
   RequestListItem,
@@ -227,6 +228,8 @@ export interface ScopeRecord {
   status: 'running' | 'ok' | 'failed' | 'cancelled'
   error?: string
   config: RequestConfig
+  /** Official auxiliary Messages requests, not model requests and never usage evidence. */
+  searchRequests?: MessagesSearchRequest[]
   requests: StoredRequest[]
   startedAt: number
   endedAt?: number
@@ -396,6 +399,12 @@ function scopeOrigin(scope: ScopeRecord): CaptureOrigin | undefined {
   if (scope.logFilled) return 'log-reconstructed'
   if (scope.live || scope.requests.length > 0) return 'live'
   return undefined
+}
+
+/** Preserve one request per durable seq while a live push and file reconciliation overlap. */
+function appendSearchRequest(scope: ScopeRecord, request: MessagesSearchRequest): void {
+  if (request.seq !== undefined && scope.searchRequests?.some(existing => existing.seq === request.seq)) return
+  ;(scope.searchRequests ??= []).push(request)
 }
 
 /** The in-memory capture store. All mutation enters through the `note*`/`observe*` methods. */
@@ -693,6 +702,26 @@ export class InspectorStore {
     this.accountExecutionResults(request)
     this.enforceCaps()
     return request
+  }
+
+  /** Observe one live auxiliary Messages request in the main scope's open turn. */
+  noteMessagesSearch(sessionId: string, request: MessagesSearchRequest): void {
+    const session = this.session(sessionId)
+    const turn = session.openTurn
+    if (turn === undefined) return
+    const scope = this.mainScope(session, turn, request.at ?? turn.startedAt)
+    scope.live = true
+    turn.liveContent = true
+    appendSearchRequest(scope, request)
+  }
+
+  /** Attach one mirrored auxiliary request to its existing child scope, idempotently. */
+  appendLogMessagesSearch(rootSessionId: string, scopeId: string, hostTurn: number | undefined, request: MessagesSearchRequest): void {
+    const session = this.sessions.get(rootSessionId)
+    const found = session === undefined ? undefined : this.findScope(session, scopeId)
+    if (found === undefined || (hostTurn !== undefined && found.turn.hostTurn !== hostTurn)) return
+    if (!found.scope.live) found.scope.logFilled = true
+    appendSearchRequest(found.scope, request)
   }
 
   private findScope(session: SessionRecord, scopeId: string): { turn: TurnRecord; scope: ScopeRecord } | undefined {
@@ -1345,6 +1374,7 @@ export class InspectorStore {
       status: mainStatus,
       // The scope's config line comes from its first request's header.
       config: logTurn.requests[0]?.config ?? {},
+      ...logTurn.searchRequests === undefined ? {} : { searchRequests: logTurn.searchRequests },
       requests: [],
       startedAt: logTurn.startedAt,
       ...turn.endedAt === undefined ? {} : { endedAt: turn.endedAt },
@@ -2231,6 +2261,7 @@ export class InspectorStore {
       startedAt: scope.startedAt,
       ...scope.endedAt === undefined ? {} : { endedAt: scope.endedAt },
       ...origin === undefined ? {} : { origin },
+      ...scope.searchRequests === undefined || scope.searchRequests.length === 0 ? {} : { searchRequests: scope.searchRequests },
       requests: scope.requests.map((request): RequestListItem => ({
         seq: request.seq,
         ...request.requestNumber === undefined ? {} : { requestNumber: request.requestNumber },

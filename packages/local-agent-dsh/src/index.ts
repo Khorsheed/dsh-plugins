@@ -38,14 +38,14 @@ import { canInheritModelProvider, localModelLaunch } from './model-launch.ts'
 import { DshModelBroker } from './model-broker.ts'
 import { listDshSessions } from './records.ts'
 import { DEFAULT_SUB_PROFILE_NAME, provisionDshScope } from './provision.ts'
-import type { DshSubProfilePermissions } from './provision.ts'
+import type { DshMessagesSearchConfig, DshSubProfilePermissions } from './provision.ts'
 
 /**
  * What the sub-dsh mirror leaves out (batch 5 S1), copied onto every
- * execution's `local-agent/execution` end record: the mirror copies only
- * user/assistant/tool/step events (session-mirror.ts), so the sub-dsh's own
- * `compaction/start|summary|end` and its summary call never cross —
- * `internal-calls` on every path; and a `/compact` round runs as a plain
+ * execution's `local-agent/execution` end record: the mirror copies
+ * user/assistant/tool/step events plus the official secret-free Messages
+ * search request (session-mirror.ts), so compaction events and every other
+ * internal call stay unrecorded — `internal-calls` on every path; a `/compact` round runs as a plain
  * prompt (the provider ignores the intent's `operation`) with no
  * `local-agent/compaction` written — `compaction`.
  */
@@ -96,6 +96,8 @@ export interface LocalAgentDshConfig {
    * container); on a developer's machine the sub-dsh shares the real home.
    */
   permissions?: DshSubProfilePermissions
+  /** Explicit official Messages search; absent retains the delegated Search API default. */
+  messagesSearch?: DshMessagesSearchConfig
   /**
    * Live driver: keep one resident sub-dsh serve process per member and drive
    * turns over the family wire (runtime-level interrupt, push-mode mirror)
@@ -144,6 +146,13 @@ export const Config: z = z.object({
   headlessBundleDir: z.string(),
   unitHeadlessBundleDir: z.string(),
   permissions: z.union([z.const('read-only'), z.const('workspace-write'), z.const('danger-full-access')]),
+  messagesSearch: z.object({
+    baseURL: z.string(),
+    apiKeyEnv: z.string(),
+    model: z.string(),
+    maxTokens: z.number().step(1).min(1),
+    maxUses: z.number().step(1).min(1),
+  }),
   // `model` deliberately carries NO default: an unset key must resolve to
   // undefined, which is what keeps the pre-key behavior byte-identical.
   model: z.string().volatile(),
@@ -322,12 +331,10 @@ export function apply(ctx: Context, config: LocalAgentDshConfig): void {
       // and the dsh rounds inside an evaluation unit paid for it — bash
       // refused every call because the unit has no sandbox backend and a
       // headless sub-dsh has no approval channel.
-      // The endpoint is the host instance's model config, which this provider
-      // never overrides, so no custom endpoint is ever pinned. The model is
-      // the host's default selection the sub-dsh inherits (the headless agent
-      // loader reads the same service), reported as `provider/model`; a
-      // composition without the service — or a selection that fails to read —
-      // reports no model rather than a guessed identifier.
+      // The conversation endpoint is the host instance's model config, never
+      // pinned here. The model is the host's default selection the sub-dsh
+      // inherits, reported as `provider/model`; an unreadable selection stays
+      // absent. Messages search is a separate, explicitly configured factor.
       // The directory is a PARAMETER, not a re-resolution of the default
       // scope: an evaluation snapshot of a named scope must probe the CLI the
       // way that scope's rounds launch it.
@@ -353,6 +360,7 @@ export function apply(ctx: Context, config: LocalAgentDshConfig): void {
           // materialized yet. Same shape as codex, which reports the sandbox
           // policy its own config key puts on every argv.
           ...config.permissions !== undefined ? { sandbox: config.permissions } : {},
+          ...config.messagesSearch !== undefined ? { searchProvider: 'deepseek-official', messagesSearch: { ...config.messagesSearch } } : {},
           ...model !== undefined ? { model } : {},
           ...cliVersion !== undefined ? { cliVersion } : {},
         }

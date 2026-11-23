@@ -747,7 +747,7 @@ export class DshLiveDriver {
         streamPublisher?.finish(event.data.step)
         if (streaming?.step === event.data.step) streaming = undefined
       }
-      if (event.type === 'user/message' || event.type === 'assistant/message') {
+      if (event.type === 'user/message' || event.type === 'assistant/message' || event.type === 'web/deepseek-search-llm-request') {
         mirroredMessages += 1
         persist()
       }

@@ -118,4 +118,24 @@ describe('local-agent-dsh (real composition)', () => {
     expect(ctx.localAgent.cardSettings('dsh')).toEqual({})
     expect((await harness.effectiveSettings!(home)).drive).toBe('exec')
   })
+
+  it('reports explicit Messages search in the evaluation settings snapshot only when configured', async () => {
+    const { ctx } = await boot({
+      live: false,
+      messagesSearch: {
+        baseURL: 'https://search.example/anthropic/v1', apiKeyEnv: 'MESSAGES_KEY',
+        model: 'search-model', maxTokens: 2048, maxUses: 3,
+      },
+    })
+    const harness = ctx.localAgent.get('dsh')!
+    const settings = await harness.effectiveSettings!(ctx.localAgent.homeDir('dsh'))
+    expect(settings).toMatchObject({
+      searchProvider: 'deepseek-official',
+      messagesSearch: {
+        baseURL: 'https://search.example/anthropic/v1', apiKeyEnv: 'MESSAGES_KEY',
+        model: 'search-model', maxTokens: 2048, maxUses: 3,
+      },
+    })
+    expect(JSON.stringify(settings)).not.toContain('fixture-search-key')
+  })
 })

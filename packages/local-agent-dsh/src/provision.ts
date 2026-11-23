@@ -113,6 +113,20 @@ const APPROVAL_FOR: Readonly<Record<DshSubProfilePermissions, 'ask' | 'never'>> 
   'danger-full-access': 'never',
 }
 
+/** Explicit opt-in to the official DeepSeek Messages search provider. */
+export interface DshMessagesSearchConfig {
+  /** Auxiliary Messages endpoint base, independent of the conversation gateway. */
+  baseURL?: string
+  /** Environment-style credential reference resolved by the parent and forwarded only to the child. */
+  apiKeyEnv?: string
+  /** Auxiliary search model; absent uses the official default. */
+  model?: string
+  /** Maximum generated tokens per auxiliary search request. */
+  maxTokens?: number
+  /** Maximum native server-side search calls per auxiliary request. */
+  maxUses?: number
+}
+
 /** Config the provisioning step reads. */
 export interface DshSubProfileConfig {
   /** Local launches only: read a per-process model snapshot from the private launch environment. */
@@ -148,6 +162,8 @@ export interface DshSubProfileConfig {
    * the behavior of every scope before this field existed.
    */
   permissions?: DshSubProfilePermissions
+  /** Explicit Messages search selection; absent retains the headless bundle's Search API pin. */
+  messagesSearch?: DshMessagesSearchConfig
 }
 
 /** The registry row's id inside the sub-profile patch. */
@@ -332,6 +348,52 @@ export function permissionBoundaryLayer(permissions: DshSubProfilePermissions | 
   return `${lines.join('\n')}\n`
 }
 
+/** Append the explicit official Messages provider selection, never a chat-derived route. */
+export function messagesSearchLayer(config: DshMessagesSearchConfig | undefined): string {
+  if (config === undefined) return ''
+  const lines = [
+    '',
+    '# --- Messages search (written by local-agent-dsh provisioning) ---',
+    '# Explicit auxiliary search only: no endpoint or credential is inferred from chat.',
+    '- id: web',
+    "  name: '@deepseek-ai/dsh-web'",
+    '  config:',
+    '    searchProvider: deepseek-official',
+    '    fetchProvider: http',
+  ]
+  const provider: string[] = []
+  if (config.baseURL !== undefined) {
+    const value = config.baseURL.trim()
+    let url: URL
+    try { url = new URL(value) } catch { throw new Error(`provision-dsh: messagesSearch.baseURL must be an absolute HTTP(S) URL`) }
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+      throw new Error('provision-dsh: messagesSearch.baseURL must be an absolute HTTP(S) URL')
+    }
+    provider.push(`    baseURL: ${yamlString(value)}`)
+  }
+  if (config.apiKeyEnv !== undefined) {
+    const value = config.apiKeyEnv.trim()
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(value)) {
+      throw new Error('provision-dsh: messagesSearch.apiKeyEnv must be an environment-variable-style credential reference')
+    }
+    provider.push(`    apiKeyEnv: ${yamlString(value)}`)
+  }
+  if (config.model !== undefined) {
+    const value = config.model.trim()
+    if (value === '') throw new Error('provision-dsh: messagesSearch.model must not be empty')
+    provider.push(`    model: ${yamlString(value)}`)
+  }
+  for (const [key, value] of [['maxTokens', config.maxTokens], ['maxUses', config.maxUses]] as const) {
+    if (value === undefined) continue
+    if (!Number.isInteger(value) || value <= 0) {
+      throw new Error(`provision-dsh: messagesSearch.${key} must be a positive integer`)
+    }
+    provider.push(`    ${key}: ${String(value)}`)
+  }
+  if (provider.length > 0) lines.push('- id: web-search-deepseek', "  name: '@deepseek-ai/dsh-web-search-deepseek'", '  config:', ...provider)
+  return `${lines.join('\n')}\n`
+}
+
 /**
  * The permission boundary a provisioned sub-profile's patch pins, read back
  * from the file — the counterpart of {@link readSubProfilePreset}, and
@@ -457,6 +519,7 @@ function provisionOneSubProfile(
     readFileSync(join(patchSourceDir, HEADLESS_PATCH_FILENAME), 'utf8')
       + presetRegistryLayer(config.preset)
       + permissionBoundaryLayer(config.permissions)
+      + messagesSearchLayer(config.messagesSearch)
       + (config.inheritModelConfiguration ? '\n# Selected local model; values and credentials stay in the launch environment.\n'
         + '- id: llm-pi-ai\n  config:\n    providers: !!js JSON.parse(process.env.DSH_LOCAL_AGENT_MODEL_CONFIG || "{}").piAi?.providers ?? {}\n'
         + '- id: llm-deepseek\n  config: !!js JSON.parse(process.env.DSH_LOCAL_AGENT_MODEL_CONFIG || "{}").deepseek ?? {}\n'
