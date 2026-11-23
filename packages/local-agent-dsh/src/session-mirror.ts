@@ -143,6 +143,24 @@ export async function readSubDshEvents(homeDir: string, sessionId: string): Prom
   return undefined
 }
 
+/** The native error which closed one sub-dsh turn. */
+export interface DshTurnFailure {
+  readonly message: string
+  readonly code: string
+}
+
+/** Read the native terminal failure of one round, without interpreting process output. */
+export async function readSubDshTurnFailure(
+  homeDir: string,
+  sessionId: string,
+  turn: number,
+): Promise<DshTurnFailure | undefined> {
+  const read = await readSubDshEvents(homeDir, sessionId)
+  const end = read?.events.findLast(event => event.type === 'turn/end' && event.data.turn === turn)
+  if (end?.type !== 'turn/end' || end.data.reason.kind !== 'error') return undefined
+  return end.data.reason.error
+}
+
 /** The result of one dsh session-mirror pass. */
 export interface DshMirrorDelta {
   /** Text of each content event this pass newly mirrored (delta progress payloads); mirrored step boundaries carry no text. */

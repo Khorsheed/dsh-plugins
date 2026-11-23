@@ -849,6 +849,9 @@ export class DshLiveDriver {
       }
       if (reason?.kind === 'error') {
         nativeFailure = { message: reason.error.message, code: reason.error.code }
+        if (reason.error.code === 'CONTENT_REFUSED') {
+          return { output: [], stopReason: 'refusal' as const, diagnostic: reason.error.message }
+        }
         throw new Error(`subagent-dsh live: the turn failed: ${reason.error.message}`)
       }
       if (reason?.kind !== 'completed') {

@@ -185,8 +185,8 @@ export function openMirrorTurn(session: Session, turn: number, transport: Mirror
 
 /**
  * Close a mirrored round's turn: `completed`, `aborted` (by the parent), or
- * `error` carrying the provider's message — every terminal path closes it so
- * the turn's timing window never stays open.
+ * `error` carrying the provider's message. Refusal keeps `CONTENT_REFUSED`;
+ * every terminal path closes the turn's timing window.
  */
 export function closeMirrorTurn(session: Session, turn: number, stopReason: SubagentStopReason, errorMessage: string): void {
   if (stopReason === 'completed') {
@@ -194,7 +194,13 @@ export function closeMirrorTurn(session: Session, turn: number, stopReason: Suba
   } else if (stopReason === 'aborted') {
     session.append('turn/end', { turn, reason: { kind: 'aborted', reason: { kind: 'parent' } } })
   } else {
-    session.append('turn/end', { turn, reason: { kind: 'error', error: { message: errorMessage, code: 'UNKNOWN' } } })
+    session.append('turn/end', {
+      turn,
+      reason: {
+        kind: 'error',
+        error: { message: errorMessage, code: stopReason === 'refusal' ? 'CONTENT_REFUSED' : 'UNKNOWN' },
+      },
+    })
   }
 }
 

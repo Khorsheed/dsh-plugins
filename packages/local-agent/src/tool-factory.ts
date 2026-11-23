@@ -118,7 +118,7 @@ function stopReasonError(result: SubagentResult): string | undefined {
     case 'max-tokens':
       return 'subagent run hit its token limit before finishing'
     case 'refusal':
-      return 'subagent declined the task'
+      return result.diagnostic === undefined ? 'subagent declined the task' : `subagent declined the task: ${result.diagnostic}`
     // Merge-extensible union: a backend may add stop reasons. Treat an unknown
     // terminal reason as a failure rather than reporting partial output as success.
     default:
@@ -156,9 +156,9 @@ async function settleForegroundRun(run: SubagentRun): Promise<ForegroundToolResu
     run.result.then((result): ForegroundToolResult => {
       const error = stopReasonError(result)
       if (error !== undefined) {
-        // The registry converts this throw to isError; partial output is not
-        // success, but the preserved partial answer still reaches the parent.
-        throw new Error(withPartialText(error, result.output))
+        // The registry converts this throw to isError. Cancellation and truncation
+        // retain partial output; a refusal never sends its draft back to the parent.
+        throw new Error(result.stopReason === 'refusal' ? error : withPartialText(error, result.output))
       }
       return {
         kind: 'foreground',

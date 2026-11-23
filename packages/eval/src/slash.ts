@@ -200,7 +200,7 @@ function renderReport(lines: readonly string[], report: {
   runId: string
   dryRun: boolean
   meta: { order?: { sequence?: string[] }; units?: Array<{ condition: string; acquire?: Record<string, unknown>; errors?: Array<{ message: string }> }> }
-  cells: Array<{ missionId: string; finalState: string; attempts: number; activeMs: number; halted?: boolean; skipped?: { reason: string }; rejected?: { stage: string; violations: string[] }; verdicts?: { script: number; llmDraft: number } }>
+  cells: Array<{ missionId: string; finalState: string; attempts: number; activeMs: number; halted?: boolean; skipped?: { reason: string }; rejected?: { stage: string; violations: string[] }; refusal?: { stage: string; diagnostic?: string }; verdicts?: { script: number; llmDraft: number } }>
   readiness: Array<{ condition: string; role?: string; harness: string; ok: boolean; durationMs: number; observedModel: string | null; reason?: string }>
   subset: { only: string[] | null; maxCells: number | null; totalCells: number; selectedCells: number }
   bundleDir?: string
@@ -233,6 +233,7 @@ function renderReport(lines: readonly string[], report: {
     if (cell.halted === true) notes.push('halted')
     if (cell.skipped !== undefined) notes.push(`skipped: ${cell.skipped.reason}`)
     if (cell.rejected !== undefined) notes.push(`rejected at ${cell.rejected.stage}`)
+    if (cell.refusal !== undefined) notes.push(`model refused at ${cell.refusal.stage}`)
     if (cell.verdicts !== undefined && (cell.verdicts.script > 0 || cell.verdicts.llmDraft > 0)) {
       notes.push(`verdicts ${cell.verdicts.script} script / ${cell.verdicts.llmDraft} llm-draft`)
     }

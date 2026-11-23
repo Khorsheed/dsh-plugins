@@ -23,6 +23,17 @@ export class EvalRunRefused extends Error {
 /** An infrastructure-class cell failure: spawn failure, facade error, timeout (decision 8). */
 export class InfrastructureFailure extends Error {}
 
+/** The subject model declined the round: a model outcome, never an infrastructure retry. */
+export class ModelRefusal extends Error {
+  constructor(
+    readonly stage: string,
+    readonly diagnostic?: string,
+  ) {
+    super(`stage ${stage}: the model declined the task${diagnostic === undefined ? '' : `: ${diagnostic}`}`)
+    this.name = 'ModelRefusal'
+  }
+}
+
 /** A cell's output failed the contract (schema violation, missing files): no retry (decision 7). */
 export class SubmissionRejected extends Error {
   readonly violations: string[]

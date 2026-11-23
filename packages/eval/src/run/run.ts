@@ -257,6 +257,8 @@ export interface RunCellReport {
   skipped?: { reason: string }
   /** Set when a stage output failed the contract (cell stopped in its current state). */
   rejected?: { stage: string; violations: string[] }
+  /** The subject model declined a stage; this is a model outcome and consumes no infrastructure retry. */
+  refusal?: { stage: string; diagnostic?: string }
   /** Set when a halt_on condition diverted the cell to `halted`. */
   halted?: boolean
   /**

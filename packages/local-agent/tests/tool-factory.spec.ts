@@ -267,6 +267,23 @@ describe('dsh-local-agent tool-factory', () => {
     expect(text(result)).toContain('rollout:')
   })
 
+  it('reports a refusal without returning partial output as model input', async () => {
+    const deferred: Array<(result: SubagentResult) => void> = []
+    const { ctx } = await setup({ provider: 'mock', toolName: 'subagent_test' }, { deferred })
+    const pending = callTool(ctx, { description: 'x', prompt: 'y' }, fakeAgent())
+    await vi.waitFor(() => { expect(deferred).toHaveLength(1) })
+    deferred[0]!({
+      output: [{ type: 'text', text: 'refused draft' }],
+      diagnostic: 'content safety review',
+      stopReason: 'refusal',
+    })
+    const result = await pending
+    expect(result).toMatchObject({ isError: true })
+    expect(text(result)).toContain('subagent declined the task: content safety review')
+    expect(text(result)).not.toContain('Partial output')
+    expect(text(result)).not.toContain('refused draft')
+  })
+
   it('rejects a forged resume handle naming an unknown child session', async () => {
     const { ctx } = await setup({ provider: 'mock', toolName: 'subagent_test' })
     const agent = fakeAgent()

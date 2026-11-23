@@ -617,18 +617,30 @@ describe('dsh live driver rounds', () => {
     await m.driver.disposeAll()
   })
 
-  it.each([
-    { code: 'SERVER', message: 'provider down' },
-    { code: 'CONTENT_REFUSED', message: 'DeepSeek refused to answer under its content safety review' },
-  ])('preserves the native $code failure through settlement', async ({ code, message }) => {
+  it('preserves a native SERVER failure through settlement', async () => {
     const m = mount()
-    const child = Session.create(SessionId(`child-live-4-${code}`))
+    const child = Session.create(SessionId('child-live-4-SERVER'))
+    const error = { code: 'SERVER', message: 'provider down' }
     m.queueChild(new FakeServeChild({
-      turn: () => ({ events: answerEvents(1, 't', ''), reason: { kind: 'error', error: { code, message } } }),
+      turn: () => ({ events: answerEvents(1, 't', ''), reason: { kind: 'error', error } }),
     }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     expect((await run.result).stopReason).toBe('error')
-    expect(child.snapshotEvents().filter(e => e.type === 'turn/end').at(-1)?.data).toMatchObject({ reason: { kind: 'error', error: { code, message } } })
+    expect(child.snapshotEvents().filter(e => e.type === 'turn/end').at(-1)?.data).toMatchObject({ reason: { kind: 'error', error } })
+    expectValidReleasedLog(child)
+    await m.driver.disposeAll()
+  })
+
+  it('settles CONTENT_REFUSED as refusal without returning the refused draft', async () => {
+    const m = mount()
+    const child = Session.create(SessionId('child-live-4-CONTENT_REFUSED'))
+    const error = { code: 'CONTENT_REFUSED', message: 'DeepSeek refused to answer under its content safety review' }
+    m.queueChild(new FakeServeChild({
+      turn: () => ({ events: answerEvents(1, 't', 'refused draft'), reason: { kind: 'error', error } }),
+    }))
+    const run = await m.driver.startRound(request() as never, roundSpec(m, child))
+    expect(await run.result).toEqual({ output: [], stopReason: 'refusal', diagnostic: error.message })
+    expect(child.snapshotEvents().filter(e => e.type === 'turn/end').at(-1)?.data).toMatchObject({ reason: { kind: 'error', error } })
     expectValidReleasedLog(child)
     await m.driver.disposeAll()
   })

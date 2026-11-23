@@ -397,6 +397,52 @@ describe('dsh-cli-provider fresh run', () => {
     await run.dispose()
   })
 
+  it('reads CONTENT_REFUSED from the native turn log and never returns the refused draft', async () => {
+    const homeDir = mkdtempSync(join(tmpdir(), 'dsh-refused-'))
+    const child = Session.create(SessionId('sub-refused-1'))
+    const ctx = new Context()
+    ctx.provide('credentials', { resolve: async () => ({ value: 'sk-test', source: 'env' }) })
+    ctx.provide('localAgent', { recordRoundSettled: () => {}, reportRunProgress: () => {} } as never)
+    const stdout = new Readable({ read() {} })
+    stdout.push('refused draft\n')
+    stdout.push(null)
+    const stderr = new Readable({ read() {} })
+    stderr.push(null)
+    const handle: SubprocessHandle = {
+      pid: 4248,
+      stdin: undefined,
+      stdout,
+      stderr,
+      collected: {
+        stdout: { readFrom: () => ({ text: '', nextOffset: 0, lossy: false }) },
+        stderr: { readFrom: () => ({ text: '', nextOffset: 0, lossy: false }) },
+      },
+      done: Promise.resolve({ exitCode: 1, signal: null }),
+      terminate: () => undefined,
+      waitForExit: async () => true,
+    }
+    ctx.provide('subprocess', { spawn: () => handle })
+    const dir = join(homeDir, 'sessions', 'wd_test', 'sub-refused-1')
+    mkdirSync(dir, { recursive: true })
+    const error = { code: 'CONTENT_REFUSED', message: 'DeepSeek refused to answer under its content safety review' }
+    writeFileSync(join(dir, 'session.jsonl'), [
+      JSON.stringify({ type: 'session', version: 0, id: 'sub-refused-1' }),
+      JSON.stringify({ type: 'turn/start', seq: 0, time: 1, data: { turn: 1 } }),
+      JSON.stringify({ type: 'step/start', seq: 1, time: 2, data: { turn: 1, step: 1 } }),
+      JSON.stringify({ type: 'assistant/message', seq: 2, time: 3, data: { turn: 1, step: 1, message: createAssistantMessage({ content: [{ type: 'text', text: 'refused draft' }], source: { provider: 'deepseek-official', model: 'm' } }) } }),
+      JSON.stringify({ type: 'step/end', seq: 3, time: 4, data: { turn: 1, step: 1 } }),
+      JSON.stringify({ type: 'turn/end', seq: 4, time: 5, data: { turn: 1, reason: { kind: 'error', error } } }),
+    ].join('\n') + '\n')
+    const run = await startDshCliRun(request() as never, {
+      cwd: '/tmp', homeDir, childSession: child, sessionId: 'sub-refused-1', config: {}, ctx,
+    })
+    expect(await run.result).toEqual({ output: [], stopReason: 'refusal', diagnostic: error.message })
+    await vi.waitFor(() => { expect(child.snapshotEvents().at(-1)?.type).toBe('turn/end') })
+    expect(child.snapshotEvents().at(-1)?.data).toMatchObject({ reason: { kind: 'error', error } })
+    expect(child.snapshotEvents().some(event => event.type === 'assistant/message')).toBe(true)
+    expectValidReleasedLog(child)
+  })
+
   it('settles error when the sub-dsh exits non-zero', async () => {
     const empty = new Readable({ read() {} })
     empty.push(null)

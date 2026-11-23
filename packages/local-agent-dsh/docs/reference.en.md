@@ -16,6 +16,7 @@ Some subtasks deserve a full, isolated dsh instance: an evaluation control, its 
 - **No separate login** — the sub-dsh resolves the parent's selected model credential; no separate login flow. `/dsh status` reports whether the credential resolves.
 - **The tool follows the mode** — the DeepSeek delegation switch was removed on 2026-10-27; a session whose preset does not grant `./tool` sees no delegation tool, and delegation stays on the official in-process subagent.
 - **Progress visible live** — the sub-dsh's incremental output mirrors event-by-event into the parent session's subagent surface, reconciled against the file mirror at settle.
+- **No refused draft returned** — native `CONTENT_REFUSED` maps to subagent `refusal`, with empty output on both live and exec; the child log retains the draft for audit, the parent model never receives it as a partial answer, and ordinary errors and cancellation are unchanged.
 - **Model readback and per-cell working directory** — every settled round reads the actual model back from the sub-session event sources (`provider/model`), counts the round's tool calls, and records both in the delegation record; orchestrators pass a `cwd` per cell, and a resume in a different directory is rejected.
 - **Evaluation-ready provisioning** — named scopes, per-scope presets (0.2.0 declarative preset packages), the `permissions` boundary, and in-container delegation (`docker exec`), all landing through idempotent sub-profile provisioning.
 

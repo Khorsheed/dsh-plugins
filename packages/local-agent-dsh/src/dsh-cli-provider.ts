@@ -54,7 +54,7 @@ import type { LocalAgentDshConfig } from './index.ts'
 import { LiveChannelUnavailableError } from './live-driver.ts'
 import type { DshLiveDriver } from './live-driver.ts'
 import { DEFAULT_SUB_PROFILE_NAME, provisionDshScope, unitSubProfileName } from './provision.ts'
-import { closeMirroredOpenStep, mirrorDshSession } from './session-mirror.ts'
+import { closeMirroredOpenStep, mirrorDshSession, readSubDshTurnFailure, type DshTurnFailure } from './session-mirror.ts'
 
 /**
  * Spawn-env name carrying the bridge entry path into the sub-dsh process,
@@ -812,16 +812,11 @@ export async function startDshCliRun(
     runAbort.signal.addEventListener('abort', () => reject(new Error('subagent-dsh: run cancelled locally')), { once: true })
   })
 
-  const processFailure: Promise<never> = child.done.then(
-    outcome => Promise.reject(new Error(
-      'subagent-dsh: CLI exited before the run settled '
-      + `(code ${String(outcome.exitCode)}, signal ${String(outcome.signal)})`,
-    )),
-    (error: unknown) => Promise.reject(thrown(error)),
-  )
-  // A normal post-result dispose also closes the process; keep the expected
-  // late rejection observed after the result race has already settled.
-  processFailure.catch(() => {})
+  let nativeFailure: DshTurnFailure | undefined
+  const processOutcome = child.done.then(async outcome => ({
+    outcome,
+    failure: await readSubDshTurnFailure(spec.homeDir, spec.sessionId, turn),
+  }), (error: unknown) => Promise.reject(thrown(error)))
 
   const collectOutput = (): ContentBlock[] => {
     const text = output.trim()
@@ -830,7 +825,11 @@ export async function startDshCliRun(
 
   const result: Promise<SubagentResult> = settleRunResult({
     attempt: () => Promise.race([
-      child.done.then((outcome) => {
+      processOutcome.then(({ outcome, failure }) => {
+        if (failure?.code === 'CONTENT_REFUSED') {
+          nativeFailure = failure
+          return { output: [], stopReason: 'refusal' as const, diagnostic: failure.message }
+        }
         if (outcome.exitCode !== 0) {
           throw new Error(`subagent-dsh: dsh exited with code ${String(outcome.exitCode)}`)
         }
@@ -843,7 +842,6 @@ export async function startDshCliRun(
         }
         return { output: answer, stopReason: 'completed' as const }
       }),
-      processFailure,
       abortBranch,
     ]),
     collectOutput,
@@ -905,7 +903,13 @@ export async function startDshCliRun(
           } else {
             childSession.append('turn/end', {
               turn,
-              reason: { kind: 'error', error: { message: 'dsh exited before the run completed', code: 'UNKNOWN' } },
+              reason: {
+                kind: 'error',
+                error: nativeFailure ?? {
+                  message: 'dsh exited before the run completed',
+                  code: settled.stopReason === 'refusal' ? 'CONTENT_REFUSED' : 'UNKNOWN',
+                },
+              },
             })
           }
           await persistChildSession(ctx, childSession).catch((error: unknown) => {

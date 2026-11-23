@@ -427,6 +427,8 @@ class FakeLocalAgent implements LocalAgentFace {
     alwaysThrow?: boolean
     /** The result never settles until cancel() — for the timeout path. */
     hangUntilCancel?: boolean
+    /** Terminal result for a stage round, after it has started successfully. */
+    stageStopReason?: 'refusal' | 'error'
     stage1Payload?: 'valid' | 'invalid'
     stage2Payload?: 'valid' | 'halt'
     /** Appended to each stage's narrative — how a test plants a fingerprint. */
@@ -666,6 +668,15 @@ class FakeLocalAgent implements LocalAgentFace {
         this.pending.set(childSessionId, () => resolvePromise({ stopReason: 'aborted' }))
       })
       return { id: childSessionId, result }
+    }
+    if (this.options.stageStopReason !== undefined) {
+      return {
+        id: childSessionId,
+        result: Promise.resolve({
+          stopReason: this.options.stageStopReason,
+          diagnostic: this.options.stageStopReason === 'refusal' ? 'content safety review' : 'provider down',
+        }),
+      }
     }
     return { id: childSessionId, result: Promise.resolve({ stopReason: 'completed' }) }
   }
@@ -1025,6 +1036,43 @@ describe('runPlan — infrastructure retry policy (decision 8)', () => {
     expect(cell.skipped?.reason).toContain('spawn failed')
     const skip = orchestratorNs(mission, report.runId, cell.missionId).find(e => e['kind'] === 'cell-skipped')
     expect(skip).toBeDefined()
+  })
+
+  it('records a model refusal without consuming the infrastructure retry budget', async () => {
+    const root = makeDatasetTree()
+    const planPath = writePlan(root)
+    const localAgent = new FakeLocalAgent({ stageStopReason: 'refusal' })
+    const mission = new FakeMission(join(root, 'mission'))
+    const report = await runPlan(planPath, { parentSessionId: PARENT_SESSION, stateRoot: join(root, 'state') },
+      { datasets: fakeDatasets(root), mission, localAgent })
+
+    const cell = report.cells[0] as { attempts: number; finalState: string; refusal?: { stage: string; diagnostic?: string }; skipped?: unknown }
+    expect(cell.attempts).toBe(1)
+    expect(cell.finalState).toBe('stage-1')
+    expect(cell.refusal).toEqual({ stage: 'stage1', diagnostic: 'content safety review' })
+    expect(cell.skipped).toBeUndefined()
+    const record = mission.runs.get(report.runId)?.missions.get(cell.missionId)
+    expect(record?.attempts).toHaveLength(1)
+    const annotations = orchestratorNs(mission, report.runId, cell.missionId)
+    expect(annotations.find(entry => entry['kind'] === 'model-refusal')).toMatchObject({
+      stage: 'stage1', attempts: 1, diagnostic: 'content safety review',
+    })
+    expect(annotations.some(entry => entry['kind'] === 'cell-skipped')).toBe(false)
+  })
+
+  it('keeps an ordinary non-completed provider result on the infrastructure retry path', async () => {
+    const root = makeDatasetTree()
+    const planPath = writePlan(root)
+    const localAgent = new FakeLocalAgent({ stageStopReason: 'error' })
+    const mission = new FakeMission(join(root, 'mission'))
+    const report = await runPlan(planPath, { parentSessionId: PARENT_SESSION, stateRoot: join(root, 'state') },
+      { datasets: fakeDatasets(root), mission, localAgent })
+
+    const cell = report.cells[0] as { missionId: string; attempts: number; skipped?: { reason: string }; refusal?: unknown }
+    expect(cell.attempts).toBe(2)
+    expect(cell.skipped?.reason).toContain('stopReason "error"')
+    expect(cell.refusal).toBeUndefined()
+    expect(mission.runs.get(report.runId)?.missions.get(cell.missionId)?.attempts[1]?.retry?.category).toBe('infrastructure')
   })
 
   it('a timed-out delegation is cancelled and counts as infrastructure (decisions 7 and 8)', async () => {

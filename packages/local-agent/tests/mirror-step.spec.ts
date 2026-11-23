@@ -104,7 +104,7 @@ describe('appendRequestHeaderIfChanged', () => {
 
 describe('closeMirrorTurn', () => {
   it('maps each stop reason onto its turn/end reason', () => {
-    const reasons = (['completed', 'aborted', 'error'] as const).map((stop) => {
+    const reasons = (['completed', 'aborted', 'error', 'refusal'] as const).map((stop) => {
       const session = child()
       closeMirrorTurn(session, 1, stop, 'boom')
       return session.snapshotEvents().at(-1)!.data
@@ -113,6 +113,7 @@ describe('closeMirrorTurn', () => {
       { turn: 1, reason: { kind: 'completed' } },
       { turn: 1, reason: { kind: 'aborted', reason: { kind: 'parent' } } },
       { turn: 1, reason: { kind: 'error', error: { message: 'boom', code: 'UNKNOWN' } } },
+      { turn: 1, reason: { kind: 'error', error: { message: 'boom', code: 'CONTENT_REFUSED' } } },
     ])
   })
 })

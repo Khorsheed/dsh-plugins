@@ -15,7 +15,7 @@ import { type EvalCell } from './matrix.ts'
 import { awaitObservedModel } from './readback.ts'
 import { checkUnitEgress } from './egress.ts'
 import { acquireSpecFor, conditionOwnedComponents, environmentClassComponents } from './unit.ts'
-import { InfrastructureFailure, SubmissionRejected, MisattributedRun, RunCancelled, sha256, type ResolvedCondition, type JudgeEnv, type CellState, type CellUnitBinding, WORKSPACE_MIRROR, POPULATE_MANIFEST } from './cell-shared.ts'
+import { InfrastructureFailure, ModelRefusal, SubmissionRejected, MisattributedRun, RunCancelled, sha256, type ResolvedCondition, type JudgeEnv, type CellState, type CellUnitBinding, WORKSPACE_MIRROR, POPULATE_MANIFEST } from './cell-shared.ts'
 import { acquireUnit, destroyUnit, salvageUnit } from './unit-lifecycle.ts'
 import { judgeCell } from './judge-cell.ts'
 import type { RunCellReport } from './run.ts'
@@ -423,6 +423,9 @@ export async function runCellOnce(
     if (timedOut) {
       throw new InfrastructureFailure(`stage ${stageId} delegation exceeded the cell's ${Math.round(env.budgetMs / 60_000)}min active budget — cancelled (${run.id})`)
     }
+    if (result.stopReason === 'refusal') {
+      throw new ModelRefusal(stageId, result.diagnostic)
+    }
     if (result.stopReason !== 'completed') {
       throw new InfrastructureFailure(`stage ${stageId} delegation ended with stopReason ${JSON.stringify(result.stopReason)}${result.diagnostic !== undefined ? `: ${result.diagnostic}` : ''}`)
     }
@@ -679,6 +682,32 @@ export async function runCellWithRetry(
           promptShas: state.promptShas,
           activeMs: state.spentMs,
           cancelled: { reason },
+        }
+      }
+      if (error instanceof ModelRefusal) {
+        await mission.annotate(env.cell.missionId, 'orchestrator', {
+          kind: 'model-refusal',
+          stage: error.stage,
+          attempts: attempt,
+          ...error.diagnostic === undefined ? {} : { diagnostic: error.diagnostic },
+        }, { runId: env.runId, by: env.by }).catch(() => {})
+        const after = mission.get(env.cell.missionId, env.runId)
+        const attemptRecord = after.mission.attempts[after.mission.currentAttempt - 1]
+        env.log(`cell ${env.cell.missionId}: model refused at ${error.stage} — recorded without infrastructure retry`)
+        return {
+          missionId: env.cell.missionId,
+          task: env.cell.labels.task,
+          condition: env.cell.labels.condition,
+          rep: Number(env.cell.labels.rep),
+          attempts: after.mission.currentAttempt,
+          finalState: attemptRecord?.state ?? 'unknown',
+          childSessionIds: state.childSessionIds,
+          promptShas: state.promptShas,
+          activeMs: state.spentMs,
+          refusal: {
+            stage: error.stage,
+            ...error.diagnostic === undefined ? {} : { diagnostic: error.diagnostic },
+          },
         }
       }
       if (error instanceof SubmissionRejected) {

@@ -33,7 +33,8 @@ export class EvalLifecycleNotifier {
     const terminal = new Set(['judged', 'archived', 'releasable', 'released'])
     const judged = configured && report.cells.every(cell =>
       terminal.has(cell.finalState) && cell.verdicts !== undefined
-      && cell.rejected === undefined && cell.halted !== true && cell.skipped === undefined && cell.cancelled === undefined,
+      && cell.rejected === undefined && cell.refusal === undefined && cell.halted !== true
+      && cell.skipped === undefined && cell.cancelled === undefined,
     )
     if (judged) {
       await this.notify({ stage: 'judge-completed', runId: report.runId, experimentId, dedupeKey: `${report.runId}:judge-completed` }, originSession)
