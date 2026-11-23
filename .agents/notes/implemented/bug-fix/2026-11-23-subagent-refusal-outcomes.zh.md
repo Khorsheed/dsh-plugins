@@ -14,7 +14,7 @@ live dsh 把原生错误码映射为 `{stopReason: 'refusal', output: [], diagno
 
 共享镜像关闭器把拒答轮写成原生 `error / CONTENT_REFUSED`，而非 `UNKNOWN`。live 与 exec 在自己的关闭路径中保留原始拒答消息和错误码。服务错误、空输出、取消与超时维持原有结算行为。
 
-评测把 `refusal` 与其他非 completed 结果分开处理：写入 `model-refusal` orchestrator 注解和报告字段 `refusal`，格子停在拒答阶段，不调用 mission 的基础设施重试。人工仍可以填写明确原因和类别后重跑。拒答格不计入生命周期通知里的「全部完成判定」。
+评测把 `refusal` 与其他非 completed 结果分开处理：写入 `model-refusal` orchestrator 注解和报告字段 `refusal`，格子停在拒答阶段，不调用 mission 的基础设施重试。人工仍可以填写明确原因和类别后重跑。判官拒答写入 `judge-refusal` 并丢弃该样本，不进入解析失败重试。拒答格不计入生命周期通知里的「全部完成判定」。
 
 ## Alternatives considered
 

@@ -1069,8 +1069,8 @@ export interface JudgeRunResult {
  * see its previous answer and stop being an independent sample).
  *
  * A sample whose `verdicts.json` cannot be read is retried exactly once — the
- * first failure is recorded in the orchestrator ns BEFORE the retry, so a
- * flaky judge stays visible in the ledger instead of being smoothed away.
+ * first failure is recorded in the orchestrator ns BEFORE the retry. A model
+ * refusal instead records `judge-refusal` and drops the sample without retrying.
  */
 export async function runJudgeSamples(input: JudgeRunInput): Promise<JudgeRunResult> {
   const records: JudgeSampleRecord[] = []
@@ -1104,6 +1104,7 @@ export async function runJudgeSamples(input: JudgeRunInput): Promise<JudgeRunRes
 
         const startedAt = input.now()
         let configurationFailure = false
+        let refusalFailure = false
         let outcome: { ok: true; verdicts: Array<Record<string, unknown>>; overwritten: string[]; dropped: string[] } | { ok: false; error: string }
         try {
           requireEffortAdmission(input.localAgent, judge.provider, judge.declaredEffort)
@@ -1129,6 +1130,7 @@ export async function runJudgeSamples(input: JudgeRunInput): Promise<JudgeRunRes
             configurationFailure = true
             outcome = { ok: false, error: 'Judge frozen model/effort does not match the admitted or observed configuration; verdicts are excluded' }
           } else if (result.stopReason !== 'completed') {
+            refusalFailure = result.stopReason === 'refusal'
             outcome = { ok: false, error: `judge delegation ended with stopReason ${JSON.stringify(result.stopReason)}${result.diagnostic !== undefined ? `: ${result.diagnostic}` : ''}` }
           } else {
             const read = readVerdictFile(join(sampleDir, 'verdicts.json'), { task: input.taskId, by: judge.id })
@@ -1184,7 +1186,7 @@ export async function runJudgeSamples(input: JudgeRunInput): Promise<JudgeRunRes
           break
         }
         await input.mission.annotate(input.missionId, 'orchestrator', {
-          kind: 'judge-parse-failed',
+          kind: refusalFailure ? 'judge-refusal' : 'judge-parse-failed',
           judgeCondition: judge.id,
           sample,
           attempt,
@@ -1195,6 +1197,11 @@ export async function runJudgeSamples(input: JudgeRunInput): Promise<JudgeRunRes
           failures.push({ judgeCondition: judge.id, sample, error: outcome.error })
           input.log(`judge ${judge.id} sample ${sample}: ${outcome.error} — configuration failure, no retry`)
           break samples
+        }
+        if (refusalFailure) {
+          failures.push({ judgeCondition: judge.id, sample, error: outcome.error })
+          input.log(`judge ${judge.id} sample ${sample}: ${outcome.error} — model refusal, no retry`)
+          break
         }
         input.log(`judge ${judge.id} sample ${sample}: ${outcome.error}${attempt === 1 ? ' — retrying once' : ' — sample dropped'}`)
         if (attempt === 2) failures.push({ judgeCondition: judge.id, sample, error: outcome.error })

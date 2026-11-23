@@ -429,6 +429,8 @@ class FakeLocalAgent implements LocalAgentFace {
     hangUntilCancel?: boolean
     /** Terminal result for a stage round, after it has started successfully. */
     stageStopReason?: 'refusal' | 'error'
+    /** Terminal result for a judge sample; the player still completes. */
+    judgeStopReason?: 'refusal' | 'error'
     stage1Payload?: 'valid' | 'invalid'
     stage2Payload?: 'valid' | 'halt'
     /** Appended to each stage's narrative — how a test plants a fingerprint. */
@@ -638,7 +640,7 @@ class FakeLocalAgent implements LocalAgentFace {
         ...(options?.model !== undefined ? { model: options.model } : {}),
       })
       this.judge(text, options?.cwd)
-      return this.makeRun(childSessionId)
+      return this.makeRun(childSessionId, this.options.judgeStopReason)
     }
     this.calls.push({ kind: 'start', provider, childSessionId, prompt: text, ...this.addressed(options) })
     this.writeStageOutputs(text.startsWith('STAGE-ONE') ? 'stage1' : 'stage2', this.target(options), this.behaviorFor(text))
@@ -662,19 +664,19 @@ class FakeLocalAgent implements LocalAgentFace {
     this.recordVisibleAt.set(childSessionId, Date.now() + (this.options.readback.recordModelDelayMs ?? 0))
   }
 
-  private makeRun(childSessionId: string): DelegationRun {
+  private makeRun(childSessionId: string, stopReason = this.options.stageStopReason): DelegationRun {
     if (this.options.hangUntilCancel === true) {
       const result = new Promise<DelegationResult>((resolvePromise) => {
         this.pending.set(childSessionId, () => resolvePromise({ stopReason: 'aborted' }))
       })
       return { id: childSessionId, result }
     }
-    if (this.options.stageStopReason !== undefined) {
+    if (stopReason !== undefined) {
       return {
         id: childSessionId,
         result: Promise.resolve({
-          stopReason: this.options.stageStopReason,
-          diagnostic: this.options.stageStopReason === 'refusal' ? 'content safety review' : 'provider down',
+          stopReason,
+          diagnostic: stopReason === 'refusal' ? 'content safety review' : 'provider down',
         }),
       }
     }
@@ -1738,6 +1740,28 @@ describe('runPlan — the LLM judge (frozen decision 9)', () => {
     // Both samples still landed — the retry rescued the first one.
     expect(llmDraftAnnotations(mission, report.runId, cell.missionId)).toHaveLength(2)
     expect(existsSync(join(root, 'state', 'judge', report.runId, cell.missionId, 'attempt-1', judgeId, 'sample-1-retry', 'prompt.md'))).toBe(true)
+  })
+
+  it('records judge refusals as model outcomes without a parse retry', async () => {
+    const root = makeDatasetTree()
+    const judgeId = writeJudgeCondition(root)
+    const planPath = writeJudgingPlan(root, [judgeId], 2)
+    const localAgent = new FakeLocalAgent({ judgeStopReason: 'refusal' })
+    const mission = new FakeMission(join(root, 'mission'))
+    const report = await runPlan(planPath, { parentSessionId: PARENT_SESSION, stateRoot: join(root, 'state') },
+      { datasets: fakeDatasets(root, { grading: new Map([['P0-placeholder/rubric.yml', RUBRIC]]) }), mission, localAgent })
+    const cell = report.cells[0] as { missionId: string; attempts: number; verdicts?: { llmDraft: number } }
+
+    expect(localAgent.judgeCalls).toBe(2)
+    expect(cell.attempts).toBe(1)
+    expect(cell.verdicts?.llmDraft).toBe(0)
+    const annotations = orchestratorNs(mission, report.runId, cell.missionId)
+    const refusals = annotations.filter(entry => entry['kind'] === 'judge-refusal')
+    expect(refusals).toHaveLength(2)
+    expect(refusals.map(entry => [entry['sample'], entry['attempt']])).toEqual([[1, 1], [2, 1]])
+    expect(refusals.every(entry => String(entry['error']).includes('stopReason "refusal"'))).toBe(true)
+    expect(annotations.some(entry => entry['kind'] === 'judge-parse-failed')).toBe(false)
+    expect(llmDraftAnnotations(mission, report.runId, cell.missionId)).toHaveLength(0)
   })
 
   it('drops a sample that fails twice rather than inventing one', async () => {
