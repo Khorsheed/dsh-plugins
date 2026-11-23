@@ -191,6 +191,9 @@ export const NO_OWN_PATCH: ReadonlyArray<string> = [
   // follow rule, inlined into each mode plugin's own client bundle (proposal
   // agent-sidebar-navigation, 2026-10-30).
   'client-ui-agent-nav',
+  // ui-handwriting is the same shape: the shared document, Web editor and
+  // optional native provider, inlined into each consumer's own client bundle.
+  'client-ui-handwriting',
 ]
 
 /**
