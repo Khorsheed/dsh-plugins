@@ -1,8 +1,8 @@
 {
   "name": "@khorsheed/dsh-client-ui-handwriting",
   "private": true,
-  "description": "Shared versioned handwriting document, Web editor and optional native-provider bridge for community clients. Consumed at the SOURCE plane, never mounted as a plugin row.",
-  "keywords": ["dsh", "handwriting", "pencilkit", "canvas", "client"],
+  "description": "Shared versioned handwriting document and Web editor for community clients, including Apple Pencil input in the mobile Web sidebar. Consumed at the SOURCE plane, never mounted as a plugin row.",
+  "keywords": ["dsh", "handwriting", "canvas", "client"],
   "version": "0.1.0",
   "repository": {
     "type": "git",
@@ -46,7 +46,7 @@
     "compat": {
       "minHost": "0.2.0-rc.1",
       "verifiedHost": "0.2.1-rc.5",
-      "notes": "A source-plane handwriting kernel, not a plugin. Consumers inline it into their own client bundles; it registers no slot, service, locale or row. The native bridge is optional and degrades to the Web editor when the shell advertises no handwriting capability. Image bytes and persistence belong to consumers."
+      "notes": "A source-plane handwriting kernel, not a plugin. Consumers inline it into their own client bundles; it registers no slot, service, locale or row. Web Pointer Events provide Apple Pencil pressure; touch contacts are not painted as strokes. Image bytes and persistence belong to consumers. Physical-pencil latency and palm rejection still require device acceptance."
     }
   }
 }

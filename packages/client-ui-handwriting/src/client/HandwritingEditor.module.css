@@ -4,12 +4,11 @@
 .tool svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
 .tool:hover:not(:disabled) { background: var(--dsw-alias-bg-layer-2, #eceff3); }
 .tool[data-active='true'] { color: var(--dsw-alias-brand-primary, #4165d8); background: var(--dsw-alias-brand-primary-soft, #edf1ff); border-color: var(--dsw-alias-brand-primary-soft-border, #c8d2ff); }
-.tool:disabled, .native:disabled, .color:disabled { opacity: .38; cursor: not-allowed; }
+.tool:disabled, .color:disabled { opacity: .38; cursor: not-allowed; }
 .divider { flex: none; width: 1px; height: 22px; margin: 0 4px; background: var(--dsw-alias-border-l2, #cdd3dc); }
 .colorRow { display: inline-flex; align-items: center; gap: 6px; }
 .color { flex: none; width: 22px; height: 22px; padding: 0; border: 2px solid var(--dsw-alias-bg-layer-1, #f7f8fa); border-radius: 50%; box-shadow: 0 0 0 1px var(--dsw-alias-border-l2, #cdd3dc); cursor: pointer; }
 .color[data-active='true'] { box-shadow: 0 0 0 2px var(--dsw-alias-brand-primary, #4165d8); }
-.native { flex: none; margin-left: auto; border: 1px solid var(--dsw-alias-border-l2, #cdd3dc); border-radius: 8px; padding: 5px 9px; background: var(--dsw-alias-bg-base, #fff); color: var(--dsw-alias-label-primary, #20242b); font: 12px/1.5 var(--dsw-font-family, sans-serif); cursor: pointer; }
 .popover { position: fixed; z-index: 50; display: grid; gap: 10px; width: 275px; padding: 13px; border: 1px solid var(--dsw-alias-border-l2, #cdd3dc); border-radius: 12px; background: var(--dsw-alias-bg-base, #fff); box-shadow: 0 12px 34px rgb(20 25 35 / 18%); font: 12px/1.5 var(--dsw-font-family, sans-serif); }
 .popover::before { content: ''; position: absolute; top: -6px; left: var(--arrow, 18px); width: 10px; height: 10px; border-left: 1px solid var(--dsw-alias-border-l2, #cdd3dc); border-top: 1px solid var(--dsw-alias-border-l2, #cdd3dc); background: var(--dsw-alias-bg-base, #fff); transform: rotate(45deg); }
 .popover label { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--dsw-alias-label-secondary, #606875); }
@@ -28,5 +27,4 @@
   .popover { left: 12px !important; right: 12px; top: auto !important; bottom: 14px; width: auto; }
   .popover::before { display: none; }
   .scroller { height: 410px; padding: 8px; }
-  .native { display: none; }
 }

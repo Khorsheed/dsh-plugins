@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, ty
 import { appendHandwritingPage, createHandwritingDocument, nextHandwritingId, type HandwritingDocument, type HandwritingImage, type HandwritingPenStyle, type HandwritingPoint, type HandwritingSize, type HandwritingStroke } from '../model.ts'
 import { distance, eraseHandwriting, pointInSvg, type EraserMode } from '../geometry.ts'
 import { strokePathOf } from '../render.ts'
-import type { HandwritingProvider } from '../provider.ts'
+import { canDrawWithPointer, pressureForPointer } from '../input.ts'
 import css from './HandwritingEditor.module.css'
 
 export interface HandwritingLabels {
@@ -23,13 +23,12 @@ export interface HandwritingLabels {
   readonly extend: string
   readonly palette: string
   readonly customColor: string
-  readonly native: string
 }
 
 const DEFAULT_LABELS: HandwritingLabels = {
   pen: '钢笔', marker: '荧光笔', eraser: '橡皮', undo: '撤销', redo: '重做', page: '页面', image: '图片',
   precision: '局部擦除', strokeEraser: '整笔擦除', onlyMarker: '仅擦荧光笔', clear: '清空页面', pressure: '压力敏感',
-  nib: '笔尖', paperColor: '纸张颜色', extend: '增加一页', palette: '替换当前颜色槽', customColor: '自定义颜色', native: '用 PencilKit 书写',
+  nib: '笔尖', paperColor: '纸张颜色', extend: '增加一页', palette: '替换当前颜色槽', customColor: '自定义颜色',
 }
 
 interface ToolSettings {
@@ -49,7 +48,6 @@ export interface HandwritingEditorProps {
   readonly document: HandwritingDocument
   readonly onChange: (document: HandwritingDocument) => void
   readonly readOnly?: boolean
-  readonly provider?: HandwritingProvider
   readonly onInsertImage?: () => Promise<HandwritingImage | undefined>
   readonly resolveImage?: (src: string) => string | undefined
   readonly labels?: Partial<HandwritingLabels>
@@ -91,7 +89,6 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
   const [zoom, setZoom] = useState(1)
   const [live, setLive] = useState<HandwritingStroke>()
   const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState<string>()
   const svgRef = useRef<SVGSVGElement>(null)
   const toolbarRef = useRef<HTMLDivElement>(null)
   const liveRef = useRef<HandwritingStroke>()
@@ -161,12 +158,12 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
 
   const pointOf = (event: ReactPointerEvent<SVGSVGElement> | PointerEvent, pressure = true): HandwritingPoint => {
     const svg = svgRef.current!
-    const point = pointInSvg(svg, event.clientX, event.clientY, pressure ? event.pressure || 0.7 : 0.7)
+    const point = pointInSvg(svg, event.clientX, event.clientY, pressureForPointer(event, pressure))
     return { ...point, x: Math.max(0, Math.min(document.width, point.x)), y: Math.max(0, Math.min(document.height, point.y)) }
   }
 
   const onPointerDown = (event: ReactPointerEvent<SVGSVGElement>): void => {
-    if (props.readOnly === true || pointerRef.current !== undefined || event.button !== 0) return
+    if (props.readOnly === true || pointerRef.current !== undefined || event.button !== 0 || !canDrawWithPointer(event.nativeEvent)) return
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
     pointerRef.current = event.pointerId
@@ -198,7 +195,8 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     const current = liveRef.current
     if (current === undefined) return
     const native = event.nativeEvent
-    const samples = typeof native.getCoalescedEvents === 'function' ? native.getCoalescedEvents() : [native]
+    const coalesced = typeof native.getCoalescedEvents === 'function' ? native.getCoalescedEvents() : []
+    const samples = coalesced.length > 0 ? coalesced : [native]
     let points = current.points
     for (const sample of samples) {
       const point = pointOf(sample as PointerEvent)
@@ -249,20 +247,6 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     setDocument(next)
     props.onChange(next)
     setHistoryVersion(value => value + 1)
-  }
-
-  const openNative = async (): Promise<void> => {
-    if (props.provider === undefined || busy) return
-    setBusy(true)
-    setMessage(undefined)
-    try {
-      const result = await props.provider.open(document)
-      emit(result.document)
-    } catch (error) {
-      if (error instanceof Error && error.message !== 'cancelled') setMessage(error.message)
-    } finally {
-      setBusy(false)
-    }
   }
 
   const insertImage = async (): Promise<void> => {
@@ -341,7 +325,6 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
         <span className={css.colorRow}>{colors}</span>
         <button type="button" className={css.tool} aria-label={labels.page} disabled={props.readOnly} onClick={event => { togglePopover('page', event.currentTarget) }}><ToolIcon kind="page" /></button>
         {props.onInsertImage !== undefined && <button type="button" className={css.tool} aria-label={labels.image} disabled={props.readOnly || busy} onClick={() => { void insertImage() }}><ToolIcon kind="image" /></button>}
-        {props.provider?.available() === true && <button type="button" className={css.native} disabled={busy} onClick={() => { void openNative() }}>{labels.native}</button>}
       </div>
       {renderPopover()}
       <div className={css.scroller}>
@@ -358,7 +341,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
           </svg>
         </div>
       </div>
-      <div className={css.status}><span>{document.width} × {document.height} · {document.strokes.length} 笔</span><span>{message}</span></div>
+      <div className={css.status}><span>{document.width} × {document.height} · {document.strokes.length} 笔</span></div>
     </div>
   )
 }

@@ -49,4 +49,27 @@ describe('HandwritingEditor', () => {
     expect(svg.querySelectorAll('path')).toHaveLength(1)
     expect(screen.getByText(/1 笔/)).not.toBeNull()
   })
+
+  it('stores Apple Pencil pressure in the document', () => {
+    const changes: Document[] = []
+    render(<HandwritingEditor document={createHandwritingDocument()} onChange={document => { changes.push(document) }} />)
+    const svg = screen.getByRole('img', { name: '手写区域' }) as SVGSVGElement
+    Object.defineProperty(svg, 'getBoundingClientRect', { value: () => ({ left: 0, top: 0, width: 960, height: 600, right: 960, bottom: 600, x: 0, y: 0, toJSON: () => ({}) }) })
+    Object.defineProperty(svg, 'setPointerCapture', { value: () => undefined })
+    fireEvent.pointerDown(svg, { button: 0, pointerId: 2, pointerType: 'pen', pressure: 0.35, clientX: 10, clientY: 20 })
+    fireEvent.pointerMove(svg, { pointerId: 2, pointerType: 'pen', pressure: 0.55, clientX: 80, clientY: 100 })
+    fireEvent.pointerUp(svg, { pointerId: 2, pointerType: 'pen', pressure: 0, clientX: 80, clientY: 100 })
+    expect(changes.at(-1)?.strokes[0]?.points[0]?.pressure).toBeCloseTo(0.35, 6)
+    expect(changes.at(-1)?.strokes[0]?.points.at(-1)?.pressure).toBeCloseTo(0.55, 6)
+  })
+
+  it('does not turn touch or palm contacts into strokes', () => {
+    const changes: Document[] = []
+    render(<HandwritingEditor document={createHandwritingDocument()} onChange={document => { changes.push(document) }} />)
+    const svg = screen.getByRole('img', { name: '手写区域' })
+    fireEvent.pointerDown(svg, { button: 0, pointerId: 3, pointerType: 'touch', pressure: 1, clientX: 10, clientY: 20 })
+    fireEvent.pointerUp(svg, { pointerId: 3, pointerType: 'touch', clientX: 80, clientY: 100 })
+    expect(changes).toHaveLength(0)
+    expect(svg.querySelectorAll('path')).toHaveLength(0)
+  })
 })
