@@ -151,7 +151,7 @@ async function makeHandle(
       agent.inbox.append('next-turn', message)
       idle = Promise.resolve().then(() => script.afterPrompt(session, message, agent))
     },
-    steer: () => {},
+    steer: (message: UserMessage) => { agent.inbox.append('next-step', message) },
     inject: () => {},
     whenIdle: () => idle,
   } satisfies Partial<Agent>)
@@ -347,9 +347,24 @@ describe('headless serve mode', () => {
     await test.ctx.fiber.dispose()
   })
 
+  it('steers only the active turn and refuses a stale round', async () => {
+    const test = await bench({ afterPrompt: () => new Promise<void>(() => {}) })
+    test.send({ jsonrpc: '2.0', id: 1, method: 'turn/start', params: { sessionId: 'member-1', text: 'work', resume: false, turn: 1 } })
+    await test.waitLine(isResponseTo(1))
+    test.send({ jsonrpc: '2.0', id: 2, method: 'turn/steer', params: { sessionId: 'member-1', turn: 1, text: '先补失败测试' } })
+    expect(await test.waitLine(isResponseTo(2))).toMatchObject({ result: { accepted: true } })
+    const agent = test.ctx.agents.get('member-1')!
+    expect(agent.inbox.nextStep.map(message => message.content[0])).toEqual([{ type: 'text', text: '先补失败测试' }])
+    test.send({ jsonrpc: '2.0', id: 3, method: 'turn/steer', params: { sessionId: 'member-1', turn: 2, text: 'stale' } })
+    expect(await test.waitLine(isResponseTo(3))).toMatchObject({ result: { accepted: false } })
+    expect(agent.inbox.nextStep).toHaveLength(1)
+    test.stdin.end()
+    await test.ctx.fiber.dispose()
+  })
+
   it('reports unknown methods and survives malformed lines', async () => {
     const test = await bench({ afterPrompt: () => {} })
-    test.send({ jsonrpc: '2.0', id: 9, method: 'turn/steer', params: {} })
+    test.send({ jsonrpc: '2.0', id: 9, method: 'turn/not-real', params: {} })
     const response = await test.waitLine(isResponseTo(9))
     expect(response['error']).toMatchObject({ code: -32601 })
     test.stdin.write('this is not json\n')

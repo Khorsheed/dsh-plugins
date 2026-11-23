@@ -299,7 +299,7 @@ export class ClaudeCliProvider implements SubagentProvider {
       ...intent?.model === undefined ? {} : { model: intent.model },
       ...intent?.effort === undefined ? {} : { effort: intent.effort },
       ...intent?.configurationLock === undefined ? {} : { configurationLock: intent.configurationLock },
-    }, configuration => this.startClaudeFresh(request, cwd, homeDir, exec, scope, intent?.model, childSessionId, configuration), request.signal, intent?.onAdmitted, intent?.execution)
+    }, configuration => this.startClaudeFresh(request, cwd, homeDir, exec, scope, intent?.model, childSessionId, configuration, intent?.execution?.executionId), request.signal, intent?.onAdmitted, intent?.execution)
   }
 
   /** Fresh round: record the child session, spawn `claude -p`, append after settle. */
@@ -313,6 +313,7 @@ export class ClaudeCliProvider implements SubagentProvider {
     requestedModel: string | undefined,
     runId: ReturnType<typeof SessionId>,
     configuration?: LocalAgentAppliedConfiguration,
+    executionId?: string,
   ): Promise<SubagentRun> {
     let childSession: Session | undefined
     try {
@@ -383,6 +384,7 @@ export class ClaudeCliProvider implements SubagentProvider {
           cwd,
           homeDir,
           childSession,
+          executionId,
           ...configuration === undefined ? {} : { configuration: configuration.resolved },
           parentSessionId: request.parent.session.id,
           // A fresh delegation naming a model is NOT exec-only: the model
@@ -483,7 +485,7 @@ export class ClaudeCliProvider implements SubagentProvider {
   /** Resume round: continue the recorded claude session inside the existing child session. */
   private async startClaudeResume(
     request: ResolvedSubagentStartRequest,
-    intent: { readonly kind: 'resume'; readonly childSessionId: string; readonly cliSessionId: string },
+    intent: { readonly kind: 'resume'; readonly childSessionId: string; readonly cliSessionId: string; readonly execution?: { readonly executionId?: string } },
     cwd: string,
     homeDir: string,
     exec: DelegationExecTarget | undefined,
@@ -521,6 +523,7 @@ export class ClaudeCliProvider implements SubagentProvider {
             cwd,
             homeDir,
             childSession,
+            executionId: intent.execution?.executionId,
             ...configuration === undefined ? {} : { configuration: configuration.resolved },
             parentSessionId: request.parent.session.id,
             resume: { cliSessionId: intent.cliSessionId, turn: nextTurn },

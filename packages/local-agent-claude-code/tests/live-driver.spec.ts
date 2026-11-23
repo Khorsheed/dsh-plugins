@@ -17,6 +17,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { Session, SessionId } from '@deepseek-ai/dsh-session'
 import type { SubprocessHandle, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
 import { LocalAgentStreams, MIRROR_INTERRUPTED_TOOL_RESULT } from '@khorsheed/dsh-local-agent'
+import type { LocalAgentSteerHandler } from '@khorsheed/dsh-local-agent/types'
 import { describe, expect, it, vi } from 'vitest'
 import { ClaudeCliProvider } from '../src/claude-cli-provider.ts'
 import { ClaudeLiveDriver } from '../src/live-driver.ts'
@@ -57,6 +58,7 @@ class FakeClaude {
   readonly stderr = new Readable({ read() {} })
   readonly handle: SubprocessHandle
   readonly userMessages: string[] = []
+  readonly userFrames: Record<string, unknown>[] = []
   readonly controlRequests: Record<string, unknown>[] = []
   /** control_response frames the DRIVER wrote to stdin (its request answers). */
   readonly controlResponses: Record<string, unknown>[] = []
@@ -128,6 +130,7 @@ class FakeClaude {
       return
     }
     if (message['type'] !== 'user') return
+    this.userFrames.push(message)
     const content = (message['message'] as { content: { text: string }[] }).content
     const text = content[0]!.text
     this.userMessages.push(text)
@@ -262,7 +265,7 @@ function request(over: { prompt?: string; signal?: AbortSignal } = {}): unknown 
   }
 }
 
-function roundSpec(m: Mount, child: Session, over: { resume?: { cliSessionId: string; turn: number }; onSessionId?: (id: string) => void } = {}): Parameters<ClaudeLiveDriver['startRound']>[1] {
+function roundSpec(m: Mount, child: Session, over: { resume?: { cliSessionId: string; turn: number }; onSessionId?: (id: string) => void; executionId?: string } = {}): Parameters<ClaudeLiveDriver['startRound']>[1] {
   return {
     cwd: '/tmp',
     homeDir: m.homeDir,
@@ -270,6 +273,7 @@ function roundSpec(m: Mount, child: Session, over: { resume?: { cliSessionId: st
     parentSessionId: 'parent-1',
     ...(over.resume === undefined ? {} : { resume: over.resume }),
     ...(over.onSessionId === undefined ? {} : { onSessionId: over.onSessionId }),
+    ...(over.executionId === undefined ? {} : { executionId: over.executionId }),
   }
 }
 
@@ -302,6 +306,33 @@ function expectStepBoundaries(child: Session): void {
 }
 
 describe('claude live driver rounds', () => {
+  it('sends priority-next steering into the active turn once per key and mirrors the user message', async () => {
+    const m = mount()
+    const handlers = new Map<string, LocalAgentSteerHandler>()
+    Object.assign(m.ctx.localAgent, {
+      registerExecutionSteer: (executionId: string, _child: string, handler: LocalAgentSteerHandler) => {
+        handlers.set(executionId, handler)
+        return () => { handlers.delete(executionId) }
+      },
+    })
+    const child = Session.create(SessionId('child-steer'))
+    const fake = new FakeClaude({ turn: () => ({ hang: true }) })
+    m.queueChild(fake)
+    const run = await m.driver.startRound(request() as never, roundSpec(m, child, { executionId: 'exec-steer' }))
+    const handler = handlers.get('exec-steer')!
+    const input = [{ type: 'text' as const, text: '先补失败测试' }]
+    expect(await handler({ key: 'delivery-1', input })).toBe('accepted')
+    expect(await handler({ key: 'delivery-1', input })).toBe('accepted')
+    expect(fake.userMessages).toEqual(['建个文件', '先补失败测试'])
+    expect(fake.userFrames.at(-1)).toMatchObject({ priority: 'next', origin: { kind: 'human' }, uuid: 'delivery-1' })
+    expect(child.snapshotEvents().filter(event => event.type === 'user/message')).toHaveLength(2)
+
+    fake.emit({ type: 'result', session_id: fake.sessionId, is_error: false })
+    await run.result
+    expect(handlers.has('exec-steer')).toBe(false)
+    expect(await handler({ key: 'delivery-2', input })).toBe('not-running')
+  })
+
   it('flushes the final turn boundary before reporting a settled result', async () => {
     const m = mount()
     const child = Session.create(SessionId('child-final-durability'))

@@ -198,6 +198,8 @@ export interface ClaudeLiveRoundSpec {
   readonly childSession: Session
   /** The delegating session (member-channel registration). */
   readonly parentSessionId: string
+  /** The core execution this live round serves; presence enables mid-turn steering. */
+  readonly executionId?: string | undefined
   /**
    * Resume round: continue the session recorded as `cliSessionId` (also the
    * reattach path after a runtime crash — the respawn passes `--resume`).
@@ -1573,7 +1575,7 @@ export class ClaudeLiveDriver {
     // never hold it hostage — a cancel returns immediately.
     await Promise.race([accepted, abortBranch.catch(() => undefined)])
 
-    return subprocessRunHandle({
+    const handle = subprocessRunHandle({
       // Host 0.2.1: a fresh PER-EXECUTION run id — the activation manager
       // rejects a run id naming a live Session (this child session is live),
       // and resume rounds reuse the child session id. The family's durable
@@ -1591,6 +1593,27 @@ export class ClaudeLiveDriver {
         await Promise.race([resultEvent.catch(() => ({})), delay(this.timeouts.convergeMs)])
       },
     })
+    if (spec.executionId !== undefined && typeof localAgent?.registerExecutionSteer === 'function') {
+      const steeredKeys = new Set<string>()
+      const unregister = localAgent.registerExecutionSteer(spec.executionId, String(childSession.id), async ({ key, input }) => {
+        if (steeredKeys.has(key)) return 'accepted'
+        if (roundSettled || !turnOpened || !turnInFlight || runtime === undefined || runtime.dead) return 'not-running'
+        const text = textTask(input)
+        runtime.send({
+          type: 'user',
+          message: { role: 'user', content: [{ type: 'text', text }] },
+          priority: 'next',
+          origin: { kind: 'human' },
+          uuid: key,
+        })
+        steeredKeys.add(key)
+        childSession.append('user/message', createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } }), { surfaceOp: 'append' })
+        persist()
+        return 'accepted'
+      })
+      void handle.result.then(unregister, unregister)
+    }
+    return handle
   }
 }
 

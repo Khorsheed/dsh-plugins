@@ -118,6 +118,10 @@ import type {
   LocalAgentExecutionReading,
   LocalAgentExecutionRequest,
   LocalAgentExecutionSettlement,
+  LocalAgentSteerCapability,
+  LocalAgentSteerHandler,
+  LocalAgentSteerRequest,
+  LocalAgentSteerResult,
   LocalAgentFoldedTaskResult,
   LocalAgentMemberCreate,
   LocalAgentMemberInput,
@@ -201,6 +205,10 @@ export type {
   LocalAgentExecutionHandle,
   LocalAgentExecutionRequest,
   LocalAgentExecutionSettlement,
+  LocalAgentSteerCapability,
+  LocalAgentSteerHandler,
+  LocalAgentSteerRequest,
+  LocalAgentSteerResult,
   LocalAgentFoldedTaskResult,
   LocalAgentMemberCreate,
   LocalAgentMemberInput,
@@ -3549,6 +3557,44 @@ export class LocalAgentRegistry {
       signal: request.signal,
       on: request.on,
     })
+  }
+
+  /** Provider steering entries for currently running executions, removed as each run settles. */
+  private readonly steering = new Map<string, { readonly childSessionId: string; readonly steer: LocalAgentSteerHandler }>()
+
+  /** Register one live round's steering closure; the disposer must run when that round settles. */
+  registerExecutionSteer(executionId: string, childSessionId: string, steer: LocalAgentSteerHandler): () => void {
+    const entry = { childSessionId, steer }
+    this.steering.set(executionId, entry)
+    return () => { if (this.steering.get(executionId) === entry) this.steering.delete(executionId) }
+  }
+
+  /** Whether one execution can accept mid-turn input through its actual provider transport. */
+  steerCapability(childSessionId: string, executionId: string): LocalAgentSteerCapability {
+    if (this.steering.get(executionId)?.childSessionId === childSessionId) return 'available'
+    const row = this.memberInbox.find(childSessionId, executionId)
+    return row?.status === 'running' ? 'unsupported' : 'not-running'
+  }
+
+  /** Join input into an existing execution without creating another ledger row or taking the member's round queue. */
+  async steerExecution(request: LocalAgentSteerRequest): Promise<LocalAgentSteerResult> {
+    assertExecutionAuthority(this.ctx, request.authority)
+    const active = this.steering.get(request.executionId)
+    const execution = this.ledgerExecutions.get(request.executionId)
+    if (active === undefined || execution === undefined || active.childSessionId !== request.childSessionId || execution.open?.start.parentSessionId !== request.parentSessionId) {
+      return { kind: this.steerCapability(request.childSessionId, request.executionId), executionId: request.executionId }
+    }
+    try {
+      const kind = await active.steer({ key: request.key, input: request.input })
+      return kind === 'accepted'
+        ? { kind, executionId: request.executionId, settled: execution.settled }
+        : { kind, executionId: request.executionId }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      if (/method not found|unknown method|not implemented|unsupported/i.test(message)) return { kind: 'unsupported', executionId: request.executionId }
+      if (/no active turn|not running|turn.*(?:closed|completed)|ActiveTurnNotSteerable/i.test(message)) return { kind: 'not-running', executionId: request.executionId }
+      throw error
+    }
   }
 
   /** Queue one plan in its member's ledger; see {@link run}. */

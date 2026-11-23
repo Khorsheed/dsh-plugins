@@ -16,6 +16,7 @@ import { Session, SessionId } from '@deepseek-ai/dsh-session'
 import type { SubprocessHandle, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
 import { describe, expect, it, vi } from 'vitest'
 import { LocalAgentStreams } from '@khorsheed/dsh-local-agent'
+import type { LocalAgentSteerHandler } from '@khorsheed/dsh-local-agent/types'
 import { CodexCliProvider } from '../src/codex-cli-provider.ts'
 import { CodexLiveDriver, codexAppServerItemToLine } from '../src/live-driver.ts'
 import { expectValidReleasedLog } from './expect-valid-log.ts'
@@ -322,7 +323,7 @@ function request(over: { prompt?: string; signal?: AbortSignal } = {}): unknown 
   }
 }
 
-function roundSpec(m: Mount, child: Session, over: { resume?: { cliSessionId: string; turn: number }; onThreadId?: (id: string) => void } = {}): Parameters<CodexLiveDriver['startRound']>[1] {
+function roundSpec(m: Mount, child: Session, over: { resume?: { cliSessionId: string; turn: number }; onThreadId?: (id: string) => void; executionId?: string } = {}): Parameters<CodexLiveDriver['startRound']>[1] {
   return {
     cwd: '/tmp',
     homeDir: m.homeDir,
@@ -330,6 +331,7 @@ function roundSpec(m: Mount, child: Session, over: { resume?: { cliSessionId: st
     parentSessionId: 'parent-1',
     ...(over.resume === undefined ? {} : { resume: over.resume }),
     ...(over.onThreadId === undefined ? {} : { onThreadId: over.onThreadId }),
+    ...(over.executionId === undefined ? {} : { executionId: over.executionId }),
   }
 }
 
@@ -377,6 +379,34 @@ describe('codex app-server item fold (transport → shared line shape)', () => {
 })
 
 describe('codex live driver rounds', () => {
+  it('steers the active turn once per key and mirrors the user message before unregistering', async () => {
+    const m = mount()
+    const handlers = new Map<string, LocalAgentSteerHandler>()
+    Object.assign(m.ctx.localAgent, {
+      registerExecutionSteer: (executionId: string, _child: string, handler: LocalAgentSteerHandler) => {
+        handlers.set(executionId, handler)
+        return () => { handlers.delete(executionId) }
+      },
+    })
+    const child = Session.create(SessionId('child-steer'))
+    const fake = new FakeAppServer({ turn: () => ({ hang: true }) })
+    m.queueChild(fake)
+    const run = await m.driver.startRound(request() as never, roundSpec(m, child, { executionId: 'exec-steer' }))
+    const handler = handlers.get('exec-steer')!
+    const input = [{ type: 'text' as const, text: '先补失败测试' }]
+    expect(await handler({ key: 'delivery-1', input })).toBe('accepted')
+    expect(await handler({ key: 'delivery-1', input })).toBe('accepted')
+    const steers = fake.requests.filter(row => row.method === 'turn/steer')
+    expect(steers).toHaveLength(1)
+    expect(steers[0]!.params).toMatchObject({ threadId: 'thread-1', expectedTurnId: 'turn-1' })
+    expect(child.snapshotEvents().filter(event => event.type === 'user/message')).toHaveLength(2)
+
+    fake.runTurn('thread-1', 'turn-1', { items: answerItems('完成') })
+    await run.result
+    expect(handlers.has('exec-steer')).toBe(false)
+    expect(await handler({ key: 'delivery-2', input })).toBe('not-running')
+  })
+
   it('flushes the final turn boundary before reporting a settled result', async () => {
     const m = mount()
     const child = Session.create(SessionId('child-final-durability'))

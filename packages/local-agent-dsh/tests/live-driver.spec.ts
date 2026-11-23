@@ -16,6 +16,7 @@ import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import type { SubprocessHandle, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
 import { describe, expect, it, vi } from 'vitest'
 import { LocalAgentStreams } from '@khorsheed/dsh-local-agent'
+import type { LocalAgentSteerHandler } from '@khorsheed/dsh-local-agent/types'
 import { DshCliProvider } from '../src/dsh-cli-provider.ts'
 import { DshLiveDriver } from '../src/live-driver.ts'
 import { DSH_INTERRUPTED_TOOL_RESULT } from '../src/session-mirror.ts'
@@ -153,6 +154,9 @@ class FakeServeChild {
         })
         return
       }
+      case 'turn/steer':
+        this.send({ jsonrpc: '2.0', id: message.id, result: { accepted: true } })
+        return
       case 'turn/interrupt':
         this.send({ jsonrpc: '2.0', id: message.id, result: { interrupted: true } })
         return
@@ -336,7 +340,7 @@ function request(over: { prompt?: string; signal?: AbortSignal } = {}): unknown 
   }
 }
 
-function roundSpec(m: Mount, child: Session, over: { resume?: { turn: number } } = {}): Parameters<DshLiveDriver['startRound']>[1] {
+function roundSpec(m: Mount, child: Session, over: { resume?: { turn: number }; executionId?: string } = {}): Parameters<DshLiveDriver['startRound']>[1] {
   return {
     cwd: '/tmp',
     homeDir: m.homeDir,
@@ -344,10 +348,42 @@ function roundSpec(m: Mount, child: Session, over: { resume?: { turn: number } }
     sessionId: String(child.id),
     parentSessionId: 'parent-1',
     ...(over.resume === undefined ? {} : { resume: over.resume }),
+    ...(over.executionId === undefined ? {} : { executionId: over.executionId }),
   }
 }
 
 describe('dsh live driver rounds', () => {
+  it('steers the active serve turn once per key and unregisters on settle', async () => {
+    const m = mount()
+    const handlers = new Map<string, LocalAgentSteerHandler>()
+    Object.assign(m.ctx.localAgent, {
+      registerExecutionSteer: (executionId: string, _child: string, handler: LocalAgentSteerHandler) => {
+        handlers.set(executionId, handler)
+        return () => { handlers.delete(executionId) }
+      },
+    })
+    const child = Session.create(SessionId('child-steer'))
+    const fake = new FakeServeChild({ turn: () => ({ reason: null }) })
+    m.queueChild(fake)
+    const run = await m.driver.startRound(request() as never, roundSpec(m, child, { executionId: 'exec-steer' }))
+    const handler = handlers.get('exec-steer')!
+    const input = [{ type: 'text' as const, text: '先补失败测试' }]
+    expect(await handler({ key: 'delivery-1', input })).toBe('accepted')
+    expect(await handler({ key: 'delivery-1', input })).toBe('accepted')
+    const steers = fake.requests.filter(row => row.method === 'turn/steer')
+    expect(steers).toHaveLength(1)
+    expect(steers[0]!.params).toMatchObject({ sessionId: String(child.id), turn: 1, text: '先补失败测试' })
+
+    fake.pushEvent(String(child.id), 1, {
+      type: 'assistant/message',
+      data: { turn: 1, step: 1, message: { content: [{ type: 'text', text: 'done' }], source: { provider: 'p', model: 'm' } } },
+    })
+    fake.pushIdle(String(child.id), 1, { kind: 'completed' })
+    await run.result
+    expect(handlers.has('exec-steer')).toBe(false)
+    expect(await handler({ key: 'delivery-2', input })).toBe('not-running')
+  })
+
   it('flushes the final turn boundary before reporting a settled result', async () => {
     const m = mount()
     const child = Session.create(SessionId('child-final-durability'))

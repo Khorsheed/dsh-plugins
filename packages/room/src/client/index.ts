@@ -32,6 +32,8 @@ import { presetDisplayText } from '@deepseek-ai/dsh-agent-preset-registry/displa
 import type { TypertRemoteNamespaceMap } from '@deepseek-ai/dsh-typert-protocol'
 import type { LocalAgentUi } from '@khorsheed/dsh-local-agent/client'
 import type { LocalAgentBackgroundTasks, LocalAgentMemberControlState, LocalAgentMemberInbox, LocalAgentMemberToolsStatus, LocalAgentModelInfo, LocalAgentPromptResult } from '@khorsheed/dsh-local-agent/types'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import { RoomRequestIds } from './request-ids.ts'
 import { ActivityReveals, MemberActivityStore, setCoreBackgroundConfirm, type MemberActivityFace } from './MemberActivity.tsx'
 import { runningBackground } from './member-activity-view.ts'
@@ -118,6 +120,13 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
 
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'room: dictionaries')
   const t = ctx.locale.bind(NS)
+  const busyEnter = createSnapshotStore<'queue' | 'steer'>('queue')
+  ctx.inject(['configForms'], (formsCtx) => {
+    const form = formsCtx.configForms.get<{ readonly busyEnter?: 'queue' | 'steer' }>('ui-conversation')
+    const adopt = (): void => { busyEnter.set(form.getSnapshot().value?.busyEnter === 'steer' ? 'steer' : 'queue') }
+    adopt()
+    return form.subscribe(adopt)
+  })
   // The host's agent-preset dictionary (ui-agent-preset) carries the shipped
   // modes' names; an unregistered key reads back as itself — fall back to the id.
   const hostPresetCopy = (ctx.locale.bind as (ns: string) => (key: string) => string)('settings.agentPreset')
@@ -242,7 +251,7 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
 
     return attachmentsFace
   }
-  const submit = async (sessionId: SessionId, text: string, targets?: readonly string[], task?: string, attachments?: readonly RoomAttachmentInput[], continues?: readonly string[]): Promise<RoomMutationOutcome> => {
+  const submit = async (sessionId: SessionId, text: string, targets?: readonly string[], task?: string, attachments?: readonly RoomAttachmentInput[], continues?: readonly string[], delivery?: 'queue' | 'steer'): Promise<RoomMutationOutcome> => {
     if (remote === undefined) return { ok: false, message: t('composer.error.generic') }
     const requestId = requestIds.forInput(sessionId, text, targets)
     const carried = await remote.postMessage({
@@ -250,6 +259,7 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
       ...task === undefined ? {} : { task },
       ...continues === undefined || continues.length === 0 ? {} : { continues },
       ...attachments === undefined || attachments.length === 0 ? {} : { attachments },
+      ...delivery === undefined ? {} : { delivery },
     })
     if (!carried.ok) return { ok: false, message: t('composer.error.generic') }
     const result = carried.value
@@ -263,6 +273,26 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
     requestIds.complete(sessionId, requestId)
     void roomStore.refresh(sessionId)
     return { ok: true }
+  }
+  const updateDeliveryFor = (sessionId: SessionId) => async (dispatchSeq: number, memberId: string, action: import('./RoomQueueStrip.tsx').RoomQueueAction): Promise<string | undefined> => {
+    if (remote === undefined) return t('composer.error.generic')
+    const carried = await remote.updateDelivery({ sessionId, dispatchSeq, memberId, action }).catch(() => undefined)
+    void roomStore.refresh(sessionId)
+    if (carried === undefined || !carried.ok) return t('composer.error.generic')
+    if (!carried.value.ok) return carried.value.error.code === 'not-queued' ? t('receipt.notQueued') : t('composer.error.generic')
+    return undefined
+  }
+  const updateNativeQueueFor = (sessionId: SessionId) => async (itemId: import('@deepseek-ai/dsh-llm/brand').MessageId, action: import('./RoomQueueStrip.tsx').RoomQueueAction): Promise<string | undefined> => {
+    const conversation = ctx.sessions.scope(sessionId)?.get('conversation') as {
+      updateQueue?: (id: typeof itemId, action: import('@deepseek-ai/dsh-api-session-controller/types').QueueAction) => Promise<void>
+    } | undefined
+    if (conversation?.updateQueue === undefined) return t('composer.error.generic')
+    try {
+      await conversation.updateQueue(itemId, action.kind === 'edit' ? { kind: 'edit', content: [{ type: 'text', text: action.text }] } : action)
+      return undefined
+    } catch {
+      return action.kind === 'edit' ? t('queue.editFailed') : action.kind === 'remove' ? t('queue.removeFailed') : t('queue.steerFailed')
+    }
   }
 
   // uiWorkspace.openSession is the navigation entry; it
@@ -792,6 +822,7 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
     select: (owner: Parameters<typeof selectRoomComposer>[0]): RoomComposerMatch | null =>
       selectRoomComposer(owner, id => roomStore.isRoomCached(id) === true),
     inject: (sessionId: SessionId): RoomComposerInjected => ({
+      hooks: { busyEnter },
       ...goalFace(sessionId),
       ...inviteFace(sessionId),
       modeNames,
@@ -809,7 +840,8 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
       // The room's own copy leaves out the room's queued rows (they read on their messages); an older core has only the plain one.
       renderMemberInbox: (ctx.get('localAgentUi') as LocalAgentUi | undefined)?.renderRoomMemberInbox ?? (ctx.get('localAgentUi') as LocalAgentUi | undefined)?.renderMemberInbox,
       controlMemberQueue: (ctx.get('localAgentUi') as LocalAgentUi | undefined)?.controlMemberQueue,
-      ...remote === undefined ? {} : { withdrawDelivery: withdrawFor(sessionId) },
+      ...remote === undefined ? {} : { withdrawDelivery: withdrawFor(sessionId), updateDelivery: updateDeliveryFor(sessionId) },
+      updateNativeQueue: updateNativeQueueFor(sessionId),
       // Read at render: a local-agent core loading after this entry still lands.
       // A named member compacts through the room's own `/compact` dispatch —
       // the reminder button then runs exactly what the typed command runs

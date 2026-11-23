@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record: the git blob hash of each side as of the
+# last confirmed-consistent state. Both languages carry equal authority; after
+# editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-11-23-room-queue-and-steer.md
+.agents/notes/implemented/feature/2026-11-23-room-queue-and-steer.md: 9c5afa2e4e8fb66d235b44e7ccda5cd4a5187919
+.agents/notes/implemented/feature/2026-11-23-room-queue-and-steer.zh.md: 0b3e95931c17a45a81c8be860ebdb4ef0549751e

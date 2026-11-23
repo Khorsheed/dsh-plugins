@@ -216,6 +216,23 @@ export async function runServe(ctx: Context, io: ServeIo, model?: string, effort
         respond(id, { accepted: true })
         return
       }
+      case 'turn/steer': {
+        const sessionId = params['sessionId']
+        const text = params['text']
+        const turn = params['turn']
+        if (typeof sessionId !== 'string' || typeof text !== 'string' || typeof turn !== 'number' || !Number.isSafeInteger(turn) || turn < 1) {
+          respondError(id, 'turn/steer requires a sessionId, a text, and a positive integer turn')
+          return
+        }
+        const handle = managed.get(sessionId)
+        if (handle === undefined || activeTurns.get(sessionId) !== turn) {
+          respond(id, { accepted: false })
+          return
+        }
+        handle.agent.steer(createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } }))
+        respond(id, { accepted: true })
+        return
+      }
       case 'turn/interrupt': {
         const sessionId = params['sessionId']
         if (typeof sessionId !== 'string') {

@@ -83,6 +83,19 @@ export interface LiveTurnStartResult {
   readonly accepted: true
 }
 
+/** `turn/steer` params: append input to the named session's active turn. */
+export interface LiveTurnSteerParams {
+  readonly sessionId: string
+  /** The active parent round; a mismatch is refused rather than steering a newer turn. */
+  readonly turn: number
+  readonly text: string
+}
+
+/** `turn/steer` result: false when the named round is no longer active. */
+export interface LiveTurnSteerResult {
+  readonly accepted: boolean
+}
+
 /** `turn/interrupt` params: gracefully cancel the named session's active turn. */
 export interface LiveTurnInterruptParams {
   readonly sessionId: string

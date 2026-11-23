@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { GENERATED_MARKER, collectIconUsage, parseUpstreamIcons, renderIconModule } from './sync-icon-artwork.mts'
+import { GENERATED_MARKER, collectIconUsage, mergeProductArtwork, parseUpstreamIcons, renderIconModule } from './sync-icon-artwork.mts'
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url))
 
@@ -240,5 +240,26 @@ describe('collectIconUsage', () => {
         `${dir.name} ships a generated icons module no client source imports`).toBeGreaterThan(0)
     }
     expect(seen).toBeGreaterThan(0)
+  })
+})
+
+
+describe('mergeProductArtwork', () => {
+  it('flattens current productIcon wrappers from the host symbol catalog', () => {
+    const index = `export const ICON_REGULAR_STROKE = 1\nexport const ICON_MEDIUM_STROKE = 1.3\nexport const IconSendOutlineRegular = productIcon('send-outline', 'regular')\n`
+    const parsed = parseUpstreamIcons(index, FIXTURE_SHARED, 'v0.0.0-test, harness deadbee')
+    mergeProductArtwork(parsed, {
+      ICON_ARTWORK: { 'send-outline': { size: 16 } },
+      ICON_SYMBOLS: { 'dsw-icon-send-outline-regular': '<svg viewBox="0 0 16 16" stroke-width="1" stroke-linecap="round"><path fill-rule="evenodd" clip-rule="evenodd" /></svg>' },
+    }, index)
+    const output = renderIconModule(parsed, '@khorsheed/dsh-x', ['IconSendOutlineRegular'])
+    expect(output).toContain('export const IconSendOutlineRegular = ({ size = 16, className }: IconProps)')
+    expect(output).toContain('<svg width={size} height={size} className={className} data-icon="dsw-icon-send-outline-regular" aria-hidden="true" viewBox="0 0 16 16" strokeWidth="1" strokeLinecap="round"><path fillRule="evenodd" clipRule="evenodd" /></svg>')
+  })
+
+  it('fails loud when a product wrapper has no catalog entry', () => {
+    const index = FIXTURE_INDEX + `\nexport const IconMissingOutlineRegular = productIcon('missing-outline', 'regular')\n`
+    const parsed = parseUpstreamIcons(index, FIXTURE_SHARED, 'v0.0.0-test, harness deadbee')
+    expect(() => mergeProductArtwork(parsed, { ICON_ARTWORK: {}, ICON_SYMBOLS: {} }, index)).toThrow(/IconMissingOutlineRegular has no artwork/)
   })
 })

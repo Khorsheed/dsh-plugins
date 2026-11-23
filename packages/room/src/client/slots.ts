@@ -228,6 +228,13 @@ export interface RoomModeNamesInjected {
 }
 
 export interface RoomComposerInjected extends RoomGoalInjected, RoomInviteInjected, RoomModeNamesInjected {
+  /** The host's shared busy-Enter preference, absent only in direct component tests. */
+  readonly hooks: {
+    readonly busyEnter: {
+      getSnapshot(): 'queue' | 'steer'
+      subscribe(listener: () => void): () => void
+    }
+  }
   /**
    * Run one host command on the room's own agent (`/compact` while dsh
    * coordinates): the official command channel, as the official composer
@@ -259,8 +266,12 @@ export interface RoomComposerInjected extends RoomGoalInjected, RoomInviteInject
   readonly renderMemberInbox?: LocalAgentUi['renderMemberInbox'] | undefined
   /** Pause or resume a member's input queue (the 「队列已暂停 · 继续」 capsule); absent on an older core. */
   readonly controlMemberQueue?: LocalAgentUi['controlMemberQueue'] | undefined
-  /** Take back a queued human delivery (the queue row's 撤回); resolves to an error message, or undefined. */
+  /** Take back a queued human delivery from its receipt; resolves to an error message, or undefined. */
   readonly withdrawDelivery?: ((dispatchSeq: number, memberId: string) => Promise<string | undefined>) | undefined
+  /** Edit, remove, or steer one queued room delivery; resolves to an inline failure or undefined. */
+  readonly updateDelivery?: ((dispatchSeq: number, memberId: string, action: import('./RoomQueueStrip.tsx').RoomQueueAction) => Promise<string | undefined>) | undefined
+  /** Apply the same actions to the host's native inbox through its public conversation service. */
+  readonly updateNativeQueue?: ((itemId: import('@deepseek-ai/dsh-llm/brand').MessageId, action: import('./RoomQueueStrip.tsx').RoomQueueAction) => Promise<string | undefined>) | undefined
   readonly renderMemberConfiguration?: LocalAgentUi['renderMemberConfiguration'] | undefined
   /** A CLI member's occupancy ring and the tools registered beside it (the compaction reminder); renders nothing without them. */
   readonly renderMemberTools?: NonNullable<LocalAgentUi['renderMemberTools']> | undefined
@@ -293,9 +304,10 @@ export interface RoomComposerInjected extends RoomGoalInjected, RoomInviteInject
    * the sentence); the host unions them with the parsed leading tokens.
    * `task` is the composer's tag (`new` or a task root id): it files the
    * message under that task instead of letting dsh decide. `continues`
-   * names the interrupted rounds a 「全部继续」 continues (M9).
+   * names the interrupted rounds a 「全部继续」 continues (M9). `delivery`
+   * requests queue or best-effort steer; unsupported targets stay queued.
    */
-  readonly submit: (sessionId: SessionId, text: string, targets?: readonly string[], task?: string, attachments?: readonly import('../types.ts').RoomAttachmentInput[], continues?: readonly string[]) => Promise<RoomMutationOutcome>
+  readonly submit: (sessionId: SessionId, text: string, targets?: readonly string[], task?: string, attachments?: readonly import('../types.ts').RoomAttachmentInput[], continues?: readonly string[], delivery?: 'queue' | 'steer') => Promise<RoomMutationOutcome>
   /** Change the room's settings (the restart banner's 「设置」: 重启后自动继续). */
   readonly setSettings?: ((patch: Partial<RoomSettings>) => Promise<RoomMutationOutcome>) | undefined
   /** Interrupt the room's own main-agent turn (the hidden official bar's Stop). */

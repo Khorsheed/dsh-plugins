@@ -8,7 +8,7 @@
  */
 import type { RoomPlan } from './plan.ts'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { LocalAgentCompactionEvent, LocalAgentExecutionReading, LocalAgentMemberMessage, RoomMemberMessageReceipt as LocalAgentRoomMemberMessageReceipt } from '@khorsheed/dsh-local-agent/types'
+import type { LocalAgentCompactionEvent, LocalAgentExecutionReading, LocalAgentMemberMessage, LocalAgentSteerCapability, RoomMemberMessageReceipt as LocalAgentRoomMemberMessageReceipt } from '@khorsheed/dsh-local-agent/types'
 
 /**
  * A JSON-safe value (mirrors the host's JsonValue shape without importing the
@@ -156,6 +156,8 @@ export interface RoomDispatchEvent {
   readonly requestSignature?: string
   /** Caller retry identity, persisted before accepting input. */
   readonly id?: string
+  /** `queue` opens a later round; `steer` joins the target's current execution when supported. Absent = queue. */
+  readonly delivery?: 'queue' | 'steer' | undefined
   readonly targetIds?: readonly string[]
   /**
    * Who sent it: the human, the coordinator, any other member (`member`,
@@ -1133,6 +1135,8 @@ export interface RoomExecution extends RoomMemberRun {
   readonly childTurn?: number
   /** The local-agent execution id (see RoomRunStateEvent.executionId). */
   readonly executionId?: string
+  /** Actual live transport capability for this running execution; absent on older cores and native members. */
+  readonly steerCapability?: LocalAgentSteerCapability
   readonly provider?: string
   readonly model?: string
   readonly effort?: string
@@ -1517,6 +1521,8 @@ export interface RoomPostMessageRequest {
   readonly sessionId: SessionId
   /** Raw composer text: leading `@name` tokens address members. */
   readonly text: string
+  /** Requested delivery mode; absent = queue. Steer falls back to queue when the target cannot accept it. */
+  readonly delivery?: 'queue' | 'steer' | undefined
   /**
    * Menu-picked addressees (the room composer's mention menu records a pick
    * as explicit addressing even when the `@name` sits mid-sentence). Unioned
@@ -1634,6 +1640,24 @@ export interface RoomWithdrawDeliveryRequest {
 /** withdrawDelivery outcome: withdrawn, or why not (`not-queued`: it already reached the member, or settled). */
 export type RoomWithdrawDeliveryResult =
   | { readonly ok: true; readonly value: { readonly withdrawn: true } }
+  | { readonly ok: false; readonly error: RoomFailure }
+
+export type RoomDeliveryAction =
+  | { readonly kind: 'edit'; readonly text: string }
+  | { readonly kind: 'remove' }
+  | { readonly kind: 'steer' }
+
+/** updateDelivery request: edit, remove, or steer one still-queued human delivery. */
+export interface RoomUpdateDeliveryRequest {
+  readonly sessionId: SessionId
+  readonly dispatchSeq: number
+  readonly memberId: string
+  readonly action: RoomDeliveryAction
+}
+
+/** `steered` left the queue and joined an execution; `updated` covers edits/removals and queue fallback. */
+export type RoomUpdateDeliveryResult =
+  | { readonly ok: true; readonly value: { readonly outcome: 'updated' | 'steered' | 'queued' } }
   | { readonly ok: false; readonly error: RoomFailure }
 
 /** setSettings request: change any subset of the collaboration settings. */
@@ -1798,7 +1822,7 @@ export interface RoomDeliveryStateEvent {
    * consolidation, 2026-11-09): a round a restart cut off. Read it with
    * `interruptedByRestart` (restart-interrupted.ts); it is never written.
    */
-  readonly state: 'running' | 'done' | 'cancelled' | 'failed' | 'uncertain'
+  readonly state: 'queued' | 'running' | 'done' | 'cancelled' | 'failed' | 'uncertain'
   /**
    * `restart`: a host restart cut this round off (with `state: 'cancelled'`):
    * closed, 「被重启打断」, continued as a new round. Optional: an older
@@ -1807,6 +1831,10 @@ export interface RoomDeliveryStateEvent {
   readonly endedBy?: 'restart'
   readonly text?: string
   readonly error?: string
+  /** A queued delivery's replacement text; the dispatch record remains immutable. */
+  readonly edit?: string
+  /** Present on an accepted steer: the existing run and execution this delivery joined. */
+  readonly steerOf?: { readonly runId: string; readonly executionId: string }
 }
 
 declare module '@deepseek-ai/dsh-session/types' {
@@ -1831,6 +1859,9 @@ export interface RoomDelivery {
   /** `task` or `notify` (member sends); absent on human and legacy dispatches. */
   readonly kind?: 'task' | 'notify'
   readonly text: string
+  /** Original human-message preview, including the leading @ mention; computed from user/message, never dispatch.text. */
+  readonly preview?: string
+  readonly steerOf?: RoomDeliveryStateEvent['steerOf']
   readonly error?: string
   /** The settling edge's own words (`room/delivery-state.text`): why it was cancelled, that it answered a question. */
   readonly note?: string

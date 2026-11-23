@@ -1,39 +1,30 @@
-/**
- * The room session's queue strip — a read-only echo of the official
- * QueueDock (harness ui-conversation queue/QueueDock.tsx), whose
- * `conversation.input.dock` seat hides with the InputBar fallback under the
- * composer takeover. The queue itself is NOT re-implemented: a bare message
- * sent while the main agent's turn runs goes through the official input
- * machine's `submit()`, whose busy admission enqueues exactly as the
- * official bar's does — this strip only makes the queued rows visible again
- * (count header + previews; one item renders its preview directly).
- * Read-only by design: per-row mutations (edit/remove/steer) stay with the
- * hidden official dock.
- */
-import { useId, useState, type ReactNode } from 'react'
-import { IconChevronDownOutlineMedium, IconChevronUpOutlineMedium, IconQueueOutlineMedium } from './icons.tsx'
+/** The host queue dock's text-only presentation, shared by native inbox rows and room deliveries. */
+import { useEffect, useId, useState, type ReactNode } from 'react'
+import {
+  IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular, IconCloseOutlineRegular,
+  IconEditOutlineRegular, IconQueueOutlineRegular, IconSendOutlineRegular, IconTrashOutlineRegular,
+} from './icons.tsx'
+import { InlineEditor, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { RoomComposerProps } from './slots.ts'
 import css from './RoomQueueStrip.module.css'
 
-/** One queued message, pre-selected by the composer from the inbox projection. */
+export type RoomQueueAction =
+  | { readonly kind: 'edit'; readonly text: string }
+  | { readonly kind: 'remove' }
+  | { readonly kind: 'steer' }
+
 export interface RoomQueueItem {
   readonly id: string
+  /** The original message text, including its leading @ mentions. */
   readonly preview: string
-  /** A room message not in the timeline yet (room-timeline C1): reads 「待送达 ·」. */
-  readonly pending?: boolean
-  /** Take it back (the row's 撤回); absent = no button. */
-  readonly withdraw?: (() => void) | undefined
+  /** Text-only rows can be edited; attachments stay out of this presentation. */
+  readonly editable?: boolean
+  readonly canSteer?: boolean
+  readonly steerHint?: string
+  /** Apply one operation; resolves to an inline failure or undefined on success. */
+  readonly update?: ((action: RoomQueueAction) => Promise<string | undefined>) | undefined
 }
 
-/** One row's text and its 撤回. */
-function Row({ item, t }: { readonly item: RoomQueueItem; readonly t: RoomComposerProps['t'] }): ReactNode {
-  return <>
-    <span className={css.preview}>{item.pending === true && <span className={css.pending}>{t('queue.pending')}</span>}{item.preview}</span>
-    {item.withdraw !== undefined && <button type="button" className={css.action} onClick={item.withdraw}>{t('receipt.withdraw')}</button>}
-  </>
-}
-
-/** Props: the still-queued rows plus the room locale seat. */
 export interface RoomQueueStripProps {
   readonly items: readonly RoomQueueItem[]
   readonly t: RoomComposerProps['t']
@@ -41,46 +32,131 @@ export interface RoomQueueStripProps {
 
 export function RoomQueueStrip({ items, t }: RoomQueueStripProps): ReactNode {
   const [collapsed, setCollapsed] = useState(true)
+  const [editing, setEditing] = useState<{ readonly id: string; readonly text: string } | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [failure, setFailure] = useState<string | null>(null)
   const listId = useId()
-  if (items.length === 0) return null
 
-  // Single-item strip: no count header, the row itself carries the glyph
-  // (the official QueueDock's single-item posture).
-  if (items.length === 1) {
-    return (
-      <div className={css.root} data-testid="room-queue-strip">
-        <div className={css.header} role="status">
-          <span className={css.lead} aria-hidden><IconQueueOutlineMedium /></span>
-          <Row item={items[0]!} t={t} />
-        </div>
-      </div>
-    )
+  useEffect(() => {
+    if (editing !== null && !items.some(item => item.id === editing.id)) setEditing(null)
+  }, [editing, items])
+
+  if (items.length === 0) return null
+  const expanded = items.length === 1 || !collapsed || editing !== null || busy !== null
+
+  const apply = async (item: RoomQueueItem, action: RoomQueueAction): Promise<boolean> => {
+    if (item.update === undefined || busy !== null) return false
+    setBusy(item.id)
+    setFailure(null)
+    try {
+      const error = await item.update(action)
+      if (error !== undefined) {
+        setFailure(error)
+        return false
+      }
+      return true
+    } finally {
+      setBusy(current => current === item.id ? null : current)
+    }
+  }
+
+  const save = async (): Promise<void> => {
+    const item = items.find(row => row.id === editing?.id)
+    if (item === undefined || editing === null || editing.text.trim() === '') return
+    if (await apply(item, { kind: 'edit', text: editing.text })) setEditing(null)
   }
 
   return (
     <div className={css.root} data-testid="room-queue-strip">
-      <button
-        type="button"
-        className={css.header}
-        aria-controls={listId}
-        aria-expanded={!collapsed}
-        onClick={() => { setCollapsed(v => !v) }}
-      >
-        <span className={css.lead} aria-hidden><IconQueueOutlineMedium /></span>
-        <span className={css.count}>{t('queue.count', { n: items.length })}</span>
-        <span className={css.chevron} aria-hidden>
-          {collapsed ? <IconChevronUpOutlineMedium /> : <IconChevronDownOutlineMedium />}
-        </span>
-      </button>
-      {!collapsed && (
-        <ul id={listId} className={css.list}>
-          {items.map(item => (
-            <li key={item.id} className={css.row}>
-              <Row item={item} t={t} />
-            </li>
-          ))}
-        </ul>
+      {items.length > 1 && (
+        <button
+          type="button"
+          className={css.header}
+          aria-controls={listId}
+          aria-expanded={expanded}
+          disabled={editing !== null || busy !== null}
+          onClick={() => { setCollapsed(value => !value) }}
+        >
+          <span className={css.lead} aria-hidden><IconQueueOutlineRegular size={16} /></span>
+          <span className={css.count}>{t('queue.count', { n: items.length })}</span>
+          <span className={css.chevron} aria-hidden>
+            {expanded ? <IconChevronDownOutlineRegular size={16} /> : <IconChevronUpOutlineRegular size={16} />}
+          </span>
+        </button>
       )}
+      {failure !== null && <div className={css.failure} role="alert">{failure}</div>}
+      <ul id={listId} className={css.list} hidden={!expanded}>
+        {expanded && items.map(item => {
+          const isEditing = editing?.id === item.id
+          const disabled = busy !== null
+          return (
+            <li key={item.id} className={css.row}>
+              {items.length === 1 && <span className={css.lead} aria-hidden><IconQueueOutlineRegular size={16} /></span>}
+              {isEditing
+                ? <InlineEditor
+                    value={editing.text}
+                    label={t('queue.edit')}
+                    onChange={text => { setEditing({ id: item.id, text }) }}
+                    onSave={() => { void save() }}
+                    onCancel={() => { setEditing(null) }}
+                  />
+                : <span className={css.preview} title={item.preview}>{item.preview}</span>}
+              <div className={css.actions}>
+                {isEditing
+                  ? <>
+                      <Tooltip portal label={t('queue.save')} side="bottom" delayMs={500}>
+                        <button type="button" className={css.action} aria-label={t('queue.save')} disabled={disabled || editing.text.trim() === ''} onClick={() => { void save() }}>
+                          <IconCheckOutlineRegular size={16} />
+                        </button>
+                      </Tooltip>
+                      <Tooltip portal label={t('queue.cancelEdit')} side="bottom" delayMs={500}>
+                        <button type="button" className={css.action} aria-label={t('queue.cancelEdit')} disabled={disabled} onClick={() => { setEditing(null) }}>
+                          <IconCloseOutlineRegular size={16} />
+                        </button>
+                      </Tooltip>
+                    </>
+                  : <>
+                      <Tooltip portal label={t('queue.edit')} side="bottom" delayMs={500}>
+                        <button
+                          type="button"
+                          className={css.action}
+                          aria-label={t('queue.edit')}
+                          title={item.editable === false ? t('queue.edit.unsupported') : undefined}
+                          disabled={disabled || item.update === undefined || item.editable === false}
+                          onClick={() => { setFailure(null); setEditing({ id: item.id, text: item.preview }) }}
+                        >
+                          <IconEditOutlineRegular size={16} />
+                        </button>
+                      </Tooltip>
+                      <Tooltip portal label={t('queue.remove')} side="bottom" delayMs={500}>
+                        <button
+                          type="button"
+                          className={css.action}
+                          aria-label={t('queue.remove')}
+                          disabled={disabled || item.update === undefined}
+                          onClick={() => { void apply(item, { kind: 'remove' }) }}
+                        >
+                          <IconTrashOutlineRegular size={16} />
+                        </button>
+                      </Tooltip>
+                      <Tooltip portal label={t('queue.steer')} side="bottom" delayMs={500}>
+                        <button
+                          type="button"
+                          className={css.action}
+                          aria-label={t('queue.steer')}
+                          title={item.canSteer === true ? undefined : item.steerHint ?? t('queue.steer.unavailable')}
+                          disabled={disabled || item.update === undefined || item.canSteer !== true}
+                          onClick={() => { void apply(item, { kind: 'steer' }) }}
+                        >
+                          <IconSendOutlineRegular size={16} />
+                        </button>
+                      </Tooltip>
+                    </>}
+              </div>
+            </li>
+          )
+        })}
+      </ul>
     </div>
   )
 }

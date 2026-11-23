@@ -174,6 +174,8 @@ export interface CodexLiveRoundSpec {
   readonly childSession: Session
   /** The delegating session (member-channel registration). */
   readonly parentSessionId: string
+  /** The core execution this live round serves; presence enables mid-turn steering. */
+  readonly executionId?: string | undefined
   /** The sandbox the member's thread starts under (its session's mode; see CodexCliProvider.sandboxFor). */
   readonly sandbox?: 'read-only' | 'workspace-write' | 'danger-full-access'
   /**
@@ -1889,7 +1891,7 @@ export class CodexLiveDriver {
     // hostage to the slow windows — a cancel returns the run immediately.
     await Promise.race([accepted, abortBranch.catch(() => undefined)])
 
-    return subprocessRunHandle({
+    const handle = subprocessRunHandle({
       // Host 0.2.1: a fresh PER-EXECUTION run id — the activation manager
       // rejects a run id naming a live Session (this child session is live),
       // and resume rounds reuse the child session id. The family's durable
@@ -1907,6 +1909,30 @@ export class CodexLiveDriver {
         await Promise.race([completion.catch(() => ({ status: 'interrupted' })), delay(this.timeouts.convergeMs)])
       },
     })
+    if (spec.executionId !== undefined && typeof localAgent?.registerExecutionSteer === 'function') {
+      const steeredKeys = new Set<string>()
+      const unregister = localAgent.registerExecutionSteer(spec.executionId, String(childSession.id), async ({ key, input }) => {
+        if (steeredKeys.has(key)) return 'accepted'
+        if (roundSettled || !turnOpened || activeTurnId === undefined || runtime?.threadId === undefined || runtime.dead) return 'not-running'
+        const text = textTask(input)
+        try {
+          await runtime.peer.request('turn/steer', {
+            threadId: runtime.threadId,
+            expectedTurnId: activeTurnId,
+            input: [{ type: 'text', text, text_elements: [] }],
+          })
+          steeredKeys.add(key)
+          childSession.append('user/message', createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } }), { surfaceOp: 'append' })
+          persist()
+          return 'accepted'
+        } catch (error) {
+          if (/no active turn|ExpectedTurnMismatch|ActiveTurnNotSteerable/i.test(thrown(error).message)) return 'not-running'
+          throw error
+        }
+      })
+      void handle.result.then(unregister, unregister)
+    }
+    return handle
   }
 }
 

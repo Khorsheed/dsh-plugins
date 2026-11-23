@@ -354,7 +354,7 @@ export class CodexCliProvider implements SubagentProvider {
       ...intent?.model === undefined ? {} : { model: intent.model },
       ...intent?.effort === undefined ? {} : { effort: intent.effort },
       ...intent?.configurationLock === undefined ? {} : { configurationLock: intent.configurationLock },
-    }, configuration => this.startCodexFresh(request, cwd, homeDir, exec, scope, intent?.model, childSessionId, configuration), request.signal, intent?.onAdmitted, intent?.execution)
+    }, configuration => this.startCodexFresh(request, cwd, homeDir, exec, scope, intent?.model, childSessionId, configuration, intent?.execution?.executionId), request.signal, intent?.onAdmitted, intent?.execution)
   }
 
   /** Fresh round: record the child session, spawn `codex exec`, append after settle. */
@@ -368,6 +368,7 @@ export class CodexCliProvider implements SubagentProvider {
     requestedModel: string | undefined,
     runId: ReturnType<typeof SessionId>,
     configuration?: LocalAgentAppliedConfiguration,
+    executionId?: string,
   ): Promise<SubagentRun> {
     let childSession: Session | undefined
     try {
@@ -439,6 +440,7 @@ export class CodexCliProvider implements SubagentProvider {
           homeDir,
           childSession,
           parentSessionId: request.parent.session.id,
+          executionId,
           sandbox: this.sandboxFor(childSession, request.parent.session.id),
           ...startModel === undefined ? {} : { startModel },
           ...configuration === undefined ? {} : { configuration: configuration.resolved },
@@ -528,7 +530,7 @@ export class CodexCliProvider implements SubagentProvider {
   /** Resume round: continue the recorded thread inside the existing child session. */
   private async startCodexResume(
     request: ResolvedSubagentStartRequest,
-    intent: { readonly kind: 'resume'; readonly childSessionId: string; readonly cliSessionId: string; readonly operation?: 'compact' },
+    intent: { readonly kind: 'resume'; readonly childSessionId: string; readonly cliSessionId: string; readonly operation?: 'compact'; readonly execution?: { readonly executionId?: string } },
     cwd: string,
     homeDir: string,
     exec: DelegationExecTarget | undefined,
@@ -578,6 +580,7 @@ export class CodexCliProvider implements SubagentProvider {
             homeDir,
             childSession,
             parentSessionId: request.parent.session.id,
+            executionId: intent.execution?.executionId,
             sandbox: this.sandboxFor(childSession, request.parent.session.id),
             resume: { cliSessionId: intent.cliSessionId, turn: nextTurn },
             ...startModel === undefined ? {} : { startModel },

@@ -27,7 +27,7 @@
  * @module @khorsheed/dsh-room/dispatch
  */
 import { replayDeliveries } from './deliveries.ts'
-import { DUPLICATE_RELEASE_TEXT } from './delivery-notes.ts'
+import { DUPLICATE_RELEASE_TEXT, WITHDRAWN_TEXT } from './delivery-notes.ts'
 import { releasePreview } from './release-preview.ts'
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
@@ -44,7 +44,7 @@ import { CoreLedgers, coreInterrupted, isCoreOutcome, type CoreRow } from './cor
 import { deliveryEnding, interruptedByRestart, MEMBER_WAITING_TEXT, OBSOLETE_RESTART_REPORT_TEXT, obsoleteRestartReport, RESTART_CONTINUE_NOTE, RESTART_INTERRUPTED_TEXT } from './restart-interrupted.ts'
 import { interruptedRounds, RESTART_CONTINUE_TEXT } from './restart-continue.ts'
 import type { LocalAgentCompactionEvent, LocalAgentExecutionAdmitted, LocalAgentExecutionCause, LocalAgentExecutionHandle, LocalAgentRunProgress, LocalAgentTaskRef } from '@khorsheed/dsh-local-agent/types'
-import type { RoomDelivery, RoomHeldDispatch, RoomMember, RoomMemberRun, RoomRelay, RoomState } from './types.ts'
+import type { RoomDelivery, RoomHeldDispatch, RoomMember, RoomMemberRun, RoomRelay, RoomState, RoomUpdateDeliveryRequest } from './types.ts'
 
 /**
  * The room producer's durable identity in its two historical forms: the
@@ -558,6 +558,8 @@ export interface DispatchOptions {
    */
   readonly dispatchSeq?: number
   readonly targetId?: string
+  /** Requested delivery mode; absent = queue. */
+  readonly delivery?: 'queue' | 'steer' | undefined
   /** Relays this dispatch DELIVERS (confirmRelay's own payloads). */
   readonly relayIds?: readonly string[]
   /**
@@ -937,7 +939,10 @@ export class DispatchEngine {
       // submitted twice gets its one execution back and the second room run
       // journals nothing.
       const next: Promise<void> = Promise.resolve()
-        .then(() => this.run(room, memberName, text, { ...options, targetId }))
+        .then(async () => {
+          if (options.delivery === 'steer') await this.steer(room, memberName, text, { ...options, targetId })
+          else await this.run(room, memberName, text, { ...options, targetId })
+        })
         .catch((error: unknown) => { this.ctx.logger.warn(`room: dispatch to "${memberName}" faulted: ${String(error)}`) })
         .finally(() => { this.inFlight.delete(next) })
       this.inFlight.set(next, key)
@@ -952,7 +957,7 @@ export class DispatchEngine {
     // running round: it joins the round (runMainAgent steers it in) — queued,
     // it would wake a second turn once the first had already answered.
     const source = options.dispatchSeq === undefined ? undefined : events.find(event => event.seq === options.dispatchSeq)
-    const joins = source?.type === 'room/dispatch' && source.data.origin === 'report'
+    const joins = options.delivery === 'steer' || (source?.type === 'room/dispatch' && source.data.origin === 'report')
     const tail = joins ? Promise.resolve() : this.agentQueues.get(key) ?? Promise.resolve()
     const next: Promise<void> = tail.then(() => this.run(room, memberName, text, { ...options, targetId }))
       .catch((error: unknown) => { this.ctx.logger.warn(`room: dispatch to "${memberName}" faulted: ${String(error)}`) })
@@ -964,6 +969,115 @@ export class DispatchEngine {
     if (joins) return
     this.agentQueues.set(key, next)
     void next.then(() => { if (this.agentQueues.get(key) === next) this.agentQueues.delete(key) })
+  }
+
+  /** Concurrent clicks on one queued delivery share one native steer attempt. */
+  private readonly steeringDeliveries = new Map<string, Promise<'steered' | 'queued'>>()
+
+  private async steer(room: Session, memberName: string, text: string, options: DispatchOptions): Promise<'steered' | 'queued'> {
+    const deliveryId = options.dispatchSeq === undefined ? undefined : `${options.dispatchSeq}:${options.targetId ?? memberName}`
+    const key = deliveryId === undefined ? undefined : `${room.id}:${deliveryId}`
+    const current = key === undefined ? undefined : this.steeringDeliveries.get(key)
+    if (current !== undefined) return await current
+    const attempt = this.steerOnce(room, memberName, text, options)
+    if (key !== undefined) this.steeringDeliveries.set(key, attempt)
+    try { return await attempt } finally {
+      if (key !== undefined && this.steeringDeliveries.get(key) === attempt) this.steeringDeliveries.delete(key)
+    }
+  }
+
+  /** Join one dispatch into the target's active execution, or queue it when that is unavailable. */
+  private async steerOnce(room: Session, memberName: string, text: string, options: DispatchOptions): Promise<'steered' | 'queued'> {
+    const events = room.snapshotEvents()
+    const member = replay(events).members.find(entry => entry.name === memberName)
+    if (member === undefined) return 'queued'
+    const targetId = options.targetId ?? memberId(events, member)
+    const identity = targetId
+    const deliveryId = options.dispatchSeq === undefined ? undefined : `${options.dispatchSeq}:${identity}`
+    if (member.kind === 'main-agent') {
+      const agent = this.ctx.agents.get(room.id)
+      const accepted = agent?.status === 'running' && typeof agent.steer === 'function'
+      this.dispatch(room, memberName, text, { ...options, targetId, delivery: 'steer' })
+      return accepted ? 'steered' : 'queued'
+    }
+    const active = replay(events).executions?.filter(run => run.memberId === identity && run.state === 'running'
+      && run.executionId !== undefined && run.childSessionId !== undefined).at(-1)
+    const facade = probeLocalAgent(this.ctx)
+    if (active?.executionId === undefined || active.childSessionId === undefined || facade?.steerExecution === undefined) {
+      this.dispatch(room, memberName, text, { ...options, targetId, delivery: undefined })
+      return 'queued'
+    }
+    const runId = deliveryId ?? randomUUID()
+    const source = options.dispatchSeq === undefined ? undefined : events.find(event => event.seq === options.dispatchSeq)
+    const authority = source?.type === 'room/dispatch' ? source.data.authority : undefined
+    const { cause, task } = executionFacts(events, room.id, options.dispatchSeq, options.relayIds ?? [])
+    const cursor = previousCursor(events, member.name, options.dispatchSeq ?? Number.MAX_SAFE_INTEGER)
+    const { prompt, carried, heldCarried } = assemblePrompt(room, member, cursor, text, options.relayIds ?? [], options.dispatchSeq)
+    const result = await facade.steerExecution({
+      parentSessionId: room.id,
+      childSessionId: String(active.childSessionId),
+      executionId: active.executionId,
+      key: deliveryId ?? runId,
+      input: [{ type: 'text', text: prompt }],
+      caller: 'room', callerRef: runId,
+      ...authority === undefined ? {} : { authority },
+      ...cause === undefined ? {} : { cause },
+      ...task === undefined ? {} : { task },
+    })
+    if (result.kind !== 'accepted') {
+      this.dispatch(room, memberName, text, { ...options, targetId, delivery: undefined })
+      return 'queued'
+    }
+    room.append('room/delivery-state', {
+      id: deliveryId ?? runId, dispatchSeq: options.dispatchSeq ?? -1, memberId: identity, state: 'running',
+      steerOf: { runId: active.id, executionId: active.executionId },
+    })
+    await this.markHeldReleased(room, member, heldCarried)
+    await this.markSent(room, [
+      ...carried,
+      ...replay(room.snapshotEvents()).relays.filter(relay => (options.relayIds ?? []).includes(relay.id)),
+    ])
+    await this.ctx.sessions.flush(room)
+    if (result.settled === undefined) throw new Error('the accepted steer has no original execution settlement')
+    const follow = result.settled.then(async (settlement) => {
+      const output = settlement.run === undefined ? '' : runOutputText((await settlement.run.result).output)
+      if (deliveryId !== undefined) {
+        room.append('room/delivery-state', {
+          id: deliveryId, dispatchSeq: options.dispatchSeq!, memberId: identity, state: settlement.outcome,
+          ...output === '' ? {} : { text: output },
+          ...settlement.error === undefined ? {} : { error: settlement.error },
+        })
+        await this.ctx.sessions.flush(room)
+        await this.reportOutcome(room, options.dispatchSeq!, deliveryId, identity, settlement.outcome, output || settlement.error || '')
+      }
+    })
+    this.inFlight.set(follow, `${room.id} ${identity}`)
+    void follow.finally(() => { this.inFlight.delete(follow) })
+    return 'steered'
+  }
+
+  /** Edit, remove, or steer one still-queued human delivery. */
+  async updateDelivery(room: Session, request: RoomUpdateDeliveryRequest): Promise<'updated' | 'steered' | 'queued'> {
+    const row = replayDeliveries(room.snapshotEvents()).find(delivery => delivery.id === `${request.dispatchSeq}:${request.memberId}`)
+    if (row === undefined || row.origin !== 'human') throw new Error('member-not-found')
+    if (request.action.kind === 'steer' && row.steerOf !== undefined) return 'steered'
+    if (row.status !== 'queued') throw new Error('not-queued')
+    if (request.action.kind === 'edit') {
+      const text = request.action.text.trim()
+      if (text === '') throw new Error('empty-text')
+      room.append('room/delivery-state', { id: row.id, dispatchSeq: row.dispatchSeq, memberId: row.memberId, state: 'queued', edit: text })
+      await this.ctx.sessions.flush(room)
+      return 'updated'
+    }
+    if (request.action.kind === 'remove') {
+      room.append('room/delivery-state', { id: row.id, dispatchSeq: row.dispatchSeq, memberId: row.memberId, state: 'cancelled', text: WITHDRAWN_TEXT })
+      await this.ctx.sessions.flush(room)
+      this.withdraw(String(room.id), row.id)
+      return 'updated'
+    }
+    const member = replay(room.snapshotEvents()).members.find(entry => memberId(room.snapshotEvents(), entry) === row.memberId)
+    if (member === undefined) throw new Error('member-not-found')
+    return await this.steer(room, member.name, row.text, { dispatchSeq: row.dispatchSeq, targetId: row.memberId, delivery: 'steer' })
   }
 
   /**
@@ -1014,7 +1128,9 @@ export class DispatchEngine {
     const cliChild = (member: RoomMember | undefined): string | undefined =>
       member === undefined || member.kind === 'main-agent' ? undefined : String(member.childSessionId ?? member.id ?? member.name)
     const memberActive = (id: string | undefined): boolean => [...this.inFlight.values()].includes(`${sessionId} ${id ?? ''}`)
-    const executionOf = (runId: string | undefined): string | undefined => runId === undefined ? undefined : state.executions?.find(row => row.id === runId)?.executionId
+    const executionOf = (runId: string | undefined): string | undefined => runId === undefined ? undefined
+      : state.deliveries?.find(row => row.id === runId)?.steerOf?.executionId
+        ?? state.executions?.find(row => row.id === runId)?.executionId
     const interrupted = (row: RoomDelivery): RoomDelivery => {
       const { error: _error, ...rest } = row
       return { ...rest, status: 'cancelled', endedBy: 'restart' }
@@ -1119,7 +1235,7 @@ export class DispatchEngine {
     for (const row of state.deliveries ?? []) {
       if (row.status === 'queued' && state.executions?.some(run => run.id === row.id && run.state === 'failed' && run.error === MEMBER_WAITING_TEXT) === true) return true
       if (row.status !== 'running' && row.status !== 'uncertain') continue
-      const core = ledgers.find(childOf(row.memberId), row.id, state.executions?.find(run => run.id === row.id)?.executionId)
+      const core = ledgers.find(childOf(row.memberId), row.id, row.steerOf?.executionId ?? state.executions?.find(run => run.id === row.id)?.executionId)
       if (row.status === 'running' ? settled(core) : core !== undefined && isCoreOutcome(core.status)) return true
     }
     return (state.executions ?? []).some(run => run.id.startsWith('execution:') && run.executionId !== undefined && run.state === 'running'
@@ -1187,9 +1303,10 @@ export class DispatchEngine {
           continue
         }
         // What the core says became of this delivery's execution (CLI members).
-        const core = cli ? ledgers.find(cliChildId(events, target), id, runExecutionId(events, id)) : undefined
+        const executionId = (last?.type === 'room/delivery-state' ? last.data.steerOf?.executionId : undefined) ?? runExecutionId(events, id)
+        const core = cli ? ledgers.find(cliChildId(events, target), id, executionId) : undefined
         // A round this process follows: its own edges land when it settles.
-        const followed = cli ? runExecutionId(events, id) : undefined
+        const followed = executionId
         if ((core !== undefined && claimed.has(core.id)) || (followed !== undefined && claimed.has(followed))) continue
         if (last?.type === 'room/delivery-state') {
           if (last.data.state === 'running' || last.data.state === 'uncertain') {
@@ -1275,12 +1392,14 @@ export class DispatchEngine {
     if (!isCoreOutcome(core.status)) return
     const events = room.snapshotEvents()
     const run = replay(events).executions?.find(row => row.id === id)
+    const lastEdge = events.findLast(event => event.type === 'room/delivery-state' && event.data.id === id)
+    const joined = lastEdge?.type === 'room/delivery-state' ? lastEdge.data.steerOf : undefined
     const childSessionId = runChildSessionId(room.id, target) ?? SessionId(cliChildId(events, target))
     const executionId = runExecutionId(events, id) ?? core.id
     const said = core.error === undefined || core.error.trim() === '' ? undefined : core.error
     room.append('room/delivery-state', { id, dispatchSeq, memberId: targetId, state: core.status,
       ...core.status === 'failed' ? { error: said ?? 'the member round failed' } : said === undefined ? {} : { text: said } })
-    if (run !== undefined && run.state !== core.status) {
+    if (joined === undefined && run !== undefined && run.state !== core.status) {
       const childTurn = executionTurns(this.ctx.sessions.get(childSessionId), executionId)?.at(-1)
       room.append('room/run-state', { member: run.member, runId: id, startedAt: run.startedAt, state: core.status, childSessionId,
         ...childTurn === undefined ? {} : { childTurn },
@@ -1333,6 +1452,7 @@ export class DispatchEngine {
     memberName = member.name
     const identity = memberId(room.snapshotEvents(), member)
     const deliveryId = options.dispatchSeq === undefined ? undefined : `${options.dispatchSeq}:${identity}`
+    if (deliveryId !== undefined && options.direct === undefined) text = replayDeliveries(room.snapshotEvents()).find(delivery => delivery.id === deliveryId)?.text ?? text
     // The member has a round a restart cut off that nothing continued yet:
     // this delivery waits (queued) for its continuation or the human's 停止;
     // a recovery pass sends it then.
@@ -1379,7 +1499,7 @@ export class DispatchEngine {
     try {
       try {
         const reached = member.kind === 'main-agent'
-          ? await this.runMainAgent(room, member, cursor, text, await admitted(), options.relayIds ?? [], options.dispatchSeq, options.direct)
+          ? await this.runMainAgent(room, member, cursor, text, await admitted(), options.relayIds ?? [], options.dispatchSeq, options.direct, options.delivery)
           : await this.runCliMember(room, member, text, admitted, options.relayIds ?? [], runId, deliveryId, options.dispatchSeq, follow)
         // Settled elsewhere before the core reached it, or another room run owns it.
         if (reached === DROPPED) return
@@ -1661,7 +1781,7 @@ export class DispatchEngine {
   private async runMainAgent(
     room: Session, member: RoomMember, cursor: number | undefined,
     text: string, _startedAt: number, relayIds: readonly string[], dispatchSeq: number | undefined,
-    direct?: ReturnType<typeof createUserMessage>,
+    direct?: ReturnType<typeof createUserMessage>, delivery?: 'queue' | 'steer',
   ): Promise<RunOutcome> {
     const agent = this.ctx.agents.get(room.id)
     if (agent === undefined) {
@@ -1672,7 +1792,6 @@ export class DispatchEngine {
     // (briefing, room changes, notifications, held reports — never the
     // human's words again) wait for that turn's first step.
     const { prompt, carried, heldCarried } = assemblePrompt(room, member, cursor, text, relayIds, dispatchSeq)
-    if (direct !== undefined && prompt.trim() !== '') this.directExtras.set(String(direct.id), prompt.trim())
     const before = room.snapshotEvents().at(-1)?.seq ?? -1
     const entry = dispatchSeq === undefined ? undefined : room.snapshotEvents().find(event => event.seq === dispatchSeq)
     const authority = entry?.type === 'room/dispatch' ? entry.data.authority : undefined
@@ -1685,13 +1804,17 @@ export class DispatchEngine {
     }
     const message = direct ?? createUserMessage({ content: [{ type: 'text', text: prompt }],
       source: authority === undefined ? roomSource() : { kind: 'user', principal: JSON.parse(authority.principal) } })
-    // A report reaching an agent mid-turn joins that turn at its next step:
-    // as its own turn it would make the agent answer a second time, after
-    // the turn that was already waiting for it.
+    const steerable = agent as typeof agent & { readonly status?: string; steer?: (input: typeof message) => void; inject?: (input: typeof message) => void }
+    const running = steerable.status === 'running' && typeof steerable.steer === 'function'
+    if (direct !== undefined && prompt.trim() !== '') {
+      if (delivery === 'steer' && running && typeof steerable.inject === 'function') {
+        steerable.inject(createUserMessage({ content: [{ type: 'text', text: prompt.trim() }], source: roomSource() }))
+      } else this.directExtras.set(String(direct.id), prompt.trim())
+    }
+    // Reports and explicit steer requests join a running turn at its next step.
     const source = dispatchSeq === undefined ? undefined : room.snapshotEvents().find(event => event.seq === dispatchSeq)
     const report = source?.type === 'room/dispatch' && source.data.origin === 'report'
-    const steerable = agent as typeof agent & { readonly status?: string; steer?: (input: typeof message) => void }
-    if (report && steerable.status === 'running' && typeof steerable.steer === 'function') steerable.steer(message)
+    if ((report || delivery === 'steer') && running) steerable.steer!(message)
     else agent.followup(message)
     await this.markHeldReleased(room, member, heldCarried)
     await this.markSent(room, [
