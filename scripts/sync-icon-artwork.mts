@@ -24,12 +24,15 @@
  *
  * DSH_HARNESS (default ~/code/deepseek-harness) locates the upstream source:
  * packages/client/ui-primitives/src/icons/{index.tsx,shared-artwork.tsx}.
+ * When the host uses productIcon factories, artwork.ts supplies the symbol
+ * geometry, stroke values, default size and aspect ratio instead.
  * @module dsh-plugins/scripts
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 /* ---------------- upstream parsing ---------------- */
 
@@ -116,7 +119,7 @@ export function parseUpstreamIcons(indexSource: string, sharedSource: string, or
     wrappers.set(m[1]!, { artwork: m[2]!, strokeConst: m[3]! })
     expectedArtworks.add(m[2]!)
   }
-  if (wrappers.size === 0) throw new Error('sync-icon-artwork: no Icon* wrappers found upstream — the module shape changed')
+  if (wrappers.size === 0 && !indexSource.includes(' = productIcon(')) throw new Error('sync-icon-artwork: no Icon* wrappers found upstream — the module shape changed')
   // An artwork shape the parser cannot flatten only matters to a package that
   // uses its icon: set the wrapper aside, and fail loud when one is rendered.
   const unflattenable = new Map<string, string>()
@@ -200,6 +203,44 @@ export function renderIconModule(upstream: UpstreamIcons, packageName: string, n
   ].join('\n')
 }
 
+export interface ProductArtworkCatalog {
+  readonly ICON_ARTWORK: Readonly<Record<string, { readonly size: number; readonly aspect?: readonly [number, number] }>>
+  readonly ICON_SYMBOLS: Readonly<Record<string, string>>
+}
+
+const PRODUCT_WRAPPER_RE = /export const (Icon\w+) = productIcon\('([^']+)', '(regular|medium)'\)/g
+
+/** Fill productIcon wrappers from the host's complete symbol catalog (the current artwork.ts format). */
+export function mergeProductArtwork(upstream: UpstreamIcons, catalog: ProductArtworkCatalog, indexSource = ''): UpstreamIcons {
+  for (const match of indexSource.matchAll(PRODUCT_WRAPPER_RE)) {
+    const [, name, glyph, weight] = match
+    upstream.wrappers.set(name!, {
+      artwork: `dsw-icon-${glyph}-${weight}`,
+      strokeConst: weight === 'regular' ? 'ICON_REGULAR_STROKE' : 'ICON_MEDIUM_STROKE',
+    })
+  }
+  for (const [name, wrapper] of upstream.wrappers) {
+    if (upstream.artworks.has(wrapper.artwork)) continue
+    const match = /^Icon(.+)(Regular|Medium)$/.exec(name)
+    if (match === null) continue
+    const weight = match[2]!.toLowerCase()
+    const symbol = wrapper.artwork.startsWith('dsw-icon-')
+      ? wrapper.artwork
+      : `dsw-icon-${match[1]!.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()}-${weight}`
+    const glyph = symbol.slice('dsw-icon-'.length, -`-${weight}`.length)
+    const svg = catalog.ICON_SYMBOLS[symbol]
+    const artwork = catalog.ICON_ARTWORK[glyph]
+    if (svg === undefined || artwork === undefined) throw new Error(`sync-icon-artwork: ${name} has no artwork in the host's product catalog`)
+    const width = artwork.aspect === undefined ? 'size' : `(size * ${artwork.aspect[0]}) / ${artwork.aspect[1]}`
+    const reactSvg = svg.replace(/\s((?:stroke|fill|clip)-[a-z-]+)=/g, (_match, attribute: string) =>
+      ` ${attribute.replace(/-([a-z])/g, (_dash, letter: string) => letter.toUpperCase())}=`)
+    const sizedSvg = reactSvg.replace(/^<svg\b/, `<svg width={${width}} height={size} className={className} data-icon="${symbol}" aria-hidden="true"`)
+    upstream.wrappers.set(name, { ...wrapper, artwork: symbol })
+    upstream.artworks.set(symbol, { sizeDefault: artwork.size, svg: sizedSvg })
+  }
+  return upstream
+}
+
 /* ---------------- usage collection ---------------- */
 
 const GENERATED_MODULE_IMPORT_RE = /import\s*(type\s+)?\{([^}]*)\}\s*from\s*'(?:\.\/|\.\.\/)+icons\.tsx'/g
@@ -274,11 +315,18 @@ async function main(): Promise<void> {
   if (!existsSync(join(iconsDir, 'index.tsx'))) {
     throw new Error(`sync-icon-artwork: harness checkout not found at ${harness} — set DSH_HARNESS to a deepseek-harness clone`)
   }
+  const productPath = join(iconsDir, 'artwork.ts')
+  const product = existsSync(productPath)
+    ? await import(pathToFileURL(productPath).href) as ProductArtworkCatalog & { readonly ICON_REGULAR_STROKE: number; readonly ICON_MEDIUM_STROKE: number }
+    : undefined
+  const sharedSource = readFileSync(join(iconsDir, 'shared-artwork.tsx'), 'utf8')
+  const indexSource = readFileSync(join(iconsDir, 'index.tsx'), 'utf8')
   const upstream = parseUpstreamIcons(
-    readFileSync(join(iconsDir, 'index.tsx'), 'utf8'),
-    readFileSync(join(iconsDir, 'shared-artwork.tsx'), 'utf8'),
+    product === undefined ? indexSource : `${indexSource}\nexport const ICON_REGULAR_STROKE = ${product.ICON_REGULAR_STROKE}\nexport const ICON_MEDIUM_STROKE = ${product.ICON_MEDIUM_STROKE}\n`,
+    sharedSource,
     harnessOrigin(harness),
   )
+  if (product !== undefined) mergeProductArtwork(upstream, product, indexSource)
 
   const packagesRoot = join(repoRoot, 'packages')
   const stale: string[] = []

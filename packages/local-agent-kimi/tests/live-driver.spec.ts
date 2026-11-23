@@ -30,6 +30,8 @@ import { KIMI_UNRECORDED } from '../src/index.ts'
 /** One scripted turn: streamed chunks, the terminal stop reason, or a hang. */
 interface FakeTurn {
   chunks?: string[]
+  /** Fail session/prompt with this JSON-RPC error after the turn opens. */
+  failPrompt?: string
   /** Raw session updates sent after the chunks (`usage_update`, say). */
   updates?: Record<string, unknown>[]
   stopReason?: string
@@ -194,6 +196,11 @@ class FakeAcpServer {
         if (turn.hang === true) {
           // A hung prompt: the test resolves it by hand (cancel convergence).
           this.pendingPrompts.push((result) => respond(result))
+          return
+        }
+        const promptFailure = turn.failPrompt
+        if (promptFailure !== undefined) {
+          queueMicrotask(() => { respondError(promptFailure) })
           return
         }
         queueMicrotask(() => {
@@ -1576,16 +1583,58 @@ describe('kimi provider live dispatch', () => {
 })
 
 describe('kimi live driver review fixes', () => {
-  it('reports auth-shaped session failures to the registry mark', async () => {
+  it('respawns onto a rotated endpoint credential and loads the same session', async () => {
+    let endpoint = { baseUrl: 'https://relay-old.example/coding', apiKey: 'sk-old' }
+    const m = mount({ config: { endpoint: async () => endpoint } })
+    const child = Session.create(SessionId('child-kimi-credential-rotation'))
+    const firstFake = new FakeAcpServer({ turn: () => ({ chunks: ['第一条'] }) })
+    m.queueChild(firstFake)
+    const first = await m.driver.startRound(request() as never, roundSpec(m, child))
+    expect((await first.result).stopReason).toBe('completed')
+
+    endpoint = { baseUrl: 'https://relay-new.example/coding', apiKey: 'sk-new' }
+    m.queueChild(new FakeAcpServer({ turn: () => ({ chunks: ['第二条'] }) }))
+    const second = await m.driver.startRound(
+      request({ prompt: '继续' }) as never,
+      roundSpec(m, child, { resume: { cliSessionId: 'acp-session-1', turn: 2 } }),
+    )
+    expect((await second.result).stopReason).toBe('completed')
+    expect(m.spawns).toHaveLength(2)
+    expect(m.spawns[0]!.spec.env).toMatchObject({ DSH_KIMI_ENDPOINT_KEY: 'sk-old' })
+    expect(m.spawns[1]!.spec.env).toMatchObject({ DSH_KIMI_ENDPOINT_KEY: 'sk-new' })
+    expect(m.spawns[1]!.fake!.requests.map(r => r.method)).toEqual(['initialize', 'session/load', 'session/prompt'])
+    expect(firstFake.stdinEnded).toBe(true)
+    await m.driver.disposeAll()
+  })
+
+  it('reports auth-shaped session failures to the registry mark with their scope', async () => {
     const m = mount()
     const child = Session.create(SessionId('child-kimi-fix1'))
     const authMarks: string[][] = []
-    const registry = m.ctx.localAgent as unknown as { reportAuthFailure?: (h: string, d: string) => void }
-    registry.reportAuthFailure = (h, d) => { authMarks.push([h, d]) }
+    const registry = m.ctx.localAgent as unknown as { reportAuthFailure?: (h: string, d: string, scope?: string) => void }
+    registry.reportAuthFailure = (h, d, scope) => { authMarks.push([h, d, scope ?? '']) }
     m.queueChild(new FakeAcpServer({ failSessionNew: 'Authentication required' }))
-    await expect(m.driver.startRound(request() as never, roundSpec(m, child))).rejects.toThrow('Authentication required')
+    await expect(m.driver.startRound(request() as never, { ...roundSpec(m, child), scope: 'eval-a' })).rejects.toThrow('Authentication required')
     expect(authMarks).toHaveLength(1)
-    expect(authMarks[0]![0]).toBe('kimi')
+    expect(authMarks[0]).toEqual(['kimi', expect.stringContaining('Authentication required'), 'eval-a'])
+  })
+
+  it('keeps a prompt authentication failure in the result and child turn', async () => {
+    const m = mount()
+    const child = Session.create(SessionId('child-kimi-auth-diagnostic'))
+    const authMarks: string[][] = []
+    const registry = m.ctx.localAgent as unknown as { reportAuthFailure?: (h: string, d: string, scope?: string) => void }
+    registry.reportAuthFailure = (h, d, scope) => { authMarks.push([h, d, scope ?? '']) }
+    m.queueChild(new FakeAcpServer({ turn: () => ({ failPrompt: '401 Unauthorized: token_expired' }) }))
+    const run = await m.driver.startRound(request() as never, { ...roundSpec(m, child), scope: 'eval-a' })
+    const settled = await run.result
+    expect(settled.stopReason).toBe('error')
+    expect(settled.diagnostic).toContain('401 Unauthorized')
+    expect(child.snapshotEvents().find(e => e.type === 'turn/end')?.data).toMatchObject({
+      reason: { kind: 'error', error: { message: expect.stringContaining('401 Unauthorized') } },
+    })
+    expect(authMarks).toEqual([['kimi', expect.stringContaining('401 Unauthorized'), 'eval-a']])
+    await m.driver.disposeAll()
   })
 
   it('an end_turn with no answer is an error, never a silent success', async () => {

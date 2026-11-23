@@ -71,8 +71,8 @@ interface CardOptions {
   runCommand?: (sessionId: SessionId, line: string) => Promise<string | undefined>
   checkEndpoint?: () => Promise<string | null | undefined>
   endpointAuth?: {
-    read: () => Promise<{ baseUrl?: string; apiKeySet: boolean; authTokenSet: boolean } | null | undefined>
-    write: (fields: Record<string, string | null>) => Promise<{ baseUrl?: string; apiKeySet: boolean; authTokenSet: boolean } | null | undefined>
+    read: () => Promise<{ baseUrl?: string; apiKeySet: boolean; authTokenSet: boolean; apiKeyHint?: string; authTokenHint?: string } | null | undefined>
+    write: (fields: Record<string, string | null>) => Promise<{ baseUrl?: string; apiKeySet: boolean; authTokenSet: boolean; apiKeyHint?: string; authTokenHint?: string } | null | undefined>
   }
   modelList?: {
     read: () => Promise<readonly string[] | null | undefined>
@@ -296,6 +296,25 @@ describe('ClaudeCodeCardSection endpoint credential block', () => {
     expect(screen.getAllByText(zh['endpoint.configured'])).not.toHaveLength(0)
     const authToken = screen.getByLabelText(zh['endpoint.authToken']) as HTMLInputElement
     expect(authToken.placeholder).toBe(zh['endpoint.secret.placeholder'])
+  })
+
+  it('shows only host-issued masked hints for both credential fields', async () => {
+    const endpointAuth = {
+      read: vi.fn(async () => ({
+        apiKeySet: true,
+        authTokenSet: true,
+        apiKeyHint: 'sk-…wxyz · deadbeef',
+        authTokenHint: 'eyJ…1234 · cafebabe',
+      })),
+      write: vi.fn(),
+    }
+    renderCard({ endpointAuth })
+    await openCard()
+    await act(async () => {})
+
+    expect(document.body.textContent).toContain('sk-…wxyz · deadbeef')
+    expect(document.body.textContent).toContain('eyJ…1234 · cafebabe')
+    expect(document.body.textContent).not.toContain('sk-abcdefghijklwxyz')
   })
 
   it('writes only the dirty fields through the endpointAuth face and shows the post-write state', async () => {

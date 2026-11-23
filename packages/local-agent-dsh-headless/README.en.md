@@ -24,7 +24,7 @@ dsh --profile headless-local-agent-dsh --serve                               # r
 
 ## Compatibility
 
-Needs DSH 0.2.2-rc.1 or later. Account delegation needs 0.2.2-rc.2 or later; API-key delegation still supports 0.2.2-rc.1. Verified on 0.2.2-rc.5.
+Needs DSH 0.2.2-rc.1 or later. Account delegation needs 0.2.2-rc.2 or later; API-key delegation still supports 0.2.2-rc.1. Verified on 0.2.2-rc.5. The live protocol accepts steering for the current turn and rejects a stale turn instead of steering a newer one.
 
 ## For developers
 

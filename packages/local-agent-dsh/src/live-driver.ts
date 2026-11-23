@@ -44,6 +44,7 @@ import {
   type LiveInitializeResult,
   type LiveTurnReason,
   type LiveTurnStartResult,
+  type LiveTurnSteerResult,
 } from '@khorsheed/dsh-local-agent-dsh-headless/wire'
 import type { LocalAgentDshConfig } from './index.ts'
 import {
@@ -116,6 +117,8 @@ export interface DshLiveRoundSpec {
   readonly sessionId: string
   /** The delegating session (member-channel registration). */
   readonly parentSessionId: string
+  /** The core execution this live round serves; presence enables mid-turn steering. */
+  readonly executionId?: string | undefined
   /** Resume round: continue the session, appending under this turn number. */
   readonly resume?: { readonly turn: number } | undefined
   /**
@@ -975,7 +978,7 @@ export class DshLiveDriver {
     // the result settles aborted.
     await Promise.race([accepted, abortBranch.catch(() => undefined)])
 
-    return subprocessRunHandle({
+    const handle = subprocessRunHandle({
       // Host 0.2.1: a fresh PER-EXECUTION run id — the activation manager
       // rejects a run id naming a live Session (this child session is live),
       // and resume rounds reuse the child session id. The family's durable
@@ -993,5 +996,22 @@ export class DshLiveDriver {
         await Promise.race([idle.catch(() => ({ reason: null })), delay(this.timeouts.convergeMs)])
       },
     })
+    if (spec.executionId !== undefined && typeof localAgent?.registerExecutionSteer === 'function') {
+      const steeredKeys = new Set<string>()
+      const unregister = localAgent.registerExecutionSteer(spec.executionId, String(childSession.id), async ({ key, input }) => {
+        if (steeredKeys.has(key)) return 'accepted'
+        if (!acceptSent || roundSettled || runtime === undefined || runtime.dead) return 'not-running'
+        const response = await runtime.request<LiveTurnSteerResult>('turn/steer', {
+          sessionId: spec.sessionId,
+          turn,
+          text: dshTextTask(input),
+        })
+        if (response.accepted !== true) return 'not-running'
+        steeredKeys.add(key)
+        return 'accepted'
+      })
+      void handle.result.then(unregister, unregister)
+    }
+    return handle
   }
 }

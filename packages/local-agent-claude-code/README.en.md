@@ -6,7 +6,7 @@ Hand coding tasks to the Claude Code on your machine: its thinking, tool calls, 
 
 Getting Claude Code to help used to mean opening a terminal, pasting things in, and carrying the result back yourself. With this plugin you say "give this to Claude Code" in a session, and the agent hands the task to Claude Code on your machine. Its thinking, tool calls, and replies show up live in a sub-session, and the result comes back to you. The tokens each call used and the model that actually ran are recorded as real numbers. Claude Code runs in its own separate folder; your existing `~/.claude` config and sign-in are never touched.
 
-<img src="https://raw.githubusercontent.com/Khorsheed/dsh-basic/main/docs/screenshots/local-agent-claude.png" width="560" alt="The expanded Claude Code section: Claude Code signed in with its version, endpoint, API key, Auth Token and the available-models list">
+<img src="https://raw.githubusercontent.com/Khorsheed/dsh-basic/main/docs/screenshots/local-agent-claude.png" width="560" alt="The expanded Claude Code section: Claude Code with a configured credential and its version, endpoint, API key, Auth Token and the available-models list">
 
 ## What it does
 
@@ -38,7 +38,7 @@ Handing work to Claude Code happens in a mode that grants delegation, such as "å
 
 ## Compatibility
 
-Needs DSH 0.2.0-rc.1 or later; verified on 0.2.1-rc.5.
+Needs DSH 0.2.0-rc.1 or later; verified on 0.2.1-rc.5. A live turn accepts mid-turn steering; one-shot exec rounds keep FIFO queueing.
 
 ## For developers
 

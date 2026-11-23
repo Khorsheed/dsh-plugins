@@ -1,11 +1,9 @@
 /**
- * What the row above the room composer says about waiting messages
- * (room-timeline-interaction-order D): never a message that already has its
- * bubble in the timeline (its state reads on its receipt line) — only
- * member-level state: 「⏳ N 条消息在等 X ↑」 (a count; ↑ scrolls to the first
- * one) and 「⏸ X 的队列已暂停 · 继续」 (pausing is the member's, not a
- * message's). A round a restart cut off has no capsule: its card says so,
- * and continuing it is the restart banner's (restart-recovery consolidation).
+ * Member-level queue state for the composer dock. Waiting deliveries live in
+ * the unified text queue (RoomQueueStrip), so the composer keeps only the
+ * paused-member capsule from this projection; the waiting variant remains for
+ * the manual timeline fixture. A round a restart cut off has no capsule: its
+ * card says so, and continuing it is the restart banner's business.
  * @module @khorsheed/dsh-room/client/queue-capsules
  */
 import type { RoomState } from '../types.ts'

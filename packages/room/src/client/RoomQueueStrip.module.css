@@ -1,21 +1,17 @@
-/* Room queue strip: a read-only echo of the official QueueDock (harness
-   ui-conversation queue/QueueDock.module.css, figma .FileContainerText
-   1:791) re-seated inside the RoomComposer dock column — tip surface panel,
-   count header + preview rows. Read-only by design: per-row mutations
-   (edit/remove/steer) stay with the official dock, which the composer
-   takeover hides; the strip only proves the queue is alive. Width follows
-   the RoomDockCapsules dock convention; every token carries a fallback. */
-
+/* Text-only Room counterpart of the host QueueDock, on the composer's dock axis. */
 .root {
   box-sizing: border-box;
   flex: none;
   overflow: hidden;
   margin: 0 auto var(--dsh-composer-stack-gap, 6px);
-  width: calc(100% - 4 * var(--dsh-composer-dock-inset, 8px));
-  max-width: calc(var(--dsh-composer-card-max-width, 780px) - 4 * var(--dsh-composer-dock-inset, 8px));
-  border: 1px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.08));
-  border-radius: 12px;
-  background: var(--dsw-specific-tip, var(--dsw-alias-bg-layer-1, #ffffff));
+  width: calc(100% - 2 * var(--dsh-composer-dock-inset, 8px));
+  max-width: calc(var(--dsh-composer-card-max-width, 780px) - 2 * var(--dsh-composer-dock-inset, 8px));
+  border: 0.5px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.08));
+  border-radius: var(--dsw-radius-lg, 12px);
+  background: var(--dsw-specific-menu, var(--dsw-specific-tip, var(--dsw-alias-bg-layer-1, #ffffff)));
+  backdrop-filter: var(--dsw-menu-backdrop-filter, none);
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2, rgba(127, 127, 127, 0.28));
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2, rgba(127, 127, 127, 0.4));
 }
 
 .header {
@@ -24,13 +20,24 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  min-height: 36px;
+  height: 36px;
   padding: 4px 12px;
   border: none;
+  border-radius: var(--dsw-radius-md, 8px);
   background: transparent;
   color: var(--dsw-alias-label-primary, #1f2329);
   text-align: left;
   cursor: pointer;
+}
+
+.header:focus-visible,
+.action:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, #3370ff));
+  outline-offset: -2px;
+}
+
+.header:disabled {
+  cursor: default;
 }
 
 .lead {
@@ -43,17 +50,16 @@
 .count {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 13px;
+  font: var(--dsw-font-xs-13, 13px/1.5 sans-serif);
   font-weight: 500;
-  line-height: 24px;
 }
 
 .chevron {
   display: grid;
   flex: none;
   place-items: center;
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   color: var(--dsw-alias-label-tertiary, rgba(127, 127, 127, 0.8));
 }
 
@@ -61,10 +67,8 @@
   max-height: 180px;
   overflow-y: auto;
   margin: 0;
-  padding: 0 12px 6px;
+  padding: 0;
   list-style: none;
-  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2, rgba(127, 127, 127, 0.28));
-  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2, rgba(127, 127, 127, 0.4));
 }
 
 .row {
@@ -73,48 +77,59 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  min-height: 28px;
+  min-height: 36px;
+  padding: 4px 5px 4px 12px;
+  border-radius: var(--dsw-radius-md, 8px);
+}
+
+.row + .row {
+  box-shadow: inset 0 1px 0 var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.08));
 }
 
 .preview {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
-  font-size: 13px;
-  line-height: 20px;
-  color: var(--dsw-alias-label-primary-dimmed, rgba(31, 35, 41, 0.62));
+  font: var(--dsw-font-xs-13, 13px/1.5 sans-serif);
+  color: var(--dsw-alias-label-primary-dimmed, var(--dsw-alias-label-secondary, #616266));
   text-overflow: ellipsis;
   white-space: nowrap;
-  word-break: break-word;
 }
 
-/* Mouse clicks never raise a focus ring; keyboard navigation keeps the
-   visible one. */
-.header:focus:not(:focus-visible) {
-  outline: none;
-}
-
-/* A room message not in the timeline yet: 「待送达 ·」 in amber, and its 撤回. */
-.pending {
-  color: var(--dsw-alias-state-warning, #c08419);
+.actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
 }
 
 .action {
+  display: grid;
   flex: none;
-  padding: 3px 7px;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
   border: none;
-  border-radius: 8px;
+  border-radius: 999px;
   background: transparent;
-  font: inherit;
-  font-size: 13px;
-  color: var(--dsw-alias-label-secondary, rgb(97, 102, 107));
+  color: var(--dsw-alias-label-tertiary, rgba(127, 127, 127, 0.8));
   cursor: pointer;
 }
 
-.action:hover {
-  background: var(--dsw-alias-interactive-bg-hover, rgba(38, 49, 72, 0.06));
+@media (hover: hover) {
+  .action:hover:not(:disabled) {
+    background: var(--dsw-alias-interactive-bg-hover, rgba(38, 49, 72, 0.06));
+  }
 }
 
-.action:focus:not(:focus-visible) {
-  outline: none;
+.action:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.failure {
+  padding: 4px 12px;
+  font: var(--dsw-font-xs-13, 13px/1.5 sans-serif);
+  color: var(--dsw-alias-state-error, #d83931);
 }

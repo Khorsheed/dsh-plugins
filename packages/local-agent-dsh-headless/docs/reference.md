@@ -14,7 +14,7 @@ local-agent 家族要把任务委派给一个独立的 dsh 进程，还要跨多
 
 - **调用方点名的会话 id**——`--session-id <id>` 以该确切 id 新建会话，`--resume <id>` 续接它；id 走启动参数，绝不从 stdout 解析。
 - **一次性语义**——驱动任务到落定、落盘 flush、把最终助手文本打上 stdout；轮次 `completed` 退出 0，其余一律退出 1（错误摘要走 stderr）。
-- **常驻 serve 模式**——`--serve` 把 runner 切成长驻循环：`turn/start` 接一轮、`session/event` 逐事件推流、`session/assistant-stream` 转发原生 assistant 帧、`session/idle` 在日志落盘之后关轮、`turn/interrupt` 落地为进程内 `Agent.cancel` 优雅中断（进程不死、会话可续）、`shutdown` 或 stdin EOF 优雅退出。wire 契约见 `src/wire.ts`。
+- **常驻 serve 模式**——`--serve` 把 runner 切成长驻循环：`turn/start` 接一轮、`turn/steer` 向当前轮次插话（轮次不匹配时拒绝）、`session/event` 逐事件推流、`session/assistant-stream` 转发原生 assistant 帧、`session/idle` 在日志落盘之后关轮、`turn/interrupt` 落地为进程内 `Agent.cancel` 优雅中断（进程不死、会话可续）、`shutdown` 或 stdin EOF 优雅退出。wire 契约见 `src/wire.ts`。
 - **按启动点名模型与推理强度**——`--model <provider/model>` 覆盖本次启动的模型选择，`--effort <value>` 指定原生推理强度（按模型自报的列表校验，不认即响亮失败）；不给就逐字节沿用实例自己的选择。
 - **隔离的会话存储**——子 dsh 会话住在自己的 scoped `$DSH_HOME` 下，绝不出现在父实例的会话列表里。
 - **零手工挂载**——`headless-local-agent-dsh` 子 profile 由父级 provider 自动 provision，任何地方都不需要手工挂载。

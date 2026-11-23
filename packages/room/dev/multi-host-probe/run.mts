@@ -29,12 +29,12 @@ const switchMode = process.argv.includes('--switch') || catalogMode
 const pageMode = process.argv.includes('--page') || switchMode
 const nativeMode = process.argv.includes('--native') || pageMode
 const agentProvider = process.env.PROBE_AGENT_PROVIDER ?? 'codex'
-if (!['codex', 'kimi'].includes(agentProvider)) throw new Error('Probe supports codex or kimi')
+if (!['codex', 'kimi', 'claude-code'].includes(agentProvider)) throw new Error('Probe supports codex, kimi or claude-code')
 const agentBin = process.env.PROBE_AGENT_BIN ?? (officialMode && agentProvider === 'kimi' ? join(homedir(), '.kimi-code/bin') : undefined)
 const launchEnv = { ...process.env, ...(agentBin ? { PATH: `${agentBin}:${process.env.PATH ?? ''}` } : {}) }
 // Fail before starting either host if the requested CLI cannot actually launch.
 if (agentMode) {
-  const cli = await promisify(execFile)(agentProvider, ['--version'], { env: launchEnv, timeout: 15_000 })
+  const cli = await promisify(execFile)(agentProvider === 'claude-code' ? 'claude' : agentProvider, ['--version'], { env: launchEnv, timeout: 15_000 })
   const version = /(\d+)\.(\d+)/.exec(cli.stdout)
   if (agentProvider === 'kimi' && (!version || Number(version[1]) < 2 || Number(version[1]) === 2 && Number(version[2]) < 1)) throw Error('This probe requires Kimi >= 2.1 for endpoint-key authentication; select the correct installation with PROBE_AGENT_BIN')
   console.log(`Agent CLI: ${cli.stdout.trim()}`)
@@ -42,7 +42,7 @@ if (agentMode) {
 const credentialSource = process.env.PROBE_AGENT_HOME ?? join(homedir(), '.dsh/local-agent', agentProvider)
 await mkdir(join(plugin, 'lib/runs'), { recursive: true })
 const runRoot = previous?.runRoot ?? await mkdtemp(join(plugin, 'lib/runs/run-'))
-const firstPort = officialMode ? 4696 : participantsMode ? 4496 : entryMode ? entryHost === 'cloud' ? 4096 : 3996 : localOnlyMode ? 3896 : connectionsMode ? 3796 : 3196
+const firstPort = Number(process.env.PROBE_PORT ?? (officialMode ? 4696 : participantsMode ? 4496 : entryMode ? entryHost === 'cloud' ? 4096 : 3996 : localOnlyMode ? 3896 : connectionsMode ? 3796 : 3196))
 const runtimeFile = officialMode ? 'official-runtime.json' : participantsMode ? 'participants-runtime.json' : entryMode ? `entry-${entryHost}-runtime.json` : localOnlyMode ? 'local-only-runtime.json' : connectionsMode ? 'connections-runtime.json' : 'runtime.json'
 const hosts = [
   { id: 'local', origin: `http://127.0.0.1:${firstPort}/`, actors: [{ name: 'Alice', token: randomBytes(32).toString('hex') }] },

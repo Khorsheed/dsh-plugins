@@ -364,6 +364,7 @@ export class KimiCliProvider implements SubagentProvider {
           cwd,
           homeDir,
           childSession,
+          ...scope === undefined ? {} : { scope },
           ...configuration === undefined ? {} : { configuration: configuration.resolved },
           parentSessionId: request.parent.session.id,
           // The ACP session id arrives with session/new (server-assigned), far
@@ -504,6 +505,7 @@ export class KimiCliProvider implements SubagentProvider {
             cwd,
             homeDir,
             childSession,
+            ...scope === undefined ? {} : { scope },
             ...configuration === undefined ? {} : { configuration: configuration.resolved },
             parentSessionId: request.parent.session.id,
             resume: { cliSessionId: intent.cliSessionId, turn: nextTurn },

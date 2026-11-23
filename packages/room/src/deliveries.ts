@@ -39,6 +39,7 @@ export function replayDeliveries(events: readonly SessionEvent[]): RoomDelivery[
   let lastHuman: { readonly id: string; readonly seq: number } | undefined
   // Human message ids already in the log; and the deliveries waiting for theirs (the room's own agent writes it when it takes the message in).
   const humanIds = new Set<string>()
+  const humanPreviews = new Map<string, string>()
   const awaiting = new Map<string, string[]>()
   const set = (id: string, patch: Partial<RoomDelivery>): void => {
     const row = rows.get(id)
@@ -49,7 +50,9 @@ export function replayDeliveries(events: readonly SessionEvent[]): RoomDelivery[
       lastHuman = { id: event.data.id, seq: event.seq }
       const id = String(event.data.id)
       humanIds.add(id)
-      for (const rowId of awaiting.get(id) ?? []) set(rowId, { bubble: 'after' })
+      humanPreviews.set(id, event.data.content.filter(block => block.type === 'text').map(block => block.text).join(''))
+      const preview = humanPreviews.get(id)
+      for (const rowId of awaiting.get(id) ?? []) set(rowId, { bubble: 'after', ...preview === undefined ? {} : { preview } })
       awaiting.delete(id)
     } else if (event.type === 'room/task-link') {
       links.set(event.data.message, event.data.task)
@@ -69,6 +72,7 @@ export function replayDeliveries(events: readonly SessionEvent[]): RoomDelivery[
         if (rows.has(id)) continue
         const bubble = data.messageId === undefined ? undefined : humanIds.has(data.messageId) ? 'before' as const : undefined
         if (data.messageId !== undefined && bubble === undefined) awaiting.set(data.messageId, [...awaiting.get(data.messageId) ?? [], id])
+        const preview = humanPreviews.get(data.messageId ?? '')
         rows.set(id, {
           id, dispatchSeq: event.seq, memberId, status: data.held === true ? 'held' : 'queued', text: data.text,
           origin: data.origin ?? 'human', queuedAt: event.time,
@@ -84,6 +88,7 @@ export function replayDeliveries(events: readonly SessionEvent[]): RoomDelivery[
           ...data.via === undefined ? {} : { via: data.via },
           ...data.continues === undefined ? {} : { continues: data.continues },
           ...data.messageId === undefined ? {} : { messageId: data.messageId },
+          ...preview === undefined ? {} : { preview },
           ...bubble === undefined ? {} : { bubble },
           ...data.held === true ? { heldAt: event.time } : {},
         })
@@ -91,14 +96,16 @@ export function replayDeliveries(events: readonly SessionEvent[]): RoomDelivery[
     } else if (event.type === 'room/delivery-state') {
       const row = rows.get(event.data.id)
       if (row === undefined || row.memberId !== event.data.memberId || row.dispatchSeq !== event.data.dispatchSeq) continue
-      const terminal = event.data.state !== 'running'
+      const terminal = event.data.state !== 'running' && event.data.state !== 'queued'
       const { endedBy: _endedBy, ...current } = row
       // When a restart's cut-off was first journaled (a later rewrite of the
       // same closing keeps the first time: the stale rule reads it).
       const cutOff = row.interruptedAt === undefined && interruptedByRestart({ state: event.data.state, ...event.data.endedBy === undefined ? {} : { endedBy: event.data.endedBy }, ...event.data.text === undefined ? {} : { text: event.data.text }, ...event.data.error === undefined ? {} : { error: event.data.error } })
       rows.set(row.id, {
         ...current, status: event.data.state,
+        ...event.data.edit === undefined ? {} : { text: event.data.edit, preview: event.data.edit },
         ...event.data.endedBy === undefined ? {} : { endedBy: event.data.endedBy },
+        ...event.data.steerOf === undefined ? {} : { steerOf: event.data.steerOf },
         ...cutOff ? { interruptedAt: event.time } : {},
         ...event.data.error === undefined ? {} : { error: event.data.error },
         ...event.data.text === undefined ? {} : { note: event.data.text },

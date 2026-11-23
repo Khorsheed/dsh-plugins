@@ -12,7 +12,7 @@ import type { LocalAgentUi } from '@khorsheed/dsh-local-agent/client'
  * mode pack — so the card follows the served namespace rather than any
  * carrier bundle, and a composition without the row shows no trace of it. The
  * card carries the family core's shared ProviderAuthBlock
- * (login/logout/manual-handoff, backed by the core's localAgentGateway Remote
+ * (credential status and clearing, backed by the core's localAgentGateway Remote
  * and the commands channel), the default-model block (free-text write plus
  * the gateway's model surface: the effective-model line and the suggestion
  * vocabulary), and the resident-mode switch, whose writes ride the bound

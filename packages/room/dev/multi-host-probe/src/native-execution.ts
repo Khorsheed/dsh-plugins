@@ -2,11 +2,16 @@
 export function nativeExecutionBindings(config: any, principal: any, sessionId: string) {
   if (!config.agentMode || !config.selectorMode || !config.actors.some((actor: any) => actor.name === principal.actor && actor.canRun)) return []
   return [{
-    role: { name: 'native-room-builder', resource: 'session', actions: ['room/postMessage'] },
+    role: { name: 'native-room-builder', resource: 'session', actions: ['room/postMessage', 'room/updateDelivery'] },
     resource: { kind: 'session', id: sessionId },
     condition: ({ args }: any) => {
       if (!args) return { kind: 'allow' }
       const request = args.request
+      if (request?.action !== undefined) {
+        return request.sessionId === sessionId && ['edit', 'remove', 'steer'].includes(request.action.kind)
+          && Number.isSafeInteger(request.dispatchSeq) && request.dispatchSeq > 0 && typeof request.memberId === 'string'
+          ? { kind: 'allow' } : { kind: 'deny', reason: 'fixture-only-queued-delivery-action' }
+      }
       // This fixture tests one explicitly addressed member. Refuse additional
       // leading mentions, picked targets, attachments and continuation controls.
       // Bare coordinator routing / authenticated authorship are separate work.
