@@ -16,7 +16,7 @@ Live failures retain their bounded diagnostic in both `SubagentResult` and the c
 
 Credential state remains a real readiness signal rather than being deleted: delegation and room admission still need it. The presentation now distinguishes absent, configured-but-unverified, verified, and endpoint-rejected credentials instead of calling all of them logged in or logged out. The room's model-visible unavailable-provider field is `credentialUnavailable`, and its invitation copy points to endpoint configuration rather than a login command.
 
-The endpoint read face may include a host-generated hint containing the first three and last four characters for credentials at least 16 characters long, plus an eight-hex-character SHA-256 fingerprint. Shorter credentials expose only the fingerprint. Raw credentials and complete JWTs still never cross the Remote, enter logs, or reach the model. A relay's `token_expired` response can describe its own upstream token rather than the configured key, so the UI says the endpoint rejected the credential rather than claiming to know which side expired.
+The endpoint read face may include a host-generated hint containing only the first three and last four characters for credentials at least 16 characters long. Shorter credentials have no display hint. The settings card does not expose the internal SHA-256 fingerprint: it is useful for process lifecycle decisions, but an unexplained hexadecimal suffix is not a useful user-facing credential label. Raw credentials and complete JWTs still never cross the Remote, enter logs, or reach the model. A relay's `token_expired` response can describe its own upstream token rather than the configured key, so the UI says the endpoint rejected the credential rather than claiming to know which side expired.
 
 ## Alternatives considered
 
@@ -26,7 +26,7 @@ The endpoint read face may include a host-generated hint containing the first th
 
 **Delete the legacy login machinery from the family core.** Not part of this fix. The shipped endpoint-key providers do not use it, but the core registry still exposes that extension capability to other harnesses. Removing a public extension path is a separate breaking change, not a prerequisite for correcting these labels.
 
-**Echo the raw key, or show only the key prefix.** Rejected: the raw key is never necessary for diagnosis, and a prefix alone often identifies only the key format. The bounded mask plus fingerprint distinguishes rotations without exposing the credential.
+**Echo the raw key, show only its prefix, or append a short fingerprint.** Rejected: the raw key is never necessary for diagnosis, a prefix alone often identifies only the key format, and a fingerprint exposes an implementation detail users cannot interpret. The bounded mask alone distinguishes common long credentials without exposing the credential.
 
 ## Consequences
 
@@ -36,4 +36,4 @@ The Remote schema gains optional hint fields, which older clients can ignore. Th
 
 ## Testing
 
-Package builds and suites cover unchanged-credential reuse, rotation with native-session resume, scoped auth-failure reporting, diagnostic preservation, masked hints, and the revised status copy. Passing counts: local-agent 618, Codex 280, Kimi 403, Claude 298, and room 753. These are deterministic driver and UI checks; they do not claim that a relay's own upstream token has recovered.
+Package builds and suites cover unchanged-credential reuse, rotation with native-session resume, scoped auth-failure reporting, diagnostic preservation, masked hints, and the revised status copy. Passing counts: local-agent 619, Codex 281, Kimi 403, Claude 299, and room 753. These are deterministic driver and UI checks; they do not claim that a relay's own upstream token has recovered.

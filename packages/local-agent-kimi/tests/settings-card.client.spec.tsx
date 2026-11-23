@@ -254,14 +254,14 @@ describe('KimiCardSection endpoint verify button', () => {
 
   it('shows only the host-issued masked key hint', async () => {
     const endpointAuth = {
-      read: vi.fn(async () => ({ apiKeySet: true, authTokenSet: false, apiKeyHint: 'sk-…wxyz · deadbeef' })),
+      read: vi.fn(async () => ({ apiKeySet: true, authTokenSet: false, apiKeyHint: 'sk-…wxyz' })),
       write: vi.fn(),
     }
     renderCard({ endpointAuth })
     await openCard()
     await act(async () => {})
 
-    expect(document.body.textContent).toContain('sk-…wxyz · deadbeef')
+    expect(document.body.textContent).toContain('sk-…wxyz')
     expect(document.body.textContent).not.toContain('sk-abcdefghijklwxyz')
   })
 

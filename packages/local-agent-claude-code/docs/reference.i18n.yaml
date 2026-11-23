@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/local-agent-claude-code/docs/reference.en.md
-packages/local-agent-claude-code/docs/reference.en.md: b8dee2d338ada7d1efe0cc387ce0716d1c6c07d8
-packages/local-agent-claude-code/docs/reference.md: 5b269f42d1434910a01d64c9e6f9775e54f9e0ed
+packages/local-agent-claude-code/docs/reference.en.md: c9ce66a5e2383223891cedd11090117196ec4e02
+packages/local-agent-claude-code/docs/reference.md: 9039347e12a183180d027d3161c3ab4a5dd2ea42

@@ -303,8 +303,8 @@ describe('ClaudeCodeCardSection endpoint credential block', () => {
       read: vi.fn(async () => ({
         apiKeySet: true,
         authTokenSet: true,
-        apiKeyHint: 'sk-…wxyz · deadbeef',
-        authTokenHint: 'eyJ…1234 · cafebabe',
+        apiKeyHint: 'sk-…wxyz',
+        authTokenHint: 'eyJ…1234',
       })),
       write: vi.fn(),
     }
@@ -312,8 +312,8 @@ describe('ClaudeCodeCardSection endpoint credential block', () => {
     await openCard()
     await act(async () => {})
 
-    expect(document.body.textContent).toContain('sk-…wxyz · deadbeef')
-    expect(document.body.textContent).toContain('eyJ…1234 · cafebabe')
+    expect(document.body.textContent).toContain('sk-…wxyz')
+    expect(document.body.textContent).toContain('eyJ…1234')
     expect(document.body.textContent).not.toContain('sk-abcdefghijklwxyz')
   })
 

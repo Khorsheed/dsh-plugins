@@ -379,7 +379,7 @@ describe('local-agent-claude-code endpointAuth face', () => {
       apiKeySet: true,
       authTokenSet: false,
     })
-    expect(state.apiKeyHint).toMatch(/^… · [0-9a-f]{8}$/)
+    expect(state.apiKeyHint).toBeUndefined()
   })
 
   it('writes edits into the scope file (set, leave, clear) and answers the post-write state', async () => {
