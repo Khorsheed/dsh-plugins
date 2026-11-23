@@ -783,6 +783,28 @@ describe('the slim surface (2026-10-26)', () => {
     expect(graded.attempt.verdicts.map(verdict => [verdict.criterion, verdict.by])).toEqual([['答出膜电位', 'llm'], ['选对', 'llm']])
   })
 
+  it('reviews one answer revision without settling the sitting', async () => {
+    const { project, book } = await seed()
+    await call('library_roadmap', { resource: book, nodes: [{ id: 's1', title: '离子通道', chapters: '1', points: pts }] })
+    await service.adoptRoadmap({ projectId: project, resourceId: book })
+    const quiz = (await call('library_quiz', { node: 's1', questions: [{ point: 'gate', kind: 'free', prompt: '推导膜电位的变化', answer: '去极化' }] })) as { quiz: { id: string } }
+    const saved = await service.putSittingAnswer({
+      projectId: project,
+      assessmentId: quiz.quiz.id,
+      questionId: 'q1',
+      content: {
+        kind: 'handwriting',
+        document: { version: 1, width: 960, height: 600, strokes: [] },
+        attachment: { attachmentId: 'att_answer', mediaType: 'image/png', bytes: 3, width: 960, height: 600 },
+      },
+    })
+    if (!saved.ok) throw new Error(saved.message)
+    const reviewed = (await call('library_assess', { quiz: quiz.quiz.id, question: 'q1', revision: 1, feedback: '推导正确', verdicts: [{ task: 'q1', pass: true, why: '步骤完整' }] })) as { review: { feedback: string } }
+    expect(reviewed.review.feedback).toBe('推导正确')
+    expect(service.store.readAttempts(project)).toHaveLength(0)
+    await expect(call('library_assess', { quiz: quiz.quiz.id, question: 'q1', revision: 2, verdicts: [{ task: 'q1', pass: true, why: '过期版本' }] })).rejects.toThrow(/revision/)
+  })
+
   it('an assessed quiz with open misses names the station retake card', async () => {
     const { project, book } = await seed()
     await call('library_roadmap', { resource: book, nodes: [{ id: 's1', title: '离子通道', chapters: '1', points: pts }] })

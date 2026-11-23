@@ -1909,6 +1909,9 @@ importers:
       '@khorsheed/dsh-client-ui-agent-nav':
         specifier: workspace:*
         version: link:../client-ui-agent-nav
+      '@khorsheed/dsh-client-ui-handwriting':
+        specifier: workspace:*
+        version: link:../client-ui-handwriting
       '@khorsheed/dsh-client-ui-panel-kit':
         specifier: workspace:*
         version: link:../client-ui-panel-kit

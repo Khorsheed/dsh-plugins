@@ -191,8 +191,8 @@ export const NO_OWN_PATCH: ReadonlyArray<string> = [
   // follow rule, inlined into each mode plugin's own client bundle (proposal
   // agent-sidebar-navigation, 2026-10-30).
   'client-ui-agent-nav',
-  // ui-handwriting is the same shape: the shared document, Web editor and
-  // optional native provider, inlined into each consumer's own client bundle.
+  // ui-handwriting is the same shape: the shared document and Web-only editor,
+  // inlined into each consumer's own client bundle (no native provider).
   'client-ui-handwriting',
 ]
 
@@ -281,8 +281,9 @@ export const ALLOWED_EDGES: Readonly<Record<string, ReadonlyArray<string>>> = {
   'canvas-novel': ['@khorsheed/dsh-client-ui-panel-kit', '@khorsheed/dsh-client-ui-agent-nav'],
   // library → ui-panel-kit: the learning sidebar's panel root, header, tabs,
   // chip row and list rows — the same inlined, zero-runtime source-plane edge.
-  // …and ui-agent-nav, the destination follower (proposal agent-sidebar-navigation).
-  'library': ['@khorsheed/dsh-client-ui-panel-kit', '@khorsheed/dsh-client-ui-agent-nav'],
+  // …and ui-agent-nav, the destination follower (proposal agent-sidebar-navigation);
+  // ui-handwriting supplies the inlined document and Web editor (shared-handwriting).
+  'library': ['@khorsheed/dsh-client-ui-panel-kit', '@khorsheed/dsh-client-ui-agent-nav', '@khorsheed/dsh-client-ui-handwriting'],
   // asset-manager uses the same inlined panel and destination-navigation kernels.
   'asset-manager': ['@khorsheed/dsh-client-ui-panel-kit', '@khorsheed/dsh-client-ui-agent-nav'],
   // context-lens → ui-panel-kit: the request panel's root, header, tabs,

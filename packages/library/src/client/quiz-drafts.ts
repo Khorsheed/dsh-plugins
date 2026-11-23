@@ -6,6 +6,8 @@
  *
  * @module @khorsheed/dsh-library/client/quiz-drafts
  */
+import { normalizeHandwritingDocument, type HandwritingDocument } from '@khorsheed/dsh-client-ui-handwriting/src/model.ts'
+import type { LibraryAnswerReview } from '../types.ts'
 
 /** One question's saved state in the draft. */
 export interface QuizDraftAnswer {
@@ -13,6 +15,9 @@ export interface QuizDraftAnswer {
   /** Judged on the spot (choice / fill); open questions stay undefined. */
   readonly pass?: boolean
   readonly void?: boolean
+  readonly handwriting?: HandwritingDocument
+  readonly revision?: number
+  readonly review?: LibraryAnswerReview
 }
 
 /** One paper's in-progress sitting. */
@@ -20,6 +25,8 @@ export interface QuizDraft {
   readonly answers: Readonly<Record<string, QuizDraftAnswer>>
   /** Open-answer text not yet submitted. */
   readonly drafts: Readonly<Record<string, string>>
+  /** Unsubmitted handwriting documents; PNG bytes never enter localStorage. */
+  readonly handwritings?: Readonly<Record<string, HandwritingDocument>>
   /** The whole sitting is with the coach, awaiting a graded attempt. */
   readonly handedOver?: boolean
   readonly at: string
@@ -27,6 +34,10 @@ export interface QuizDraft {
 
 function keyOf(quizId: string): string {
   return `dsh-library:quiz-draft:${quizId}`
+}
+
+export function hasHandwritingContent(document: HandwritingDocument | undefined): boolean {
+  return document !== undefined && (document.strokes.length > 0 || document.images.length > 0)
 }
 
 /** The saved sitting of one paper, when one parses. */
@@ -41,7 +52,12 @@ export function loadQuizDraft(quizId: string): QuizDraft | undefined {
   try {
     const parsed = JSON.parse(raw) as QuizDraft
     if (typeof parsed !== 'object' || parsed === null || typeof parsed.answers !== 'object' || parsed.answers === null) return undefined
-    return parsed
+    const answers = Object.fromEntries(Object.entries(parsed.answers).map(([id, answer]) => [id, {
+      ...answer,
+      ...(answer.handwriting === undefined ? {} : { handwriting: normalizeHandwritingDocument(answer.handwriting) }),
+    }]))
+    const handwritings = parsed.handwritings === undefined ? undefined : Object.fromEntries(Object.entries(parsed.handwritings).map(([id, document]) => [id, normalizeHandwritingDocument(document)]))
+    return { ...parsed, answers, ...(handwritings === undefined ? {} : { handwritings }) }
   } catch {
     return undefined
   }

@@ -203,6 +203,15 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     reviewCard: (projectId, cardId, rating) => remote.reviewCard({ projectId, cardId, rating }),
     listAssessments: (projectId, resourceId, nodeId, type) => remote.listAssessments({ projectId, ...(resourceId === undefined ? {} : { resourceId }), ...(nodeId === undefined ? {} : { nodeId }), ...(type === undefined ? {} : { type }) }),
     getAssessment: (projectId, assessmentId) => remote.getAssessment({ projectId, assessmentId }),
+    getSitting: (projectId, assessmentId) => remote.getSitting({ projectId, assessmentId }),
+    putSittingAnswer: (projectId, assessmentId, questionId, content) => remote.putSittingAnswer({ projectId, assessmentId, questionId, content }),
+    finishSitting: async (projectId, assessmentId, verdicts) => {
+      const result = await remote.finishSitting({ projectId, assessmentId, verdicts })
+      if (settled(result)) updateCards(LIBRARY_KIND, { view: 'quiz', projectId, quizId: assessmentId }, { status: t('card.submitted'), awaiting: false, door: t('card.open') })
+      return result
+    },
+    savePhoto: (data, mediaType) => remote.savePhoto({ data, mediaType }),
+    readAnswerPhoto: (projectId, assessmentId, questionId, attemptId) => remote.readAnswerPhoto({ projectId, assessmentId, questionId, ...(attemptId === undefined ? {} : { attemptId }) }),
     // …and the quiz card, that it was handed in.
     putAttempt: async (projectId, assessmentId, verdicts) => {
       const result = await remote.putAttempt({ projectId, assessmentId, verdicts })

@@ -12,8 +12,10 @@ import {
   acceptanceLines,
   coverKind,
   isThickResource,
+  libraryErrorMessage,
   MAX_BOX,
   type LibraryAcceptanceLine,
+  type LibraryAnswer,
   type LibraryAssessResult,
   type LibraryPointChange,
   type LibraryAssessment,
@@ -26,19 +28,21 @@ import {
   type LibraryQuizQuestion,
   type LibraryPoint,
   type LibraryRoadmap,
+  type LibrarySitting,
   type LibraryTemplate,
   type LibraryVerdict,
   type RoadmapNode,
 } from '../types.ts'
 import { cardKey, exactMatch } from '../cards.ts'
 import { splitMath } from '../math.ts'
-import { mintLibraryId } from '../store.ts'
+import { mintLibraryId, normalizeSittingAnswer } from '../store.ts'
 import {
   refuse,
   leitnerDueAt,
   normalizeFragment,
   clampWeakness,
   live,
+  type AttachmentsSlice,
 } from './core.ts'
 import { titleOf, choiceOptionIndex, unlockReady, coversVerbatimBlocker } from './rules.ts'
 import { masteryChanges, stationMastery, type LibraryOpenMiss, type LibraryPointMastery, type LibraryStationMastery } from '../mastery.ts'
@@ -291,6 +295,95 @@ export class LibraryServiceAssess extends LibraryServicePages {
    * (`missedCard`). The gated node's stats update (quiz nodes); at or above
    * the pass ratio it completes and unlocks its dependents.
    */
+  async getSitting(request: { projectId: string; assessmentId: string }): Promise<LibraryOutcome<{ sitting?: LibrarySitting }>> {
+    this.assertAlive('getSitting')
+    const project = this.readProjectOrRefusal(request.projectId)
+    if ('error' in project) return project
+    if (this.store.readAssessment(project.value.id, request.assessmentId) === undefined) return refuse('not-found', `no assessment ${JSON.stringify(request.assessmentId)}`)
+    const sitting = this.store.readSitting(project.value.id, request.assessmentId)
+    return { ok: true, ...(sitting === undefined ? {} : { sitting }) }
+  }
+
+  async putSittingAnswer(request: {
+    projectId: string
+    assessmentId: string
+    questionId: string
+    content: LibraryAnswer['content']
+  }): Promise<LibraryOutcome<{ sitting: LibrarySitting; answer: LibrarySitting['answers'][string] }>> {
+    this.assertAlive('putSittingAnswer')
+    const project = this.readProjectOrRefusal(request.projectId)
+    if ('error' in project) return project
+    const assessment = this.store.readAssessment(project.value.id, request.assessmentId)
+    const question = assessment?.questions?.find(candidate => candidate.id === request.questionId)
+    if (question?.kind !== 'free') return refuse('invalid', 'only a free-response question has a revisable sitting answer')
+    if (request.content.kind === 'handwriting' && request.content.attachment.mediaType !== 'image/png') return refuse('invalid', 'a handwriting preview must be image/png')
+    return await this.mutate(project.value.id, () => {
+      const current = this.store.readSitting(project.value.id, request.assessmentId) ?? { assessmentId: request.assessmentId, answers: {}, updatedAt: '' }
+      const previous = current.answers[request.questionId]
+      const answer = normalizeSittingAnswer({ revision: (previous?.revision ?? 0) + 1, submittedAt: new Date().toISOString(), content: request.content })
+      if (answer === undefined) return refuse('invalid', 'the answer or its handwriting document is incomplete or too large')
+      const sitting: LibrarySitting = { ...current, answers: { ...current.answers, [request.questionId]: answer }, updatedAt: answer.submittedAt }
+      this.store.writeSitting(project.value.id, sitting)
+      return { ok: true as const, sitting, answer }
+    })
+  }
+
+  /** Review one exact answer revision without touching cards, mastery or station completion. */
+  async recordQuestionVerdict(request: {
+    projectId: string
+    assessmentId: string
+    questionId: string
+    revision: number
+    verdict: LibraryVerdict
+    feedback: string
+  }): Promise<LibraryOutcome<{ sitting: LibrarySitting; answer: LibrarySitting['answers'][string] }>> {
+    this.assertAlive('recordQuestionVerdict')
+    const project = this.readProjectOrRefusal(request.projectId)
+    if ('error' in project) return project
+    if (request.feedback.trim() === '' || request.verdict.task !== request.questionId) return refuse('invalid', 'a question review needs feedback and a matching verdict task')
+    return await this.mutate(project.value.id, () => {
+      const current = this.store.readSitting(project.value.id, request.assessmentId)
+      const previous = current?.answers[request.questionId]
+      if (current === undefined || previous === undefined) return refuse('not-found', 'submit this question before reviewing it')
+      if (previous.revision !== request.revision) return refuse('revision', `the answer is now revision ${previous.revision}, not ${request.revision}; review the latest answer`)
+      const answer = normalizeSittingAnswer({
+        ...previous,
+        review: { revision: request.revision, verdict: request.verdict, feedback: request.feedback.trim(), at: new Date().toISOString() },
+      })
+      if (answer === undefined) return refuse('invalid', 'the verdict is incomplete')
+      const sitting: LibrarySitting = { ...current, answers: { ...current.answers, [request.questionId]: answer }, updatedAt: answer.review!.at }
+      this.store.writeSitting(project.value.id, sitting)
+      return { ok: true as const, sitting, answer }
+    })
+  }
+
+  /** Read only an image referenced by the current sitting or a named historical attempt. */
+  async readAnswerPhoto(request: { projectId: string; assessmentId: string; questionId: string; attemptId?: string }): Promise<LibraryOutcome<{ data: string; mediaType: string }>> {
+    this.assertAlive('readAnswerPhoto')
+    const project = this.readProjectOrRefusal(request.projectId)
+    if ('error' in project) return project
+    const answer = request.attemptId === undefined
+      ? this.store.readSitting(project.value.id, request.assessmentId)?.answers[request.questionId]
+      : this.store.readAttempts(project.value.id).find(attempt => attempt.id === request.attemptId && attempt.assessmentId === request.assessmentId)?.answers?.[request.questionId]
+    if (answer?.content.kind !== 'handwriting') return refuse('not-found', 'no handwriting answer matches this assessment and question')
+    const attachments = this.ctx.get('attachments') as AttachmentsSlice | undefined
+    if (attachments === undefined) return refuse('unavailable', 'this deployment mounts no attachment store — the answer cannot be read back here')
+    try {
+      const stored = await attachments.readImage(answer.content.attachment)
+      return { ok: true, data: Buffer.from(stored.data).toString('base64'), mediaType: stored.ref.mediaType }
+    } catch (error) {
+      return refuse('io', `the answer image could not be read — ${libraryErrorMessage(error)}`)
+    }
+  }
+
+  /** Settle only when every free answer still has a current review. */
+  async finishSitting(request: { projectId: string; assessmentId: string; verdicts: readonly LibraryVerdict[] }): Promise<LibraryOutcome<LibraryAssessResult>> {
+    this.assertAlive('finishSitting')
+    const project = this.readProjectOrRefusal(request.projectId)
+    if ('error' in project) return project
+    return await this.putQuizAttempt(project.value, request.assessmentId, request.verdicts, true)
+  }
+
   async putAttempt(request: {
     projectId: string
     assessmentId?: string
@@ -316,10 +409,29 @@ export class LibraryServiceAssess extends LibraryServicePages {
   }
 
   /** The quiz path of putAttempt: verdicts judged against a stored quiz's questions. */
-  protected async putQuizAttempt(project: LibraryProject, assessmentId: string, verdicts: readonly LibraryVerdict[]): Promise<LibraryOutcome<LibraryAssessResult>> {
+  protected async putQuizAttempt(project: LibraryProject, assessmentId: string, verdicts: readonly LibraryVerdict[], fromSitting = false): Promise<LibraryOutcome<LibraryAssessResult>> {
     const assessment = this.store.readAssessment(project.id, assessmentId)
     if (assessment === undefined || (assessment.type !== 'quiz' && assessment.type !== 'retake') || assessment.questions === undefined) return refuse('not-found', `no quiz ${JSON.stringify(assessmentId)} — store the quiz first (library_quiz), then assess it`)
     const questionById = new Map(assessment.questions.map(question => [question.id, question]))
+    let expectedSitting: string | undefined
+    if (fromSitting) {
+      const sitting = this.store.readSitting(project.id, assessmentId)
+      expectedSitting = JSON.stringify(sitting ?? null)
+      const reviewed: LibraryVerdict[] = []
+      for (const question of assessment.questions) {
+        const local = verdicts.find(verdict => verdict.task === question.id)
+        if (local?.void === true) { reviewed.push(local); continue }
+        if (question.kind !== 'free') {
+          if (local === undefined) return refuse('invalid', `${question.id} has no local judgment`)
+          reviewed.push(local)
+          continue
+        }
+        const review = sitting?.answers[question.id]?.review
+        if (review === undefined) return refuse('review-required', `${question.id} still needs a verdict on its latest answer revision`)
+        reviewed.push(review.verdict)
+      }
+      verdicts = reviewed
+    }
     for (const [index, verdict] of verdicts.entries()) {
       if (!questionById.has(verdict.task)) {
         return refuse('invalid', `verdicts[${index}] judges task ${JSON.stringify(verdict.task)}, which quiz ${assessment.id} does not ask — its questions are: ${assessment.questions.map(question => question.id).join(', ')}`)
@@ -333,6 +445,9 @@ export class LibraryServiceAssess extends LibraryServicePages {
     const counted = verdicts.filter(verdict => verdict.void !== true)
     const ratio = counted.length === 0 ? 0 : counted.reduce((sum, verdict) => sum + (verdict.ratio ?? (verdict.pass ? 1 : 0)), 0) / counted.length
     return await this.mutate(project.id, () => {
+      if (fromSitting && JSON.stringify(this.store.readSitting(project.id, assessmentId) ?? null) !== expectedSitting) {
+        return refuse('revision', 'the sitting changed while it was being settled; review the latest answers and retry')
+      }
       const now = new Date()
       const at = now.toISOString()
       // The stations this sitting can move: its own, or — a project-wide retake — every station its questions came from.
@@ -343,8 +458,14 @@ export class LibraryServiceAssess extends LibraryServicePages {
           return origin?.scope.nodeId === undefined ? [] : [origin.scope.nodeId]
         }))]
       const befores = stationIds.map(stationId => [stationId, this.stationMasteryOf(project.id, stationId, stationId === assessment.scope.nodeId ? assessment.scope.resourceId : undefined)] as const)
-      const attempt: LibraryAttempt = { id: mintLibraryId('a'), assessmentId: assessment.id, verdicts, ratio, at }
+      const sitting = this.store.readSitting(project.id, assessmentId)
+      const answers: Record<string, LibraryAnswer> = {}
+      for (const [questionId, answer] of Object.entries(sitting?.answers ?? {})) {
+        answers[questionId] = { revision: answer.revision, submittedAt: answer.submittedAt, content: answer.content }
+      }
+      const attempt: LibraryAttempt = { id: mintLibraryId('a'), assessmentId: assessment.id, verdicts, ...(Object.keys(answers).length === 0 ? {} : { answers }), ratio, at }
       this.store.appendAttempt(project.id, attempt)
+      this.store.removeSitting(project.id, assessmentId)
 
       // Cards: every counted verdict moves the cards its question probed.
       const cards = this.store.readCards(project.id)

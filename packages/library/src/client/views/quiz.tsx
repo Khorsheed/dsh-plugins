@@ -1,11 +1,10 @@
 /**
  * The chapter quiz in the sidebar, its result, and the daily review.
  *
- * A quiz is answered here: choice and fill questions are judged on the spot
- * against the answer key; open questions are collected and handed to the
- * coach, who judges them and ledgers the whole sitting (one attempt per
- * sitting). A sitting with no open question is ledgered from here directly.
- * 「这题有问题」 voids a question — it counts for nothing.
+ * A quiz is answered here: choice and fill questions are judged on the spot;
+ * typed open answers keep the whole-paper coach handover, while handwritten
+ * answers are reviewed by answer revision. Only final settlement creates an
+ * Attempt and runs the assess cascade. 「这题有问题」 voids a question.
  *
  * Review is flashcards over the due cards: front, flip, self-rate. It moves
  * only the schedule — never a node, never weakness.
@@ -14,10 +13,13 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { PanelHeader } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
-import { LEITNER_INTERVAL_DAYS, type LibraryAssessResult, type LibraryCard, type LibraryQuizQuestion, type LibraryReviewRating, type LibraryVerdict } from '../../types.ts'
+import { HandwritingEditor } from '@khorsheed/dsh-client-ui-handwriting/src/client/HandwritingEditor.tsx'
+import { createHandwritingDocument, normalizeHandwritingDocument, type HandwritingDocument } from '@khorsheed/dsh-client-ui-handwriting/src/model.ts'
+import { LEITNER_INTERVAL_DAYS, type LibraryAnswerReview, type LibraryAssessResult, type LibraryCard, type LibraryQuizQuestion, type LibraryReviewRating, type LibrarySittingAnswer, type LibraryVerdict } from '../../types.ts'
 import { choiceIndex, choiceOptions, clozeOf, judgeFill, letterMarks, pickMode, spellMatches } from '../judge.ts'
 import { profileOf, type LibraryProfile } from '../../profiles.ts'
-import { clearQuizDraft, loadQuizDraft, saveQuizDraft } from '../quiz-drafts.ts'
+import { clearQuizDraft, hasHandwritingContent, loadQuizDraft, saveQuizDraft } from '../quiz-drafts.ts'
+import { HandwritingPreview, handwritingImage } from '../handwriting.tsx'
 import { MathText, splitBareMath, splitMath, Tex } from '../math.tsx'
 import { Highlight, outcome, shortGloss, StateLine, useLoad, value, type ViewProps } from '../ui.tsx'
 import { IconCheckOutlineMedium } from '../icons.tsx'
@@ -30,9 +32,12 @@ const PENDING_SHOWN = 6
 /** One question's state in the sitting. */
 interface Answered {
   readonly given: string
-  /** Judged here: true / false; open questions stay undefined. */
+  /** Judged here: true / false; open questions stay undefined until reviewed. */
   readonly pass?: boolean
   readonly void?: boolean
+  readonly handwriting?: HandwritingDocument
+  readonly revision?: number
+  readonly review?: LibraryAnswerReview
   /** A fill the judge called wrong that the learner overruled (「我答对了」). */
   readonly overruled?: boolean
   /**
@@ -41,6 +46,15 @@ interface Answered {
    * may be wrong. Spelling fills stay strict: the spelling is the point.
    */
   readonly unsure?: boolean
+}
+
+function answeredFromSitting(answer: LibrarySittingAnswer): Answered {
+  return {
+    given: answer.content.kind === 'text' ? answer.content.text : '',
+    ...(answer.content.kind === 'handwriting' ? { handwriting: normalizeHandwritingDocument(answer.content.document) } : {}),
+    revision: answer.revision,
+    ...(answer.review === undefined ? {} : { pass: answer.review.verdict.pass, review: answer.review }),
+  }
 }
 
 /** Judge a fill: a match is right; a miss is wrong only where the spelling is the point, otherwise the coach confirms. */
@@ -56,15 +70,18 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
   const loaded = useLoad(async () => {
     const result = await outcome(p.getAssessment(projectId, quizId))
     const owningResourceId = resourceId ?? result.assessment.scope.resourceId
-    const [history, path] = await Promise.all([
+    const [history, path, sitting] = await Promise.all([
       value(p.listAttempts(projectId, undefined, quizId)),
       owningResourceId === undefined ? Promise.resolve(undefined) : value(p.getRoadmap(projectId, owningResourceId)),
+      outcome(p.getSitting(projectId, quizId)),
     ])
-    return { assessment: result.assessment, attempts: history.attempts, passRatio: path?.roadmap?.passRatio ?? 0.8 }
+    return { assessment: result.assessment, attempts: history.attempts, passRatio: path?.roadmap?.passRatio ?? 0.8, sitting: sitting.sitting }
   }, [projectId, resourceId, quizId, rev])
   const [initialDraft] = useState(() => loadQuizDraft(quizId))
   const [answers, setAnswers] = useState<Record<string, Answered>>(() => ({ ...(initialDraft?.answers ?? {}) }))
   const [drafts, setDrafts] = useState<Record<string, string>>(() => ({ ...(initialDraft?.drafts ?? {}) }))
+  const [handwritings, setHandwritings] = useState<Record<string, HandwritingDocument>>(() => ({ ...(initialDraft?.handwritings ?? {}) }))
+  const editing = useRef(new Set(Object.keys(initialDraft?.handwritings ?? {}).filter(id => initialDraft?.answers[id] === undefined)))
   const [notice, setNotice] = useState<string | undefined>()
   const [busy, setBusy] = useState(false)
   // Open answers go to the coach through the conversation: once handed over, 交卷 is done — not clickable again.
@@ -77,6 +94,18 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
   const quiz = assessment !== undefined && (assessment.type === 'quiz' || assessment.type === 'retake') && assessment.questions !== undefined
     ? { ...assessment, questions: assessment.questions }
     : undefined
+  const sitting = loaded.data?.sitting
+  useEffect(() => {
+    if (sitting === undefined) return
+    setAnswers(previous => {
+      const next = { ...previous }
+      for (const [id, answer] of Object.entries(sitting.answers)) {
+        if (answer.content.kind === 'handwriting' && !editing.current.has(id)) next[id] = answeredFromSitting(answer)
+      }
+      saveQuizDraft(quizId, { answers: next, drafts, handwritings, handedOver, at: new Date().toISOString() })
+      return next
+    })
+  }, [sitting])
   const settledResult = useMemo<LibraryAssessResult | undefined>(() => {
     if (initialDraft === undefined || loaded.data === undefined || assessment === undefined) return undefined
     const latest = loaded.data.attempts.find(attempt => attempt.assessmentId === quizId)
@@ -95,7 +124,7 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
   // The questions still holding 交卷 back, by paper number. 交卷 stays clickable: pressing it early lands on the first of
   // them, marks every one on the paper, and lists a capped few under the button — no standing reminder while answering.
   const pending = quiz === undefined ? [] : quiz.questions.flatMap((item, at) => answers[item.id] === undefined
-    ? [{ id: item.id, number: at + 1, drafted: (drafts[item.id] ?? '').trim() !== '' }]
+    ? [{ id: item.id, number: at + 1, drafted: (drafts[item.id] ?? '').trim() !== '' || hasHandwritingContent(handwritings[item.id]) }]
     : [])
   const [nudged, setNudged] = useState(false)
   const shown = pending.slice(0, PENDING_SHOWN)
@@ -108,10 +137,15 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
     card.querySelector<HTMLTextAreaElement>('textarea:not(:disabled)')?.focus({ preventScroll: true })
   }
 
+  const persist = (nextAnswers: Record<string, Answered>, nextDrafts: Record<string, string>, nextHandwritings: Record<string, HandwritingDocument>, nextHandedOver = handedOver): void => {
+    saveQuizDraft(quizId, { answers: nextAnswers, drafts: nextDrafts, handwritings: nextHandwritings, handedOver: nextHandedOver, at: new Date().toISOString() })
+  }
+
   const record = (id: string, entry: Answered): void => {
+    if (entry.handwriting !== undefined && entry.void === true) editing.current.add(id)
     setAnswers(previous => {
       const next = { ...previous, [id]: entry }
-      saveQuizDraft(quizId, { answers: next, drafts, handedOver, at: new Date().toISOString() })
+      persist(next, drafts, handwritings)
       return next
     })
   }
@@ -119,21 +153,62 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
   const recordDraft = (id: string, text: string): void => {
     setDrafts(previous => {
       const next = { ...previous, [id]: text }
-      saveQuizDraft(quizId, { answers, drafts: next, handedOver, at: new Date().toISOString() })
+      persist(answers, next, handwritings)
       return next
     })
+  }
+
+  const recordHandwriting = (id: string, document: HandwritingDocument): void => {
+    if (answers[id] === undefined) editing.current.add(id)
+    setHandwritings(previous => {
+      const next = { ...previous, [id]: document }
+      persist(answers, drafts, next)
+      return next
+    })
+  }
+
+  const submitHandwriting = async (question: LibraryQuizQuestion): Promise<void> => {
+    const document = handwritings[question.id] ?? createHandwritingDocument()
+    try {
+      const image = await handwritingImage(document)
+      const stored = await outcome(p.savePhoto(image.data, 'image/png'))
+      const saved = await outcome(p.putSittingAnswer(projectId, quizId, question.id, { kind: 'handwriting', document: image.document, attachment: stored.attachment }))
+      editing.current.delete(question.id)
+      const entry = answeredFromSitting(saved.answer)
+      setAnswers(previous => {
+        const next = { ...previous, [question.id]: entry }
+        persist(next, drafts, handwritings)
+        return next
+      })
+      void p.bindTarget(resourceId === undefined ? { projectId } : { projectId, resourceId })
+      const file = new File([image.blob], `${quizId}-${question.id}-r${saved.answer.revision}.png`, { type: 'image/png' })
+      const sent = p.sendPhoto(file, t('prime.reviewHandwriting', {
+        quiz: quizId,
+        question: question.id,
+        revision: String(saved.answer.revision),
+        number: String((quiz?.questions.findIndex(candidate => candidate.id === question.id) ?? 0) + 1),
+        prompt: question.prompt,
+      }))
+      setNotice(sent ? t('quiz.reviewSent') : t('notice.noConversation'))
+    } catch (error) {
+      editing.current.add(question.id)
+      throw error
+    }
   }
 
   // 改答案: an open answer the coach has not seen yet goes back to a draft. Judged
   // answers stay put — their key is already on screen.
   const reopen = (id: string): void => {
-    const given = answers[id]?.given ?? ''
+    const current = answers[id]
     const rest = { ...answers }
     delete rest[id]
-    const nextDrafts = { ...drafts, [id]: given }
+    const nextDrafts = current?.handwriting === undefined ? { ...drafts, [id]: current?.given ?? '' } : drafts
+    const nextHandwritings = current?.handwriting === undefined ? handwritings : { ...handwritings, [id]: current.handwriting }
+    editing.current.add(id)
     setAnswers(rest)
     setDrafts(nextDrafts)
-    saveQuizDraft(quizId, { answers: rest, drafts: nextDrafts, handedOver, at: new Date().toISOString() })
+    setHandwritings(nextHandwritings)
+    persist(rest, nextDrafts, nextHandwritings)
   }
 
   // 讲讲这题: a draft in the conversation input naming the question — before
@@ -162,35 +237,42 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
   const finish = async (): Promise<void> => {
     if (quiz === undefined) return
     const open = quiz.questions.filter(item => answers[item.id]?.void !== true && answers[item.id]?.pass === undefined)
+    if (open.some(item => answers[item.id]?.handwriting !== undefined)) {
+      setNotice(t('quiz.reviewPending'))
+      return
+    }
     if (open.length > 0) {
       // Open answers need the coach: hand over the whole sitting.
       const lines = quiz.questions.map(item => {
         const entry = answers[item.id]
         const mark = entry?.void === true ? t('quiz.handVoid') : entry?.pass === true ? '✓' : entry?.pass === false ? '✗' : entry?.unsure === true ? t('quiz.handUnsure', { key: item.answer }) : t('quiz.handOpen')
-        return `- ${item.id}：${entry?.given ?? ''}（${mark}）`
+        const given = entry?.handwriting === undefined ? (entry?.given ?? '') : t('quiz.handwritingAnswer')
+        return `- ${item.id}：${given}（${mark}）`
       })
       const primed = p.primeConversation(t('prime.grade', { quiz: quiz.id, answers: lines.join('\n') }))
       setNotice(primed ? t('quiz.handedOver') : t('notice.noConversation'))
       if (primed) {
-        saveQuizDraft(quiz.id, { answers, drafts, handedOver: true, at: new Date().toISOString() })
+        saveQuizDraft(quiz.id, { answers, drafts, handwritings, handedOver: true, at: new Date().toISOString() })
         setHandedOver(true)
       }
       return
     }
-    const verdicts: LibraryVerdict[] = quiz.questions.map(item => {
+    const verdicts: LibraryVerdict[] = quiz.questions.flatMap(item => {
       const entry = answers[item.id]
-      return {
+      if (entry?.handwriting !== undefined && entry.void !== true) return []
+      return [{
         task: item.id,
         criterion: entry?.overruled === true ? `${item.prompt.slice(0, 100)}（学员改判：与答案等价）` : item.prompt.slice(0, 120),
         pass: entry?.pass === true,
         evidence: item.evidence.quote ?? item.answer,
-        by: 'self',
+        by: 'self' as const,
         ...(entry?.void === true ? { void: true } : {}),
-      }
+      }]
     })
+    const hasHandwriting = quiz.questions.some(item => answers[item.id]?.handwriting !== undefined)
     setBusy(true)
     try {
-      const result = await outcome(p.putAttempt(projectId, quiz.id, verdicts))
+      const result = await outcome(hasHandwriting ? p.finishSitting(projectId, quiz.id, verdicts) : p.putAttempt(projectId, quiz.id, verdicts))
       clearQuizDraft(quiz.id)
       actions.replace({ view: 'result', projectId, ...(resourceId === undefined ? {} : { resourceId }), result })
     } catch (failure) {
@@ -231,7 +313,10 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
             answered={answers[question.id]}
             draft={drafts[question.id] ?? ''}
             onDraft={text => { recordDraft(question.id, text) }}
+            handwritingDraft={handwritings[question.id]}
+            onHandwritingDraft={document => { recordHandwriting(question.id, document) }}
             onAnswer={entry => { record(question.id, entry) }}
+            onSubmitHandwriting={question.kind === 'free' && !handedOver ? () => submitHandwriting(question) : undefined}
             onReopen={handedOver ? undefined : () => { reopen(question.id) }}
             pending={nudged && answers[question.id] === undefined}
             onExplain={() => explain(question, at + 1)}
@@ -274,15 +359,18 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
 }
 
 /** One question on the paper: its number, two tags, the answer control, the feedback. The evidence quote shows only after answering — quoted up front, it often IS the answer. */
-function QuestionCard({ p, profile, question, number, answered, draft, onDraft, onAnswer, onReopen, pending, onExplain }: {
+function QuestionCard({ p, profile, question, number, answered, draft, handwritingDraft, onDraft, onHandwritingDraft, onAnswer, onSubmitHandwriting, onReopen, pending, onExplain }: {
   p: ViewProps['p']
   profile: LibraryProfile
   question: LibraryQuizQuestion
   number: number
   answered: Answered | undefined
   draft: string
+  handwritingDraft: HandwritingDocument | undefined
   onDraft: (value: string) => void
+  onHandwritingDraft: (value: HandwritingDocument) => void
   onAnswer: (entry: Answered) => void
+  onSubmitHandwriting: (() => Promise<void>) | undefined
   /** Take a submitted answer back to editing; undefined once the sitting is handed to the coach. */
   onReopen: (() => void) | undefined
   /** 交卷 was pressed while this one is still unsubmitted: its number turns amber. */
@@ -292,6 +380,9 @@ function QuestionCard({ p, profile, question, number, answered, draft, onDraft, 
 }): ReactNode {
   const { t } = p
   const [explained, setExplained] = useState<'primed' | 'failed' | undefined>()
+  const [mode, setMode] = useState<'keyboard' | 'handwriting'>(answered?.handwriting !== undefined || handwritingDraft !== undefined ? 'handwriting' : 'keyboard')
+  const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState<string | undefined>()
   const correct = question.kind === 'choice' ? choiceIndex(question.options ?? [], question.answer) : -1
   const evidenceTone = question.evidence.kind === 'photo' ? 'photo' : question.evidence.kind === 'web' ? 'web' : 'know'
   // A choice or fill quote often IS the answer, so it waits for the feedback.
@@ -307,6 +398,14 @@ function QuestionCard({ p, profile, question, number, answered, draft, onDraft, 
     el.style.height = 'auto'
     el.style.height = `${Math.min(el.scrollHeight, 240)}px`
   }, [draft, answered])
+  useEffect(() => {
+    if (answered?.handwriting !== undefined) setMode('handwriting')
+  }, [answered?.handwriting])
+  const editingDocument = handwritingDraft ?? createHandwritingDocument()
+  const selectMode = (next: 'keyboard' | 'handwriting'): void => {
+    if (next === 'handwriting' && handwritingDraft === undefined) onHandwritingDraft(editingDocument)
+    setMode(next)
+  }
   return (
     <section className={css.question} data-question={question.id} data-pending={pending}>
       <div className={css.chips}>
@@ -344,7 +443,13 @@ function QuestionCard({ p, profile, question, number, answered, draft, onDraft, 
           })}
         </div>
       )}
-      {question.kind !== 'choice' && (
+      {question.kind === 'free' && (
+        <div className={css.answerMode} role="group" aria-label={t('quiz.answerMode')}>
+          <button type="button" aria-pressed={mode === 'keyboard'} disabled={answered !== undefined || submitting} onClick={() => { selectMode('keyboard') }}>{t('quiz.keyboard')}</button>
+          <button type="button" aria-pressed={mode === 'handwriting'} disabled={answered !== undefined || submitting} onClick={() => { selectMode('handwriting') }}>{t('quiz.handwriting')}</button>
+        </div>
+      )}
+      {question.kind !== 'choice' && (question.kind === 'fill' || mode === 'keyboard') && (
         <>
           <textarea
             ref={answerRef}
@@ -358,6 +463,11 @@ function QuestionCard({ p, profile, question, number, answered, draft, onDraft, 
           {profile.math && <AnswerPreview text={answered?.given ?? draft} t={t} />}
         </>
       )}
+      {question.kind === 'free' && mode === 'handwriting' && answered === undefined && (
+        <HandwritingEditor document={editingDocument} readOnly={submitting} onChange={onHandwritingDraft} />
+      )}
+      {answered?.handwriting !== undefined && <HandwritingPreview document={answered.handwriting} />}
+      {submitError !== undefined && <div className={css.notice} role="alert">{submitError}</div>}
       {answered !== undefined && answered.void !== true && (
         <div className={css.feedback}>
           {answered.pass === true && <strong className={css.ok}>{answered.overruled === true ? t('quiz.overruled') : t('quiz.right')}</strong>}
@@ -368,7 +478,8 @@ function QuestionCard({ p, profile, question, number, answered, draft, onDraft, 
               <div className={css.muted}><MathText text={t('quiz.unsureKey', { answer: question.answer })} /></div>
             </>
           )}
-          {answered.pass === undefined && answered.unsure !== true && <strong>{t('quiz.coachJudges')}</strong>}
+          {answered.pass === undefined && answered.unsure !== true && <strong>{t(answered.handwriting === undefined ? 'quiz.coachJudges' : 'quiz.reviewWaiting')}</strong>}
+          {answered.review !== undefined && <div className={css.answerReview} data-revision={answered.review.revision}>{answered.review.feedback}</div>}
           {question.explanation !== undefined && <div><MathText text={question.explanation} /></div>}
           {!quoteUpfront && question.evidence.quote !== undefined && <blockquote className={css.quote}>{question.evidence.quote}</blockquote>}
           {question.evidence.url !== undefined && <a className={css.link} href={question.evidence.url} target="_blank" rel="noreferrer">{t('quiz.source')}</a>}
@@ -388,11 +499,20 @@ function QuestionCard({ p, profile, question, number, answered, draft, onDraft, 
           <button
             type="button"
             className={css.secondary}
-            disabled={draft.trim() === ''}
-            onClick={() => { onAnswer(question.kind === 'fill' ? judgeFillAnswer(profile, draft, question.answer) : { given: draft }) }}
-          >{t('quiz.submit')}</button>
+            disabled={submitting || (question.kind === 'free' && mode === 'handwriting' ? !hasHandwritingContent(handwritingDraft) : draft.trim() === '')}
+            onClick={() => {
+              if (question.kind === 'fill') { onAnswer(judgeFillAnswer(profile, draft, question.answer)); return }
+              if (mode === 'keyboard') { onAnswer({ given: draft }); return }
+              if (onSubmitHandwriting === undefined) return
+              setSubmitting(true)
+              setSubmitError(undefined)
+              void onSubmitHandwriting().catch((error: unknown) => {
+                setSubmitError(error instanceof Error ? error.message : String(error))
+              }).finally(() => { setSubmitting(false) })
+            }}
+          >{submitting ? t('quiz.submitting') : t('quiz.submit')}</button>
         )}
-        {question.kind === 'free' && answered !== undefined && answered.void !== true && answered.pass === undefined && onReopen !== undefined && (
+        {question.kind === 'free' && answered !== undefined && answered.void !== true && (answered.pass === undefined || answered.handwriting !== undefined) && onReopen !== undefined && (
           <button type="button" className={css.secondary} onClick={onReopen}>{t('quiz.editAnswer')}</button>
         )}
         <span className={css.spacer} />
@@ -412,7 +532,7 @@ function QuestionCard({ p, profile, question, number, answered, draft, onDraft, 
           data-on={answered?.void === true}
           aria-pressed={answered?.void === true}
           title={t('quiz.voidHint')}
-          onClick={() => { onAnswer({ given: answered?.given ?? '', void: answered?.void !== true }) }}
+          onClick={() => { onAnswer({ ...(answered ?? {}), given: answered?.given ?? '', void: answered?.void !== true }) }}
         >
           <IconFlagOutlineMedium size={14} />
           {answered?.void === true ? t('quiz.unvoid') : t('quiz.void')}
@@ -547,6 +667,19 @@ export function ResultView({ p, projectId, resourceId, result }: ViewProps & { p
           </section>
         )}
         {voidedCount > 0 && <div className={css.muted}>{t('result.voided', { count: String(voidedCount) })}</div>}
+        {Object.keys(result.attempt.answers ?? {}).length > 0 && (
+          <section className={css.section}>
+            <h3 className={css.sectionTitle}>{t('result.answers')}</h3>
+            {Object.entries(result.attempt.answers ?? {}).map(([questionId, answer]) => (
+              <div key={questionId} className={css.answerSnapshot} data-answer={questionId}>
+                <strong>{questions.find(question => question.id === questionId)?.prompt ?? questionId} · r{answer.revision}</strong>
+                {answer.content.kind === 'handwriting'
+                  ? <HandwritingPreview document={normalizeHandwritingDocument(answer.content.document)} />
+                  : <p className={css.answerSnapshotText}>{answer.content.text}</p>}
+              </div>
+            ))}
+          </section>
+        )}
         {result.cardUpdates.length > 0 && (
           <section className={css.section}>
             <h3 className={css.sectionTitle}>{t('result.cards')}</h3>

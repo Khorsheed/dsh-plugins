@@ -1,3 +1,5 @@
+import type { JsonValue } from '@deepseek-ai/dsh-util-values'
+
 /**
  * The library's domain vocabulary: projects, resources, roadmaps, nodes,
  * assessments, attempts, photo pages, knowledge cards and session bindings.
@@ -86,6 +88,8 @@ export type LibraryErrorCode =
   | 'storage-unavailable'
   | 'evidence-gate'
   | 'state-machine'
+  | 'revision'
+  | 'review-required'
   | 'unavailable'
   | 'ref-incomplete'
   | 'unbound'
@@ -593,6 +597,32 @@ export interface LibraryVerdict {
   readonly missedCard?: { readonly term: string; readonly gloss: string }
 }
 
+/** One submitted answer. The host treats the shared handwriting document as bounded JSON; preview PNG bytes live in the attachment store. */
+export type LibraryAnswer = {
+  readonly revision: number
+  readonly submittedAt: string
+  readonly content:
+    | { readonly kind: 'text'; readonly text: string }
+    | { readonly kind: 'handwriting'; readonly document: JsonValue; readonly attachment: LibraryAttachmentRef }
+}
+
+/** Coach feedback is valid only for the exact answer revision it reviewed. */
+export interface LibraryAnswerReview {
+  readonly revision: number
+  readonly verdict: LibraryVerdict
+  readonly feedback: string
+  readonly at: string
+}
+
+export type LibrarySittingAnswer = LibraryAnswer & { readonly review?: LibraryAnswerReview }
+
+/** The durable, not-yet-settled answers of one assessment. */
+export interface LibrarySitting {
+  readonly assessmentId: string
+  readonly answers: Readonly<Record<string, LibrarySittingAnswer>>
+  readonly updatedAt: string
+}
+
 /** One graded sitting (`attempts.jsonl` line). */
 export interface LibraryAttempt {
   readonly id: string
@@ -606,6 +636,8 @@ export interface LibraryAttempt {
    */
   readonly nodeId?: string
   readonly verdicts: readonly LibraryVerdict[]
+  /** Free-answer snapshots available when this sitting was settled. */
+  readonly answers?: Readonly<Record<string, LibraryAnswer>>
   /** Credit over the non-void verdicts — the node's unlock input. */
   readonly ratio: number
   readonly at: string

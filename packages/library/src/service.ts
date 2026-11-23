@@ -32,7 +32,7 @@
  *   weakness), then the gated node's stats; a node at or above its pass
  *   ratio completes and unlocks.
  * - **Photo provenance is a reference, never a copy**, and reading the bytes
- *   back is whitelisted to pages the project recorded.
+ *   back is whitelisted to recorded pages and answer snapshots.
  *
  * @module @khorsheed/dsh-library/service
  */

@@ -23,10 +23,13 @@ export function libraryAssessTool(kit: ToolKit): ToolDefinition {
     name: 'library_assess',
     description:
       'Record a graded sitting after judging it in the chat: one verdict per question. The stored answer can be wrong — judge by the question, and say so when it was. '
-      + 'A hands-on station: pass node instead of quiz; each task is a line id (L1, L2…). Then tell the learner what moved and what unlocked.',
+      + 'For one revised answer, pass question + revision + one verdict: feedback only, no cards, mastery or unlock. A hands-on station: pass node instead of quiz; each task is a line id (L1, L2…).',
     parameters: {
       project: { type: 'string', description: 'Project id (defaults to the binding).' },
       quiz: { type: 'string', description: 'The quiz id.' },
+      question: { type: 'string', description: 'One question to review without settling the paper; requires its current revision.' },
+      revision: { type: 'number', description: 'The answer revision returned by that question\'s submission.' },
+      feedback: { type: 'string', description: 'Coach feedback for a single-question review.' },
       node: { type: 'string', description: 'A hands-on station, instead of quiz.' },
       resource: { type: 'string', description: 'Its textbook (defaults to wherever the node is).' },
       verdicts: {
@@ -76,6 +79,27 @@ export function libraryAssessTool(kit: ToolKit): ToolDefinition {
       const quiz = pickString(args.quiz)
       if (quiz === undefined) throw new Error('quiz is the id library_quiz returned — or pass node (an acceptance station\'s id) for acceptance')
       const projectId = projectOf(args.project, exec)
+      const question = pickString(args.question)
+      if (question !== undefined) {
+        const revision = args.revision
+        const verdict = verdicts[0]
+        if (verdicts.length !== 1 || verdict?.task !== question) throw new Error('a single-question review takes exactly one verdict whose task matches question')
+        if (typeof revision !== 'number' || !Number.isInteger(revision) || revision < 1) throw new Error('revision is the positive integer returned by this answer\'s latest submission')
+        const result = unwrap(await service.recordQuestionVerdict({
+          projectId,
+          assessmentId: quiz,
+          questionId: question,
+          revision,
+          verdict,
+          feedback: pickString(args.feedback, verdict.criterion, verdict.evidence) ?? '',
+        }))
+        return {
+          question,
+          revision,
+          review: result.answer.review,
+          next: 'Give the learner this feedback. Do not claim that mastery or the station changed: those settle only with the whole paper.',
+        } as unknown as JsonValue
+      }
       const detail = unwrap(await service.getAssessment({ projectId, assessmentId: quiz }))
       const result = unwrap(await service.putAttempt({ projectId, assessmentId: quiz, verdicts }))
       const next = withNext(result)

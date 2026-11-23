@@ -131,6 +131,11 @@ describe('the dispose guard', () => {
     await expect(service.reviewCard({ projectId, cardId: 'c_1', rating: 'recalled' })).rejects.toBeInstanceOf(LibraryDisposedError)
     await expect(service.putQuiz({ projectId, quiz: { scope: { resourceId: 'b_1' }, questions: [] } })).rejects.toBeInstanceOf(LibraryDisposedError)
     await expect(service.putAttempt({ projectId, quizId: 'q_1', verdicts: [] })).rejects.toBeInstanceOf(LibraryDisposedError)
+    await expect(service.getSitting({ projectId, assessmentId: 'q_1' })).rejects.toBeInstanceOf(LibraryDisposedError)
+    await expect(service.putSittingAnswer({ projectId, assessmentId: 'q_1', questionId: 'q1', content: { kind: 'text', text: 'a' } })).rejects.toBeInstanceOf(LibraryDisposedError)
+    await expect(service.recordQuestionVerdict({ projectId, assessmentId: 'q_1', questionId: 'q1', revision: 1, verdict: { task: 'q1', criterion: 'c', pass: true, evidence: 'e', by: 'llm' }, feedback: 'f' })).rejects.toBeInstanceOf(LibraryDisposedError)
+    await expect(service.finishSitting({ projectId, assessmentId: 'q_1', verdicts: [] })).rejects.toBeInstanceOf(LibraryDisposedError)
+    await expect(service.readAnswerPhoto({ projectId, assessmentId: 'q_1', questionId: 'q1' })).rejects.toBeInstanceOf(LibraryDisposedError)
     await expect(service.setBinding('s1', { projectId })).rejects.toBeInstanceOf(LibraryDisposedError)
     // The synchronous verbs throw (never return a refusal-shaped value).
     expect(() => service.getBinding('s1')).toThrow(LibraryDisposedError)

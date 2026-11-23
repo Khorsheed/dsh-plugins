@@ -14,7 +14,9 @@ Build `@khorsheed/dsh-client-ui-handwriting` as a private source-plane package, 
 
 The same Web editor runs in desktop browsers and the iPad Mobile sidebar. WebKit supplies Pointer Events from Apple Pencil; the editor reads real pen pressure and coalesced samples, while mouse or unavailable pressure uses a fixed value. Touch contacts never become strokes. There is no native provider, bridge or second toolbar. Physical-pencil latency and palm rejection require device acceptance rather than an assumption of native-equivalent behavior.
 
-The library will add handwriting only to free-response questions through a compact keyboard/handwriting switch. Keyboard remains the default and non-handwritten questions keep their existing interactions. Switching replaces the answer input rather than reserving two answer areas or opening a native workspace; the question stays in the same sidebar page. Per-question reviews are stored without cascading, and only finishing the sitting creates the attempt and updates mastery or completion.
+The library adds handwriting only to free-response questions through a compact keyboard/handwriting switch. Keyboard remains the default and keeps its existing whole-paper flow. Switching replaces the answer input rather than reserving two answer areas or opening a native workspace; the question stays in the same sidebar page. Unsubmitted handwriting lives as vector JSON in localStorage, never PNG base64.
+
+Submitted handwriting first saves a PNG in the attachment store, then a durable Sitting answer under `sittings/<assessmentId>.json` with its document, attachment reference and per-question revision. The same PNG goes to the coach. `library_assess` with `question + revision` records feedback and a verdict only: no cards, mastery or completion. A new answer revision invalidates the old review. `finishSitting` verifies the Sitting is unchanged under the project lock, then calls the existing `putAttempt` cascade exactly once. Attempts retain answer snapshots and whitelisted attachment references; the active Sitting is removed after settlement.
 
 The canvas will use `TextContent | HandwritingContent`. Creation chooses the type on the board, at both the top action and the bottom create tile. The editor offers no type conversion. Mixed blocks, multiple drawing ids, `draw://` ordering and the old lightweight pad will be removed after the shared kernel is verified. Existing text cards and text images stay readable; there is no legacy handwriting migration.
 
@@ -31,11 +33,11 @@ The canvas will use `TextContent | HandwritingContent`. Creation chooses the typ
 ## Acceptance criteria
 
 - Document normalization, long-page handling, pressure-aware rendering and precision/whole-stroke erasing have tests.
-- Component tests prove that real pen Pointer Events store pressure in the document and that touch contacts do not create strokes.
+- Component tests prove that pen-typed Pointer Events store pressure in the document and that touch contacts do not create strokes.
 - The Web editor supports per-tool color slots, pen styles, pressure, two eraser forms, undo/redo, paper settings and optional image objects.
-- A consumer can persist the document and render a PNG without a plugin runtime dependency.
-- Later acceptance keeps single-question review separate from final sitting settlement, and canvas creation/editing involves no type conversion.
+- Library service tests cover stale-review rejection, no early station completion, one final Attempt, answer snapshots and whitelisted image reads. Component tests cover keyboard default, draft restoration, submission, coach feedback and revision invalidation.
+- Later canvas acceptance keeps creation and editing free of type conversion.
 
 ## Risks
 
-The shared Web kernel is implemented; both consumers remain future milestones. Physical Apple Pencil latency, palm rejection and sidebar scrolling still need device acceptance. PNG is a derived artifact and must not become a second source of truth. PencilKit, image movement/resizing, lasso, shape recognition, infinite canvas and mixed blocks are out of scope.
+The shared Web kernel and library integration are implemented; the canvas consumer remains a future milestone. Physical Apple Pencil latency, palm rejection and sidebar scrolling still need device acceptance. PNG is a derived artifact and must not become a second source of truth. PencilKit, image movement/resizing, lasso, shape recognition, infinite canvas and mixed blocks are out of scope.

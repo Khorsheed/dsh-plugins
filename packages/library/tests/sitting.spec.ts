@@ -1,0 +1,125 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { Context } from '@deepseek-ai/cordis'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LibraryService } from '../src/service.ts'
+import type { LibraryAnswer, LibraryOutcome, LibraryVerdict } from '../src/types.ts'
+
+let root: string
+let service: LibraryService
+let projectId: string
+let quizId: string
+let resourceId: string
+
+const readImage = vi.fn(async () => ({ data: new TextEncoder().encode('hi'), ref: { mediaType: 'image/png' } }))
+const ctx = {
+  get: (name: string) => name === 'attachments' ? { readImage } : undefined,
+  effect: () => () => {},
+} as unknown as Context
+
+const attachment = { attachmentId: 'att_answer', mediaType: 'image/png', bytes: 128, width: 960, height: 600 }
+const handwriting: LibraryAnswer['content'] = {
+  kind: 'handwriting',
+  document: { version: 1, width: 960, height: 600, background: 'grid', paperColor: '#ffffff', strokes: [], images: [] },
+  attachment,
+}
+
+function unwrap<T>(outcome: LibraryOutcome<T>): T {
+  if (!outcome.ok) throw new Error(outcome.message)
+  return outcome
+}
+
+function verdict(task: string, by: 'llm' | 'self' = 'llm'): LibraryVerdict {
+  return { task, criterion: '关键步骤', pass: true, evidence: '答案与得分点一致', by }
+}
+
+beforeEach(async () => {
+  vi.clearAllMocks()
+  root = mkdtempSync(join(tmpdir(), 'dsh-library-sitting-'))
+  service = new LibraryService(ctx, { stateRoot: root })
+  projectId = unwrap(await service.createProject({ name: '数学' })).project.id
+  resourceId = unwrap(await service.putResource({
+    projectId,
+    kind: 'book',
+    title: '微积分',
+    toc: [{ title: '导数' }],
+    tocSource: { by: 'web', url: 'https://example.org/toc' },
+  })).resource.id
+  unwrap(await service.draftRoadmap({
+    projectId,
+    resourceId,
+    nodes: [{ id: 'n1', title: '导数定义', gate: 'quiz', covers: [{ ref: resourceId, locator: '1' }] }],
+  }))
+  unwrap(await service.adoptRoadmap({ projectId, resourceId }))
+  quizId = unwrap(await service.putQuiz({
+    projectId,
+    quiz: {
+      scope: { resourceId, nodeId: 'n1' },
+      questions: [
+        { id: 'q1', kind: 'free', prompt: '写出导数定义', answer: '极限形式', target: { kind: 'topic' }, evidence: { kind: 'knowledge' } },
+        { id: 'q2', kind: 'choice', prompt: '选择正确项', answer: 'B', options: ['A', 'B'], target: { kind: 'topic' }, evidence: { kind: 'knowledge' } },
+      ],
+    },
+  })).quiz.id
+})
+
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true })
+})
+
+describe('persistent quiz sittings', () => {
+  it('increments revisions, persists answers and rejects a stale verdict', async () => {
+    const first = unwrap(await service.putSittingAnswer({ projectId, assessmentId: quizId, questionId: 'q1', content: handwriting }))
+    expect(first.answer.revision).toBe(1)
+    unwrap(await service.recordQuestionVerdict({ projectId, assessmentId: quizId, questionId: 'q1', revision: 1, verdict: verdict('q1'), feedback: '正确' }))
+
+    const reopened = new LibraryService(ctx, { stateRoot: root })
+    const restored = unwrap(await reopened.getSitting({ projectId, assessmentId: quizId })).sitting
+    expect(restored?.answers.q1?.review?.verdict.pass).toBe(true)
+
+    const second = unwrap(await service.putSittingAnswer({ projectId, assessmentId: quizId, questionId: 'q1', content: handwriting }))
+    expect(second.answer.revision).toBe(2)
+    expect(second.answer.review).toBeUndefined()
+    const stale = await service.recordQuestionVerdict({ projectId, assessmentId: quizId, questionId: 'q1', revision: 1, verdict: verdict('q1'), feedback: '过期反馈' })
+    expect(!stale.ok && stale.error).toBe('revision')
+    expect(service.store.readAttempts(projectId)).toHaveLength(0)
+  })
+
+  it('does not complete a station or create an attempt for one reviewed question', async () => {
+    unwrap(await service.putSittingAnswer({ projectId, assessmentId: quizId, questionId: 'q1', content: handwriting }))
+    unwrap(await service.recordQuestionVerdict({ projectId, assessmentId: quizId, questionId: 'q1', revision: 1, verdict: verdict('q1'), feedback: '正确' }))
+    expect(service.store.readAttempts(projectId)).toHaveLength(0)
+    const path = await service.getRoadmap({ projectId, resourceId })
+    expect(path.roadmap?.nodes[0]?.state).toBe('current')
+    expect(path.roadmap?.nodes[0]?.quizStats?.attempts).toBe(0)
+  })
+
+  it('settles once, stores answer snapshots and whitelists historical image reads', async () => {
+    unwrap(await service.putSittingAnswer({ projectId, assessmentId: quizId, questionId: 'q1', content: handwriting }))
+    unwrap(await service.recordQuestionVerdict({ projectId, assessmentId: quizId, questionId: 'q1', revision: 1, verdict: verdict('q1'), feedback: '正确' }))
+    const settled = unwrap(await service.finishSitting({ projectId, assessmentId: quizId, verdicts: [verdict('q2', 'self')] }))
+    expect(settled.attempt.answers?.q1?.content).toEqual(handwriting)
+    expect(settled.completed).toBe('n1')
+    expect(service.store.readAttempts(projectId)).toHaveLength(1)
+    expect(unwrap(await service.getSitting({ projectId, assessmentId: quizId })).sitting).toBeUndefined()
+
+    const repeated = await service.finishSitting({ projectId, assessmentId: quizId, verdicts: [verdict('q2', 'self')] })
+    expect(!repeated.ok && repeated.error).toBe('review-required')
+    expect(service.store.readAttempts(projectId)).toHaveLength(1)
+
+    const photo = unwrap(await service.readAnswerPhoto({ projectId, assessmentId: quizId, questionId: 'q1', attemptId: settled.attempt.id }))
+    expect(Buffer.from(photo.data, 'base64').toString()).toBe('hi')
+    expect(readImage).toHaveBeenCalledWith(attachment)
+    const arbitrary = await service.readAnswerPhoto({ projectId, assessmentId: quizId, questionId: 'q2', attemptId: settled.attempt.id })
+    expect(!arbitrary.ok && arbitrary.error).toBe('not-found')
+    expect(readImage).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses choice answers and incomplete handwriting documents', async () => {
+    const choice = await service.putSittingAnswer({ projectId, assessmentId: quizId, questionId: 'q2', content: { kind: 'text', text: 'B' } })
+    expect(!choice.ok && choice.error).toBe('invalid')
+    const broken = await service.putSittingAnswer({ projectId, assessmentId: quizId, questionId: 'q1', content: { ...handwriting, document: { version: 1 } } })
+    expect(!broken.ok && broken.error).toBe('invalid')
+  })
+})

@@ -6,14 +6,20 @@
  * to the coach, a judged one never does.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
 import { zh } from '../src/client/locales.ts'
 import { loadQuizDraft, saveQuizDraft } from '../src/client/quiz-drafts.ts'
 import { QuizView } from '../src/client/views/quiz.tsx'
 import { QuizTab } from '../src/client/views/station-quiz.tsx'
 import type { ViewProps } from '../src/client/ui.tsx'
-import type { LibraryAssessment, LibraryAttempt, LibraryQuizQuestion, RoadmapNode } from '../src/types.ts'
+import type { LibraryAnswer, LibraryAssessment, LibraryAttempt, LibraryQuizQuestion, LibrarySitting, RoadmapNode } from '../src/types.ts'
+import { normalizeHandwritingDocument } from '@khorsheed/dsh-client-ui-handwriting/src/model.ts'
+
+vi.mock('@khorsheed/dsh-client-ui-handwriting/src/render.ts', async importOriginal => ({
+  ...await importOriginal<typeof import('@khorsheed/dsh-client-ui-handwriting/src/render.ts')>(),
+  handwritingPng: vi.fn(async () => new Blob(['png'], { type: 'image/png' })),
+}))
 
 const t = ((key: keyof typeof zh, params?: Record<string, string>): string =>
   zh[key].replace(/\{(\w+)\}/g, (match, name: string) => params?.[name] ?? match)) as TranslateNS<'library'>
@@ -30,21 +36,39 @@ const QUESTIONS = [
   question('q3', 'free'),
 ]
 
-function mount(questions: readonly LibraryQuizQuestion[] = QUESTIONS, options: { attempts?: LibraryAttempt[] } = {}): { primeConversation: ReturnType<typeof vi.fn>; actions: { pop: ReturnType<typeof vi.fn>; replace: ReturnType<typeof vi.fn> }; unmount: () => void } {
+function mount(questions: readonly LibraryQuizQuestion[] = QUESTIONS, options: { attempts?: LibraryAttempt[]; sitting?: LibrarySitting } = {}) {
   const primeConversation = vi.fn(() => true)
   const actions = { pop: vi.fn(), replace: vi.fn() }
+  const savePhoto = vi.fn(() => ok({ attachment: { attachmentId: 'att_answer', mediaType: 'image/png', bytes: 3, width: 960, height: 600 } }))
+  const sendPhoto = vi.fn(() => true)
+  const putSittingAnswer = vi.fn((_projectId: string, _quizId: string, questionId: string, content: LibraryAnswer['content']) => {
+    const answer = { revision: (options.sitting?.answers[questionId]?.revision ?? 0) + 1, submittedAt: '2026-01-02T00:00:00.000Z', content }
+    return ok({ sitting: { assessmentId: 'quiz-1', answers: { [questionId]: answer }, updatedAt: answer.submittedAt }, answer })
+  })
+  const result = {
+    attempt: { id: 'attempt-finished', assessmentId: 'quiz-1', verdicts: [], ratio: 1, at: '2026-01-03T00:00:00.000Z' },
+    cardUpdates: [], unlocked: [], passRatio: 0.8,
+  }
+  const finishSitting = vi.fn(() => ok(result))
+  const putAttempt = vi.fn(() => ok(result))
   const p = {
     t,
     actions,
     getAssessment: () => ok({ assessment: { id: 'quiz-1', type: 'quiz', scope: {}, questions } }),
     getProject: () => ok({ project: { template: undefined } }),
+    getSitting: () => ok(options.sitting === undefined ? {} : { sitting: options.sitting }),
     listAttempts: () => Promise.resolve({ ok: true, value: { attempts: options.attempts ?? [] } }),
     useStore: (selector: (state: { rev: number }) => unknown) => selector({ rev: 0 }),
     bindTarget: vi.fn(),
     primeConversation,
+    savePhoto,
+    sendPhoto,
+    putSittingAnswer,
+    finishSitting,
+    putAttempt,
   } as unknown as ViewProps['p']
   const view = render(<QuizView p={p} projectId="p1" resourceId={undefined} quizId="quiz-1" />)
-  return { primeConversation, actions, unmount: view.unmount }
+  return { primeConversation, actions, savePhoto, sendPhoto, putSittingAnswer, finishSitting, putAttempt, unmount: view.unmount }
 }
 
 const PAPER: LibraryAssessment = { id: 'quiz-1', type: 'quiz', scope: { resourceId: 'r1', nodeId: 'n1' }, questions: QUESTIONS, createdAt: '2026-01-01T00:00:00.000Z' }
@@ -227,5 +251,105 @@ describe('QuizView reconciliation with a graded sitting', () => {
     await screen.findByText('q1 的题干')
     expect(actions.replace).not.toHaveBeenCalled()
     expect(screen.getByText('交卷')).toBeTruthy()
+  })
+})
+
+
+function draw(svg: SVGSVGElement): void {
+  Object.defineProperty(svg, 'getBoundingClientRect', { value: () => ({ left: 0, top: 0, width: 960, height: 600, right: 960, bottom: 600, x: 0, y: 0, toJSON: () => ({}) }) })
+  Object.defineProperty(svg, 'setPointerCapture', { value: () => undefined })
+  fireEvent.pointerDown(svg, { button: 0, pointerId: 8, pointerType: 'pen', pressure: 0.4, clientX: 20, clientY: 30 })
+  fireEvent.pointerMove(svg, { pointerId: 8, pointerType: 'pen', pressure: 0.6, clientX: 100, clientY: 120 })
+  fireEvent.pointerUp(svg, { pointerId: 8, pointerType: 'pen', pressure: 0, clientX: 100, clientY: 120 })
+}
+
+const reviewedSitting: LibrarySitting = {
+  assessmentId: 'quiz-1',
+  answers: {
+    q2: {
+      revision: 1,
+      submittedAt: '2026-01-02T00:00:00.000Z',
+      content: {
+        kind: 'handwriting',
+        document: {
+          version: 1, width: 960, height: 600, background: 'grid', paperColor: '#ffffff', images: [],
+          strokes: [{ id: 's1', tool: 'pen', color: '#252a33', size: 'medium', points: [{ x: 20, y: 30, pressure: 0.4 }, { x: 100, y: 120, pressure: 0.6 }] }],
+        },
+        attachment: { attachmentId: 'att_answer', mediaType: 'image/png', bytes: 3, width: 960, height: 600 },
+      },
+      review: {
+        revision: 1,
+        verdict: { task: 'q2', criterion: '关键步骤', pass: true, evidence: '步骤完整', by: 'llm' },
+        feedback: '步骤正确',
+        at: '2026-01-02T01:00:00.000Z',
+      },
+    },
+  },
+  updatedAt: '2026-01-02T01:00:00.000Z',
+}
+
+describe('QuizView handwriting answers', () => {
+  it('keeps keyboard as the default and submits real pen pressure with one submit action', async () => {
+    const { savePhoto, sendPhoto, putSittingAnswer, finishSitting, putAttempt } = mount()
+    await screen.findByText('q1 的题干')
+    expect(screen.getAllByRole('textbox')).toHaveLength(2)
+    const card = document.querySelector('[data-question="q2"]')!
+    fireEvent.click(within(card).getByRole('button', { name: '手写' }))
+    const svg = within(card).getByRole('img', { name: '手写区域' }) as SVGSVGElement
+    draw(svg)
+    fireEvent.click(within(card).getByRole('button', { name: '提交', exact: true }))
+    await waitFor(() => { expect(putSittingAnswer).toHaveBeenCalledOnce() })
+    expect(savePhoto).toHaveBeenCalledWith('cG5n', 'image/png')
+    const content = putSittingAnswer.mock.calls[0]![3]
+    if (content.kind !== 'handwriting') throw new Error('expected handwriting content')
+    const submitted = normalizeHandwritingDocument(content.document)
+    expect(submitted.strokes[0]?.points[0]?.pressure).toBeCloseTo(0.4, 6)
+    expect(sendPhoto).toHaveBeenCalledOnce()
+    expect(sendPhoto.mock.calls[0]![1]).toContain('revision 为 1')
+    expect(finishSitting).not.toHaveBeenCalled()
+    expect(putAttempt).not.toHaveBeenCalled()
+    expect(within(card).queryByRole('button', { name: '提交', exact: true })).toBeNull()
+    expect(within(card).getByRole('button', { name: '改答案' })).toBeTruthy()
+    expect(card.querySelector('[data-handwriting-preview]')).not.toBeNull()
+    expect(screen.queryByRole('button', { name: '提交手写答案' })).toBeNull()
+  })
+
+  it('restores an unsubmitted handwriting document and its mode', async () => {
+    const first = mount()
+    await screen.findByText('q1 的题干')
+    const card = document.querySelector('[data-question="q2"]')!
+    fireEvent.click(within(card).getByRole('button', { name: '手写' }))
+    draw(within(card).getByRole('img', { name: '手写区域' }) as SVGSVGElement)
+    first.unmount()
+
+    const second = mount()
+    await screen.findByText('q1 的题干')
+    const reopened = document.querySelector('[data-question="q2"]')!
+    const svg = within(reopened).getByRole('img', { name: '手写区域' }) as SVGSVGElement
+    expect(svg.querySelectorAll('path')).toHaveLength(1)
+    expect(second.putSittingAnswer).not.toHaveBeenCalled()
+  })
+
+  it('shows coach feedback and finishes once without calling putAttempt directly', async () => {
+    saveQuizDraft('quiz-1', { answers: { q1: { given: '乙选项', pass: true } }, drafts: {}, at: '2026-01-01T00:00:00.000Z' })
+    const { finishSitting, putAttempt, actions } = mount([QUESTIONS[0]!, QUESTIONS[1]!], { sitting: reviewedSitting })
+    expect(await screen.findByText('步骤正确')).toBeTruthy()
+    expect(document.querySelector('[data-revision="1"]')).not.toBeNull()
+    fireEvent.click(screen.getByText('交卷'))
+    await waitFor(() => { expect(finishSitting).toHaveBeenCalledOnce() })
+    expect(putAttempt).not.toHaveBeenCalled()
+    expect(actions.replace).toHaveBeenCalledWith(expect.objectContaining({ view: 'result', result: expect.objectContaining({ attempt: expect.objectContaining({ id: 'attempt-finished' }) }) }))
+  })
+
+  it('invalidates old feedback when a reviewed answer is revised', async () => {
+    const { putSittingAnswer, sendPhoto } = mount([QUESTIONS[1]!], { sitting: reviewedSitting })
+    expect(await screen.findByText('步骤正确')).toBeTruthy()
+    const card = document.querySelector('[data-question="q2"]')!
+    fireEvent.click(within(card).getByRole('button', { name: '改答案' }))
+    draw(within(card).getByRole('img', { name: '手写区域' }) as SVGSVGElement)
+    fireEvent.click(within(card).getByRole('button', { name: '提交', exact: true }))
+    await waitFor(() => { expect(putSittingAnswer).toHaveBeenCalledOnce() })
+    expect(sendPhoto.mock.calls[0]![1]).toContain('revision 为 2')
+    expect(screen.queryByText('步骤正确')).toBeNull()
   })
 })

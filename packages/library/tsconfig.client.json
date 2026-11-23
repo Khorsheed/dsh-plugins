@@ -19,6 +19,7 @@
     "src/mastery.ts",
     "src/profiles.ts",
     "src/client/contract.ts",
+    "src/client/handwriting.tsx",
     "src/client/covers.tsx",
     "src/client/definition.tsx",
     "src/client/destination.ts",

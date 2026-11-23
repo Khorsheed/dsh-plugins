@@ -13,6 +13,7 @@
  *   roadmaps/<resourceId>.json        # a textbook's adopted path
  *   roadmaps/<resourceId>.draft.json  # its coach's draft, until 采用
  *   assessments/<assessmentId>.json   # quizzes and materialized practice rubrics
+ *   sittings/<assessmentId>.json      # unsettled answer revisions and reviews
  *   cards.jsonl                       # knowledge cards (rewritten whole on update)
  *   attempts.jsonl                    # append-only
  *   events.jsonl                      # append-only audit trail
@@ -50,6 +51,7 @@ import {
   closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync,
 } from 'node:fs'
 import { dirname, join } from 'node:path'
+import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import {
   formatLocator,
   isLibraryId,
@@ -65,6 +67,7 @@ import {
   MAX_BOX,
   MAX_WEAKNESS,
   STATE_ROOT_SEGMENT,
+  type LibraryAnswer,
   type LibraryAssessment,
   type LibraryAttachmentRef,
   type LibraryAttempt,
@@ -80,6 +83,8 @@ import {
   type LibraryResource,
   type LibraryResourceExtra,
   type LibraryRoadmap,
+  type LibrarySitting,
+  type LibraryVerdict,
   type RoadmapNode,
 } from './types.ts'
 
@@ -774,6 +779,85 @@ export function normalizeAssessment(value: unknown): LibraryAssessment | undefin
   }
 }
 
+function normalizeVerdict(value: unknown): LibraryVerdict | undefined {
+  const record = asRecord(value)
+  if (record === undefined || typeof record.task !== 'string' || typeof record.criterion !== 'string' || typeof record.pass !== 'boolean' || typeof record.evidence !== 'string') return undefined
+  return {
+    task: record.task,
+    criterion: record.criterion,
+    pass: record.pass,
+    ...opt('ratio', finite(record.ratio)),
+    evidence: record.evidence,
+    by: record.by === 'self' || record.by === 'user' || record.by === 'auto' ? record.by : 'llm',
+    ...(record.void === true ? { void: true } : {}),
+  }
+}
+
+function normalizeAnswer(value: unknown): LibraryAnswer | undefined {
+  const record = asRecord(value)
+  const content = asRecord(record?.content)
+  const revision = finite(record?.revision)
+  if (record === undefined || content === undefined || revision === undefined || revision < 1 || !Number.isInteger(revision)) return undefined
+  const base = { revision, submittedAt: stamp(record.submittedAt) }
+  if (content.kind === 'text') {
+    const answer = text(content.text, 20_000)
+    return answer === undefined ? undefined : { ...base, content: { kind: 'text', text: answer } }
+  }
+  if (content.kind !== 'handwriting') return undefined
+  const document = asRecord(content.document)
+  const attachment = normalizeAttachmentRef(content.attachment)
+  if (document?.version !== 1 || attachment === undefined || !Array.isArray(document.strokes) || document.strokes.length > 5000) return undefined
+  const width = finite(document.width)
+  const height = finite(document.height)
+  if (width === undefined || width < 240 || width > 4096 || height === undefined || height < 240 || height > 16384) return undefined
+  try {
+    if (JSON.stringify(document).length > 2_000_000) return undefined
+  } catch {
+    return undefined
+  }
+  return { ...base, content: { kind: 'handwriting', document: document as JsonValue, attachment } }
+}
+
+function normalizeAnswerMap(value: unknown): Readonly<Record<string, LibraryAnswer>> | undefined {
+  const record = asRecord(value)
+  if (record === undefined) return undefined
+  const answers: Record<string, LibraryAnswer> = {}
+  for (const [questionId, item] of Object.entries(record).slice(0, 200)) {
+    if (!isLibraryId(questionId)) return undefined
+    const answer = normalizeAnswer(item)
+    if (answer === undefined) return undefined
+    answers[questionId] = answer
+  }
+  return answers
+}
+
+export function normalizeSittingAnswer(value: unknown): LibrarySitting['answers'][string] | undefined {
+  const answer = normalizeAnswer(value)
+  const record = asRecord(value)
+  if (answer === undefined || record === undefined) return undefined
+  if (record.review === undefined) return answer
+  const review = asRecord(record.review)
+  const verdict = normalizeVerdict(review?.verdict)
+  const feedback = text(review?.feedback, 4000)
+  if (review?.revision !== answer.revision || verdict === undefined || feedback === undefined) return undefined
+  return { ...answer, review: { revision: answer.revision, verdict, feedback, at: stamp(review.at) } }
+}
+
+export function normalizeSitting(value: unknown): LibrarySitting | undefined {
+  const record = asRecord(value)
+  const assessmentId = id(record?.assessmentId)
+  const rawAnswers = asRecord(record?.answers)
+  if (record === undefined || assessmentId === undefined || rawAnswers === undefined) return undefined
+  const answers: Record<string, LibrarySitting['answers'][string]> = {}
+  for (const [questionId, item] of Object.entries(rawAnswers).slice(0, 200)) {
+    if (!isLibraryId(questionId)) return undefined
+    const answer = normalizeSittingAnswer(item)
+    if (answer === undefined) return undefined
+    answers[questionId] = answer
+  }
+  return { assessmentId, answers, updatedAt: stamp(record.updatedAt) }
+}
+
 /** One attempt (one attempts.jsonl line), when it parses. */
 export function normalizeAttempt(value: unknown): LibraryAttempt | undefined {
   const record = asRecord(value)
@@ -785,23 +869,15 @@ export function normalizeAttempt(value: unknown): LibraryAttempt | undefined {
   const nodeId = id(record?.nodeId)
   const ratio = finite(record?.ratio)
   if (record === undefined || attemptId === undefined || (assessmentId === undefined && nodeId === undefined) || ratio === undefined || !Array.isArray(record.verdicts)) return undefined
-  const verdicts: LibraryAttempt['verdicts'][number][] = []
+  const verdicts: LibraryVerdict[] = []
   for (const item of record.verdicts as unknown[]) {
-    const v = asRecord(item)
-    if (v === undefined || typeof v.task !== 'string' || typeof v.criterion !== 'string' || typeof v.pass !== 'boolean' || typeof v.evidence !== 'string') {
-      return undefined
-    }
-    verdicts.push({
-      task: v.task,
-      criterion: v.criterion,
-      pass: v.pass,
-      ...opt('ratio', finite(v.ratio)),
-      evidence: v.evidence,
-      by: v.by === 'self' || v.by === 'user' || v.by === 'auto' ? v.by : 'llm',
-      ...(v.void === true ? { void: true } : {}),
-    })
+    const verdict = normalizeVerdict(item)
+    if (verdict === undefined) return undefined
+    verdicts.push(verdict)
   }
-  return { id: attemptId, ...opt('assessmentId', assessmentId), ...opt('nodeId', nodeId), verdicts, ratio, at: stamp(record.at) }
+  const answers = record.answers === undefined ? undefined : normalizeAnswerMap(record.answers)
+  if (answers === undefined && record.answers !== undefined) return undefined
+  return { id: attemptId, ...opt('assessmentId', assessmentId), ...opt('nodeId', nodeId), verdicts, ...(answers === undefined ? {} : { answers }), ratio, at: stamp(record.at) }
 }
 
 /** One audit event (one events.jsonl line), when it parses. */
@@ -941,6 +1017,11 @@ export class LibraryStore {
 
   private eventsFile(projectId: string): string {
     return join(this.projectDir(projectId), 'events.jsonl')
+  }
+
+  private sittingFile(projectId: string, assessmentId: string): string {
+    assertLibraryId(assessmentId, 'assessment id')
+    return join(this.projectDir(projectId), 'sittings', `${assessmentId}.json`)
   }
 
   /** The v5 assessment file. */
@@ -1340,6 +1421,20 @@ export class LibraryStore {
   /** Write one assessment (call inside `withProjectLock`) — the v5 layout. */
   writeAssessment(projectId: string, assessment: LibraryAssessment): void {
     this.writeJsonFile(this.assessmentFile(projectId, assessment.id), assessment)
+  }
+
+  readSitting(projectId: string, assessmentId: string): LibrarySitting | undefined {
+    return this.readJsonFile(this.sittingFile(projectId, assessmentId), normalizeSitting)
+  }
+
+  /** Replace one assessment's unsettled answers (call inside `withProjectLock`). */
+  writeSitting(projectId: string, sitting: LibrarySitting): void {
+    this.writeJsonFile(this.sittingFile(projectId, sitting.assessmentId), sitting)
+  }
+
+  /** Settle or discard one assessment's answers (call inside `withProjectLock`). */
+  removeSitting(projectId: string, assessmentId: string): void {
+    rmSync(this.sittingFile(projectId, assessmentId), { force: true })
   }
 
   /**

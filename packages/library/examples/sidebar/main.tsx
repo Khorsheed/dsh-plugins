@@ -9,7 +9,7 @@ import { createRoot } from 'react-dom/client'
 import { LibraryPane } from '../../src/client/LibraryPane.tsx'
 import { createLibraryStore, type LibraryRoute } from '../../src/client/store.ts'
 import { zh } from '../../src/client/locales.ts'
-import type { LibraryAssessResult, LibraryAssessment, LibraryAttempt, LibraryCard, LibraryProjectSummary, LibraryResource, LibraryRoadmap, LibraryVerdict } from '../../src/types.ts'
+import type { LibraryAssessResult, LibraryAssessment, LibraryAttempt, LibraryAnswer, LibraryCard, LibrarySitting, LibraryProjectSummary, LibraryResource, LibraryRoadmap, LibraryVerdict } from '../../src/types.ts'
 import './preview.css'
 
 const params = new URLSearchParams(location.search)
@@ -205,6 +205,8 @@ const resultFixture: LibraryAssessResult = {
   passRatio: 0.8,
 }
 
+const sittings: Record<string, LibrarySitting> = {}
+
 const face = {
   sessionId: 'preview', useStore, actions: instance.actions, t,
   listProjects: () => ok({ projects }),
@@ -240,6 +242,21 @@ const face = {
       && (type === undefined || quiz.type === type)),
   }),
   getAssessment: (_project: string, assessmentId: string) => done({ assessment: quizzes.find(quiz => quiz.id === assessmentId) }),
+  getSitting: (_project: string, assessmentId: string) => done(sittings[assessmentId] === undefined ? {} : { sitting: sittings[assessmentId] }),
+  putSittingAnswer: (_project: string, assessmentId: string, questionId: string, content: LibraryAnswer['content']) => {
+    const previous = sittings[assessmentId]?.answers[questionId]
+    const answer = { revision: (previous?.revision ?? 0) + 1, submittedAt: iso(0), content }
+    const sitting: LibrarySitting = {
+      assessmentId,
+      answers: { ...sittings[assessmentId]?.answers, [questionId]: answer },
+      updatedAt: answer.submittedAt,
+    }
+    sittings[assessmentId] = sitting
+    return done({ sitting, answer })
+  },
+  finishSitting: () => done(resultFixture),
+  savePhoto: () => done({ attachment: { attachmentId: 'preview-answer', mediaType: 'image/png', bytes: 3, width: 960, height: 600 } }),
+  readAnswerPhoto: () => ok({ ok: false, error: 'unavailable', message: 'preview' }),
   listAttempts: () => ok({ attempts }),
   putAttempt: () => done(resultFixture),
   recentRecords: () => ok({ records: [] }),

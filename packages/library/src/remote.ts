@@ -18,6 +18,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type { LibraryService } from './service.ts'
 import type {
+  LibraryAnswer,
   LibraryAssessResult,
   LibraryAssessment,
   LibraryAttachmentRef,
@@ -44,6 +45,7 @@ import type {
   LibraryResourceOrigin,
   LibraryReviewRating,
   LibraryRoadmap,
+  LibrarySitting,
   LibraryTemplate,
   LibraryTocSource,
   LibraryVerdict,
@@ -281,6 +283,31 @@ export class LibraryRemoteService extends TypertRemoteService<LibraryRemoteConfi
   @Remote('getAssessment')
   getAssessment(request: { projectId: string; assessmentId: string }): Promise<LibraryOutcome<{ assessment: LibraryAssessment }>> {
     return this.core.getAssessment(request)
+  }
+
+  @Remote('getSitting')
+  getSitting(request: { projectId: string; assessmentId: string }): Promise<LibraryOutcome<{ sitting?: LibrarySitting }>> {
+    return this.core.getSitting(request)
+  }
+
+  @Remote('putSittingAnswer')
+  putSittingAnswer(request: { projectId: string; assessmentId: string; questionId: string; content: LibraryAnswer['content'] }): Promise<LibraryOutcome<{ sitting: LibrarySitting; answer: LibrarySitting['answers'][string] }>> {
+    return this.core.putSittingAnswer(request)
+  }
+
+  @Remote('recordQuestionVerdict')
+  recordQuestionVerdict(request: { projectId: string; assessmentId: string; questionId: string; revision: number; verdict: LibraryVerdict; feedback: string }): Promise<LibraryOutcome<{ sitting: LibrarySitting; answer: LibrarySitting['answers'][string] }>> {
+    return this.core.recordQuestionVerdict(request)
+  }
+
+  @Remote('finishSitting')
+  finishSitting(request: { projectId: string; assessmentId: string; verdicts: readonly LibraryVerdict[] }): Promise<LibraryOutcome<LibraryAssessResult>> {
+    return this.core.finishSitting(request)
+  }
+
+  @Remote('readAnswerPhoto')
+  readAnswerPhoto(request: { projectId: string; assessmentId: string; questionId: string; attemptId?: string }): Promise<LibraryOutcome<{ data: string; mediaType: string }>> {
+    return this.core.readAnswerPhoto(request)
   }
 
   /** Grade a sitting answered in the sidebar (choice / fill judged in the page). */

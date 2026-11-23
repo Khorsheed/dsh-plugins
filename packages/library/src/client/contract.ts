@@ -17,8 +17,10 @@ import type {} from '@khorsheed/dsh-library/remote'
 // Type-only: pulls ui-session's GlobalStandardProps merge (`useSessions`).
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {
+  LibraryAnswer,
   LibraryAssessResult,
   LibraryAssessment,
+  LibraryAttachmentRef,
   LibraryAttempt,
   LibraryBinding,
   LibraryCard,
@@ -32,6 +34,7 @@ import type {
   LibraryResource,
   LibraryReviewRating,
   LibraryRoadmap,
+  LibrarySitting,
   LibraryTemplate,
   LibraryVerdict,
 } from '../types.ts'
@@ -77,6 +80,11 @@ export interface LibraryPaneInjected {
   reviewCard: (projectId: string, cardId: string, rating: LibraryReviewRating) => Answer<{ card: LibraryCard }>
   listAssessments: (projectId: string, resourceId?: string, nodeId?: string, type?: 'quiz' | 'practice') => Promise<RemoteResult<{ assessments: LibraryAssessment[] }>>
   getAssessment: (projectId: string, assessmentId: string) => Answer<{ assessment: LibraryAssessment }>
+  getSitting: (projectId: string, assessmentId: string) => Answer<{ sitting?: LibrarySitting }>
+  putSittingAnswer: (projectId: string, assessmentId: string, questionId: string, content: LibraryAnswer['content']) => Answer<{ sitting: LibrarySitting; answer: LibrarySitting['answers'][string] }>
+  finishSitting: (projectId: string, assessmentId: string, verdicts: readonly LibraryVerdict[]) => Answer<LibraryAssessResult>
+  savePhoto: (data: string, mediaType: string) => Answer<{ attachment: LibraryAttachmentRef }>
+  readAnswerPhoto: (projectId: string, assessmentId: string, questionId: string, attemptId?: string) => Answer<{ data: string; mediaType: string }>
   putAttempt: (projectId: string, assessmentId: string, verdicts: readonly LibraryVerdict[]) => Answer<LibraryAssessResult>
   /** The newest knowledge-point state changes (今日 「最近的变化」). */
   recentChanges: () => Promise<RemoteResult<{ changes: (LibraryEvent & { projectId: string; projectName: string })[] }>>

@@ -2570,6 +2570,35 @@ textarea.input { resize: vertical; font: inherit; line-height: 1.5; }
   .order button { width: 36px; height: 30px; }
 }
 
+.answerMode {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.answerMode button {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: var(--dsh-panel-text-meta, 12px);
+  cursor: pointer;
+}
+
+.answerMode button[aria-pressed='true'] { background: var(--dsw-alias-bg-base); color: var(--lib-accent); }
+.answerMode button:disabled { cursor: default; }
+.handwritingPreview { max-height: 480px; overflow: auto; border: 1px solid var(--dsw-alias-border-l2); border-radius: 10px; }
+.handwritingPreview svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+.answerReview { padding: 8px 10px; border-left: 3px solid var(--lib-accent); border-radius: 0 8px 8px 0; background: var(--dsw-alias-bg-layer-1); white-space: pre-wrap; }
+.answerSnapshot { display: grid; gap: 8px; }
+.answerSnapshotText { margin: 0; white-space: pre-wrap; }
+
 /* 每题的工具行：提交在左，「讲讲思路」「题有问题」两个小胶囊在右 */
 .questionTools {
   display: flex;
