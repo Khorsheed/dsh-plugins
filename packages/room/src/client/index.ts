@@ -376,6 +376,7 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
     // (empty = inherit). Read at inject time; a later cwd change refreshes
     // with the next view mount.
     roomCwd: ctx.sessions.list.getSnapshot().byId[sessionId]?.cwd,
+    workspaceList: (ctx.get('workspaces') as { readonly list?: RoomInviteInjected['workspaceList'] } | undefined)?.list,
     invite: async (values) => {
       if (remote === undefined) return { ok: false, message: t('invite.error.generic') }
       const carried = await remote.invite({ sessionId, ...values })

@@ -13,8 +13,8 @@ import type { LocalAgentUi } from '@khorsheed/dsh-local-agent/client'
  * button-primary-fill capsule is the one filled action, and no blue accent
  * appears (see InviteDialog.module.css).
  *
- * Field order is primary-first: provider → 默认模型 → 称呼(+🎲) → 首个任务 →
- * ▸ 高级设置 (role instructions + the member-level cwd, collapsed on invite —
+ * Field order is primary-first: provider → 默认模型 → 称呼(+🎲) → 职责 →
+ * 工作目录 → 首个任务 → ▸ 高级设置 (role instructions, collapsed on invite —
  * editing opens it, since editing IS changing those). The model field sits in
  * the main form (promoted out of the drawer): the same control the provider
  * settings cards use, widened with the model's reasoning-effort row (a
@@ -35,7 +35,7 @@ import type { LocalAgentUi } from '@khorsheed/dsh-local-agent/client'
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
 import { Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {
-  MembersViewProps, RoomInviteOutcome, RoomInviteValues, RoomModelDirectory, RoomModelSelection, RoomMutationOutcome,
+  MembersViewProps, RoomInviteOutcome, RoomInviteValues, RoomModelDirectory, RoomModelSelection, RoomMutationOutcome, RoomWorkspaceSource,
 } from './slots.ts'
 import type { RoomMember, RoomMemberRun, RoomPresetInfo, RoomProviderInfo } from '../types.ts'
 import type { LocalAgentModelInfo } from '@khorsheed/dsh-local-agent/types'
@@ -120,6 +120,7 @@ export interface InviteDialogProps {
   /** The native pick call; null means cancelled, a rejection can fall back to listDirectory. */
   readonly browseDirectory: () => Promise<string | null>
   readonly listDirectory?: MembersViewProps['listDirectory']
+  readonly workspaceList?: RoomWorkspaceSource | undefined
   /**
    * The pickable model surface of one harness (the localAgentGateway
    * `harnessModel` read): the model row's menu vocabulary plus the default an
@@ -179,7 +180,7 @@ function validName(name: string): boolean {
 /** The invite/edit modal card. */
 export function InviteDialog({
   mode, member, providers, presets, sessionPreset, localAgentAvailable, inheritedCwd, existingNames,
-  browseDirectory, listDirectory, modelSurface, renderHarnessModelPicker, memberModel, memberConfiguration,
+  browseDirectory, listDirectory, workspaceList, modelSurface, renderHarnessModelPicker, memberModel, memberConfiguration,
   renderMemberModelPicker, readMemberSelection, mainModelDirectory, memberRunning = false, memberRun, memberTools, reloadMemberTools,
   memberRecovery, retryMemberStart, runningBackgroundTasks, onSubmit, onClose, t,
 }: InviteDialogProps): ReactNode {
@@ -467,7 +468,7 @@ export function InviteDialog({
       const picked = await browseDirectory()
       if (picked !== null) setCwd(picked)
     } catch {
-      if (listDirectory !== undefined) setDirectoryOpen(true)
+      if (listDirectory !== undefined || workspaceList !== undefined) setDirectoryOpen(true)
       else setError(t('invite.browseFailed'))
     } finally {
       setBrowsing(false)
@@ -666,6 +667,41 @@ export function InviteDialog({
               />
               <span className={css.hint}>{t('invite.roleHint')}</span>
             </label>
+            {/* The room's own agent works in the session's cwd: nothing to pick. */}
+            {!isMain && <label className={css.field}>
+              <span className={css.label}>{t('invite.cwd')}</span>
+              <span className={css.cwdRow}>
+                <input
+                  className={css.input}
+                  value={cwd}
+                  placeholder={inheritedCwd ?? ''}
+                  aria-label={t('invite.cwd')}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  onChange={event => { setCwd(event.target.value) }}
+                />
+                <button
+                  type="button"
+                  className={css.browse}
+                  disabled={browsing}
+                  onClick={() => { void browse() }}
+                >
+                  {t('invite.browse')}
+                </button>
+                {cwd !== '' && (
+                  <button
+                    type="button"
+                    className={css.browse}
+                    aria-label={t('invite.cwdReset')}
+                    onClick={() => { setCwd('') }}
+                  >
+                    ✕
+                  </button>
+                )}
+              </span>
+              <span className={css.hint}>{t('invite.cwdHint')}</span>
+            </label>}
             {mode === 'invite' && (
               <label className={css.field}>
                 <span className={css.label}>{t('invite.firstTask')}</span>
@@ -698,41 +734,6 @@ export function InviteDialog({
                     {mode === 'edit' ? t('invite.instructionsHintEdit') : t('invite.instructionsHint')}
                   </span>
                 </label>
-                {/* The room's own agent works in the session's cwd: nothing to pick. */}
-                {!isMain && <label className={css.field}>
-                  <span className={css.label}>{t('invite.cwd')}</span>
-                  <span className={css.cwdRow}>
-                    <input
-                      className={css.input}
-                      value={cwd}
-                      placeholder={inheritedCwd ?? ''}
-                      aria-label={t('invite.cwd')}
-                      autoCapitalize="none"
-                      autoCorrect="off"
-                      spellCheck={false}
-                      onChange={event => { setCwd(event.target.value) }}
-                    />
-                    <button
-                      type="button"
-                      className={css.browse}
-                      disabled={browsing}
-                      onClick={() => { void browse() }}
-                    >
-                      {t('invite.browse')}
-                    </button>
-                    {cwd !== '' && (
-                      <button
-                        type="button"
-                        className={css.browse}
-                        aria-label={t('invite.cwdReset')}
-                        onClick={() => { setCwd('') }}
-                      >
-                        ✕
-                      </button>
-                    )}
-                  </span>
-                  <span className={css.hint}>{t('invite.cwdHint')}</span>
-                </label>}
               </div>
             </details>
           </div>
@@ -772,9 +773,10 @@ export function InviteDialog({
           </button>
         </div>
       </div>
-      {directoryOpen && listDirectory !== undefined && (
+      {directoryOpen && (listDirectory !== undefined || workspaceList !== undefined) && (
         <RoomDirectoryBrowser
           listDirectory={listDirectory}
+          workspaces={workspaceList}
           onPicked={(picked) => { setCwd(picked); setDirectoryOpen(false) }}
           onClose={() => { setDirectoryOpen(false) }}
           t={t}

@@ -54,10 +54,27 @@ export interface RoomGoalInjected {
  * and the fresh-room dock's invite capsule — take exactly this face; none
  * inherits another's surface actions.
  */
+export interface RoomWorkspace {
+  readonly workspaceId: string
+  readonly path: string
+  readonly title: string
+}
+
+export interface RoomWorkspaceSnapshot {
+  readonly items: readonly RoomWorkspace[]
+}
+
+export interface RoomWorkspaceSource {
+  subscribe(listener: () => void): () => void
+  getSnapshot(): RoomWorkspaceSnapshot
+}
+
 export interface RoomInviteInjected {
   readonly renderHarnessModelPicker?: LocalAgentUi['renderHarnessModelPicker'] | undefined
   /** The room session's own cwd (the invite dialog's empty-cwd placeholder). */
   readonly roomCwd?: string | undefined
+  /** Host Workspaces offered as searchable working-directory choices. */
+  readonly workspaceList?: RoomWorkspaceSource | undefined
   /** Invite a CLI member. */
   readonly invite: (values: RoomInviteValues) => Promise<RoomInviteOutcome>
   /** List the invitable providers (undefined on transport failure); with a session, its mode rides along (`sessionPreset`). */

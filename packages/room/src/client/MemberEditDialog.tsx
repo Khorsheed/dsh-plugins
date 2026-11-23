@@ -108,6 +108,8 @@ export function MemberEditDialog({ sessionId, memberName, face, onClose, t }: Me
       inheritedCwd={face.roomCwd}
       existingNames={(state?.members ?? []).map(entry => entry.name)}
       browseDirectory={face.browseDirectory}
+      listDirectory={face.listDirectory}
+      workspaceList={face.workspaceList}
       modelSurface={face.modelSurface}
       renderHarnessModelPicker={face.renderHarnessModelPicker}
       memberModel={face.memberModel}

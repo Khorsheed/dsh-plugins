@@ -112,6 +112,7 @@ async function bench(options: {
   setMemberModel?: (child: string, model?: string) => Promise<{ ok: true } | { ok: false; error: string }>
   modelDirectory?: RoomModelDirectory
   listDirectory?: RoomMembersInjected['listDirectory']
+  workspaceList?: RoomMembersInjected['workspaceList']
   renderMemberConfiguration?: RoomMembersInjected['renderMemberConfiguration']
   renderHarnessModelPicker?: RoomMembersInjected['renderHarnessModelPicker']
   renderMemberModelPicker?: RoomMembersInjected['renderMemberModelPicker']
@@ -149,6 +150,7 @@ async function bench(options: {
     listProviders: vi.fn(async () => options.providers ?? PROVIDERS),
     browseDirectory: vi.fn(async () => '/home/user/web' as string | null),
     listDirectory: options.listDirectory,
+    workspaceList: options.workspaceList,
     modelSurface: vi.fn(async () => options.modelSurface),
     memberModel: vi.fn(options.memberModel ?? (async () => undefined)),
     setMemberModel: vi.fn(options.setMemberModel ?? (async () => ({ ok: true as const }))),
@@ -357,6 +359,7 @@ describe('MembersView', () => {
       .closest('label')!.querySelector('input')!
     expect((cwdInput as HTMLInputElement).placeholder).toBe('/home/user/room')
     expect((cwdInput as HTMLInputElement).readOnly).toBe(false)
+    expect(cwdInput.closest('details')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '浏览…' }))
     await waitFor(() => { expect((cwdInput as HTMLInputElement).value).toBe('/home/user/web') })
     fireEvent.change(cwdInput, { target: { value: '/home/user/manual' } })
@@ -623,6 +626,63 @@ describe('MembersView', () => {
     await waitFor(() => { expect(screen.queryByRole('dialog', { name: '选择工作目录' })).toBeNull() })
     expect((screen.getByRole('textbox', { name: '工作目录（可选）' }) as HTMLInputElement).value).toBe('/home/user/CapCut')
     expect(listDirectory.mock.calls.map(call => call[0])).toEqual([undefined, '/home/user/project', '/home/user', '/home/user/CapCut'])
+  })
+
+  it('searches saved workspaces by title or path fragment without reading the filesystem', async () => {
+    const listDirectory = vi.fn()
+    const workspaceList = createSnapshotStore({
+      items: [
+        { workspaceId: 'w1', title: '灵感空间', path: '/home/user/code/dsh-plugins' },
+        { workspaceId: 'w2', title: '其他项目', path: '/home/user/code/other' },
+      ],
+    })
+    const { face } = await bench({ listDirectory, workspaceList })
+    face.browseDirectory.mockRejectedValue(new Error('native pick unavailable'))
+    fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
+    await screen.findByRole('dialog')
+    fireEvent.click(screen.getByRole('button', { name: '浏览…' }))
+    const browser = await screen.findByRole('dialog', { name: '选择工作目录' })
+    const search = within(browser).getByRole('searchbox', { name: '搜索已有工作区' })
+    fireEvent.change(search, { target: { value: '灵感' } })
+    expect(within(browser).getByRole('button', { name: /灵感空间/ })).toBeDefined()
+    expect(within(browser).queryByRole('button', { name: /其他项目/ })).toBeNull()
+    fireEvent.change(search, { target: { value: 'dsh' } })
+    expect(within(browser).queryByRole('button', { name: /其他项目/ })).toBeNull()
+    fireEvent.click(within(browser).getByRole('button', { name: /灵感空间/ }))
+    expect((screen.getByRole('textbox', { name: '工作目录（可选）' }) as HTMLInputElement).value).toBe('/home/user/code/dsh-plugins')
+    expect(listDirectory).not.toHaveBeenCalled()
+  })
+
+  it('hides hidden directories by default, reveals them on demand, and finds them with a dot-led filter', async () => {
+    const home = {
+      path: '/home/user', home: '/home/user',
+      crumbs: [{ name: 'Home', path: '/home/user', hidden: false }],
+      entries: [
+        { name: 'project', path: '/home/user/project', hidden: false },
+        { name: '.kimi', path: '/home/user/.kimi', hidden: true },
+      ],
+      truncated: false,
+    }
+    const listDirectory = vi.fn(async () => home)
+    const { face } = await bench({ listDirectory })
+    face.browseDirectory.mockRejectedValue(new Error('native pick unavailable'))
+    fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
+    await screen.findByRole('dialog')
+    fireEvent.click(screen.getByRole('button', { name: '浏览…' }))
+    const browser = await screen.findByRole('dialog', { name: '选择工作目录' })
+    await within(browser).findByRole('button', { name: 'project' })
+    expect(within(browser).queryByRole('button', { name: '.kimi' })).toBeNull()
+    const hidden = within(browser).getByRole('checkbox', { name: '显示隐藏目录' })
+    fireEvent.click(hidden)
+    expect(within(browser).getByRole('button', { name: '.kimi' })).toBeDefined()
+    fireEvent.click(hidden)
+    const search = within(browser).getByRole('searchbox', { name: '筛选子目录' })
+    fireEvent.change(search, { target: { value: '.kim' } })
+    expect(within(browser).getByRole('button', { name: '.kimi' })).toBeDefined()
+    expect(within(browser).queryByRole('button', { name: 'project' })).toBeNull()
+    fireEvent.change(search, { target: { value: 'proj' } })
+    expect(within(browser).getByRole('button', { name: 'project' })).toBeDefined()
+    expect(within(browser).queryByRole('button', { name: '.kimi' })).toBeNull()
   })
 
   it('previews the member card live as the form changes', async () => {

@@ -16,7 +16,7 @@ import type { ActivityGroup, ActivityItem } from './member-activity-view.ts'
 import css from './RoomTaskCapsule.module.css'
 
 type Props = Pick<RoomComposerProps,
-  'openTasks' | 'openPlanSession' | 'invite' | 'listProviders' | 'roomCwd' | 'browseDirectory' | 'listDirectory' | 'modelSurface' | 'renderHarnessModelPicker' | 't'>
+  'openTasks' | 'openPlanSession' | 'invite' | 'listProviders' | 'roomCwd' | 'browseDirectory' | 'listDirectory' | 'workspaceList' | 'modelSurface' | 'renderHarnessModelPicker' | 't'>
   & {
     readonly state: RoomState
     /** A member waiting on a question inside its round: its capsule jumps back to the question. */
@@ -44,7 +44,7 @@ function backgroundParts(background: Props['background'], t: Props['t']): { read
 
 /** The capsule row. */
 export function RoomTaskCapsule({
-  state, openTasks, invite, listProviders, roomCwd, browseDirectory, listDirectory, modelSurface, renderHarnessModelPicker, waiting, background, extra, t,
+  state, openTasks, invite, listProviders, roomCwd, browseDirectory, listDirectory, workspaceList, modelSurface, renderHarnessModelPicker, waiting, background, extra, t,
 }: Props): ReactNode {
   const bg = backgroundParts(background, t)
   const [inviteOpen, setInviteOpen] = useState(false)
@@ -73,6 +73,7 @@ export function RoomTaskCapsule({
         existingNames={state.members.map(entry => entry.name)}
         browseDirectory={browseDirectory}
         listDirectory={listDirectory}
+        workspaceList={workspaceList}
         modelSurface={modelSurface}
         renderHarnessModelPicker={renderHarnessModelPicker}
         onSubmit={submitInvite}

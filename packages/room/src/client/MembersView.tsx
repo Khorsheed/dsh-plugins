@@ -50,7 +50,7 @@ function MainAgentModelHint({ directory }: { readonly directory: RoomModelDirect
 
 /** The members tab. */
 export function MembersView({
-  sessionId, roomStore, roomCwd, openSession, removeMember, restoreMember, setSettings, openTeam, unlinkSession, updateMember, invite, listProviders, browseDirectory, listDirectory,
+  sessionId, roomStore, roomCwd, openSession, removeMember, restoreMember, setSettings, openTeam, unlinkSession, updateMember, invite, listProviders, browseDirectory, listDirectory, workspaceList,
   modelSurface, renderHarnessModelPicker, memberModel, setMemberModel, renderMemberConfiguration, modelDirectory, setCoordinator,
   renderMemberModelPicker, readMemberSelection, saveMemberSelection, memberTools, reloadMemberTools,
   memberRecovery, retryMemberStart, memberActivity, runningBackgroundTasks, useSessions, modeNames, t, renderSlot,
@@ -177,6 +177,7 @@ export function MembersView({
       existingNames={(state?.members ?? []).map(entry => entry.name)}
       browseDirectory={browseDirectory}
       listDirectory={listDirectory}
+      workspaceList={workspaceList}
       modelSurface={modelSurface}
       renderHarnessModelPicker={renderHarnessModelPicker}
       memberModel={memberModel}

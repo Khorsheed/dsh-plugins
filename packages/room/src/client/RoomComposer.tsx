@@ -193,7 +193,7 @@ interface AttachmentActions {
 /** The room composer takeover component. */
 export function RoomComposer({
   sessionId, roomStore, submit, stop, openTasks, taskTags, openPlanSession, restartRounds,
-  roomCwd, invite, listProviders, browseDirectory, modelSurface, renderHarnessModelPicker,
+  roomCwd, invite, listProviders, browseDirectory, listDirectory, workspaceList, modelSurface, renderHarnessModelPicker,
   modelDirectory, renderMemberConfiguration, renderMemberInbox, renderMemberTools, stopMember, openReference, listSessions, insertSessionReference, useSession, useSessions, useProjection, useInput, inputActions, modeNames, t,
   attachments: attachmentFace, setCoordinator, runCommand, memberActivity, controlMemberQueue, withdrawDelivery,
 }: RoomComposerProps): ReactNode {
@@ -607,6 +607,8 @@ export function RoomComposer({
           invite={invite}
           listProviders={() => listProviders(sessionId)}
           browseDirectory={browseDirectory}
+          listDirectory={listDirectory}
+          workspaceList={workspaceList}
           modelSurface={modelSurface}
           renderHarnessModelPicker={renderHarnessModelPicker}
           // A member waiting on a question inside its round: the block may be
