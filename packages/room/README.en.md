@@ -38,7 +38,7 @@ The room comes with 开发套件 (the dev suite); for editing or making games, �
 
 ## Known limitations
 
-- To invite Kimi, Codex or Claude Code, install their command-line tools on your computer first and fill in their credentials on the 「本机 Agent 委派」 (Local Agent Delegation) card on the Plugins page; one that isn't set up shows as "(logged out)" in the invite dialog and can't be picked.
+- To invite Kimi, Codex or Claude Code, install their command-line tools on your computer first and fill in their credentials on the 「本机 Agent 委派」 (Local Agent Delegation) card on the Plugins page; one that isn't set up shows as "(credential unavailable)" in the invite dialog and can't be picked.
 - Archived sessions don't appear in the @ menu and can't be asked for help — unarchive one first.
 - Room sessions depend on this plugin: once it is uninstalled, earlier room sessions can't be read.
 

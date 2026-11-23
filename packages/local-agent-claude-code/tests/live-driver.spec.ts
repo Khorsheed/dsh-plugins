@@ -834,18 +834,50 @@ describe('claude live driver rounds', () => {
     await m.driver.disposeAll()
   })
 
-  it('settles error on an is_error result and aborted otherwise keeps partial work', async () => {
+  it('settles an is_error result with its diagnostic and scoped auth mark', async () => {
     const m = mount()
     const child = Session.create(SessionId('child-claude-6'))
+    const authMarks: string[][] = []
+    const registry = m.ctx.localAgent as unknown as { reportAuthFailure?: (h: string, d: string, scope?: string) => void }
+    registry.reportAuthFailure = (h, d, scope) => { authMarks.push([h, d, scope ?? '']) }
     m.queueChild(new FakeClaude({
-      turn: () => ({ events: answerEvents('半截'), isError: true, errorText: 'authentication failed' }),
+      turn: () => ({ events: answerEvents('半截'), isError: true, errorText: 'API error: 401 Unauthorized: token_expired' }),
     }))
-    const run = await m.driver.startRound(request() as never, roundSpec(m, child))
-    expect((await run.result).stopReason).toBe('error')
-    expect(child.snapshotEvents().find(e => e.type === 'turn/end')?.data).toMatchObject({ reason: { kind: 'error' } })
+    const run = await m.driver.startRound(request() as never, { ...roundSpec(m, child), scope: 'eval-a' })
+    const settled = await run.result
+    expect(settled.stopReason).toBe('error')
+    expect(settled.diagnostic).toContain('401 Unauthorized')
+    expect(child.snapshotEvents().find(e => e.type === 'turn/end')?.data).toMatchObject({
+      reason: { kind: 'error', error: { message: expect.stringContaining('401 Unauthorized') } },
+    })
+    expect(authMarks).toEqual([['claude-code', expect.stringContaining('401 Unauthorized'), 'eval-a']])
     // The folded partial work is still mirrored.
     expect(child.snapshotEvents().filter(e => e.type === 'assistant/message').length).toBeGreaterThan(0)
     expectValidReleasedLog(child)
+    await m.driver.disposeAll()
+  })
+
+  it('respawns onto a rotated endpoint credential and resumes the same session', async () => {
+    let endpoint = { baseUrl: 'https://relay-old.example/anthropic', apiKey: 'sk-old' }
+    const m = mount({ config: { permissionMode: 'skip', endpoint: async () => endpoint } })
+    const child = Session.create(SessionId('child-claude-credential-rotation'))
+    const firstFake = new FakeClaude({ turn: () => ({ events: answerEvents('第一条') }) })
+    m.queueChild(firstFake)
+    const first = await m.driver.startRound(request() as never, roundSpec(m, child))
+    expect((await first.result).stopReason).toBe('completed')
+
+    endpoint = { baseUrl: 'https://relay-new.example/anthropic', apiKey: 'sk-new' }
+    m.queueChild(new FakeClaude({ turn: () => ({ events: answerEvents('第二条') }) }))
+    const second = await m.driver.startRound(
+      request({ prompt: '继续' }) as never,
+      roundSpec(m, child, { resume: { cliSessionId: 'claude-session-1', turn: 2 } }),
+    )
+    expect((await second.result).stopReason).toBe('completed')
+    expect(m.spawns).toHaveLength(2)
+    expect(m.spawns[0]!.spec.env).toMatchObject({ ANTHROPIC_API_KEY: 'sk-old', ANTHROPIC_BASE_URL: 'https://relay-old.example/anthropic' })
+    expect(m.spawns[1]!.spec.env).toMatchObject({ ANTHROPIC_API_KEY: 'sk-new', ANTHROPIC_BASE_URL: 'https://relay-new.example/anthropic' })
+    expect(m.spawns[1]!.spec.argv).toEqual(expect.arrayContaining(['--resume', 'claude-session-1']))
+    expect(firstFake.stdinEnded).toBe(true)
     await m.driver.disposeAll()
   })
 

@@ -66,6 +66,14 @@ describe('ProviderAuthBlock', () => {
     expect(screen.getByRole('button', { name: zh['settings.reauthorize'] })).toBeTruthy()
   })
 
+  it('distinguishes a rejected credential from an absent one', async () => {
+    const status = vi.fn().mockResolvedValue({ ...kimiStatus(false), credentialState: 'rejected' } satisfies LocalAgentStatus)
+    render(<ProviderAuthBlock {...blockProps({ status })} />)
+
+    expect(await screen.findByText(zh['settings.credentialRejected'])).toBeTruthy()
+    expect(screen.queryByText(zh['settings.notAuthenticated'])).toBeNull()
+  })
+
   it('publishes every probe result to the auth-status bus (the card-header dot reads it)', async () => {
     const status = vi.fn().mockResolvedValue(kimiStatus(true))
     render(<ProviderAuthBlock {...blockProps({ status })} />)

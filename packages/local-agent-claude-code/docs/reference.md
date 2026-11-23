@@ -52,7 +52,7 @@ bundle 行接受这些可选字段：
 
 > **迁移说明（下一发布线，破坏性变更）**——OAuth 网页授权整体移除：`/claude-code login` 不再存在，钥匙串/`.credentials.json` 协调随之删除；升级后首次启动会清扫作用域目录里残留的 OAuth 文件（`.credentials.json` 与 `.claude.json` 的 `oauthAccount` 标记），实测 claude 2.1.296 在两者并存时本就优先采用环境变量凭据。升级前先在设置卡或 profile 行配好 `baseUrl` + `apiKey`（官方端点的 console key 同样可用），否则升级即未认证。旧 `liveMirrorGranularity: event | token` 配置键继续兼容读取，但不再影响行为。
 
-> **每个 scope 的覆盖**——`<作用域目录>/endpoint-auth.json`（0600）按字段覆盖，两层生效顺序：**scope 文件 > profile 的 YAML 行**，缺哪个字段就回落到配置值。一个只写 `apiKey` 的文件等于给这个 scope 换 key。设置卡「认证」区编辑的就是默认 scope 的这份文件（经家族 gateway 的 `endpointAuth`/`configureEndpoint` Remote，会话不在场也能读写）。`/claude-code logout` 清除的也是这个文件；凭据完全来自配置行时 logout 会拒绝并提示去改 profile。
+> **每个 scope 的覆盖**——`<作用域目录>/endpoint-auth.json`（0600）按字段覆盖，两层生效顺序：**scope 文件 > profile 的 YAML 行**，缺哪个字段就回落到配置值。一个只写 `apiKey` 的文件等于给这个 scope 换 key。设置卡「认证」区编辑的就是默认 scope 的这份文件（经家族 gateway 的 `endpointAuth`/`configureEndpoint` Remote，会话不在场也能读写）。`/claude-code logout` 清除的也是这个文件；凭据完全来自配置行时 logout 会拒绝并提示去改 profile。常驻 stream-json 进程每轮比较凭据的内存指纹，key、token 或端点变化时先重建进程并续接原 Claude 会话；设置卡的「已配置」标记只显示脱敏片段与短指纹，原凭据不跨 Remote。
 
 ### 可用模型（models.json）
 

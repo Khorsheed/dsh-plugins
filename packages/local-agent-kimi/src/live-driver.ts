@@ -44,7 +44,7 @@ import { StringDecoder } from 'node:string_decoder'
 import { appendFileSync, readFileSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
@@ -262,6 +262,8 @@ export interface KimiLiveRoundSpec {
   readonly cwd: string
   /** The `kimi` harness's scoped home, injected as the runtime's `KIMI_CODE_HOME`. */
   readonly homeDir: string
+  /** The named credential scope this round belongs to; absent means the default scope. */
+  readonly scope?: string | undefined
   /** dsh subagent session recording this delegation (always live on this path). */
   readonly childSession: Session
   /** The delegating session (member-channel registration). */
@@ -281,6 +283,13 @@ type JsonObject = Record<string, unknown>
 
 function thrown(value: unknown): Error {
   return value instanceof Error ? value : new Error(String(value))
+}
+
+function endpointFingerprint(endpoint: KimiEndpointAuth | undefined): string {
+  return createHash('sha256').update(JSON.stringify([
+    endpoint?.baseUrl,
+    endpoint?.apiKey,
+  ])).digest('hex')
 }
 
 /**
@@ -565,6 +574,8 @@ class KimiLiveRuntime {
    */
   configurationKey: string | undefined
   boundModel: string | undefined
+  /** In-memory only: the endpoint and key material this process was spawned with. */
+  endpointFingerprint: string | undefined
   modelConfiguration: KimiNativeConfiguration | undefined
   /** Serializes session/prompt per member (converge-before-next-turn). */
   turnChain: Promise<unknown> = Promise.resolve()
@@ -664,6 +675,7 @@ export class KimiAcpLiveDriver {
   /** The model each in-flight spawn is binding (a stale-model spawn never serves a switched member). */
   private readonly ensuringModel = new Map<string, string | undefined>()
   private readonly ensuringConfiguration = new Map<string, string | undefined>()
+  private readonly ensuringEndpoint = new Map<string, string>()
   private readonly idleTimers = new Map<string, NodeJS.Timeout>()
   /**
    * The member's last activity (epoch ms): a round or preparation ending,
@@ -716,11 +728,10 @@ export class KimiAcpLiveDriver {
        */
       model?: (childSessionId: string) => string | undefined
       /**
-       * Resolver for the scope's endpoint credential, read at each RUNTIME
-       * SPAWN so a settings-card write reaches the next respawn without a
-       * reload. A resolution carrying a key authenticates the runtime through
-       * the managed provider's `api_key_env` indirection (the key rides the
-       * process env; the baseUrl is pinned by the pre-spawn surgery).
+       * Resolver for the scope's endpoint credential, read at each ROUND.
+       * A changed fingerprint retires the resident process before this round;
+       * the next spawn authenticates through the managed provider's
+       * `api_key_env` indirection and resolved baseUrl.
        */
       endpoint?: (scopeHome: string) => Promise<KimiEndpointAuth>
       /** Host probes for the session-lock check (tests inject them). */
@@ -1222,16 +1233,20 @@ export class KimiAcpLiveDriver {
     return model === undefined || model === '' ? undefined : model
   }
 
-  private ensureRuntime(spec: KimiLiveRoundSpec, signal: AbortSignal): Promise<KimiLiveRuntime> {
+  private async ensureRuntime(spec: KimiLiveRoundSpec, signal: AbortSignal): Promise<KimiLiveRuntime> {
     const key = String(spec.childSession.id)
     this.lastSpecs.set(key, spec)
     const model = spec.configuration === undefined ? this.resolveBoundModel(key) : spec.configuration.model
     const configurationKey = spec.configuration === undefined ? undefined : JSON.stringify(spec.configuration)
+    const endpoint = this.config.endpoint === undefined
+      ? undefined
+      : await this.config.endpoint(spec.homeDir).catch(() => undefined)
+    const endpointKey = endpointFingerprint(endpoint)
     const existing = this.runtimes.get(key)
     if (existing !== undefined && !existing.dead && existing.boundModel === model
-      && existing.configurationKey === configurationKey) {
+      && existing.configurationKey === configurationKey && existing.endpointFingerprint === endpointKey) {
       this.clearIdleTimer(key)
-      return Promise.resolve(existing)
+      return existing
     }
     // A model switch retires the member's runtime: the resident process bound
     // its model at spawn, so the next round respawns onto the new model and
@@ -1245,7 +1260,8 @@ export class KimiAcpLiveDriver {
       }
     }
     const pending = this.ensuring.get(key)
-    if (pending !== undefined && this.ensuringModel.get(key) === model && this.ensuringConfiguration.get(key) === configurationKey) return pending
+    if (pending !== undefined && this.ensuringModel.get(key) === model
+      && this.ensuringConfiguration.get(key) === configurationKey && this.ensuringEndpoint.get(key) === endpointKey) return pending
     // A stale-model spawn in flight: chain behind it, then spawn onto the new
     // model (the chained spawn reclaims the stale runtime via the mismatch
     // path on its own ensure).
@@ -1256,18 +1272,20 @@ export class KimiAcpLiveDriver {
           if (this.runtimes.get(key) === stale) this.runtimes.delete(key)
           await stale.reclaim()
         }
-        return this.spawnRuntime(spec, signal, model)
+        return this.spawnRuntime(spec, signal, model, endpoint, endpointKey)
       })
       .finally(() => {
         if (this.ensuring.get(key) === spawn) {
           this.ensuring.delete(key)
           this.ensuringModel.delete(key)
           this.ensuringConfiguration.delete(key)
+          this.ensuringEndpoint.delete(key)
         }
       })
     this.ensuring.set(key, spawn)
     this.ensuringModel.set(key, model)
     this.ensuringConfiguration.set(key, configurationKey)
+    this.ensuringEndpoint.set(key, endpointKey)
     return spawn
   }
 
@@ -1407,7 +1425,13 @@ export class KimiAcpLiveDriver {
    * channel is not live-capable and the breaker trips). A cancellation
    * mid-spawn reclaims the half-started process without touching the breaker.
    */
-  private async spawnRuntime(spec: KimiLiveRoundSpec, signal: AbortSignal, boundModel: string | undefined): Promise<KimiLiveRuntime> {
+  private async spawnRuntime(
+    spec: KimiLiveRoundSpec,
+    signal: AbortSignal,
+    boundModel: string | undefined,
+    endpoint: KimiEndpointAuth | undefined,
+    endpointKey: string,
+  ): Promise<KimiLiveRuntime> {
     const key = String(spec.childSession.id)
     if (this.disposed) {
       throw new LiveChannelUnavailableError('the live driver is disposed')
@@ -1430,14 +1454,8 @@ export class KimiAcpLiveDriver {
         return false
       })
     }
-    // The endpoint credential authenticates the resident process too: the
-    // resolved key rides the env under the managed provider's api_key_env
-    // name, and the provider's base_url is pinned by the same pre-spawn
-    // surgery the exec path runs. Read per spawn — a card write reaches the
-    // next respawn.
-    const endpoint = this.config.endpoint === undefined
-      ? undefined
-      : await this.config.endpoint(spec.homeDir).catch(() => undefined)
+    // ensureRuntime resolves the endpoint each round and retires a runtime
+    // whose credential fingerprint no longer matches.
     await ensureKimiEndpointProvider(spec.homeDir, hasEndpointCredential(endpoint) ? endpoint.baseUrl ?? KIMI_MANAGED_BASE_URL : undefined).catch(() => false)
     const spawnSpec: SubprocessSpawnSpec = {
       argv: ['kimi', ...spec.configuration?.model === undefined ? [] : ['--model', spec.configuration.model], 'acp'],
@@ -1518,6 +1536,7 @@ export class KimiAcpLiveDriver {
     this.channelBrokenAt = undefined
     runtime.boundModel = boundModel
     runtime.configurationKey = spec.configuration === undefined ? undefined : JSON.stringify(spec.configuration)
+    runtime.endpointFingerprint = endpointKey
     this.runtimes.set(key, runtime)
     // Stash the member handle for the session declarations.
     runtimeMember.set(runtime, member)
@@ -1533,9 +1552,9 @@ export class KimiAcpLiveDriver {
    * mark (the exec path's post-exit 401 detection ported to a process that
    * never exits: the match runs against the settled error instead).
    */
-  private reportAuthIfShaped(error: Error): void {
+  private reportAuthIfShaped(error: Error, scope?: string): void {
     if (!KIMI_LIVE_AUTH_FAILURE.test(error.message)) return
-    this.ctx.localAgent.reportAuthFailure('kimi', error.message.split('\n').find(line => line.trim() !== '') ?? error.message)
+    this.ctx.localAgent.reportAuthFailure('kimi', error.message.split('\n').find(line => line.trim() !== '') ?? error.message, scope)
   }
 
   /**
@@ -2732,15 +2751,18 @@ export class KimiAcpLiveDriver {
       noteMirrorUsage(last)
     }
 
+    let failureDiagnostic: string | undefined
     const result: Promise<SubagentResult> = settleRunResult({
       attempt: () => Promise.race([attempt, abortBranch]),
       collectOutput,
+      collectDiagnostic: () => failureDiagnostic,
       cancelled: () => runAbort.signal.aborted,
       onError: (error: Error, stopReason: SubagentStopReason) => {
+        failureDiagnostic = error.message
         const diagnostics = runtime?.diagnostics ?? ''
         const suffix = diagnostics === '' ? '' : `; ${diagnostics}`
         this.ctx.logger.warn(`subagent-kimi: live round failed (${stopReason}): ${error.message}${suffix}`)
-        this.reportAuthIfShaped(error)
+        this.reportAuthIfShaped(error, spec.scope)
       },
       signal: request.signal,
       onAbort,
@@ -2793,7 +2815,7 @@ export class KimiAcpLiveDriver {
         toolSteps.clear()
         activeStream = undefined
         if (pending.length > 0) persist()
-        closeMirrorTurn(childSession, turn, settled.stopReason, 'the live round did not complete')
+        closeMirrorTurn(childSession, turn, settled.stopReason, settled.diagnostic ?? 'the live round did not complete')
         await this.recordRoundContext(childSession, roundContext, wireFrom, turnStartedAt)
       }
       streamPublisher?.dispose()

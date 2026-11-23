@@ -385,6 +385,7 @@ export class ClaudeCliProvider implements SubagentProvider {
           homeDir,
           childSession,
           executionId,
+          ...scope === undefined ? {} : { scope },
           ...configuration === undefined ? {} : { configuration: configuration.resolved },
           parentSessionId: request.parent.session.id,
           // A fresh delegation naming a model is NOT exec-only: the model
@@ -524,6 +525,7 @@ export class ClaudeCliProvider implements SubagentProvider {
             homeDir,
             childSession,
             executionId: intent.execution?.executionId,
+            ...scope === undefined ? {} : { scope },
             ...configuration === undefined ? {} : { configuration: configuration.resolved },
             parentSessionId: request.parent.session.id,
             resume: { cliSessionId: intent.cliSessionId, turn: nextTurn },

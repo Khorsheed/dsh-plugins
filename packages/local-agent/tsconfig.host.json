@@ -12,6 +12,7 @@
     "src/cli-version.ts",
     "src/container.ts",
     "src/env.ts",
+    "src/credential-hint.ts",
     "src/types.ts",
     "src/tool-timing.ts",
     "src/model-stream.ts",

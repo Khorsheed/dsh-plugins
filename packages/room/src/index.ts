@@ -2548,7 +2548,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       return JSON.stringify({
         room: false,
         note: 'This session is not a room yet. room_invite promotes it into one: no other setup is needed.',
-        providers: offered.providers.map(entry => ({ provider: entry.provider, name: entry.displayName, ...entry.authenticated ? {} : { loggedOut: true } })),
+        providers: offered.providers.map(entry => ({ provider: entry.provider, name: entry.displayName, ...entry.authenticated ? {} : { credentialUnavailable: true } })),
         ...offered.presets === undefined ? {} : { modes: offered.presets.map(entry => ({ id: entry.id, ...entry.name === undefined ? {} : { name: entry.name } })) },
         ...offered.sessionPreset === undefined ? {} : { sessionMode: offered.sessionPreset },
       })

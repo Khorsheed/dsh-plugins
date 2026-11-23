@@ -15,7 +15,7 @@ import { claudeDirectory } from './model-catalog.ts'
  * Auth discipline (a hard requirement): the resident process runs under the
  * family's scoped `CLAUDE_CONFIG_DIR` plus the resolved endpoint credential's
  * `ANTHROPIC_*` variables (the scope's endpoint-auth.json over the plugin
- * config — the exec path's exact env rule, resolved per spawn). The driver
+ * config — resolved per round, with a changed fingerprint forcing a respawn). The driver
  * never touches the user's global `~/.claude` and never runs any `auth` verb.
  *
  * Protocol facts (all probed): the first stdin `user` message triggers
@@ -64,7 +64,7 @@ import { claudeDirectory } from './model-catalog.ts'
 import { ClaudeControlRequests } from './control-requests.ts'
 import { ClaudeContextTracker } from './context-reading.ts'
 import { StringDecoder } from 'node:string_decoder'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import type { ContentBlock, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
@@ -94,6 +94,7 @@ import {
 } from '@khorsheed/dsh-local-agent'
 import type { Config } from './index.ts'
 import {
+  CLAUDE_AUTH_FAILURE,
   claudeMirrorSource,
   claudeLineText,
   claudeSubagentParentId,
@@ -194,6 +195,8 @@ export interface ClaudeLiveRoundSpec {
   readonly cwd: string
   /** The `claude-code` harness's scoped home, injected as `CLAUDE_CONFIG_DIR`. */
   readonly homeDir: string
+  /** The named credential scope this round belongs to; absent means the default scope. */
+  readonly scope?: string | undefined
   /** dsh subagent session recording this delegation (always live on this path). */
   readonly childSession: Session
   /** The delegating session (member-channel registration). */
@@ -224,6 +227,14 @@ function thrown(value: unknown): Error {
   return value instanceof Error ? value : new Error(String(value))
 }
 
+function endpointFingerprint(endpoint: ClaudeEndpointAuth | undefined): string {
+  return createHash('sha256').update(JSON.stringify([
+    endpoint?.baseUrl,
+    endpoint?.apiKey,
+    endpoint?.authToken,
+  ])).digest('hex')
+}
+
 function delay(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms))
 }
@@ -243,6 +254,8 @@ class ClaudeLiveRuntime {
   /** The model this runtime's process was spawned with (undefined = no flag). */
   configurationKey: string | undefined
   model: string | undefined
+  /** In-memory only: the endpoint and key material this process was spawned with. */
+  endpointFingerprint: string | undefined
   /** Serializes turns per member (converge-before-next-message). */
   turnChain: Promise<unknown> = Promise.resolve()
   /** The active round's event sink; installed per round, cleared at settle. */
@@ -429,10 +442,10 @@ export class ClaudeLiveDriver {
     private readonly ctx: Context,
     private readonly config: Pick<Config, 'permissionMode'> & {
       /**
-       * Resolver for the spawn's endpoint credential (endpoint-auth.ts: the
+       * Resolver for the round's endpoint credential (endpoint-auth.ts: the
        * member's scoped endpoint-auth.json over the plugin config triple),
-       * read per RUNTIME SPAWN — a key rotation reaches the resident process
-       * at its next respawn. Absent, no `ANTHROPIC_*` variables are set.
+       * read per ROUND — a changed fingerprint retires the resident process
+       * before this round. Absent, no `ANTHROPIC_*` variables are set.
        */
       endpoint?: (homeDir: string) => Promise<ClaudeEndpointAuth>
       liveIdleMs?: number
@@ -559,25 +572,32 @@ export class ClaudeLiveDriver {
     return this.subagentMirrors.get(childSessionId)
   }
 
-  private ensureRuntime(spec: ClaudeLiveRoundSpec, signal: AbortSignal): Promise<ClaudeLiveRuntime> {
+  private async ensureRuntime(spec: ClaudeLiveRoundSpec, signal: AbortSignal): Promise<ClaudeLiveRuntime> {
     const key = String(spec.childSession.id)
     this.lastSpecs.set(key, spec)
+    const endpoint = await this.config.endpoint?.(spec.homeDir)
+    const endpointKey = endpointFingerprint(endpoint)
     const existing = this.runtimes.get(key)
     if (existing !== undefined && !existing.dead && existing.model === this.spawnModel(key, spec)
-      && existing.configurationKey === (spec.configuration === undefined ? undefined : JSON.stringify(spec.configuration))) {
+      && existing.configurationKey === (spec.configuration === undefined ? undefined : JSON.stringify(spec.configuration))
+      && existing.endpointFingerprint === endpointKey) {
       this.clearIdleTimer(key)
-      return Promise.resolve(existing)
+      return existing
     }
     if (existing !== undefined) this.runtimes.delete(key)
     const pending = this.ensuring.get(key)
-    if (pending !== undefined) return pending
+    if (pending !== undefined) {
+      return pending.then(runtime => runtime.endpointFingerprint === endpointKey
+        ? runtime
+        : this.ensureRuntime(spec, signal))
+    }
     // A live runtime bound to a DIFFERENT model than this round would spawn
     // with (a composer switch the broker did not retire eagerly, or a
     // delegation naming its own model) is retired first — the respawn resumes
     // the same CLI session from disk, so the conversation carries over.
     const retire = existing !== undefined && !existing.dead ? existing.reclaim() : Promise.resolve()
     const spawn = retire
-      .then(() => this.spawnRuntime(spec, signal))
+      .then(() => this.spawnRuntime(spec, signal, endpoint, endpointKey))
       .finally(() => { this.ensuring.delete(key) })
     this.ensuring.set(key, spawn)
     return spawn
@@ -713,15 +733,16 @@ export class ClaudeLiveDriver {
    * so spawn failure is the only breaker trip here; the init wait lives in
    * the round's accept window.
    */
-  private async spawnRuntime(spec: ClaudeLiveRoundSpec, signal: AbortSignal): Promise<ClaudeLiveRuntime> {
+  private async spawnRuntime(
+    spec: ClaudeLiveRoundSpec,
+    signal: AbortSignal,
+    endpoint: ClaudeEndpointAuth | undefined,
+    endpointKey: string,
+  ): Promise<ClaudeLiveRuntime> {
     const key = String(spec.childSession.id)
     if (this.disposed) {
       throw new LiveChannelUnavailableError('the live driver is disposed')
     }
-    // The endpoint credential is resolved per spawn (the scope's
-    // endpoint-auth.json over the plugin config): a key rotation reaches the
-    // resident runtime at its next respawn, with no reload and no reconcile.
-    const endpoint = await this.config.endpoint?.(spec.homeDir)
     // The member bridge rides the spawn argv (`--mcp-config` + `--allowedTools`),
     // exactly as in the exec path; the resident process serves one member, so
     // its token lives with the process.
@@ -776,6 +797,7 @@ export class ClaudeLiveDriver {
     const runtime = new ClaudeLiveRuntime(child, message => { this.ctx.logger.warn(message) })
     runtime.model = model
     runtime.configurationKey = spec.configuration === undefined ? undefined : JSON.stringify(spec.configuration)
+    runtime.endpointFingerprint = endpointKey
     runtime.onDead = () => {
       // Delete only OUR registration (crash-then-respawn interleave safety).
       if (this.runtimes.get(key) === runtime) this.runtimes.delete(key)
@@ -1477,14 +1499,20 @@ export class ClaudeLiveDriver {
       return { output, stopReason: 'completed' as const }
     })
 
+    let failureDiagnostic: string | undefined
     const result: Promise<SubagentResult> = settleRunResult({
       attempt: () => Promise.race([attempt, abortBranch]),
       collectOutput,
+      collectDiagnostic: () => failureDiagnostic,
       cancelled: () => runAbort.signal.aborted,
       onError: (error: Error, stopReason: SubagentStopReason) => {
+        failureDiagnostic = error.message
         const diagnostics = runtime?.diagnostics ?? ''
         const suffix = diagnostics === '' ? '' : `; ${diagnostics}`
         this.ctx.logger.warn(`subagent-claude: live round failed (${stopReason}): ${error.message}${suffix}`)
+        if (CLAUDE_AUTH_FAILURE.test(error.message)) {
+          this.ctx.localAgent.reportAuthFailure('claude-code', error.message.split('\n').find(line => line.trim() !== '') ?? error.message, spec.scope)
+        }
       },
       signal: request.signal,
       onAbort,
@@ -1515,7 +1543,7 @@ export class ClaudeLiveDriver {
           finalizeStreams(oldest, cutOff, last)
         }
         activeStream = undefined
-        closeMirrorTurn(childSession, turn, settled.stopReason, 'the live round did not complete')
+        closeMirrorTurn(childSession, turn, settled.stopReason, settled.diagnostic ?? 'the live round did not complete')
         // The member's occupancy, so the room's and the composer's ring read
         // Claude Code like the other CLIs.
         const reading = contextTracker.reading()

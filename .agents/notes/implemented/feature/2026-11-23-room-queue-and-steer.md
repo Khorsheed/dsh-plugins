@@ -37,6 +37,8 @@ This is intentionally not a redesign of goals, plans, background activity or sta
 - The real Room preview components were exercised in Chromium at 1280×900 and 390×844 with the official ui-theme sprite. Editing retained `@codex`, deletion removed the panel, and steering removed the row with no absorption stage; the final console had zero errors. The preview initially exposed a missing sprite and an unreadable dark fallback, both fixed and visually rechecked.
 - A fully assembled isolated host also passed the real Kimi queue flow: two messages collapsed, editing retained `@Builder`, removal left the queue, and steering remained disabled as required. Codex and Claude both reached their live endpoints, but returned `usage_limit_exceeded` / `Credit balance is too low` before a steer could be accepted.
 
+- After merging mainline credential-lifecycle commit `42f3958f5`, `DSH_HARNESS="$HOME/code/deepseek-harness" pnpm gate` passed all 17 steps: the repository build and test steps, 396 script tests, and all 45 package tarballs. Claude fresh and resume calls retain both credential scope and execution id. The cold-install/CI-only coverage is not claimed.
+
 ## Deferred
 
 Codex and Claude could not complete a model round because of endpoint quota/credit, so actual accepted steering and model consumption remain unverified. Kimi is intentionally queue-only. Native DSH steering was not exercised with a live model. Production 3080 acceptance is tracked separately from these source-level checks.

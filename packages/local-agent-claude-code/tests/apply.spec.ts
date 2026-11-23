@@ -371,27 +371,29 @@ describe('local-agent-claude-code endpoint auth', () => {
 })
 
 describe('local-agent-claude-code endpointAuth face', () => {
-  it('reads the resolved per-field state with secrets as booleans', async () => {
+  it('reads the resolved per-field state with secrets as booleans and a masked hint', async () => {
     const { home, registered } = mount({}, { baseUrl: 'https://relay.example.com', apiKey: 'sk-deploy' })
-    await expect(registered[0]!.endpointAuth!.read(home)).resolves.toEqual({
+    const state = await registered[0]!.endpointAuth!.read(home)
+    expect(state).toMatchObject({
       baseUrl: 'https://relay.example.com',
       apiKeySet: true,
       authTokenSet: false,
     })
+    expect(state.apiKeyHint).toMatch(/^… · [0-9a-f]{8}$/)
   })
 
   it('writes edits into the scope file (set, leave, clear) and answers the post-write state', async () => {
     const { home, registered } = mount()
     const face = registered[0]!.endpointAuth!
     await face.write(home, { baseUrl: 'https://relay.example.com', apiKey: 'sk-scope' })
-    await expect(face.read(home)).resolves.toEqual({ baseUrl: 'https://relay.example.com', apiKeySet: true, authTokenSet: false })
+    await expect(face.read(home)).resolves.toMatchObject({ baseUrl: 'https://relay.example.com', apiKeySet: true, authTokenSet: false })
     // The file on disk carries the credential (0600), never the profile.
     const onDisk = JSON.parse(readFileSync(join(home, 'endpoint-auth.json'), 'utf8')) as Record<string, string>
     expect(onDisk).toEqual({ baseUrl: 'https://relay.example.com', apiKey: 'sk-scope' })
     expect(statSync(join(home, 'endpoint-auth.json')).mode & 0o777).toBe(0o600)
     // Leave apiKey, clear baseUrl.
     await face.write(home, { baseUrl: null })
-    await expect(face.read(home)).resolves.toEqual({ apiKeySet: true, authTokenSet: false })
+    await expect(face.read(home)).resolves.toMatchObject({ apiKeySet: true, authTokenSet: false })
     // Clearing the last field removes the file.
     await face.write(home, { apiKey: null })
     expect(existsSync(join(home, 'endpoint-auth.json'))).toBe(false)

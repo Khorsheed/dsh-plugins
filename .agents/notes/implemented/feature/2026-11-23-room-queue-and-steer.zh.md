@@ -37,6 +37,8 @@ headless wire 新增可选的 `turn/steer`；旧端点的 unknown-method 会映�
 - 真实 Room 预览组件在 Chromium 的 1280×900 与 390×844 下使用官方 ui-theme sprite 验收。编辑保留 `@codex`，删除移除面板，插话立即离队且无吸收阶段；最终 console 零错误。预览初次暴露了 sprite 缺失与深色回退色不可读，均已修复并重新检查。
 - 完整组合的隔离宿主也通过了真实 Kimi 队列流程：两条消息折叠、编辑保留 `@Builder`、删除离队、插话按预期禁用。Codex 与 Claude 都到达了 live 端点，但在能够接受插话之前分别返回 `usage_limit_exceeded` 和 `Credit balance is too low`。
 
+- 合并 main 的凭据生命周期提交 `42f3958f5` 后，`DSH_HARNESS="$HOME/code/deepseek-harness" pnpm gate` 的 17 个步骤全部通过：全仓 build/test、396 项脚本测试以及 45 个包的 tarball 校验。Claude 的 fresh 与 resume 调用都保留凭据 scope 和 execution id。未宣称仅冷安装或 CI 能覆盖的验证。
+
 ## Deferred
 
 Codex 与 Claude 因端点额度/余额限制未能完成模型轮次，因此真实接受的插话及模型消费仍未验证。Kimi 按设计只排队。原生 DSH 未使用 live 模型验证插话。生产 3080 验收单独记录，不由上述源码级检查替代。

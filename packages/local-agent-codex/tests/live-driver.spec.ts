@@ -1256,19 +1256,49 @@ describe('codex live driver review fixes', () => {
     await m.driver.disposeAll()
   })
 
-  it('reports auth-shaped turn failures to the registry mark', async () => {
+  it('respawns onto a rotated endpoint credential and resumes the same thread', async () => {
+    let endpoint = { baseUrl: 'https://relay-old.example/v1', apiKey: 'sk-old' }
+    const m = mount({ config: { sandbox: 'workspace-write', endpoint: async () => endpoint } })
+    const child = Session.create(SessionId('child-codex-credential-rotation'))
+    const firstFake = new FakeAppServer({ turn: () => ({ items: answerItems('第一条') }) })
+    m.queueChild(firstFake)
+    const first = await m.driver.startRound(request() as never, roundSpec(m, child))
+    expect((await first.result).stopReason).toBe('completed')
+
+    endpoint = { baseUrl: 'https://relay-new.example/v1', apiKey: 'sk-new' }
+    m.queueChild(new FakeAppServer({ turn: () => ({ items: answerItems('第二条') }) }))
+    const second = await m.driver.startRound(
+      request({ prompt: '继续' }) as never,
+      roundSpec(m, child, { resume: { cliSessionId: 'thread-1', turn: 2 } }),
+    )
+    expect((await second.result).stopReason).toBe('completed')
+    expect(m.spawns).toHaveLength(2)
+    expect(m.spawns[0]!.spec.env).toMatchObject({ OPENAI_API_KEY: 'sk-old' })
+    expect(m.spawns[1]!.spec.env).toMatchObject({ OPENAI_API_KEY: 'sk-new' })
+    expect(m.spawns[1]!.spec.argv).toContain('model_providers.dsh-endpoint={name="dsh-endpoint",base_url="https://relay-new.example/v1",env_key="OPENAI_API_KEY",wire_api="responses"}')
+    expect(m.spawns[1]!.fake!.requests.map(r => r.method)).toEqual(['initialize', 'thread/resume', 'turn/start'])
+    expect(firstFake.stdinEnded).toBe(true)
+    await m.driver.disposeAll()
+  })
+
+  it('reports auth-shaped turn failures to the registry mark with their scope and diagnostic', async () => {
     const m = mount()
     const child = Session.create(SessionId('child-codex-fix3'))
     const authMarks: string[][] = []
-    const registry = m.ctx.localAgent as unknown as { reportAuthFailure?: (h: string, d: string) => void }
-    registry.reportAuthFailure = (h, d) => { authMarks.push([h, d]) }
+    const registry = m.ctx.localAgent as unknown as { reportAuthFailure?: (h: string, d: string, scope?: string) => void }
+    registry.reportAuthFailure = (h, d, scope) => { authMarks.push([h, d, scope ?? '']) }
     m.queueChild(new FakeAppServer({
       turn: () => ({ status: 'failed', errorMessage: '401 Unauthorized: invalid access token', items: [] }),
     }))
-    const run = await m.driver.startRound(request() as never, roundSpec(m, child))
-    expect((await run.result).stopReason).toBe('error')
+    const run = await m.driver.startRound(request() as never, { ...roundSpec(m, child), scope: 'eval-a' })
+    const settled = await run.result
+    expect(settled.stopReason).toBe('error')
+    expect(settled.diagnostic).toContain('401 Unauthorized')
+    expect(child.snapshotEvents().find(e => e.type === 'turn/end')?.data).toMatchObject({
+      reason: { kind: 'error', error: { message: expect.stringContaining('401 Unauthorized') } },
+    })
     expect(authMarks).toHaveLength(1)
-    expect(authMarks[0]![0]).toBe('codex')
+    expect(authMarks[0]).toEqual(['codex', expect.stringContaining('401 Unauthorized'), 'eval-a'])
     await m.driver.disposeAll()
   })
 
