@@ -30,4 +30,31 @@ describe('mobile hero geometry', () => {
     expect(computed.flexWrap).toBe('wrap')
     expect(computed.padding).toBe('6px 18px')
   })
+
+  it('centers picker sheets only when the viewport has room in both dimensions', () => {
+    const style = document.createElement('style')
+    style.dataset.mobileTestStyle = ''
+    style.textContent = MOBILE_CSS
+    document.head.append(style)
+    const media = Array.from(style.sheet!.cssRules).find((rule): rule is CSSMediaRule => rule.type === CSSRule.MEDIA_RULE
+      && (rule as CSSMediaRule).conditionText.replaceAll(' ', '') === '(min-width:768px)and(min-height:600px)')
+    expect(media).toBeDefined()
+    const centered = Array.from(media!.cssRules).find((rule): rule is CSSStyleRule => rule.type === CSSRule.STYLE_RULE
+      && (rule as CSSStyleRule).selectorText === 'html[data-dsh-mobile] [data-mobile-picker]')
+    expect(centered).toBeDefined()
+    expect(centered!.style.transform).toBe('translateY(-50%)')
+    expect(centered!.style.maxHeight).toBe('min(calc(var(--mobile-height,100dvh) - 48px),720px)')
+    expect(centered!.style.borderRadius).toBe('26px')
+  })
+
+  it('lets preset descriptions use the full menu item content width', () => {
+    const style = document.createElement('style')
+    style.dataset.mobileTestStyle = ''
+    style.textContent = '[data-mobile-picker=preset] [role=menuitem] > span > span:first-child { max-width:280px; }' + MOBILE_CSS
+    document.head.append(style)
+    document.documentElement.setAttribute('data-dsh-mobile', '')
+    document.body.innerHTML = '<div role="menu" data-mobile-picker="preset"><button role="menuitem"><span><span><span>标准模式</span><span>处理代码、文件和资料，适合大多数任务。</span></span></span></button></div>'
+    const copy = document.querySelector<HTMLElement>('[role=menuitem] > span > span:first-child')!
+    expect(getComputedStyle(copy).maxWidth).toBe('none')
+  })
 })

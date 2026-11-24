@@ -430,6 +430,10 @@ html[data-dsh-mobile] [data-mobile-rename-dialog] input:focus { outline:none; bo
 [data-mobile-rename-dialog] [data-mobile-primary] { background:var(--mobile-accent); color:white; border-radius:22px; padding-inline:22px; }
 html[data-dsh-mobile] [data-mobile-picker=preset] [role=menuitem] { border-radius:0; }
 html[data-dsh-mobile] [data-mobile-picker=preset] [data-mobile-picker-divider] { border-top:1px solid var(--mobile-edge); margin-top:8px; padding-top:20px; }
+html[data-dsh-mobile] [data-mobile-picker=preset] [role=menuitem] > span > span:first-child { max-width:none; }
+@media (min-width:768px) and (min-height:600px) {
+ html[data-dsh-mobile] [data-mobile-picker] { inset:calc(var(--mobile-top,0px) + var(--mobile-height,100dvh) / 2) 0 auto!important; transform:translateY(-50%); max-height:min(calc(var(--mobile-height,100dvh) - 48px),720px)!important; border-radius:26px; padding:20px; box-shadow:0 24px 80px #0004; }
+}
 
 [data-mobile-directory] { width:min(100%,520px); height:min(78dvh,720px); max-height:calc(var(--mobile-height,100dvh) - 24px); margin:auto auto 0; padding:20px 22px max(16px,env(safe-area-inset-bottom)); border-radius:28px 28px 0 0; color:var(--dsw-alias-label-primary); background:var(--mobile-face,var(--dsw-alias-bg-base)); }
 [data-mobile-directory][open] { display:flex; flex-direction:column; }
