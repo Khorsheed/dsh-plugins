@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/quote/docs/reference.en.md
-packages/quote/docs/reference.en.md: 18de86874315d9c5e9f34f0b90fff5976b115c7c
-packages/quote/docs/reference.md: c37a6ae0ec6f756f1b7464718dc5fd379c54da9c
+packages/quote/docs/reference.en.md: 8eeec8448b9ad651fac830ca3454f8b1beb161ae
+packages/quote/docs/reference.md: c51b83c055d5e55256b39066b979b840255f509c

@@ -117,6 +117,15 @@ describe('QuoteTextNode (the transcript card)', () => {
     expect(document.querySelector('span[class*="body"]')?.textContent).toBe('上\n\n下')
   })
 
+  it('renders inline and display formulas inside the valid inline card', () => {
+    card(['> 求 $x^2$ 与', String.raw`> $$\frac{a}{b}$$`, '> —— 引用自「A」'].join('\n'), 'A')
+    const body = document.querySelector('span[class*="body"]')
+    expect(body?.querySelectorAll('math')).toHaveLength(2)
+    expect(body?.querySelectorAll('math[display="block"]')).toHaveLength(1)
+    expect(body?.querySelector('div')).toBeNull()
+    expect(body?.textContent).not.toContain('$')
+  })
+
   it('renders the source row in the CURRENT locale for an en wire block', () => {
     card('> hello\n> — quoted from “Notes”', 'Notes')
     expect(screen.getByText(zh['card.source'].replace('{label}', 'Notes'))).toBeTruthy()
