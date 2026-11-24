@@ -110,3 +110,57 @@ describe('the card data a plugin hands', () => {
     expect(go).toHaveBeenCalledWith(dest)
   })
 })
+
+
+describe('TurnSummaryTail connection recovery', () => {
+  afterEach(() => { vi.useRealTimers() })
+
+  function fixture(initial: 'connected' | 'connecting' | 'disconnected') {
+    const listeners = new Set<() => void>()
+    let state = initial
+    const connection = { state: {
+      getSnapshot: () => state,
+      subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } },
+    } }
+    return {
+      connection,
+      change(next: typeof state) { state = next; for (const listener of listeners) listener() },
+    }
+  }
+
+  async function renderTail(connection: ReturnType<typeof fixture>['connection'], load: (turn: { readonly sessionId: string; readonly turn: number }) => Promise<null>) {
+    const { TurnSummaryTail } = await import('../src/client/card.tsx')
+    render(<TurnSummaryTail
+      turn={{ data: { get: () => ({ turn: 3, ended: true }) } }}
+      sessionId="s1" turnKey="game/summary" kind="game" load={load} connection={connection}
+      copy={() => copy} go={() => undefined}
+    />)
+  }
+
+  it('waits for a ready connection, then reads once and retains the settle read', async () => {
+    vi.useFakeTimers()
+    const wire = fixture('disconnected')
+    const load = vi.fn(async () => null)
+    await renderTail(wire.connection, load)
+    expect(load).not.toHaveBeenCalled()
+    await act(async () => { vi.advanceTimersByTime(5000) })
+    expect(load).not.toHaveBeenCalled()
+    await act(async () => { wire.change('connected') })
+    expect(load).toHaveBeenCalledTimes(1)
+    await act(async () => { vi.advanceTimersByTime(1500) })
+    expect(load).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not overlap the settle read with a slow initial request', async () => {
+    vi.useFakeTimers()
+    const wire = fixture('connected')
+    let finish!: () => void
+    const load = vi.fn(() => new Promise<null>((resolve) => { finish = () => { resolve(null) } }))
+    await renderTail(wire.connection, load)
+    expect(load).toHaveBeenCalledTimes(1)
+    await act(async () => { vi.advanceTimersByTime(1500) })
+    expect(load).toHaveBeenCalledTimes(1)
+    await act(async () => { finish() })
+    expect(load).toHaveBeenCalledTimes(2)
+  })
+})
