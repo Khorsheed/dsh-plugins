@@ -11,6 +11,7 @@ import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots
 // Type-only: pulls this plugin's UserTextDataMap merge ('quote-block').
 import { unquoteLine } from './usertext.ts'
 import type {} from './locales.ts'
+import { QuoteMathText } from './math.tsx'
 import css from './QuoteTextNode.module.css'
 
 /** Full props of the 'quote-block' keyed user-text node renderer. */
@@ -30,7 +31,7 @@ export function QuoteTextNode({ node, t }: QuoteTextNodeProps): ReactNode {
   const { label, ref } = node.data
   return (
     <span className={css.quote}>
-      <span className={css.body}>{body}</span>
+      <span className={css.body}><QuoteMathText text={body} /></span>
       {label !== undefined && <span className={css.source} title={ref}>{t('card.source', { label })}</span>}
     </span>
   )

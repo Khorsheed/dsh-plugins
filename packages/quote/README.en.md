@@ -14,8 +14,8 @@ To follow up on a passage from an assistant reply or a file preview, you used to
 - **The source comes along**: a quote from an assistant reply carries the current chat title, while a file or article quote carries its own name or title, so the agent knows exactly which passage you mean.
 - **Your half-written message stays intact**: if the composer already has text, the quote goes after it as a new paragraph, never over it; the quote ends with a line break, so whatever you type next is your question.
 - **Check or remove what you quoted**: in the composer the quote is a small tag — click it to see the full text, then “Delete quote” to remove the whole tag without touching anything else you wrote.
-- **Easy to spot once sent**: in the sent message the quote shows as a card with its source.
-- **Or just copy**: "Copy" takes the original text to the clipboard.
+- **Easy to spot once sent**: in the sent message the quote shows as a card with its source, with math still typeset.
+- **Or just copy**: "Copy" takes the text to the clipboard, including complete LaTeX for formulas.
 - **Other plugins add their own options**: with the canvas installed the menu gains "Save as canvas card"; with the reader installed, articles gain "Take a note".
 
 <img src="https://raw.githubusercontent.com/Khorsheed/dsh-basic/main/docs/screenshots/quote-2.png" width="560" alt="the same quote menu floating over a selection in the file preview panel">
@@ -32,7 +32,7 @@ Quote comes with Basic Essentials. Once installed, open any session and select s
 
 ## Known limitations
 
-- Quotes are plain text: tables and code blocks become ordinary text, and a quote does not link back to its original spot.
+- Math stays typeset; tables and code blocks become ordinary text, and a quote does not link back to its original spot.
 - The quote tag in the composer is one block — you can't edit it letter by letter; Backspace removes it whole.
 - Scrolling or zooming closes the menu; just select again.
 

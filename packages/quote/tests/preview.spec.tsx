@@ -35,6 +35,17 @@ describe('QuotePreview', () => {
     expect(dialog.textContent).toContain('第一行\n第二行\n\n第三段')
   })
 
+  it('renders a quoted formula instead of exposing its TeX delimiters', () => {
+    const preview = bench()
+    act(() => preview.show({ title: '引用「数学」', body: String.raw`求 $\lim_{x\to 0}\frac{1-\cos x}{x^2}$ 的值` }))
+    const dialog = screen.getByRole('dialog')
+    expect(dialog.querySelector('math')).not.toBeNull()
+    expect(dialog.querySelector('annotation[encoding="application/x-tex"]')?.textContent).toBe(String.raw`\lim_{x\to 0}\frac{1-\cos x}{x^2}`)
+    expect(dialog.textContent).toContain('求 ')
+    expect(dialog.textContent).toContain(' 的值')
+    expect(dialog.textContent).not.toContain('$')
+  })
+
   it('closes a located quote with its locator row, and shows none without one', () => {
     const preview = bench()
     act(() => preview.show({ title: '引用「README.md」', body: '正文', location: '/home/user/r/README.md' }))

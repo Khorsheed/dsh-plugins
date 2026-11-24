@@ -4,14 +4,12 @@
  * touch the real `window.getSelection()`.
  *
  * This IS the repo's last-resort DOM anchor (the side-chat M2 probe found no
- * official selection seam), held to the narrowest honest read: the selected
- * PLAIN TEXT and its bounding rect. The one structural judgment is the
- * exclusion the gesture itself requires — a selection inside an editable
- * (input, textarea, contenteditable) is the user's editing, not a quote
- * source, and a selection inside the menu's own root is the user interacting
- * with the menu. Host DOM redesigns can only defeat the read, and the
- * fallback semantics are silent disappearance: the menu never appears,
- * nothing breaks, and the miss is logged at debug level only.
+ * official selection seam). Besides the selected text and its bounding rect,
+ * the read recognizes standard KaTeX/MathML TeX annotations, never
+ * plugin-specific DOM structure. A selection inside an editable (input,
+ * textarea, contenteditable) is the user's editing, not a quote source, and a
+ * selection inside the menu's own root is interaction with the menu. Host DOM
+ * redesigns can only defeat the read; the fallback is silent disappearance.
  *
  * @module @khorsheed/dsh-quote/client
  */
@@ -24,7 +22,7 @@ export interface SelectionRect {
   readonly height: number
 }
 
-/** One quotable selection: the plain text and where it sits in the viewport. */
+/** One quotable selection: its text (with annotated formulas as TeX) and viewport position. */
 export interface SelectionSnapshot {
   readonly text: string
   readonly rect: SelectionRect
@@ -64,6 +62,49 @@ function sourceOf(range: Range): { readonly source?: string; readonly ref?: stri
   return ref === undefined || ref === '' ? { source: label } : { source: label, ref }
 }
 
+/** The whole formula around a node, including KaTeX's display wrapper when present. */
+function closestFormula(node: Node): Element | null {
+  const element = node instanceof Element ? node : node.parentElement
+  return element?.closest('.katex-display') ?? element?.closest('.katex') ?? element?.closest('math') ?? null
+}
+
+/** Project annotated formulas in one selection to delimited TeX; retain native text otherwise. */
+function textWithTex(selection: Selection, range: Range): string {
+  const plain = selection.toString()
+  if (selection.rangeCount !== 1) return plain
+  const projected = range.cloneRange()
+  const startFormula = closestFormula(projected.startContainer)
+  if (startFormula !== null) projected.setStartBefore(startFormula)
+  const endFormula = closestFormula(projected.endContainer)
+  if (endFormula !== null) projected.setEndAfter(endFormula)
+  const fragment = projected.cloneContents()
+  const formulas = [...fragment.querySelectorAll('.katex, math')].filter(formula =>
+    formula.localName !== 'math' || formula.parentElement?.closest('.katex') == null)
+  let replaced = false
+  for (const formula of formulas) {
+    const tex = formula.querySelector('annotation[encoding="application/x-tex"]')?.textContent?.trim()
+    if (tex === undefined || tex === '') continue
+    const math = formula.localName === 'math' ? formula : formula.querySelector('math')
+    const delimiter = formula.closest('.katex-display') !== null || math?.getAttribute('display') === 'block' ? '$$' : '$'
+    formula.replaceWith(`${delimiter}${tex}${delimiter}`)
+    replaced = true
+  }
+  if (!replaced) return plain
+  const ancestor = projected.commonAncestorContainer
+  const doc = ancestor.ownerDocument ?? (ancestor instanceof Document ? ancestor : null)
+  if (doc === null) return plain
+  const root = ancestor instanceof Element ? ancestor : ancestor.parentElement ?? doc.body
+  const container = doc.createElement('div')
+  container.style.cssText = 'position:fixed;top:0;left:-100000px;pointer-events:none'
+  container.append(fragment)
+  root.append(container)
+  try {
+    return container.innerText
+  } finally {
+    container.remove()
+  }
+}
+
 /** Sink for selection updates; `null` hides the menu. */
 export type SelectionListener = (snapshot: SelectionSnapshot | null) => void
 
@@ -94,8 +135,8 @@ export function classifySelection(
   own: (node: Node) => boolean,
 ): SelectionSnapshot | null {
   if (selection === null || selection.isCollapsed || selection.rangeCount === 0) return null
-  const text = selection.toString()
-  if (text.trim() === '') return null
+  const plain = selection.toString()
+  if (plain.trim() === '') return null
   const anchor = selection.anchorNode
   if (anchor !== null && (own(anchor) || isInteractive(anchor))) return null
   const focus = selection.focusNode
@@ -103,7 +144,7 @@ export function classifySelection(
   const range = selection.getRangeAt(0)
   const rect = range.getBoundingClientRect()
   return {
-    text,
+    text: textWithTex(selection, range),
     rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
     ...sourceOf(range),
   }
