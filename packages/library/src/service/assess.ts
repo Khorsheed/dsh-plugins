@@ -315,7 +315,7 @@ export class LibraryServiceAssess extends LibraryServicePages {
     if ('error' in project) return project
     const assessment = this.store.readAssessment(project.value.id, request.assessmentId)
     const question = assessment?.questions?.find(candidate => candidate.id === request.questionId)
-    if (question?.kind !== 'free') return refuse('invalid', 'only a free-response question has a revisable sitting answer')
+    if (question?.kind !== 'free' && !(question?.kind === 'fill' && request.content.kind === 'handwriting')) return refuse('invalid', 'only free-response answers and handwritten fill answers are revisable')
     if (request.content.kind === 'handwriting' && request.content.attachment.mediaType !== 'image/png') return refuse('invalid', 'a handwriting preview must be image/png')
     return await this.mutate(project.value.id, () => {
       const current = this.store.readSitting(project.value.id, request.assessmentId) ?? { assessmentId: request.assessmentId, answers: {}, updatedAt: '' }
@@ -376,7 +376,7 @@ export class LibraryServiceAssess extends LibraryServicePages {
     }
   }
 
-  /** Settle only when every free answer still has a current review. */
+  /** Settle when every handwritten answer has a current review and every other answer has a local judgment. */
   async finishSitting(request: { projectId: string; assessmentId: string; verdicts: readonly LibraryVerdict[] }): Promise<LibraryOutcome<LibraryAssessResult>> {
     this.assertAlive('finishSitting')
     const project = this.readProjectOrRefusal(request.projectId)
@@ -421,12 +421,13 @@ export class LibraryServiceAssess extends LibraryServicePages {
       for (const question of assessment.questions) {
         const local = verdicts.find(verdict => verdict.task === question.id)
         if (local?.void === true) { reviewed.push(local); continue }
-        if (question.kind !== 'free') {
+        const answer = sitting?.answers[question.id]
+        if (question.kind === 'choice' || (question.kind === 'fill' && answer?.content.kind !== 'handwriting')) {
           if (local === undefined) return refuse('invalid', `${question.id} has no local judgment`)
           reviewed.push(local)
           continue
         }
-        const review = sitting?.answers[question.id]?.review
+        const review = answer?.review
         if (review === undefined) return refuse('review-required', `${question.id} still needs a verdict on its latest answer revision`)
         reviewed.push(review.verdict)
       }

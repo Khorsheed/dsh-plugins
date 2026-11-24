@@ -12,7 +12,7 @@ import type { LibraryAnswerReview } from '../types.ts'
 /** One question's saved state in the draft. */
 export interface QuizDraftAnswer {
   readonly given: string
-  /** Judged on the spot (choice / fill); open questions stay undefined. */
+  /** Judged on the spot (choice / keyboard fill); open and handwritten answers stay undefined until reviewed. */
   readonly pass?: boolean
   readonly void?: boolean
   readonly handwriting?: HandwritingDocument

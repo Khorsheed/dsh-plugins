@@ -14,8 +14,8 @@ The hard part of teaching yourself a book is that nobody keeps you on track: you
 - **It drafts the path, you say yes**: it plans a study path from the table of contents; nothing counts until you press "Adopt as this textbook’s path". Then follow it station by station, or jump to whichever station interests you first.
 - **Snap a page, get your notes**: photograph the page you're on and your highlights and margin notes turn into cards; no copying by hand.
 - **Choose what to remember.** Open a station’s records, choose Add cards, then use a conversation or a photo and name the columns to practice. Tap a question in the station list to reveal its answer. Each question has its own schedule, shared with the project review queue.
-- **Finish a chapter, take a quiz**: questions come from what you highlighted, asked about, and got wrong; multiple choice and fill-in are marked on the spot, the coach marks the open questions.
-- **Write open answers by hand**: switch to Handwriting below the question to answer with Apple Pencil pressure, erasers and undo. The coach reviews each question; only finishing the paper changes your progress.
+- **Finish a chapter, take a quiz**: questions come from what you highlighted, asked about, and got wrong; multiple choice and typed fill-in answers are marked on the spot, the coach marks the open questions.
+- **Write fill-in and open answers by hand**: switch to Handwriting below the question to answer with Apple Pencil pressure, erasers and undo. The coach reviews each question; only finishing the paper changes your progress.
 - **Wrong answers don't get dropped**: missed questions go to "To retake", and a topic only counts as learned once you get them right.
 - **A review list every day**: the Today page lists the questions to retake and the cards due, so you know what to do the moment you open it.
 

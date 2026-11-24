@@ -14,7 +14,7 @@ iPad 上的产品形态仍是 DSH Mobile sidebar 中的 Web 图书馆，不是�
 
 同一套 Web 编辑器运行在桌面浏览器与 iPad Mobile sidebar。WebKit 通过 Pointer Events 提供 Apple Pencil 输入；编辑器保存真实笔压与合并采样，鼠标或无可用压感时使用固定值，触摸不会生成笔迹。PencilKit 实验、Provider 协议和原生壳能力已删除，不留下未使用设施。
 
-图书馆只给问答题增加紧凑的键盘／手写切换。默认仍是键盘，并保留整卷流程。未提交手写只把向量 JSON 存在 localStorage，不存 PNG base64。提交先保存 PNG 附件，再把文档、附件引用和每题 revision 存入 `sittings/<assessmentId>.json`。`library_assess` 携带 `question + revision` 时只记录反馈。新 revision 会让旧批阅失效。`finishSitting` 在项目锁内确认 Sitting 未变化，再只调用一次现有 `putAttempt` 级联。Attempt 保留答案快照和受白名单约束的附件引用，结算后删除进行中的 Sitting。
+图书馆给填空题和问答题增加紧凑的键盘／手写切换。默认仍是键盘，键盘填空保留即时本地判分，整卷流程不变。未提交手写只把向量 JSON 存在 localStorage，不存 PNG base64。提交先保存 PNG 附件，再把文档、附件引用和每题 revision 存入 `sittings/<assessmentId>.json`。`library_assess` 携带 `question + revision` 时只记录反馈。新 revision 会让旧批阅失效。`finishSitting` 在项目锁内确认 Sitting 未变化，再只调用一次现有 `putAttempt` 级联。Attempt 保留答案快照和受白名单约束的附件引用，结算后删除进行中的 Sitting。
 
 画布的创建／编辑请求采用 `TextContent | HandwritingContent`。已有文本卡继续使用 `text`；新手写卡保存共享 `handwriting` 文档，且文本恒为空，二者不混排。卡板顶部和底部新建入口都选择类型。阅读／编辑／源码分别展示手写预览、共享编辑器和结构化 JSON，编辑器内不提供类型转换。类型参考稿为纯 Markdown。`text-blocks.ts` 只处理文本图片并过滤旧 `draw://` 指针；`blocks.ts`、`raster.ts`、`client/draw.ts`、`BlockEditor`、`CardPad`、`DrawFigure`、多手绘 id 和混排行为已删除，不做旧手写迁移。
 
@@ -41,7 +41,7 @@ iPad 上的产品形态仍是 DSH Mobile sidebar 中的 Web 图书馆，不是�
 ## Testing
 
 - 共享手写：构建及 21 项测试通过，覆盖压感、空合并采样回退和触摸拒绝。
-- 图书馆：构建及 257 项测试通过，覆盖过期批阅、单题不提前过关、整卷一次 Attempt、答案快照、图片白名单、草稿恢复和 revision 失效。
+- 图书馆：构建及 263 项测试通过，覆盖填空／问答手写、键盘填空本地判分、过期批阅、单题不提前过关、整卷一次 Attempt、答案快照、图片白名单、草稿恢复和 revision 失效。
 - 画布：构建及 578 项测试通过，覆盖单内容持久化、外层文本／手写创建、预览、源码编辑和文本图片。
-- 仓库脚本：394 项测试通过；包独立性、包清单、hygiene、面板和 Agent Note 检查通过。
+- 仓库脚本：396 项测试通过；包独立性、包清单、hygiene、面板和 Agent Note 检查通过。
 - 图书馆 sidebar 与画布详情均完成真实浏览器验收：切换手写、绘制、提交／保存并看到结果，控制台无错误。Apple Pencil 真机验收仍待完成。

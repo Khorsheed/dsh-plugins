@@ -314,6 +314,26 @@ describe('QuizView handwriting answers', () => {
     expect(screen.queryByRole('button', { name: '提交手写答案' })).toBeNull()
   })
 
+  it('offers handwritten review on fill questions without changing choices', async () => {
+    const { putSittingAnswer, putAttempt } = mount([
+      question('q1', 'choice', { options: ['甲选项', '乙选项'] }),
+      question('f1', 'fill'),
+    ])
+    await screen.findByText('f1 的题干')
+    const choice = document.querySelector('[data-question="q1"]')!
+    const fill = document.querySelector('[data-question="f1"]')!
+    expect(within(choice).queryByRole('button', { name: '手写' })).toBeNull()
+    expect(within(fill).getByRole('textbox')).toBeTruthy()
+    fireEvent.click(within(fill).getByRole('button', { name: '手写' }))
+    expect(within(fill).queryByRole('textbox')).toBeNull()
+    draw(within(fill).getByRole('img', { name: '手写区域' }) as SVGSVGElement)
+    fireEvent.click(within(fill).getByRole('button', { name: '提交', exact: true }))
+    await waitFor(() => { expect(putSittingAnswer).toHaveBeenCalledOnce() })
+    expect(putSittingAnswer.mock.calls[0]?.[2]).toBe('f1')
+    expect(putAttempt).not.toHaveBeenCalled()
+    expect(fill.querySelector('[data-handwriting-preview]')).not.toBeNull()
+  })
+
   it('restores an unsubmitted handwriting document and its mode', async () => {
     const first = mount()
     await screen.findByText('q1 的题干')
