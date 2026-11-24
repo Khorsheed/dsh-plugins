@@ -51,7 +51,7 @@ export interface MessageToolsInjected {
   withdrawMessage: (targetSeq: number) => Promise<void>
   /**
    * Backfill text into the session's composer draft (append on a new line
-   * when the draft is non-empty) and surface an info notice; never sends.
+   * when the draft is non-empty); never sends.
    * Wired to a successful withdrawal — the「重新编辑」divider action shares
    * the same path.
    */

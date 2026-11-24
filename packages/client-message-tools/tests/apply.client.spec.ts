@@ -315,13 +315,13 @@ describe('message-tools client apply', () => {
     unsubscribe()
   })
 
-  it('user face backfills the draft (blank fills, non-empty appends) and notifies', async () => {
+  it('user face backfills the draft (blank fills, non-empty appends) without a notice', async () => {
     const blank = await bench()
     await blank.ctx.plugin({ inject: [...inject], apply }).await()
     const user = face(blank.slots, 'user')('s1') as MessageToolsInjected
     user.backfillDraft('原文')
     expect(blank.input.setDraft).toHaveBeenCalledWith('原文')
-    expect(blank.input.notify).toHaveBeenCalledWith('info', 'Backfilled into the composer; edit and send')
+    expect(blank.input.notify).not.toHaveBeenCalled()
 
     const filled = await bench({ draft: '写到一半' })
     await filled.ctx.plugin({ inject: [...inject], apply }).await()
