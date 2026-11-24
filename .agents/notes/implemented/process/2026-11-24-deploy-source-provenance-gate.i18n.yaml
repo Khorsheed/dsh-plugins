@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record: the git blob hash of each side as of the
+# last confirmed-consistent state. Both languages carry equal authority; after
+# editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/process/2026-11-24-deploy-source-provenance-gate.md
+.agents/notes/implemented/process/2026-11-24-deploy-source-provenance-gate.md: e97074b9fd3a7b6832b59c9f8fafd39f01ed8896
+.agents/notes/implemented/process/2026-11-24-deploy-source-provenance-gate.zh.md: 15b9f19c062fb5ad5b2a3ea95308c40061a16bd9

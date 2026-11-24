@@ -29,7 +29,7 @@ fs.appendFileSync(process.env.CALL_LOG,JSON.stringify([cmd,...args])+'\\n');
 if(process.env.FAILURE==='add'&&cmd==='node'&&args[1]==='plugin')process.exit(3);
 if(process.env.FAILURE==='gate'&&cmd==='node'&&['preflight','schedule-exit'].includes(args[1]))process.exit(4);
 if(process.env.FAILURE==='build'&&cmd==='pnpm'&&args.includes('build'))process.exit(5);
-if(cmd==='git')process.exit(0);
+if(cmd==='git'){if(args[0]==='rev-parse')process.stdout.write((args[1]==='HEAD'?(process.env.GIT_HEAD??'fixture-main'):(process.env.GIT_MAIN??'fixture-main'))+'\\n');if(args[0]==='status'&&process.env.GIT_STATUS)process.stdout.write(process.env.GIT_STATUS+'\\n');process.exit(0);}
 if(cmd==='npx') { const dir=args[args.indexOf('--package')+1],out=args[args.indexOf('--out')+1],p=JSON.parse(fs.readFileSync(path.join(dir,'package.json'),'utf8')); for(const sec of ['dependencies','peerDependencies','devDependencies'])for(const [n,s]of Object.entries(p[sec]??{}))if(String(s).startsWith('workspace:')){for(const d of fs.readdirSync('packages')){const q=path.join('packages',d,'package.json');if(fs.existsSync(q)){const w=JSON.parse(fs.readFileSync(q,'utf8'));if(w.name===n){p[sec][n]='^'+w.version;break}}}} fs.mkdirSync(out,{recursive:true});fs.writeFileSync(path.join(out,'khorsheed-'+p.name.replace('@khorsheed/','')+'-'+p.version+'.tgz'),JSON.stringify(p)); }
 if(cmd==='node'&&args[1]==='plugin') { const p=JSON.parse(fs.readFileSync(file));for(const tar of args.slice(args.indexOf('add')+1)){const pkg=JSON.parse(fs.readFileSync(tar));p.dependencies[pkg.name]='file:'+tar;if(process.env.FAILURE!=='registration'&&!p.dsh.profile.bundles.includes(pkg.name))p.dsh.profile.bundles.push(pkg.name);}fs.writeFileSync(file,JSON.stringify(p)); }
 if(cmd==='pnpm'&&args[0]==='install') { const p=JSON.parse(fs.readFileSync(file)),ws=fs.existsSync(path.join(profile,'pnpm-workspace.yaml'))?fs.readFileSync(path.join(profile,'pnpm-workspace.yaml'),'utf8'):'';
@@ -42,8 +42,8 @@ if(cmd==='curl'){const marker=path.join(home,'curl-once');const first=process.en
 `
 /**
  * Run the orchestrator as an async child. A spawnSync here froze the vitest
- * worker's event loop for the whole file (26 tests, 100s+ under load) and
- * tripped the worker's 60s `onTaskUpdate` RPC timeout with every assertion
+ * worker's event loop for the whole file (100s+ under load) and tripped
+ * the worker's 60s `onTaskUpdate` RPC timeout with every assertion
  * green — see build/vitest-yield.ts.
  */
 function runOrchestrator(cwd: string, args: string[], env: Record<string, string>): Promise<{ status: number | null; output: string; calls: string[][] }> {
@@ -119,6 +119,29 @@ describe('deploy 3080 flow', () => {
     writeFileSync(join(f.profile, 'cordis.patch.yml'), `name: '${f.oldName}'\n`)
     const custom = await f.run(true, f.extra)
     expect(custom.status).not.toBe(0); expect(custom.calls).toEqual([])
+  })
+
+  it('refuses a HEAD that differs from local main even with the dirty-source override', async () => {
+    const f = fixture(), r = await f.run(true, ['--allow-uncommitted'], { GIT_HEAD: 'feature-head', GIT_MAIN: 'main-head' })
+    expect(r.status).not.toBe(0)
+    expect(r.output).toContain('HEAD must equal local main')
+    expect(r.output).toContain('--allow-uncommitted does not bypass this check')
+    expect(r.calls.some(c => c[0] === 'pnpm' || c[0] === 'npx')).toBe(false)
+  })
+  it('refuses dirty package sources by default and allows only the explicit emergency override', async () => {
+    const env = { GIT_STATUS: ' M packages/demo/src/index.ts' }
+    const blocked = await fixture().run(true, [], env)
+    expect(blocked.status).not.toBe(0)
+    expect(blocked.output).toContain('refusing uncommitted deployment sources')
+    expect(blocked.output).toContain('packages/demo/src/index.ts')
+    expect(blocked.output).toContain('--allow-uncommitted')
+    expect(blocked.calls.some(c => c[0] === 'pnpm' || c[0] === 'npx')).toBe(false)
+
+    const allowed = await fixture().run(true, ['--allow-uncommitted'], env)
+    expect(allowed.status, allowed.output).toBe(0)
+    expect(allowed.output).toContain('WARNING: --allow-uncommitted is set')
+    expect(allowed.output).toContain('packages/demo/src/index.ts')
+    expect(allowed.output).toContain('redeploy from clean local main')
   })
 
   it('reports refresh-only truthfully and never requests a restart', async () => {

@@ -124,8 +124,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   }
   /**
    * The draft-backfill path of the automatic post-withdrawal backfill:
-   * setDraft is the single public draft write path; the notice lands on this
-   * session's composer even across a session switch. Never sends.
+   * setDraft is the single public draft write path. Never sends.
    */
   const backfill = (sessionId: SessionId, text: string): void => {
     const actx = ctx.sessions.scope(sessionId)
@@ -134,11 +133,9 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     if (conversation === undefined) throw new Error('message-tools: conversation service unavailable')
     const input = conversation.input.for(actx)
     input.setDraft(mergedDraft(input.state.getSnapshot().draft, text))
-    input.notify('info', t('withdrawn.backfilled'))
   }
 
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'message-tools: dictionaries')
-  const t = ctx.locale.bind(NS)
   registerEventDefinitions(ctx)
   ctx.effect(() => installDomHider(ctx), 'message-tools: dom hider')
 

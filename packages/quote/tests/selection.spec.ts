@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 /**
- * The app-level selection seam: the pure classification (empty selection,
- * editable containment, the menu's own root — each hides the menu) and the
+ * The app-level selection seam: classification (empty selection, editable
+ * containment, the menu's own root — each hides the menu; annotated math → TeX) and the
  * real source's event wiring (drag deferral, the debounced keyboard path,
  * the immediate mouseup pass, scroll/resize hide). jsdom's selection carries
  * no layout, so rects are asserted as present, never by value.
  */
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import katex from 'katex'
 import { classifySelection, createSelectionSource, type SelectionSnapshot } from '../src/client/selection.ts'
 
 /** jsdom does not implement range geometry; the real host always does. */
@@ -15,10 +16,23 @@ const ZERO_RECT = {
   toJSON: () => ({}),
 } as DOMRect
 
+// jsdom has no innerText; textContent is sufficient for the TeX projections
+// asserted here, while browser layout owns the final line-break serialization.
+const nativeInnerText = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'innerText')
+
 beforeAll(() => {
   if (typeof Range.prototype.getBoundingClientRect !== 'function') {
     Range.prototype.getBoundingClientRect = () => ZERO_RECT
   }
+  Object.defineProperty(HTMLElement.prototype, 'innerText', {
+    configurable: true,
+    get(this: HTMLElement) { return this.textContent },
+  })
+})
+
+afterAll(() => {
+  if (nativeInnerText === undefined) Reflect.deleteProperty(HTMLElement.prototype, 'innerText')
+  else Object.defineProperty(HTMLElement.prototype, 'innerText', nativeInnerText)
 })
 
 /** Select the whole content of one element and return the Selection. */
@@ -94,6 +108,37 @@ describe('classifySelection', () => {
     document.body.innerHTML = '<p id="a">选我</p>'
     const selection = selectAllOf(document.querySelector('#a')!)
     expect(classifySelection(selection, () => true)).toBeNull()
+  })
+
+  it('projects KaTeX and MathML-only formulas to delimited TeX', () => {
+    const inline = katex.renderToString(String.raw`\lim_{x\to 0}\frac{1-\cos x}{x^2}`, { throwOnError: false })
+    const display = katex.renderToString(String.raw`\frac{a}{b}`, { throwOnError: false, displayMode: true })
+    const mathml = katex.renderToString('x^2', { output: 'mathml', throwOnError: false, displayMode: true })
+    document.body.innerHTML = `<div id="a">求 ${inline}、${display} 与 ${mathml} 的值</div>`
+    const snapshot = classifySelection(selectAllOf(document.querySelector('#a')!), () => false)
+    expect(snapshot?.text).toBe(String.raw`求 $\lim_{x\to 0}\frac{1-\cos x}{x^2}$、$$\frac{a}{b}$$ 与 $$x^2$$ 的值`)
+  })
+
+  it('extends a partial formula selection without changing the live selection or DOM', () => {
+    document.body.innerHTML = `<p id="a">Energy ${katex.renderToString('E=mc^2', { throwOnError: false })} tail</p>`
+    const paragraph = document.querySelector('#a')!
+    const visualText = paragraph.querySelector('.katex-html .mord')!.firstChild!
+    const selection = window.getSelection()!
+    selection.setBaseAndExtent(paragraph.firstChild!, 0, visualText, 1)
+    const liveStart = selection.getRangeAt(0).startContainer
+    expect(classifySelection(selection, () => false)?.text).toBe('Energy $E=mc^2$')
+    expect(selection.getRangeAt(0).startContainer).toBe(liveStart)
+    expect(document.body.textContent).not.toContain('$E=mc^2$')
+  })
+
+  it('reads standalone MathML and retains the display delimiter', () => {
+    document.body.innerHTML = '<p id="a">求 <math display="block"><semantics><mrow><mi>x</mi></mrow><annotation encoding="application/x-tex">x^2</annotation></semantics></math></p>'
+    expect(classifySelection(selectAllOf(document.querySelector('#a')!), () => false)?.text).toBe('求 $$x^2$$')
+  })
+
+  it('keeps native text when a formula has no TeX annotation', () => {
+    document.body.innerHTML = '<p id="a">a <span class="katex">visual</span> b</p>'
+    expect(classifySelection(selectAllOf(document.querySelector('#a')!), () => false)?.text).toBe('a visual b')
   })
 })
 

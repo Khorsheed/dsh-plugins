@@ -28,7 +28,7 @@ mainline 不是审批者:开发者自己跑流程上线,mainline 不逐包审批
 1. **worktree-only 开发**:功能代码只允许在各自 worktree(worktree/分支)里写;主工作区不做功能开发。mainline 维护者同样遵守——基线/发布类工作可以在 main 直接做(那本就是 mainline 的职责),插件功能绝不在主工作区写。
 2. worktree 内自测:包级 build+test 全绿(邻居的在制品红色状态不影响你:`GEN_TYPERT_ONLY=<你的包>`)。全量构建的 gen-typert 有保鲜缓存,输入或产物有变才会真生成(强制重生成:`GEN_TYPERT_FORCE=1`)。
 3. 合并回 main:**先在 worktree 里 `pnpm gate` 全绿**,再合。gate 跑的是 CI 里本地可复现的那一部分,外加两个专门补盲区的检查器(见下)。
-4. 上 3080:`pnpm deploy:3080 --package packages/<你的包>` 自助完成(构建→打包→刷新→凭证→preflight→按闸重启→canary)。**只有这条流程能写 profile。**
+4. 上 3080:合并后回到本地 main,确认 `HEAD` 与本地 `main` 一致且所有目标包路径干净,再运行 `pnpm deploy:3080 --package packages/<你的包>` 自助完成(源码前置闸→构建→打包→刷新→凭证→preflight→按闸重启→canary)。**只有这条流程能写 profile。** 未提交在制品只去 lab;紧急例外见 [ops.md](ops.md) 的源码前置闸。
 5. 验收观察期(默认 3 天无相关事故)后进入 npm 波次。
 
 ### 2) mainline 路径(持续):跟踪官方线

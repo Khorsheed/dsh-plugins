@@ -17,6 +17,7 @@ import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-cli
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from './locales.ts'
 import type { QuotePreviewStore } from './reference.ts'
+import { QuoteMathText } from './math.tsx'
 import css from './QuotePreview.module.css'
 
 /** Viewport margin the card clamps to, and its gap from the click. */
@@ -107,7 +108,7 @@ export function QuotePreview({ preview, t }: QuotePreviewProps): ReactNode {
           </svg>
         </button>
       </div>
-      <div className={css.body}>{state.body}</div>
+      <div className={css.body}><QuoteMathText text={state.body} /></div>
       {state.location !== undefined && (
         <div className={css.location}>
           <span className={css.locationLabel}>{t('preview.location')}</span>

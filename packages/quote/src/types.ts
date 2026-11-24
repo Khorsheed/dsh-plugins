@@ -1,8 +1,8 @@
 /**
  * Shared vocabulary of quote-anything (引用任意内容): the Remote wire payloads
  * and the pure helpers both faces share. The plugin knows NOTHING about any
- * quote source's types: a quote is the selected plain text plus a short
- * source label, an opaque chunk — no DOM structure, no anchor back into the
+ * quote source's types: a quote is the selected text (with annotated formulas
+ * as delimited TeX) plus a short source label, an opaque chunk — no DOM structure, no anchor back into the
  * origin document.
  *
  * Runtime-agnostic on purpose: no `node:path`, no DOM. Every helper here is
@@ -50,9 +50,9 @@ export type QuoteAddRefOutcome =
  * Format one quote as a markdown block for the composer: every quoted line
  * prefixed `> `, closed by the localized attribution line inside the same
  * blockquote, so the chunk and its source annotation travel as one unit the
- * user can keep editing before send. Structured content (tables, code) is
- * quoted as plain text — no structure restoration (v1).
- * @param text - the selected plain text.
+ * user can keep editing before send. Tables and code are plain text; annotated
+ * formulas retain their delimited TeX source.
+ * @param text - the selected text, with annotated formulas as delimited TeX.
  * @param attribution - the localized attribution line (already rendered).
  * @returns the quote block, without surrounding blank lines.
  */

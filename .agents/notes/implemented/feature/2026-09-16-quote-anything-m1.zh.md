@@ -16,7 +16,7 @@ Status: implemented
 
 ## Decision
 
-**选区读取收敛成一个可注入的小 seam，兜底语义是安静消失。** `src/client/selection.ts` 把整个 DOM anchor 折进 `SelectionSource`（`start(listener)` → teardown）：真实实现监听 `selectionchange`（拖拽中挂起、mouseup 以 0ms 定时器评估、键盘选区 120ms 防抖），任何 scroll/resize 都隐藏（缓存的视口矩形已过期）。分类是纯函数：非塌陷、非空白文本，anchor 与 focus 都在 `input, textarea, [contenteditable]:not([contenteditable="false"])` 之外，且在菜单自身已挂接的根之外。它只读选中的纯文本与 range 矩形——不碰宿主 DOM 结构、不碰类名；可编辑排除是手势本身要求的唯一结构判定，而 `evaluate` 调用整体包了 try：anchor 读取抛错时降级为「浮层不出现」，绝不拖垮启动。组件测试用手动 source 驱动，从不触碰真实 window 选区；真实 source 自己的 jsdom 规格只补 jsdom 缺失的 range 几何。
+**选区读取收敛成一个可注入的小 seam，兜底语义是安静消失。** `src/client/selection.ts` 把整个 DOM anchor 折进 `SelectionSource`（`start(listener)` → teardown）：真实实现监听 `selectionchange`（拖拽中挂起、mouseup 以 0ms 定时器评估、键盘选区 120ms 防抖），任何 scroll/resize 都隐藏（缓存的视口矩形已过期）。分类要求非塌陷、非空白文本，anchor 与 focus 都在 `input, textarea, [contenteditable]:not([contenteditable="false"])` 之外，且在菜单自身已挂接的根之外。它读取选中文本与 range 矩形；后来的[公式引用决策](2026-11-24-quote-math-selection.zh.md)在此基础上识别标准 KaTeX/MathML annotation，但不识别插件专属 DOM 结构。`evaluate` 调用整体包了 try：anchor 读取抛错时降级为「浮层不出现」，绝不拖垮启动。组件测试用手动 source 驱动，从不触碰真实 window 选区；真实 source 自己的 jsdom 规格只补 jsdom 缺失的 range 几何。
 
 **菜单是 root scope 的单个 `shell.overlay` 条目，动作与活选区零竞态。** 文本与矩形在选中时刻捕获。点击动作即关闭菜单并把该快照标记为已消费：点击自身的 mouseup 会让 source 重报仍然完好的同一选区，这一声回声（同文本 + 同矩形）被忽略——下一个不同选区正常唤起。菜单项按降级矩阵：无当前会话 → 两个引用项都隐藏（复制保留）；`remote.quote` 或 `remote.sidechat` 缺席 → 侧边对话项隐藏；点击仍赶上服务缺席 → verb 拒绝 `unavailable`，静默无操作。菜单是不占焦点的 `role="toolbar"` 卡片，视觉对齐官方 Menu 的 token（按钮 mousedown preventDefault，点击不破坏选区）。
 

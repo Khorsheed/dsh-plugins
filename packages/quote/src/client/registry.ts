@@ -34,7 +34,7 @@ import type { ReactNode } from 'react'
 
 /** What a contributed action knows about the quote it was invoked on. */
 export interface QuoteActionTarget {
-  /** The selected plain text — the opaque quoted chunk. */
+  /** The selected text, with annotated formulas as delimited TeX — the opaque quoted chunk. */
   readonly text: string
   /**
    * Best-effort source label: the content's own declared source (a file
