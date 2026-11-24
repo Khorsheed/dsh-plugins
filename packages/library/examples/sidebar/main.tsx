@@ -163,7 +163,10 @@ const card = (id: string, term: string, gloss: string, weakness: number, nodeId:
   contexts: [{ sentence: '…anxious to define and circumscribe the various worlds to conquer…', ...(resourceId === undefined ? {} : { resourceId }), ...(nodeId === undefined ? {} : { nodeId }) }],
   ...(resourceId === undefined ? {} : { resourceId }),
   sources: [{ type: 'photo', note, at: iso(-3) }, { type: 'quiz', note: '答错一次', weakened: true, at: iso(-1) }],
-  weakness, mastery: { box: 0, dueAt: iso(-1), streak: 0 }, status: 'active', createdAt: iso(-3), updatedAt: iso(-1),
+  weakness,
+  mastery: { box: 0, dueAt: iso(-1), streak: 0, reviews: weakness + 2, recalled: weakness },
+  ...(id === 'c1' || id === 'c3' ? { favorite: true } : {}),
+  status: id === 'c5' ? 'mastered' : 'active', createdAt: iso(-3), updatedAt: iso(-1),
 })
 const cards: LibraryCard[] = [
   card('c1', 'circumscribe', '限定、划定界限', 2, 't1p2', 'r_cam5', 'p.16'),
@@ -198,8 +201,8 @@ const useStore = (selector: (state: never) => unknown) => useSyncExternalStore(i
 const resultFixture: LibraryAssessResult = {
   attempt: attempts[0]!,
   cardUpdates: [
-    { id: 'c1', term: 'circumscribe', weakness: 2, mastery: { box: 0, dueAt: iso(1), streak: 0 } },
-    { id: 'c2', term: 'held', weakness: 2, mastery: { box: 0, dueAt: iso(1), streak: 0 }, created: true },
+    { id: 'c1', term: 'circumscribe', weakness: 2, mastery: { box: 0, dueAt: iso(1), streak: 0, reviews: 4, recalled: 2 } },
+    { id: 'c2', term: 'held', weakness: 2, mastery: { box: 0, dueAt: iso(1), streak: 0, reviews: 4, recalled: 2 }, created: true },
   ],
   unlocked: [],
   passRatio: 0.8,
@@ -222,19 +225,50 @@ const face = {
   listResources: () => ok({ resources }),
   listPages: () => ok({ pages: [] }),
   readPagePhoto: () => ok({ ok: false, error: 'unavailable', message: 'preview' }),
-  listCards: (query: { projectId: string; nodeId?: string; source?: string; due?: boolean; weakMin?: number; query?: string; kind?: string; limit?: number }) => {
-    let list = cards
+  listCards: (query: { projectId: string; resourceId?: string; nodeId?: string; source?: string; due?: boolean; favorite?: boolean; status?: 'active' | 'mastered'; includeMastered?: boolean; weakMin?: number; query?: string; kind?: string; sort?: 'weak' | 'favorite' | 'random' | 'recent' | 'due'; limit?: number }) => {
+    let list = cards.filter(entry => entry.status !== 'deleted')
+    if (query.status !== undefined) list = list.filter(entry => entry.status === query.status)
+    else if (query.includeMastered !== true) list = list.filter(entry => entry.status === 'active')
+    if (query.resourceId !== undefined) list = list.filter(entry => entry.resourceId === query.resourceId)
     if (query.nodeId !== undefined) list = list.filter(entry => entry.contexts.some(context => context.nodeId === query.nodeId))
     if (query.source !== undefined) list = list.filter(entry => entry.sources.some(source => source.type === query.source))
-    if (query.due === true) list = list.filter(entry => entry.mastery.dueAt <= iso(0))
+    if (query.favorite === true) list = list.filter(entry => entry.favorite === true)
+    if (query.due === true) list = list.filter(entry => entry.status === 'active' && entry.mastery.dueAt <= iso(0))
     if (query.weakMin !== undefined) list = list.filter(entry => entry.weakness >= query.weakMin!)
-    if (query.query) list = list.filter(entry => entry.term.includes(query.query!))
+    if (query.query) list = list.filter(entry => `${entry.term}${entry.gloss}`.toLowerCase().includes(query.query!.toLowerCase()))
     if (query.kind !== undefined) list = list.filter(entry => entry.kind === query.kind)
+    if (query.sort === 'recent') list = [...list].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    if (query.sort === 'due') list = [...list].sort((a, b) => a.mastery.dueAt.localeCompare(b.mastery.dueAt))
+    if (query.sort === 'favorite') list = [...list].sort((a, b) => Number(b.favorite === true) - Number(a.favorite === true) || b.weakness - a.weakness)
+    if (query.sort === 'weak') list = [...list].sort((a, b) => b.weakness - a.weakness || a.mastery.dueAt.localeCompare(b.mastery.dueAt))
+    if (query.sort === 'random') list = [...list].sort(() => Math.random() - 0.5)
     const total = list.length
     return ok({ cards: list.slice(0, query.limit ?? 200), total })
   },
-  dueCards: () => ok({ cards: cards.filter(entry => entry.mastery.dueAt <= iso(0)).map(entry => ({ ...entry, projectId: 'p_ielts' })) }),
-  editCard: () => done({}), undoCards: () => done({ removed: 0, reverted: 0 }), reviewCard: () => done({}),
+  dueCards: () => ok({ cards: cards.filter(entry => entry.status === 'active' && entry.mastery.dueAt <= iso(0)).map(entry => ({ ...entry, projectId: 'p_ielts' })) }),
+  editCard: (_project: string, cardId: string, patch: Partial<LibraryCard>) => {
+    const index = cards.findIndex(entry => entry.id === cardId)
+    cards[index] = { ...cards[index]!, ...patch, updatedAt: iso(0) }
+    return done({ card: cards[index] })
+  },
+  undoCards: () => done({ removed: 0, reverted: 0 }),
+  reviewCard: (_project: string, cardId: string, rating: 'forgot' | 'fuzzy' | 'recalled') => {
+    const index = cards.findIndex(entry => entry.id === cardId)
+    const current = cards[index]!
+    const box = rating === 'forgot' ? 0 : rating === 'fuzzy' ? current.mastery.box : Math.min(current.mastery.box + 1, 5)
+    const next = {
+      ...current,
+      mastery: {
+        ...current.mastery, box, dueAt: iso(box + 1),
+        streak: rating === 'recalled' ? current.mastery.streak + 1 : 0,
+        reviews: current.mastery.reviews + 1,
+        recalled: current.mastery.recalled + (rating === 'recalled' ? 1 : 0),
+      },
+      updatedAt: iso(0),
+    }
+    cards[index] = next
+    return done({ card: next })
+  },
   listAssessments: (_project: string, resourceId?: string, nodeId?: string, type?: string) => ok({
     assessments: quizzes.filter(quiz =>
       (resourceId === undefined || quiz.scope.resourceId === resourceId)

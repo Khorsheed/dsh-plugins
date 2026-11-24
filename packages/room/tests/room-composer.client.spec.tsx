@@ -118,6 +118,9 @@ async function bench(
     setCoordinator?: RoomComposerProps['setCoordinator']
     controlMemberQueue?: RoomComposerProps['controlMemberQueue']
     withdrawDelivery?: RoomComposerProps['withdrawDelivery']
+    updateDelivery?: RoomComposerProps['updateDelivery']
+    updateNativeQueue?: RoomComposerProps['updateNativeQueue']
+    busyEnter?: 'queue' | 'steer'
     restartRounds?: RoomComposerProps['restartRounds']
   } = {},
 ): Promise<Bench> {
@@ -172,6 +175,9 @@ async function bench(
     setCoordinator: options.setCoordinator,
     controlMemberQueue: options.controlMemberQueue,
     withdrawDelivery: options.withdrawDelivery,
+    updateDelivery: options.updateDelivery,
+    updateNativeQueue: options.updateNativeQueue,
+    useBusyEnter: (selector: (snapshot: 'queue' | 'steer') => unknown) => selector(options.busyEnter ?? 'queue'),
     restartRounds: options.restartRounds,
     useSession,
     // Default: a projection seat that serves nothing (no stats row, no todo strip).
@@ -594,9 +600,9 @@ describe('RoomComposer', () => {
     expect(screen.queryByTestId('room-task-capsule')).toBeNull()
   })
 
-  it('waiting messages with a bubble become one count capsule, never their text; a paused queue gets its own capsule', async () => {
+  it('queued room messages share one collapsed text dock, including their @ mention; a paused queue keeps its own capsule', async () => {
     const control = vi.fn(async () => undefined)
-    const queued = (seq: number, text: string) => ({ id: `${seq}:m-ada`, dispatchSeq: seq, memberId: 'm-ada', status: 'queued' as const, origin: 'human' as const, text, queuedAt: 1000 + seq, messageId: `msg-${seq}`, bubble: 'before' as const })
+    const queued = (seq: number, text: string) => ({ id: `${seq}:m-ada`, dispatchSeq: seq, memberId: 'm-ada', status: 'queued' as const, origin: 'human' as const, text, preview: `@ada ${text}`, queuedAt: 1000 + seq, messageId: `msg-${seq}`, bubble: 'before' as const })
     const state: RoomState = {
       ...STATE,
       members: [
@@ -608,9 +614,11 @@ describe('RoomComposer', () => {
       restartFacts: { queuePaused: ['m-bill'] },
     }
     await bench(vi.fn(), { t: makeTranslate(zh) as RoomComposerProps['t'], state, openTasks: vi.fn() })
-    expect(screen.getByRole('button', { name: /⏳ 2 条消息在等 ada/ })).toBeDefined()
+    expect(screen.queryByRole('button', { name: /⏳ 2 条消息在等 ada/ })).toBeNull()
     expect(screen.queryByText(/第一条排队/)).toBeNull()
-    expect(screen.queryByTestId('room-queue-strip')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '2 条排队消息' }))
+    expect(screen.getByText('@ada 第一条排队')).toBeDefined()
+    expect(screen.getByText('@ada 第二条排队')).toBeDefined()
     expect(screen.getByRole('button', { name: /⏸ bill 的队列已暂停/ }).textContent).toContain('去看看')
     cleanup()
     await bench(vi.fn(), { t: makeTranslate(zh) as RoomComposerProps['t'], state, openTasks: vi.fn(), controlMemberQueue: control })
@@ -618,8 +626,8 @@ describe('RoomComposer', () => {
     await vi.waitFor(() => { expect(control).toHaveBeenCalledWith('child-bill', 'resume') })
   })
 
-  it('a message the native coordinator has not taken in yet waits above the composer as 待送达 with 撤回, and leaves once its bubble is in the log', async () => {
-    const withdraw = vi.fn(async () => undefined)
+  it('every still-queued room delivery stays actionable in the dock and leaves once admitted', async () => {
+    const updateDelivery = vi.fn(async () => undefined)
     const row = (over: Partial<RoomDelivery>) => ({ id: '7:legacy:1', dispatchSeq: 7, memberId: 'legacy:1', status: 'queued' as const, origin: 'human' as const, text: '另外：师父不要死', queuedAt: 1000, messageId: 'msg-7', ...over })
     const base: RoomState = {
       ...STATE,
@@ -629,14 +637,15 @@ describe('RoomComposer', () => {
       ],
       deliveries: [row({}), row({ id: '8:m-ada', dispatchSeq: 8, memberId: 'm-ada', text: '给 ada 的', messageId: 'msg-8', bubble: 'before' })],
     }
-    await bench(vi.fn(), { t: makeTranslate(zh) as RoomComposerProps['t'], state: base, withdrawDelivery: withdraw })
+    await bench(vi.fn(), { t: makeTranslate(zh) as RoomComposerProps['t'], state: base, updateDelivery })
     const strip = screen.getByTestId('room-queue-strip')
-    expect(strip.textContent).toContain('待送达 · 另外：师父不要死')
-    expect(strip.textContent).not.toContain('给 ada 的')
-    fireEvent.click(screen.getByRole('button', { name: '撤回' }))
-    await vi.waitFor(() => { expect(withdraw).toHaveBeenCalledWith(7, 'legacy:1') })
+    expect(strip.textContent).not.toContain('待送达')
+    fireEvent.click(screen.getByRole('button', { name: '2 条排队消息' }))
+    expect(strip.textContent).toContain('另外：师父不要死')
+    expect(screen.getByText('给 ada 的')).toBeDefined()
+    fireEvent.click(screen.getAllByRole('button', { name: '删除排队消息' })[0]!)
+    await vi.waitFor(() => { expect(updateDelivery).toHaveBeenCalledWith(7, 'legacy:1', { kind: 'remove' }) })
     cleanup()
-    // Taken in: the host wrote its bubble (after the dispatch) — the row is gone even before the delivery settles.
     await bench(vi.fn(), { t: makeTranslate(zh) as RoomComposerProps['t'], state: { ...base, deliveries: [row({ status: 'running', bubble: 'after' })] } })
     expect(screen.queryByTestId('room-queue-strip')).toBeNull()
   })
@@ -941,6 +950,86 @@ describe('RoomComposer main-agent model picker', () => {
   })
 })
 
+
+describe('Room queue and steer delivery', () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+
+  const runningCodex: RoomState = {
+    ...STATE,
+    members: STATE.members.map(member => ({ ...member, id: member.name })),
+    runs: [{ member: 'bill', runId: '20:bill', state: 'running', startedAt: 1 }],
+    executions: [{ id: '20:bill', member: 'bill', memberId: 'bill', state: 'running', startedAt: 1, executionId: 'exec-bill', childSessionId: 'child-bill' as SessionId, steerCapability: 'available' }],
+    deliveries: [{ id: '21:bill', dispatchSeq: 21, memberId: 'bill', status: 'queued', origin: 'human', text: '先补测试', preview: '@bill 先补测试', queuedAt: 2, messageId: 'msg-21', bubble: 'before' }],
+  }
+
+  it('edits and steers the original @ text through the room delivery action', async () => {
+    const updateDelivery = vi.fn(async () => undefined)
+    await bench(vi.fn(), { state: runningCodex, updateDelivery, t: makeTranslate(zh) as RoomComposerProps['t'] })
+    expect(screen.getByText('@bill 先补测试')).toBeDefined()
+    expect(screen.queryByText(/exec-bill|codex|Room adapter|吸收/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '编辑排队消息' }))
+    const editor = screen.getByRole('textbox', { name: '编辑排队消息' })
+    fireEvent.change(editor, { target: { value: '@bill 先补失败测试，再改实现' } })
+    fireEvent.keyDown(editor, { key: 'Enter' })
+    await vi.waitFor(() => expect(updateDelivery).toHaveBeenCalledWith(21, 'bill', { kind: 'edit', text: '@bill 先补失败测试，再改实现' }))
+    fireEvent.click(await screen.findByRole('button', { name: '插话发送' }))
+    await vi.waitFor(() => expect(updateDelivery).toHaveBeenCalledWith(21, 'bill', { kind: 'steer' }))
+  })
+
+  it('keeps an unsupported member queued and offers no steer action', async () => {
+    const updateDelivery = vi.fn(async () => undefined)
+    const state: RoomState = {
+      ...runningCodex,
+      deliveries: [{ ...runningCodex.deliveries![0]!, memberId: 'ada', id: '21:ada', preview: '@ada 先补测试' }],
+      executions: runningCodex.executions!.map(row => ({ ...row, steerCapability: 'unsupported' as const })),
+    }
+    await bench(vi.fn(), { state, updateDelivery, t: makeTranslate(zh) as RoomComposerProps['t'] })
+    expect((screen.getByRole('button', { name: '插话发送' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter', ctrlKey: true })
+    expect(updateDelivery).not.toHaveBeenCalled()
+  })
+
+  it('sends an addressed draft with the shared busy-Enter preference and inverts it on the chord', async () => {
+    const submit = vi.fn(async (): Promise<RoomMutationOutcome> => ({ ok: true }))
+    const { area } = await bench(submit, { state: runningCodex, busyEnter: 'steer' })
+    type(area, '@bill 先补测试')
+    fireEvent.keyDown(area, { key: 'Enter' })
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledWith(SESSION, '@bill 先补测试', [], undefined, undefined, undefined, 'steer'))
+    type(area, '@bill 下一条排队')
+    fireEvent.keyDown(area, { key: 'Enter', ctrlKey: true })
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledWith(SESSION, '@bill 下一条排队'))
+    expect(submit).not.toHaveBeenCalledWith(SESSION, expect.anything(), expect.anything(), undefined, undefined, undefined, 'queue')
+  })
+
+  it('uses the default queue preference for a capable target and steers on the chord', async () => {
+    const submit = vi.fn(async (): Promise<RoomMutationOutcome> => ({ ok: true }))
+    const { area } = await bench(submit, { state: runningCodex })
+    type(area, '@bill 默认排队')
+    fireEvent.keyDown(area, { key: 'Enter' })
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledWith(SESSION, '@bill 默认排队'))
+    type(area, '@bill 改为插话')
+    fireEvent.keyDown(area, { key: 'Enter', metaKey: true })
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledWith(SESSION, '@bill 改为插话', [], undefined, undefined, undefined, 'steer'))
+  })
+
+  it('routes the empty-draft chord through each native and room target, in order', async () => {
+    const updateNativeQueue = vi.fn(async () => undefined)
+    const updateDelivery = vi.fn(async () => undefined)
+    await bench(vi.fn(), {
+      state: runningCodex,
+      session: { running: true },
+      updateNativeQueue,
+      updateDelivery,
+      useProjection: ((key: string) => key === 'inbox' ? { 'next-turn': [{ id: 'native-1', content: [{ type: 'text', text: '原生排队' }], source: { kind: 'user' } }], 'next-step': [] } : undefined) as unknown as UseProjection,
+      t: makeTranslate(zh) as RoomComposerProps['t'],
+    })
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).placeholder).toBe('Cmd/Ctrl+Enter 插话发送全部排队消息')
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter', ctrlKey: true })
+    await vi.waitFor(() => expect(updateDelivery).toHaveBeenCalledWith(21, 'bill', { kind: 'steer' }))
+    expect(updateNativeQueue).toHaveBeenCalledWith('native-1', { kind: 'steer' })
+    expect(updateNativeQueue.mock.invocationCallOrder[0]).toBeLessThan(updateDelivery.mock.invocationCallOrder[0]!)
+  })
+})
 
 describe('external coordinator composer', () => {
   it('/ offers 压缩 compact; Enter completes it, an @mention prefix included; the coordinator\'s reminder renders in the row', async () => {

@@ -245,7 +245,7 @@ export class DshCliProvider implements SubagentProvider {
       ...intent?.model === undefined ? {} : { model: intent.model },
       ...intent?.effort === undefined ? {} : { effort: intent.effort },
       ...intent?.configurationLock === undefined ? {} : { configurationLock: intent.configurationLock },
-    }, configuration => this.startDshFresh(request, cwd, homeDir, exec, scope, intent?.model, childSessionId, configuration), request.signal, intent?.onAdmitted, intent?.execution)
+    }, configuration => this.startDshFresh(request, cwd, homeDir, exec, scope, intent?.model, childSessionId, configuration, intent?.execution?.executionId), request.signal, intent?.onAdmitted, intent?.execution)
   }
 
   /** Fresh round: record the child session and delegation, spawn the sub-dsh create. */
@@ -259,6 +259,7 @@ export class DshCliProvider implements SubagentProvider {
     requestedModel: string | undefined,
     runId: ReturnType<typeof SessionId>,
     configuration?: LocalAgentAppliedConfiguration,
+    executionId?: string,
   ): Promise<SubagentRun> {
     let childSession: Session | undefined
     try {
@@ -348,6 +349,7 @@ export class DshCliProvider implements SubagentProvider {
           childSession,
           sessionId: runId,
           parentSessionId: request.parent.session.id,
+          executionId,
           ...startModel === undefined ? {} : { startModel },
           ...configuration === undefined ? {} : { configuration: configuration.resolved },
         })
@@ -390,7 +392,7 @@ export class DshCliProvider implements SubagentProvider {
   /** Resume round: continue the recorded sub-dsh session inside the existing child session. */
   private async startDshResume(
     request: ResolvedSubagentStartRequest,
-    intent: { readonly kind: 'resume'; readonly childSessionId: string; readonly cliSessionId: string },
+    intent: { readonly kind: 'resume'; readonly childSessionId: string; readonly cliSessionId: string; readonly execution?: { readonly executionId?: string } },
     cwd: string,
     homeDir: string,
     exec: DelegationExecTarget | undefined,
@@ -435,6 +437,7 @@ export class DshCliProvider implements SubagentProvider {
             childSession,
             sessionId: intent.cliSessionId,
             parentSessionId: request.parent.session.id,
+            executionId: intent.execution?.executionId,
             resume: { turn: nextTurn },
             ...startModel === undefined ? {} : { startModel },
             ...configuration === undefined ? {} : { configuration: configuration.resolved },

@@ -720,15 +720,17 @@ export type LocalAgentCredentialState = 'absent' | 'present-unverified' | 'verif
 
 /**
  * One harness's endpoint state, per field, for the settings card: the
- * resolved baseUrl verbatim (not a secret) and the two credentials as
- * presence booleans — secrets never cross this seam. The state is the
- * RESOLVED view (scope file over the deployment config), which is exactly
- * what a delegation round would use.
+ * resolved baseUrl verbatim (not a secret), the two credentials as presence
+ * booleans, and optional non-secret display hints — secrets never cross this
+ * seam. The state is the RESOLVED view (scope file over the deployment
+ * config), which is exactly what a delegation round would use.
  */
 export interface LocalAgentEndpointAuthState {
   readonly baseUrl?: string
   readonly apiKeySet: boolean
   readonly authTokenSet: boolean
+  readonly apiKeyHint?: string
+  readonly authTokenHint?: string
 }
 
 /**
@@ -1957,6 +1959,34 @@ export interface LocalAgentExecutionHandle {
    * it ended before that (the start/resume/compact wrappers return it).
    */
   readonly started: Promise<SubagentRun>
+}
+
+export type LocalAgentSteerCapability = 'available' | 'unsupported' | 'not-running'
+export type LocalAgentSteerOutcome = 'accepted' | LocalAgentSteerCapability
+
+/** One input joining an already-running execution. It never creates a new ledger execution. */
+export interface LocalAgentSteerRequest {
+  readonly authority?: LocalAgentExecutionAuthority
+  readonly parentSessionId: string
+  readonly childSessionId: string
+  readonly executionId: string
+  /** The caller's idempotency key (room: its delivery id). */
+  readonly key: string
+  readonly input: readonly ContentBlock[]
+  readonly caller?: LocalAgentExecutionCaller
+  readonly cause?: LocalAgentExecutionCause
+  readonly task?: LocalAgentTaskRef
+  readonly callerRef?: string
+}
+
+/** A provider's active-run steering entry. `accepted` means accepted by the native turn, not necessarily consumed by the model yet. */
+export type LocalAgentSteerHandler = (request: { readonly key: string; readonly input: readonly ContentBlock[] }) => Promise<LocalAgentSteerOutcome>
+
+export interface LocalAgentSteerResult {
+  readonly kind: LocalAgentSteerOutcome
+  readonly executionId: string
+  /** The original execution's settlement; present only after an accepted steer. */
+  readonly settled?: Promise<LocalAgentExecutionSettlement>
 }
 
 /** The `self` execution cause (a round the member's CLI opened on its own). */

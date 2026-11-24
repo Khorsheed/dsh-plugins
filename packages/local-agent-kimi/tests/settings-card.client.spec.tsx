@@ -74,8 +74,8 @@ interface CardOptions {
   }
   modelDirectory?: (refresh?: boolean) => Promise<null>
   endpointAuth?: {
-    read: () => Promise<{ baseUrl?: string; apiKeySet: boolean; authTokenSet: boolean }>
-    write: (fields: Record<string, string | null>) => Promise<{ baseUrl?: string; apiKeySet: boolean; authTokenSet: boolean }>
+    read: () => Promise<{ baseUrl?: string; apiKeySet: boolean; authTokenSet: boolean; apiKeyHint?: string }>
+    write: (fields: Record<string, string | null>) => Promise<{ baseUrl?: string; apiKeySet: boolean; authTokenSet: boolean; apiKeyHint?: string }>
   }
   checkEndpoint?: () => Promise<string | null | undefined>
 }
@@ -250,6 +250,19 @@ describe('KimiCardSection endpoint verify button', () => {
   const face = (): { read: () => Promise<{ apiKeySet: boolean; authTokenSet: boolean }>; write: () => Promise<{ apiKeySet: boolean; authTokenSet: boolean }> } => ({
     read: vi.fn(async () => ({ apiKeySet: true, authTokenSet: false })),
     write: vi.fn(async () => ({ apiKeySet: true, authTokenSet: false })),
+  })
+
+  it('shows only the host-issued masked key hint', async () => {
+    const endpointAuth = {
+      read: vi.fn(async () => ({ apiKeySet: true, authTokenSet: false, apiKeyHint: 'sk-…wxyz' })),
+      write: vi.fn(),
+    }
+    renderCard({ endpointAuth })
+    await openCard()
+    await act(async () => {})
+
+    expect(document.body.textContent).toContain('sk-…wxyz')
+    expect(document.body.textContent).not.toContain('sk-abcdefghijklwxyz')
   })
 
   it('runs the endpoint check against the saved endpoint and shows the verdict', async () => {

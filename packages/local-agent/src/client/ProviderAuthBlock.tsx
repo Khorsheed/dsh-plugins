@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { LocalAgentStatus } from '@khorsheed/dsh-local-agent/types'
+import type { LocalAgentCredentialState, LocalAgentStatus } from '@khorsheed/dsh-local-agent/types'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import { Toast } from '@deepseek-ai/dsh-client-ui-primitives'
 import { IconCheckOutlineMedium } from './icons.tsx'
@@ -47,6 +47,7 @@ export const mainSessionId = (list: SessionListState): SessionId | undefined =>
 /** Per-harness view state: the last status, its capability flags, and the login prompt. */
 interface HarnessView {
   status: 'checking' | 'authenticated' | 'anonymous' | 'unavailable'
+  credentialState?: LocalAgentCredentialState
   /** Whether the harness declares a login flow; absent keeps the current behavior. */
   loginable?: boolean
   /** Whether the harness declares a logout path; absent keeps the current behavior. */
@@ -129,6 +130,7 @@ export function ProviderAuthBlock({ harness, useSessions, status, runCommand, ac
           loginable: probe.loginable ?? true,
           logoutable: probe.logoutable ?? true,
           ...probe.loginAwaitingCode === true ? { loginAwaitingCode: true } : {},
+          ...probe.credentialState === undefined ? {} : { credentialState: probe.credentialState },
           ...probe.effectiveSettings?.cliVersion === undefined ? {} : { cliVersion: probe.effectiveSettings.cliVersion },
         }
       setView(prev =>
@@ -216,6 +218,12 @@ export function ProviderAuthBlock({ harness, useSessions, status, runCommand, ac
   // none): offer no action until a probe answers.
   const loginable = view.loginable ?? statusKind !== 'unavailable'
   const logoutable = view.logoutable ?? statusKind !== 'unavailable'
+  const statusLabel = statusKind === 'checking' ? t('loading')
+    : statusKind === 'authenticated'
+      ? t(view.credentialState === 'verified' ? 'settings.credentialVerified' : 'settings.authenticated')
+      : statusKind === 'anonymous'
+        ? t(view.credentialState === 'rejected' ? 'settings.credentialRejected' : 'settings.notAuthenticated')
+        : t('settings.statusFailed')
 
   return (
     <>
@@ -225,17 +233,12 @@ export function ProviderAuthBlock({ harness, useSessions, status, runCommand, ac
           <span
             className={`${css.credentialDot} ${authenticated ? css.dotOn : css.dotOff}`}
             role="img"
-            aria-label={t(authenticated ? 'settings.authenticated' : 'settings.notAuthenticated')}
+            aria-label={statusLabel}
           />
           <span className={css.rowTag}>{harness.id}</span>
           {view.cliVersion !== undefined && <span className={css.rowTag}>{view.cliVersion}</span>}
         </span>
-        <span className={css.status}>
-          {statusKind === 'checking' && t('loading')}
-          {statusKind === 'authenticated' && t('settings.authenticated')}
-          {statusKind === 'anonymous' && t('settings.notAuthenticated')}
-          {statusKind === 'unavailable' && t('settings.statusFailed')}
-        </span>
+        <span className={css.status}>{statusLabel}</span>
         <span className={css.rowActions}>
           {authenticated && logoutable && (
             <button

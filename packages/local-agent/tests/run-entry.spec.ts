@@ -422,4 +422,29 @@ describe('admitSelf: a round the member\'s CLI opened itself (member-self-starte
     h.rounds[1]!.release()
     expect(await after.settled).toMatchObject({ outcome: 'done' })
   })
+
+  it('steers only a registered running execution and returns its original settlement', async () => {
+    const h = await mount()
+    const first = await h.registry.run({ parentSessionId: PARENT, provider: PROVIDER, member: { childSessionId: 'member-steer' }, input: text('first') })
+    await roundsReach(h, 1)
+    expect(h.registry.steerCapability('member-steer', first.executionId)).toBe('unsupported')
+    expect(await h.registry.steerExecution({ parentSessionId: PARENT, childSessionId: 'member-steer', executionId: first.executionId, key: 'delivery-1', input: text('mid-turn') }))
+      .toMatchObject({ kind: 'unsupported', executionId: first.executionId })
+
+    const calls: string[] = []
+    const unregister = h.registry.registerExecutionSteer(first.executionId, 'member-steer', async ({ input }) => {
+      calls.push(input.map(block => block.type === 'text' ? block.text : '').join(''))
+      return 'accepted'
+    })
+    expect(h.registry.steerCapability('member-steer', first.executionId)).toBe('available')
+    const accepted = await h.registry.steerExecution({ parentSessionId: PARENT, childSessionId: 'member-steer', executionId: first.executionId, key: 'delivery-1', input: text('mid-turn') })
+    expect(accepted).toMatchObject({ kind: 'accepted', executionId: first.executionId, settled: first.settled })
+    expect(calls).toEqual(['mid-turn'])
+    unregister()
+    expect(h.registry.steerCapability('member-steer', first.executionId)).toBe('unsupported')
+
+    h.rounds[0]!.release()
+    expect(await first.settled).toMatchObject({ outcome: 'done' })
+    expect(h.registry.steerCapability('member-steer', first.executionId)).toBe('not-running')
+  })
 })

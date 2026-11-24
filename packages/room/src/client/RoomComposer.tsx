@@ -52,7 +52,7 @@
  * textarea; the next send carries it as postMessage's `task` and clears it.
  * Removing the chip leaves the filing to dsh.
  */
-import { coordinatorMember, isCompactCommand } from '../journal.ts'
+import { coordinatorMember, isCompactCommand, parseMentions } from '../journal.ts'
 import {
   useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type ClipboardEvent, type CSSProperties, type KeyboardEvent, type ReactNode,
 } from 'react'
@@ -73,7 +73,7 @@ import { RoomQueueStrip, type RoomQueueItem } from './RoomQueueStrip.tsx'
 import { RoomQueueCapsules } from './RoomQueueCapsules.tsx'
 import { queueCapsules } from './queue-capsules.ts'
 import { RoomModelPicker } from './RoomModelPicker.tsx'
-import { IconChevronDownOutlineMedium, IconChevronRightOutlineMedium, IconPaperclipOutlineMedium } from './icons.tsx'
+import { IconChevronDownOutlineMedium, IconChevronRightOutlineMedium, IconPaperclipOutlineMedium, IconSendOutlineRegular } from './icons.tsx'
 import { Menu, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
 import { RoomAttachments } from './RoomAttachments.tsx'
 import { RoomRestartBanner } from './RoomRestart.tsx'
@@ -195,8 +195,9 @@ export function RoomComposer({
   sessionId, roomStore, submit, stop, openTasks, taskTags, openPlanSession, restartRounds,
   roomCwd, invite, listProviders, browseDirectory, listDirectory, workspaceList, modelSurface, renderHarnessModelPicker,
   modelDirectory, renderMemberConfiguration, renderMemberInbox, renderMemberTools, stopMember, openReference, listSessions, insertSessionReference, useSession, useSessions, useProjection, useInput, inputActions, modeNames, t,
-  attachments: attachmentFace, setCoordinator, runCommand, memberActivity, controlMemberQueue, withdrawDelivery,
+  attachments: attachmentFace, setCoordinator, runCommand, memberActivity, controlMemberQueue, updateDelivery, updateNativeQueue, useBusyEnter,
 }: RoomComposerProps): ReactNode {
+  const busyEnter = useBusyEnter(snapshot => snapshot)
   const [coordinatorMenu, setCoordinatorMenu] = useState(false)
   const state = useSyncExternalStore(roomStore.subscribe, () => roomStore.getCached(sessionId))
   const roomPreset = useSessions(sessions => roomPresetOf(sessions.byId[sessionId]))
@@ -285,7 +286,7 @@ export function RoomComposer({
   const candidates: readonly AtRow[] = [...memberRows, ...others]
   // The inherited environment state: the room's own main-agent turn flag
   // (drives the Send/Stop swap) and the still-queued inbox rows (the official
-  // queue dock's data, re-homed as a read-only strip, from the `inbox`
+  // queue dock's data, re-homed with the host's edit/remove/steer actions, from the `inbox`
   // projection).
   const nativeRunning = useSession(snapshot => snapshot.running) ?? false
   const coordinator = state === undefined ? undefined : coordinatorMember(state)
@@ -294,7 +295,24 @@ export function RoomComposer({
   const running = external ? state?.runs.some(run => run.member === coordinator.name && run.state === 'running') ?? false : nativeRunning
   const inbox = useProjection('inbox') as unknown as InboxState | undefined
   const queued: readonly RoomQueueItem[] = (inbox?.['next-turn'] ?? [])
-    .map(row => ({ id: String(row.id), preview: previewOf(row.content) }))
+    .map(row => ({
+      id: String(row.id),
+      preview: previewOf(row.content),
+      editable: row.content.every(block => block.type === 'text'),
+      canSteer: nativeRunning,
+      steerHint: t('queue.steer.notRunning'),
+      ...updateNativeQueue === undefined ? {} : { update: async (action: Parameters<NonNullable<typeof updateNativeQueue>>[1]) => {
+        const failure = await updateNativeQueue(row.id, action)
+        void roomStore.refresh(sessionId)
+        return failure
+      } },
+    }))
+  const canSteerMember = (name: string): boolean => {
+    const member = members.find(entry => entry.name === name)
+    if (member === undefined) return false
+    if (member.kind === 'main-agent') return nativeRunning
+    return state?.executions?.some(execution => execution.memberId === member.id && execution.state === 'running' && execution.steerCapability === 'available') ?? false
+  }
 
   // The coordinator switch: any other member may take the role, but not
   // while work is in flight — the host refuses a handover while the
@@ -321,29 +339,42 @@ export function RoomComposer({
     }]),
   ]
 
-  // Rows only for what has no bubble in the timeline yet (room-timeline D):
-  // a message with its bubble reads its state on its receipt line, and the
-  // member-level state rides the capsules below.
-  // A message whose bubble is not in the log yet (the room's own agent
-  // writes it when it takes the message in): 待送达, withdrawable while
-  // queued, gone once the message is in the log — not when its delivery
-  // turns running, so it never vanishes before its bubble appears (C1).
   const coordinatorQueue: readonly RoomQueueItem[] = (state?.deliveries ?? [])
-    .filter(row => row.origin === 'human' && row.messageId !== undefined && row.bubble === undefined && (row.status === 'queued' || row.status === 'running'))
+    .filter(row => row.origin === 'human' && row.status === 'queued')
     .map(row => ({
       id: row.id,
-      preview: row.text,
-      pending: true,
-      ...withdrawDelivery === undefined || row.status !== 'queued' ? {} : {
-        withdraw: () => {
-          void withdrawDelivery(row.dispatchSeq, row.memberId).then((failure) => {
-            if (failure !== undefined) setError(failure)
-            void roomStore.refresh(sessionId)
-          })
-        },
-      },
+      preview: row.preview ?? row.text,
+      canSteer: canSteerMember(members.find(member => member.id === row.memberId)?.name ?? ''),
+      ...updateDelivery === undefined ? {} : { update: async (action: Parameters<NonNullable<typeof updateDelivery>>[2]) => {
+        const failure = await updateDelivery(row.dispatchSeq, row.memberId, action)
+        void roomStore.refresh(sessionId)
+        return failure
+      } },
     }))
-  const capsules = queueCapsules(state)
+  const queueItems = [...external ? [] : queued, ...coordinatorQueue]
+  const canSteerQueue = !busy && draft.trim() === '' && attachmentIds.length === 0 && queueItems.some(item => item.canSteer === true && item.update !== undefined)
+  const capsules = queueCapsules(state).filter(capsule => capsule.kind === 'paused')
+  const deliveryFor = (accelerated: boolean): 'queue' | 'steer' => {
+    if (isCompactCommand(draft.trim())) return 'queue'
+    const addressed = [...new Set([...parseMentions(draft).targets, ...picked])]
+    const targets = addressed.length === 0 && coordinator !== undefined ? [coordinator.name] : addressed
+    if (!targets.some(canSteerMember)) return 'queue'
+    return accelerated ? (busyEnter === 'queue' ? 'steer' : 'queue') : busyEnter
+  }
+  const steerQueue = async (): Promise<void> => {
+    if (busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      for (const item of queueItems) {
+        if (item.update === undefined || item.canSteer !== true) continue
+        const failure = await item.update({ kind: 'steer' })
+        if (failure !== undefined) { setError(failure); break }
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const resize = (area: HTMLTextAreaElement): void => {
     area.style.height = 'auto'
@@ -485,7 +516,7 @@ export function RoomComposer({
     }
   }
 
-  const send = async (): Promise<void> => {
+  const send = async (delivery: 'queue' | 'steer' = 'queue'): Promise<void> => {
     const text = draft.trim()
     const ids = attachable ? attachmentIds : NO_IDS
     if ((text === '' && ids.length === 0) || busy || uploadsPending) return
@@ -507,13 +538,15 @@ export function RoomComposer({
       // Two-argument form while nothing was menu-picked: the injected face's
       // third parameter is the pick channel only.
       const wire = ids.length === 0 ? undefined : await attachmentFace!.serialize(ids)
-      const outcome = wire !== undefined
-        ? await submit(sessionId, text, picked, tag?.task, wire)
-        : tag !== undefined
-          ? await submit(sessionId, text, picked, tag.task)
-          : picked.length > 0
-            ? await submit(sessionId, text, picked)
-            : await submit(sessionId, text)
+      const outcome = delivery === 'steer'
+        ? await submit(sessionId, text, picked, tag?.task, wire, undefined, 'steer')
+        : wire !== undefined
+          ? await submit(sessionId, text, picked, tag?.task, wire)
+          : tag !== undefined
+            ? await submit(sessionId, text, picked, tag.task)
+            : picked.length > 0
+              ? await submit(sessionId, text, picked)
+              : await submit(sessionId, text)
       if (!outcome.ok) {
         setError(outcome.message)
         return
@@ -586,7 +619,9 @@ export function RoomComposer({
     }
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
-      void send()
+      const accelerated = event.metaKey || event.ctrlKey
+      if (accelerated && canSteerQueue) void steerQueue()
+      else void send(deliveryFor(accelerated))
     }
   }
 
@@ -596,7 +631,7 @@ export function RoomComposer({
           takeover renders the dock's surfaces itself, on the same card-width
           column axis: the main agent's todo strip (the official TodoPanel's
           seat), the task capsule, and the queued-messages strip (the
-          official QueueDock, read-only). */}
+          official QueueDock's text rows and edit/remove/steer actions). */}
       <div className={css.dock}>
         {!external && <RoomTodoStrip useProjection={useProjection} t={t} />}
         {state !== undefined && <RoomTaskCapsule
@@ -643,7 +678,7 @@ export function RoomComposer({
           t={t}
         />}
         <RoomQueueStrip
-          items={[...external ? [] : queued, ...coordinatorQueue]}
+          items={queueItems}
           t={t}
         />
         {/* The one place the room asks the human after a host restart:
@@ -832,7 +867,7 @@ export function RoomComposer({
           className={css.input}
           rows={2}
           value={value}
-          placeholder={tag === undefined ? t('composer.placeholder', { name: coordinator?.name ?? 'dsh' }) : tag.task === 'new' ? t('job.tagPlaceholderNew') : t('job.tagPlaceholder', { label: tag.label })}
+          placeholder={canSteerQueue ? t('composer.placeholder.steerQueue') : tag === undefined ? t('composer.placeholder', { name: coordinator?.name ?? 'dsh' }) : tag.task === 'new' ? t('job.tagPlaceholderNew') : t('job.tagPlaceholder', { label: tag.label })}
           onChange={onChange}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
@@ -894,11 +929,9 @@ export function RoomComposer({
               aria-label={t('composer.send')}
               disabled={busy || uploadsPending || (draft.trim() === '' && (!attachable || attachmentIds.length === 0))}
               onMouseDown={(event) => { event.preventDefault() }}
-              onClick={() => { void send() }}
+              onClick={() => { void send(deliveryFor(false)) }}
             >
-              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden>
-                <path d="M8.3125 0.980183C8.66767 1.0531 8.97902 1.20418 9.2627 1.43233C9.48724 1.61297 9.73029 1.85793 9.97949 2.10714L14.707 6.83468L13.293 8.24874L9 3.95577V15.0417H7V3.95577L2.70703 8.24874L1.29297 6.83468L6.02051 2.10714C6.26971 1.85793 6.51277 1.61297 6.7373 1.43233C6.97662 1.23986 7.28445 1.04402 7.6875 0.980183C7.8973 0.947006 8.1031 0.95516 8.3125 0.980183Z" fill="currentColor" />
-              </svg>
+              <IconSendOutlineRegular size={16} />
             </button>
         </div>
       </div>

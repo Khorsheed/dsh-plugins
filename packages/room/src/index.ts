@@ -83,7 +83,7 @@ import type {
   RoomIsRoomRequest,
   RoomListProvidersRequest,
   RoomExecution, RoomMember, RoomMemberMessage, RoomMemberMessageReceipt,
-  RoomMessageReceipt, RoomMessageRequest, RoomReleaseReportsRequest, RoomReleaseReportsResult, RoomSetTaskHintRequest, RoomStopJobRequest, RoomStopJobResult, RoomMessageResult, RoomRelay, RoomSetSettingsRequest, RoomSetSettingsResult, RoomWithdrawDeliveryRequest, RoomWithdrawDeliveryResult,
+  RoomMessageReceipt, RoomMessageRequest, RoomReleaseReportsRequest, RoomReleaseReportsResult, RoomSetTaskHintRequest, RoomStopJobRequest, RoomStopJobResult, RoomMessageResult, RoomRelay, RoomSetSettingsRequest, RoomSetSettingsResult, RoomWithdrawDeliveryRequest, RoomWithdrawDeliveryResult, RoomUpdateDeliveryRequest, RoomUpdateDeliveryResult,
   RoomPostMessageRequest, RoomPostMessageResult, RoomAttachmentInput, RoomDispatchAttachment, RoomPendingCard, RoomPendingCardsRequest,
   RoomMemberDesk, RoomPresetInfo, RoomProviderInfo, RoomProviderList,
   RoomRelayResolveRequest, RoomRelayResolveResult,
@@ -1430,14 +1430,17 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
    */
   private async readExecutions(executions: readonly RoomExecution[] | undefined): Promise<RoomExecution[] | undefined> {
     const facade = probeLocalAgent(this.ctx)
-    if (executions === undefined || typeof facade?.readExecution !== 'function') return undefined
+    if (executions === undefined) return undefined
     return Promise.all(executions.map(async (execution) => {
       if (execution.executionId === undefined || execution.childSessionId === undefined) return execution
+      const steerCapability = facade?.steerCapability?.(String(execution.childSessionId), execution.executionId)
+      const base = steerCapability === undefined ? execution : { ...execution, steerCapability }
+      if (typeof facade?.readExecution !== 'function') return base
       try {
-        const reading = await facade.readExecution!(String(execution.childSessionId), execution.executionId)
-        return reading === undefined ? execution : { ...execution, reading }
+        const reading = await facade.readExecution(String(execution.childSessionId), execution.executionId)
+        return reading === undefined ? base : { ...base, reading }
       } catch {
-        return execution
+        return base
       }
     }))
   }
@@ -1928,7 +1931,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
         await this.ctx.sessions.flush(loaded.session)
         for (const target of original.targetIds ?? []) {
           const member = replay(loaded.session.snapshotEvents()).members.find(member => memberId(loaded.session.snapshotEvents(), member) === target)
-          if (member !== undefined) this.engine.dispatch(loaded.session, member.name, withAttachmentPaths(original.text, original.attachments), { dispatchSeq: previous.seq, targetId: target })
+          if (member !== undefined) this.engine.dispatch(loaded.session, member.name, withAttachmentPaths(original.text, original.attachments), { dispatchSeq: previous.seq, targetId: target, delivery: original.delivery })
         }
         return { ok: true, value: { parsed: { targets: original.targets, text: original.text }, seq: previous.seq } }
       }
@@ -1994,6 +1997,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     ])]
     const dispatch = loaded.session.append('room/dispatch', {
       id: request.requestId ?? randomUUID(), requestSignature, targets, text, origin: 'human',
+      ...request.delivery === undefined ? {} : { delivery: request.delivery },
       ...principal === undefined ? {} : { authority: { principal: JSON.stringify(principal), action: 'room/postMessage', sessionId: request.sessionId, args: JSON.stringify({ request }) } }, task: filed.task, messageId: String(human.id),
       ...continues.length === 0 ? {} : { continues },
       ...admitted.records.length === 0 ? {} : { attachments: admitted.records },
@@ -2009,10 +2013,10 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       if (direct && loaded.state.members.find(member => member.name === target)?.kind === 'main-agent') {
         // Only the room's additions travel as text (the outside-session note);
         // the human's words are the message itself.
-        this.engine.dispatch(loaded.session, target, prompt === text ? '' : prompt.slice(said.length).trim(), { dispatchSeq: dispatch.seq, direct: human })
+        this.engine.dispatch(loaded.session, target, prompt === text ? '' : prompt.slice(said.length).trim(), { dispatchSeq: dispatch.seq, direct: human, delivery: request.delivery })
         continue
       }
-      this.engine.dispatch(loaded.session, target, withAttachmentPaths(prompt, admitted.records), { dispatchSeq: dispatch.seq })
+      this.engine.dispatch(loaded.session, target, withAttachmentPaths(prompt, admitted.records), { dispatchSeq: dispatch.seq, delivery: request.delivery })
     }
     // What queued behind the rounds this message continued goes out after it.
     if (continues.length > 0) await this.engine.recover(loaded.session)
@@ -2544,7 +2548,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       return JSON.stringify({
         room: false,
         note: 'This session is not a room yet. room_invite promotes it into one: no other setup is needed.',
-        providers: offered.providers.map(entry => ({ provider: entry.provider, name: entry.displayName, ...entry.authenticated ? {} : { loggedOut: true } })),
+        providers: offered.providers.map(entry => ({ provider: entry.provider, name: entry.displayName, ...entry.authenticated ? {} : { credentialUnavailable: true } })),
         ...offered.presets === undefined ? {} : { modes: offered.presets.map(entry => ({ id: entry.id, ...entry.name === undefined ? {} : { name: entry.name } })) },
         ...offered.sessionPreset === undefined ? {} : { sessionMode: offered.sessionPreset },
       })
@@ -3058,6 +3062,22 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     await this.ctx.sessions.flush(loaded.session)
     this.engine.withdraw(String(loaded.session.id), id)
     return { ok: true, value: { withdrawn: true } }
+  }
+
+  /** Edit, remove, or steer one still-queued human delivery. */
+  @Remote('updateDelivery')
+  async updateDelivery(request: RoomUpdateDeliveryRequest): Promise<RoomUpdateDeliveryResult> {
+    const loaded = await this.ensureLive(request.sessionId)
+    if (!loaded.ok) return { ok: false, error: loaded.error }
+    try {
+      const outcome = await this.engine.updateDelivery(loaded.session, request)
+      return { ok: true, value: { outcome } }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      if (message === 'member-not-found' || message === 'not-queued' || message === 'empty-text') return { ok: false, error: { code: message } }
+      this.ctx.logger.warn(`room: updating delivery ${request.dispatchSeq}:${request.memberId} failed: ${message}`)
+      return { ok: false, error: { code: 'request-conflict' } }
+    }
   }
 
   /**

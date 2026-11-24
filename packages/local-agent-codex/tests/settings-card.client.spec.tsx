@@ -74,8 +74,8 @@ interface CardOptions {
   }
   modelDirectory?: (refresh?: boolean) => Promise<null>
   endpointAuth?: {
-    read: () => Promise<{ baseUrl?: string; apiKeySet: boolean; authTokenSet: boolean }>
-    write: (fields: Record<string, string | null>) => Promise<{ baseUrl?: string; apiKeySet: boolean; authTokenSet: boolean }>
+    read: () => Promise<{ baseUrl?: string; apiKeySet: boolean; authTokenSet: boolean; apiKeyHint?: string }>
+    write: (fields: Record<string, string | null>) => Promise<{ baseUrl?: string; apiKeySet: boolean; authTokenSet: boolean; apiKeyHint?: string }>
   }
   checkEndpoint?: () => Promise<string | null | undefined>
 }
@@ -275,6 +275,19 @@ describe('CodexCardSection endpoint credential block', () => {
     expect(apiKey.value).toBe('')
     expect(apiKey.placeholder).toBe(zh['endpoint.secret.configured'])
     expect(screen.getAllByText(zh['endpoint.configured'])).not.toHaveLength(0)
+  })
+
+  it('shows only the host-issued masked key hint', async () => {
+    const endpointAuth = {
+      read: vi.fn(async () => ({ apiKeySet: true, authTokenSet: false, apiKeyHint: 'sk-…wxyz' })),
+      write: vi.fn(),
+    }
+    renderCard({ endpointAuth })
+    await openCard()
+    await act(async () => {})
+
+    expect(document.body.textContent).toContain('sk-…wxyz')
+    expect(document.body.textContent).not.toContain('sk-abcdefghijklwxyz')
   })
 
   it('writes only the dirty fields through the endpointAuth face and shows the post-write state', async () => {

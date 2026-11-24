@@ -16,7 +16,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type { CommandInvocation, CommandResult } from '@deepseek-ai/dsh-commands'
 import type {} from '@deepseek-ai/dsh-settings'
-import { settingsFace, vol } from '@khorsheed/dsh-local-agent'
+import { credentialHint, settingsFace, vol } from '@khorsheed/dsh-local-agent'
 import type {} from '@khorsheed/dsh-local-agent'
 import type { LocalAgentUnrecordedDeclaration } from '@khorsheed/dsh-local-agent'
 import { endpointHost } from '@khorsheed/dsh-local-agent/types'
@@ -343,16 +343,20 @@ export function apply(ctx: Context, config: Config): void {
       // credential is missing). Session-less via the gateway Remote.
       checkEndpoint: home => resolveEndpoint(home).then(endpoint => checkClaudeEndpoint(endpoint)),
       // The settings card's credential form: read the resolved per-field
-      // state (secrets as booleans), write edits into the scope's own
+      // state (presence plus masked hints), write edits into the scope's own
       // endpoint-auth.json — the harness's 0600 store, never the profile
       // patch document. A cleared field falls back to the config triple.
       endpointAuth: {
         read: async (home) => {
           const endpoint = await resolveEndpoint(home)
+          const apiKeyHint = credentialHint(endpoint.apiKey)
+          const authTokenHint = credentialHint(endpoint.authToken)
           return {
             ...endpoint.baseUrl === undefined ? {} : { baseUrl: endpoint.baseUrl },
             apiKeySet: endpoint.apiKey !== undefined,
             authTokenSet: endpoint.authToken !== undefined,
+            ...apiKeyHint === undefined ? {} : { apiKeyHint },
+            ...authTokenHint === undefined ? {} : { authTokenHint },
           }
         },
         write: async (home, fields) => {

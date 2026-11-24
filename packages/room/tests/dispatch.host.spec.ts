@@ -2755,3 +2755,134 @@ describe('held-report releases on room entry (restart-recovery R1)', () => {
     await finish()
   })
 })
+
+
+describe('queue editing and execution steering', () => {
+  async function runningMember() {
+    const bench = await bootRoom()
+    await preparedMemberOf(bench)
+    const flight = deferred<SubagentResult>()
+    bench.facade.resume.mockImplementation(async () => ({
+      id: SessionId('child-ada'), localAgent: undefined, result: flight.promise, dispose: async () => {},
+    }))
+    await bench.service.postMessage({ sessionId: bench.sessionId, text: '@ada 先跑一轮' })
+    await vi.waitFor(() => expect(bench.facade.resume).toHaveBeenCalledOnce())
+    const state = await bench.service.getState({ sessionId: bench.sessionId })
+    if (!state.ok) throw new Error('room unavailable')
+    const execution = state.value.executions!.at(-1)!
+    const active = await bench.localAgentStub.run.mock.results[0]!.value as Awaited<ReturnType<LocalAgentFacade['run']>>
+    const room = bench.ctx.sessions.get(bench.sessionId)!
+    const finish = async () => {
+      flight.resolve({ output: [{ type: 'text', text: '原轮完成' }], stopReason: 'completed' })
+      await bench.service.engine.idle()
+    }
+    return { bench, room, flight, execution, active, finish }
+  }
+
+  it('keeps @ in the preview, edits at admission, and removes only the queued FIFO item', async () => {
+    const { bench, room, finish } = await runningMember()
+    try {
+      await bench.service.postMessage({ sessionId: bench.sessionId, text: '@ada 排队改文本' })
+      const row = replay(room.snapshotEvents()).deliveries!.find(delivery => delivery.text === '排队改文本')!
+      expect(row.preview).toBe('@ada 排队改文本')
+      expect(await bench.service.updateDelivery({ sessionId: bench.sessionId, dispatchSeq: row.dispatchSeq, memberId: row.memberId, action: { kind: 'edit', text: '@ada 这条取消' } }))
+        .toEqual({ ok: true, value: { outcome: 'updated' } })
+      expect(replay(room.snapshotEvents()).deliveries!.find(delivery => delivery.id === row.id)).toMatchObject({ status: 'queued', text: '@ada 这条取消', preview: '@ada 这条取消' })
+      expect(await bench.service.updateDelivery({ sessionId: bench.sessionId, dispatchSeq: row.dispatchSeq, memberId: row.memberId, action: { kind: 'remove' } }))
+        .toEqual({ ok: true, value: { outcome: 'updated' } })
+      expect(replay(room.snapshotEvents()).deliveries!.find(delivery => delivery.id === row.id)?.status).toBe('cancelled')
+      expect(room.snapshotEvents().find(event => event.seq === row.dispatchSeq)?.data).toMatchObject({ text: '排队改文本' })
+    } finally {
+      await finish()
+    }
+    expect(bench.facade.resume).toHaveBeenCalledOnce()
+    expect(room.snapshotEvents().filter(event => event.type === 'room/speech')).toHaveLength(1)
+  })
+
+  it('joins a queued delivery once, keeps the original run, and reconciles recovery by steerOf', async () => {
+    const { bench, room, execution, active, finish } = await runningMember()
+    try {
+      await bench.service.postMessage({ sessionId: bench.sessionId, text: '@ada 排队改文本' })
+      const row = replay(room.snapshotEvents()).deliveries!.find(delivery => delivery.text === '排队改文本')!
+      await bench.service.updateDelivery({ sessionId: bench.sessionId, dispatchSeq: row.dispatchSeq, memberId: row.memberId, action: { kind: 'edit', text: '@ada 现在插话' } })
+      const steerExecution = vi.fn(async (request: { executionId: string }) => ({ kind: 'accepted' as const, executionId: request.executionId, settled: active.settled }))
+      bench.localAgentStub['steerExecution'] = steerExecution
+      const request = { sessionId: bench.sessionId, dispatchSeq: row.dispatchSeq, memberId: row.memberId, action: { kind: 'steer' as const } }
+      expect(await Promise.all([bench.service.updateDelivery(request), bench.service.updateDelivery(request)]))
+        .toEqual([{ ok: true, value: { outcome: 'steered' } }, { ok: true, value: { outcome: 'steered' } }])
+      expect(steerExecution).toHaveBeenCalledOnce()
+      expect(steerExecution.mock.calls[0]![0]).toMatchObject({ executionId: execution.executionId, parentSessionId: bench.sessionId, childSessionId: 'child-ada', key: row.id })
+      const state = replay(room.snapshotEvents())
+      expect(state.deliveries!.find(delivery => delivery.id === row.id)).toMatchObject({ status: 'running', preview: '@ada 现在插话', steerOf: { runId: execution.id, executionId: execution.executionId } })
+      expect(state.executions).toHaveLength(1)
+      expect(room.snapshotEvents().filter(event => event.type === 'room/speech')).toHaveLength(0)
+
+      const restored = new DispatchEngine(bench.ctx)
+      const cold = restored.view(String(room.id), replay(room.snapshotEvents()))
+      expect(cold.deliveries!.find(delivery => delivery.id === row.id)?.status).toBe('running')
+      expect(restored.behindCore(String(room.id), cold)).toBe(false)
+      await restored.recover(room)
+      expect(room.snapshotEvents().filter(event => event.type === 'room/run-state')).toHaveLength(1)
+    } finally {
+      await finish()
+    }
+    expect(replay(room.snapshotEvents()).deliveries!.find(delivery => delivery.id === replay(room.snapshotEvents()).deliveries!.at(-1)!.id)?.status).toBe('done')
+    expect(room.snapshotEvents().filter(event => event.type === 'room/run-state')).toHaveLength(2)
+    expect(room.snapshotEvents().filter(event => event.type === 'room/speech')).toHaveLength(1)
+    expect(bench.facade.resume).toHaveBeenCalledOnce()
+  })
+
+  it('falls back to the ordinary member queue when live steering is unsupported', async () => {
+    const { bench, room, finish } = await runningMember()
+    try {
+      bench.localAgentStub['steerExecution'] = vi.fn(async (request: { executionId: string }) => ({ kind: 'unsupported' as const, executionId: request.executionId }))
+      await bench.service.postMessage({ sessionId: bench.sessionId, text: '@ada 只能排队', delivery: 'steer' })
+      const row = replay(room.snapshotEvents()).deliveries!.at(-1)!
+      expect(row).toMatchObject({ status: 'queued', preview: '@ada 只能排队' })
+      expect(row.steerOf).toBeUndefined()
+      expect(bench.facade.resume).toHaveBeenCalledOnce()
+    } finally {
+      await finish()
+    }
+    expect(bench.facade.resume).toHaveBeenCalledTimes(2)
+    expect(room.snapshotEvents().filter(event => event.type === 'room/speech')).toHaveLength(2)
+  })
+
+  it('uses the native agent steer for a running DSH coordinator instead of another followup', async () => {
+    const bench = await bootRoom()
+    const idle = deferred<void>()
+    const native = Object.assign(bench.agent!, { status: 'running', steer: vi.fn(), inject: vi.fn(), whenIdle: vi.fn(() => idle.promise) })
+    try {
+      await bench.service.postMessage({ sessionId: bench.sessionId, text: '@dsh 原任务' })
+      await vi.waitFor(() => expect(native.followup).toHaveBeenCalledOnce())
+      const message = createUserMessage({ content: [{ type: 'text', text: '@dsh 请改方向' }], source: { kind: 'user' } })
+      bench.service.engine.dispatch(bench.ctx.sessions.get(bench.sessionId)!, 'dsh', '房间补充上下文', { dispatchSeq: 20, direct: message, delivery: 'steer' })
+      await vi.waitFor(() => expect(native.steer).toHaveBeenCalledOnce())
+      expect(native.followup).toHaveBeenCalledOnce()
+      expect(textOf((native.steer.mock.calls[0]![0] as UserMessage).content)).toBe('@dsh 请改方向')
+      expect(native.inject).toHaveBeenCalled()
+      expect(textOf((native.inject.mock.calls[0]![0] as UserMessage).content)).toContain('房间补充上下文')
+    } finally {
+      idle.resolve()
+      await bench.service.engine.idle()
+    }
+  })
+
+  it('does not inject room extras or steer after participant access is revoked', async () => {
+    const bench = await bootRoom()
+    const native = Object.assign(bench.agent!, { status: 'running', steer: vi.fn(), inject: vi.fn() })
+    bench.ctx.provide('remoteAccess', { decide: () => ({ kind: 'deny' }) } as never)
+    const room = bench.ctx.sessions.get(bench.sessionId)!
+    const member = replay(room.snapshotEvents()).members.find(entry => entry.name === 'dsh')!
+    const dispatch = room.append('room/dispatch', {
+      id: 'revoked-steer', targets: ['dsh'], targetIds: [member.id!], origin: 'human', text: '请改方向',
+      authority: { principal: JSON.stringify({ kind: 'room-test-participant', subject: 'alice' }), action: 'room/postMessage', sessionId: bench.sessionId, args: '{}' },
+    })
+    const message = createUserMessage({ content: [{ type: 'text', text: '请改方向' }], source: { kind: 'user' } })
+    bench.service.engine.dispatch(room, 'dsh', '房间补充上下文', { dispatchSeq: dispatch.seq, direct: message, delivery: 'steer' })
+    await bench.service.engine.idle()
+    expect(native.steer).not.toHaveBeenCalled()
+    expect(native.inject).not.toHaveBeenCalled()
+    expect(native.followup).not.toHaveBeenCalled()
+  })
+})

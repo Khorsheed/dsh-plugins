@@ -109,3 +109,10 @@ export const IconFlagOutlineMedium = ({ size = 16, className }: IconProps) => (
     <path d="M4 14V2.5M4 3H12L10.5 6L12 9H4" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 )
+
+/** A star — a learner-owned card bookmark. */
+export const IconStarMedium = ({ size = 16, className, filled = false }: IconProps & { filled?: boolean }) => (
+  <svg width={size} height={size} className={className} viewBox="0 0 16 16" fill={filled ? 'currentColor' : 'none'} xmlns="http://www.w3.org/2000/svg" aria-hidden="true" strokeWidth={1.3}>
+    <path d="M8 1.8L9.85 5.55L14 6.15L11 9.05L11.7 13.2L8 11.25L4.3 13.2L5 9.05L2 6.15L6.15 5.55L8 1.8Z" stroke="currentColor" strokeLinejoin="round" />
+  </svg>
+)

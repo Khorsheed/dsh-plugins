@@ -28,8 +28,8 @@ export const NAV_KEY = '$nav'
 /** The station page's tabs. */
 export type LibraryNavTab = 'guide' | 'pages' | 'notes' | 'quiz'
 
-/** The card list's filters. */
-export type LibraryNavCardFilter = 'all' | 'photo' | 'chat' | 'quiz' | 'due'
+/** Current learner-state filters, plus legacy source filters accepted by old destinations. */
+export type LibraryNavCardFilter = 'all' | 'favorite' | 'due' | 'weak' | 'mastered' | 'photo' | 'chat' | 'quiz'
 
 /**
  * One place in the library tab, as an address: the tab kind's navigation

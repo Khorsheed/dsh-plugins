@@ -122,7 +122,7 @@ export class LibraryServiceCards extends LibraryServiceShelf {
         ...(resourceId === undefined ? {} : { resourceId }),
         sources: [source],
         weakness: input.weaken === true || input.source.type === 'chat' ? 1 : 0,
-        mastery: { box: 0, dueAt: now, streak: 0 },
+        mastery: { box: 0, dueAt: now, streak: 0, reviews: 0, recalled: 0 },
         status: 'active',
         createdAt: now,
         updatedAt: now,
@@ -235,19 +235,30 @@ export class LibraryServiceCards extends LibraryServiceShelf {
     this.assertAlive('listCards')
     const now = new Date().toISOString()
     let cards = this.store.readCards(request.projectId).filter(live)
-    if (request.includeMastered !== true) cards = cards.filter(card => card.status === 'active')
+    if (request.status !== undefined) cards = cards.filter(card => card.status === request.status)
+    else if (request.includeMastered !== true) cards = cards.filter(card => card.status === 'active')
     cards = cards.filter(this.cardScope(request.projectId, request.resourceId, request.nodeId))
     if (request.kind !== undefined) cards = cards.filter(card => card.kind === request.kind)
     if (request.source !== undefined) cards = cards.filter(card => card.sources.some(source => source.type === request.source))
     if (request.weakMin !== undefined) cards = cards.filter(card => card.weakness >= request.weakMin!)
-    if (request.due === true) cards = cards.filter(card => card.mastery.dueAt <= now)
+    if (request.favorite === true) cards = cards.filter(card => card.favorite === true)
+    if (request.due === true) cards = cards.filter(card => card.status === 'active' && card.mastery.dueAt <= now)
     if (request.query !== undefined && request.query.trim() !== '') cards = cards.filter(card => cardMatchesQuery(card, request.query!))
     const sort = request.sort ?? 'weak'
-    cards.sort((a, b) => sort === 'recent'
-      ? b.updatedAt.localeCompare(a.updatedAt)
-      : sort === 'due'
-        ? a.mastery.dueAt.localeCompare(b.mastery.dueAt)
-        : b.weakness - a.weakness || a.mastery.dueAt.localeCompare(b.mastery.dueAt))
+    if (sort === 'random') {
+      for (let index = cards.length - 1; index > 0; index--) {
+        const other = Math.floor(Math.random() * (index + 1))
+        ;[cards[index], cards[other]] = [cards[other]!, cards[index]!]
+      }
+    } else {
+      cards.sort((a, b) => sort === 'recent'
+        ? b.updatedAt.localeCompare(a.updatedAt)
+        : sort === 'due'
+          ? a.mastery.dueAt.localeCompare(b.mastery.dueAt)
+          : sort === 'favorite'
+            ? Number(b.favorite === true) - Number(a.favorite === true) || b.weakness - a.weakness || a.mastery.dueAt.localeCompare(b.mastery.dueAt)
+            : b.weakness - a.weakness || a.mastery.dueAt.localeCompare(b.mastery.dueAt))
+    }
     return { cards: cards.slice(0, request.limit ?? 200), total: cards.length }
   }
 
@@ -267,11 +278,11 @@ export class LibraryServiceCards extends LibraryServiceShelf {
     return { cards: due.slice(0, request.limit ?? 200) }
   }
 
-  /** Edit a card by hand: its words, or its status (mastered / deleted / active). */
+  /** Edit a card by hand: its words, favorite flag, or status (mastered / deleted / active). */
   async editCard(request: {
     projectId: string
     cardId: string
-    patch: { term?: string; gloss?: string; userGloss?: string; aliases?: readonly string[]; status?: LibraryCard['status']; resourceId?: string | null }
+    patch: { term?: string; gloss?: string; userGloss?: string; aliases?: readonly string[]; status?: LibraryCard['status']; favorite?: boolean; resourceId?: string | null }
   }): Promise<LibraryOutcome<{ card: LibraryCard }>> {
     this.assertAlive('editCard')
     const project = this.readProjectOrRefusal(request.projectId)
@@ -291,6 +302,7 @@ export class LibraryServiceCards extends LibraryServiceShelf {
         ...(patch.userGloss === undefined ? {} : { userGloss: patch.userGloss.trim() }),
         ...(patch.aliases === undefined ? {} : { aliases: patch.aliases.map(alias => alias.trim()).filter(alias => alias !== '') }),
         ...(patch.status === undefined ? {} : { status: patch.status }),
+        ...(patch.favorite === undefined ? {} : { favorite: patch.favorite }),
         ...(typeof patch.resourceId === 'string' ? { resourceId: patch.resourceId } : {}),
         updatedAt: new Date().toISOString(),
       }
@@ -334,9 +346,9 @@ export class LibraryServiceCards extends LibraryServiceShelf {
   }
 
   /**
-   * One flashcard review (the daily 复习): only the schedule moves — forgot
-   * resets to box 0 (tomorrow), fuzzy keeps the box, recalled climbs one.
-   * Reviews never unlock nodes and never touch weakness.
+   * One flashcard review (the daily 复习): the schedule and answer statistics
+   * move — forgot resets to box 0, fuzzy keeps it, recalled climbs one.
+   * Reviews never unlock nodes and never touch weakness; mastered cards stay out.
    */
   async reviewCard(request: { projectId: string; cardId: string; rating: LibraryReviewRating }): Promise<LibraryOutcome<{ card: LibraryCard }>> {
     this.assertAlive('reviewCard')
@@ -345,8 +357,8 @@ export class LibraryServiceCards extends LibraryServiceShelf {
     if ('error' in project) return project
     return await this.mutate(project.value.id, () => {
       const cards = this.store.readCards(project.value.id)
-      const card = cards.find(candidate => candidate.id === request.cardId && live(candidate))
-      if (card === undefined) return refuse('not-found', `no card ${JSON.stringify(request.cardId)}`)
+      const card = cards.find(candidate => candidate.id === request.cardId && candidate.status === 'active')
+      if (card === undefined) return refuse('not-found', `no active card ${JSON.stringify(request.cardId)}`)
       const now = new Date()
       const box = request.rating === 'forgot' ? 0 : request.rating === 'fuzzy' ? card.mastery.box : Math.min(card.mastery.box + 1, MAX_BOX)
       const next: LibraryCard = {
@@ -355,6 +367,8 @@ export class LibraryServiceCards extends LibraryServiceShelf {
           box,
           dueAt: leitnerDueAt(box, now),
           streak: request.rating === 'recalled' ? card.mastery.streak + 1 : 0,
+          reviews: card.mastery.reviews + 1,
+          recalled: card.mastery.recalled + (request.rating === 'recalled' ? 1 : 0),
         },
         updatedAt: now.toISOString(),
       }

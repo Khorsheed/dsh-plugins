@@ -106,7 +106,7 @@ export function authorFlashcards(stored: LibraryCard[], entries: unknown[], asks
         id: mintLibraryId('c'), kind: 'concept', term, aliases: [], gloss, flash, contexts: [],
         ...(scope.resourceId ? { resourceId: scope.resourceId } : {}),
         sources,
-        weakness: 0, mastery: { box: 0, dueAt: now, streak: 0 }, status: 'active', createdAt: now, updatedAt: now,
+        weakness: 0, mastery: { box: 0, dueAt: now, streak: 0, reviews: 0, recalled: 0 }, status: 'active', createdAt: now, updatedAt: now,
       }
       if (!owner) owner = card
       if (!old) {

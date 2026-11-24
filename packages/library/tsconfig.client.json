@@ -44,6 +44,7 @@
     "src/client/views/path.tsx",
     "src/client/titles.ts",
     "src/client/views/cards.tsx",
+    "src/client/views/practice.tsx",
     "src/client/views/quiz.tsx",
     "src/client/bind/BindChip.tsx",
     "src/client/desk/desk-row.ts",

@@ -171,7 +171,7 @@ export function TodayView({ p }: ViewProps): ReactNode {
                   key={`${entry.record.projectId}-${entry.record.at}`}
                   type="button"
                   className={css.record}
-                  onClick={() => { actions.push({ view: 'cards', projectId: entry.record.projectId, filter: 'chat' }) }}
+                  onClick={() => { actions.push({ view: 'cards', projectId: entry.record.projectId, filter: 'all' }) }}
                 >
                   <span className={css.recordIcon} aria-hidden="true"><IconSparkleMedium size={14} /></span>
                   <span className={css.recordText}>

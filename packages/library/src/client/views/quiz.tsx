@@ -6,8 +6,8 @@
  * answers are reviewed by answer revision. Only final settlement creates an
  * Attempt and runs the assess cascade. 「这题有问题」 voids a question.
  *
- * Review is flashcards over the due cards: front, flip, self-rate. It moves
- * only the schedule — never a node, never weakness.
+ * Review and custom practice use the same plain flashcards: front, flip,
+ * self-rate. Only due review moves the schedule and answer statistics.
  *
  * @module @khorsheed/dsh-library/client/views/quiz
  */
@@ -15,13 +15,13 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { PanelHeader } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import { HandwritingEditor } from '@khorsheed/dsh-client-ui-handwriting/src/client/HandwritingEditor.tsx'
 import { createHandwritingDocument, normalizeHandwritingDocument, type HandwritingDocument } from '@khorsheed/dsh-client-ui-handwriting/src/model.ts'
-import { LEITNER_INTERVAL_DAYS, type LibraryAnswerReview, type LibraryAssessResult, type LibraryCard, type LibraryQuizQuestion, type LibraryReviewRating, type LibrarySittingAnswer, type LibraryVerdict } from '../../types.ts'
-import { choiceIndex, choiceOptions, clozeOf, judgeFill, letterMarks, pickMode, spellMatches } from '../judge.ts'
+import { LEITNER_INTERVAL_DAYS, type LibraryAnswerReview, type LibraryAssessResult, type LibraryCard, type LibraryCardQuery, type LibraryQuizQuestion, type LibraryReviewRating, type LibrarySittingAnswer, type LibraryVerdict } from '../../types.ts'
+import { choiceIndex, judgeFill } from '../judge.ts'
 import { profileOf, type LibraryProfile } from '../../profiles.ts'
 import { clearQuizDraft, hasHandwritingContent, loadQuizDraft, saveQuizDraft } from '../quiz-drafts.ts'
 import { HandwritingPreview, handwritingImage } from '../handwriting.tsx'
 import { MathText, splitBareMath, splitMath, Tex } from '../math.tsx'
-import { Highlight, outcome, shortGloss, StateLine, useLoad, value, type ViewProps } from '../ui.tsx'
+import { Highlight, outcome, StateLine, useLoad, value, type ViewProps } from '../ui.tsx'
 import { IconCheckOutlineMedium } from '../icons.tsx'
 import { IconChatOutlineMedium, IconFlagOutlineMedium } from '../icons-local.tsx'
 import css from '../LibraryPane.module.css'
@@ -725,59 +725,47 @@ function nextDays(card: LibraryCard, rating: LibraryReviewRating): number {
   return LEITNER_INTERVAL_DAYS[Math.min(box, LEITNER_INTERVAL_DAYS.length - 1)]!
 }
 
-type DueCard = LibraryCard & { projectId: string }
+type ReviewCard = LibraryCard & { projectId: string }
 
 /** One answered card in the round. */
-interface Outcome { readonly card: DueCard; readonly rating: LibraryReviewRating }
+interface Outcome { readonly card: ReviewCard; readonly rating: LibraryReviewRating }
 
-/**
- * Daily review as answering, not looking (M4): each due card is asked the
- * way that fits it — a word as a cloze over its own sentence or a choice of
- * its meaning against the learner's other glosses, a well-known word as a
- * spelling, a concept as a one-line explanation checked against the answer.
- * The pane judges what it can and maps it to the schedule (first try →
- * recalled, after a hint → fuzzy, missed → forgot); concepts are self-rated.
- * 「翻卡」 in the header falls back to the plain flashcard.
- */
-export function ReviewView({ p, projectId, station }: ViewProps & { projectId?: string; station?: import('../../types.ts').LibraryStationRef }): ReactNode {
+/** Due review and custom practice share one plain flashcard flow. */
+export function ReviewView({ p, projectId, station, practice: practiceQuery }: ViewProps & {
+  projectId?: string
+  station?: import('../../types.ts').LibraryStationRef
+  practice?: Omit<LibraryCardQuery, 'projectId'>
+}): ReactNode {
   const { t, actions } = p
-  const loaded = useLoad(() => value(p.dueCards(projectId, station)), [projectId, station?.resourceId, station?.nodeId])
-  const [queue, setQueue] = useState<DueCard[] | undefined>()
-  const [practice, setPractice] = useState(false)
+  const practiceKey = JSON.stringify(practiceQuery ?? null)
+  const loaded = useLoad(async () => {
+    if (practiceQuery !== undefined && projectId !== undefined) {
+      const result = await value(p.listCards({ ...practiceQuery, projectId, status: 'active' }))
+      return { cards: result.cards.map(card => ({ ...card, projectId })) }
+    }
+    return value(p.dueCards(projectId, station))
+  }, [projectId, station?.resourceId, station?.nodeId, practiceKey])
+  const [queue, setQueue] = useState<ReviewCard[] | undefined>()
+  const [practice, setPractice] = useState(practiceQuery !== undefined)
   const [at, setAt] = useState(0)
-  const [flipPreference, setFlip] = useState<boolean>()
   const [combo, setCombo] = useState(0)
   const [best, setBest] = useState(0)
   const [outcomes, setOutcomes] = useState<Outcome[]>([])
   const [error, setError] = useState<string | undefined>()
-  const due = loaded.data?.cards
-  const cards = queue ?? due ?? []
+  const cards = queue ?? loaded.data?.cards ?? []
   const card = cards[at]
-  const flip = flipPreference ?? !!card?.flash
-  // Distractors come from the same kind of card — a word's meaning against the
-  // other words' meanings — across the projects in this round, due or not.
-  const projectIds = useMemo(() => [...new Set((due ?? []).map(entry => entry.projectId))].slice(0, 3), [due])
-  const words = useLoad(async () => {
-    const lists = await Promise.all(projectIds.map(id => value(p.listCards({ projectId: id, kind: 'word', limit: 60 }))))
-    return lists.flatMap(list => list.cards)
-  }, [projectIds.join(',')])
-  const glossPool = useMemo(() => [...new Set([...(due ?? []), ...(words.data ?? [])].filter(entry => entry.kind === 'word').map(entry => shortGloss(entry.gloss)))], [due, words.data])
 
-  // One rating per card: a double tap must not rate (and advance) twice.
   const settling = useRef<number | undefined>()
   const settle = (rating: LibraryReviewRating): void => {
-    // Keyed by the queue position: a stale second tap still carries the old position.
     if (card === undefined || settling.current === at) return
     settling.current = at
     const advance = (): void => {
-      const right = rating !== 'forgot'
-      const nextCombo = right ? combo + 1 : 0
+      const nextCombo = rating === 'forgot' ? 0 : combo + 1
       setCombo(nextCombo)
       setBest(Math.max(best, nextCombo))
       setOutcomes(previous => [...previous, { card, rating }])
       setAt(at + 1)
     }
-    // A practice round (「再练错的」) never moves the schedule.
     if (practice) { advance(); return }
     void outcome(p.reviewCard(card.projectId, card.id, rating)).then(advance, (failure: unknown) => { settling.current = undefined; setError(String(failure)) })
   }
@@ -795,10 +783,14 @@ export function ReviewView({ p, projectId, station }: ViewProps & { projectId?: 
   return (
     <>
       <PanelHeader
-        title={cards.length === 0 ? t('review.title') : card === undefined ? t('review.summaryTitle') : t(practice ? 'review.practiceProgress' : 'review.progress', { at: String(at + 1), total: String(cards.length) })}
+        title={cards.length === 0
+          ? t(practice ? 'practice.title' : 'review.title')
+          : card === undefined
+            ? t(practice ? 'review.practiceSummaryTitle' : 'review.summaryTitle')
+            : t(practice ? 'review.practiceProgress' : 'review.progress', { at: String(at + 1), total: String(cards.length) })}
         onBack={() => { actions.pop() }}
         backLabel={t('action.back')}
-        actions={[{ id: 'flip', label: t('review.flipMode'), icon: <span aria-hidden="true">⇄</span>, pressed: flip, onSelect: () => { setFlip(!flip) } }]}
+        actions={[]}
         moreLabel={t('action.more')}
       />
       <div className={css.body}>
@@ -810,11 +802,9 @@ export function ReviewView({ p, projectId, station }: ViewProps & { projectId?: 
           </div>
         )}
         {loaded.data !== undefined && cards.length === 0 && (
-          <div className={css.empty}><div className={css.emptyTitle}>{t('review.nothing')}</div><button type="button" className={css.secondary} onClick={() => { actions.pop() }}>{t('action.back')}</button></div>
+          <div className={css.empty}><div className={css.emptyTitle}>{t(practice ? 'review.practiceNothing' : 'review.nothing')}</div><button type="button" className={css.secondary} onClick={() => { actions.pop() }}>{t('action.back')}</button></div>
         )}
-        {card !== undefined && (flip
-          ? <FlipCard key={card.id} p={p} card={card} onRate={settle} />
-          : <AskCard key={`${card.id}-${at}`} p={p} card={card} glossPool={glossPool} onRate={settle} />)}
+        {card !== undefined && <FlipCard key={`${card.id}-${at}`} p={p} card={card} practice={practice} onRate={settle} />}
         {loaded.data !== undefined && cards.length > 0 && card === undefined && (
           <Summary p={p} outcomes={outcomes} best={best} practice={practice} onAgain={again} onDone={() => { actions.pop() }} />
         )}
@@ -824,164 +814,41 @@ export function ReviewView({ p, projectId, station }: ViewProps & { projectId?: 
   )
 }
 
-/** Ask one card in the mode that fits it. */
-function AskCard({ p, card, glossPool, onRate }: { p: ViewProps['p']; card: DueCard; glossPool: readonly string[]; onRate: (rating: LibraryReviewRating) => void }): ReactNode {
-  const { t } = p
-  const others = glossPool.filter(gloss => gloss !== shortGloss(card.gloss))
-  const mode = pickMode(card, others.length)
-  const where = card.sources.find(source => source.type === 'photo')?.note
-  const label = t(`review.mode.${mode}`) + (where === undefined ? '' : ` · ${where}`)
-  if (mode === 'choice') return <ChoiceAsk p={p} card={card} others={others} label={label} onRate={onRate} />
-  if (mode === 'explain') return <ExplainAsk p={p} card={card} label={label} onRate={onRate} />
-  return <TypeAsk p={p} card={card} mode={mode} label={label} onRate={onRate} />
-}
-
-/** Cloze or spelling: type the word; one miss reveals more letters, a second shows it. */
-function TypeAsk({ p, card, mode, label, onRate }: { p: ViewProps['p']; card: DueCard; mode: 'cloze' | 'spell'; label: string; onRate: (rating: LibraryReviewRating) => void }): ReactNode {
-  const { t } = p
-  const blank = card.contexts.map(context => clozeOf(context.sentence, card.term, card.aliases)).find(found => found !== undefined)
-  const answer = blank?.answer ?? card.term
-  const [input, setInput] = useState('')
-  const [misses, setMisses] = useState(0)
-  const [result, setResult] = useState<'right' | 'wrong' | undefined>()
-  const accepted = [answer, card.term, ...card.aliases]
-  const submit = (): void => {
-    if (spellMatches(input, accepted)) { setResult('right'); return }
-    if (misses === 0) { setMisses(1); return }
-    setResult('wrong')
-  }
-  const rating: LibraryReviewRating = result === 'right' ? (misses === 0 ? 'recalled' : 'fuzzy') : 'forgot'
-  const variant = result === 'right' && input.trim().toLowerCase() !== answer.toLowerCase() && !accepted.some(word => word.toLowerCase() === input.trim().toLowerCase())
-  return (
-    <section className={css.qcard}>
-      <span className={css.muted}>{label}</span>
-      {mode === 'spell' && <div className={css.askBig}>{card.gloss}</div>}
-      {blank !== undefined && (
-        <div className={css.flashSentence}>
-          {blank.before}
-          <span className={css.blank} data-state={result}>{result === undefined ? '\u00a0' : answer}</span>
-          {blank.after}
-        </div>
-      )}
-      {mode === 'cloze' && result === undefined && (
-        <div className={css.muted}>{t('review.hint', { gloss: shortGloss(card.gloss), letters: answer.slice(0, misses + 1) })}</div>
-      )}
-      {mode === 'spell' && misses > 0 && result === undefined && <div className={css.muted}>{t('review.hintLetters', { letters: answer.slice(0, 2) })}</div>}
-      {result === undefined && (
-        <form className={css.row} onSubmit={event => { event.preventDefault(); submit() }}>
-          <input className={css.input} autoFocus value={input} aria-label={t('review.typeHere')} placeholder={t('review.typeHere')} onChange={event => { setInput(event.target.value) }} />
-          <button type="submit" className={css.secondary} disabled={input.trim() === ''}>{t('quiz.submit')}</button>
-        </form>
-      )}
-      {misses > 0 && result === undefined && <div className={css.letters}>{letterMarks(input, answer).map((ok, index) => <span key={index} data-ok={ok ? 'true' : 'false'}>{input[index]}</span>)}</div>}
-      {result !== undefined && (
-        <div className={css.feedback} data-state={result}>
-          <strong className={result === 'right' ? css.ok : css.bad}>{result === 'right' ? t('review.right') : t('review.answerWas', { answer })}</strong>
-          {variant && <span className={css.muted}>{t('review.variant', { answer })}</span>}
-          <span className={css.muted}>{t('review.nextIn', { days: String(nextDays(card, rating)) })}</span>
-        </div>
-      )}
-      {result !== undefined && <button type="button" className={css.primary} onClick={() => { onRate(rating) }}>{t('quiz.next')}</button>}
-    </section>
-  )
-}
-
-/** Which meaning in this sentence: the right gloss against three of the learner's own. */
-function ChoiceAsk({ p, card, others, label, onRate }: { p: ViewProps['p']; card: DueCard; others: readonly string[]; label: string; onRate: (rating: LibraryReviewRating) => void }): ReactNode {
-  const { t } = p
-  const [{ options, correct }] = useState(() => choiceOptions(shortGloss(card.gloss), others))
-  const [picked, setPicked] = useState<number | undefined>()
-  const sentence = card.contexts[card.mastery.streak % Math.max(card.contexts.length, 1)]?.sentence
-  const right = picked === correct
-  return (
-    <section className={css.qcard}>
-      <span className={css.muted}>{label}</span>
-      <div className={css.flashSentence}>{card.flash ? <MathText text={card.term} /> : sentence === undefined ? card.term : <Highlight sentence={sentence} term={card.term} />}</div>
-      <div className={css.muted}>{t('review.whichMeaning', { term: card.term })}</div>
-      <div className={css.options}>
-        {options.map((option, index) => (
-          <button
-            key={option}
-            type="button"
-            className={css.option}
-            disabled={picked !== undefined}
-            data-state={picked === undefined ? undefined : index === correct ? 'ok' : index === picked ? 'bad' : undefined}
-            onClick={() => { setPicked(index) }}
-          >
-            <span className={css.optionKey}>{String.fromCharCode(65 + index)}</span>
-            <span>{option}</span>
-          </button>
-        ))}
-      </div>
-      {picked !== undefined && (
-        <div className={css.feedback}>
-          <strong className={right ? css.ok : css.bad}>{right ? t('review.right') : t('review.meaningWas', { gloss: card.gloss })}</strong>
-          <span className={css.muted}>{t('review.nextIn', { days: String(nextDays(card, right ? 'recalled' : 'forgot')) })}</span>
-        </div>
-      )}
-      {picked !== undefined && <button type="button" className={css.primary} onClick={() => { onRate(right ? 'recalled' : 'forgot') }}>{t('quiz.next')}</button>}
-    </section>
-  )
-}
-
-/** A concept: say it in a sentence, then check against the answer (or hand it to the coach). */
-function ExplainAsk({ p, card, label, onRate }: { p: ViewProps['p']; card: DueCard; label: string; onRate: (rating: LibraryReviewRating) => void }): ReactNode {
-  const { t } = p
-  const [text, setText] = useState('')
-  const [shown, setShown] = useState(false)
-  const [sent, setSent] = useState(false)
-  const stuck = card.sources.slice().reverse().find(source => (source.type === 'chat' || source.type === 'quiz') && source.note !== undefined)
-  return (
-    <section className={css.qcard}>
-      <span className={css.muted}>{label}{stuck?.note === undefined ? '' : ` · ${t(stuck.type === 'quiz' ? 'review.youMissed' : 'review.youAsked', { note: stuck.note })}`}</span>
-      <div className={css.askBig}>{card.flash ? <MathText text={card.term} /> : t('review.askConcept', { term: card.term })}</div>
-      <textarea className={css.answer} rows={3} value={text} disabled={shown} aria-label={t('review.typeHere')} placeholder={t('review.explainHere')} onChange={event => { setText(event.target.value) }} />
-      {!shown && <button type="button" className={css.secondary} onClick={() => { setShown(true) }}>{t('review.check')}</button>}
-      {shown && (
-        <>
-          <div className={css.feedback}><strong>{t('review.reference')}</strong><span><MathText text={card.gloss} /></span></div>
-          <div className={css.rate}>
-            {(['forgot', 'fuzzy', 'recalled'] as const).map(rating => (
-              <button key={rating} type="button" className={css.rateButton} onClick={() => { onRate(rating) }}>
-                <span>{t(`review.self.${rating}`)}</span>
-                <span className={css.muted}>{t('review.inDays', { days: String(nextDays(card, rating)) })}</span>
-              </button>
-            ))}
-          </div>
-          {text.trim() !== '' && !sent && (
-            <button type="button" className={css.textButton} onClick={() => { setSent(p.sendMessage(t('prime.judgeExplain', { term: card.term, answer: text.trim() }))) }}>{t('review.askCoachJudge')}</button>
-          )}
-          {sent && <div className={css.muted}>{t('node.fixSent')}</div>}
-        </>
-      )}
-    </section>
-  )
-}
-
-/** The plain flashcard (「翻卡」): front, flip, self-rate. */
-function FlipCard({ p, card, onRate }: { p: ViewProps['p']; card: DueCard; onRate: (rating: LibraryReviewRating) => void }): ReactNode {
+/** The only practice form: front, flip, self-rate. */
+function FlipCard({ p, card, practice, onRate }: { p: ViewProps['p']; card: ReviewCard; practice: boolean; onRate: (rating: LibraryReviewRating) => void }): ReactNode {
   const { t } = p
   const [flipped, setFlipped] = useState(false)
   const sentence = card.contexts.length === 0 ? undefined : card.contexts[card.mastery.streak % card.contexts.length]!.sentence
   return (
     <section className={css.flash}>
-      <div className={css.flashFront}>
-        <div className={css.flashSentence}>{card.flash ? <MathText text={card.term} /> : sentence === undefined ? card.term : <Highlight sentence={sentence} term={card.term} />}</div>
-        <div className={css.muted}>{card.flash ? null : card.kind === 'word' ? t('review.askWord', { term: card.term }) : t('review.askConcept', { term: card.term })}</div>
+      <div className={css.flashFront} data-flipped={flipped ? 'true' : 'false'}>
+        <div className={css.flashLabel}>{t('cards.front')}</div>
+        <div className={css.flashSentence}>{card.flash ? <MathText text={card.term} /> : sentence === undefined ? <MathText text={card.term} /> : <Highlight sentence={sentence} term={card.term} />}</div>
+        {!flipped && <div className={css.muted}>{card.flash ? null : card.kind === 'word' ? t('review.askWord', { term: card.term }) : t('review.askConcept', { term: card.term })}</div>}
+        {flipped && (
+          <>
+            <div className={css.flashDivider} />
+            <div className={css.flashBack}>
+              <div className={css.flashLabel}>{t('cards.back')}</div>
+              <strong><MathText text={card.gloss} /></strong>
+              {card.userGloss !== undefined && <div className={css.muted}>{t('cards.userGloss', { gloss: card.userGloss })}</div>}
+            </div>
+          </>
+        )}
       </div>
-      {flipped && <div className={css.flashBack}><strong><MathText text={card.gloss} /></strong>{card.userGloss !== undefined && <div className={css.muted}>{t('cards.userGloss', { gloss: card.userGloss })}</div>}</div>}
       {!flipped
         ? <button type="button" className={css.secondary} onClick={() => { setFlipped(true) }}>{t('review.flip')}</button>
         : (
           <div className={css.rate}>
             {(['forgot', 'fuzzy', 'recalled'] as const).map(rating => (
-              <button key={rating} type="button" className={css.rateButton} onClick={() => { onRate(rating) }}>
+              <button key={rating} type="button" className={css.rateButton} data-rating={rating} onClick={() => { onRate(rating) }}>
                 <span>{t(`review.${rating}`)}</span>
-                <span className={css.muted}>{t('review.inDays', { days: String(nextDays(card, rating)) })}</span>
+                <span className={css.muted}>{t(practice ? 'review.roundRating' : 'review.inDays', practice ? {} : { days: String(nextDays(card, rating)) })}</span>
               </button>
             ))}
           </div>
         )}
+      {practice && <div className={css.reviewModeNote}>{t('review.practiceNote')}</div>}
     </section>
   )
 }

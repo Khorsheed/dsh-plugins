@@ -8,6 +8,8 @@
  * then open /timeline-order.html?state=<queued|waited|multi|paused|native|member>[&lang=en][&dark=1]
  */
 import React from 'react'
+import { Context } from '@deepseek-ai/cordis'
+import { installIconSprite } from '../../../../../../../deepseek-harness/packages/client/ui-theme/src/client/icon-sprite.ts'
 import { createRoot } from 'react-dom/client'
 import { RoomReceiptView } from '../../src/client/RoomReceiptView.tsx'
 import { RoomSpeechView } from '../../src/client/RoomSpeechView.tsx'
@@ -29,6 +31,7 @@ const translate = (dictionary: Record<string, string>) => ((key: string, vars?: 
   (dictionary[key] ?? key).replace(/\{(\w+)\}/g, (_m, k: string) => String(vars?.[k] ?? k))) as never
 const t = translate(english ? en : zh)
 if (params.get('dark') === '1') document.documentElement.dataset['theme'] = 'dark'
+installIconSprite(new Context(), undefined)
 
 const T = new Date(2026, 10, 8, 21, 56).getTime()
 const M1 = '第三章的冲突太平了，帮我把主角和师父的分歧往前提，给个新大纲。'
@@ -43,7 +46,7 @@ const d = (seq: number, memberId: string, over: Partial<RoomDelivery>): RoomDeli
 const deliveries: Record<string, RoomDelivery[]> = {
   queued: [d(2, 'm-gu', { status: 'running', startedAt: T + 200 }), d(5, 'm-gu', { status: 'queued', queuedAt: T + 9 * 60_000 })],
   waited: [d(2, 'm-gu', { startedAt: T + 200, endedAt: T + 648_000 }), d(5, 'm-gu', { status: 'running', queuedAt: T + 569_000, startedAt: T + 648_000 })],
-  multi: [d(5, 'm-gu', { status: 'cancelled', note: WITHDRAWN_TEXT, queuedAt: T + 9 * 60_000 }), d(6, 'm-hb', { status: 'running', queuedAt: T + 10 * 60_000, startedAt: T + 10 * 60_000 + 300 }), d(6, 'm-gu', { status: 'queued', queuedAt: T + 10 * 60_000 })],
+  multi: [d(5, 'm-gu', { status: 'cancelled', note: WITHDRAWN_TEXT, queuedAt: T + 9 * 60_000 }), d(6, 'm-hb', { status: 'running', queuedAt: T + 10 * 60_000, startedAt: T + 10 * 60_000 + 300 }), d(7, 'm-hb', { status: 'queued', text: '先补失败测试，再改实现', queuedAt: T + 10 * 60_000 })],
   paused: [d(5, 'm-gu', { status: 'queued', queuedAt: T + 9 * 60_000 }), d(3, 'm-gu', { status: 'uncertain', queuedAt: T })],
   native: [d(2, 'legacy:1', { status: 'running', startedAt: T + 100 }), d(5, 'legacy:1', { status: 'queued', queuedAt: T + 9 * 60_000, bubble: undefined, text: M2 })],
 }
@@ -107,15 +110,24 @@ function Feed() {
 }
 
 function Dock() {
-  const capsules = queueCapsules(room, state === 'native' ? 'legacy:1' : 'm-gu')
-  const pending = (room.deliveries ?? []).filter(row => row.bubble === undefined && row.status === 'queued')
-    .map(row => ({ id: row.id, preview: row.text, pending: true, withdraw: () => {} }))
+  const capsules = queueCapsules(room).filter(capsule => capsule.kind === 'paused')
+  const [pending, setPending] = React.useState(() => (room.deliveries ?? []).filter(row => row.status === 'queued'))
+  const items = pending.map(row => ({
+    id: row.id,
+    preview: row.preview ?? (row.memberId === 'legacy:1' ? row.text : `@${row.memberId === 'm-gu' ? '故事顾问' : 'codex'} ${row.text}`),
+    canSteer: row.memberId === 'm-hb' || row.memberId === 'legacy:1',
+    update: async (action: { kind: 'edit'; text: string } | { kind: 'remove' | 'steer' }) => {
+      if (action.kind === 'edit') setPending(current => current.map(item => item.id === row.id ? { ...item, text: action.text, preview: action.text } : item))
+      else setPending(current => current.filter(item => item.id !== row.id))
+      return undefined
+    },
+  }))
   return <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
     <div className={capsuleCss.capsules}>
       <button type="button" className={capsuleCss.capsule} data-running="">{t('job.capsule.running', { count: 1 })}</button>
       <RoomQueueCapsules capsules={capsules} resume={async () => undefined} openSession={() => {}} t={t} />
     </div>
-    <RoomQueueStrip items={pending} t={t} />
+    <RoomQueueStrip items={items} t={t} />
     <div style={{ border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 14, padding: '10px 12px', color: 'var(--dsw-alias-label-tertiary)', fontSize: 14 }}>
       {english ? 'Message, @ a member…' : '发消息，@ 指定成员…'}
     </div>

@@ -75,7 +75,7 @@ export interface LibraryPaneInjected {
   listAttempts: (projectId: string, nodeId?: string, assessmentId?: string) => Promise<RemoteResult<{ attempts: LibraryAttempt[] }>>
   listCards: (query: LibraryCardQuery) => Promise<RemoteResult<{ cards: LibraryCard[]; total: number }>>
   dueCards: (projectId?: string, station?: import('../types.ts').LibraryStationRef) => Promise<RemoteResult<{ cards: (LibraryCard & { projectId: string })[] }>>
-  editCard: (projectId: string, cardId: string, patch: { status?: LibraryCard['status']; gloss?: string }) => Answer<{ card: LibraryCard }>
+  editCard: (projectId: string, cardId: string, patch: { status?: LibraryCard['status']; favorite?: boolean; gloss?: string }) => Answer<{ card: LibraryCard }>
   undoCards: (projectId: string, ids: readonly string[], at: string) => Answer<{ removed: number; reverted: number }>
   reviewCard: (projectId: string, cardId: string, rating: LibraryReviewRating) => Answer<{ card: LibraryCard }>
   listAssessments: (projectId: string, resourceId?: string, nodeId?: string, type?: 'quiz' | 'practice') => Promise<RemoteResult<{ assessments: LibraryAssessment[] }>>

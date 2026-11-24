@@ -8,9 +8,9 @@
  *   project carries none), drafts waiting, its cards, its reviews;
  * - **书** — the roadmap draft waiting for 采用, or the adopted S-shaped path;
  * - **这一节** — guide / chapter quizzes / station flashcards and photos;
- * - **知识卡片** — the learner's own cards, filtered by where they came from;
+ * - **知识卡片** — the learner's own cards, filtered by their current state;
  * - **章节考 → 结算** — answered here, choice and fill judged on the spot;
- * - **复习** — flashcards over the due cards.
+ * - **复习 / 批量练习** — one plain flashcard flow, scheduled or unscheduled.
  *
  * The conversation does what needs the model (adding a book, drafting a path,
  * composing a quiz, judging open answers): the pane binds the session and
@@ -29,6 +29,7 @@ import type { LibraryPaneProps } from './contract.ts'
 import { BookView } from './views/book.tsx'
 import { NodeView } from './views/station.tsx'
 import { CardsView } from './views/cards.tsx'
+import { PracticeSetupView } from './views/practice.tsx'
 import { NewProjectView, ProjectView, TodayView } from './views/home.tsx'
 import { QuizView, ResultView, ReviewView } from './views/quiz.tsx'
 import { LessonView } from './views/lesson.tsx'
@@ -63,6 +64,7 @@ export function LibraryPane(props: LibraryPaneProps): ReactNode {
           case 'node': return <NodeView p={props} projectId={route.projectId} resourceId={route.resourceId} nodeId={route.nodeId} tab={route.tab} />
           case 'lesson': return <LessonView p={props} projectId={route.projectId} resourceId={route.resourceId} nodeId={route.nodeId} />
           case 'cards': return <CardsView p={props} {...route} />
+          case 'practice': return <PracticeSetupView key={JSON.stringify(route)} p={props} {...route} />
           case 'quiz': return <QuizView p={props} projectId={route.projectId} resourceId={route.resourceId} quizId={route.quizId} />
           case 'result': return <ResultView p={props} projectId={route.projectId} resourceId={route.resourceId} result={route.result} />
           case 'review': return <ReviewView key={JSON.stringify(route)} p={props} {...route} />
