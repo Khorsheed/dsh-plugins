@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { useState } from 'react'
 import { HandwritingEditor } from '../src/client/HandwritingEditor.tsx'
 import { createHandwritingDocument, type HandwritingDocument as Document } from '../src/model.ts'
+import { PENCIL_DOUBLE_TAP_EVENT } from '../src/pencil.ts'
 
 beforeEach(() => { localStorage.clear() })
 afterEach(() => { cleanup(); localStorage.clear(); vi.useRealTimers() })
@@ -15,6 +16,10 @@ function longPress(element: HTMLElement): void {
   fireEvent.pointerUp(element, { pointerId: 1 })
   fireEvent.click(element)
   vi.useRealTimers()
+}
+
+function doubleTap(): void {
+  act(() => { window.dispatchEvent(new CustomEvent(PENCIL_DOUBLE_TAP_EVENT, { detail: { version: 1 } })) })
 }
 
 function Harness({ initial = createHandwritingDocument() }: { initial?: Document }) {
@@ -37,6 +42,46 @@ describe('HandwritingEditor', () => {
     expect(screen.getByText('整笔擦除')).not.toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '钢笔' }))
     expect(screen.queryByText('整笔擦除')).toBeNull()
+  })
+
+  it('toggles between eraser and the previous non-eraser tool on pencil double tap', () => {
+    render(<Harness />)
+    doubleTap()
+    expect(screen.getByRole('button', { name: '橡皮', pressed: true })).toBeTruthy()
+    doubleTap()
+    expect(screen.getByRole('button', { name: '钢笔', pressed: true })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '荧光笔' }))
+    doubleTap()
+    expect(screen.getByRole('button', { name: '橡皮', pressed: true })).toBeTruthy()
+    doubleTap()
+    expect(screen.getByRole('button', { name: '荧光笔', pressed: true })).toBeTruthy()
+  })
+
+  it('handles one double tap across mounted editors and cleans up the active editor', () => {
+    const first = render(<Harness />)
+    const second = render(<Harness />)
+    const writes = vi.spyOn(Storage.prototype, 'setItem')
+    try {
+      writes.mockClear()
+      doubleTap()
+      expect(writes).toHaveBeenCalledTimes(1)
+      expect(screen.getAllByRole('button', { name: '橡皮', pressed: true })).toHaveLength(2)
+      second.unmount()
+      writes.mockClear()
+      doubleTap()
+      expect(writes).toHaveBeenCalledTimes(1)
+      first.unmount()
+      writes.mockClear()
+      doubleTap()
+      expect(writes).not.toHaveBeenCalled()
+      const third = render(<Harness />)
+      fireEvent.pointerDown(third.container.querySelector('[data-history]')!, { button: 0 })
+      doubleTap()
+      expect(writes).toHaveBeenCalledTimes(1)
+      expect(screen.getByRole('button', { name: '橡皮', pressed: true })).toBeTruthy()
+    } finally {
+      writes.mockRestore()
+    }
   })
 
   it('keeps three color slots per tool and replaces the selected slot', () => {

@@ -4,6 +4,7 @@ import { distance, eraseHandwriting, pointInSvg, type EraserMode } from '../geom
 import { strokePathOf } from '../render.ts'
 import { canDrawWithPointer, pressureForPointer } from '../input.ts'
 import { HANDWRITING_PREFERENCES_EVENT, loadHandwritingPreferences, saveHandwritingPreferences, type HandwritingEditorTool, type HandwritingPreferences, type HandwritingToolSettings } from '../preferences.ts'
+import { activatePencilEditor, deactivatePencilEditor, isActivePencilEditor, nextToolAfterPencilDoubleTap, PENCIL_DOUBLE_TAP_EVENT } from '../pencil.ts'
 import css from './HandwritingEditor.module.css'
 
 export interface HandwritingLabels {
@@ -87,9 +88,33 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
   const future = useRef<HandwritingDocument[]>([])
   const erased = useRef(false)
   const emitted = useRef(document)
+  const editorId = useRef(Symbol('handwriting'))
+  const previousTool = useRef<'pen' | 'marker'>(tool === 'marker' ? 'marker' : 'pen')
   const [historyVersion, setHistoryVersion] = useState(0)
   const activeKind = tool === 'marker' ? 'marker' : 'pen'
   const active = settings[activeKind]
+
+  useEffect(() => {
+    if (tool !== 'eraser') previousTool.current = tool
+  }, [tool])
+
+  useEffect(() => {
+    const id = editorId.current
+    activatePencilEditor(id)
+    const doubleTap = (event: Event): void => {
+      const version = (event as CustomEvent<{ version?: unknown }>).detail?.version
+      if (version !== 1 || props.readOnly === true || !isActivePencilEditor(id)) return
+      const next = nextToolAfterPencilDoubleTap(tool, previousTool.current)
+      setTool(next)
+      saveHandwritingPreferences({ tool: next })
+      setPopover(undefined)
+    }
+    window.addEventListener(PENCIL_DOUBLE_TAP_EVENT, doubleTap)
+    return () => {
+      window.removeEventListener(PENCIL_DOUBLE_TAP_EVENT, doubleTap)
+      deactivatePencilEditor(id)
+    }
+  }, [tool, props.readOnly])
 
   useEffect(() => {
     if (props.document !== emitted.current) {
@@ -388,7 +413,13 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
 
   const shown = live === undefined ? document.strokes : [...document.strokes, live]
   return (
-    <div className={css.root} data-history={historyVersion} onContextMenu={event => { event.preventDefault() }}>
+    <div
+      className={css.root}
+      data-history={historyVersion}
+      onPointerDownCapture={() => { activatePencilEditor(editorId.current) }}
+      onFocusCapture={() => { activatePencilEditor(editorId.current) }}
+      onContextMenu={event => { event.preventDefault() }}
+    >
       <div className={css.toolbar} ref={toolbarRef}>
         <button type="button" className={css.tool} data-active={tool === 'pen' || undefined} aria-label={labels.pen} aria-pressed={tool === 'pen'} disabled={props.readOnly} onClick={event => { chooseTool('pen', event.currentTarget) }} {...longPressHandlers('pen')}><ToolIcon kind="pen" /></button>
         <button type="button" className={css.tool} data-active={tool === 'marker' || undefined} aria-label={labels.marker} aria-pressed={tool === 'marker'} disabled={props.readOnly} onClick={event => { chooseTool('marker', event.currentTarget) }} {...longPressHandlers('marker')}><ToolIcon kind="marker" /></button>

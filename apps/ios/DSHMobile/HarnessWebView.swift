@@ -11,10 +11,14 @@ struct HarnessWebView: UIViewRepresentable {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
         config.userContentController.addUserScript(WKUserScript(
-            source: "window.__DSH_MOBILE_SHELL__ = Object.freeze({ bridgeVersion: 1, capabilities: Object.freeze(['settings', 'scan']) });",
+            source: "window.__DSH_MOBILE_SHELL__ = Object.freeze({ bridgeVersion: 1, capabilities: Object.freeze(['settings', 'scan', 'pencilDoubleTap']) });",
             injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController.add(context.coordinator, name: "dshMobile")
         let view = WKWebView(frame: .zero, configuration: config)
+        let pencilInteraction = UIPencilInteraction()
+        pencilInteraction.delegate = context.coordinator
+        view.addInteraction(pencilInteraction)
+        context.coordinator.pencilInteraction = pencilInteraction
         view.navigationDelegate = context.coordinator
         view.uiDelegate = context.coordinator
         view.scrollView.contentInsetAdjustmentBehavior = .never
@@ -38,6 +42,8 @@ struct HarnessWebView: UIViewRepresentable {
 
     static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
         coordinator.navigationWatch?.cancel()
+        if let pencilInteraction = coordinator.pencilInteraction { view.removeInteraction(pencilInteraction) }
+        coordinator.pencilInteraction = nil
         view.configuration.userContentController.removeScriptMessageHandler(forName: "dshMobile")
         view.configuration.userContentController.removeAllUserScripts()
         view.navigationDelegate = nil
@@ -46,9 +52,10 @@ struct HarnessWebView: UIViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, UIPencilInteractionDelegate {
         let host: HostAddress
         let state: BrowserState
+        var pencilInteraction: UIPencilInteraction?
         var navigationWatch: Task<Void, Never>?
         var authenticationRejected = false
         init(host: HostAddress, state: BrowserState) { self.host = host; self.state = state }
@@ -205,6 +212,14 @@ struct HarnessWebView: UIViewRepresentable {
             state.chromeVisible = false
             state.mobileAvailable = false
             state.failure = String(localized: "页面已暂停，请重新载入以恢复会话。")
+        }
+
+        @available(iOS 17.5, *)
+        func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveTap tap: UIPencilInteraction.Tap) {
+            let action = UIPencilInteraction.preferredTapAction
+            guard action == .switchEraser || action == .switchPrevious,
+                  let webView = state.webView, let url = webView.url, host.contains(url) else { return }
+            webView.evaluateJavaScript("window.dispatchEvent(new CustomEvent('dsh-mobile-pencil-double-tap', { detail: { version: 1 } }))", completionHandler: nil)
         }
     }
 }
