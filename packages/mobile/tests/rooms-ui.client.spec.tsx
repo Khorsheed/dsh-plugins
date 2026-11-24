@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MobileRoomNavigation } from '../src/client/MobileRooms.tsx'
 import { MobileRooms } from '../src/client/rooms.ts'
 import type { NavigationCapabilities } from '../src/client/navigation.ts'
@@ -10,21 +10,26 @@ beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function () { this.open = true }
   HTMLDialogElement.prototype.close = function () { this.open = false }
 })
-afterEach(() => { cleanup(); instances.splice(0).forEach(r => r.dispose()) })
-function fixture() {
+afterEach(() => { cleanup(); instances.splice(0).forEach(r => r.dispose()); vi.useRealTimers(); vi.restoreAllMocks() })
+function fixture(options: { ordinary?: boolean; failFirst?: boolean } = {}) {
   let members = [{ name: 'main', kind: 'main-agent' }, { name: 'ada', kind: 'cli', provider: 'codex-local', childSessionId: 'child-1' }]
   const openSession = vi.fn(), invite = vi.fn(async (request: Record<string, unknown>) => {
     members = [...members, { name: request.name as string, kind: 'cli' }]
     return { ok: true, value: { ok: true, value: { name: request.name } } }
   }), updateMember = vi.fn().mockResolvedValue({ ok: true, value: { ok: true, value: {} } })
+  const getState = vi.fn(async () => {
+    if (options.failFirst && getState.mock.calls.length === 1) return { ok: false }
+    if (options.ordinary) return { ok: true, value: { ok: false, error: { code: 'not-a-room' } } }
+    return { ok: true, value: { ok: true, value: { members, runs: [] } } }
+  })
   const rooms = new MobileRooms(() => ({
-    getState: async () => ({ ok: true, value: { ok: true, value: { members, runs: [] } } }), invite, updateMember,
+    getState, invite, updateMember,
     listProviders: async () => ({ ok: true, value: { localAgentAvailable: true, providers: [{ provider: 'codex-local', displayName: 'Codex', authenticated: true }] } }),
   })); instances.push(rooms)
   const state = { ids: ['room-1'], byId: { 'room-1': { id: 'room-1', retainedBy: { mainView: 1 } } } }
   const navigation = { sessions: { list: { getSnapshot: () => state, subscribe: () => () => {} } }, workspace: { openSession } } as unknown as NavigationCapabilities
   render(<MobileRoomNavigation rooms={rooms} navigation={navigation} prepareNavigation={() => {}} t={key => en[key]}/>)
-  return { openSession, invite, updateMember }
+  return { openSession, invite, updateMember, getState }
 }
 it('opens the real child identity and distinguishes main from invitable members', async () => {
   const { openSession } = fixture(); fireEvent.click(await screen.findByRole('button', { name: en.members }))
@@ -40,4 +45,47 @@ it('opens the installed Room invite action, never a second mutation implementati
   fireEvent.click(screen.getByRole('button', { name: en.inviteMember }))
   expect(action).toHaveBeenCalledOnce(); expect(invite).not.toHaveBeenCalled()
   anchor.remove(); document.documentElement.removeAttribute('data-dsh-mobile')
+})
+
+it('does not poll ordinary sessions and only revalidates them on an explicit resume', async () => {
+  vi.useFakeTimers()
+  const { getState } = fixture({ ordinary: true })
+  await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+  expect(getState).toHaveBeenCalledOnce()
+  await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+  expect(getState).toHaveBeenCalledOnce()
+  window.dispatchEvent(new Event('dsh-mobile-foreground'))
+  await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+  expect(getState).toHaveBeenCalledTimes(2)
+  await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+  expect(getState).toHaveBeenCalledTimes(2)
+})
+
+it('keeps the existing cadence for a real room and skips background reads', async () => {
+  vi.useFakeTimers()
+  const { getState } = fixture()
+  await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+  expect(getState).toHaveBeenCalledOnce()
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+  await act(async () => { await vi.advanceTimersByTimeAsync(7_000) })
+  expect(getState).toHaveBeenCalledOnce()
+  hidden.mockReturnValue(false)
+  window.dispatchEvent(new Event('dsh-mobile-foreground'))
+  await act(async () => { await vi.advanceTimersByTimeAsync(7_000) })
+  expect(getState).toHaveBeenCalledTimes(2)
+  await act(async () => { await vi.advanceTimersByTimeAsync(7_000) })
+  expect(getState).toHaveBeenCalledTimes(3)
+})
+
+it('backs off an unknown transport failure and resumes the room cadence after recovery', async () => {
+  vi.useFakeTimers()
+  const { getState } = fixture({ failFirst: true })
+  await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+  expect(getState).toHaveBeenCalledOnce()
+  await act(async () => { await vi.advanceTimersByTimeAsync(6_999) })
+  expect(getState).toHaveBeenCalledOnce()
+  await act(async () => { await vi.advanceTimersByTimeAsync(1) })
+  expect(getState).toHaveBeenCalledTimes(2)
+  await act(async () => { await vi.advanceTimersByTimeAsync(7_000) })
+  expect(getState).toHaveBeenCalledTimes(3)
 })
