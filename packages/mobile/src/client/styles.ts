@@ -523,5 +523,5 @@ html[data-dsh-mobile] [data-mobile-connection-status][data-mobile-origin-changed
   border:1px solid var(--dsw-alias-border-l2,#8885); background:var(--dsw-alias-bg-base,#fff);
   box-shadow:0 4px 24px #0002; font-size:13px; line-height:1.5; z-index:2147483647;
 }
-html[data-dsh-mobile]:has([data-mobile-origin-changed]) #ankh-guard-browser-handoff[data-kind=disconnected] { display:none; }
+html[data-dsh-mobile]:has([data-mobile-origin-changed]) #ankh-guard-browser-handoff[data-kind=disconnected] { display:none !important; }
 `
