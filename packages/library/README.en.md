@@ -43,7 +43,7 @@ The library only appears in "学习模式" (learning mode) sessions. Its tools o
 
 ## Compatibility
 
-Needs DSH 0.1.7 or later; verified on 0.2.1.
+Needs DSH 0.1.7 or later; verified on 0.2.2-rc.5. Quiz state follows live changes when available and falls back to timed refresh on older hosts or after a sync failure.
 
 ## For developers
 

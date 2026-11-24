@@ -178,4 +178,33 @@ describe('persistent quiz sittings', () => {
     const broken = await service.putSittingAnswer({ projectId, assessmentId: quizId, questionId: 'q1', content: { ...handwriting, document: { version: 1 } } })
     expect(!broken.ok && broken.error).toBe('invalid')
   })
+
+  it('follows sitting and attempt versions without sending their payloads', async () => {
+    const controller = new AbortController()
+    const stream = service.followAssessment({ projectId, assessmentId: quizId }, controller.signal)[Symbol.asyncIterator]()
+    const baseline = await stream.next()
+    expect(baseline.value).toEqual({ baseline: true, sittingVersion: null, latestAttempt: null })
+
+    const answerPending = stream.next()
+    unwrap(await service.putSittingAnswer({ projectId, assessmentId: quizId, questionId: 'q1', content: handwriting }))
+    const answer = await answerPending
+    expect(answer.value?.baseline).toBe(false)
+    expect(answer.value?.sittingVersion).toEqual(expect.any(String))
+    expect(answer.value?.latestAttempt).toBeNull()
+
+    const reviewPending = stream.next()
+    unwrap(await service.recordQuestionVerdict({ projectId, assessmentId: quizId, questionId: 'q1', revision: 1, verdict: verdict('q1'), feedback: '正确' }))
+    const review = await reviewPending
+    expect(review.value?.sittingVersion).not.toBe(answer.value?.sittingVersion)
+    expect(review.value?.latestAttempt).toBeNull()
+
+    const settledPending = stream.next()
+    unwrap(await service.finishSitting({ projectId, assessmentId: quizId, verdicts: [verdict('q2', 'self')] }))
+    const settled = await settledPending
+    expect(settled.value?.sittingVersion).toBeNull()
+    expect(settled.value?.latestAttempt?.id).toEqual(expect.any(String))
+
+    controller.abort()
+    expect((await stream.next()).done).toBe(true)
+  })
 })

@@ -6,6 +6,7 @@
  *
  * @module @khorsheed/dsh-library/service/assess
  */
+import { createHash } from 'node:crypto'
 import {
   DEFAULT_PASS_RATIO,
   isLibraryId,
@@ -19,6 +20,7 @@ import {
   type LibraryAssessResult,
   type LibraryPointChange,
   type LibraryAssessment,
+  type LibraryAssessmentSync,
   type LibraryAttempt,
   type LibraryCard,
   type LibraryCardUpdate,
@@ -302,6 +304,41 @@ export class LibraryServiceAssess extends LibraryServicePages {
     if (this.store.readAssessment(project.value.id, request.assessmentId) === undefined) return refuse('not-found', `no assessment ${JSON.stringify(request.assessmentId)}`)
     const sitting = this.store.readSitting(project.value.id, request.assessmentId)
     return { ok: true, ...(sitting === undefined ? {} : { sitting }) }
+  }
+
+  /** Follow one assessment's versions without putting answers or history on the wire. */
+  async *followAssessment(request: { projectId: string; assessmentId: string }, signal: AbortSignal): AsyncIterable<LibraryAssessmentSync> {
+    this.assertAlive('followAssessment')
+    let dirty = true
+    let wake: (() => void) | undefined
+    const notify = (): void => { dirty = true; wake?.(); wake = undefined }
+    const stop = this.onChange(projectId => { if (projectId === request.projectId) notify() })
+    signal.addEventListener('abort', notify, { once: true })
+    let baseline = true
+    let previous = ''
+    try {
+      while (!signal.aborted && !this.disposed) {
+        if (!dirty) await new Promise<void>(resolve => { wake = resolve })
+        if (signal.aborted || this.disposed) return
+        dirty = false
+        const current = await this.getSitting(request)
+        if (!current.ok) throw new Error(current.message)
+        const sitting = current.sitting
+        const attempt = this.store.readAttempts(request.projectId).findLast(candidate => candidate.assessmentId === request.assessmentId)
+        const frame = {
+          sittingVersion: sitting === undefined ? null : createHash('sha256').update(JSON.stringify(sitting)).digest('hex'),
+          latestAttempt: attempt === undefined ? null : { id: attempt.id, at: attempt.at },
+        }
+        const key = JSON.stringify(frame)
+        if (key === previous) continue
+        previous = key
+        yield { baseline, ...frame }
+        baseline = false
+      }
+    } finally {
+      stop()
+      signal.removeEventListener('abort', notify)
+    }
   }
 
   async putSittingAnswer(request: {

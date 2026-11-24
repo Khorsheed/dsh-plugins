@@ -20,6 +20,7 @@ import type {
   LibraryAnswer,
   LibraryAssessResult,
   LibraryAssessment,
+  LibraryAssessmentSync,
   LibraryAttachmentRef,
   LibraryAttempt,
   LibraryBinding,
@@ -81,6 +82,7 @@ export interface LibraryPaneInjected {
   listAssessments: (projectId: string, resourceId?: string, nodeId?: string, type?: 'quiz' | 'practice') => Promise<RemoteResult<{ assessments: LibraryAssessment[] }>>
   getAssessment: (projectId: string, assessmentId: string) => Answer<{ assessment: LibraryAssessment }>
   getSitting: (projectId: string, assessmentId: string) => Answer<{ sitting?: LibrarySitting }>
+  followAssessment: (projectId: string, assessmentId: string, signal: AbortSignal) => AsyncIterable<LibraryAssessmentSync>
   putSittingAnswer: (projectId: string, assessmentId: string, questionId: string, content: LibraryAnswer['content']) => Answer<{ sitting: LibrarySitting; answer: LibrarySitting['answers'][string] }>
   finishSitting: (projectId: string, assessmentId: string, verdicts: readonly LibraryVerdict[]) => Answer<LibraryAssessResult>
   savePhoto: (data: string, mediaType: string) => Answer<{ attachment: LibraryAttachmentRef }>

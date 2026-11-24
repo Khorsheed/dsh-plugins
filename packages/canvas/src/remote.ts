@@ -75,6 +75,11 @@ export class CanvasRemoteService extends TypertRemoteService<CanvasRemoteConfig>
     return this.board.sharedBoard(sessionId)
   }
 
+  @Remote({ mode: 'stream' })
+  followSharedBoard(sessionId: SessionId, signal: AbortSignal): AsyncIterable<import('./types.ts').SharedBoardSync> {
+    return this.board.followSharedBoard(sessionId, signal)
+  }
+
   @Remote('editSharedCard')
   async editSharedCard(sessionId: SessionId, request: SharedCardEdit): Promise<boolean> {
     return this.board.editSharedCard(request, await panelSession(this.ctx, sessionId))

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { LibraryAttempt, LibrarySitting } from '../types.ts'
+import type { LibraryAssessmentSync, LibraryAttempt, LibrarySitting } from '../types.ts'
 import { outcome, value, type ViewProps } from './ui.tsx'
 
 interface SittingSync {
@@ -7,13 +7,18 @@ interface SittingSync {
   readonly attempts: readonly LibraryAttempt[]
 }
 
-/** Keep the open paper current across clients without reloading the course. */
+/** Follow the open paper when possible; poll only while the stream is unavailable. */
 export function useSittingSync(p: ViewProps['p'], projectId: string, assessmentId: string | undefined): SittingSync | undefined {
   const [state, setState] = useState<SittingSync>()
   const syncing = useRef(false)
   useEffect(() => {
     if (assessmentId === undefined) { setState(undefined); return }
+    setState(undefined)
+    const controller = new AbortController()
     let active = true
+    let timer: number | undefined
+    let last: Omit<LibraryAssessmentSync, 'baseline'> | undefined
+
     const sync = async (): Promise<void> => {
       if (!active || syncing.current) return
       syncing.current = true
@@ -22,24 +27,70 @@ export function useSittingSync(p: ViewProps['p'], projectId: string, assessmentI
           outcome(p.getSitting(projectId, assessmentId)),
           value(p.listAttempts(projectId, undefined, assessmentId)),
         ])
-        if (active) setState({ sitting: next.sitting, attempts: history.attempts })
+        if (!active) return
+        setState({ sitting: next.sitting, attempts: history.attempts })
+        last = {
+          sittingVersion: next.sitting?.updatedAt ?? null,
+          latestAttempt: history.attempts[0] === undefined ? null : { id: history.attempts[0].id, at: history.attempts[0].at },
+        }
       } catch {
         // A disconnected refresh keeps the last confirmed state and retries on the next tick.
       } finally {
         syncing.current = false
       }
     }
-    void sync()
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') void sync()
-    }, 3000)
-    const foreground = (): void => { void sync() }
+    const startPolling = (): void => {
+      if (!active || timer !== undefined) return
+      void sync()
+      timer = window.setInterval(() => {
+        if (document.visibilityState === 'visible') void sync()
+      }, 3000)
+    }
+    const stopPolling = (): void => {
+      if (timer !== undefined) window.clearInterval(timer)
+      timer = undefined
+    }
+    const apply = async (frame: LibraryAssessmentSync): Promise<void> => {
+      const previous = last
+      const sittingChanged = frame.baseline || previous === undefined || frame.sittingVersion !== previous.sittingVersion
+      const attemptChanged = frame.baseline || previous === undefined
+        || frame.latestAttempt?.id !== previous.latestAttempt?.id
+        || frame.latestAttempt?.at !== previous.latestAttempt?.at
+      if (!sittingChanged && !attemptChanged) { last = frame; return }
+      const [next, history] = await Promise.all([
+        sittingChanged ? outcome(p.getSitting(projectId, assessmentId)) : Promise.resolve(undefined),
+        attemptChanged ? value(p.listAttempts(projectId, undefined, assessmentId)) : Promise.resolve(undefined),
+      ])
+      if (!active) return
+      setState(current => ({
+        sitting: sittingChanged ? next!.sitting : current?.sitting,
+        attempts: attemptChanged ? history!.attempts : current?.attempts ?? [],
+      }))
+      last = frame
+    }
+    const run = async (): Promise<void> => {
+      try {
+        for await (const frame of p.followAssessment(projectId, assessmentId, controller.signal)) {
+          if (!active) return
+          stopPolling()
+          await apply(frame)
+        }
+      } catch {
+        // The ordinary poll below covers missing methods, passive clients and terminal stream failures.
+      }
+      if (active) startPolling()
+    }
+    void run()
+    const foreground = (): void => {
+      if (timer !== undefined && document.visibilityState === 'visible') void sync()
+    }
     window.addEventListener('focus', foreground)
     document.addEventListener('visibilitychange', foreground)
     return () => {
       active = false
+      controller.abort()
       syncing.current = false
-      window.clearInterval(timer)
+      stopPolling()
       window.removeEventListener('focus', foreground)
       document.removeEventListener('visibilitychange', foreground)
     }

@@ -225,6 +225,35 @@ it('shares only kept text from the durable binding and rejects stale edits and p
   expect((await readBoard(board, shared.id)).cards[0]!.text).toBe('Second')
 })
 
+it('follows the bound board and its versions without sending card payloads', async () => {
+  const { board } = harness()
+  const shared = await createBoard(board)
+  const personal = await createBoard(board, 'Private')
+  await board.putCard({ canvasId: shared.id, kind: 'fragment', content: { kind: 'text', text: 'First' } }, SESSION)
+  const first = (await readBoard(board, shared.id)).cards[0]!
+  const controller = new AbortController()
+  const stream = board.followSharedBoard(SESSION.id, controller.signal)[Symbol.asyncIterator]()
+  expect((await stream.next()).value).toEqual({ baseline: true, canvasId: null, version: null })
+
+  const boundPending = stream.next()
+  await board.bindSession({ canvasId: shared.id }, SESSION)
+  const bound = await boundPending
+  expect(bound.value).toMatchObject({ baseline: false, canvasId: shared.id })
+  expect(bound.value?.version).toEqual(expect.any(String))
+
+  const editPending = stream.next()
+  expect(await board.editSharedCard({ canvasId: shared.id, cardId: first.id, expectedText: 'First', text: 'Second' }, SESSION)).toBe(true)
+  const edited = await editPending
+  expect(edited.value?.canvasId).toBe(shared.id)
+  expect(edited.value?.version).not.toBe(bound.value?.version)
+
+  const movedPending = stream.next()
+  await board.bindSession({ canvasId: personal.id }, SESSION)
+  expect((await movedPending).value?.canvasId).toBe(personal.id)
+  controller.abort()
+  expect((await stream.next()).done).toBe(true)
+})
+
 describe('CanvasBoardService.createCanvas + readBoard', () => {
   it('round-trips a new board with a state-dir-shaped id', async () => {
     const { board } = harness()
