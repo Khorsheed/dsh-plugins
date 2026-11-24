@@ -14,6 +14,7 @@ import { mainSessionId } from './navigation.ts'
 import type { MobilePresentation, DisplayMode } from './presentation.ts'
 import type { MobileSurface } from './surface.ts'
 import { hasNativeAction, reportChrome, requestNativeAction } from './native.ts'
+import type { OriginRecoverySource } from './originRecovery.ts'
 
 export interface MobileChromeInjected {
   panels?: MobilePanels
@@ -22,8 +23,10 @@ export interface MobileChromeInjected {
   presentation: MobilePresentation
   toggleSidebar: () => void
   connection: ConnectionHandle
+  originRecovery?: OriginRecoverySource
 }
 
+const emptyOriginRecovery = { getSnapshot: () => false, subscribe: () => () => {} }
 const emptySubscribe = () => () => {}
 const emptyPreset = () => ''
 function ConversationTitle({ navigation, fallback, prepareNavigation, surface, t }: { navigation: NavigationCapabilities; fallback: string; prepareNavigation: () => void; surface?: MobileSurface } & PropsLocale<'mobile'>) {
@@ -40,10 +43,11 @@ function ConversationTitle({ navigation, fallback, prepareNavigation, surface, t
 }
 
 /** One visible navigation bar, with native connection sheets when supported. */
-export function MobileChrome({ presentation, toggleSidebar, connection, navigation, rooms, panels, t }: MobileChromeInjected & PropsLocale<'mobile'>) {
+export function MobileChrome({ presentation, toggleSidebar, connection, navigation, rooms, panels, originRecovery = emptyOriginRecovery, t }: MobileChromeInjected & PropsLocale<'mobile'>) {
   const state = useSyncExternalStore(presentation.subscribe, presentation.getSnapshot)
   const wire = useSyncExternalStore(connection.state.subscribe, connection.state.getSnapshot)
   const available = useSyncExternalStore(navigation.subscribe, navigation.getSnapshot)
+  const originChanged = useSyncExternalStore(originRecovery.subscribe, originRecovery.getSnapshot)
   const [library, setLibrary] = useState(false), [settings, setSettings] = useState(false)
   const [wide, setWide] = useState(window.innerWidth >= 960)
   useEffect(() => { const resize = () => setWide(window.innerWidth >= 960); window.addEventListener('resize', resize); return () => window.removeEventListener('resize', resize) }, [])
@@ -125,7 +129,7 @@ export function MobileChrome({ presentation, toggleSidebar, connection, navigati
         <button aria-label={t('menu')} aria-expanded={available ? library : state.drawer} onClick={openLibrary}>
           <MobileIcon name="back"/>
         </button>
-        <div data-mobile-nav-title>{(available ? <ConversationTitle navigation={available} prepareNavigation={presentation.prepareNavigation} surface={presentation.surface} fallback={t('newSession')} t={t} /> : <strong>{t('brand')}</strong>)}{wire !== 'connected' && !connectionExpanded && <small role="status">{t(wire ?? 'connecting')}</small>}</div>
+        <div data-mobile-nav-title>{(available ? <ConversationTitle navigation={available} prepareNavigation={presentation.prepareNavigation} surface={presentation.surface} fallback={t('newSession')} t={t} /> : <strong>{t('brand')}</strong>)}{!originChanged && wire !== 'connected' && !connectionExpanded && <small role="status">{t(wire ?? 'connecting')}</small>}</div>
         <div data-mobile-header-actions>
           {panels && <MobilePanelEntry panels={panels} t={t} beforeOpen={() => { presentation.prepareNavigation(); setLibrary(false); if (state.drawer) toggleSidebar() }}/>}
           <button data-mobile-new={!!available} aria-label={available ? t('newSession') : t('settings')} onClick={available ? startSession : openSettings}><MobileIcon name={available ? "compose" : "settings"}/></button>
@@ -133,13 +137,15 @@ export function MobileChrome({ presentation, toggleSidebar, connection, navigati
         {available && rooms && <MobileRoomNavigation rooms={rooms} navigation={available} prepareNavigation={presentation.prepareNavigation} t={t}/>}
       </nav>
       {panels && <MobilePanelNavigation panels={panels} active={state.active} prepareNavigation={presentation.prepareNavigation} t={t}/>}
-      {wire !== 'connected' && connectionExpanded && <div data-mobile-connection-status role="status"><span>{t(wire ?? 'connecting')}</span><button onClick={() => connection.reconnect()}>{t('reconnect')}</button></div>}
+      {originChanged
+        ? <div data-mobile-connection-status data-mobile-origin-changed role="alert"><span>{t('originChanged')}</span><small>{t('originChangedHint')}</small></div>
+        : wire !== 'connected' && connectionExpanded && <div data-mobile-connection-status role="status"><span>{t(wire ?? 'connecting')}</span><button onClick={() => connection.reconnect()}>{t('reconnect')}</button></div>}
     </>}
     <dialog ref={dialog} data-mobile-dialog onClose={() => setSettings(false)} aria-label={t('settings')}>
       <h2>{t('settings')}</h2>
       {available && <button data-mobile-option onClick={startSession}>{t('newSession')}</button>}
       <button data-mobile-option onClick={() => { setSettings(false); setLibrary(false); if (!state.drawer) { drawerWanted.current = true; toggleSidebar() } }}>{t('workspaces')}</button>
-      {hasNativeAction('settings') ? <button data-mobile-option onClick={() => { setSettings(false); requestNativeAction('settings') }}>{t('connectionSettings')}</button> : <><h3>{t('connection')}</h3><p>{window.location.host}</p><p>{t(wire ?? 'connecting')}</p><button onClick={() => connection.reconnect()}>{t('reconnect')}</button></>}
+      {hasNativeAction('settings') ? <button data-mobile-option onClick={() => { setSettings(false); requestNativeAction('settings') }}>{t('connectionSettings')}</button> : <><h3>{t('connection')}</h3><p>{window.location.host}</p><p>{originChanged ? t('originChangedHint') : t(wire ?? 'connecting')}</p><button onClick={() => connection.reconnect()}>{t('reconnect')}</button></>}
       <h3>{t('display')}</h3><div role="group" aria-label={t('display')}>
         {(['auto', 'mobile', 'desktop'] as const).map((mode: DisplayMode) => <button key={mode} aria-pressed={state.mode === mode} onClick={() => presentation.setMode(mode)}>{t(mode === 'auto' ? 'automatic' : mode)}</button>)}
       </div><p>{t('appearance')}</p>

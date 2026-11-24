@@ -8,6 +8,7 @@ import { MobileLibrary } from '../src/client/MobileLibrary.tsx'
 import { GROUPING_KEY, SESSION_PAGE_SIZE, groupSessions, MobileNavigation, pageSessionGroups, recentSessions } from '../src/client/navigation.ts'
 import type { NavigationCapabilities } from '../src/client/navigation.ts'
 import { en } from '../src/client/locales.ts'
+import { MobileOriginRecovery } from '../src/client/originRecovery.ts'
 
 beforeEach(() => { vi.stubGlobal('innerWidth', 393) })
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); vi.restoreAllMocks() })
@@ -319,4 +320,23 @@ it('marks a retained running row as stale while the connection is not ready', ()
   expect(screen.queryByText(en.running)).toBeNull()
   page.rerender(<MobileLibrary navigation={navigation} onOpen={f.onOpen} syncing={false} t={t}/>)
   expect(screen.getByText(en.running)).toBeTruthy()
+})
+
+it('replaces the retry banner with rescan guidance after a host 530', () => {
+  const f = fixture(), navigation = new MobileNavigation(), originRecovery = new MobileOriginRecovery()
+  navigation.set(f.navigation)
+  const snapshot = { active: true, drawer: false, supported: true, mode: 'mobile' }
+  const props = {
+    navigation, originRecovery, toggleSidebar: vi.fn(),
+    presentation: { prepareNavigation: vi.fn(), getSnapshot: () => snapshot, subscribe: () => () => {} },
+    connection: { state: { getSnapshot: () => 'connecting', subscribe: () => () => {} } },
+  } as unknown as MobileChromeInjected
+  render(<MobileChrome {...props} t={t}/>)
+  act(() => { originRecovery.report(true) })
+  expect(screen.getByRole('alert').textContent).toContain(en.originChanged)
+  expect(screen.getByRole('alert').textContent).toContain(en.originChangedHint)
+  expect(screen.queryByRole('button', { name: en.reconnect })).toBeNull()
+  expect(screen.queryByText(en.connecting)).toBeNull()
+  act(() => { originRecovery.report(false) })
+  expect(screen.queryByText(en.originChanged)).toBeNull()
 })

@@ -74,6 +74,8 @@ Different physical networks need an HTTPS/WSS entry to the loopback Host port, v
 
 The connection page anonymously probes the configured public root before offering or generating a QR. An unavailable origin returns an actionable state without issuing a login URL. A displayed QR is checked every 15 seconds and hidden if the endpoint fails or changes. This is a computer-side reachability check, not a guarantee about the phone's network.
 
+When the current origin answers 530, Mobile replaces the retry banner with “The public entry has changed. Scan the new QR code on the computer,” and directs the user to the desktop for a fresh code. If the failure is transient, a healthy response clears the prompt. Browser WebSocket errors do not expose an HTTP status, so same-origin fetch responses provide the signal; this does not claim to cover every tunnel failure, and a 530 never causes Mobile to trust or follow a new origin automatically.
+
 - **Managed mode (one-click entry)**: a failed tunnel is rotated to a fresh domain and hot-bound by the plugin without a host restart; the page tracks the state live, and the phone rescans once the entry is back. A host restart is not a failure; the domain stays.
 - **Static mode**: checks only report connection status — they do not rebuild tunnels, deploy plugins or restart the host. The deployment operator restores a failed public entry manually; changes to host origin or trust bindings that require a restart must be explicitly scheduled first. Once the computer-side address is available, reopen **Connect phone** and scan the new QR on the phone. The phone address is not updated automatically.
 

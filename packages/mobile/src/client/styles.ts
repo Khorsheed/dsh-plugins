@@ -119,6 +119,9 @@ html[data-dsh-mobile] [data-mobile-toolbar] { border-bottom:0; padding:0 12px; }
 [data-mobile-toolbar] button { color:var(--mobile-accent,#4d6bfe); }
 [data-mobile-connection-status] { position:absolute; top:var(--mobile-bar); left:12px; right:12px; display:flex; align-items:center; justify-content:space-between; gap:12px; border-radius:12px; padding:0 12px; font-size:12px; background:var(--dsw-alias-bg-module-platform,#f2f3f6); pointer-events:auto; z-index:1; }
 [data-mobile-connection-status] button { border:0; background:none; color:var(--mobile-accent,#4d6bfe); min-height:40px; }
+[data-mobile-connection-status] small { color:var(--dsw-alias-label-secondary); line-height:1.5; }
+[data-mobile-origin-changed] { flex-wrap:wrap; }
+[data-mobile-origin-changed] small { flex-basis:100%; }
 html[data-dsh-mobile]:has([data-mobile-connection-status]) { --mobile-bar:96px; }
 html[data-dsh-mobile]:has([data-mobile-connection-status]) [data-mobile-toolbar] { height:56px; }
 html[data-dsh-mobile]:has([data-mobile-connection-status]) [data-mobile-connection-status] { top:56px; }

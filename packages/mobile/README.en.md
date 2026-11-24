@@ -14,7 +14,7 @@ The DSH web page is built for a computer screen — on a phone the sidebar eats 
 - **No domain to buy**: click "Enable public entry (temporary domain)" and you get an address your phone can reach from outside — no Cloudflare account needed.
 - **No rescanning after a restart**: the address survives DSH restarts and updates, so a signed-in phone keeps working.
 - **Quick to recover after sleep**: the address changes when the computer sleeps; on waking it picks a new one by itself and shows a new QR code within about a minute — scan once more.
-- **Clear about what went wrong**: when it can't connect it keeps retrying on its own, and the settings page says which step failed and why.
+- **Clear about what went wrong**: when it can't connect it keeps retrying on its own, and the settings page says which step failed and why. A 530 from the host produces an explicit rescan prompt instead of an endless “Connecting” banner.
 - **A layout rebuilt for the phone**: the session home groups by time or workspace and searches titles; composer buttons are bigger and within reach; you can even pick a folder on the computer from the phone.
 - **Plays well with other plugins**: copy / edit / withdraw on messages, inviting members to a room and the like keep working.
 

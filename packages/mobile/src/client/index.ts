@@ -25,6 +25,7 @@ import { MessageMenu } from './messageMenu.ts'
 import { installSheetGestures } from './sheetGestures.ts'
 import { installForegroundRecovery } from './foreground.ts'
 import { createMobileSessionRecovery } from './sessionRecovery.ts'
+import { installOriginRecovery, MobileOriginRecovery } from './originRecovery.ts'
 import { NS, en, zh } from './locales.ts'
 import { MOBILE_STARTUP_MARK, markMobileStartup } from './performance.ts'
 
@@ -86,6 +87,17 @@ export function apply(ctx: Context): void {
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({ name: 'shell.overlay', id: 'mobile-directory', locale: NS, inject: () => ({ directory, navigation }) }, MobileDirectoryOverlay))
   ctx.effect(() => installSheetGestures(document), 'mobile: sheet dismissal')
   ctx.effect(() => () => { presentation.dispose() }, 'mobile: presentation')
+  const originRecovery = new MobileOriginRecovery()
+  ctx.effect(() => {
+    let remove: (() => void) | undefined
+    const sync = () => {
+      if (presentation.getSnapshot().active) remove ??= installOriginRecovery(window, originRecovery)
+      else { remove?.(); remove = undefined }
+    }
+    sync()
+    const unsubscribe = presentation.subscribe(sync)
+    return () => { unsubscribe(); remove?.() }
+  }, 'mobile: origin recovery')
   ctx.effect(() => {
     let remove: (() => void) | undefined
     const sync = () => {
@@ -98,7 +110,7 @@ export function apply(ctx: Context): void {
   }, 'mobile: foreground reconnect')
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay', id: 'mobile-navigation', locale: NS,
-    inject: (): MobileChromeInjected => ({ presentation, connection, navigation, rooms, panels, toggleSidebar: () => { ctx.layout.toggleSidebar() } }),
+    inject: (): MobileChromeInjected => ({ presentation, connection, navigation, rooms, panels, originRecovery, toggleSidebar: () => { ctx.layout.toggleSidebar() } }),
   }, MobileChrome))
   for (const name of ['conversation.input.dock', 'conversation.session.header.actions'] as const) {
     ctx.slots.inject(name, () => ctx.slots.register({ name, id: 'mobile-send-focus' }, MobileSubmissionFocus))
