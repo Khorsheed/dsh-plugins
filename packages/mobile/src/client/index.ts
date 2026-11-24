@@ -25,6 +25,7 @@ import { MessageMenu } from './messageMenu.ts'
 import { installSheetGestures } from './sheetGestures.ts'
 import { installForegroundRecovery } from './foreground.ts'
 import { NS, en, zh } from './locales.ts'
+import { MOBILE_STARTUP_MARK, markMobileStartup } from './performance.ts'
 
 declare global {
   interface Window {
@@ -43,6 +44,7 @@ export const MOBILE_DIRECTORY_FLOW_SLOTS = [
 
 /** One browser-owned presentation; no Host preference or sibling plugin is changed. */
 export function apply(ctx: Context): void {
+  markMobileStartup(MOBILE_STARTUP_MARK.applyStart)
   ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'mobile: dictionaries')
   ctx.slots.inject('settings.section', () => ctx.slots.register({
     name: 'settings.section', id: 'mobile-connect', order: 25, label: () => ctx.locale.bind(NS)('connectPhone'), locale: NS,
@@ -163,4 +165,5 @@ export function apply(ctx: Context): void {
   ctx.effect(() => presentation.subscribe(() => post('ready')), 'mobile: layout availability')
   ctx.effect(() => navigation.subscribe(() => post('ready')), 'mobile: navigation availability')
   ctx.effect(() => () => { post('unloaded') }, 'mobile: shell availability')
+  markMobileStartup(MOBILE_STARTUP_MARK.applyEnd)
 }

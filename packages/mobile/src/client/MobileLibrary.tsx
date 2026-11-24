@@ -6,6 +6,7 @@ import type { MobileRooms } from './rooms.ts'
 import { CatalogReads } from './catalogReads.ts'
 import { MobileIcon } from './MobileIcon.tsx'
 import { hasNativeAction, requestNativeAction } from './native.ts'
+import { MOBILE_STARTUP_MARK, afterMobilePaint, markMobileStartup } from './performance.ts'
 
 type Props = PropsLocale<'mobile'> & { rooms?: MobileRooms; navigation: NavigationCapabilities; onOpen: () => void; onBeforeOpen?: () => void; visible?: boolean }
 
@@ -22,6 +23,19 @@ export function MobileLibrary({ rooms, navigation, onOpen, onBeforeOpen, visible
   })
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
   const input = useRef<HTMLInputElement>(null)
+  const sessionsReadyMarked = useRef(false), libraryPaintMarked = useRef(false)
+  useEffect(() => {
+    if (!visible || sessions.phase !== 'ready' || sessionsReadyMarked.current) return
+    sessionsReadyMarked.current = true
+    markMobileStartup(MOBILE_STARTUP_MARK.sessionsReady)
+  }, [visible, sessions.phase])
+  useEffect(() => {
+    if (!visible || sessions.phase !== 'ready' || libraryPaintMarked.current) return
+    return afterMobilePaint(() => {
+      libraryPaintMarked.current = true
+      markMobileStartup(MOBILE_STARTUP_MARK.libraryPaint)
+    })
+  }, [visible, sessions.phase])
   const rows = recentSessions(sessions, workspaces.archivedSessionIds, query)
   const current = mainSessionId(sessions)
   const groups = groupSessions(rows, grouping, { today: t('today'), yesterday: t('yesterday'), earlier: t('earlier'), workspace: t('unassignedWorkspace') })
