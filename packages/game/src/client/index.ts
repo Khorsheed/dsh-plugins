@@ -23,7 +23,7 @@ import { GAME_CHAT_KIND, GameChatRow, gameMessageDefinition } from './chat-node.
 import type { GameApi, GameNavParams, GameTabInjected } from './contract.ts'
 import { turnSummaryOf } from './turn-summary.ts'
 import {
-  followerHostOf, registerDestinationCards, registerTurnSummary, startNavFollower, subscribeWrites, type CardFace,
+  followerHostOf, registerDestinationCards, registerTurnSummary, startNavFollower, subscribeWrites, type CardFace, type TurnSummaryConnection,
 } from '@khorsheed/dsh-client-ui-agent-nav/src/client/index.ts'
 import { encodeGameRef, GAME_REF_SOURCE, gameRefCodec } from './refs.ts'
 import { GAME_KIND, GAME_TAB_ID, gameDefinition } from './definition.tsx'
@@ -312,6 +312,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       locale: NS,
       order: 45,
       face: () => cardFace,
+      connection: (ctx.get.bind(ctx) as (name: string) => unknown)('connection') as TurnSummaryConnection | undefined,
       load: async ({ sessionId, turn }) => {
         const result = await api.turnReport(sessionId as never, turn)
         return result.ok && result.value !== null ? turnSummaryOf(result.value, t) : null
