@@ -2,8 +2,11 @@
 /**
  * deploy-3080 — the self-serve flow for shipping a plugin to prod (3080).
  *
- * Any agent can run this; no approval needed — the flow IS the guardrail
- * (docs/ops.md). It executes the six-step acceptance gate end to end:
+ * Any agent can run a normal deploy when HEAD equals local main and every named
+ * package path is clean; no approval is then needed — the flow IS the guardrail
+ * (docs/ops.md). An emergency dirty-source deploy additionally requires explicit
+ * human approval and --allow-uncommitted. The flow executes the six-step
+ * acceptance gate end to end:
  *
  *   1. build + test the named package(s)     (GEN_TYPERT_ONLY scoped, so a
  *      neighbor's broken WIP cannot block you)
@@ -49,6 +52,9 @@
  *      (the only mode allowed from inside a local-agent member: with
  *      $DSH_LOCAL_AGENT_MEMBER set, a restarting run is refused before any
  *      command — the restart belongs to the coordinator or the human)
+ *   --allow-uncommitted  emergency-only dirty-source override; requires explicit
+ *      human approval and still requires HEAD == local main. Commit and redeploy
+ *      from clean local main immediately after verification.
  *   --mobile-origin HTTPS  rotate an existing Quick Tunnel binding through reconfigure
  *   --clear-mobile-origin  retire the static Quick Tunnel binding (DSH_MOBILE_PUBLIC_ORIGIN
  *      and its --trusted-host) through reconfigure; the mobile plugin manages its own tunnel
@@ -94,6 +100,7 @@ let versionOverride
 // orphaning it until the next restart overwrote the record.
 let initiator
 let noRestart = false
+let allowUncommitted = false
 let mobileOrigin
 let clearMobile = false
 for (let i = 0; i < args.length; i++) {
@@ -108,6 +115,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '--version') versionOverride = args[++i]
   else if (a === '--initiator') initiator = args[++i]
   else if (a === '--no-restart') noRestart = true
+  else if (a === '--allow-uncommitted') allowUncommitted = true
   else if (a === '--mobile-origin') mobileOrigin = quickTunnelOrigin(args[++i])
   else if (a === '--clear-mobile-origin') clearMobile = true
   else usage(`unknown argument ${a}`)
@@ -374,16 +382,30 @@ try {
   const hostCli = join(HARNESS, 'apps', 'cli', 'lib', 'bin.js')
   if (needsRegistration.length && !existsSync(hostCli)) usage(`first installation needs the built official CLI: ${hostCli}`)
 
+  // Source provenance precedes every build/pack/profile mutation. Comparing
+  // commit ids rather than branch names also accepts a detached checkout at
+  // local main, while refusing an unmerged feature branch even when it is clean.
+  const head = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+  const main = execFileSync('git', ['rev-parse', 'refs/heads/main'], { encoding: 'utf8' }).trim()
+  if (head === '' || main === '' || head !== main) {
+    usage('HEAD must equal local main for a prod deploy; merge first and rerun from local main (--allow-uncommitted does not bypass this check)')
+  }
+  const dirtyPackages = metas.map((m) => ({
+    dir: m.dir,
+    status: execFileSync('git', ['status', '--porcelain', '--', m.dir], { encoding: 'utf8' }).trim(),
+  })).filter(m => m.status !== '')
+  if (dirtyPackages.length > 0) {
+    const details = dirtyPackages.map(m => `${m.dir}:\n${m.status.split('\n').slice(0, 10).join('\n')}`).join('\n')
+    if (!allowUncommitted) {
+      usage(`refusing uncommitted deployment sources:\n${details}\nCommit and merge these changes into local main first. Only for an explicitly human-approved emergency, rerun with --allow-uncommitted, then commit and redeploy from clean local main.`)
+    }
+    process.stdout.write(`\nWARNING: --allow-uncommitted is set — prod will run code with no git commit anchor. This emergency exception requires explicit human approval; commit these sources and redeploy from clean local main immediately after verification:\n${details}\n`)
+  }
+
   // 1. build + test (typert generation scoped to these packages so a broken
   // neighbor cannot fail this deploy).
   const env = { ...process.env, GEN_TYPERT_ONLY: metas.map(m => m.name).join(',') }
   for (const m of metas) {
-    // The build runs the working tree — warn when it differs from HEAD, so the
-    // operator consciously ships uncommitted code (rollback knows only git).
-    const dirty = execFileSync('git', ['status', '--porcelain', '--', m.dir], { encoding: 'utf8' }).trim()
-    if (dirty !== '') {
-      process.stdout.write(`\nWARNING: ${m.dir} has uncommitted changes — prod will run code git cannot roll back to:\n${dirty.split('\n').slice(0, 10).join('\n')}\n`)
-    }
     process.stdout.write(`\n=== build ${m.name} ===\n`)
     run('pnpm', ['--filter', m.name, 'build'], { env })
     process.stdout.write(`\n=== test ${m.name} ===\n`)
