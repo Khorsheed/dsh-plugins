@@ -41,7 +41,7 @@ GoodNotes integration, PencilKit, image move/resize, lasso, shape recognition, i
 ## Testing
 
 - Shared handwriting: build and 27 tests green, including click/long-press tools, pressure scaling, continuous nib migration, popover dismissal and cross-document preferences.
-- Library: build and 266 tests green, covering fill/free handwriting, no automatic per-question send, one contact sheet, whole-paper settlement, host-normalized WebP attachments, stale reviews and answer snapshots.
+- Library: build and 268 tests green, covering fill/free handwriting, no automatic per-question send, one contact sheet, whole-paper settlement, host-normalized WebP attachments, stale reviews and answer snapshots.
 - Canvas: build and 578 tests green, covering single-content persistence, outer text/handwriting creation, previews, source editing and text images.
 - Repository scripts: 396 tests green; independence, package-map, hygiene, panel and Agent Note checks green.
 - Real browser acceptance covered long-press settings, 50% pressure, selection suppression and one decodable 960×648 paper image: zero File objects on per-question save and exactly one on handover. The only console error was the fixture's missing favicon. Physical Apple Pencil acceptance remains open.

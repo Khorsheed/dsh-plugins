@@ -16,7 +16,7 @@ Project and station records share `CardRow` and `CardReviewBar`; only station-sp
 
 Scheduled review and custom practice use plain front/back flashcards only. Custom practice chooses scope, 10 / 20 / 50 cards, and shuffle / favorite-first / recent / weak order. Project practice can follow the list filter or use all unmastered cards; station practice is fixed to that station. Practice never calls `reviewCard` and never moves the schedule. Due review still applies the Leitner intervals and records answer statistics.
 
-Mastered cards stay visible in the catalog but leave the due queue, custom practice, and direct `reviewCard` writes. Restoring a card makes it active again. Favorites never affect mastery or scheduling.
+Mastered cards stay visible in the catalog but leave the due queue, custom practice, and direct `reviewCard` writes. After flipping a card, either review mode can mark it mastered through `editCard`: this is a status action, not a rating, so it does not move the Leitner box or due date, increment answer statistics, or extend the round's streak. The round summary lists mastered cards separately. Restoring a card makes it active again. Favorites never affect mastery or scheduling.
 
 Records lists station questions inline. Opening an answer preserves its schedule. Add cards offers conversation and photo input, and source photos load when opened. Project switching is part of the project tool. The prompt names the current station and the coach reads its points on demand.
 

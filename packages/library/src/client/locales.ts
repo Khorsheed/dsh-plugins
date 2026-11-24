@@ -473,6 +473,8 @@ export const zh = {
   'review.forgot': '忘了',
   'review.fuzzy': '模糊',
   'review.recalled': '记得',
+  'review.markMastered': '已掌握，不再复习',
+  'review.masteredCount': '标记已掌握（{count} 张）',
   'review.inDays': '{days} 天后',
 
   'prime.addBook': '我在「{project}」里有一本书：《》（版本：）。请联网核对版本和目录，按学习顺序上架（origin: learner），然后为它排一条学习路线草稿。',
@@ -1089,6 +1091,8 @@ export const en: Record<LibraryKey, string> = {
   'review.forgot': 'Forgot',
   'review.fuzzy': 'Fuzzy',
   'review.recalled': 'Got it',
+  'review.markMastered': 'Mastered — stop reviewing',
+  'review.masteredCount': 'Marked mastered ({count})',
   'review.inDays': 'in {days} days',
 
   'prime.addBook': 'I have a book for “{project}”: (title, edition). Verify the edition and its contents on the web, shelve it in study order (origin: learner), then draft its path.',

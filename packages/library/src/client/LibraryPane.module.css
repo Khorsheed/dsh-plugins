@@ -2132,6 +2132,11 @@ textarea.input { resize: vertical; font: inherit; line-height: 1.5; }
 .rateButton[data-rating='fuzzy']:hover { background: var(--lib-warn-soft); }
 .rateButton[data-rating='recalled']:hover { background: var(--lib-ok-soft); }
 
+.reviewMastered {
+  display: flex;
+  justify-content: center;
+}
+
 .reviewModeNote {
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--dsh-panel-text-meta, 11px);

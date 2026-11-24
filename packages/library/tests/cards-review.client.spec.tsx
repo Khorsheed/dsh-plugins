@@ -109,4 +109,45 @@ describe('card catalog and flashcard practice', () => {
     await waitFor(() => { expect(reviewCard).toHaveBeenCalledWith('math', 'c1', 'recalled') })
     expect(await screen.findByText('复习完成')).toBeTruthy()
   })
+
+  it('marks a card mastered during practice without recording a rating', async () => {
+    const { p } = face()
+    const editCard = vi.fn(() => out({ card: { ...card, status: 'mastered' } }))
+    const reviewCard = vi.fn()
+    const dueCards = vi.fn()
+    const reviewProps = { ...p, editCard, reviewCard, dueCards } as unknown as ViewProps['p']
+    render(<ReviewView p={reviewProps} projectId="math" practice={{ sort: 'favorite', limit: 20 }} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: '翻面' }))
+    fireEvent.click(screen.getByRole('button', { name: '已掌握，不再复习' }))
+    await waitFor(() => { expect(editCard).toHaveBeenCalledWith('math', 'c1', { status: 'mastered' }) })
+    expect(await screen.findByText('练习完成')).toBeTruthy()
+    expect(screen.getByText('标记已掌握（1 张）')).toBeTruthy()
+    expect(screen.getByText('0/0')).toBeTruthy()
+    expect(screen.getByText('答对 · 最长连对 0')).toBeTruthy()
+    expect(screen.queryByText('升了一格（1 张）')).toBeNull()
+    expect(reviewCard).not.toHaveBeenCalled()
+    expect(dueCards).not.toHaveBeenCalled()
+  })
+
+  it('marks a due card mastered without moving its review schedule', async () => {
+    const { p } = face()
+    const editCard = vi.fn(() => out({ card: { ...card, status: 'mastered' } }))
+    const reviewCard = vi.fn(() => out({ card }))
+    const reviewProps = {
+      ...p,
+      editCard,
+      reviewCard,
+      dueCards: () => ok({ cards: [{ ...card, projectId: 'math' }] }),
+    } as unknown as ViewProps['p']
+    render(<ReviewView p={reviewProps} projectId="math" />)
+
+    fireEvent.click(await screen.findByRole('button', { name: '翻面' }))
+    fireEvent.click(screen.getByRole('button', { name: '已掌握，不再复习' }))
+    await waitFor(() => { expect(editCard).toHaveBeenCalledWith('math', 'c1', { status: 'mastered' }) })
+    expect(await screen.findByText('复习完成')).toBeTruthy()
+    expect(screen.getByText('标记已掌握（1 张）')).toBeTruthy()
+    expect(screen.queryByText('升了一格（1 张）')).toBeNull()
+    expect(reviewCard).not.toHaveBeenCalled()
+  })
 })
