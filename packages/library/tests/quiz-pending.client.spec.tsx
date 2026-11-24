@@ -289,7 +289,7 @@ const reviewedSitting: LibrarySitting = {
 }
 
 describe('QuizView handwriting answers', () => {
-  it('keeps keyboard as the default and submits real pen pressure with one submit action', async () => {
+  it('saves real pen pressure without sending, then reviews one question only on demand', async () => {
     const { savePhoto, sendPhoto, putSittingAnswer, finishSitting, putAttempt } = mount()
     await screen.findByText('q1 的题干')
     expect(screen.getAllByRole('textbox')).toHaveLength(2)
@@ -304,14 +304,16 @@ describe('QuizView handwriting answers', () => {
     if (content.kind !== 'handwriting') throw new Error('expected handwriting content')
     const submitted = normalizeHandwritingDocument(content.document)
     expect(submitted.strokes[0]?.points[0]?.pressure).toBeCloseTo(0.4, 6)
-    expect(sendPhoto).toHaveBeenCalledOnce()
-    expect(sendPhoto.mock.calls[0]![1]).toContain('revision 为 1')
+    expect(sendPhoto).not.toHaveBeenCalled()
     expect(finishSitting).not.toHaveBeenCalled()
     expect(putAttempt).not.toHaveBeenCalled()
     expect(within(card).queryByRole('button', { name: '提交', exact: true })).toBeNull()
     expect(within(card).getByRole('button', { name: '改答案' })).toBeTruthy()
     expect(card.querySelector('[data-handwriting-preview]')).not.toBeNull()
     expect(screen.queryByRole('button', { name: '提交手写答案' })).toBeNull()
+    fireEvent.click(within(card).getByRole('button', { name: '批阅本题' }))
+    await waitFor(() => { expect(sendPhoto).toHaveBeenCalledOnce() })
+    expect(sendPhoto.mock.calls[0]![1]).toContain('revision 为 1')
   })
 
   it('offers handwritten review on fill questions without changing choices', async () => {
@@ -332,6 +334,27 @@ describe('QuizView handwriting answers', () => {
     expect(putSittingAnswer.mock.calls[0]?.[2]).toBe('f1')
     expect(putAttempt).not.toHaveBeenCalled()
     expect(fill.querySelector('[data-handwriting-preview]')).not.toBeNull()
+  })
+
+  it('sends one contact sheet when the whole paper is handed over', async () => {
+    const { sendPhoto, putSittingAnswer, finishSitting, putAttempt } = mount([QUESTIONS[0]!, QUESTIONS[1]!])
+    await screen.findByText('q1 的题干')
+    fireEvent.click(screen.getByText('乙选项'))
+    const card = document.querySelector('[data-question="q2"]')!
+    fireEvent.click(within(card).getByRole('button', { name: '手写' }))
+    draw(within(card).getByRole('img', { name: '手写区域' }) as SVGSVGElement)
+    fireEvent.click(within(card).getByRole('button', { name: '提交', exact: true }))
+    await waitFor(() => { expect(putSittingAnswer).toHaveBeenCalledOnce() })
+    expect(sendPhoto).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('交卷'))
+    await waitFor(() => { expect(sendPhoto).toHaveBeenCalledOnce() })
+    const [file, prompt] = sendPhoto.mock.calls[0]!
+    expect(file.name).toBe('quiz-1-paper.png')
+    expect(prompt).toContain('library_assess')
+    expect(prompt).toContain('q2')
+    expect(finishSitting).not.toHaveBeenCalled()
+    expect(putAttempt).not.toHaveBeenCalled()
+    expect((screen.getByText('已交给教练判') as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('restores an unsubmitted handwriting document and its mode', async () => {
@@ -369,7 +392,8 @@ describe('QuizView handwriting answers', () => {
     draw(within(card).getByRole('img', { name: '手写区域' }) as SVGSVGElement)
     fireEvent.click(within(card).getByRole('button', { name: '提交', exact: true }))
     await waitFor(() => { expect(putSittingAnswer).toHaveBeenCalledOnce() })
-    expect(sendPhoto.mock.calls[0]![1]).toContain('revision 为 2')
+    fireEvent.click(within(card).getByRole('button', { name: '批阅本题' }))
+    await waitFor(() => { expect(sendPhoto.mock.calls[0]![1]).toContain('revision 为 2') })
     expect(screen.queryByText('步骤正确')).toBeNull()
   })
 })

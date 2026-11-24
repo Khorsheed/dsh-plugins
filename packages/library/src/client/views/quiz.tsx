@@ -2,9 +2,11 @@
  * The chapter quiz in the sidebar, its result, and the daily review.
  *
  * A quiz is answered here: choice and fill questions are judged on the spot;
- * typed open answers keep the whole-paper coach handover, while handwritten
- * answers are reviewed by answer revision. Only final settlement creates an
- * Attempt and runs the assess cascade. 「这题有问题」 voids a question.
+ * typed open answers keep the whole-paper coach handover. Handwritten answers
+ * save by revision without an automatic message; an explicit question review
+ * sends one image, while finishing sends one contact sheet for the paper.
+ * Only final settlement creates an Attempt and runs the assess cascade.
+ * 「这题有问题」 voids a question.
  *
  * Review and custom practice use the same plain flashcards: front, flip,
  * self-rate. Only due review moves the schedule and answer statistics.
@@ -19,7 +21,7 @@ import { LEITNER_INTERVAL_DAYS, type LibraryAnswerReview, type LibraryAssessResu
 import { choiceIndex, judgeFill } from '../judge.ts'
 import { profileOf, type LibraryProfile } from '../../profiles.ts'
 import { clearQuizDraft, hasHandwritingContent, loadQuizDraft, saveQuizDraft } from '../quiz-drafts.ts'
-import { HandwritingPreview, handwritingImage } from '../handwriting.tsx'
+import { HandwritingPreview, handwritingImage, handwritingPaperImage } from '../handwriting.tsx'
 import { MathText, splitBareMath, splitMath, Tex } from '../math.tsx'
 import { Highlight, outcome, StateLine, useLoad, value, type ViewProps } from '../ui.tsx'
 import { IconCheckOutlineMedium } from '../icons.tsx'
@@ -180,20 +182,27 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
         persist(next, drafts, handwritings)
         return next
       })
-      void p.bindTarget(resourceId === undefined ? { projectId } : { projectId, resourceId })
-      const file = new File([image.blob], `${quizId}-${question.id}-r${saved.answer.revision}.png`, { type: 'image/png' })
-      const sent = p.sendPhoto(file, t('prime.reviewHandwriting', {
-        quiz: quizId,
-        question: question.id,
-        revision: String(saved.answer.revision),
-        number: String((quiz?.questions.findIndex(candidate => candidate.id === question.id) ?? 0) + 1),
-        prompt: question.prompt,
-      }))
-      setNotice(sent ? t('quiz.reviewSent') : t('notice.noConversation'))
+      setNotice(t('quiz.answerSaved'))
     } catch (error) {
       editing.current.add(question.id)
       throw error
     }
+  }
+
+  const reviewHandwriting = async (question: LibraryQuizQuestion): Promise<void> => {
+    const entry = answers[question.id]
+    if (entry?.handwriting === undefined || entry.revision === undefined) return
+    const image = await handwritingImage(entry.handwriting)
+    void p.bindTarget(resourceId === undefined ? { projectId } : { projectId, resourceId })
+    const file = new File([image.blob], `${quizId}-${question.id}-r${entry.revision}.png`, { type: 'image/png' })
+    const sent = p.sendPhoto(file, t('prime.reviewHandwriting', {
+      quiz: quizId,
+      question: question.id,
+      revision: String(entry.revision),
+      number: String((quiz?.questions.findIndex(candidate => candidate.id === question.id) ?? 0) + 1),
+      prompt: question.prompt,
+    }))
+    setNotice(sent ? t('quiz.reviewSent') : t('notice.noConversation'))
   }
 
   // 改答案: an open answer the coach has not seen yet goes back to a draft. Judged
@@ -234,11 +243,41 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
     return p.primeConversation(text.replace(/\n\n+/g, '\n'))
   }
 
+  const reviewPaper = async (): Promise<void> => {
+    if (quiz === undefined) return
+    const entries = quiz.questions.flatMap((item, at) => {
+      const entry = answers[item.id]
+      if (entry?.handwriting === undefined || entry.revision === undefined || entry.void === true) return []
+      return [{ id: item.id, number: at + 1, revision: entry.revision, document: entry.handwriting }]
+    })
+    const lines = quiz.questions.map(item => {
+      const entry = answers[item.id]
+      const mark = entry?.void === true ? t('quiz.handVoid') : entry?.pass === true ? '✓' : entry?.pass === false ? '✗' : entry?.unsure === true ? t('quiz.handUnsure', { key: item.answer }) : t('quiz.handOpen')
+      const given = entry?.handwriting === undefined ? (entry?.given ?? '') : `${t('quiz.handwritingAnswer')} · r${entry.revision}`
+      return `- ${item.id}：${given}（${mark}）`
+    })
+    setBusy(true)
+    try {
+      const image = await handwritingPaperImage(entries)
+      void p.bindTarget(resourceId === undefined ? { projectId } : { projectId, resourceId })
+      const sent = p.sendPhoto(new File([image.blob], `${quiz.id}-paper.png`, { type: 'image/png' }), t('prime.reviewPaper', { quiz: quiz.id, answers: lines.join('\n') }))
+      setNotice(sent ? t('quiz.paperSent') : t('notice.noConversation'))
+      if (sent) {
+        saveQuizDraft(quiz.id, { answers, drafts, handwritings, handedOver: true, at: new Date().toISOString() })
+        setHandedOver(true)
+      }
+    } catch (failure) {
+      setNotice(failure instanceof Error ? failure.message : String(failure))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const finish = async (): Promise<void> => {
     if (quiz === undefined) return
     const open = quiz.questions.filter(item => answers[item.id]?.void !== true && answers[item.id]?.pass === undefined)
     if (open.some(item => answers[item.id]?.handwriting !== undefined)) {
-      setNotice(t('quiz.reviewPending'))
+      await reviewPaper()
       return
     }
     if (open.length > 0) {
@@ -317,6 +356,7 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
             onHandwritingDraft={document => { recordHandwriting(question.id, document) }}
             onAnswer={entry => { record(question.id, entry) }}
             onSubmitHandwriting={question.kind !== 'choice' && !handedOver ? () => submitHandwriting(question) : undefined}
+            onReviewHandwriting={question.kind !== 'choice' && !handedOver ? () => reviewHandwriting(question) : undefined}
             onReopen={handedOver ? undefined : () => { reopen(question.id) }}
             pending={nudged && answers[question.id] === undefined}
             onExplain={() => explain(question, at + 1)}
@@ -359,7 +399,7 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
 }
 
 /** One question on the paper: its number, two tags, the answer control, the feedback. The evidence quote shows only after answering — quoted up front, it often IS the answer. */
-function QuestionCard({ p, profile, question, number, answered, draft, handwritingDraft, onDraft, onHandwritingDraft, onAnswer, onSubmitHandwriting, onReopen, pending, onExplain }: {
+function QuestionCard({ p, profile, question, number, answered, draft, handwritingDraft, onDraft, onHandwritingDraft, onAnswer, onSubmitHandwriting, onReviewHandwriting, onReopen, pending, onExplain }: {
   p: ViewProps['p']
   profile: LibraryProfile
   question: LibraryQuizQuestion
@@ -371,6 +411,7 @@ function QuestionCard({ p, profile, question, number, answered, draft, handwriti
   onHandwritingDraft: (value: HandwritingDocument) => void
   onAnswer: (entry: Answered) => void
   onSubmitHandwriting: (() => Promise<void>) | undefined
+  onReviewHandwriting: (() => Promise<void>) | undefined
   /** Take a submitted answer back to editing; undefined once the sitting is handed to the coach. */
   onReopen: (() => void) | undefined
   /** 交卷 was pressed while this one is still unsubmitted: its number turns amber. */
@@ -511,6 +552,20 @@ function QuestionCard({ p, profile, question, number, answered, draft, handwriti
               }).finally(() => { setSubmitting(false) })
             }}
           >{submitting ? t('quiz.submitting') : t('quiz.submit')}</button>
+        )}
+        {answered?.handwriting !== undefined && answered.void !== true && onReviewHandwriting !== undefined && (
+          <button
+            type="button"
+            className={css.secondary}
+            disabled={submitting}
+            onClick={() => {
+              setSubmitting(true)
+              setSubmitError(undefined)
+              void onReviewHandwriting().catch((error: unknown) => {
+                setSubmitError(error instanceof Error ? error.message : String(error))
+              }).finally(() => { setSubmitting(false) })
+            }}
+          >{submitting ? t('quiz.submitting') : t('quiz.reviewThis')}</button>
         )}
         {question.kind !== 'choice' && answered !== undefined && answered.void !== true && (answered.pass === undefined || answered.handwriting !== undefined) && onReopen !== undefined && (
           <button type="button" className={css.secondary} onClick={onReopen}>{t('quiz.editAnswer')}</button>

@@ -376,7 +376,7 @@ export class LibraryServiceAssess extends LibraryServicePages {
     }
   }
 
-  /** Settle when every handwritten answer has a current review and every other answer has a local judgment. */
+  /** Settle from current per-question reviews or one coach verdict per question, without a second Attempt. */
   async finishSitting(request: { projectId: string; assessmentId: string; verdicts: readonly LibraryVerdict[] }): Promise<LibraryOutcome<LibraryAssessResult>> {
     this.assertAlive('finishSitting')
     const project = this.readProjectOrRefusal(request.projectId)
@@ -422,6 +422,10 @@ export class LibraryServiceAssess extends LibraryServicePages {
         const local = verdicts.find(verdict => verdict.task === question.id)
         if (local?.void === true) { reviewed.push(local); continue }
         const answer = sitting?.answers[question.id]
+        if (local?.by === 'llm' && (question.kind === 'free' || answer?.content.kind === 'handwriting')) {
+          reviewed.push(local)
+          continue
+        }
         if (question.kind === 'choice' || (question.kind === 'fill' && answer?.content.kind !== 'handwriting')) {
           if (local === undefined) return refuse('invalid', `${question.id} has no local judgment`)
           reviewed.push(local)

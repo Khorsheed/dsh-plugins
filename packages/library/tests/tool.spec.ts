@@ -803,6 +803,10 @@ describe('the slim surface (2026-10-26)', () => {
     expect(reviewed.review.feedback).toBe('推导正确')
     expect(service.store.readAttempts(project)).toHaveLength(0)
     await expect(call('library_assess', { quiz: quiz.quiz.id, question: 'q1', revision: 2, verdicts: [{ task: 'q1', pass: true, why: '过期版本' }] })).rejects.toThrow(/revision/)
+    const settled = (await call('library_assess', { quiz: quiz.quiz.id, verdicts: [{ task: 'q1', pass: true, why: '整卷推导正确' }] })) as { attempt: { answers: Record<string, unknown> } }
+    expect(settled.attempt.answers.q1).toBeDefined()
+    const active = await service.getSitting({ projectId: project, assessmentId: quiz.quiz.id })
+    expect(active.ok && active.sitting === undefined).toBe(true)
   })
 
   it('an assessed quiz with open misses names the station retake card', async () => {

@@ -172,14 +172,53 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     positionPopover(kind, anchor)
   }
 
-  const chooseTool = (next: EditorTool, anchor: HTMLElement): void => {
+  const longPressState = useRef<{ timer: number | undefined; x: number; y: number; fired: boolean }>()
+  const cancelLongPress = (reset: boolean): void => {
+    const current = longPressState.current
+    if (current?.timer !== undefined) window.clearTimeout(current.timer)
+    if (reset) longPressState.current = undefined
+    else if (current !== undefined) current.timer = undefined
+  }
+  const consumeLongPress = (): boolean => {
+    const fired = longPressState.current?.fired === true
+    longPressState.current = undefined
+    return fired
+  }
+  const longPressHandlers = (kind: Popover, slot?: number) => ({
+    onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>): void => {
+      if (event.button !== 0) return
+      const anchor = event.currentTarget
+      cancelLongPress(true)
+      const press = { timer: undefined as number | undefined, x: event.clientX, y: event.clientY, fired: false }
+      longPressState.current = press
+      press.timer = window.setTimeout(() => {
+        press.fired = true
+        if (kind === 'pen' || kind === 'marker' || kind === 'eraser') {
+          setTool(kind)
+          saveHandwritingPreferences({ tool: kind })
+        }
+        if (slot !== undefined) currentSettings(activeKind, { slot })
+        positionPopover(kind, anchor)
+      }, 450)
+    },
+    onPointerMove: (event: ReactPointerEvent<HTMLButtonElement>): void => {
+      const current = longPressState.current
+      if (current !== undefined && Math.hypot(event.clientX - current.x, event.clientY - current.y) > 10) cancelLongPress(true)
+    },
+    onPointerUp: () => { cancelLongPress(false) },
+    onPointerCancel: () => { cancelLongPress(true) },
+    onPointerLeave: () => { cancelLongPress(true) },
+  })
+
+  const chooseTool = (next: EditorTool): void => {
+    if (consumeLongPress()) return
     setTool(next)
     saveHandwritingPreferences({ tool: next })
-    togglePopover(next, anchor)
+    setPopover(undefined)
   }
 
-  const chooseSlot = (slot: number, anchor: HTMLElement): void => {
-    if (active.slot === slot) { togglePopover('palette', anchor); return }
+  const chooseSlot = (slot: number): void => {
+    if (consumeLongPress()) return
     currentSettings(activeKind, { slot })
     setPopover(undefined)
   }
@@ -190,9 +229,9 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     setPopover(undefined)
   }
 
-  const pointOf = (event: ReactPointerEvent<SVGSVGElement> | PointerEvent, pressure = true): HandwritingPoint => {
+  const pointOf = (event: ReactPointerEvent<SVGSVGElement> | PointerEvent): HandwritingPoint => {
     const svg = svgRef.current!
-    const point = pointInSvg(svg, event.clientX, event.clientY, pressureForPointer(event, pressure))
+    const point = pointInSvg(svg, event.clientX, event.clientY, pressureForPointer(event, active.pressure))
     return { ...point, x: Math.max(0, Math.min(document.width, point.x)), y: Math.max(0, Math.min(document.height, point.y)) }
   }
 
@@ -298,7 +337,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     <button
       key={index} type="button" className={css.color} style={{ background: color }} data-active={active.slot === index || undefined}
       aria-label={`颜色槽 ${index + 1}`} aria-pressed={active.slot === index} disabled={props.readOnly}
-      onClick={event => { chooseSlot(index, event.currentTarget) }}
+      onClick={() => { chooseSlot(index) }} {...longPressHandlers('palette', index)}
     />
   ))
 
@@ -312,7 +351,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
             <strong>{popover === 'pen' ? labels.pen : labels.marker}</strong>
             {popover === 'pen' && <div className={css.choices}>{(['pen', 'pencil', 'ballpoint'] as const).map(value => <button key={value} type="button" data-active={active.penStyle === value || undefined} onClick={() => { currentSettings('pen', { penStyle: value }) }}>{PEN_STYLE_LABELS[value]}</button>)}</div>}
             <label>{labels.nib}<b>{active.size} px</b><input aria-label={labels.nib} type="range" min={1} max={32} step={1} value={active.size} onChange={event => { currentSettings(activeKind, { size: Number(event.target.value) }) }} /></label>
-            <label>{labels.pressure}<input type="checkbox" checked={active.pressure} onChange={event => { currentSettings(activeKind, { pressure: event.target.checked }) }} /></label>
+            <label>{labels.pressure}<b>{Math.round(active.pressure * 100)}%</b><input aria-label={labels.pressure} type="range" min={0} max={1} step={0.05} value={active.pressure} onChange={event => { currentSettings(activeKind, { pressure: Number(event.target.value) }) }} /></label>
             <div className={css.colorRow}>{colors}</div>
           </>
         )}
@@ -349,9 +388,9 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
   return (
     <div className={css.root} data-history={historyVersion} onContextMenu={event => { event.preventDefault() }}>
       <div className={css.toolbar} ref={toolbarRef}>
-        <button type="button" className={css.tool} data-active={tool === 'pen' || undefined} aria-label={labels.pen} aria-pressed={tool === 'pen'} disabled={props.readOnly} onClick={event => { chooseTool('pen', event.currentTarget) }}><ToolIcon kind="pen" /></button>
-        <button type="button" className={css.tool} data-active={tool === 'marker' || undefined} aria-label={labels.marker} aria-pressed={tool === 'marker'} disabled={props.readOnly} onClick={event => { chooseTool('marker', event.currentTarget) }}><ToolIcon kind="marker" /></button>
-        <button type="button" className={css.tool} data-active={tool === 'eraser' || undefined} aria-label={labels.eraser} aria-pressed={tool === 'eraser'} disabled={props.readOnly} onClick={event => { chooseTool('eraser', event.currentTarget) }}><ToolIcon kind="eraser" /></button>
+        <button type="button" className={css.tool} data-active={tool === 'pen' || undefined} aria-label={labels.pen} aria-pressed={tool === 'pen'} disabled={props.readOnly} onClick={() => { chooseTool('pen') }} {...longPressHandlers('pen')}><ToolIcon kind="pen" /></button>
+        <button type="button" className={css.tool} data-active={tool === 'marker' || undefined} aria-label={labels.marker} aria-pressed={tool === 'marker'} disabled={props.readOnly} onClick={() => { chooseTool('marker') }} {...longPressHandlers('marker')}><ToolIcon kind="marker" /></button>
+        <button type="button" className={css.tool} data-active={tool === 'eraser' || undefined} aria-label={labels.eraser} aria-pressed={tool === 'eraser'} disabled={props.readOnly} onClick={() => { chooseTool('eraser') }} {...longPressHandlers('eraser')}><ToolIcon kind="eraser" /></button>
         <span className={css.divider} />
         <button type="button" className={css.tool} aria-label={labels.undo} disabled={props.readOnly || past.current.length === 0} onClick={undo}><ToolIcon kind="undo" /></button>
         <button type="button" className={css.tool} aria-label={labels.redo} disabled={props.readOnly || future.current.length === 0} onClick={redo}><ToolIcon kind="redo" /></button>
