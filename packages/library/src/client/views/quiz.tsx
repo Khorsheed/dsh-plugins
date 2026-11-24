@@ -815,7 +815,7 @@ export function ReviewView({ p, projectId, station, practice: practiceQuery }: V
         {loaded.data !== undefined && cards.length === 0 && (
           <div className={css.empty}><div className={css.emptyTitle}>{t(practice ? 'review.practiceNothing' : 'review.nothing')}</div><button type="button" className={css.secondary} onClick={() => { actions.pop() }}>{t('action.back')}</button></div>
         )}
-        {card !== undefined && <FlipCard key={`${card.id}-${at}`} p={p} card={card} practice={practice} onRate={settle} onMaster={master} />}
+        {card !== undefined && <FlipCard key={`${card.id}-${at}`} p={p} card={card} practice={practice} resourceId={station?.resourceId} onRate={settle} onMaster={master} />}
         {loaded.data !== undefined && cards.length > 0 && card === undefined && (
           <Summary p={p} outcomes={outcomes} best={best} practice={practice} onAgain={again} onDone={() => { actions.pop() }} />
         )}
@@ -826,10 +826,18 @@ export function ReviewView({ p, projectId, station, practice: practiceQuery }: V
 }
 
 /** The only practice form: front, flip, self-rate. */
-function FlipCard({ p, card, practice, onRate, onMaster }: { p: ViewProps['p']; card: ReviewCard; practice: boolean; onRate: (rating: LibraryReviewRating) => void; onMaster: () => void }): ReactNode {
+function FlipCard({ p, card, practice, resourceId, onRate, onMaster }: { p: ViewProps['p']; card: ReviewCard; practice: boolean; resourceId: string | undefined; onRate: (rating: LibraryReviewRating) => void; onMaster: () => void }): ReactNode {
   const { t } = p
   const [flipped, setFlipped] = useState(false)
+  const [notice, setNotice] = useState<string | undefined>()
   const sentence = card.contexts.length === 0 ? undefined : card.contexts[card.mastery.streak % card.contexts.length]!.sentence
+  const askCoach = (): void => {
+    void p.bindTarget(resourceId === undefined ? { projectId: card.projectId } : { projectId: card.projectId, resourceId })
+    const text = flipped
+      ? t('prime.reviewCardAfter', { term: card.term, gloss: card.gloss })
+      : t('prime.reviewCardBefore', { term: card.term })
+    setNotice(p.primeConversation(text) ? t('notice.primed') : t('notice.noConversation'))
+  }
   return (
     <section className={css.flash}>
       <div className={css.flashFront} data-flipped={flipped ? 'true' : 'false'}>
@@ -850,20 +858,20 @@ function FlipCard({ p, card, practice, onRate, onMaster }: { p: ViewProps['p']; 
       {!flipped
         ? <button type="button" className={css.secondary} onClick={() => { setFlipped(true) }}>{t('review.flip')}</button>
         : (
-          <>
-            <div className={css.rate}>
-              {(['forgot', 'fuzzy', 'recalled'] as const).map(rating => (
-                <button key={rating} type="button" className={css.rateButton} data-rating={rating} onClick={() => { onRate(rating) }}>
-                  <span>{t(`review.${rating}`)}</span>
-                  <span className={css.muted}>{t(practice ? 'review.roundRating' : 'review.inDays', practice ? {} : { days: String(nextDays(card, rating)) })}</span>
-                </button>
-              ))}
-            </div>
-            <div className={css.reviewMastered}>
-              <button type="button" className={css.textButton} onClick={onMaster}>{t('review.markMastered')}</button>
-            </div>
-          </>
+          <div className={css.rate}>
+            {(['forgot', 'fuzzy', 'recalled'] as const).map(rating => (
+              <button key={rating} type="button" className={css.rateButton} data-rating={rating} onClick={() => { onRate(rating) }}>
+                <span>{t(`review.${rating}`)}</span>
+                <span className={css.muted}>{t(practice ? 'review.roundRating' : 'review.inDays', practice ? {} : { days: String(nextDays(card, rating)) })}</span>
+              </button>
+            ))}
+          </div>
         )}
+      <div className={css.reviewTools}>
+        <button type="button" className={css.textButton} onClick={askCoach}><IconChatOutlineMedium size={14} />{t('action.askCoach')}</button>
+        {flipped && <button type="button" className={css.textButton} onClick={onMaster}>{t('review.markMastered')}</button>}
+      </div>
+      {notice !== undefined && <div className={css.notice}>{notice}</div>}
       {practice && <div className={css.reviewModeNote}>{t('review.practiceNote')}</div>}
     </section>
   )

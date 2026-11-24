@@ -110,6 +110,55 @@ describe('card catalog and flashcard practice', () => {
     expect(await screen.findByText('复习完成')).toBeTruthy()
   })
 
+  it('primes the coach with hints before the flip and both sides after it', async () => {
+    const { p } = face()
+    const primeConversation = vi.fn((text: string) => true)
+    const bindTarget = vi.fn()
+    const reviewCard = vi.fn()
+    const reviewProps = {
+      ...p,
+      primeConversation,
+      bindTarget,
+      reviewCard,
+      dueCards: () => ok({ cards: [{ ...card, projectId: 'math' }] }),
+    } as unknown as ViewProps['p']
+    render(<ReviewView p={reviewProps} projectId="math" station={{ resourceId: 'calculus', nodeId: 'implicit' }} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: '问教练' }))
+    expect(bindTarget).toHaveBeenCalledWith({ projectId: 'math', resourceId: 'calculus' })
+    const before = primeConversation.mock.calls[0]![0]
+    expect(before).toContain(card.term)
+    expect(before).toContain('先不要直接给出答案')
+    expect(before).not.toContain(card.gloss)
+    expect(await screen.findByText('已经把请求填进会话输入框，发送后教练会处理')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: '翻面' }))
+    fireEvent.click(screen.getByRole('button', { name: '问教练' }))
+    const after = primeConversation.mock.calls[1]![0]
+    expect(after).toContain(card.term)
+    expect(after).toContain(card.gloss)
+    expect(primeConversation).toHaveBeenCalledTimes(2)
+    expect(reviewCard).not.toHaveBeenCalled()
+    expect(screen.getByText('复习 1/1')).toBeTruthy()
+  })
+
+  it('keeps the current card when no conversation is available', async () => {
+    const { p } = face()
+    const primeConversation = vi.fn(() => false)
+    const reviewProps = {
+      ...p,
+      primeConversation,
+      bindTarget: vi.fn(),
+      dueCards: () => ok({ cards: [{ ...card, projectId: 'math' }] }),
+    } as unknown as ViewProps['p']
+    render(<ReviewView p={reviewProps} projectId="math" />)
+
+    fireEvent.click(await screen.findByRole('button', { name: '问教练' }))
+    expect(await screen.findByText('这个会话没有输入框，请在学习模式会话里打开图书馆')).toBeTruthy()
+    expect(screen.getByText('复习 1/1')).toBeTruthy()
+    expect(screen.getByRole('button', { name: '翻面' })).toBeTruthy()
+  })
+
   it('marks a card mastered during practice without recording a rating', async () => {
     const { p } = face()
     const editCard = vi.fn(() => out({ card: { ...card, status: 'mastered' } }))
