@@ -340,3 +340,30 @@ it('replaces the retry banner with rescan guidance after a host 530', () => {
   act(() => { originRecovery.report(false) })
   expect(screen.queryByText(en.originChanged)).toBeNull()
 })
+
+
+it('keeps origin recovery in one global notice instead of the session sidebar', async () => {
+  const { MOBILE_CSS } = await import('../src/client/styles.ts')
+  const style = document.createElement('style')
+  style.textContent = MOBILE_CSS
+  document.head.append(style)
+  document.documentElement.setAttribute('data-dsh-mobile', '')
+  document.documentElement.setAttribute('data-mobile-library-open', '')
+  document.body.innerHTML = '<div id="ankh-guard-browser-handoff" data-kind="disconnected"></div><div data-mobile-connection-status data-mobile-origin-changed></div>'
+  const guard = document.getElementById('ankh-guard-browser-handoff')!
+  const notice = document.querySelector<HTMLElement>('[data-mobile-origin-changed]')!
+  try {
+    expect(getComputedStyle(notice).position).toBe('fixed')
+    expect(getComputedStyle(notice).left).toBe('12px')
+    expect(getComputedStyle(notice).right).toBe('12px')
+    expect(getComputedStyle(notice).maxWidth).toBe('520px')
+    expect(getComputedStyle(guard).display).toBe('none')
+    notice.removeAttribute('data-mobile-origin-changed')
+    expect(getComputedStyle(guard).display).not.toBe('none')
+  } finally {
+    style.remove()
+    document.documentElement.removeAttribute('data-dsh-mobile')
+    document.documentElement.removeAttribute('data-mobile-library-open')
+    document.body.innerHTML = ''
+  }
+})

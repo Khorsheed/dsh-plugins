@@ -366,7 +366,7 @@ html[data-dsh-mobile] [data-mobile-frame] { --mobile-pane-width:min(84vw,380px);
 [data-mobile-library-pane][hidden] { display:none; }
 html[data-dsh-mobile] [data-mobile-frame][data-sidebar-collapsed]:has([data-mobile-library-pane]) > div:has(> [data-slot="sidebar"]) { display:none; }
 [data-mobile-library-pane] [data-mobile-library] { inset:var(--mobile-bar,64px) 0 0; }
-html[data-mobile-library-open] [data-mobile-connection-status] { right:calc(100% - var(--mobile-pane-width) + 12px); }
+html[data-mobile-library-open] [data-mobile-connection-status]:not([data-mobile-origin-changed]) { right:calc(100% - var(--mobile-pane-width) + 12px); }
 [data-mobile-library-toolbar] { height:64px; padding:8px 16px; display:flex; align-items:center; justify-content:space-between; box-sizing:border-box; }
 [data-mobile-library-toolbar] button { display:grid; place-items:center; width:44px; height:44px; padding:0; border-radius:50%; border:1px solid var(--mobile-edge); background:var(--mobile-glass); color:var(--dsw-alias-label-primary); box-shadow:var(--mobile-shadow); }
 [data-mobile-library-pane] [data-mobile-library-header] { padding:12px 16px; gap:8px; }
@@ -516,4 +516,12 @@ html[data-dsh-mobile][data-mobile-panel-open] [data-mobile-frame] > [data-rightb
 }
 /* Keep the host affordance as fallback whenever the mobile entry is unavailable. */
 html[data-dsh-mobile]:has([data-mobile-toolbar] [data-mobile-panel-entry]) [data-sidebar-right-expand] { display:none; }
+/* A stale public entry replaces the generic guard retry with one global action. */
+html[data-dsh-mobile] [data-mobile-connection-status][data-mobile-origin-changed] {
+  position:fixed; top:calc(env(safe-area-inset-top,0px) + 12px); left:12px; right:12px;
+  max-width:520px; margin:0 auto; box-sizing:border-box; padding:12px 16px;
+  border:1px solid var(--dsw-alias-border-l2,#8885); background:var(--dsw-alias-bg-base,#fff);
+  box-shadow:0 4px 24px #0002; font-size:13px; line-height:1.5; z-index:2147483647;
+}
+html[data-dsh-mobile]:has([data-mobile-origin-changed]) #ankh-guard-browser-handoff[data-kind=disconnected] { display:none; }
 `
