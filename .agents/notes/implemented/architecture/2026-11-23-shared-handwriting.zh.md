@@ -14,7 +14,7 @@ iPad 上的产品形态仍是 DSH Mobile sidebar 中的 Web 图书馆，不是�
 
 同一套 Web 编辑器运行在桌面浏览器与 iPad Mobile sidebar。WebKit 通过 Pointer Events 提供 Apple Pencil 输入；编辑器保存真实笔压与合并采样，鼠标或无可用压感时使用固定值，触摸不会生成笔迹。PencilKit 实验、Provider 协议和原生壳能力已删除，不留下未使用设施。笔尖改为连续数值，旧三档标签规范化为 5／10／18。压力敏感度使用 0–1 滑杆，以均匀笔迹 0.7 为基准插值，默认 0.1；0 关闭粗细变化，旧布尔值可迁移。点击其他工具直接选中且不打开设置，再次点击当前工具立即打开详情，也保留 450ms 长按入口。工具与页面偏好通过 localStorage 和同页事件跨编辑器共享；空白文档沿用最新纸张设置，已有内容保持自己的设置。交互区禁止文本选择和长按呼出，弹层在外部按下或 Escape 时关闭。Apple Pencil 双击不会暴露给 Web JavaScript；支持它需要 iOS 壳通过 UIPencilInteraction 做小型桥接并更新 App，而不是 PencilKit。
 
-图书馆给填空题和问答题增加紧凑的键盘／手写切换。默认仍是键盘，键盘填空保留即时本地判分，整卷流程不变。未提交手写只把向量 JSON 存在 localStorage，不存 PNG base64。单题提交只把文档、宿主规范化后的 PNG／JPEG／WebP 附件和 revision 写入 `sittings/<assessmentId>.json`，不自动发送会话消息。显式单题批阅发送一张图片，整卷交卷则只发送一张按题拼接的总览图。新 revision 会让旧批阅失效。`library_assess` 携带 `question + revision` 时只记录反馈；教练的整卷 verdicts 通过 `putAttempt` 级联在已有 Sitting 上只结算一次。Attempt 保留答案快照和受白名单约束的附件引用，结算后删除进行中的 Sitting。答题页可见时每 3 秒只读取当前 Sitting 和 Attempt，回到前台立即刷新，避免重复加载课程数据。断网刷新保留最后确认状态，未提交的本地编辑优先于远端协调。本地草稿只在同 origin 重连后恢复；换 origin、清除网站数据或重装 App 可能让草稿不可见，已提交答案则持久保存在主机。
+图书馆给填空题和问答题增加紧凑的键盘／手写切换。默认仍是键盘，键盘填空保留即时本地判分，整卷流程不变。未提交手写只把向量 JSON 存在 localStorage，不存 PNG base64。单题提交只把文档、宿主规范化后的 PNG／JPEG／WebP 附件和 revision 写入 `sittings/<assessmentId>.json`，不自动发送会话消息。显式单题批阅发送一张图片，整卷交卷则只发送一张按题拼接的总览图。新 revision 会让旧批阅失效。`library_assess` 携带 `question + revision` 时只记录反馈；教练的整卷 verdicts 通过 `putAttempt` 级联在已有 Sitting 上只结算一次。Attempt 保留答案快照和受白名单约束的附件引用，结算后删除进行中的 Sitting。共享 `useSittingSync` 在试卷和章节考概览中每 3 秒读取当前 Sitting 和 Attempt，回到前台立即刷新，按未作答／作答中 x/总题数／待批阅／已结算展示，避免重复加载课程数据。断网刷新保留最后确认状态，未提交的本地编辑优先于远端协调。本地草稿只在同 origin 重连后恢复；换 origin、清除网站数据或重装 App 可能让草稿不可见，已提交答案则持久保存在主机。
 
 画布的创建／编辑请求采用 `TextContent | HandwritingContent`。已有文本卡继续使用 `text`；新手写卡保存共享 `handwriting` 文档，且文本恒为空，二者不混排。卡板顶部和底部新建入口都选择类型。阅读／编辑／源码分别展示手写预览、共享编辑器和结构化 JSON，编辑器内不提供类型转换。类型参考稿为纯 Markdown。`text-blocks.ts` 只处理文本图片并过滤旧 `draw://` 指针；`blocks.ts`、`raster.ts`、`client/draw.ts`、`BlockEditor`、`CardPad`、`DrawFigure`、多手绘 id 和混排行为已删除，不做旧手写迁移。
 
@@ -41,7 +41,7 @@ iPad 上的产品形态仍是 DSH Mobile sidebar 中的 Web 图书馆，不是�
 ## Testing
 
 - 共享手写：构建及 27 项测试通过，覆盖点击／长按工具、压力缩放、连续笔尖迁移、弹层关闭和跨文档偏好。
-- 图书馆：构建及 271 项测试通过，覆盖填空／问答手写、跨端 Sitting 同步、单题不自动发送、整卷一张总览图、整卷一次结算、宿主规范化 WebP 附件、过期批阅和答案快照。
+- 图书馆：构建及 272 项测试通过，覆盖填空／问答手写、跨端 Sitting 与概览进度同步、单题不自动发送、整卷一张总览图、整卷一次结算、宿主规范化 WebP 附件、过期批阅和答案快照。
 - 画布：构建及 578 项测试通过，覆盖单内容持久化、外层文本／手写创建、预览、源码编辑和文本图片。
 - 仓库脚本：396 项测试通过；包独立性、包清单、hygiene、面板和 Agent Note 检查通过。
 - 真实浏览器验收覆盖长按设置、50% 压力、选择抑制和可解码的 960×648 整卷图片：单题保存产生 0 个 File，整卷交卷恰好产生 1 个 File；唯一控制台错误是预览页 favicon 缺失。Apple Pencil 真机验收仍待完成。

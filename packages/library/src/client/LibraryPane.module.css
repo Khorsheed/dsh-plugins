@@ -2784,6 +2784,7 @@ textarea.input { resize: vertical; font: inherit; line-height: 1.5; }
 
 .answerMode button[aria-pressed='true'] { background: var(--dsw-alias-bg-base); color: var(--lib-accent); }
 .answerMode button:disabled { cursor: default; }
+.answerMode, .questionTools, .actions { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .handwritingPreview { max-height: 480px; overflow: auto; border: 1px solid var(--dsw-alias-border-l2); border-radius: 10px; }
 .handwritingPreview svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
 .answerReview { padding: 8px 10px; border-left: 3px solid var(--lib-accent); border-radius: 0 8px 8px 0; background: var(--dsw-alias-bg-layer-1); white-space: pre-wrap; }

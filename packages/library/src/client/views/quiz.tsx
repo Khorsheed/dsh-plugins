@@ -17,10 +17,11 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { PanelHeader } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import { HandwritingEditor } from '@khorsheed/dsh-client-ui-handwriting/src/client/HandwritingEditor.tsx'
 import { createHandwritingDocument, normalizeHandwritingDocument, type HandwritingDocument } from '@khorsheed/dsh-client-ui-handwriting/src/model.ts'
-import { LEITNER_INTERVAL_DAYS, type LibraryAnswerReview, type LibraryAssessResult, type LibraryAttempt, type LibraryCard, type LibraryCardQuery, type LibraryQuizQuestion, type LibraryReviewRating, type LibrarySittingAnswer, type LibraryVerdict } from '../../types.ts'
+import { LEITNER_INTERVAL_DAYS, type LibraryAnswerReview, type LibraryAssessResult, type LibraryCard, type LibraryCardQuery, type LibraryQuizQuestion, type LibraryReviewRating, type LibrarySittingAnswer, type LibraryVerdict } from '../../types.ts'
 import { choiceIndex, judgeFill } from '../judge.ts'
 import { profileOf, type LibraryProfile } from '../../profiles.ts'
 import { clearQuizDraft, hasHandwritingContent, loadQuizDraft, saveQuizDraft } from '../quiz-drafts.ts'
+import { useSittingSync } from '../sitting-sync.ts'
 import { HandwritingPreview, handwritingImage, handwritingPaperImage } from '../handwriting.tsx'
 import { MathText, splitBareMath, splitMath, Tex } from '../math.tsx'
 import { Highlight, outcome, StateLine, useLoad, value, type ViewProps } from '../ui.tsx'
@@ -96,40 +97,7 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
   const quiz = assessment !== undefined && (assessment.type === 'quiz' || assessment.type === 'retake') && assessment.questions !== undefined
     ? { ...assessment, questions: assessment.questions }
     : undefined
-  const [liveSync, setLiveSync] = useState<{ sitting: import('../../types.ts').LibrarySitting | undefined; attempts: LibraryAttempt[] } | undefined>()
-  const syncing = useRef(false)
-  useEffect(() => {
-    let active = true
-    const sync = async (): Promise<void> => {
-      if (!active || syncing.current) return
-      syncing.current = true
-      try {
-        const [next, history] = await Promise.all([
-          outcome(p.getSitting(projectId, quizId)),
-          value(p.listAttempts(projectId, undefined, quizId)),
-        ])
-        if (active) setLiveSync({ sitting: next.sitting, attempts: history.attempts })
-      } catch {
-        // A disconnected refresh keeps the last confirmed state and retries on the next tick.
-      } finally {
-        syncing.current = false
-      }
-    }
-    void sync()
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') void sync()
-    }, 3000)
-    const foreground = (): void => { void sync() }
-    window.addEventListener('focus', foreground)
-    document.addEventListener('visibilitychange', foreground)
-    return () => {
-      active = false
-      syncing.current = false
-      window.clearInterval(timer)
-      window.removeEventListener('focus', foreground)
-      document.removeEventListener('visibilitychange', foreground)
-    }
-  }, [p, projectId, quizId])
+  const liveSync = useSittingSync(p, projectId, quizId)
   const sitting = liveSync === undefined ? loaded.data?.sitting : liveSync.sitting
   const attempts = liveSync?.attempts ?? loaded.data?.attempts ?? []
   useEffect(() => {

@@ -74,7 +74,7 @@ function mount(questions: readonly LibraryQuizQuestion[] = QUESTIONS, options: {
 const PAPER: LibraryAssessment = { id: 'quiz-1', type: 'quiz', scope: { resourceId: 'r1', nodeId: 'n1' }, questions: QUESTIONS, createdAt: '2026-01-01T00:00:00.000Z' }
 const NODE: RoadmapNode = { id: 'n1', title: '一站', gate: 'quiz', state: 'current', goals: [], dependsOn: [], covers: [] }
 
-function mountTab(attempts: LibraryAttempt[] = []): { push: ReturnType<typeof vi.fn> } {
+function mountTab(attempts: LibraryAttempt[] = [], sitting?: LibrarySitting): { push: ReturnType<typeof vi.fn> } {
   const actions = { push: vi.fn(), replace: vi.fn(), setQuizSettings: vi.fn() }
   const p = {
     t,
@@ -82,6 +82,7 @@ function mountTab(attempts: LibraryAttempt[] = []): { push: ReturnType<typeof vi
     listAssessments: () => Promise.resolve({ ok: true, value: { assessments: [PAPER] } }),
     listAttempts: () => Promise.resolve({ ok: true, value: { attempts } }),
     listCards: () => Promise.resolve({ ok: true, value: { cards: [], total: 0 } }),
+    getSitting: () => ok(sitting === undefined ? {} : { sitting }),
     useStore: (selector: (state: { rev: number; quiz: Record<string, never> }) => unknown) => selector({ rev: 0, quiz: {} }),
   } as unknown as ViewProps['p']
   render(<QuizTab p={p} projectId="p1" resourceId="r1" node={NODE} passRatio={0.8} onPrime={vi.fn()} onReplace={vi.fn()} />)
@@ -191,6 +192,14 @@ describe('QuizView 改答案', () => {
 })
 
 describe('QuizTab handed-over paper', () => {
+  it('shows durable in-progress answers instead of untaken and opens the same paper', async () => {
+    const actions = mountTab([], reviewedSitting)
+    expect((await screen.findAllByText('作答中 1/3')).length).toBeGreaterThan(0)
+    expect(screen.queryByText('新考卷 · 3 题 · 未作答')).toBeNull()
+    fireEvent.click(screen.getAllByRole('button', { name: '继续作答', exact: true })[0]!)
+    expect(actions.push).toHaveBeenCalledWith({ view: 'quiz', projectId: 'p1', resourceId: 'r1', quizId: 'quiz-1' })
+  })
+
   it('shows the paper as awaiting grading instead of unanswered and opens it read-only', async () => {
     saveQuizDraft('quiz-1', {
       answers: { q1: { given: '乙选项', pass: true }, q2: { given: '甲' }, q3: { given: '乙' } },

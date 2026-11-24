@@ -293,6 +293,9 @@ export const zh = {
 
   'quiz.start': '开始',
   'quiz.startNow': '开始作答',
+  'quiz.inProgress': '作答中 {done}/{total}',
+  'quiz.inProgressShort': '作答中 {done}/{total}',
+  'quiz.continue': '继续作答',
   'quiz.progress': '章节考 {at}/{total}',
   'quiz.submit': '提交',
   'quiz.submitting': '提交中…',
@@ -913,6 +916,9 @@ export const en: Record<LibraryKey, string> = {
 
   'quiz.start': 'Start',
   'quiz.startNow': 'Start answering',
+  'quiz.inProgress': 'In progress {done}/{total}',
+  'quiz.inProgressShort': 'In progress {done}/{total}',
+  'quiz.continue': 'Continue',
   'quiz.progress': 'Quiz {at}/{total}',
   'quiz.submit': 'Submit',
   'quiz.submitting': 'Submitting…',
