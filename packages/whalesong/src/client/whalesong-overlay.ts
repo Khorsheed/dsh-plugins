@@ -33,10 +33,6 @@ const WORDMARK_WHALE_FRACTION = 23 / 182
 const OVERLAY_HEIGHT = 16
 /** Number of droplet elements (CSS positions/delays them by nth-child). */
 const DROP_COUNT = 3
-/** Fallback resync cadence (ms) for cases observers miss. */
-const POLL_MS = 1000
-/** Mutation storms coalesce into one sync per this interval (ms). */
-const THROTTLE_MS = 200
 /**
  * Last-resort anchor (collapsed-rail logo corner): used when neither logo
  * variant is in the DOM — e.g. a deployment whose sidebar build predates the
@@ -86,9 +82,8 @@ export interface WhalesongOverlay {
 
 /**
  * Mount the whalesong overlay into `doc.body`. Position stays glued to the whale
- * through sidebar collapse/expand and window resizes via MutationObserver +
- * window resize + a low-frequency poll; a missing logo hides the overlay
- * without errors.
+ * through sidebar collapse/expand and window resizes via MutationObserver and
+ * window resize; a missing logo uses the fallback corner without errors.
  * @param doc - target document (defaults to the global one).
  * @returns the overlay lifecycle handle.
  */
@@ -122,26 +117,35 @@ export function createWhalesongOverlay(doc: Document = document): WhalesongOverl
     } else {
       missingSince = undefined
     }
-    container.hidden = false
-    container.style.left = `${rect.left + rect.width / 2}px`
-    container.style.top = `${rect.top - OVERLAY_HEIGHT}px`
-  }
-
-  // MutationObserver fires on every DOM churn; getBoundingClientRect forces
-  // layout, so collapse bursts into one sync per THROTTLE_MS.
-  let lastSync = 0
-  const throttledSync = (): void => {
-    const now = Date.now()
-    if (now - lastSync < THROTTLE_MS) return
-    lastSync = now
-    sync()
+    const left = `${rect.left + rect.width / 2}px`
+    const top = `${rect.top - OVERLAY_HEIGHT}px`
+    if (container.hidden) container.hidden = false
+    if (container.style.left !== left) container.style.left = left
+    if (container.style.top !== top) container.style.top = top
   }
 
   const win = doc.defaultView
-  const observer = new MutationObserver(throttledSync)
+  let scheduled: number | undefined
+  let animation = false
+  const scheduleSync = (): void => {
+    if (scheduled !== undefined || win == null) return
+    const run = (): void => { scheduled = undefined; sync() }
+    if (typeof win.requestAnimationFrame === 'function') {
+      animation = true
+      scheduled = win.requestAnimationFrame(run)
+    } else {
+      animation = false
+      scheduled = win.setTimeout(run, 0)
+    }
+  }
+  // Measure after the DOM burst, once per frame; overlay writes do not
+  // schedule another measurement of the conversation.
+  const observer = new MutationObserver(records => {
+    if (records.every(record => container.contains(record.target))) return
+    scheduleSync()
+  })
   observer.observe(doc.body, { childList: true, subtree: true, attributes: true })
   win?.addEventListener('resize', sync)
-  const poll = win?.setInterval(sync, POLL_MS)
 
   sync()
 
@@ -150,7 +154,10 @@ export function createWhalesongOverlay(doc: Document = document): WhalesongOverl
     dispose() {
       observer.disconnect()
       win?.removeEventListener('resize', sync)
-      if (poll !== undefined) win?.clearInterval(poll)
+      if (scheduled !== undefined) {
+        if (animation) win?.cancelAnimationFrame(scheduled)
+        else win?.clearTimeout(scheduled)
+      }
       container.remove()
     },
   }
