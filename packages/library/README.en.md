@@ -39,6 +39,7 @@ The library only appears in "学习模式" (learning mode) sessions. Its tools o
 
 - It doesn't read ebook files (EPUB, PDF); it records the title and table of contents only.
 - Photos you take are sent into the session as a message, and the coach reads them there.
+- Unsubmitted handwriting stays on this device: submit before changing origins, clearing site data or reinstalling. Submitted answers live on the host and sync automatically in the quiz.
 
 ## Compatibility
 

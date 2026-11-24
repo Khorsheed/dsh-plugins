@@ -28,7 +28,7 @@ export const HANDWRITING_PREFERENCES_EVENT = 'dsh-handwriting-preferences'
 const DEFAULTS: HandwritingPreferences = {
   tool: 'pen',
   tools: {
-    pen: { colors: ['#252a33', '#4263eb', '#d64545'], slot: 0, size: 10, pressure: 1, penStyle: 'pen' },
+    pen: { colors: ['#252a33', '#4263eb', '#d64545'], slot: 0, size: 10, pressure: 0.1, penStyle: 'pen' },
     marker: { colors: ['#e3aa32', '#77c9b0', '#f49ba6'], slot: 0, size: 18, pressure: 0, penStyle: 'pen' },
   },
   eraserMode: 'stroke',

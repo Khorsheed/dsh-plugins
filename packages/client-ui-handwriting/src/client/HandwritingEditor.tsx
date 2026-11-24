@@ -210,15 +210,17 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     onPointerLeave: () => { cancelLongPress(true) },
   })
 
-  const chooseTool = (next: EditorTool): void => {
+  const chooseTool = (next: EditorTool, anchor: HTMLElement): void => {
     if (consumeLongPress()) return
+    if (next === tool) { togglePopover(next, anchor); return }
     setTool(next)
     saveHandwritingPreferences({ tool: next })
     setPopover(undefined)
   }
 
-  const chooseSlot = (slot: number): void => {
+  const chooseSlot = (slot: number, anchor: HTMLElement): void => {
     if (consumeLongPress()) return
+    if (active.slot === slot) { togglePopover('palette', anchor); return }
     currentSettings(activeKind, { slot })
     setPopover(undefined)
   }
@@ -337,7 +339,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     <button
       key={index} type="button" className={css.color} style={{ background: color }} data-active={active.slot === index || undefined}
       aria-label={`颜色槽 ${index + 1}`} aria-pressed={active.slot === index} disabled={props.readOnly}
-      onClick={() => { chooseSlot(index) }} {...longPressHandlers('palette', index)}
+      onClick={event => { chooseSlot(index, event.currentTarget) }} {...longPressHandlers('palette', index)}
     />
   ))
 
@@ -388,9 +390,9 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
   return (
     <div className={css.root} data-history={historyVersion} onContextMenu={event => { event.preventDefault() }}>
       <div className={css.toolbar} ref={toolbarRef}>
-        <button type="button" className={css.tool} data-active={tool === 'pen' || undefined} aria-label={labels.pen} aria-pressed={tool === 'pen'} disabled={props.readOnly} onClick={() => { chooseTool('pen') }} {...longPressHandlers('pen')}><ToolIcon kind="pen" /></button>
-        <button type="button" className={css.tool} data-active={tool === 'marker' || undefined} aria-label={labels.marker} aria-pressed={tool === 'marker'} disabled={props.readOnly} onClick={() => { chooseTool('marker') }} {...longPressHandlers('marker')}><ToolIcon kind="marker" /></button>
-        <button type="button" className={css.tool} data-active={tool === 'eraser' || undefined} aria-label={labels.eraser} aria-pressed={tool === 'eraser'} disabled={props.readOnly} onClick={() => { chooseTool('eraser') }} {...longPressHandlers('eraser')}><ToolIcon kind="eraser" /></button>
+        <button type="button" className={css.tool} data-active={tool === 'pen' || undefined} aria-label={labels.pen} aria-pressed={tool === 'pen'} disabled={props.readOnly} onClick={event => { chooseTool('pen', event.currentTarget) }} {...longPressHandlers('pen')}><ToolIcon kind="pen" /></button>
+        <button type="button" className={css.tool} data-active={tool === 'marker' || undefined} aria-label={labels.marker} aria-pressed={tool === 'marker'} disabled={props.readOnly} onClick={event => { chooseTool('marker', event.currentTarget) }} {...longPressHandlers('marker')}><ToolIcon kind="marker" /></button>
+        <button type="button" className={css.tool} data-active={tool === 'eraser' || undefined} aria-label={labels.eraser} aria-pressed={tool === 'eraser'} disabled={props.readOnly} onClick={event => { chooseTool('eraser', event.currentTarget) }} {...longPressHandlers('eraser')}><ToolIcon kind="eraser" /></button>
         <span className={css.divider} />
         <button type="button" className={css.tool} aria-label={labels.undo} disabled={props.readOnly || past.current.length === 0} onClick={undo}><ToolIcon kind="undo" /></button>
         <button type="button" className={css.tool} aria-label={labels.redo} disabled={props.readOnly || future.current.length === 0} onClick={redo}><ToolIcon kind="redo" /></button>

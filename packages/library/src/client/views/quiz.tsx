@@ -17,7 +17,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { PanelHeader } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import { HandwritingEditor } from '@khorsheed/dsh-client-ui-handwriting/src/client/HandwritingEditor.tsx'
 import { createHandwritingDocument, normalizeHandwritingDocument, type HandwritingDocument } from '@khorsheed/dsh-client-ui-handwriting/src/model.ts'
-import { LEITNER_INTERVAL_DAYS, type LibraryAnswerReview, type LibraryAssessResult, type LibraryCard, type LibraryCardQuery, type LibraryQuizQuestion, type LibraryReviewRating, type LibrarySittingAnswer, type LibraryVerdict } from '../../types.ts'
+import { LEITNER_INTERVAL_DAYS, type LibraryAnswerReview, type LibraryAssessResult, type LibraryAttempt, type LibraryCard, type LibraryCardQuery, type LibraryQuizQuestion, type LibraryReviewRating, type LibrarySittingAnswer, type LibraryVerdict } from '../../types.ts'
 import { choiceIndex, judgeFill } from '../judge.ts'
 import { profileOf, type LibraryProfile } from '../../profiles.ts'
 import { clearQuizDraft, hasHandwritingContent, loadQuizDraft, saveQuizDraft } from '../quiz-drafts.ts'
@@ -96,7 +96,42 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
   const quiz = assessment !== undefined && (assessment.type === 'quiz' || assessment.type === 'retake') && assessment.questions !== undefined
     ? { ...assessment, questions: assessment.questions }
     : undefined
-  const sitting = loaded.data?.sitting
+  const [liveSync, setLiveSync] = useState<{ sitting: import('../../types.ts').LibrarySitting | undefined; attempts: LibraryAttempt[] } | undefined>()
+  const syncing = useRef(false)
+  useEffect(() => {
+    let active = true
+    const sync = async (): Promise<void> => {
+      if (!active || syncing.current) return
+      syncing.current = true
+      try {
+        const [next, history] = await Promise.all([
+          outcome(p.getSitting(projectId, quizId)),
+          value(p.listAttempts(projectId, undefined, quizId)),
+        ])
+        if (active) setLiveSync({ sitting: next.sitting, attempts: history.attempts })
+      } catch {
+        // A disconnected refresh keeps the last confirmed state and retries on the next tick.
+      } finally {
+        syncing.current = false
+      }
+    }
+    void sync()
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void sync()
+    }, 3000)
+    const foreground = (): void => { void sync() }
+    window.addEventListener('focus', foreground)
+    document.addEventListener('visibilitychange', foreground)
+    return () => {
+      active = false
+      syncing.current = false
+      window.clearInterval(timer)
+      window.removeEventListener('focus', foreground)
+      document.removeEventListener('visibilitychange', foreground)
+    }
+  }, [p, projectId, quizId])
+  const sitting = liveSync === undefined ? loaded.data?.sitting : liveSync.sitting
+  const attempts = liveSync?.attempts ?? loaded.data?.attempts ?? []
   useEffect(() => {
     if (sitting === undefined) return
     setAnswers(previous => {
@@ -107,10 +142,10 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
       saveQuizDraft(quizId, { answers: next, drafts, handwritings, handedOver, at: new Date().toISOString() })
       return next
     })
-  }, [sitting])
+  }, [sitting?.updatedAt])
   const settledResult = useMemo<LibraryAssessResult | undefined>(() => {
     if (initialDraft === undefined || loaded.data === undefined || assessment === undefined) return undefined
-    const latest = loaded.data.attempts.find(attempt => attempt.assessmentId === quizId)
+    const latest = attempts.find(attempt => attempt.assessmentId === quizId)
     if (latest === undefined || latest.at < initialDraft.at) return undefined
     // Only durable facts are rebuilt; ephemeral card / point deltas are not guessed.
     return {
@@ -120,7 +155,7 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
       passRatio: loaded.data.passRatio,
       ...(assessment.type === 'quiz' && assessment.scope.nodeId !== undefined && latest.ratio >= loaded.data.passRatio ? { completed: assessment.scope.nodeId } : {}),
     }
-  }, [initialDraft, loaded.data, assessment, quizId])
+  }, [initialDraft, loaded.data, assessment, quizId, attempts])
   const total = quiz?.questions.length ?? 0
   const done = quiz === undefined ? 0 : quiz.questions.filter(item => answers[item.id] !== undefined).length
   // The questions still holding 交卷 back, by paper number. 交卷 stays clickable: pressing it early lands on the first of

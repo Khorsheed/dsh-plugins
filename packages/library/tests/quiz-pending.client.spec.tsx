@@ -289,7 +289,7 @@ const reviewedSitting: LibrarySitting = {
 }
 
 describe('QuizView handwriting answers', () => {
-  it('saves real pen pressure without sending, then reviews one question only on demand', async () => {
+  it('saves pressure-adjusted pen input without sending, then reviews one question only on demand', async () => {
     const { savePhoto, sendPhoto, putSittingAnswer, finishSitting, putAttempt } = mount()
     await screen.findByText('q1 的题干')
     expect(screen.getAllByRole('textbox')).toHaveLength(2)
@@ -303,7 +303,7 @@ describe('QuizView handwriting answers', () => {
     const content = putSittingAnswer.mock.calls[0]![3]
     if (content.kind !== 'handwriting') throw new Error('expected handwriting content')
     const submitted = normalizeHandwritingDocument(content.document)
-    expect(submitted.strokes[0]?.points[0]?.pressure).toBeCloseTo(0.4, 6)
+    expect(submitted.strokes[0]?.points[0]?.pressure).toBeCloseTo(0.67, 6)
     expect(sendPhoto).not.toHaveBeenCalled()
     expect(finishSitting).not.toHaveBeenCalled()
     expect(putAttempt).not.toHaveBeenCalled()
@@ -371,6 +371,16 @@ describe('QuizView handwriting answers', () => {
     const svg = within(reopened).getByRole('img', { name: '手写区域' }) as SVGSVGElement
     expect(svg.querySelectorAll('path')).toHaveLength(1)
     expect(second.putSittingAnswer).not.toHaveBeenCalled()
+  })
+
+  it('refreshes a submitted answer and its review from another client', async () => {
+    const options: { sitting?: LibrarySitting } = {}
+    mount([QUESTIONS[1]!], options)
+    await screen.findByText('q2 的题干')
+    expect(document.querySelector('[data-handwriting-preview]')).toBeNull()
+    options.sitting = reviewedSitting
+    expect(await screen.findByText('步骤正确', undefined, { timeout: 5000 })).toBeTruthy()
+    expect(document.querySelector('[data-handwriting-preview]')).not.toBeNull()
   })
 
   it('shows coach feedback and finishes once without calling putAttempt directly', async () => {
