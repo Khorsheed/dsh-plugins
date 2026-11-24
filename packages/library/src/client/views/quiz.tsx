@@ -727,8 +727,12 @@ function nextDays(card: LibraryCard, rating: LibraryReviewRating): number {
 
 type ReviewCard = LibraryCard & { projectId: string }
 
-/** One answered card in the round. */
-interface Outcome { readonly card: ReviewCard; readonly rating: LibraryReviewRating }
+/** One completed card in the round. */
+interface Outcome {
+  readonly card: ReviewCard
+  readonly rating?: LibraryReviewRating
+  readonly mastered?: true
+}
 
 /** Due review and custom practice share one plain flashcard flow. */
 export function ReviewView({ p, projectId, station, practice: practiceQuery }: ViewProps & {
@@ -756,18 +760,25 @@ export function ReviewView({ p, projectId, station, practice: practiceQuery }: V
   const card = cards[at]
 
   const settling = useRef<number | undefined>()
+  const advance = (result: Outcome): void => {
+    if (result.mastered !== true) {
+      const nextCombo = result.rating === 'forgot' ? 0 : combo + 1
+      setCombo(nextCombo)
+      setBest(Math.max(best, nextCombo))
+    }
+    setOutcomes(previous => [...previous, result])
+    setAt(at + 1)
+  }
   const settle = (rating: LibraryReviewRating): void => {
     if (card === undefined || settling.current === at) return
     settling.current = at
-    const advance = (): void => {
-      const nextCombo = rating === 'forgot' ? 0 : combo + 1
-      setCombo(nextCombo)
-      setBest(Math.max(best, nextCombo))
-      setOutcomes(previous => [...previous, { card, rating }])
-      setAt(at + 1)
-    }
-    if (practice) { advance(); return }
-    void outcome(p.reviewCard(card.projectId, card.id, rating)).then(advance, (failure: unknown) => { settling.current = undefined; setError(String(failure)) })
+    if (practice) { advance({ card, rating }); return }
+    void outcome(p.reviewCard(card.projectId, card.id, rating)).then(() => { advance({ card, rating }) }, (failure: unknown) => { settling.current = undefined; setError(String(failure)) })
+  }
+  const master = (): void => {
+    if (card === undefined || settling.current === at) return
+    settling.current = at
+    void outcome(p.editCard(card.projectId, card.id, { status: 'mastered' })).then(() => { advance({ card, mastered: true }) }, (failure: unknown) => { settling.current = undefined; setError(String(failure)) })
   }
 
   const again = (): void => {
@@ -804,7 +815,7 @@ export function ReviewView({ p, projectId, station, practice: practiceQuery }: V
         {loaded.data !== undefined && cards.length === 0 && (
           <div className={css.empty}><div className={css.emptyTitle}>{t(practice ? 'review.practiceNothing' : 'review.nothing')}</div><button type="button" className={css.secondary} onClick={() => { actions.pop() }}>{t('action.back')}</button></div>
         )}
-        {card !== undefined && <FlipCard key={`${card.id}-${at}`} p={p} card={card} practice={practice} onRate={settle} />}
+        {card !== undefined && <FlipCard key={`${card.id}-${at}`} p={p} card={card} practice={practice} onRate={settle} onMaster={master} />}
         {loaded.data !== undefined && cards.length > 0 && card === undefined && (
           <Summary p={p} outcomes={outcomes} best={best} practice={practice} onAgain={again} onDone={() => { actions.pop() }} />
         )}
@@ -815,7 +826,7 @@ export function ReviewView({ p, projectId, station, practice: practiceQuery }: V
 }
 
 /** The only practice form: front, flip, self-rate. */
-function FlipCard({ p, card, practice, onRate }: { p: ViewProps['p']; card: ReviewCard; practice: boolean; onRate: (rating: LibraryReviewRating) => void }): ReactNode {
+function FlipCard({ p, card, practice, onRate, onMaster }: { p: ViewProps['p']; card: ReviewCard; practice: boolean; onRate: (rating: LibraryReviewRating) => void; onMaster: () => void }): ReactNode {
   const { t } = p
   const [flipped, setFlipped] = useState(false)
   const sentence = card.contexts.length === 0 ? undefined : card.contexts[card.mastery.streak % card.contexts.length]!.sentence
@@ -839,14 +850,19 @@ function FlipCard({ p, card, practice, onRate }: { p: ViewProps['p']; card: Revi
       {!flipped
         ? <button type="button" className={css.secondary} onClick={() => { setFlipped(true) }}>{t('review.flip')}</button>
         : (
-          <div className={css.rate}>
-            {(['forgot', 'fuzzy', 'recalled'] as const).map(rating => (
-              <button key={rating} type="button" className={css.rateButton} data-rating={rating} onClick={() => { onRate(rating) }}>
-                <span>{t(`review.${rating}`)}</span>
-                <span className={css.muted}>{t(practice ? 'review.roundRating' : 'review.inDays', practice ? {} : { days: String(nextDays(card, rating)) })}</span>
-              </button>
-            ))}
-          </div>
+          <>
+            <div className={css.rate}>
+              {(['forgot', 'fuzzy', 'recalled'] as const).map(rating => (
+                <button key={rating} type="button" className={css.rateButton} data-rating={rating} onClick={() => { onRate(rating) }}>
+                  <span>{t(`review.${rating}`)}</span>
+                  <span className={css.muted}>{t(practice ? 'review.roundRating' : 'review.inDays', practice ? {} : { days: String(nextDays(card, rating)) })}</span>
+                </button>
+              ))}
+            </div>
+            <div className={css.reviewMastered}>
+              <button type="button" className={css.textButton} onClick={onMaster}>{t('review.markMastered')}</button>
+            </div>
+          </>
         )}
       {practice && <div className={css.reviewModeNote}>{t('review.practiceNote')}</div>}
     </section>
@@ -856,18 +872,26 @@ function FlipCard({ p, card, practice, onRate }: { p: ViewProps['p']; card: Revi
 /** The round's summary: facts only — no score, no XP. */
 function Summary({ p, outcomes, best, practice, onAgain, onDone }: { p: ViewProps['p']; outcomes: readonly Outcome[]; best: number; practice: boolean; onAgain: () => void; onDone: () => void }): ReactNode {
   const { t } = p
-  const right = outcomes.filter(entry => entry.rating !== 'forgot')
+  const rated = outcomes.filter(entry => entry.mastered !== true)
+  const right = rated.filter(entry => entry.rating !== 'forgot')
   const up = outcomes.filter(entry => entry.rating === 'recalled')
   const steady = outcomes.filter(entry => entry.rating === 'fuzzy')
   const missed = outcomes.filter(entry => entry.rating === 'forgot')
+  const mastered = outcomes.filter(entry => entry.mastered === true)
   return (
     <section className={css.summary}>
-      <div className={css.row}><span className={css.big}>{right.length}/{outcomes.length}</span><span className={css.muted}>{t('review.summaryLine', { best: String(best) })}</span></div>
+      <div className={css.row}><span className={css.big}>{right.length}/{rated.length}</span><span className={css.muted}>{t('review.summaryLine', { best: String(best) })}</span></div>
       {practice && <div className={css.muted}>{t('review.practiceNote')}</div>}
       {missed.length > 0 && (
         <div className={css.section}>
           <h3 className={css.sectionTitle}>{t(practice ? 'review.stillMissed' : 'review.backTomorrow', { count: String(missed.length) })}</h3>
           <div className={css.chips}>{missed.map(entry => <span key={entry.card.id} className={css.chip} data-tone="weak">{entry.card.term}</span>)}</div>
+        </div>
+      )}
+      {mastered.length > 0 && (
+        <div className={css.section}>
+          <h3 className={css.sectionTitle}>{t('review.masteredCount', { count: String(mastered.length) })}</h3>
+          <div className={css.chips}>{mastered.slice(0, 12).map(entry => <span key={entry.card.id} className={css.chip} data-tone="photo">{entry.card.term}</span>)}</div>
         </div>
       )}
       {!practice && up.length > 0 && (
