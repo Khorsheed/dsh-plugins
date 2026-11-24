@@ -33,7 +33,7 @@ Debug 连接设置展示 mobile 插件的布局状态及不含内容的 DOM 锚�
 
 在 Host 安装插件后，输入使用可达 HTTPS authority 的官方登录链接。WebKit 通过官方浏览器认证交换 token。UserDefaults 只保存干净的 origin。App 在本地保存浏览器 Cookie，未实现设备配对、Keychain 设备凭据或服务端撤销。
 
-连接页可切换主机、断开连接、清除本 App Cookie/缓存。清除不删除 Host 会话或撤销其他设备。用户点击的外部链接在配置的 WebView 之外打开。原生消息处理器校验主框架、同 origin 与桥接版本，处理 `ready`、`unloaded`、导航实际挂载的 `chrome` 状态，以及按能力声明开放的 `settings`/`scan` 请求。只有移动导航挂载后才隐藏回退连接栏，导航卸载时恢复。回前台通知 mobile 插件调用官方重连，不重复写命令。
+连接页可切换主机、断开连接、清除本 App Cookie/缓存。清除不删除 Host 会话或撤销其他设备。用户点击的外部链接在配置的 WebView 之外打开。原生消息处理器校验主框架、同 origin 与桥接版本，处理 `ready`、`unloaded`、导航实际挂载的 `chrome` 状态，以及按能力声明开放的 `settings`/`scan` 请求。只有移动导航挂载后才隐藏回退连接栏，导航卸载时恢复。回前台通知 mobile 插件调用官方重连，不重复写命令。宿主返回 530 时，页面会明确提示公网入口已更换并引导重新扫码，不再只反复显示「正在连接」。
 
 蜂窝访问需要另行部署 HTTPS/WSS 转发并保留上游 Host/Origin 校验。Mac 必须保持唤醒和联网。本工程不代办网络配置、入口 Cookie Secure 加固、设备签名或蜂窝验收。
 
