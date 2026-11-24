@@ -5,12 +5,12 @@ import type { SessionListState, SessionSummary } from '@deepseek-ai/dsh-api-sess
 import { MobileChrome } from '../src/client/MobileChrome.tsx'
 import type { MobileChromeInjected } from '../src/client/MobileChrome.tsx'
 import { MobileLibrary } from '../src/client/MobileLibrary.tsx'
-import { GROUPING_KEY, groupSessions, MobileNavigation, recentSessions } from '../src/client/navigation.ts'
+import { GROUPING_KEY, SESSION_PAGE_SIZE, groupSessions, MobileNavigation, pageSessionGroups, recentSessions } from '../src/client/navigation.ts'
 import type { NavigationCapabilities } from '../src/client/navigation.ts'
 import { en } from '../src/client/locales.ts'
 
 beforeEach(() => { vi.stubGlobal('innerWidth', 393) })
-afterEach(() => { vi.unstubAllGlobals() })
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); vi.restoreAllMocks() })
 afterEach(() => { cleanup(); localStorage.clear(); delete window.__DSH_MOBILE_SHELL__; delete window.webkit })
 const t = (key: keyof typeof en) => en[key]
 function row(id: string, more: Partial<SessionSummary> = {}): SessionSummary {
@@ -35,7 +35,29 @@ describe('mobile session navigation', () => {
     const today = new Date(2026, 8, 11), yesterday = new Date(2026, 8, 10)
     const rows = [row('a', { cwd: '/home/user/a/project', updatedAt: +today }), row('b', { cwd: '/home/user/b/project', updatedAt: +yesterday }), row('c', { cwd: '/home/user/a/project', updatedAt: +yesterday - 1 })]
     expect(groupSessions(rows, 'time', labels, today).map(g => [g.key, g.rows.map(r => r.id)])).toEqual([['today', ['a']], ['yesterday', ['b']], ['earlier', ['c']]])
-    expect(groupSessions(rows, 'workspace', labels, today).map(g => [g.label, g.rows.map(r => r.id)])).toEqual([['/home/user/a/project', ['a', 'c']], ['/home/user/b/project', ['b']]])
+    const workspaceGroups = groupSessions(rows, 'workspace', labels, today)
+    expect(workspaceGroups.map(g => [g.label, g.rows.map(r => r.id)])).toEqual([['/home/user/a/project', ['a', 'c']], ['/home/user/b/project', ['b']]])
+    const page = pageSessionGroups(workspaceGroups, 1)
+    expect(page).toHaveLength(1)
+    expect(page[0]).toMatchObject({ total: 2, rows: [rows[0]] })
+  })
+  it('pages rendered rows while searching the complete catalog', () => {
+    const f = fixture()
+    const state = list(Array.from({ length: 120 }, (_, i) => row(String(i), { title: i === 99 ? 'Needle' : `Session ${i}`, updatedAt: 1_000 - i })))
+    const navigation = { ...f.navigation, sessions: { list: { getSnapshot: () => state, subscribe: () => () => {} } } } as unknown as NavigationCapabilities
+    render(<MobileLibrary navigation={navigation} onOpen={f.onOpen} t={t}/>)
+    const renderedRows = () => document.querySelectorAll('[data-mobile-session]')
+    expect(renderedRows()).toHaveLength(SESSION_PAGE_SIZE)
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Needle' } })
+    expect(screen.getByText('Needle')).toBeTruthy()
+    expect(renderedRows()).toHaveLength(1)
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } })
+    expect(renderedRows()).toHaveLength(SESSION_PAGE_SIZE)
+    fireEvent.click(screen.getByRole('button', { name: en.loadMore }))
+    expect(renderedRows()).toHaveLength(SESSION_PAGE_SIZE * 2)
+    fireEvent.click(screen.getByRole('button', { name: en.loadMore }))
+    expect(renderedRows()).toHaveLength(120)
+    expect(screen.queryByRole('button', { name: en.loadMore })).toBeNull()
   })
   it('remembers grouping and reveals search matches without losing collapsed workspace state', () => {
     const f = fixture()
@@ -255,12 +277,14 @@ describe('cold mobile catalog enrichment', () => {
     })
     const sessions = { list: { getSnapshot: () => state, subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } } }, refreshProjections }
     const navigation = { ...f.navigation, sessions } as unknown as NavigationCapabilities
-    await act(async () => { render(<MobileLibrary navigation={navigation} onOpen={f.onOpen} t={t}/>) })
+    render(<MobileLibrary navigation={navigation} onOpen={f.onOpen} t={t}/>)
+    expect(refreshProjections).not.toHaveBeenCalled()
+    expect(await screen.findByText('Saved conversation')).toBeTruthy()
     expect(refreshProjections).toHaveBeenCalledExactlyOnceWith('cold')
-    expect(screen.getByText('Saved conversation')).toBeTruthy()
     expect(f.openSession).not.toHaveBeenCalled()
   })
-  it('does no catalog enrichment while the library is hidden and cancels offscreen queued reads', async () => {
+  it('defers catalog enrichment until first paint and does no enrichment while hidden', async () => {
+    vi.useFakeTimers()
     const f = fixture()
     const callbacks: IntersectionObserverCallback[] = []
     vi.stubGlobal('IntersectionObserver', class {
@@ -274,6 +298,10 @@ describe('cold mobile catalog enrichment', () => {
     expect(callbacks).toHaveLength(0)
     expect(refreshProjections).not.toHaveBeenCalled()
     page.rerender(<MobileLibrary navigation={navigation} onOpen={f.onOpen} t={t} visible/>)
+    expect(callbacks).toHaveLength(0)
+    expect(refreshProjections).not.toHaveBeenCalled()
+    await act(async () => { await vi.advanceTimersByTimeAsync(20) })
+    expect(callbacks).toHaveLength(8)
     await act(async () => {
       for (const callback of callbacks) callback([{ isIntersecting: true }] as IntersectionObserverEntry[], {} as IntersectionObserver)
     })

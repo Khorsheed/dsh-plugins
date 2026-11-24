@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
-import { GROUPING_KEY, groupSessions, mainSessionId, recentSessions } from './navigation.ts'
+import { GROUPING_KEY, SESSION_PAGE_SIZE, groupSessions, mainSessionId, pageSessionGroups, recentSessions } from './navigation.ts'
 import type { LibraryGrouping, NavigationCapabilities } from './navigation.ts'
 import type { MobileRooms } from './rooms.ts'
 import { CatalogReads } from './catalogReads.ts'
@@ -22,6 +22,7 @@ export function MobileLibrary({ rooms, navigation, onOpen, onBeforeOpen, visible
     try { return localStorage.getItem(GROUPING_KEY) === 'workspace' ? 'workspace' : 'time' } catch { return 'time' }
   })
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
+  const [limit, setLimit] = useState(SESSION_PAGE_SIZE), [metadataReady, setMetadataReady] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const sessionsReadyMarked = useRef(false), libraryPaintMarked = useRef(false)
   useEffect(() => {
@@ -33,16 +34,20 @@ export function MobileLibrary({ rooms, navigation, onOpen, onBeforeOpen, visible
     if (!visible || sessions.phase !== 'ready' || libraryPaintMarked.current) return
     return afterMobilePaint(() => {
       libraryPaintMarked.current = true
+      setMetadataReady(true)
       markMobileStartup(MOBILE_STARTUP_MARK.libraryPaint)
     })
   }, [visible, sessions.phase])
-  const rows = recentSessions(sessions, workspaces.archivedSessionIds, query)
-  const current = mainSessionId(sessions)
-  const groups = groupSessions(rows, grouping, { today: t('today'), yesterday: t('yesterday'), earlier: t('earlier'), workspace: t('unassignedWorkspace') })
+  const rows = useMemo(() => recentSessions(sessions, workspaces.archivedSessionIds, query), [sessions, workspaces.archivedSessionIds, query])
+  const current = useMemo(() => mainSessionId(sessions), [sessions])
+  const groups = useMemo(() => groupSessions(rows, grouping, { today: t('today'), yesterday: t('yesterday'), earlier: t('earlier'), workspace: t('unassignedWorkspace') }), [rows, grouping, t])
+  const pageGroups = useMemo(() => pageSessionGroups(groups, limit), [groups, limit])
   const chooseGrouping = (value: LibraryGrouping) => {
+    setLimit(SESSION_PAGE_SIZE)
     setGrouping(value)
     try { localStorage.setItem(GROUPING_KEY, value) } catch { /* Restricted storage keeps this preference in memory. */ }
   }
+  const updateQuery = (value: string) => { setLimit(SESSION_PAGE_SIZE); setQuery(value) }
   return <section data-mobile-library aria-label={t('menu')}>
     <header data-mobile-library-header>
       <h1>{t('menu')}</h1>
@@ -52,26 +57,27 @@ export function MobileLibrary({ rooms, navigation, onOpen, onBeforeOpen, visible
     </header>
     <div data-mobile-recents>
       {error && <p role="alert">{t('navigationError')}</p>}
-      {sessions.phase !== 'ready' && !rows.length ? <p role="status">{t('loadingSessions')}</p> : rows.length === 0 ? <p data-mobile-empty role="status">{query ? t('noMatches') : t('noSessions')}</p> : groups.map(group => {
+      {sessions.phase !== 'ready' && !rows.length ? <p role="status">{t('loadingSessions')}</p> : rows.length === 0 ? <p data-mobile-empty role="status">{query ? t('noMatches') : t('noSessions')}</p> : pageGroups.map(group => {
         const open = grouping === 'time' || !!query.trim() || !collapsed.has(group.key)
         return <section key={group.key} data-mobile-session-group>
           {grouping === 'workspace' ? <button data-mobile-workspace-group aria-expanded={open} onClick={() => setCollapsed(previous => {
             const next = new Set(previous); next.has(group.key) ? next.delete(group.key) : next.add(group.key); return next
-          })}><MobileIcon name="folder" size={18}/><strong>{group.label}</strong><small>{group.rows.length}</small><MobileIcon name={open ? "down" : "right"} size={18}/></button> : <h2>{group.label}</h2>}
+          })}><MobileIcon name="folder" size={18}/><strong>{group.label}</strong><small>{group.total}</small><MobileIcon name={open ? "down" : "right"} size={18}/></button> : <h2>{group.label}</h2>}
           {open && <ul>{group.rows.map(row => <li key={row.id}>
             <button data-mobile-session data-mobile-session-id={row.id} aria-current={current === row.id ? 'page' : undefined} onClick={() => {
               try { onBeforeOpen?.(); navigation.workspace.openSession(row.id); setError(false); onOpen() } catch { setError(true) }
             }}>
-              <span data-mobile-session-copy><strong>{row.title || (row.blank ? t('newSession') : row.displayTitle)}</strong><SessionMetadata row={row} sessions={navigation.sessions} reads={reads} visible={visible} {...(rooms ? { rooms } : {})} t={t}/></span>
+              <span data-mobile-session-copy><strong>{row.title || (row.blank ? t('newSession') : row.displayTitle)}</strong><SessionMetadata row={row} sessions={navigation.sessions} reads={reads} visible={visible && metadataReady} {...(rooms ? { rooms } : {})} t={t}/></span>
               {row.running ? <span data-mobile-activity role="status">{t('running')}</span> : <time dateTime={new Date(row.updatedAt).toISOString()}>{new Date(row.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</time>}
             </button>
           </li>)}</ul>}
         </section>
       })}
+      {rows.length > limit && <button type="button" data-mobile-load-more onClick={() => setLimit(value => value + SESSION_PAGE_SIZE)}>{t('loadMore')}</button>}
     </div>
     <footer data-mobile-search-dock>
-      <label data-mobile-search><MobileIcon name="search" size={20}/><input ref={input} type="search" enterKeyHint="search" autoComplete="off" value={query} onFocus={() => setSearching(true)} onChange={e => setQuery(e.target.value)} placeholder={t('searchTitles')} aria-label={t('searchTitles')}/></label>
-      {searching ? <button data-mobile-search-cancel aria-label={t('cancel')} onClick={() => { setQuery(''); setSearching(false); input.current?.blur() }}><MobileIcon name="close"/></button> : hasNativeAction('scan') && <button data-mobile-scan aria-label={t('scan')} onClick={() => requestNativeAction('scan')}><MobileIcon name="scan"/></button>}
+      <label data-mobile-search><MobileIcon name="search" size={20}/><input ref={input} type="search" enterKeyHint="search" autoComplete="off" value={query} onFocus={() => setSearching(true)} onChange={e => updateQuery(e.target.value)} placeholder={t('searchTitles')} aria-label={t('searchTitles')}/></label>
+      {searching ? <button data-mobile-search-cancel aria-label={t('cancel')} onClick={() => { updateQuery(''); setSearching(false); input.current?.blur() }}><MobileIcon name="close"/></button> : hasNativeAction('scan') && <button data-mobile-scan aria-label={t('scan')} onClick={() => requestNativeAction('scan')}><MobileIcon name="scan"/></button>}
     </footer>
   </section>
 }
