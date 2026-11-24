@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-11-23-shared-handwriting.md
-.agents/notes/implemented/architecture/2026-11-23-shared-handwriting.md: c7f131b6c1148840955245e7bab054204663561b
-.agents/notes/implemented/architecture/2026-11-23-shared-handwriting.zh.md: 6d100d716650ac8c582692ea38e6ff2fa2022361
+.agents/notes/implemented/architecture/2026-11-23-shared-handwriting.md: b8bcd9c898c64abdeb29d67506729f2c7d3a53dd
+.agents/notes/implemented/architecture/2026-11-23-shared-handwriting.zh.md: 79616480b074be33f02ea4dab1abca68694feac9

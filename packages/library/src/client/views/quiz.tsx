@@ -316,7 +316,7 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
             handwritingDraft={handwritings[question.id]}
             onHandwritingDraft={document => { recordHandwriting(question.id, document) }}
             onAnswer={entry => { record(question.id, entry) }}
-            onSubmitHandwriting={question.kind === 'free' && !handedOver ? () => submitHandwriting(question) : undefined}
+            onSubmitHandwriting={question.kind !== 'choice' && !handedOver ? () => submitHandwriting(question) : undefined}
             onReopen={handedOver ? undefined : () => { reopen(question.id) }}
             pending={nudged && answers[question.id] === undefined}
             onExplain={() => explain(question, at + 1)}
@@ -443,13 +443,13 @@ function QuestionCard({ p, profile, question, number, answered, draft, handwriti
           })}
         </div>
       )}
-      {question.kind === 'free' && (
+      {question.kind !== 'choice' && (
         <div className={css.answerMode} role="group" aria-label={t('quiz.answerMode')}>
           <button type="button" aria-pressed={mode === 'keyboard'} disabled={answered !== undefined || submitting} onClick={() => { selectMode('keyboard') }}>{t('quiz.keyboard')}</button>
           <button type="button" aria-pressed={mode === 'handwriting'} disabled={answered !== undefined || submitting} onClick={() => { selectMode('handwriting') }}>{t('quiz.handwriting')}</button>
         </div>
       )}
-      {question.kind !== 'choice' && (question.kind === 'fill' || mode === 'keyboard') && (
+      {question.kind !== 'choice' && mode === 'keyboard' && (
         <>
           <textarea
             ref={answerRef}
@@ -463,7 +463,7 @@ function QuestionCard({ p, profile, question, number, answered, draft, handwriti
           {profile.math && <AnswerPreview text={answered?.given ?? draft} t={t} />}
         </>
       )}
-      {question.kind === 'free' && mode === 'handwriting' && answered === undefined && (
+      {question.kind !== 'choice' && mode === 'handwriting' && answered === undefined && (
         <HandwritingEditor document={editingDocument} readOnly={submitting} onChange={onHandwritingDraft} />
       )}
       {answered?.handwriting !== undefined && <HandwritingPreview document={answered.handwriting} />}
@@ -483,7 +483,7 @@ function QuestionCard({ p, profile, question, number, answered, draft, handwriti
           {question.explanation !== undefined && <div><MathText text={question.explanation} /></div>}
           {!quoteUpfront && question.evidence.quote !== undefined && <blockquote className={css.quote}>{question.evidence.quote}</blockquote>}
           {question.evidence.url !== undefined && <a className={css.link} href={question.evidence.url} target="_blank" rel="noreferrer">{t('quiz.source')}</a>}
-          {question.kind === 'fill' && (answered.pass === false || answered.unsure === true || answered.overruled === true) && (
+          {question.kind === 'fill' && answered.handwriting === undefined && (answered.pass === false || answered.unsure === true || answered.overruled === true) && (
             <div>
               <button
                 type="button"
@@ -499,9 +499,9 @@ function QuestionCard({ p, profile, question, number, answered, draft, handwriti
           <button
             type="button"
             className={css.secondary}
-            disabled={submitting || (question.kind === 'free' && mode === 'handwriting' ? !hasHandwritingContent(handwritingDraft) : draft.trim() === '')}
+            disabled={submitting || (mode === 'handwriting' ? !hasHandwritingContent(handwritingDraft) : draft.trim() === '')}
             onClick={() => {
-              if (question.kind === 'fill') { onAnswer(judgeFillAnswer(profile, draft, question.answer)); return }
+              if (question.kind === 'fill' && mode === 'keyboard') { onAnswer(judgeFillAnswer(profile, draft, question.answer)); return }
               if (mode === 'keyboard') { onAnswer({ given: draft }); return }
               if (onSubmitHandwriting === undefined) return
               setSubmitting(true)
@@ -512,7 +512,7 @@ function QuestionCard({ p, profile, question, number, answered, draft, handwriti
             }}
           >{submitting ? t('quiz.submitting') : t('quiz.submit')}</button>
         )}
-        {question.kind === 'free' && answered !== undefined && answered.void !== true && (answered.pass === undefined || answered.handwriting !== undefined) && onReopen !== undefined && (
+        {question.kind !== 'choice' && answered !== undefined && answered.void !== true && (answered.pass === undefined || answered.handwriting !== undefined) && onReopen !== undefined && (
           <button type="button" className={css.secondary} onClick={onReopen}>{t('quiz.editAnswer')}</button>
         )}
         <span className={css.spacer} />

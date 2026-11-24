@@ -116,6 +116,32 @@ describe('persistent quiz sittings', () => {
     expect(readImage).toHaveBeenCalledTimes(1)
   })
 
+  it('reviews a handwritten fill by revision while keeping a typed fill on local judgment', async () => {
+    const fillQuizId = unwrap(await service.putQuiz({
+      projectId,
+      quiz: {
+        scope: { resourceId, nodeId: 'n1' },
+        questions: [
+          { id: 'f1', kind: 'fill', prompt: '手写计算结果', answer: '3', target: { kind: 'topic' }, evidence: { kind: 'knowledge' } },
+          { id: 'f2', kind: 'fill', prompt: '键盘计算结果', answer: '4', target: { kind: 'topic' }, evidence: { kind: 'knowledge' } },
+          { id: 'f3', kind: 'choice', prompt: '选择正确项', answer: 'B', options: ['A', 'B'], target: { kind: 'topic' }, evidence: { kind: 'knowledge' } },
+        ],
+      },
+    })).quiz.id
+    unwrap(await service.putSittingAnswer({ projectId, assessmentId: fillQuizId, questionId: 'f1', content: handwriting }))
+    const local = [verdict('f2', 'self'), verdict('f3', 'self')]
+    const pending = await service.finishSitting({ projectId, assessmentId: fillQuizId, verdicts: local })
+    expect(!pending.ok && pending.error).toBe('review-required')
+    expect(service.store.readAttempts(projectId)).toHaveLength(0)
+
+    unwrap(await service.recordQuestionVerdict({ projectId, assessmentId: fillQuizId, questionId: 'f1', revision: 1, verdict: verdict('f1'), feedback: '计算正确' }))
+    const settled = unwrap(await service.finishSitting({ projectId, assessmentId: fillQuizId, verdicts: local }))
+    expect(settled.attempt.verdicts.find(item => item.task === 'f1')?.by).toBe('llm')
+    expect(settled.attempt.answers?.f1?.content).toEqual(handwriting)
+    expect(settled.attempt.answers?.f2).toBeUndefined()
+    expect(service.store.readAttempts(projectId)).toHaveLength(1)
+  })
+
   it('refuses choice answers and incomplete handwriting documents', async () => {
     const choice = await service.putSittingAnswer({ projectId, assessmentId: quizId, questionId: 'q2', content: { kind: 'text', text: 'B' } })
     expect(!choice.ok && choice.error).toBe('invalid')
