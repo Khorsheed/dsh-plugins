@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { PanelRoot } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
-import { normalizeBoard, summarizeBoard, type SharedCanvas, type SharedCardEdit } from '../../types.ts'
+import { normalizeBoard, summarizeBoard, type SharedBoardSync, type SharedCanvas, type SharedCardEdit } from '../../types.ts'
 import type { CanvasRemote, CanvasTabProps } from '../contract.ts'
 import { CanvasTab } from './CanvasTab.tsx'
 import css from './CanvasTab.module.css'
@@ -20,24 +20,61 @@ function SessionBoard(props: Props) {
   const canEdit = useSessionAccess?.(sessionId, 'canvas/editSharedCard') ?? false
   useEffect(() => {
     if (!sharedApi || !sessionId) return
+    const controller = new AbortController()
     let live = true
-    let timer: ReturnType<typeof setTimeout>
-    async function read() {
+    let polling = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let last: Omit<SharedBoardSync, 'baseline'> | undefined
+    async function read(): Promise<boolean> {
       try {
         const result = await sharedApi!.sharedBoard(sessionId)
-        if (live) {
-          setFailed(!result.ok)
-          const next = result.ok ? result.value : null
-          setSnapshot(previous => JSON.stringify(previous) === JSON.stringify(next) ? previous : next)
-        }
+        if (!live) return false
+        setFailed(!result.ok)
+        const next = result.ok ? result.value : null
+        setSnapshot(previous => JSON.stringify(previous) === JSON.stringify(next) ? previous : next)
+        return result.ok
       } catch {
         if (live) { setFailed(true); setSnapshot(null) }
-      } finally {
-        if (live) timer = setTimeout(() => { void read() }, 1500)
+        return false
       }
     }
-    void read()
-    return () => { live = false; clearTimeout(timer) }
+    async function poll() {
+      await read()
+      if (live && polling) timer = setTimeout(() => { void poll() }, 1500)
+    }
+    const startPolling = (): void => {
+      if (!live || polling) return
+      polling = true
+      void poll()
+    }
+    const stopPolling = (): void => {
+      polling = false
+      if (timer !== undefined) clearTimeout(timer)
+      timer = undefined
+    }
+    const apply = async (frame: SharedBoardSync): Promise<void> => {
+      if (!frame.baseline && last?.canvasId === frame.canvasId && last.version === frame.version) return
+      if (!await read()) throw new Error('shared board refresh failed')
+      if (live) last = frame
+    }
+    const run = async (): Promise<void> => {
+      try {
+        for await (const frame of sharedApi!.followSharedBoard(sessionId, controller.signal)) {
+          if (!live) return
+          stopPolling()
+          await apply(frame)
+        }
+      } catch {
+        // Polling remains the compatibility path for raw streams and terminal failures.
+      }
+      if (live) startPolling()
+    }
+    void run()
+    return () => {
+      live = false
+      controller.abort()
+      stopPolling()
+    }
   }, [sessionId, sharedApi, revision])
   const save = useCallback(async (request: SharedCardEdit) => {
     if (!canEdit || !sharedApi) return false

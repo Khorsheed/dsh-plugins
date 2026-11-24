@@ -1,0 +1,68 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { useSittingSync } from '../src/client/sitting-sync.ts'
+import type { ViewProps } from '../src/client/ui.tsx'
+import type { LibraryAssessmentSync, LibraryAttempt, LibrarySitting } from '../src/types.ts'
+
+const ok = <T,>(inner: T) => Promise.resolve({ ok: true, value: { ok: true, ...inner } })
+const sitting = (updatedAt: string): LibrarySitting => ({ assessmentId: 'q1', answers: {}, updatedAt })
+const attempt = (id: string): LibraryAttempt => ({ id, assessmentId: 'q1', verdicts: [], ratio: 1, at: id })
+
+function Probe({ p }: { p: ViewProps['p'] }) {
+  const state = useSittingSync(p, 'p1', 'q1')
+  return <>
+    <div data-testid="sitting">{state?.sitting?.updatedAt}</div>
+    <div data-testid="attempts">{state?.attempts.map(row => row.id).join(',')}</div>
+  </>
+}
+
+async function *frames(signal: AbortSignal, values: readonly LibraryAssessmentSync[]): AsyncIterable<LibraryAssessmentSync> {
+  for (const value of values) yield value
+  await new Promise<void>(resolve => { signal.addEventListener('abort', resolve, { once: true }) })
+}
+
+afterEach(() => { cleanup(); vi.clearAllMocks() })
+
+describe('useSittingSync', () => {
+  it('reads only the entity whose version changed and never polls while streaming', async () => {
+    let currentSitting = sitting('v2')
+    let currentAttempts = [attempt('a1')]
+    const getSitting = vi.fn(() => ok({ sitting: currentSitting }))
+    const listAttempts = vi.fn(() => Promise.resolve({ ok: true as const, value: { attempts: currentAttempts } }))
+    const followAssessment = vi.fn((_projectId: string, _assessmentId: string, signal: AbortSignal) => frames(signal, [
+      { baseline: true, sittingVersion: 'v1', latestAttempt: null },
+      { baseline: false, sittingVersion: 'v2', latestAttempt: null },
+      { baseline: false, sittingVersion: 'v2', latestAttempt: { id: 'a1', at: 'a1' } },
+    ]))
+    const p = { getSitting, listAttempts, followAssessment } as unknown as ViewProps['p']
+    const view = render(<Probe p={p} />)
+    await waitFor(() => {
+      expect(getSitting).toHaveBeenCalledTimes(2)
+      expect(listAttempts).toHaveBeenCalledTimes(2)
+      expect(screen.getByTestId('sitting').textContent).toBe('v2')
+      expect(screen.getByTestId('attempts').textContent).toBe('a1')
+    })
+    currentSitting = sitting('unpolled')
+    currentAttempts = [attempt('unpolled')]
+    await new Promise(resolve => setTimeout(resolve, 3100))
+    expect(getSitting).toHaveBeenCalledTimes(2)
+    expect(listAttempts).toHaveBeenCalledTimes(2)
+    view.unmount()
+  })
+
+  it('polls only after the stream fails', async () => {
+    const getSitting = vi.fn(() => ok({ sitting: sitting('fallback') }))
+    const listAttempts = vi.fn(() => Promise.resolve({ ok: true as const, value: { attempts: [] } }))
+    const p = {
+      getSitting,
+      listAttempts,
+      followAssessment: async function *(): AsyncIterable<LibraryAssessmentSync> { throw new Error('offline') },
+    } as unknown as ViewProps['p']
+    const view = render(<Probe p={p} />)
+    await waitFor(() => expect(getSitting).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(getSitting).toHaveBeenCalledTimes(2), { timeout: 4000 })
+    expect(listAttempts).toHaveBeenCalledTimes(2)
+    view.unmount()
+  })
+})
