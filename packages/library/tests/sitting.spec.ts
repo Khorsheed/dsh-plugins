@@ -142,6 +142,18 @@ describe('persistent quiz sittings', () => {
     expect(service.store.readAttempts(projectId)).toHaveLength(1)
   })
 
+  it('settles a whole handwritten paper directly from coach verdicts', async () => {
+    unwrap(await service.putSittingAnswer({ projectId, assessmentId: quizId, questionId: 'q1', content: handwriting }))
+    const settled = unwrap(await service.finishSitting({
+      projectId, assessmentId: quizId,
+      verdicts: [verdict('q1'), verdict('q2')],
+    }))
+    expect(settled.attempt.verdicts).toHaveLength(2)
+    expect(settled.attempt.answers?.q1?.content).toEqual(handwriting)
+    expect(service.store.readAttempts(projectId)).toHaveLength(1)
+    expect(unwrap(await service.getSitting({ projectId, assessmentId: quizId })).sitting).toBeUndefined()
+  })
+
   it('accepts the WebP attachment returned when the host normalizes a PNG', async () => {
     const attachments = {
       readImage,

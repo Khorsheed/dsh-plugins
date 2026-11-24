@@ -9,18 +9,23 @@ describe('Web pointer input', () => {
   })
 
   it('uses Apple Pencil pressure and keeps mouse pressure constant', () => {
-    expect(pressureForPointer({ pointerType: 'pen', pressure: 0.35 }, true)).toBe(0.35)
-    expect(pressureForPointer({ pointerType: 'mouse', pressure: 0.5 }, true)).toBe(0.7)
+    expect(pressureForPointer({ pointerType: 'pen', pressure: 0.35 }, 1)).toBe(0.35)
+    expect(pressureForPointer({ pointerType: 'mouse', pressure: 0.5 }, 1)).toBe(0.7)
   })
 
   it('falls back when pressure is unavailable', () => {
-    expect(pressureForPointer({ pointerType: 'pen', pressure: 0 }, true)).toBe(0.7)
-    expect(pressureForPointer({ pointerType: 'pen', pressure: Number.NaN }, true)).toBe(0.7)
+    expect(pressureForPointer({ pointerType: 'pen', pressure: 0 }, 1)).toBe(0.7)
+    expect(pressureForPointer({ pointerType: 'pen', pressure: Number.NaN }, 1)).toBe(0.7)
   })
 
-  it('clamps pressure and honors the pressure switch', () => {
-    expect(pressureForPointer({ pointerType: 'pen', pressure: 0.01 }, true)).toBe(0.05)
-    expect(pressureForPointer({ pointerType: 'pen', pressure: 2 }, true)).toBe(1)
-    expect(pressureForPointer({ pointerType: 'pen', pressure: 0.4 }, false)).toBe(0.7)
+  it('clamps pressure and supports a uniform stroke', () => {
+    expect(pressureForPointer({ pointerType: 'pen', pressure: 0.01 }, 1)).toBe(0.05)
+    expect(pressureForPointer({ pointerType: 'pen', pressure: 2 }, 1)).toBe(1)
+    expect(pressureForPointer({ pointerType: 'pen', pressure: 0.4 }, 0)).toBe(0.7)
+  })
+
+  it('scales pressure variation around the uniform stroke', () => {
+    expect(pressureForPointer({ pointerType: 'pen', pressure: 0.4 }, 0.5)).toBeCloseTo(0.55, 6)
+    expect(pressureForPointer({ pointerType: 'pen', pressure: 1 }, 0.5)).toBeCloseTo(0.85, 6)
   })
 })

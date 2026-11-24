@@ -1,12 +1,21 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import { HandwritingEditor } from '../src/client/HandwritingEditor.tsx'
 import { createHandwritingDocument, type HandwritingDocument as Document } from '../src/model.ts'
 
 beforeEach(() => { localStorage.clear() })
-afterEach(() => { cleanup(); localStorage.clear() })
+afterEach(() => { cleanup(); localStorage.clear(); vi.useRealTimers() })
+
+function longPress(element: HTMLElement): void {
+  vi.useFakeTimers()
+  fireEvent.pointerDown(element, { button: 0, pointerId: 1, clientX: 0, clientY: 0 })
+  act(() => { vi.advanceTimersByTime(500) })
+  fireEvent.pointerUp(element, { pointerId: 1 })
+  fireEvent.click(element)
+  vi.useRealTimers()
+}
 
 function Harness({ initial = createHandwritingDocument() }: { initial?: Document }) {
   const [document, setDocument] = useState(initial)
@@ -14,11 +23,23 @@ function Harness({ initial = createHandwritingDocument() }: { initial?: Document
 }
 
 describe('HandwritingEditor', () => {
+  it('selects a tool on click and opens its settings only on long press', () => {
+    render(<Harness />)
+    const eraser = screen.getByRole('button', { name: '橡皮' })
+    fireEvent.click(eraser)
+    expect(eraser.getAttribute('aria-pressed')).toBe('true')
+    expect(screen.queryByText('整笔擦除')).toBeNull()
+    longPress(eraser)
+    expect(screen.getByText('整笔擦除')).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '钢笔' }))
+    expect(screen.queryByText('整笔擦除')).toBeNull()
+  })
+
   it('keeps three color slots per tool and replaces the selected slot', () => {
     render(<Harness />)
     const black = screen.getByRole('button', { name: '颜色槽 1' })
     expect(black.getAttribute('aria-pressed')).toBe('true')
-    fireEvent.click(black)
+    longPress(black)
     expect(screen.getByText('替换当前颜色槽')).not.toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '选择 #805ad5' }))
     expect((screen.getByRole('button', { name: '颜色槽 1' }) as HTMLElement).style.background).toBe('rgb(128, 90, 213)')
@@ -50,13 +71,14 @@ describe('HandwritingEditor', () => {
     expect(screen.queryByText('纸张颜色')).toBeNull()
   })
 
-  it('offers a continuous nib slider and carries preferences to a later document', async () => {
+  it('offers continuous nib and pressure sliders and carries preferences to a later document', async () => {
     const first = render(<Harness />)
-    fireEvent.click(screen.getByRole('button', { name: '钢笔' }))
+    longPress(screen.getByRole('button', { name: '钢笔' }))
     const slider = screen.getByRole('slider', { name: '笔尖' }) as HTMLInputElement
     expect(slider.min).toBe('1')
     expect(slider.max).toBe('32')
     fireEvent.change(slider, { target: { value: '13' } })
+    fireEvent.change(screen.getByRole('slider', { name: '压力敏感' }), { target: { value: '0.5' } })
     fireEvent.click(screen.getByRole('button', { name: '页面' }))
     fireEvent.click(screen.getByRole('button', { name: '#fff8e7' }))
     fireEvent.click(screen.getByRole('button', { name: '页面' }))
@@ -69,8 +91,9 @@ describe('HandwritingEditor', () => {
       expect(paper.getAttribute('data-background')).toBe('ruled')
       expect(paper.style.backgroundColor).toBe('rgb(255, 248, 231)')
     })
-    fireEvent.click(screen.getByRole('button', { name: '钢笔' }))
+    longPress(screen.getByRole('button', { name: '钢笔' }))
     expect((screen.getByRole('slider', { name: '笔尖' }) as HTMLInputElement).value).toBe('13')
+    expect((screen.getByRole('slider', { name: '压力敏感' }) as HTMLInputElement).value).toBe('0.5')
   })
 
   it('records a stroke from real pointer events', () => {
@@ -96,6 +119,21 @@ describe('HandwritingEditor', () => {
     fireEvent.pointerUp(svg, { pointerId: 2, pointerType: 'pen', pressure: 0, clientX: 80, clientY: 100 })
     expect(changes.at(-1)?.strokes[0]?.points[0]?.pressure).toBeCloseTo(0.35, 6)
     expect(changes.at(-1)?.strokes[0]?.points.at(-1)?.pressure).toBeCloseTo(0.55, 6)
+  })
+
+  it('applies the configured pressure sensitivity to stored points', () => {
+    const changes: Document[] = []
+    render(<HandwritingEditor document={createHandwritingDocument()} onChange={document => { changes.push(document) }} />)
+    longPress(screen.getByRole('button', { name: '钢笔' }))
+    fireEvent.change(screen.getByRole('slider', { name: '压力敏感' }), { target: { value: '0.5' } })
+    const svg = screen.getByRole('img', { name: '手写区域' }) as SVGSVGElement
+    Object.defineProperty(svg, 'getBoundingClientRect', { value: () => ({ left: 0, top: 0, width: 960, height: 600, right: 960, bottom: 600, x: 0, y: 0, toJSON: () => ({}) }) })
+    Object.defineProperty(svg, 'setPointerCapture', { value: () => undefined })
+    fireEvent.pointerDown(svg, { button: 0, pointerId: 2, pointerType: 'pen', pressure: 0.4, clientX: 10, clientY: 20 })
+    fireEvent.pointerMove(svg, { pointerId: 2, pointerType: 'pen', pressure: 0.8, clientX: 80, clientY: 100 })
+    fireEvent.pointerUp(svg, { pointerId: 2, pointerType: 'pen', pressure: 0, clientX: 80, clientY: 100 })
+    expect(changes.at(-1)?.strokes[0]?.points[0]?.pressure).toBeCloseTo(0.55, 6)
+    expect(changes.at(-1)?.strokes[0]?.points.at(-1)?.pressure).toBeCloseTo(0.75, 6)
   })
 
   it('does not turn touch or palm contacts into strokes', () => {

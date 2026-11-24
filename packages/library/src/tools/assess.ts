@@ -101,7 +101,10 @@ export function libraryAssessTool(kit: ToolKit): ToolDefinition {
         } as unknown as JsonValue
       }
       const detail = unwrap(await service.getAssessment({ projectId, assessmentId: quiz }))
-      const result = unwrap(await service.putAttempt({ projectId, assessmentId: quiz, verdicts }))
+      const sitting = unwrap(await service.getSitting({ projectId, assessmentId: quiz })).sitting
+      const result = unwrap(sitting === undefined
+        ? await service.putAttempt({ projectId, assessmentId: quiz, verdicts })
+        : await service.finishSitting({ projectId, assessmentId: quiz, verdicts }))
       const next = withNext(result)
       const nodeId = detail.assessment.scope.nodeId
       const resourceId = detail.assessment.scope.resourceId

@@ -7,7 +7,7 @@ export interface HandwritingToolSettings {
   colors: [string, string, string]
   slot: number
   size: number
-  pressure: boolean
+  pressure: number
   penStyle: HandwritingPenStyle
 }
 
@@ -28,8 +28,8 @@ export const HANDWRITING_PREFERENCES_EVENT = 'dsh-handwriting-preferences'
 const DEFAULTS: HandwritingPreferences = {
   tool: 'pen',
   tools: {
-    pen: { colors: ['#252a33', '#4263eb', '#d64545'], slot: 0, size: 10, pressure: true, penStyle: 'pen' },
-    marker: { colors: ['#e3aa32', '#77c9b0', '#f49ba6'], slot: 0, size: 18, pressure: false, penStyle: 'pen' },
+    pen: { colors: ['#252a33', '#4263eb', '#d64545'], slot: 0, size: 10, pressure: 1, penStyle: 'pen' },
+    marker: { colors: ['#e3aa32', '#77c9b0', '#f49ba6'], slot: 0, size: 18, pressure: 0, penStyle: 'pen' },
   },
   eraserMode: 'stroke',
   eraserRadius: 22,
@@ -61,7 +61,7 @@ function toolSettings(raw: unknown, fallback: HandwritingToolSettings): Handwrit
     colors: [0, 1, 2].map(index => color(source[index], fallback.colors[index]!)) as [string, string, string],
     slot: Math.round(finite(value['slot'], 0, 2, fallback.slot)),
     size: finite(value['size'], 1, 64, fallback.size),
-    pressure: typeof value['pressure'] === 'boolean' ? value['pressure'] : fallback.pressure,
+    pressure: typeof value['pressure'] === 'boolean' ? (value['pressure'] ? 1 : 0) : finite(value['pressure'], 0, 1, fallback.pressure),
     penStyle: penStyle === 'pen' || penStyle === 'pencil' || penStyle === 'ballpoint' ? penStyle : fallback.penStyle,
   }
 }
