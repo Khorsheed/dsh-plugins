@@ -316,7 +316,7 @@ export class LibraryServiceAssess extends LibraryServicePages {
     const assessment = this.store.readAssessment(project.value.id, request.assessmentId)
     const question = assessment?.questions?.find(candidate => candidate.id === request.questionId)
     if (question?.kind !== 'free' && !(question?.kind === 'fill' && request.content.kind === 'handwriting')) return refuse('invalid', 'only free-response answers and handwritten fill answers are revisable')
-    if (request.content.kind === 'handwriting' && request.content.attachment.mediaType !== 'image/png') return refuse('invalid', 'a handwriting preview must be image/png')
+    if (request.content.kind === 'handwriting' && !['image/png', 'image/jpeg', 'image/webp'].includes(request.content.attachment.mediaType)) return refuse('invalid', 'a handwriting preview must be PNG, JPEG or WebP')
     return await this.mutate(project.value.id, () => {
       const current = this.store.readSitting(project.value.id, request.assessmentId) ?? { assessmentId: request.assessmentId, answers: {}, updatedAt: '' }
       const previous = current.answers[request.questionId]

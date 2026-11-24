@@ -16,9 +16,19 @@ describe('handwriting document', () => {
     expect(document.width).toBe(240)
     expect(document.height).toBe(900)
     expect(document.paperColor).toBe('#ffffff')
-    expect(document.strokes[0]).toMatchObject({ penStyle: 'pencil', size: 'bold', color: '#4263eb' })
+    expect(document.strokes[0]).toMatchObject({ penStyle: 'pencil', size: 18, color: '#4263eb' })
     expect(document.strokes[0]!.points[0]!.pressure).toBe(1)
     expect(document.images[0]).toMatchObject({ src: 'attachment://image-1', width: 200, height: 100 })
+  })
+
+  it('preserves continuous nib widths and migrates legacy labels', () => {
+    const document = normalizeHandwritingDocument({
+      strokes: [
+        { tool: 'pen', size: 7.5, points: [{ x: 1, y: 2 }] },
+        { tool: 'pen', size: 'thin', points: [{ x: 3, y: 4 }] },
+      ],
+    })
+    expect(document.strokes.map(stroke => stroke.size)).toEqual([7.5, 5])
   })
 
   it('drops malformed strokes and images independently', () => {

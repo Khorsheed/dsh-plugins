@@ -3,7 +3,7 @@ import { eraseHandwriting, pointInSvg, segmentDistance } from '../src/geometry.t
 import { createHandwritingDocument, type HandwritingStroke } from '../src/model.ts'
 
 const point = (x: number, y: number, pressure = 0.7) => ({ x, y, pressure })
-const stroke: HandwritingStroke = { id: 's1', tool: 'pen', color: '#252a33', size: 'medium', points: [point(100, 100), point(700, 100)] }
+const stroke: HandwritingStroke = { id: 's1', tool: 'pen', color: '#252a33', size: 10, points: [point(100, 100), point(700, 100)] }
 
 describe('handwriting geometry', () => {
   it('measures distance to a segment, not only its endpoints', () => {

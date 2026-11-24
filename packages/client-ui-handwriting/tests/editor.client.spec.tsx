@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import { HandwritingEditor } from '../src/client/HandwritingEditor.tsx'
 import { createHandwritingDocument, type HandwritingDocument as Document } from '../src/model.ts'
 
-afterEach(() => { cleanup() })
+beforeEach(() => { localStorage.clear() })
+afterEach(() => { cleanup(); localStorage.clear() })
 
 function Harness({ initial = createHandwritingDocument() }: { initial?: Document }) {
   const [document, setDocument] = useState(initial)
@@ -36,6 +37,40 @@ describe('HandwritingEditor', () => {
     const paper = document.querySelector('[data-background]') as HTMLElement
     expect(paper.getAttribute('data-background')).toBe('ruled')
     expect(paper.style.backgroundColor).toBe('rgb(255, 248, 231)')
+  })
+
+  it('dismisses popovers on outside pointer down and Escape', () => {
+    render(<Harness />)
+    fireEvent.click(screen.getByRole('button', { name: '页面' }))
+    expect(screen.getByText('纸张颜色')).not.toBeNull()
+    fireEvent.pointerDown(document.body)
+    expect(screen.queryByText('纸张颜色')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '页面' }))
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByText('纸张颜色')).toBeNull()
+  })
+
+  it('offers a continuous nib slider and carries preferences to a later document', async () => {
+    const first = render(<Harness />)
+    fireEvent.click(screen.getByRole('button', { name: '钢笔' }))
+    const slider = screen.getByRole('slider', { name: '笔尖' }) as HTMLInputElement
+    expect(slider.min).toBe('1')
+    expect(slider.max).toBe('32')
+    fireEvent.change(slider, { target: { value: '13' } })
+    fireEvent.click(screen.getByRole('button', { name: '页面' }))
+    fireEvent.click(screen.getByRole('button', { name: '#fff8e7' }))
+    fireEvent.click(screen.getByRole('button', { name: '页面' }))
+    fireEvent.click(screen.getByRole('button', { name: '横线' }))
+    first.unmount()
+
+    render(<Harness />)
+    await waitFor(() => {
+      const paper = document.querySelector('[data-background]') as HTMLElement
+      expect(paper.getAttribute('data-background')).toBe('ruled')
+      expect(paper.style.backgroundColor).toBe('rgb(255, 248, 231)')
+    })
+    fireEvent.click(screen.getByRole('button', { name: '钢笔' }))
+    expect((screen.getByRole('slider', { name: '笔尖' }) as HTMLInputElement).value).toBe('13')
   })
 
   it('records a stroke from real pointer events', () => {

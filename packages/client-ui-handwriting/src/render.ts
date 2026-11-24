@@ -1,8 +1,6 @@
 import { getStroke, type Vec2 } from 'perfect-freehand'
 import type { HandwritingDocument, HandwritingStroke } from './model.ts'
 
-const SIZE: Readonly<Record<HandwritingStroke['size'], number>> = { thin: 5, medium: 10, bold: 18 }
-
 function placed(value: number): string {
   return (Math.round(value * 10) / 10).toFixed(1)
 }
@@ -21,7 +19,7 @@ export function outlinePathOf(outline: readonly Vec2[]): string {
 
 export function strokePathOf(stroke: HandwritingStroke): string {
   const penScale = stroke.penStyle === 'pencil' ? 0.75 : stroke.penStyle === 'ballpoint' ? 0.85 : 1
-  const size = SIZE[stroke.size] * penScale * (stroke.tool === 'marker' ? 2.2 : 1)
+  const size = stroke.size * penScale * (stroke.tool === 'marker' ? 2.2 : 1)
   const outline = getStroke(stroke.points.map(point => [point.x, point.y, point.pressure]), {
     size,
     thinning: stroke.penStyle === 'ballpoint' ? 0.1 : 0.55,

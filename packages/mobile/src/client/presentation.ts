@@ -4,6 +4,7 @@ import { MobileHomescreen } from './homescreen.ts'
 import { MOBILE_CSS } from './styles.ts'
 import { MobileSurface } from './surface.ts'
 import { ComposerFocus } from './composerFocus.ts'
+import { MOBILE_STARTUP_MARK, markMobileStartup } from './performance.ts'
 
 export type DisplayMode = 'auto' | 'mobile' | 'desktop'
 export interface MobileSnapshot { mode: DisplayMode; active: boolean; drawer: boolean; supported: boolean }
@@ -19,6 +20,7 @@ export class MobilePresentation {
   private snapshot: MobileSnapshot
   private disposed = false
   private pending = 0
+  private activationMarked = false
   private readonly composerFocus: ComposerFocus
   private readonly pickers: MobilePickers
   private readonly viewport: MobileViewport
@@ -93,6 +95,10 @@ export class MobilePresentation {
     if (this.frame !== frame) this.frame?.removeAttribute('data-mobile-frame')
     this.frame = frame
     const active = !!frame && (this.snapshot.mode === 'mobile' || (this.snapshot.mode === 'auto' && (this.shell || this.media.matches)))
+    if (active && !this.activationMarked) {
+      this.activationMarked = true
+      markMobileStartup(MOBILE_STARTUP_MARK.layoutActive)
+    }
     doc.documentElement.toggleAttribute('data-dsh-mobile', active)
     frame?.toggleAttribute('data-mobile-frame', active)
     if (active) doc.documentElement.style.setProperty('--mobile-height', `${Math.round(this.win.visualViewport?.height ?? this.win.innerHeight)}px`)

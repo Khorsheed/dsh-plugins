@@ -3,7 +3,7 @@ import { documentToSvg, outlinePathOf, strokePathOf } from '../src/render.ts'
 import { createHandwritingDocument } from '../src/model.ts'
 
 describe('handwriting rendering', () => {
-  const stroke = { id: 's1', tool: 'pen' as const, penStyle: 'pencil' as const, color: '#4263eb', size: 'medium' as const, points: [{ x: 10, y: 20, pressure: 0.4 }, { x: 80, y: 90, pressure: 0.9 }] }
+  const stroke = { id: 's1', tool: 'pen' as const, penStyle: 'pencil' as const, color: '#4263eb', size: 10 as const, points: [{ x: 10, y: 20, pressure: 0.4 }, { x: 80, y: 90, pressure: 0.9 }] }
 
   it('renders pressure-aware outlines', () => {
     expect(strokePathOf(stroke)).toMatch(/^M.*Z$/)

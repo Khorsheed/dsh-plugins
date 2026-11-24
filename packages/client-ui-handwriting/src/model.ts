@@ -6,7 +6,7 @@ export const MAX_HANDWRITING_HEIGHT = 16384
 
 export type HandwritingTool = 'pen' | 'marker'
 export type HandwritingPenStyle = 'pen' | 'pencil' | 'ballpoint'
-export type HandwritingSize = 'thin' | 'medium' | 'bold'
+export type HandwritingSize = number
 export type HandwritingBackground = 'plain' | 'grid' | 'ruled'
 
 export interface HandwritingPoint {
@@ -94,7 +94,7 @@ function normalizeStroke(raw: unknown, index: number): HandwritingStroke | undef
     tool: record['tool'] === 'marker' ? 'marker' : 'pen',
     ...(penStyle === 'pen' || penStyle === 'pencil' || penStyle === 'ballpoint' ? { penStyle } : {}),
     color: color(record['color'], '#252a33'),
-    size: record['size'] === 'thin' || record['size'] === 'bold' ? record['size'] : 'medium',
+    size: finite(record['size'], 1, 64, record['size'] === 'thin' ? 5 : record['size'] === 'bold' ? 18 : 10),
     points,
   }
 }

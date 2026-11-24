@@ -142,6 +142,24 @@ describe('persistent quiz sittings', () => {
     expect(service.store.readAttempts(projectId)).toHaveLength(1)
   })
 
+  it('accepts the WebP attachment returned when the host normalizes a PNG', async () => {
+    const attachments = {
+      readImage,
+      saveImage: vi.fn(async () => ({ ...attachment, mediaType: 'image/webp' })),
+    }
+    const normalized = new LibraryService({
+      get: (name: string) => name === 'attachments' ? attachments : undefined,
+      effect: () => () => {},
+    } as unknown as Context, { stateRoot: root })
+    const stored = unwrap(await normalized.savePhoto({ data: 'cG5n', mediaType: 'image/png' }))
+    expect(stored.attachment.mediaType).toBe('image/webp')
+    const saved = unwrap(await normalized.putSittingAnswer({
+      projectId, assessmentId: quizId, questionId: 'q1',
+      content: { kind: 'handwriting', document: handwriting.document, attachment: stored.attachment },
+    }))
+    expect(saved.answer.content).toMatchObject({ attachment: { mediaType: 'image/webp' } })
+  })
+
   it('refuses choice answers and incomplete handwriting documents', async () => {
     const choice = await service.putSittingAnswer({ projectId, assessmentId: quizId, questionId: 'q2', content: { kind: 'text', text: 'B' } })
     expect(!choice.ok && choice.error).toBe('invalid')

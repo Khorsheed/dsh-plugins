@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
-import { appendHandwritingPage, createHandwritingDocument, nextHandwritingId, type HandwritingDocument, type HandwritingImage, type HandwritingPenStyle, type HandwritingPoint, type HandwritingSize, type HandwritingStroke } from '../model.ts'
+import { appendHandwritingPage, createHandwritingDocument, nextHandwritingId, type HandwritingDocument, type HandwritingImage, type HandwritingPenStyle, type HandwritingPoint, type HandwritingStroke } from '../model.ts'
 import { distance, eraseHandwriting, pointInSvg, type EraserMode } from '../geometry.ts'
 import { strokePathOf } from '../render.ts'
 import { canDrawWithPointer, pressureForPointer } from '../input.ts'
+import { HANDWRITING_PREFERENCES_EVENT, loadHandwritingPreferences, saveHandwritingPreferences, type HandwritingEditorTool, type HandwritingPreferences, type HandwritingToolSettings } from '../preferences.ts'
 import css from './HandwritingEditor.module.css'
 
 export interface HandwritingLabels {
@@ -31,18 +32,7 @@ const DEFAULT_LABELS: HandwritingLabels = {
   nib: '笔尖', paperColor: '纸张颜色', extend: '增加一页', palette: '替换当前颜色槽', customColor: '自定义颜色',
 }
 
-interface ToolSettings {
-  colors: [string, string, string]
-  slot: number
-  size: HandwritingSize
-  pressure: boolean
-  penStyle: HandwritingPenStyle
-}
-
-const INITIAL_SETTINGS: Record<'pen' | 'marker', ToolSettings> = {
-  pen: { colors: ['#252a33', '#4263eb', '#d64545'], slot: 0, size: 'medium', pressure: true, penStyle: 'pen' },
-  marker: { colors: ['#e3aa32', '#77c9b0', '#f49ba6'], slot: 0, size: 'bold', pressure: false, penStyle: 'pen' },
-}
+type ToolSettings = HandwritingToolSettings
 
 export interface HandwritingEditorProps {
   readonly document: HandwritingDocument
@@ -53,12 +43,10 @@ export interface HandwritingEditorProps {
   readonly labels?: Partial<HandwritingLabels>
 }
 
-type EditorTool = 'pen' | 'marker' | 'eraser'
+type EditorTool = HandwritingEditorTool
 type Popover = 'pen' | 'marker' | 'eraser' | 'page' | 'palette'
 
 const PEN_STYLE_LABELS: Readonly<Record<HandwritingPenStyle, string>> = { pen: '钢笔', pencil: '铅笔', ballpoint: '圆珠笔' }
-const SIZE_LABELS: Readonly<Record<HandwritingSize, string>> = { thin: '细', medium: '中', bold: '粗' }
-const SIZE_VALUES: readonly HandwritingSize[] = ['thin', 'medium', 'bold']
 const PALETTE = ['#252a33', '#4263eb', '#d64545', '#e3aa32', '#247a50', '#805ad5', '#ec7f3c', '#ffffff']
 const PAPER_COLORS = ['#ffffff', '#fff8e7', '#eef5ff']
 
@@ -78,19 +66,21 @@ function ToolIcon({ kind }: { kind: 'pen' | 'marker' | 'eraser' | 'undo' | 'redo
 
 export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
   const labels = { ...DEFAULT_LABELS, ...props.labels }
+  const [initial] = useState(loadHandwritingPreferences)
   const [document, setDocument] = useState(props.document)
-  const [tool, setTool] = useState<EditorTool>('pen')
-  const [settings, setSettings] = useState(INITIAL_SETTINGS)
+  const [tool, setTool] = useState<EditorTool>(initial.tool)
+  const [settings, setSettings] = useState(initial.tools)
   const [popover, setPopover] = useState<Popover | undefined>()
   const [popoverStyle, setPopoverStyle] = useState<{ left: number; top: number; arrow: number }>()
-  const [eraserMode, setEraserMode] = useState<EraserMode>('stroke')
-  const [eraserRadius, setEraserRadius] = useState(22)
-  const [onlyMarker, setOnlyMarker] = useState(false)
-  const [zoom, setZoom] = useState(1)
+  const [eraserMode, setEraserMode] = useState<EraserMode>(initial.eraserMode)
+  const [eraserRadius, setEraserRadius] = useState(initial.eraserRadius)
+  const [onlyMarker, setOnlyMarker] = useState(initial.onlyMarker)
+  const [zoom, setZoom] = useState(initial.zoom)
   const [live, setLive] = useState<HandwritingStroke>()
   const [busy, setBusy] = useState(false)
   const svgRef = useRef<SVGSVGElement>(null)
   const toolbarRef = useRef<HTMLDivElement>(null)
+  const popoverRef = useRef<HTMLDivElement>(null)
   const liveRef = useRef<HandwritingStroke>()
   const pointerRef = useRef<number>()
   const past = useRef<HandwritingDocument[]>([])
@@ -111,6 +101,47 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     }
   }, [props.document])
 
+  useEffect(() => {
+    const preferences = loadHandwritingPreferences()
+    if (document.strokes.length === 0 && document.images.length === 0 && (document.background !== preferences.background || document.paperColor !== preferences.paperColor)) {
+      const next = { ...document, background: preferences.background, paperColor: preferences.paperColor }
+      emitted.current = next
+      setDocument(next)
+      props.onChange(next)
+    }
+  }, [])
+
+  useEffect(() => {
+    const apply = (event: Event): void => {
+      const next = (event as CustomEvent<HandwritingPreferences>).detail
+      setTool(next.tool)
+      setSettings(next.tools)
+      setEraserMode(next.eraserMode)
+      setEraserRadius(next.eraserRadius)
+      setOnlyMarker(next.onlyMarker)
+      setZoom(next.zoom)
+    }
+    window.addEventListener(HANDWRITING_PREFERENCES_EVENT, apply)
+    return () => { window.removeEventListener(HANDWRITING_PREFERENCES_EVENT, apply) }
+  }, [])
+
+  useEffect(() => {
+    if (popover === undefined) return
+    const outside = (event: PointerEvent): void => {
+      const target = event.target
+      if (target instanceof Node && !popoverRef.current?.contains(target) && !toolbarRef.current?.contains(target)) setPopover(undefined)
+    }
+    const escape = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setPopover(undefined)
+    }
+    window.document.addEventListener('pointerdown', outside, true)
+    window.document.addEventListener('keydown', escape)
+    return () => {
+      window.document.removeEventListener('pointerdown', outside, true)
+      window.document.removeEventListener('keydown', escape)
+    }
+  }, [popover])
+
   const emit = (next: HandwritingDocument, record = true): void => {
     if (record) {
       past.current = [...past.current.slice(-59), document]
@@ -123,7 +154,9 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
   }
 
   const currentSettings = (kind: 'pen' | 'marker', patch: Partial<ToolSettings>): void => {
-    setSettings(previous => ({ ...previous, [kind]: { ...previous[kind], ...patch } }))
+    const tools = { ...settings, [kind]: { ...settings[kind], ...patch } }
+    setSettings(tools)
+    saveHandwritingPreferences({ tools })
   }
 
   const positionPopover = (kind: Popover, anchor: HTMLElement): void => {
@@ -141,6 +174,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
 
   const chooseTool = (next: EditorTool, anchor: HTMLElement): void => {
     setTool(next)
+    saveHandwritingPreferences({ tool: next })
     togglePopover(next, anchor)
   }
 
@@ -272,12 +306,12 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     if (popover === undefined) return null
     const style = popoverStyle === undefined ? undefined : { left: popoverStyle.left, top: popoverStyle.top, ['--arrow' as string]: `${popoverStyle.arrow}px` }
     return (
-      <div className={css.popover} style={style} data-popover={popover}>
+      <div ref={popoverRef} className={css.popover} style={style} data-popover={popover}>
         {(popover === 'pen' || popover === 'marker') && (
           <>
             <strong>{popover === 'pen' ? labels.pen : labels.marker}</strong>
             {popover === 'pen' && <div className={css.choices}>{(['pen', 'pencil', 'ballpoint'] as const).map(value => <button key={value} type="button" data-active={active.penStyle === value || undefined} onClick={() => { currentSettings('pen', { penStyle: value }) }}>{PEN_STYLE_LABELS[value]}</button>)}</div>}
-            <label>{labels.nib}<b>{SIZE_LABELS[active.size]}</b><input aria-label={labels.nib} type="range" min={0} max={2} step={1} value={SIZE_VALUES.indexOf(active.size)} onChange={event => { currentSettings(activeKind, { size: SIZE_VALUES[Number(event.target.value)]! }) }} /></label>
+            <label>{labels.nib}<b>{active.size} px</b><input aria-label={labels.nib} type="range" min={1} max={32} step={1} value={active.size} onChange={event => { currentSettings(activeKind, { size: Number(event.target.value) }) }} /></label>
             <label>{labels.pressure}<input type="checkbox" checked={active.pressure} onChange={event => { currentSettings(activeKind, { pressure: event.target.checked }) }} /></label>
             <div className={css.colorRow}>{colors}</div>
           </>
@@ -285,19 +319,19 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
         {popover === 'eraser' && (
           <>
             <strong>{labels.eraser}</strong>
-            <div className={css.choices}><button type="button" data-active={eraserMode === 'precision' || undefined} onClick={() => { setEraserMode('precision') }}>{labels.precision}</button><button type="button" data-active={eraserMode === 'stroke' || undefined} onClick={() => { setEraserMode('stroke') }}>{labels.strokeEraser}</button></div>
-            <label>{labels.eraser}<b>{eraserRadius}</b><input aria-label={`${labels.eraser}大小`} type="range" min={10} max={50} step={2} value={eraserRadius} onChange={event => { setEraserRadius(Number(event.target.value)) }} /></label>
-            <label>{labels.onlyMarker}<input type="checkbox" checked={onlyMarker} onChange={event => { setOnlyMarker(event.target.checked) }} /></label>
+            <div className={css.choices}><button type="button" data-active={eraserMode === 'precision' || undefined} onClick={() => { setEraserMode('precision'); saveHandwritingPreferences({ eraserMode: 'precision' }) }}>{labels.precision}</button><button type="button" data-active={eraserMode === 'stroke' || undefined} onClick={() => { setEraserMode('stroke'); saveHandwritingPreferences({ eraserMode: 'stroke' }) }}>{labels.strokeEraser}</button></div>
+            <label>{labels.eraser}<b>{eraserRadius}</b><input aria-label={`${labels.eraser}大小`} type="range" min={4} max={100} step={1} value={eraserRadius} onChange={event => { const radius = Number(event.target.value); setEraserRadius(radius); saveHandwritingPreferences({ eraserRadius: radius }) }} /></label>
+            <label>{labels.onlyMarker}<input type="checkbox" checked={onlyMarker} onChange={event => { setOnlyMarker(event.target.checked); saveHandwritingPreferences({ onlyMarker: event.target.checked }) }} /></label>
             <button type="button" className={css.danger} onClick={() => { emit({ ...document, strokes: [] }); setPopover(undefined) }}>{labels.clear}</button>
           </>
         )}
         {popover === 'page' && (
           <>
             <strong>{labels.page}</strong>
-            <div className={css.choices}>{(['plain', 'grid', 'ruled'] as const).map(value => <button key={value} type="button" data-active={document.background === value || undefined} onClick={() => { emit({ ...document, background: value }); setPopover(undefined) }}>{value === 'plain' ? '空白' : value === 'grid' ? '网格' : '横线'}</button>)}</div>
-            <label>{labels.paperColor}<span className={css.colorRow}>{PAPER_COLORS.map(color => <button key={color} type="button" className={css.color} style={{ background: color }} aria-label={color} data-active={document.paperColor === color || undefined} onClick={() => { emit({ ...document, paperColor: color }); setPopover(undefined) }} />)}</span></label>
+            <div className={css.choices}>{(['plain', 'grid', 'ruled'] as const).map(value => <button key={value} type="button" data-active={document.background === value || undefined} onClick={() => { saveHandwritingPreferences({ background: value }); emit({ ...document, background: value }); setPopover(undefined) }}>{value === 'plain' ? '空白' : value === 'grid' ? '网格' : '横线'}</button>)}</div>
+            <label>{labels.paperColor}<span className={css.colorRow}>{PAPER_COLORS.map(color => <button key={color} type="button" className={css.color} style={{ background: color }} aria-label={color} data-active={document.paperColor === color || undefined} onClick={() => { saveHandwritingPreferences({ paperColor: color }); emit({ ...document, paperColor: color }); setPopover(undefined) }} />)}</span></label>
             <button type="button" onClick={() => { emit(appendHandwritingPage(document)); setPopover(undefined) }}>{labels.extend}</button>
-            <label>缩放 <button type="button" aria-label="缩小" onClick={() => { setZoom(value => Math.max(0.75, value - 0.25)) }}>−</button><span>{Math.round(zoom * 100)}%</span><button type="button" aria-label="放大" onClick={() => { setZoom(value => Math.min(2, value + 0.25)) }}>＋</button></label>
+            <label>缩放 <button type="button" aria-label="缩小" onClick={() => { const next = Math.max(0.75, zoom - 0.25); setZoom(next); saveHandwritingPreferences({ zoom: next }) }}>−</button><span>{Math.round(zoom * 100)}%</span><button type="button" aria-label="放大" onClick={() => { const next = Math.min(2, zoom + 0.25); setZoom(next); saveHandwritingPreferences({ zoom: next }) }}>＋</button></label>
           </>
         )}
         {popover === 'palette' && (
@@ -313,7 +347,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
 
   const shown = live === undefined ? document.strokes : [...document.strokes, live]
   return (
-    <div className={css.root} data-history={historyVersion}>
+    <div className={css.root} data-history={historyVersion} onContextMenu={event => { event.preventDefault() }}>
       <div className={css.toolbar} ref={toolbarRef}>
         <button type="button" className={css.tool} data-active={tool === 'pen' || undefined} aria-label={labels.pen} aria-pressed={tool === 'pen'} disabled={props.readOnly} onClick={event => { chooseTool('pen', event.currentTarget) }}><ToolIcon kind="pen" /></button>
         <button type="button" className={css.tool} data-active={tool === 'marker' || undefined} aria-label={labels.marker} aria-pressed={tool === 'marker'} disabled={props.readOnly} onClick={event => { chooseTool('marker', event.currentTarget) }}><ToolIcon kind="marker" /></button>

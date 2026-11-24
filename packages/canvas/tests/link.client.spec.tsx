@@ -491,7 +491,7 @@ describe('LinkView — the stage mounts from the board', () => {
       text: '',
       handwriting: {
         version: 1, width: 960, height: 600, background: 'grid', paperColor: '#ffffff', images: [],
-        strokes: [{ id: 's1', tool: 'pen', color: '#252a33', size: 'medium', points: [{ x: 20, y: 30, pressure: 0.7 }, { x: 80, y: 90, pressure: 0.8 }] }],
+        strokes: [{ id: 's1', tool: 'pen', color: '#252a33', size: 10, points: [{ x: 20, y: 30, pressure: 0.7 }, { x: 80, y: 90, pressure: 0.8 }] }],
       },
     })
     const bench = makeHarness({

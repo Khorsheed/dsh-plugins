@@ -273,7 +273,7 @@ const reviewedSitting: LibrarySitting = {
         kind: 'handwriting',
         document: {
           version: 1, width: 960, height: 600, background: 'grid', paperColor: '#ffffff', images: [],
-          strokes: [{ id: 's1', tool: 'pen', color: '#252a33', size: 'medium', points: [{ x: 20, y: 30, pressure: 0.4 }, { x: 100, y: 120, pressure: 0.6 }] }],
+          strokes: [{ id: 's1', tool: 'pen', color: '#252a33', size: 10, points: [{ x: 20, y: 30, pressure: 0.4 }, { x: 100, y: 120, pressure: 0.6 }] }],
         },
         attachment: { attachmentId: 'att_answer', mediaType: 'image/png', bytes: 3, width: 960, height: 600 },
       },

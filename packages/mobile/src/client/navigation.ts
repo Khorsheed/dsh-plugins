@@ -18,7 +18,8 @@ export interface NavigationCapabilities {
 
 export type LibraryGrouping = 'time' | 'workspace'
 export const GROUPING_KEY = 'dsh.mobile.grouping'
-export interface SessionGroup { key: string; label: string; rows: SessionSummary[] }
+export const SESSION_PAGE_SIZE = 50
+export interface SessionGroup { key: string; label: string; rows: SessionSummary[]; total: number }
 
 /** Group an ordered projection without joining different directories with the same basename. */
 export function groupSessions(rows: SessionSummary[], mode: LibraryGrouping, labels: { today: string; yesterday: string; earlier: string; workspace: string }, now = new Date()): SessionGroup[] {
@@ -30,9 +31,10 @@ export function groupSessions(rows: SessionSummary[], mode: LibraryGrouping, lab
     let group = groups.get(key)
     if (!group) {
       const label = mode === 'workspace' ? key.split(/[\\/]/).filter(Boolean).at(-1) || labels.workspace : labels[key as 'today' | 'yesterday' | 'earlier']
-      group = { key, label, rows: [] }; groups.set(key, group)
+      group = { key, label, rows: [], total: 0 }; groups.set(key, group)
     }
     group.rows.push(row)
+    group.total++
   }
   if (mode === 'workspace') {
     const counts = new Map<string, number>()
@@ -40,6 +42,15 @@ export function groupSessions(rows: SessionSummary[], mode: LibraryGrouping, lab
     for (const group of groups.values()) if ((counts.get(group.label) ?? 0) > 1 && group.key) group.label = group.key
   }
   return [...groups.values()]
+}
+
+export function pageSessionGroups(groups: SessionGroup[], limit: number): SessionGroup[] {
+  let remaining = limit
+  return groups.flatMap(group => {
+    const rows = group.rows.slice(0, remaining)
+    remaining -= rows.length
+    return rows.length ? [{ ...group, rows }] : []
+  })
 }
 
 /** Optional official services can disappear without removing basic mobile presentation. */

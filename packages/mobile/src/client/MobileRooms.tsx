@@ -17,13 +17,39 @@ export function MobileRoomNavigation({ rooms, navigation, prepareNavigation, t }
   const room = current ? rooms.get(current) : undefined
   const [open, setOpen] = useState(false), [error, setError] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null), epoch = useRef(0)
+  const roomState = room === null ? 'ordinary' : room === undefined ? 'unknown' : 'room'
   useEffect(() => {
     epoch.current++; setOpen(false); setError(false)
     if (!current) return
-    const refresh = () => { if (!document.hidden) void rooms.refresh(current, true) }
-    refresh(); const timer = window.setInterval(refresh, 7000)
-    return () => { epoch.current++; window.clearInterval(timer) }
-  }, [rooms, current])
+    let poll: number | undefined, retry: number | undefined
+    let reading = false, disposed = false, failures = 0
+    const refresh = async (force = false) => {
+      if (document.hidden || reading || disposed) return
+      reading = true
+      const state = await rooms.refresh(current, force)
+      reading = false
+      if (disposed || state !== undefined || roomState !== 'unknown' || document.hidden) return
+      const delay = Math.min(30_000, 7_000 * 2 ** failures++)
+      retry = window.setTimeout(() => { retry = undefined; void refresh() }, delay)
+    }
+    const resume = () => {
+      if (document.hidden) return
+      if (retry !== undefined) { window.clearTimeout(retry); retry = undefined }
+      failures = 0
+      void refresh()
+    }
+    void refresh()
+    if (roomState === 'room') poll = window.setInterval(() => { void refresh(true) }, 7000)
+    document.addEventListener('visibilitychange', resume)
+    window.addEventListener('dsh-mobile-foreground', resume)
+    return () => {
+      disposed = true; epoch.current++
+      if (poll !== undefined) window.clearInterval(poll)
+      if (retry !== undefined) window.clearTimeout(retry)
+      document.removeEventListener('visibilitychange', resume)
+      window.removeEventListener('dsh-mobile-foreground', resume)
+    }
+  }, [rooms, current, roomState])
   const close = () => { dialog.current?.close(); setOpen(false) }
   const invite = () => { close(); if (!openRoomInvite(document)) { setError(true); setOpen(true) } }
   useEffect(() => {

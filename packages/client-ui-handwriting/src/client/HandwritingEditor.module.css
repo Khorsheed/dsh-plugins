@@ -1,4 +1,4 @@
-.root { position: relative; display: flex; flex-direction: column; min-width: 0; background: var(--dsw-alias-bg-base, #fff); color: var(--dsw-alias-label-primary, #20242b); }
+.root { position: relative; display: flex; flex-direction: column; min-width: 0; background: var(--dsw-alias-bg-base, #fff); color: var(--dsw-alias-label-primary, #20242b); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .toolbar { display: flex; align-items: center; gap: 4px; min-height: 46px; padding: 6px 8px; overflow-x: auto; border-bottom: 1px solid var(--dsw-alias-border-l1, #e1e5ea); background: var(--dsw-alias-bg-layer-1, #f7f8fa); }
 .tool { flex: none; width: 34px; height: 34px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--dsw-alias-label-secondary, #606875); font: 18px/1 sans-serif; cursor: pointer; }
 .tool svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
