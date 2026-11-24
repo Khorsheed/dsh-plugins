@@ -349,7 +349,7 @@ it('keeps origin recovery in one global notice instead of the session sidebar', 
   document.head.append(style)
   document.documentElement.setAttribute('data-dsh-mobile', '')
   document.documentElement.setAttribute('data-mobile-library-open', '')
-  document.body.innerHTML = '<div id="ankh-guard-browser-handoff" data-kind="disconnected"></div><div data-mobile-connection-status data-mobile-origin-changed></div>'
+  document.body.innerHTML = '<div id="ankh-guard-browser-handoff" data-kind="disconnected" style="display:flex"></div><div data-mobile-connection-status data-mobile-origin-changed></div>'
   const guard = document.getElementById('ankh-guard-browser-handoff')!
   const notice = document.querySelector<HTMLElement>('[data-mobile-origin-changed]')!
   try {
