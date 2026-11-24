@@ -309,3 +309,14 @@ describe('cold mobile catalog enrichment', () => {
     page.unmount()
   })
 })
+
+it('marks a retained running row as stale while the connection is not ready', () => {
+  const f = fixture()
+  const state = list([row('one', { running: true })], 'one')
+  const navigation = { ...f.navigation, sessions: { list: { getSnapshot: () => state, subscribe: () => () => {} } } } as unknown as NavigationCapabilities
+  const page = render(<MobileLibrary navigation={navigation} onOpen={f.onOpen} syncing t={t}/>)
+  expect(screen.getByText(en.syncing)).toBeTruthy()
+  expect(screen.queryByText(en.running)).toBeNull()
+  page.rerender(<MobileLibrary navigation={navigation} onOpen={f.onOpen} syncing={false} t={t}/>)
+  expect(screen.getByText(en.running)).toBeTruthy()
+})

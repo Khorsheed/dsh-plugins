@@ -54,9 +54,6 @@ export function MobileChrome({ presentation, toggleSidebar, connection, navigati
     const timer = window.setTimeout(() => setConnectionExpanded(true), 4000)
     return () => window.clearTimeout(timer)
   }, [wire])
-  useEffect(() => {
-    if (state.active && wire === 'connected' && available?.sessions.list.getSnapshot().phase === 'pending') void available.sessions.refresh().catch(() => {})
-  }, [state.active, wire, available])
   const activated = useRef(false), dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     if (!state.active) { activated.current = false; setLibrary(false); return }
@@ -121,7 +118,7 @@ export function MobileChrome({ presentation, toggleSidebar, connection, navigati
     {state.active && <>
       {available && <aside data-mobile-library-pane hidden={!library}>
         <nav data-mobile-library-toolbar aria-label={t('menu')}><button aria-label={t('settings')} onClick={openSettings}><MobileIcon name="settings"/></button><button aria-label={t('newSession')} onClick={startSession}><MobileIcon name="compose"/></button></nav>
-        <MobileLibrary {...(rooms ? { rooms } : {})} navigation={available} visible={library} t={t} onBeforeOpen={presentation.prepareNavigation} onOpen={() => setLibrary(false)} /></aside>}
+        <MobileLibrary {...(rooms ? { rooms } : {})} navigation={available} visible={library} syncing={wire !== 'connected'} t={t} onBeforeOpen={presentation.prepareNavigation} onOpen={() => setLibrary(false)} /></aside>}
       {library && available && !wide && <button type="button" data-mobile-peek-close aria-label={t('returnToConversation')} onClick={() => { presentation.prepareNavigation(); setLibrary(false) }} />}
       {state.drawer && <button data-mobile-shade aria-label={t('close')} onClick={toggleSidebar} />}
       <nav data-mobile-toolbar data-library={false} aria-label={t('menu')}>

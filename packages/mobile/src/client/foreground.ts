@@ -1,6 +1,6 @@
 /** Resume a stale official follow generation, preserving live reply baselines.
  * Brief interruptions and duplicate native/browser signals leave healthy streams alone. */
-export function installForegroundRecovery(win: Window, reconnect: () => void, getState: () => string | undefined = () => undefined): () => void {
+export function installForegroundRecovery(win: Window, reconnect: () => void, getState: () => string | undefined = () => undefined, onResume: () => void = () => {}): () => void {
   let hiddenAt = win.document.visibilityState === 'hidden' ? Date.now() : undefined
   let lastSignalAt = Date.now(), lastReconnectAt = -Infinity
   let timer: number | undefined, needsRecovery = false
@@ -14,6 +14,7 @@ export function installForegroundRecovery(win: Window, reconnect: () => void, ge
       timer = undefined
       if (needsRecovery && Date.now() - lastReconnectAt >= 1000) { lastReconnectAt = Date.now(); reconnect() }
       needsRecovery = false
+      onResume()
     }, 150)
   }
   const native = () => resume(Date.now() - (hiddenAt ?? lastSignalAt))

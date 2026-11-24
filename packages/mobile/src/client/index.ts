@@ -24,6 +24,7 @@ import { MobileRooms, type RoomRemoteFace } from './rooms.ts'
 import { MessageMenu } from './messageMenu.ts'
 import { installSheetGestures } from './sheetGestures.ts'
 import { installForegroundRecovery } from './foreground.ts'
+import { createMobileSessionRecovery } from './sessionRecovery.ts'
 import { NS, en, zh } from './locales.ts'
 import { MOBILE_STARTUP_MARK, markMobileStartup } from './performance.ts'
 
@@ -69,6 +70,18 @@ export function apply(ctx: Context): void {
     scoped.effect(() => () => { navigation.set(undefined) }, 'mobile: optional navigation')
   })
 
+  const recoverSessions = createMobileSessionRecovery(() => navigation.getSnapshot()?.sessions)
+  const requestSessionRecovery = () => {
+    if (!presentation.getSnapshot().active || connection.generation.getSnapshot() === undefined) return
+    void recoverSessions().catch(() => {})
+  }
+  ctx.effect(() => {
+    requestSessionRecovery()
+    const offGeneration = connection.generation.subscribe(requestSessionRecovery)
+    const offNavigation = navigation.subscribe(requestSessionRecovery)
+    const offPresentation = presentation.subscribe(requestSessionRecovery)
+    return () => { offGeneration(); offNavigation(); offPresentation() }
+  }, 'mobile: session recovery')
   ctx.effect(() => { const off = presentation.subscribe(() => { if (!presentation.getSnapshot().active) directory.finish(null) }); return () => { off(); directory.finish(null) } }, 'mobile: pending directory')
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({ name: 'shell.overlay', id: 'mobile-directory', locale: NS, inject: () => ({ directory, navigation }) }, MobileDirectoryOverlay))
   ctx.effect(() => installSheetGestures(document), 'mobile: sheet dismissal')
@@ -76,7 +89,7 @@ export function apply(ctx: Context): void {
   ctx.effect(() => {
     let remove: (() => void) | undefined
     const sync = () => {
-      if (presentation.getSnapshot().active) remove ??= installForegroundRecovery(window, () => connection.reconnect(), () => connection.state.getSnapshot())
+      if (presentation.getSnapshot().active) remove ??= installForegroundRecovery(window, () => connection.reconnect(), () => connection.state.getSnapshot(), requestSessionRecovery)
       else { remove?.(); remove = undefined }
     }
     sync()
