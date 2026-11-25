@@ -174,11 +174,25 @@ describe('LocalAgentRegistry', () => {
       result: new Promise((resolve) => { settle = resolve }),
       dispose: () => Promise.resolve(),
     }
-    registry.trackDelegationRun('child-1', run, () => { cancelled += 1 })
+    ctx.provide('subagents', {
+      getProvider: () => ({ name: 'fake-cli' }),
+      startActivation: async () => ({
+        childId: SessionId('activation-1'),
+        result: run.result,
+        dispose: async () => { cancelled += 1 },
+      }),
+    })
+    const execution = await registry.run({
+      parentSessionId: 'local-agent',
+      provider: 'fake-cli',
+      member: { childSessionId: 'child-1', create: {} },
+      input: [{ type: 'text', text: 'go' }],
+    })
+    expect((await execution.started).id).toBe(SessionId('child-1'))
     expect(registry.isDelegationActive('child-1')).toBe(true)
 
-    const execution = await ctx.commands.execute(agent, '/local-agent stop child-1', [], new AbortController().signal)
-    expectSuccess(execution, 'stop requested for child session child-1')
+    const stopResult = await ctx.commands.execute(agent, '/local-agent stop child-1', [], new AbortController().signal)
+    expectSuccess(stopResult, 'stop requested for child session child-1')
     expect(cancelled).toBe(1)
     // The run settles afterwards (any stop reason) and clears the registry.
     settle({ stopReason: 'aborted', output: [] })

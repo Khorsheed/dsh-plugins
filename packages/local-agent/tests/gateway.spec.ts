@@ -81,15 +81,22 @@ describe('LocalAgentGateway', () => {
   it('exposes the in-flight delegation ids for one-shot row running state', async () => {
     const { gateway, ctx } = await mount({ homesRoot: tempHome('gw-active-') })
     expect(gateway.activeDelegations()).toEqual([])
-    const registry = ctx.localAgent as unknown as {
-      trackDelegationRun: (id: string, run: unknown, cancel: () => void) => void
-    }
-    let settled!: (value: unknown) => void
-    const run = { result: new Promise(resolve => { settled = resolve }) }
-    registry.trackDelegationRun('child-active-1', run, () => {})
+    const registry = ctx.localAgent
+    const parent = { id: SessionId('parent'), session: { id: SessionId('parent'), header: { cwd: '/home/user' } } } as unknown as Agent
+    ctx.agents.enter(parent, undefined)
+    let settled!: (result: SubagentResult) => void
+    const result = new Promise<SubagentResult>((resolve) => { settled = resolve })
+    ctx.provide('subagents', {
+      getProvider: () => ({ name: 'fake-cli' }),
+      startActivation: async () => ({ childId: SessionId('activation-1'), result, dispose: async () => {} }),
+    })
+    const execution = await registry.run({
+      parentSessionId: 'parent', provider: 'fake-cli', member: { childSessionId: 'child-active-1', create: {} }, input: [{ type: 'text', text: 'go' }],
+    })
+    await execution.started
     expect(gateway.activeDelegations()).toEqual(['child-active-1'])
-    settled({ stopReason: 'completed' })
-    await run.result
+    settled({ stopReason: 'completed', output: [] })
+    await result
     await new Promise(resolve => { setImmediate(resolve) })
     expect(gateway.activeDelegations()).toEqual([])
   })

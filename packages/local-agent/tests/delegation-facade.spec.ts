@@ -12,8 +12,8 @@ import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import SessionStore, { SESSION_FORMAT_VERSION, SessionId } from '@deepseek-ai/dsh-session'
 import type { SubagentActivationSpec, SubagentResult, SubagentRun, SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
 import * as localAgent from '@khorsheed/dsh-local-agent'
-import { LOCAL_AGENT_SERVICE, RUN_PROGRESS_HEARTBEAT_MS, SESSION_STATUS_HEARTBEAT_MS } from '@khorsheed/dsh-local-agent'
-import type { LocalAgentDelegationIntent, LocalAgentExecutionRequest, LocalAgentMemberCreate, LocalAgentMemberInput, LocalAgentRunProgress } from '@khorsheed/dsh-local-agent'
+import { LOCAL_AGENT_SERVICE, RUN_PROGRESS_HEARTBEAT_MS } from '@khorsheed/dsh-local-agent'
+import type { LocalAgentDelegationIntent, LocalAgentExecutionRequest, LocalAgentMemberCreate, LocalAgentRunProgress } from '@khorsheed/dsh-local-agent'
 
 const PROVIDER = 'fake-cli'
 const PARENT = 'parent-1'
@@ -719,14 +719,19 @@ describe('LocalAgentRegistry delegation facade', () => {
     })
   })
 
-  describe('active-delegation registry (tool registration + stop)', () => {
-    it('a tracked run is announced running on the host status channel, and settled again when it ends', async () => {
+  describe('active-delegation registry (run + stop)', () => {
+    it('a run is announced running on the host status channel, and settled again when it ends', async () => {
       const h = await mountFacade()
+      h.enterParent(PARENT)
       const flips: [string, boolean][] = []
       ;(h.ctx as unknown as { on: (name: string, listener: (id: string, running: boolean) => void) => void })
         .on('api-session/status', (id, running) => { flips.push([String(id), running]) })
       const controllable = makeRun('child-flip')
-      h.registry.trackDelegationRun('child-flip', controllable.run, () => {})
+      h.setStartHandler((request) => {
+        h.consumeIntent(request)
+        return controllable.run
+      })
+      await runMember(h.registry, 'child-flip', { create: {} })
       controllable.settle({ stopReason: 'completed', output: [] })
       await controllable.run.result
       await Promise.resolve()
@@ -743,24 +748,29 @@ describe('LocalAgentRegistry delegation facade', () => {
         return flips
       }
 
-      it('a tool-registered run re-announces running at the interval, then ends with one false', async () => {
+      it('a run re-announces running at the interval, then ends with one false', async () => {
         vi.useFakeTimers()
         try {
           const h = await mountFacade()
+          h.enterParent(PARENT)
           const flips = listen(h)
           const controllable = makeRun('child-beat')
-          h.registry.trackDelegationRun('child-beat', controllable.run, () => {})
+          h.setStartHandler((request) => {
+            h.consumeIntent(request)
+            return controllable.run
+          })
+          await runMember(h.registry, 'child-beat', { create: {} })
           expect(flips).toEqual([['child-beat', true]])
-          await vi.advanceTimersByTimeAsync(SESSION_STATUS_HEARTBEAT_MS)
+          await vi.advanceTimersByTimeAsync(RUN_PROGRESS_HEARTBEAT_MS)
           expect(flips).toEqual([['child-beat', true], ['child-beat', true]])
-          await vi.advanceTimersByTimeAsync(SESSION_STATUS_HEARTBEAT_MS * 2)
+          await vi.advanceTimersByTimeAsync(RUN_PROGRESS_HEARTBEAT_MS * 2)
           expect(flips.filter(([, running]) => running)).toHaveLength(4)
 
           controllable.settle({ stopReason: 'completed', output: [] })
           await vi.advanceTimersByTimeAsync(0)
           expect(flips.at(-1)).toEqual(['child-beat', false])
           const settled = flips.length
-          await vi.advanceTimersByTimeAsync(SESSION_STATUS_HEARTBEAT_MS * 3)
+          await vi.advanceTimersByTimeAsync(RUN_PROGRESS_HEARTBEAT_MS * 3)
           expect(flips).toHaveLength(settled)
         } finally {
           vi.useRealTimers()
@@ -795,58 +805,12 @@ describe('LocalAgentRegistry delegation facade', () => {
         }
       })
 
-      it('drops a tool-registered run its member ledger says is over, emitting false once', async () => {
-        vi.useFakeTimers()
-        try {
-          const h = await mountFacade()
-          const flips = listen(h)
-          const warn = vi.spyOn(h.ctx.logger, 'warn')
-          const rows = [{ id: 'exec-1', caller: 'tool' as const, status: 'running' as LocalAgentMemberInput['status'], createdAt: Date.now(), updatedAt: Date.now(), settledAt: undefined as number | undefined }]
-          vi.spyOn(h.registry.memberInbox, 'read').mockImplementation(() => ({ memberId: 'child-leak', paused: false, messages: rows }))
-          h.registry.trackDelegationRun('child-leak', makeRun('child-leak').run, () => {})
-          await vi.advanceTimersByTimeAsync(SESSION_STATUS_HEARTBEAT_MS)
-          expect(flips).toEqual([['child-leak', true], ['child-leak', true]])
-
-          // The ledger settled the execution; the run's result never did.
-          rows[0]!.status = 'done'
-          rows[0]!.settledAt = Date.now()
-          await vi.advanceTimersByTimeAsync(SESSION_STATUS_HEARTBEAT_MS)
-          expect(flips).toEqual([['child-leak', true], ['child-leak', true], ['child-leak', false]])
-          expect(h.registry.isDelegationActive('child-leak')).toBe(false)
-          expect(warn.mock.calls.some(([message]) => String(message).includes('dropped a stale active run'))).toBe(true)
-          await vi.advanceTimersByTimeAsync(SESSION_STATUS_HEARTBEAT_MS * 3)
-          expect(flips).toHaveLength(3)
-        } finally {
-          vi.useRealTimers()
-        }
-      })
-
-      it('keeps a tool-registered run whose ledger shows it running, or holds only older settled history', async () => {
-        vi.useFakeTimers()
-        try {
-          const h = await mountFacade()
-          const flips = listen(h)
-          const old = Date.now() - 60_000
-          vi.spyOn(h.registry.memberInbox, 'read').mockImplementation((id: string) => ({ memberId: id, paused: false, messages: id === 'child-live'
-            ? [{ id: 'exec-1', caller: 'tool' as const, status: 'running' as const, createdAt: Date.now(), updatedAt: Date.now() }]
-            : [{ id: 'exec-0', caller: 'tool' as const, status: 'done' as const, createdAt: old, updatedAt: old, settledAt: old }] }))
-          h.registry.trackDelegationRun('child-live', makeRun('child-live').run, () => {})
-          h.registry.trackDelegationRun('child-bypass', makeRun('child-bypass').run, () => {})
-          await vi.advanceTimersByTimeAsync(SESSION_STATUS_HEARTBEAT_MS * 2)
-          expect(flips.filter(([id, running]) => id === 'child-live' && running)).toHaveLength(3)
-          expect(flips.filter(([id, running]) => id === 'child-bypass' && running)).toHaveLength(3)
-          expect(flips.some(([, running]) => !running)).toBe(false)
-        } finally {
-          vi.useRealTimers()
-        }
-      })
-
       it('emits nothing while no run is tracked', async () => {
         vi.useFakeTimers()
         try {
           const h = await mountFacade()
           const flips = listen(h)
-          await vi.advanceTimersByTimeAsync(SESSION_STATUS_HEARTBEAT_MS * 3)
+          await vi.advanceTimersByTimeAsync(RUN_PROGRESS_HEARTBEAT_MS * 3)
           expect(flips).toEqual([])
         } finally {
           vi.useRealTimers()
@@ -857,61 +821,44 @@ describe('LocalAgentRegistry delegation facade', () => {
         vi.useFakeTimers()
         try {
           const h = await mountFacade()
+          h.enterParent(PARENT)
           const flips = listen(h)
-          h.registry.trackDelegationRun('child-gone', makeRun('child-gone').run, () => {})
-          await vi.advanceTimersByTimeAsync(SESSION_STATUS_HEARTBEAT_MS)
+          h.setStartHandler((request) => {
+            h.consumeIntent(request)
+            return makeRun('child-gone').run
+          })
+          await runMember(h.registry, 'child-gone', { create: {} })
+          await vi.advanceTimersByTimeAsync(RUN_PROGRESS_HEARTBEAT_MS)
           expect(flips).toHaveLength(2)
 
           await h.fiber.dispose()
-          await vi.advanceTimersByTimeAsync(SESSION_STATUS_HEARTBEAT_MS * 3)
-          expect(flips).toHaveLength(2)
+          await vi.advanceTimersByTimeAsync(RUN_PROGRESS_HEARTBEAT_MS)
+          expect(flips.at(-1)).toEqual(['child-gone', false])
+          const settled = flips.length
+          await vi.advanceTimersByTimeAsync(RUN_PROGRESS_HEARTBEAT_MS * 2)
+          expect(flips).toHaveLength(settled)
         } finally {
           vi.useRealTimers()
         }
       })
     })
 
-    it('tracks a tool-registered run and cancel() fires its cancel lever', async () => {
-      const h = await mountFacade()
-      const controllable = makeRun('child-tool')
-      let cancelled = 0
-      h.registry.trackDelegationRun('child-tool', controllable.run, () => { cancelled += 1 })
-
-      expect(h.registry.isDelegationActive('child-tool')).toBe(true)
-      expect(h.registry.cancel('child-tool')).toBe(true)
-      expect(cancelled).toBe(1)
-
-      // The entry clears itself once the run settles (any stop reason).
-      controllable.settle({ stopReason: 'aborted', output: [] })
-      await controllable.run.result
-      await Promise.resolve()
-      expect(h.registry.isDelegationActive('child-tool')).toBe(false)
-      expect(h.registry.cancel('child-tool')).toBe(false)
-    })
-
-    it('keeps the facade entry when a tool registration lands for the same child session', async () => {
+    it('tracks a run and cancel() disposes its activation', async () => {
       const h = await mountFacade()
       h.enterParent(PARENT)
-      const controllable = makeRun('child-fresh')
+      const controllable = makeRun('child-tool')
       h.setStartHandler((request) => {
         h.consumeIntent(request)
         return controllable.run
       })
-      await runMember(h.registry, 'child-fresh', { create: {} })
-      // The facade tracks the child under the id it minted into the intent;
-      // a tool registration must not replace the facade controller (which
-      // owns cancellation + progress).
-      const minted = (h.consumed[0] as { childSessionId?: string } | undefined)?.childSessionId
-      expect(minted).toBeDefined()
-      let strayCancelled = 0
-      h.registry.trackDelegationRun(minted!, controllable.run, () => { strayCancelled += 1 })
+      await runMember(h.registry, 'child-tool', { create: {} })
 
-      expect(h.registry.isDelegationActive(minted!)).toBe(true)
-      expect(h.registry.cancel(minted!)).toBe(true)
-      // The facade controller aborted the run; the tool lever never fired.
-      expect(strayCancelled).toBe(0)
-      controllable.settle({ stopReason: 'aborted', output: [] })
+      expect(h.registry.isDelegationActive('child-tool')).toBe(true)
+      expect(h.registry.cancel('child-tool')).toBe(true)
       await controllable.run.result
+      await Promise.resolve()
+      expect(h.registry.isDelegationActive('child-tool')).toBe(false)
+      expect(h.registry.cancel('child-tool')).toBe(false)
     })
 
     it('reports a miss for an unknown child without throwing', async () => {
