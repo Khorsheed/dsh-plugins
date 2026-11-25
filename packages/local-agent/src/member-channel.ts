@@ -398,10 +398,16 @@ export class MemberChannel {
     }
     const label = from.harnessDisplayName ?? from.provider
     try {
-      await this.registry.resume(target.parentSessionId, target.provider, target.childSessionId, [{
-        type: 'text',
-        text: `成员 ${label}（会话 ${from.childSessionId}）转告：\n${request.text}\n\n（回复请调用 member_message 工具，to 填 "${from.childSessionId}"）`,
-      }])
+      const execution = await this.registry.run({
+        parentSessionId: target.parentSessionId,
+        provider: target.provider,
+        member: { childSessionId: target.childSessionId },
+        input: [{
+          type: 'text',
+          text: `成员 ${label}（会话 ${from.childSessionId}）转告：\n${request.text}\n\n（回复请调用 member_message 工具，to 填 "${from.childSessionId}"）`,
+        }],
+      })
+      await execution.started
     } catch (error: unknown) {
       return { ok: true, receipt: `error: ${error instanceof Error ? error.message : String(error)}` }
     }

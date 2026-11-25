@@ -89,11 +89,11 @@ describe('native member preparation', () => {
     expect(m.stored.get(id)?.events.some(event => event.type === 'turn/start')).toBe(false)
     expect(m.registry.memberConfiguration(id).round).toBeUndefined()
     await m.registry.selectMemberConfiguration(id, 'choose-next', 0, { model: { mode: 'value', value: 'chosen' }, effort: { mode: 'inherit' } })
-    const run = await m.registry.start('parent', 'fake-cli', [{ type: 'text', text: 'real work' }], { preparedMemberId: id })
+    const run = await (await m.registry.run({ parentSessionId: 'parent', provider: 'fake-cli', member: { childSessionId: id }, input: [{ type: 'text', text: 'real work' }] })).started
     expect(run.id).toBe(id)
     expect(m.registry.runConfiguration(run)?.resolved.model).toBe('chosen')
     expect(m.registry.isPreparedMember(id)).toBe(false)
-    await expect(m.registry.start('parent', 'fake-cli', [], { preparedMemberId: id })).rejects.toThrow('unavailable')
+    await expect((await m.registry.run({ parentSessionId: 'parent', provider: 'fake-cli', member: { childSessionId: id }, input: [] })).started).rejects.toThrow('unavailable')
     await m.ctx.fiber.dispose()
   })
 
@@ -102,7 +102,7 @@ describe('native member preparation', () => {
     const isRoom = vi.fn(async ({ sessionId }: { sessionId: string }) => sessionId === 'parent')
     m.ctx.provide('room', { isRoom } as never)
     const id = await m.registry.prepareMember('parent', 'fake-cli', 'room-member')
-    await m.registry.start('parent', 'fake-cli', [{ type: 'text', text: 'work' }], { preparedMemberId: id })
+    await (await m.registry.run({ parentSessionId: 'parent', provider: 'fake-cli', member: { childSessionId: id }, input: [{ type: 'text', text: 'work' }] })).started
     expect(m.spawnEnvs.map(entry => entry.at)).toEqual(['prepare', 'round'])
     for (const { env } of m.spawnEnvs) {
       expect(env.DSH_LOCAL_AGENT_MEMBER).toBe(id)
@@ -149,8 +149,8 @@ describe('native member preparation', () => {
     await vi.waitFor(() => expect(finish).toBeTypeOf('function'))
     finish()
     await first
-    const run = m.registry.start('parent', 'fake-cli', [], { preparedMemberId: 'shared' })
-    await expect(m.registry.start('parent', 'fake-cli', [], { preparedMemberId: 'shared' })).rejects.toThrow('unavailable')
+    const run = (await m.registry.run({ parentSessionId: 'parent', provider: 'fake-cli', member: { childSessionId: 'shared' }, input: [] })).started
+    await expect((await m.registry.run({ parentSessionId: 'parent', provider: 'fake-cli', member: { childSessionId: 'shared' }, input: [] })).started).rejects.toThrow('unavailable')
     await run
     expect(m.starts).toHaveBeenCalledOnce()
     await m.ctx.fiber.dispose()
@@ -176,13 +176,13 @@ describe('native member preparation', () => {
     await before.ctx.fiber.dispose()
     const after = await mount(before)
     expect(after.registry.isPreparedMember('restart')).toBe(true)
-    const run = await after.registry.start('parent', 'fake-cli', [], { preparedMemberId: 'restart' })
+    const run = await (await after.registry.run({ parentSessionId: 'parent', provider: 'fake-cli', member: { childSessionId: 'restart' }, input: [] })).started
     expect(run.id).toBe('restart')
     expect(after.registry.runConfiguration(run)?.resolved.model).toBe('chosen')
     await after.ctx.fiber.dispose()
     const again = await mount(after)
     await expect(again.registry.prepareMember('parent', 'fake-cli', 'restart', { model: 'initial' })).rejects.toThrow('already entered execution')
-    await expect(again.registry.start('parent', 'fake-cli', [], { preparedMemberId: 'restart' })).rejects.toThrow('unavailable')
+    await expect((await again.registry.run({ parentSessionId: 'parent', provider: 'fake-cli', member: { childSessionId: 'restart' }, input: [] })).started).rejects.toThrow('unavailable')
     expect(again.starts).not.toHaveBeenCalled()
     await again.ctx.fiber.dispose()
   })

@@ -188,7 +188,7 @@ describe('run(): the single execution entry', () => {
 
   it('runs a key once: the same key returns the same execution while it runs and its settlement after', async () => {
     const h = await mount()
-    const request = { parentSessionId: PARENT, provider: PROVIDER, member: { childSessionId: 'member-k' }, input: text('deliver'), caller: 'room' as const, key: 'delivery-1' }
+    const request = { parentSessionId: PARENT, provider: PROVIDER, member: { childSessionId: 'member-k', create: {} }, input: text('deliver'), caller: 'room' as const, key: 'delivery-1' }
     const first = await h.registry.run(request)
     const again = await h.registry.run(request)
     expect(again.executionId).toBe(first.executionId)
@@ -205,7 +205,7 @@ describe('run(): the single execution entry', () => {
 
   it('queues in order, one round at a time; a queued row can be cancelled and never runs', async () => {
     const h = await mount()
-    const member = { childSessionId: 'member-q' }
+    const member = { create: {}, childSessionId: 'member-q' }
     const a = await h.registry.run({ parentSessionId: PARENT, provider: PROVIDER, member, input: text('a') })
     const b = await h.registry.run({ parentSessionId: PARENT, provider: PROVIDER, member, input: text('b') })
     const c = await h.registry.run({ parentSessionId: PARENT, provider: PROVIDER, member, input: text('c') })
@@ -226,7 +226,7 @@ describe('run(): the single execution entry', () => {
 
   it('a caller signal cancels a queued row; cancel() stops the running one', async () => {
     const h = await mount()
-    const member = { childSessionId: 'member-s' }
+    const member = { create: {}, childSessionId: 'member-s' }
     const a = await h.registry.run({ parentSessionId: PARENT, provider: PROVIDER, member, input: text('a') })
     const controller = new AbortController()
     const b = await h.registry.run({ parentSessionId: PARENT, provider: PROVIDER, member, input: text('b'), signal: controller.signal })
@@ -240,7 +240,7 @@ describe('run(): the single execution entry', () => {
 
   it('after a restart a running row closes as 「被重启打断」 and blocks nothing: the next room delivery is admitted at once', async () => {
     const before = await mount()
-    const running = await before.registry.run({ parentSessionId: PARENT, provider: PROVIDER, member: { childSessionId: 'member-r' }, input: text('long'), caller: 'room', key: 'delivery-9' })
+    const running = await before.registry.run({ parentSessionId: PARENT, provider: PROVIDER, member: { childSessionId: 'member-r', create: {} }, input: text('long'), caller: 'room', key: 'delivery-9' })
     await roundsReach(before, 1)
     before.rounds[0]!.release()
     await running.settled
@@ -312,7 +312,7 @@ describe('run(): the single execution entry', () => {
     expect(starts.map(start => start.executionId)).toEqual(h.registry.readMemberInbox(handle).messages.map(row => row.id))
   })
 
-  it('the old wrappers queue through the same ledger, so a resume waits behind a running tool round', async () => {
+  it('a plugin execution queues through the same ledger, so its continuation waits behind a running tool round', async () => {
     const h = await mount()
     const fresh = h.call(1, 'call-1', { description: 'scout', prompt: 'one' })
     await roundsReach(h, 1)
@@ -320,7 +320,8 @@ describe('run(): the single execution entry', () => {
     const handle = /resume="([^"]+)"/.exec((await fresh).content.map(block => (block as { text?: string }).text ?? '').join(''))![1]!
     const tool = h.call(2, 'call-2', { description: 'more', prompt: 'two', resume: handle })
     await roundsReach(h, 2)
-    const resumed = h.registry.resume(PARENT, PROVIDER, handle, text('three'))
+    const execution = await h.registry.run({ parentSessionId: PARENT, provider: PROVIDER, member: { childSessionId: handle }, input: text('three') })
+    const resumed = execution.started
     await vi.waitFor(() => expect(h.registry.queuedMemberRounds(handle)).toBe(1))
     h.rounds[1]!.release()
     await tool
@@ -355,7 +356,7 @@ describe('admitSelf: a round the member\'s CLI opened itself (member-self-starte
 
   it('takes the slot at once and is recorded caller cli, cause self with startedBy and the task copied; a room run asked meanwhile waits for it', async () => {
     const h = await mount()
-    const member = { childSessionId: 'member-self' }
+    const member = { create: {}, childSessionId: 'member-self' }
     const first = await h.registry.run({ parentSessionId: PARENT, provider: PROVIDER, member, input: text('部署到3080吧'), caller: 'room', task: { sessionId: 'room-1', id: 'task-7' }, callerRef: 'run-1' })
     await roundsReach(h, 1)
     // The round started the background task with this tool call.
@@ -396,7 +397,7 @@ describe('admitSelf: a round the member\'s CLI opened itself (member-self-starte
 
   it('without a recorded link no startedBy and no task; refused for a non-member, another provider, or a member with a round dispatched', async () => {
     const h = await mount()
-    const member = { childSessionId: 'member-plain' }
+    const member = { create: {}, childSessionId: 'member-plain' }
     expect(await h.registry.admitSelf({ childSessionId: 'member-plain', provider: PROVIDER, cause, follow: vi.fn() })).toBeUndefined()
     const first = await h.registry.run({ parentSessionId: PARENT, provider: PROVIDER, member, input: text('a'), caller: 'room', task: { sessionId: 'room-1', id: 'task-1' } })
     await roundsReach(h, 1)
@@ -425,7 +426,7 @@ describe('admitSelf: a round the member\'s CLI opened itself (member-self-starte
 
   it('steers only a registered running execution and returns its original settlement', async () => {
     const h = await mount()
-    const first = await h.registry.run({ parentSessionId: PARENT, provider: PROVIDER, member: { childSessionId: 'member-steer' }, input: text('first') })
+    const first = await h.registry.run({ parentSessionId: PARENT, provider: PROVIDER, member: { childSessionId: 'member-steer', create: {} }, input: text('first') })
     await roundsReach(h, 1)
     expect(h.registry.steerCapability('member-steer', first.executionId)).toBe('unsupported')
     expect(await h.registry.steerExecution({ parentSessionId: PARENT, childSessionId: 'member-steer', executionId: first.executionId, key: 'delivery-1', input: text('mid-turn') }))

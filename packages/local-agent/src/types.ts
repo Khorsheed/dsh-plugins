@@ -337,8 +337,8 @@ export interface LocalAgentExecutionStartEvent {
   operation: LocalAgentExecutionOperation
   /**
    * Why it ran, as the caller recorded it. Absent = the caller recorded no
-   * cause (a facade caller that passed none; S1 takes causes only from
-   * {@link DelegationCallOptions.cause} and the family tool): read it as
+   * cause (a facade caller that passed none; execution requests and the family
+   * tool carry it): read it as
    * "not recorded", never infer one.
    */
   cause?: LocalAgentExecutionCause
@@ -879,7 +879,7 @@ export interface LocalAgentEffectiveSettings {
    * absent. Absence is the honest answer, never a substituted default.
    *
    * This deliberately does NOT report a delegation-level model
-   * ({@link DelegationCallOptions.model}): that one belongs to one
+   * ({@link LocalAgentMemberCreate.model}): that one belongs to one
    * delegation, while this field answers "what would a round with no model of
    * its own run" — the harness-wide setting, which is what the evaluation's
    * condition snapshot is asking about.
@@ -955,6 +955,12 @@ export interface LocalAgentDelegationRecord {
    * check rather than guess).
    */
   cwd?: string
+  /**
+   * The first round's container target, recorded by the provider at the same
+   * point as its CLI identity. A continuation restores this exact target;
+   * older host-only records carry no such field.
+   */
+  exec?: DelegationExecTarget
   /**
    * The named scope whose scoped home this delegation ran against — the
    * anchor a resume round must repeat. Absent means the DEFAULT scope, which
@@ -1737,125 +1743,10 @@ export interface DelegationExecTarget {
 }
 
 /**
- * Call options for the public delegation facade (`LocalAgentRegistry.start` /
- * `resume`). The interface is deliberately additive: later milestones extend
- * it without changing the existing fields.
- */
-export interface DelegationCallOptions {
-  /** Resume only: compact the member's context instead of prompting it (see the resume intent). */
-  readonly operation?: 'compact'
-  /**
-   * Who is asking, written on the execution's `local-agent/execution` start
-   * record. Absent = `api` (a plugin calling the facade).
-   */
-  readonly caller?: LocalAgentExecutionCaller
-  /** The caller's own handle for this execution (a room run id, …), recorded verbatim. */
-  readonly callerRef?: string
-  /**
-   * Why this execution runs, recorded verbatim on its start record; the core
-   * never interprets or guesses it. Absent records no cause.
-   */
-  readonly cause?: LocalAgentExecutionCause
-  /** The task this execution works for, recorded verbatim on its start record. */
-  readonly task?: LocalAgentTaskRef
-  /** Host-only durable input edge, executed at the provider admission boundary. */
-  readonly onAdmitted?: () => void | Promise<void>
-  /** Reserved identity returned by prepareMember; never a caller-selected resume override. */
-  readonly preparedMemberId?: string
-  /** Native reasoning value, fixed at creation unless changed through member controls. */
-  readonly effort?: string
-  /** Frozen evaluation condition: rejects interactive configuration changes. */
-  readonly configurationLock?: string
-  /**
-   * Child display label persisted with a session-backed child; omitted, the
-   * harness's own display name labels the delegation.
-   */
-  readonly label?: string
-  /**
-   * Caller-owned extra cancellation channel. It is fused with the facade's
-   * internal `cancel()` controller: aborting either cancels the run.
-   */
-  readonly signal?: AbortSignal
-  /**
-   * Per-call progress callback: receives the same {@link LocalAgentRunProgress}
-   * payloads the `localAgent/run-progress` cordis event carries, routed to the
-   * tracked run this call started. For callers that cannot conveniently
-   * subscribe to cordis events.
-   */
-  readonly onProgress?: (event: LocalAgentRunProgress) => void
-  /**
-   * `resume` only: when the child session is not live, reattach it from
-   * persistence (the default, true). Pass `false` to fail loud instead — the
-   * pre-facade behavior — leaving the absent session untouched.
-   */
-  readonly reattach?: boolean
-  /**
-   * The working directory the CLI round runs in. On a fresh delegation it
-   * replaces the parent session's cwd (the `resolveChildCwd` override — an
-   * orchestrator giving each cell its own directory); on a resume it must
-   * match the first round's recorded cwd or the call fails loud, since the
-   * CLI conversation continues in the directory its earlier rounds ran in.
-   * Absent everywhere means the parent session's cwd — the behavior before
-   * this option existed, unchanged.
-   */
-  readonly cwd?: string
-  /**
-   * Run the round's CLI inside an already-acquired container instead of on
-   * the host ({@link DelegationExecTarget}). The transport is the only thing
-   * it changes; a round with a target still parses, settles, reads back and
-   * records exactly as a host round does. On a resume, repeat the SAME target
-   * the first round used — the recorded first-round anchor is the host `cwd`,
-   * so a swapped container is a caller error the record cannot catch.
-   */
-  readonly exec?: DelegationExecTarget
-  /**
-   * Run the round against a NAMED scoped home of the harness
-   * (`<homesRoot>/<harness>@<scope>`) instead of the default one. A scope is
-   * a name matching `[a-z0-9-]`, never a path; the directory is materialized
-   * (0700, then the harness's own provisioning) the first time anything names
-   * it, and it holds its own credentials — nothing is copied from the default
-   * scope, so a fresh scope needs its own `/<harness> login --scope <name>`.
-   *
-   * On a resume the scope must be the one the first round recorded, absence
-   * included: continuing a CLI session against another account's credentials
-   * is refused rather than attempted.
-   *
-   * Absent everywhere means the default scope — byte for byte the behavior
-   * before scopes existed. A scoped round is exec-only (the live drivers bind
-   * the default scoped home) and, on kimi, carries no member channel (the
-   * bridge declaration is written into the default scope's `mcp.json`).
-   */
-  readonly scope?: string
-  /**
-   * The model this DELEGATION runs — `start` only. It outranks the harness's
-   * `model` plugin-config key, which in turn outranks the scoped
-   * configuration file and, last, the CLI's own default. Absent leaves that
-   * pre-existing order exactly as it was, so a caller that names no model
-   * gets byte-identical behavior.
-   *
-   * **Not accepted on `resume`.** A model belongs to the delegation, not to
-   * one of its rounds: the first round records what it requested and every
-   * later round of the same CLI session re-requests that same value (none,
-   * when the first round named none). Passing it to `resume` is a caller
-   * error and fails loud rather than switching a conversation's model
-   * mid-way — which the CLI would honour and the transcript would not show.
-   *
-   * A round with a model is exec-only, for the reason a scoped round is: the
-   * live drivers bind their model when the resident runtime spawns, and one
-   * runtime serves many rounds.
-   *
-   * dsh spells it `provider/model` (the shape `effectiveSettings.model`
-   * reports); the three CLI harnesses take whatever identifier their own CLI
-   * takes.
-   */
-  readonly model?: string
-}
-
-/**
  * The fixed creation identity of a member's FIRST execution
  * ({@link LocalAgentExecutionRequest.member}); ignored once the member has a
- * delegation record — a continuing execution takes scope, cwd and model from
- * the record.
+ * delegation record — a continuing execution takes its scope, working
+ * directory, container target, model and effort from that record.
  */
 export interface LocalAgentMemberCreate {
   readonly model?: string
@@ -1916,7 +1807,7 @@ export interface LocalAgentExecutionRequest {
   readonly member: {
     /** The member's stable dsh child session id (a first round creates it under this id). */
     readonly childSessionId: string
-    /** First round only: its creation identity. */
+    /** Required to create a new member (`{}` uses defaults); omit to continue an existing one. */
     readonly create?: LocalAgentMemberCreate
   }
   /** The input, or a function evaluated when the execution reaches the head of the member's queue. */
@@ -1942,6 +1833,8 @@ export interface LocalAgentExecutionRequest {
   readonly preview?: string
   /** Cancels the execution while queued and while running. */
   readonly signal?: AbortSignal
+  /** Continuation only: restore an absent child session from persistence (default true). */
+  readonly reattach?: boolean
   readonly on?: {
     admitted?(execution: LocalAgentExecutionAdmitted): void | Promise<void>
     progress?(event: LocalAgentRunProgress): void
@@ -1954,10 +1847,7 @@ export interface LocalAgentExecutionHandle {
   readonly executionId: string
   /** Resolves when the execution ends (never rejects). */
   readonly settled: Promise<LocalAgentExecutionSettlement>
-  /**
-   * Resolves with the published run once admitted and started; rejects when
-   * it ended before that (the start/resume/compact wrappers return it).
-   */
+  /** Resolves with the published run once admitted and started; rejects when it ends before that. */
   readonly started: Promise<SubagentRun>
 }
 

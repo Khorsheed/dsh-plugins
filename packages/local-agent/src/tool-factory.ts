@@ -328,7 +328,7 @@ export function mountSubagentDelegationTool(ctx: Context, config: SubagentToolCo
         const handle = await ctx.localAgent.run({
           parentSessionId,
           provider: config.provider,
-          member: { childSessionId },
+          member: { childSessionId, ...resume === undefined ? { create: {} } : {} },
           input: [{ type: 'text', text: args.prompt }] as ContentBlock[],
           caller: execution.caller,
           ...execution.cause === undefined ? {} : { cause: execution.cause },

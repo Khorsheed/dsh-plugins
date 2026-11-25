@@ -312,7 +312,7 @@ export class CodexCliProvider implements SubagentProvider {
     const scope = intent?.scope
     const homeDir = this.ctx.localAgent.homeDir('codex', scope)
     // The effective cwd: the caller's override (the staged intent's `cwd`,
-    // riding DelegationCallOptions.cwd) when present, else the parent
+    // riding member.create.cwd) when present, else the parent
     // session's workspace — the behavior before overrides existed.
     const cwd = resolveChildCwd(request.parent.session.header.cwd, intent?.cwd)
     if (cwd === undefined) {
@@ -456,6 +456,7 @@ export class CodexCliProvider implements SubagentProvider {
               // The round's resolved working directory anchors the
               // resume-consistency check.
               cwd,
+              ...exec === undefined ? {} : { exec },
               // …and its scoped home anchors the resume-scope check.
               ...scope === undefined ? {} : { scope },
               // The model this delegation asked for: every resume round reads
@@ -507,6 +508,7 @@ export class CodexCliProvider implements SubagentProvider {
             // The round's resolved working directory anchors the
             // resume-consistency check.
             cwd,
+            ...exec === undefined ? {} : { exec },
             // …and its scoped home anchors the resume-scope check.
             ...scope === undefined ? {} : { scope },
             // The model this delegation asked for (see the live branch).
