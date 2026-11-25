@@ -24,4 +24,4 @@ Mobile composer and Hero menus trade their translucent material for a readable o
 
 ## Testing
 
-Mobile builds successfully and has 201 passing tests with one environment-dependent skip. New style cases verify the complete light and dark token chains, the fixed floating position, and opaque menu/material declarations with backdrop filtering disabled. The real Workspace picker browser case also passes.
+Mobile builds successfully and has 203 passing tests with one environment-dependent skip. New style cases verify the complete light and dark token chains, the fixed floating position, and opaque menu/material declarations with backdrop filtering disabled. A real Chromium composition also verifies matching opaque menu/material colors in both themes, with no page errors. The real Workspace picker browser case passes as well.
