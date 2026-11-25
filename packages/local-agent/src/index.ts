@@ -311,8 +311,9 @@ export function subagentDelegationLabel(displayName: string, description: string
  * row only for IN-PROCESS children (`run.localAgent.session`, harness
  * `SubagentRuntime.start`); a family provider's run is remote, so the
  * provider appends the row itself, right where the child's
- * `subagent/descriptor` lands — exactly once per child session, since resume
- * rounds never create a session.
+ * `subagent/descriptor` lands — at most once per child session. A failed
+ * first start may already have written the row, so a retry with a recreated
+ * in-memory child header reuses the existing discovery row.
  *
  * The payload mirrors the upstream `establishCatalogChild` helper
  * (harness packages/subagent catalog.ts) byte-for-byte. It is inlined
@@ -332,6 +333,7 @@ export function establishSubagentCatalogChild(
   child: SessionHeader,
   label: string | undefined,
 ): void {
+  if (parent.snapshotEvents().some(event => event.type === 'subagent/catalog' && event.data.childId === child.id)) return
   parent.append('subagent/catalog', {
     version: 0,
     childId: child.id,

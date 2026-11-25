@@ -65,6 +65,8 @@ Before release, remove the legacy driver adapter, migration switches, obsolete e
 - `LiveDriverGenerations` and `LiveRoundScheduler` replace the four private generation switches and round chains. There is no second public execution entry or fact store. Protocol-owned native self-turns, recovery, cancellation and mirror serialization remain in their adapters.
 - No persistent instruction channel is added. `SubagentStartRequest` and the providers have no consumer for one. First-dispatch briefing plus later deltas and the resumed CLI transcript preserve identity without resending the full briefing.
 - Member model configuration keeps the existing provider/member directory faces. An unstarted member falls back to its provider directory without a synthetic child or paid start, and form options match both `value` and `resolvedModel`. Model and effort fields use the existing anchored configuration menus rather than native selects. Undeclared reasoning options stay disabled and explicitly unknown instead of inventing capabilities.
+- A resumed sub-DSH explicitly records the launch's resolved model selection, matching official headless behavior: a provider switch cannot be overwritten by the previous session's last-used route, and an unspecified effort is preserved only when provider and model are unchanged. Fresh and resumed rounds share this rule in both one-shot and live modes.
+- Parent-side `subagent/catalog` discovery rows are idempotent by child ID. A failed first start may leave both the child descriptor and the discovery row behind; a retry with a recreated child header must not write a duplicate row that the host's durable-log validation would reject.
 
 ## Risks
 

@@ -341,6 +341,20 @@ describe('CLI subagents as grandchild sessions (M2)', () => {
     expect(events.filter(event => event.type === 'subagent/descriptor')).toHaveLength(1)
   })
 
+  it('a failed first start retried with a recreated child keeps one catalog row', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SessionStore)
+    const room = ctx.sessions.create(SessionId('room'))
+    const first = ctx.sessions.create(SessionId('member'))
+    establishSubagentCatalogChild(room, first.header, 'Kimi Code: kimi')
+    const retry = { ...first.header, createdAt: first.header.createdAt + 1 }
+    establishSubagentCatalogChild(room, retry, 'Kimi Code: kimi')
+    expect(room.snapshotEvents().filter(event => event.type === 'subagent/catalog').map(event => event.data)).toEqual([{
+      version: 0, childId: first.id, childCreatedAt: first.header.createdAt, mode: 'one-shot', label: 'Kimi Code: kimi',
+    }])
+    await ctx.fiber.dispose()
+  })
+
   it('the host lineage reads it: SubagentRuntime.listDescendants walks room → member → subagent', async () => {
     // The host's own catalog projection and listing, no local-agent registry:
     // the module degrades to in-memory writes (nothing to persist through).
