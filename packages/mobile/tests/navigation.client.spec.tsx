@@ -336,9 +336,28 @@ it('replaces the retry banner with rescan guidance after a host 530', () => {
   expect(screen.getByRole('alert').textContent).toContain(en.originChanged)
   expect(screen.getByRole('alert').textContent).toContain(en.originChangedHint)
   expect(screen.queryByRole('button', { name: en.reconnect })).toBeNull()
+  expect(screen.queryByRole('button', { name: en.scan })).toBeNull()
   expect(screen.queryByText(en.connecting)).toBeNull()
   act(() => { originRecovery.report(false) })
   expect(screen.queryByText(en.originChanged)).toBeNull()
+})
+
+it('opens the native scanner from the stale-origin notice', () => {
+  const f = fixture(), navigation = new MobileNavigation(), originRecovery = new MobileOriginRecovery(), postMessage = vi.fn()
+  navigation.set(f.navigation)
+  window.__DSH_MOBILE_SHELL__ = { bridgeVersion: 1, capabilities: ['scan'] }
+  window.webkit = { messageHandlers: { dshMobile: { postMessage } } }
+  const snapshot = { active: true, drawer: false, supported: true, mode: 'mobile' }
+  const props = {
+    navigation, originRecovery, toggleSidebar: vi.fn(),
+    presentation: { prepareNavigation: vi.fn(), getSnapshot: () => snapshot, subscribe: () => () => {} },
+    connection: { state: { getSnapshot: () => 'connecting', subscribe: () => () => {} } },
+  } as unknown as MobileChromeInjected
+  render(<MobileChrome {...props} t={t}/>)
+  act(() => { originRecovery.report(true) })
+  fireEvent.click(screen.getByRole('alert').querySelector('button')!)
+  expect(postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'scan', bridgeVersion: 1 })
+  expect(screen.queryByRole('button', { name: en.reconnect })).toBeNull()
 })
 
 

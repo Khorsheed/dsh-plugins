@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-11-25-mobile-composer-menu-surface.md
-.agents/notes/implemented/bug-fix/2026-11-25-mobile-composer-menu-surface.md: d27342868adcd778343b343e9181af9075ef7ded
-.agents/notes/implemented/bug-fix/2026-11-25-mobile-composer-menu-surface.zh.md: cea3448fc6a1c62faa11aec7795e306b2667770c
+.agents/notes/implemented/bug-fix/2026-11-25-mobile-composer-menu-surface.md: d0acf32a83a7b68d79e92acc849482288cc2bb42
+.agents/notes/implemented/bug-fix/2026-11-25-mobile-composer-menu-surface.zh.md: 6d43920f1cf654a0fbd266347edbcc54f707fac4

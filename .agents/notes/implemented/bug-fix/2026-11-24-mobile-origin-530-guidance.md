@@ -14,6 +14,8 @@ Only the current origin participates: a third-party 530 stays with its owner. Th
 
 The 530 alert occupies one centered, global notice at the top of the viewport, including while the session library is open. It no longer shrinks into the session-title area. Only in this changed-entry state is the guard's generic disconnected retry notice hidden; ordinary disconnection and restart notices keep their existing behavior.
 
+On a native shell that declares `scan`, the same alert also provides a “扫码连接电脑” button. It invokes the existing native scan action and opens `ScanConnectionView` directly, rather than leaving the user stranded on the failed page. Browsers and older shells without that capability retain the desktop instructions and get no inert scan button.
+
 ## Alternatives considered
 
 **Automatically follow the new origin.** A dead old entry cannot tell the phone the new one, and accepting an unauthenticated replacement would create a credential-phishing risk. Automatic replacement requires a separate trusted channel, not a 530 handler.

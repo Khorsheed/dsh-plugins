@@ -138,7 +138,7 @@ export function MobileChrome({ presentation, toggleSidebar, connection, navigati
       </nav>
       {panels && <MobilePanelNavigation panels={panels} active={state.active} prepareNavigation={presentation.prepareNavigation} t={t}/>}
       {originChanged
-        ? <div data-mobile-connection-status data-mobile-origin-changed role="alert"><span>{t('originChanged')}</span><small>{t('originChangedHint')}</small></div>
+        ? <div data-mobile-connection-status data-mobile-origin-changed role="alert"><span>{t('originChanged')}</span><small>{t('originChangedHint')}</small>{hasNativeAction('scan') && <button onClick={() => requestNativeAction('scan')}>{t('scan')}</button>}</div>
         : wire !== 'connected' && connectionExpanded && <div data-mobile-connection-status role="status"><span>{t(wire ?? 'connecting')}</span><button onClick={() => connection.reconnect()}>{t('reconnect')}</button></div>}
     </>}
     <dialog ref={dialog} data-mobile-dialog onClose={() => setSettings(false)} aria-label={t('settings')}>
