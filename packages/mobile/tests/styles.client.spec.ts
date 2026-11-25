@@ -118,10 +118,10 @@ describe('mobile workspace picker footer', () => {
     expect(Array.from(centered.cssRules).some(rule => rule.cssText.includes('display:grid'))).toBe(false)
 
     const pinned = Array.from(style.sheet!.cssRules).find((rule): rule is CSSStyleRule => rule.type === CSSRule.STYLE_RULE
-      && (rule as CSSStyleRule).selectorText === 'html[data-dsh-mobile] [data-mobile-picker=workspace] > [role=presentation]:nth-child(3):last-child')!
+      && (rule as CSSStyleRule).selectorText === 'html[data-dsh-mobile] [data-mobile-picker=workspace] > [data-mobile-picker-footer]')!
     expect(pinned.style.borderTop).toBe('1px solid var(--mobile-edge)')
     document.documentElement.setAttribute('data-dsh-mobile', '')
-    document.body.innerHTML = '<div role="menu" data-mobile-picker="workspace"><div data-mobile-picker-chrome></div><div role="presentation"><button role="menuitem">Folder</button></div><div role="presentation"><button role="menuitem">Add workspace</button></div></div>'
+    document.body.innerHTML = '<div role="menu" data-mobile-picker="workspace"><div data-mobile-picker-chrome></div><span aria-hidden="true"></span><div role="presentation" data-mobile-picker-list><button role="menuitem">Folder</button></div><div role="presentation" data-mobile-picker-footer><button role="menuitem">Add workspace</button></div></div>'
     const regions = document.querySelectorAll<HTMLElement>('[role=presentation]')
     expect(getComputedStyle(regions[0]!).overflowY).toBe('auto')
     expect(getComputedStyle(regions[0]!).minHeight).toBe('0px')

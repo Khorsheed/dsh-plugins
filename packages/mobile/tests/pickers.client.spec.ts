@@ -42,3 +42,23 @@ it('separates nested preset options without depending on menu wrappers or changi
   second.click(); expect(action).toHaveBeenCalledOnce()
   pickers.sync(false); expect(second.hasAttribute('data-mobile-picker-divider')).toBe(false)
 })
+
+
+it('marks workspace list and footer across the host hidden submenu anchor and cleans them up', () => {
+  document.documentElement.setAttribute('data-dsh-mobile', '')
+  document.body.innerHTML = '<div data-phase="hero"><div><button aria-haspopup="menu"><svg></svg></button><span data-slot="conversation.hero.workspace"></span></div></div>'
+  const trigger = document.querySelector('button')!
+  pickers = new MobilePickers(document)
+  trigger.addEventListener('click', () => {
+    document.body.insertAdjacentHTML('beforeend', '<div role="menu"><span aria-hidden="true"></span><div role="presentation"><button role="menuitem">Folder</button></div><div role="presentation"><button role="menuitem">Add workspace</button></div></div>')
+  })
+  trigger.click()
+  pickers.sync(true)
+  const regions = document.querySelectorAll<HTMLElement>('[role=presentation]')
+  expect(regions[0]?.hasAttribute('data-mobile-picker-list')).toBe(true)
+  expect(regions[1]?.hasAttribute('data-mobile-picker-footer')).toBe(true)
+  expect(document.querySelector('[role=menu]')?.children[1]?.hasAttribute('data-mobile-picker-list')).toBe(false)
+  pickers.sync(false)
+  expect(regions[0]?.hasAttribute('data-mobile-picker-list')).toBe(false)
+  expect(regions[1]?.hasAttribute('data-mobile-picker-footer')).toBe(false)
+})
