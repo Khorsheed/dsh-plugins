@@ -25,6 +25,7 @@
     "src/member-feed.ts",
     "src/member-bridge.ts",
     "src/live-flush.ts",
+    "src/live-driver-switch.ts",
     "src/mirror-step.ts",
     "src/execution-records.ts",
     "src/execution-read.ts",

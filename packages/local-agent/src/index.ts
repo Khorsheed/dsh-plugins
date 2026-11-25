@@ -241,6 +241,8 @@ export { MemberConfigurationController } from './member-control.ts'
 export type { MemberConfigurationAdapter, MemberControlStorage, MemberControlRecord } from './member-control.ts'
 export { FileMemberControlStorage } from './member-control-storage.ts'
 export { LiveFlush, LIVE_FLUSH_INTERVAL_MS } from './live-flush.ts'
+export { LiveDriverGenerations } from './live-driver-switch.ts'
+export type { LiveDriverGeneration, LiveDriverSettings } from './live-driver-switch.ts'
 export {
   MIRROR_INTERRUPTED_TOOL_RESULT,
   appendMirrorContent,
