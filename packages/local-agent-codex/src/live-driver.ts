@@ -48,6 +48,7 @@ import {
   recordContextOccupancy,
   LiveStreamPublisher,
   LiveFlush,
+  LiveRoundScheduler,
   LIVE_FLUSH_INTERVAL_MS,
   type MirrorBlock,
 } from '@khorsheed/dsh-local-agent'
@@ -656,10 +657,8 @@ export class CodexLiveDriver {
   /** In-flight spawns by member: concurrent rounds share one, disposeAll waits them out. */
   private readonly ensuring = new Map<string, Promise<CodexLiveRuntime>>()
   private readonly idleTimers = new Map<string, NodeJS.Timeout>()
-  /** Per-member round serialization (the resume lock covers resume-vs-resume only). */
-  private readonly roundChains = new Map<string, Promise<unknown>>()
-  /** Rounds accepted and not yet settled, per member (a reload asked meanwhile waits for them). */
-  private readonly roundsInFlight = new Map<string, number>()
+  /** Per-member round serialization and in-flight accounting. */
+  private readonly rounds = new LiveRoundScheduler()
   /** The spec each member's runtime was last ensured with: a reload respawns from it. */
   private readonly lastSpecs = new Map<string, CodexLiveRoundSpec>()
   private channelBrokenAt: number | undefined
@@ -761,10 +760,10 @@ export class CodexLiveDriver {
   async drain(): Promise<void> {
     this.draining = true
     // Snapshot: rounds chain synchronously at startRound, so every accepted
-    // round is already in roundChains; anything later is refused.
-    const keys = new Set([...this.runtimes.keys(), ...this.ensuring.keys(), ...this.roundChains.keys()])
+    // round is already in the scheduler; anything later is refused.
+    const keys = new Set([...this.runtimes.keys(), ...this.ensuring.keys(), ...this.rounds.keys()])
     await Promise.all([...keys].map(async (key) => {
-      await (this.roundChains.get(key) ?? Promise.resolve()).catch(() => undefined)
+      await (this.rounds.tail(key) ?? Promise.resolve()).catch(() => undefined)
       await (this.ensuring.get(key) ?? Promise.resolve()).catch(() => undefined)
       await this.reclaim(key)
     }))
@@ -814,13 +813,13 @@ export class CodexLiveDriver {
    */
   reloadMember(key: string, hooks: { readonly onStart: () => void }): { readonly when: 'now' | 'after-round'; readonly done: Promise<'respawned' | 'no-process' | 'failed'> } | undefined {
     if (this.disposed || this.draining || !this.hasRuntime(key)) return undefined
-    const when = (this.roundsInFlight.get(key) ?? 0) > 0 ? 'after-round' : 'now'
-    const previous = this.roundChains.get(key) ?? Promise.resolve()
+    const when = (this.rounds.running(key)) > 0 ? 'after-round' : 'now'
+    const previous = this.rounds.tail(key) ?? Promise.resolve()
     const done = previous.catch(() => {}).then(async () => {
       hooks.onStart()
       return await this.reloadLocked(key)
     })
-    this.roundChains.set(key, done.catch(() => ({})))
+    this.rounds.link(key, done.catch(() => ({})))
     return { when, done }
   }
 
@@ -849,7 +848,7 @@ export class CodexLiveDriver {
    * driver is live and holds no process, spawn or round for the member.
    */
   canStartMember(key: string): boolean {
-    return !this.disposed && !this.draining && !this.disabled && !this.hasRuntime(key) && (this.roundsInFlight.get(key) ?? 0) === 0
+    return !this.disposed && !this.draining && !this.disabled && !this.hasRuntime(key) && (this.rounds.running(key)) === 0
   }
 
   /**
@@ -863,7 +862,7 @@ export class CodexLiveDriver {
   startMember(spec: CodexLiveRoundSpec): Promise<'respawned' | 'no-process' | 'failed'> {
     const key = String(spec.childSession.id)
     if (!this.canStartMember(key)) return Promise.resolve('no-process')
-    const previous = this.roundChains.get(key) ?? Promise.resolve()
+    const previous = this.rounds.tail(key) ?? Promise.resolve()
     const done = previous.catch(() => {}).then(async (): Promise<'respawned' | 'no-process' | 'failed'> => {
       if (!this.canStartMember(key)) return 'no-process'
       try {
@@ -874,7 +873,7 @@ export class CodexLiveDriver {
         return 'failed'
       }
     })
-    this.roundChains.set(key, done.catch(() => ({})))
+    this.rounds.link(key, done.catch(() => ({})))
     return done
   }
 
@@ -1138,18 +1137,7 @@ export class CodexLiveDriver {
       throw new LiveChannelUnavailableError('the live driver is draining (a settings change retired this generation)')
     }
     const key = String(spec.childSession.id)
-    const previous = this.roundChains.get(key) ?? Promise.resolve()
-    const round = previous.catch(() => {}).then(() => spec.operation === 'compact' ? this.compactLocked(request, spec) : this.startRoundLocked(request, spec))
-    this.roundsInFlight.set(key, (this.roundsInFlight.get(key) ?? 0) + 1)
-    this.roundChains.set(key, round.then(
-      handle => handle.result.catch(() => ({})),
-      () => ({}),
-    ).finally(() => {
-      const left = (this.roundsInFlight.get(key) ?? 1) - 1
-      if (left > 0) this.roundsInFlight.set(key, left)
-      else this.roundsInFlight.delete(key)
-    }))
-    return round
+    return await this.rounds.start(key, () => spec.operation === 'compact' ? this.compactLocked(request, spec) : this.startRoundLocked(request, spec))
   }
 
   /**

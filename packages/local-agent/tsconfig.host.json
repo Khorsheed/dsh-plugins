@@ -26,6 +26,7 @@
     "src/member-bridge.ts",
     "src/live-flush.ts",
     "src/live-driver-switch.ts",
+    "src/live-rounds.ts",
     "src/mirror-step.ts",
     "src/execution-records.ts",
     "src/execution-read.ts",
