@@ -45,7 +45,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { ClientRemote } from '@deepseek-ai/dsh-api-gateway/client'
 import canvasRemote from '@khorsheed/dsh-canvas/remote'
-import { followRemote } from './remote-follow.ts'
+import { followRemote, withSharedBoardFollow } from './remote-follow.ts'
 import type { CanvasRemote, CanvasTabInjected, CanvasTalkInjected } from './contract.ts'
 import { mergedDraft } from './quote.ts'
 import { CANVAS_KIND, CANVAS_TAB_ID, canvasDefinition } from './definition.ts'
@@ -406,14 +406,15 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
 
   const memberView = !!(globalThis as { __DSH_COLLABORATION_MEMBER__?: unknown }).__DSH_COLLABORATION_MEMBER__
   const sharedRemote = ctx.get('remote.canvas') as CanvasRemote | undefined
-  const sharedApi = sharedRemote === undefined ? undefined : Object.assign(Object.create(sharedRemote) as CanvasRemote, {
-    followSharedBoard: (sessionId: SessionId, signal: AbortSignal) => followRemote(
+  const sharedApi = sharedRemote === undefined ? undefined : withSharedBoardFollow(
+    sharedRemote,
+    (sessionId: SessionId, signal: AbortSignal) => followRemote(
       ctx.remote as ClientRemote,
       'canvas shared board',
       current => sharedRemote.followSharedBoard(sessionId, current),
       signal,
     ),
-  })
+  )
 
   // Stage two: the tab body and its chip, both under this package's id in the
   // keyed seats. The chip registers because the surface now holds more than the

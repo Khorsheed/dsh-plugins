@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { PanelRoot } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import { normalizeBoard, summarizeBoard, type SharedBoardSync, type SharedCanvas, type SharedCardEdit } from '../../types.ts'
-import type { CanvasRemote, CanvasTabProps } from '../contract.ts'
+import type { CanvasTabProps } from '../contract.ts'
+import type { SharedBoardRemote } from '../remote-follow.ts'
 import { CanvasTab } from './CanvasTab.tsx'
 import css from './CanvasTab.module.css'
 
-type Props = CanvasTabProps & { sharedApi?: CanvasRemote | undefined }
+type Props = CanvasTabProps & { sharedApi?: SharedBoardRemote | undefined }
 
 /** Supply the normal tab with the one board returned by the target's member endpoint. */
 export function SharedBoardTab(props: Props) {

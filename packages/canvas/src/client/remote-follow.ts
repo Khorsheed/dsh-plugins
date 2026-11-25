@@ -1,4 +1,23 @@
 import type { ClientRemote } from '@deepseek-ai/dsh-api-gateway/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { SharedBoardSync } from '../types.ts'
+import type { CanvasRemote } from './contract.ts'
+
+export type SharedBoardRemote = Omit<CanvasRemote, 'followSharedBoard'> & {
+  readonly followSharedBoard: (sessionId: SessionId, signal: AbortSignal) => AsyncIterable<SharedBoardSync>
+}
+
+/** Add the supervised follow as an own property, never through the Remote proxy's set trap. */
+export function withSharedBoardFollow(remote: CanvasRemote, follow: SharedBoardRemote['followSharedBoard']): SharedBoardRemote {
+  const composed = Object.create(remote) as SharedBoardRemote
+  Object.defineProperty(composed, 'followSharedBoard', {
+    value: follow,
+    configurable: true,
+    enumerable: true,
+    writable: true,
+  })
+  return composed
+}
 
 /** Supervise one baseline-first Remote stream, falling back to its raw iterable on older hosts. */
 export async function* followRemote<Frame extends { readonly baseline: boolean }>(
