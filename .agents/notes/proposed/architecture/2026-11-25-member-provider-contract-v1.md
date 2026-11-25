@@ -59,6 +59,12 @@ Before release, remove the legacy driver adapter, migration switches, obsolete e
 - No migration switches, dual writes, dead or consumer-less capabilities, or test-only legacy production paths remain.
 - All affected package suites, `pnpm gate`, real provider calls, mixed-provider Room flows and the real restart matrix pass in an isolated instance.
 
+## Implementation decisions
+
+- A fresh `run()` declares `member.create` (`{}` is enough); its omission means continuation, and an unknown continuation is refused instead of creating paid work. `reattach: false` remains supported. Providers record the first round's container target in the existing delegation record, so a continuation needs only the child id.
+- `LiveDriverGenerations` and `LiveRoundScheduler` replace the four private generation switches and round chains. There is no second public execution entry or fact store. Protocol-owned native self-turns, recovery, cancellation and mirror serialization remain in their adapters.
+- No persistent instruction channel is added. `SubagentStartRequest` and the providers have no consumer for one. First-dispatch briefing plus later deltas and the resumed CLI transcript preserve identity without resending the full briefing.
+
 ## Risks
 
 - A shared-core defect can affect every provider simultaneously. Provider-specific protocol ordering and a shared contract suite are mandatory.

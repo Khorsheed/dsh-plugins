@@ -59,6 +59,12 @@ local-agent 核心已经持有 activation 与持久执行账本，但 provider �
 - 不存在迁移开关、双写、无消费者的预留能力或只服务旧实现的测试型生产路径。
 - 所有受影响包测试、`pnpm gate`、真实 provider 调用、混合 provider 房间流程与真实重启矩阵均在隔离实例中通过。
 
+## 实现决策
+
+- 首次 `run()` 必须声明 `member.create`（空对象即可）；省略表示续接，未知续接会被拒绝，而不是意外创建一次付费执行。`reattach: false` 保留。provider 在现有 delegation 记录中保存首轮容器目标，因此续轮只需 child id。
+- `LiveDriverGenerations` 与 `LiveRoundScheduler` 替代四份私有代际开关与 round chain，没有第二个公开执行入口或事实源。协议自身的自开轮、恢复、取消与镜像串行仍由各适配器负责。
+- 不新增持久指令通道。`SubagentStartRequest` 与现有 provider 没有消费者。首轮简报、后续增量与恢复后的 CLI transcript 已能保留身份，无需重复发送完整简报。
+
 ## Risks
 
 - 共享核心缺陷会同时影响所有 provider，因此必须保留各协议顺序规则并运行共享契约测试。
