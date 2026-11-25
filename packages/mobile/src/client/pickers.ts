@@ -7,6 +7,7 @@ export class MobilePickers {
   private shade: HTMLElement | undefined
   private hidden: HTMLElement[] = []
   private separators: HTMLElement[] = []
+  private regions: { list: HTMLElement; footer: HTMLElement | undefined } | undefined
   constructor(private readonly doc: Document) { doc.addEventListener('click', this.click, true) }
   private readonly click = (event: Event) => {
     if (!this.doc.documentElement.hasAttribute('data-dsh-mobile')) return
@@ -49,16 +50,26 @@ export class MobilePickers {
       header.append(input)
     }
     menu.prepend(header); this.chrome = header
+    if (pending.kind === 'workspace') {
+      const list = menu.querySelector<HTMLElement>(':scope > [role="presentation"]')
+      const last = menu.lastElementChild
+      const footer = last instanceof HTMLElement && last !== list && last.getAttribute('role') === 'presentation' ? last : undefined
+      if (list) list.dataset.mobilePickerList = ''
+      if (footer) footer.dataset.mobilePickerFooter = ''
+      this.regions = list ? { list, footer } : undefined
+    }
     const shade = this.doc.createElement('div'); shade.dataset.mobilePickerShade = ''; shade.setAttribute('aria-hidden','true')
     // The official outside-pointer handler closes its menu, including focus restoration.
     menu.before(shade); this.shade = shade
   }
   private clear() {
     this.menu?.removeAttribute('data-mobile-picker'); this.chrome?.remove(); this.shade?.remove()
+    this.regions?.list.removeAttribute('data-mobile-picker-list')
+    this.regions?.footer?.removeAttribute('data-mobile-picker-footer')
     for (const el of this.hidden) el.hidden = false
     for (const el of this.separators) el.removeAttribute('data-mobile-picker-divider')
     this.separators = []
-    this.hidden = []; this.menu = undefined; this.chrome = undefined; this.shade = undefined; this.pending = undefined
+    this.hidden = []; this.menu = undefined; this.chrome = undefined; this.shade = undefined; this.pending = undefined; this.regions = undefined
   }
   dispose() { this.doc.removeEventListener('click', this.click, true); this.clear() }
 }

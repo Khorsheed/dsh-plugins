@@ -4,27 +4,29 @@ Status: implemented
 
 ## Problem
 
-On an iPhone, the workspace sheet painted “添加工作区…” between folder rows, including the next folder visibly crowded against it. The same Host footer was correct on iPad. Mobile already relied on a max-height flex menu and a scrolling middle presentation region, but the short bottom sheet did not give those regions a strong enough track constraint.
+On an iPhone, the workspace sheet painted “添加工作区…” between folder rows, with another folder visibly crowded against it. The same Host footer was correct on iPad. Direct inspection of the production DOM then showed a hidden, absolutely positioned submenu anchor between the header and the list: the list was the third child and the footer the fourth, while Mobile's CSS targeted `nth-child(2)` and `nth-child(3):last-child`. The list therefore retained `overflow: visible`; the grid added in the first attempt could not fix those unmatched child rules.
 
 ## Decision
 
-Short bottom sheets now use a three-row CSS grid: automatic header height, a `minmax(0, 1fr)` scrolling workspace list, and an automatic pinned footer. The rule applies only below 768 px wide or 600 px high. The existing middle-region overflow and footer divider remain in place.
+Short bottom sheets use a three-row CSS grid: automatic header height, a `minmax(0, 1fr)` scrolling workspace list, and an automatic pinned footer. The rule applies only below 768 px wide or 600 px high, leaving the iPad flex presentation unchanged.
 
-The iPad branch keeps its existing flex layout and centered geometry. Host menu structure, workspace data, search filtering, add action, selection callbacks and directory flow are unchanged.
+`MobilePickers` explicitly marks the first direct presentation region as `data-mobile-picker-list` and a distinct last presentation region as `data-mobile-picker-footer`. CSS uses those markers instead of child positions, and disposal removes them. The hidden submenu anchor can remain absolutely positioned without changing list/footer ownership. Host menu structure, workspace data, search filtering, actions and directory flow are unchanged.
 
 ## Alternatives considered
 
+**Keep positional selectors.** Production inspection disproved this option: the hidden anchor makes the intended list/footer positions unstable. Explicit ownership markers are required.
+
 **Force every workspace sheet to 75dvh.** A definite height would constrain flex children but leave mostly empty sheets for users with few workspaces. Grid preserves intrinsic height until the maximum is needed.
 
-**Apply the grid at every viewport.** The iPad layout was already correct, so the new display mode is scoped to the short bottom-sheet branch only.
+**Apply the grid at every viewport.** The iPad layout was already correct, so the new display mode remains scoped to the short bottom-sheet branch.
 
-**Move the add action into the search header.** This would discard the Host's footer ownership and make filtering and long titles harder to lay out. The fix keeps the existing operation in its intended footer.
+**Move the add action into the search header.** This would discard the Host's footer ownership and make filtering and long titles harder to lay out.
 
 ## Consequences
 
 Only the workspace list scrolls. “添加工作区…” stays below it with its own divider and spacing instead of sharing the folder overflow region. Short preset menus and the iPad workspace presentation do not change.
 
-Mobile builds and all 202 tests pass, with three environment-dependent tests skipped. The regression pins the short-screen media query, explicit grid tracks, scrolling region, footer divider, and absence of the new display mode from the iPad media query. A real-browser geometry fixture at 390×844 measured the last folder bottom and list viewport bottom at 752 px, with the footer starting at 760 px; at 1366×1024 the menu remained flex with its previous 720 px maximum and centered transform. Actual iPhone WebKit acceptance remains a device check, not something claimed from Chromium.
+Mobile builds and all 203 tests pass, with three environment-dependent tests skipped. Coverage includes the real hidden-anchor DOM shape, marker assignment and cleanup, explicit grid tracks, scrolling, footer divider, and the unchanged iPad media query. Applying those markers and rules to the actual production menu at 390×844 changed the list to `overflow-y: auto`; after scrolling, the last folder and list both ended at 754 px, the footer began at 762 px, and its divider measured 1 px. This verifies the production DOM/CSS interaction directly, but does not substitute for final iPhone WebKit acceptance.
 
 ## Related
 
