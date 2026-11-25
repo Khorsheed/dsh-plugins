@@ -98,3 +98,32 @@ describe('mobile composer menu material', () => {
     expect(materialStyle.getPropertyValue('--dsw-menu-backdrop-filter')).toBe('none')
   })
 })
+
+
+describe('mobile workspace picker footer', () => {
+  it('uses explicit header, scrolling list and pinned-action rows only on short sheets', () => {
+    const style = document.createElement('style')
+    style.dataset.mobileTestStyle = ''
+    style.textContent = MOBILE_CSS
+    document.head.append(style)
+    const media = Array.from(style.sheet!.cssRules).find((rule): rule is CSSMediaRule => rule.type === CSSRule.MEDIA_RULE
+      && (rule as CSSMediaRule).conditionText.replaceAll(' ', '') === '(max-width:767px),(max-height:599px)')
+    expect(media).toBeDefined()
+    const short = Array.from(media!.cssRules).find((rule): rule is CSSStyleRule => rule.type === CSSRule.STYLE_RULE
+      && (rule as CSSStyleRule).selectorText === 'html[data-dsh-mobile] [data-mobile-picker=workspace]')!
+    expect(short.style.display).toBe('grid')
+    expect(short.style.gridTemplateRows).toBe('auto minmax(0,1fr) auto')
+    const centered = Array.from(style.sheet!.cssRules).find((rule): rule is CSSMediaRule => rule.type === CSSRule.MEDIA_RULE
+      && (rule as CSSMediaRule).conditionText.replaceAll(' ', '') === '(min-width:768px)and(min-height:600px)')!
+    expect(Array.from(centered.cssRules).some(rule => rule.cssText.includes('display:grid'))).toBe(false)
+
+    const pinned = Array.from(style.sheet!.cssRules).find((rule): rule is CSSStyleRule => rule.type === CSSRule.STYLE_RULE
+      && (rule as CSSStyleRule).selectorText === 'html[data-dsh-mobile] [data-mobile-picker=workspace] > [role=presentation]:nth-child(3):last-child')!
+    expect(pinned.style.borderTop).toBe('1px solid var(--mobile-edge)')
+    document.documentElement.setAttribute('data-dsh-mobile', '')
+    document.body.innerHTML = '<div role="menu" data-mobile-picker="workspace"><div data-mobile-picker-chrome></div><div role="presentation"><button role="menuitem">Folder</button></div><div role="presentation"><button role="menuitem">Add workspace</button></div></div>'
+    const regions = document.querySelectorAll<HTMLElement>('[role=presentation]')
+    expect(getComputedStyle(regions[0]!).overflowY).toBe('auto')
+    expect(getComputedStyle(regions[0]!).minHeight).toBe('0px')
+  })
+})
