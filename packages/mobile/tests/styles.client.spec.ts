@@ -5,6 +5,7 @@ import { MOBILE_CSS } from '../src/client/styles.ts'
 afterEach(() => {
   document.head.querySelectorAll('[data-mobile-test-style]').forEach(style => style.remove())
   document.documentElement.removeAttribute('data-dsh-mobile')
+  document.body.removeAttribute('data-ds-dark-theme')
   document.body.innerHTML = ''
 })
 
@@ -56,5 +57,44 @@ describe('mobile hero geometry', () => {
     document.body.innerHTML = '<div role="menu" data-mobile-picker="preset"><button role="menuitem"><span><span><span>标准模式</span><span>处理代码、文件和资料，适合大多数任务。</span></span></span></button></div>'
     const copy = document.querySelector<HTMLElement>('[role=menuitem] > span > span:first-child')!
     expect(getComputedStyle(copy).maxWidth).toBe('none')
+  })
+})
+
+
+describe('mobile composer menu material', () => {
+  it.each([
+    { name: 'light', dark: false, face: 'rgb(255, 255, 255)', translucent: 'rgba(248, 249, 250, 0.7)' },
+    { name: 'dark', dark: true, face: 'rgb(48, 49, 54)', translucent: 'rgba(48, 49, 54, 0.64)' },
+  ])('keeps the coordinator menu opaque in $name theme', ({ dark, face, translucent }) => {
+    const style = document.createElement('style')
+    style.dataset.mobileTestStyle = ''
+    style.textContent = `
+      body {
+        --dsw-alias-button-floating-fill: ${face};
+        --dsw-menu-surface-fill: ${translucent};
+        --dsw-menu-backdrop-filter: blur(20px);
+      }
+      [data-testid="menu-material"] {
+        background-color: var(--dsw-menu-surface-fill);
+        backdrop-filter: var(--dsw-menu-backdrop-filter);
+      }
+    ` + MOBILE_CSS
+    document.head.append(style)
+    document.documentElement.setAttribute('data-dsh-mobile', '')
+    if (dark) document.body.setAttribute('data-ds-dark-theme', '')
+    document.body.innerHTML = '<div data-composer-card><div role="menu"><div data-testid="menu-material"></div></div></div>'
+    const menu = document.querySelector<HTMLElement>('[role="menu"]')!
+    const material = document.querySelector<HTMLElement>('[data-testid="menu-material"]')!
+    const bodyStyle = getComputedStyle(document.body)
+    const menuStyle = getComputedStyle(menu)
+    const materialStyle = getComputedStyle(material)
+    expect(bodyStyle.getPropertyValue('--dsw-alias-button-floating-fill').replaceAll(' ', '')).toBe(face.replaceAll(' ', ''))
+    expect(bodyStyle.getPropertyValue('--mobile-face')).toBe('var(--dsw-alias-button-floating-fill,#fff)')
+    expect(menuStyle.position).toBe('fixed')
+    expect(menuStyle.getPropertyValue('--dsw-menu-surface-fill')).toBe('var(--mobile-face)')
+    expect(menuStyle.getPropertyValue('--dsw-menu-backdrop-filter')).toBe('none')
+    expect(menuStyle.backgroundColor).toBe('var(--mobile-face)')
+    expect(materialStyle.getPropertyValue('--dsw-menu-surface-fill')).toBe('var(--mobile-face)')
+    expect(materialStyle.getPropertyValue('--dsw-menu-backdrop-filter')).toBe('none')
   })
 })
