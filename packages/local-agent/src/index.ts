@@ -18,6 +18,7 @@
  */
 
 import { attachMemberWorkspace } from './member-workspace.ts'
+import { memberCapabilities, type LocalAgentMemberCapabilities } from './member-capabilities.ts'
 import { assertExecutionAuthority } from './participant-authority.ts'
 export { participantMessageSource } from './participant-authority.ts'
 import type { LocalAgentExecutionAuthority } from './types.ts'
@@ -265,6 +266,8 @@ export { settingsFace, vol } from './settings-face.ts'
 export { readCardSettings, writeCardSettings, CARD_SETTINGS_FILE } from './card-settings.ts'
 export type { CardSettings, CardSettingValue } from './card-settings.ts'
 export type { SettingsFace } from './settings-face.ts'
+export { memberCapabilities } from './member-capabilities.ts'
+export type { LocalAgentCapabilityHost, LocalAgentMemberCapabilities } from './member-capabilities.ts'
 
 export {
   CLI_VERSION_FAILURE_TTL_MS,
@@ -2546,6 +2549,10 @@ export class LocalAgentRegistry {
 
   /** Listener lifecycle owns this flag; it is never persisted across host restarts. */
   setMemberBridgeAvailable(available: boolean): void { this.memberBridgeAvailable = available }
+
+  capabilitiesOf(childSessionId: string, executionId?: string): LocalAgentMemberCapabilities {
+    return memberCapabilities(this.ctx, this, childSessionId, executionId)
+  }
 
   /** Transport/readiness capability only; authenticated generation needs separate acceptance. */
   canCoordinateRoom(childSessionId: string): boolean {

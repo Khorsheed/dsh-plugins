@@ -66,6 +66,21 @@ export function withRunEntry<T extends ScriptedStub>(stub: T, ctx?: Context): T 
     const row = rowsOf(child).find(entry => entry.id === id)
     if (row !== undefined) { row.status = status; if (error !== undefined) row.error = error }
   }
+  if (stub.capabilitiesOf === undefined) {
+    stub.capabilitiesOf = (child: string, executionId?: string) => ({
+      prepare: typeof stub.prepareMember === 'function',
+      coordinate: typeof stub.canCoordinateRoom === 'function' && (stub.canCoordinateRoom as (id: string) => boolean)(child),
+      continuation: true,
+      queue: true,
+      steer: executionId === undefined || typeof stub.steerCapability !== 'function' ? 'unsupported' : (stub.steerCapability as (child: string, execution: string) => string)(child, executionId),
+      interrupt: true,
+      reloadProcess: false,
+      startProcess: false,
+      backgroundTasks: typeof stub.memberBackgroundTasks === 'function',
+      modelSelection: false,
+      modeTools: false,
+    })
+  }
   if (stub.readMemberInbox === undefined) {
     stub.readMemberInbox = (child: string) => ({ memberId: child, paused: false, messages: rowsOf(child).map(row => ({ ...row })) })
   }

@@ -1,0 +1,68 @@
+# Agent Note: Member Provider Contract v1
+
+Status: proposed
+
+## Problem
+
+The local-agent core already owns activation and a durable execution ledger, but provider-specific lifecycle code and Room's collaboration code still overlap. Capability discovery is spread across optional-method probes and UI branches. Room's first-dispatch briefing is assembled inside execution paths, so transport and content are difficult to verify independently. `eval`, Context Lens, Desk plugins, collaboration, mobile, TaskPilot and ankh-guard all consume related public surfaces, so changing only Room and the providers would leave the ecosystem with incompatible execution facts.
+
+The migration must reduce maintenance rather than add another abstraction layer. It must not leave two execution systems, two sources of truth, speculative capabilities or a permanent migration switch.
+
+## Proposal
+
+Ship one Member Provider Contract v1 in phases, with each phase deleting the implementation it replaces.
+
+### Public compatibility boundary
+
+- `localAgent.run`, cancellation, steering and read APIs are the single execution entry. Migrate `eval` directly to `run`; remove `start`/`resume` after the internal and published-consumer audit rather than retaining permanent wrappers.
+- Keep `local-agent/execution`, `executionId`, `cause/task`, `turns`, `unrecorded`, mirror-step boundaries, usage locations and Room's journal/Remote relationships stable. New projections are derived read models, never a second writer of execution facts.
+- Keep `roomModes`, `dsh.agent.desk`, desk events, member/run ids, participant authority, Remote request/response shapes and host-process facts stable unless an additive, consumer-reviewed change is required.
+- Durable log and ledger readers remain centralized compatibility code. They are not migration scaffolding and are not deleted as dead code.
+
+### Capabilities
+
+Introduce a core-owned capabilities query with static provider declarations and execution-scoped dynamic answers. Migrate read-only UI and Room branches first, then execution call sites. Remove method-presence guesses and provider-specific UI fallbacks. Every advertised capability needs a behavior test proving it.
+
+### Briefing
+
+Extract Room briefing construction into a pure prompt package. The first migration preserves model input byte-for-byte, including first-dispatch content, subsequent deltas, notifications, held reports and private-instruction isolation. Only implement a persistent instruction channel for a provider that really consumes it; otherwise keep the unified first-dispatch path and do not ship a speculative capability field.
+
+### Execution and eval
+
+Complete the unified execution request so it covers fresh/resume intent, `scope`, `exec`, `configurationLock`, model, effort, cwd, cause/task, idempotency keys, callbacks and cancellation. Migrate `cell-once`, `readiness` and `judge` directly to `run`, proving frozen configuration, child identity and evidence/readback correlation. Remove `start`/`resume` after all consumers are migrated; published consumers, if any, require a bounded deprecation rather than a permanent adapter.
+
+### Providers
+
+Introduce a unified internal driver behind `LocalAgentRegistry.run`. A legacy driver adapter is development-only. Migrate the one-shot exec path, then Kimi live, dsh live, and finally Codex/Claude live. For each provider, require contract tests and real execution evidence before deleting its old lifecycle, recovery, cancellation, progress mapping and obsolete tests. The core owns identity, idempotent admission, FIFO, activation disposal, execution records and restart reconciliation. Providers own protocol transport and event translation only.
+
+### Cross-plugin verification and cleanup
+
+Run new-producer/current-consumer contract tests for Context Lens, eval, collaboration, Desk plugins and agent-nav, TaskPilot, mobile and ankh-guard. Verify canvas plus one resource-bound plugin end to end, including stand-in creation/disposal. Validate concurrent mixed-provider Rooms, coordinator handoff, queue/steer/cancel, questions, approvals, compaction, self-started rounds, background tasks, and restart during queued/running/waiting/held-report states.
+
+Before release, remove the legacy driver adapter, migration switches, obsolete exports, dead prompt paths, provider lifecycle remnants and production code referenced only by deleted tests. Keep only actual consumers and centralized durable-data compatibility. Finish with package builds/tests, `pnpm gate`, tarball fresh/upgrade checks, real provider acceptance and an isolated-instance verification matrix.
+
+## Alternatives considered
+
+- **Replace Room with official spawn.** Spawn is useful for independent preset specialists, but it does not provide Room's shared collaboration, durable plans, provider bridge or plugin Desk. It is not a drop-in maintenance shortcut.
+- **Keep permanent `start`/`resume` wrappers.** This avoids immediate consumer edits but preserves an unnecessary second public vocabulary. Since `eval` can migrate, wrappers are only a bounded deprecation option for published consumers, not the target state.
+- **Migrate everything in one release-sized change.** This mixes protocol, lifecycle, prompt and data-contract regressions, making failures unreviewable. Phased migrations with deletion gates are required.
+- **Add abstractions without deleting old paths.** This increases code and operational ambiguity and is explicitly a failed outcome, not a partial success.
+
+## Acceptance criteria
+
+- `run` is the only execution entry; `start`/`resume` and the legacy driver adapter are absent.
+- Every provider has one protocol adapter and no private queue, recovery, cancellation or terminal-state machine.
+- Capabilities have one core authority and every advertised value is behavior-tested.
+- Briefing has one assembly source, byte-stable during the compatibility migration, with no consumer-less persistent channel.
+- New execution logs are readable by the current Context Lens, while old logs and ledgers remain readable by the new implementation.
+- `eval` uses `run` with full configuration fidelity; Desk, collaboration, TaskPilot, mobile and ankh-guard retain their public behavior or receive explicit additive adapters.
+- No migration switches, dual writes, dead or consumer-less capabilities, or test-only legacy production paths remain.
+- All affected package suites, `pnpm gate`, real provider calls, mixed-provider Room flows and the real restart matrix pass in an isolated instance.
+
+## Risks
+
+- A shared-core defect can affect every provider simultaneously. Provider-specific protocol ordering and a shared contract suite are mandatory.
+- Restart or retry can duplicate paid or externally visible work if idempotency or activation ownership changes. Real restart verification is a release blocker.
+- Prompt transport changes can alter effective context and transcript/Lens projections. Text and transport must not change in the same step.
+- Deleting public APIs can break unseen consumers. Published-surface review and a bounded deprecation are required where applicable.
+- A migration that stops with legacy and new paths coexisting would be worse than the current system. No production deployment is allowed in that state.

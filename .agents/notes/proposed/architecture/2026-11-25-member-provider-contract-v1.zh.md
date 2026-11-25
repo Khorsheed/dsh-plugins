@@ -1,0 +1,68 @@
+# Agent Note: Member Provider Contract v1
+
+Status: proposed
+
+## Problem
+
+local-agent 核心已经持有 activation 与持久执行账本，但 provider 特有的生命周期代码与 Room 的协作代码仍有重叠。能力发现散落在可选方法探测和 UI 分支里。Room 首次派发的简报嵌在执行路径中，导致投递方式与内容难以独立验证。`eval`、Context Lens、Desk 插件、collaboration、mobile、TaskPilot 与 ankh-guard 都消费相关公开面，因此只改 Room 和 provider 会让整个生态的执行事实失去兼容性。
+
+这次迁移必须降低维护成本，而不是再增加一层抽象。不能留下两套执行系统、两份事实源、没有真实消费者的能力或永久迁移开关。
+
+## Proposal
+
+以 Member Provider Contract v1 分阶段交付，每个阶段删除它替代的旧实现。
+
+### 公共兼容边界
+
+- `localAgent.run`、取消、插话与读取 API 是唯一执行入口。`eval` 直接迁移到 `run`；完成仓内与公开发布消费者审计后删除 `start`/`resume`，不保留永久包装。
+- 保持 `local-agent/execution`、`executionId`、`cause/task`、`turns`、`unrecorded`、镜像步边界、用量位置与 Room 的日志/Remote 关联稳定。新 Projection 只是派生读模型，绝不成为第二份执行事实写入源。
+- 保持 `roomModes`、`dsh.agent.desk`、Desk 事件、member/run id、参与者授权、Remote 请求响应形状与宿主进程事实稳定，除非消费者共同评审后做增量修改。
+- 持久日志与账本读取兼容集中管理。它们不是迁移脚手架，不能按死代码删除。
+
+### Capabilities
+
+由核心提供统一能力查询：静态 provider 声明与 execution 级动态答案。先迁移只读 UI 和 Room 分支，再迁移执行调用。删除方法存在性猜测和 provider 特有 UI 降级。每个声明支持的能力都必须有行为测试证明。
+
+### 简报
+
+把 Room 简报构造提取为纯 prompt package。首次迁移逐字保持模型输入，包括首次派发内容、后续增量、通知、held reports 与私有指令隔离。只有真实消费持久指令通道的 provider 才实现该通道；否则保留统一后的 first-dispatch，不交付没有消费者的 capability 字段。
+
+### 执行与 eval
+
+补全统一执行请求，使其覆盖 fresh/resume 意图、`scope`、`exec`、`configurationLock`、model、effort、cwd、cause/task、幂等 key、回调与取消。将 `cell-once`、`readiness`、`judge` 直接迁到 `run`，验证冻结配置、子会话身份和证据/readback 关联。所有消费者迁完后删除 `start`/`resume`；若存在公开发布消费者，只允许有边界的废弃期，不保留永久适配器。
+
+### Providers
+
+在 `LocalAgentRegistry.run` 内引入统一内部 driver。Legacy driver adapter 只存在于开发期。迁移顺序为一次性 exec 公共路径、Kimi live、dsh live、Codex/Claude live。每家必须先通过契约测试和真实执行，再删除旧生命周期、恢复、取消、进度映射和失效测试。核心负责身份、幂等准入、FIFO、activation 释放、执行记录与重启对账；provider 只负责协议传输与事件转换。
+
+### 跨插件验证与清理
+
+为新生产者/当前消费者运行契约测试，覆盖 Context Lens、eval、collaboration、Desk 插件与 agent-nav、TaskPilot、mobile、ankh-guard。对 canvas 和另一个资源绑定插件做端到端验证，包括 stand-in 创建/销毁。验证混合 provider 房间并发、协调者交接、queue/steer/cancel、提问、审批、compaction、自开轮、后台任务，以及 queued/running/等待交互/held report 状态下的重启。
+
+发布前删除 legacy driver adapter、迁移开关、失效导出、死简报路径、provider 生命周期残余和只被已删除测试引用的生产代码。只保留真实消费者与集中的持久数据兼容。最后运行相关包 build/test、`pnpm gate`、tarball 全新/升级检查、真实 provider 验收与隔离实例验证矩阵。
+
+## Alternatives considered
+
+- **用官方 spawn 替换 Room。** spawn 适合独立 preset specialist，但不提供 Room 的共享协作、持久计划、provider 桥与插件 Desk，不能直接降低这套协作语义的维护成本。
+- **永久保留 `start`/`resume` 包装。** 这能避免立即修改消费者，却保留第二个公开执行词汇。既然 `eval` 可以迁移，包装只允许作为已发布消费者的有边界废弃方案，不是目标状态。
+- **一次性完成全部迁移。** 协议、生命周期、提示词与数据契约回归混在一起，失败无法有效审查，因此必须分阶段并设置删除门禁。
+- **只增加抽象而不删除旧路径。** 这会增加代码与运维歧义，明确属于失败结果，而不是部分成功。
+
+## Acceptance criteria
+
+- `run` 是唯一执行入口，`start`/`resume` 与 legacy driver adapter 均不存在。
+- 每家 provider 只有一个协议适配器，不再私有维护队列、恢复、取消或终态状态机。
+- Capabilities 只有一个核心权威来源，所有声明值都有行为测试。
+- 简报只有一个组装源，兼容迁移期间保持逐字一致，不存在没有消费者的持久通道。
+- 新执行日志可被当前 Context Lens 正确读取，旧日志与账本可被新实现正确读取。
+- `eval` 以完整配置保真使用 `run`；Desk、collaboration、TaskPilot、mobile 与 ankh-guard 保持公开行为，或获得明确的增量适配。
+- 不存在迁移开关、双写、无消费者的预留能力或只服务旧实现的测试型生产路径。
+- 所有受影响包测试、`pnpm gate`、真实 provider 调用、混合 provider 房间流程与真实重启矩阵均在隔离实例中通过。
+
+## Risks
+
+- 共享核心缺陷会同时影响所有 provider，因此必须保留各协议顺序规则并运行共享契约测试。
+- 如果幂等或 activation 所有权改变，重启/重试可能重复付费工作或外部副作用，真实重启验证是发布阻断项。
+- 提示词投递变化会改变有效上下文与 transcript/Lens 投影，文本与传输方式不能在同一步改变。
+- 删除公开 API 可能破坏未见消费者，必要时必须先做发布面审计与有边界的废弃。
+- 如果迁移停在新旧路径共存状态，维护成本会比当前系统更高，因此该状态不得部署生产。
