@@ -3232,3 +3232,50 @@ textarea.input { resize: vertical; font: inherit; line-height: 1.5; }
   color: var(--dsw-alias-label-secondary);
   font-size: var(--dsh-panel-text-meta, 12px);
 }
+
+.voiceRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 6px;
+}
+.voiceHint {
+  flex: 1;
+  min-width: 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--dsh-panel-text-meta, 12px);
+}
+.voiceMic {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 50%;
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+.voiceMic:hover:not(:disabled) { color: var(--lib-accent); border-color: var(--lib-accent); }
+.voiceMic:disabled { opacity: .45; cursor: default; }
+.voiceInserted {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--dsw-alias-brand-primary-soft);
+  color: var(--lib-accent);
+  font-size: var(--dsh-panel-text-meta, 12px);
+}
+.voiceInserted button {
+  margin-left: auto;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

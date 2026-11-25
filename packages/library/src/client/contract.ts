@@ -9,6 +9,7 @@
  */
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { SpeechRemote } from '@khorsheed/dsh-client-ui-voice-input/src/speech.ts'
 import type {
   GlobalStandardProps, InjectFace, PropsLocale, PropsStore,
 } from '@deepseek-ai/dsh-client-ui-slots'
@@ -52,6 +53,8 @@ type Answer<T> = Promise<RemoteResult<LibraryOutcome<T>>>
  * pane cannot perform itself (priming the conversation, binding the session).
  */
 export interface LibraryPaneInjected {
+  /** The host's optional speech Remote (probed, never injected): voice input hides itself without it. */
+  voice: SpeechRemote | undefined
   listProjects: () => Promise<RemoteResult<{ projects: LibraryProjectSummary[] }>>
   getProject: (id: string) => Answer<{ project: LibraryProjectSummary; resources: LibraryResource[] }>
   createProject: (request: { name: string; template: LibraryTemplate; goal?: string }) => Answer<{ project: LibraryProject }>
