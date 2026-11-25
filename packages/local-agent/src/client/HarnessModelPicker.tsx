@@ -21,9 +21,8 @@ export interface HarnessModelPickerProps {
   disabled?: boolean | undefined
   defaultLabel?: string | undefined
   /**
-   * Present = render as form fields (a labelled model select, plus an effort
-   * select when `effort` is present) in the host form's own classes, instead
-   * of the drill-down menu — for a dialog whose other fields are selects.
+   * Present = render as form fields (anchored model and effort option menus)
+   * in the host form's own classes, instead of the drill-down menu.
    */
   fields?: { field?: string | undefined; label?: string | undefined; select?: string | undefined; row?: string | undefined } | undefined
   t: ConfigurationTranslate
@@ -62,7 +61,7 @@ export function HarnessModelPicker({ face, value, onChange, effort, disabled, fi
     if (!value && !disabled && first) onChange(first.value)
   }, [directory, value, disabled, onChange])
   const entry = directory?.entries.find(entry => entry.value === value)
-  if (fields !== undefined) return <ModelSelects directory={directory} error={error} value={value} onChange={onChange} effort={effort} disabled={disabled} classes={fields} t={t} />
+  if (fields !== undefined) return <ModelFormFields directory={directory} error={error} value={value} onChange={onChange} effort={effort} disabled={disabled} classes={fields} t={t} />
   return <details ref={menu.root} className={`${css.root} ${css.settings}`} open={open} onToggle={event => setOpen(event.currentTarget.open)}>
     <summary aria-label={t('configuration.model')} aria-expanded={open}><span className={css.triggerLabel}>{entry?.label ?? (value || t('configuration.choose'))}</span></summary>
     {open && <div ref={menu.panel} className={css.panel} style={menu.style}>
@@ -81,8 +80,61 @@ export function HarnessModelPicker({ face, value, onChange, effort, disabled, fi
   </details>
 }
 
-/** The form-field face: a model select and, when asked, the model's effort select ('' = the model's default). */
-function ModelSelects({ directory, error, value, onChange, effort, disabled, classes, t }: {
+interface FormOption {
+  readonly value: string
+  readonly label: string
+  readonly description?: string | undefined
+}
+
+function FormSelect({ label, value, selectedValue = value, placeholder, options, disabled, onChange, classes, searchLabel, t }: {
+  readonly label: string
+  readonly value: string
+  readonly selectedValue?: string | undefined
+  readonly placeholder: string
+  readonly options: readonly FormOption[]
+  readonly disabled: boolean
+  readonly onChange: (value: string) => void
+  readonly classes: NonNullable<HarnessModelPickerProps['fields']>
+  readonly searchLabel?: string | undefined
+  readonly t: ConfigurationTranslate
+}) {
+  const menu = useConfigurationMenu('below')
+  const [query, setQuery] = useState('')
+  const { setOpen } = menu
+  useEffect(() => { if (disabled) setOpen(false) }, [disabled, setOpen])
+  const needle = query.trim().toLowerCase()
+  const shown = searchLabel === undefined || needle === '' ? options : options.filter(option => `${option.label} ${option.value}`.toLowerCase().includes(needle))
+  return <label className={classes.field}>
+    <span className={classes.label}>{label}</span>
+    <details ref={menu.root} className={`${css.root} ${css.settings} ${css.formSelect} ${classes.select ?? ''}`} open={menu.open} onToggle={event => {
+      const next = event.currentTarget.open
+      if (disabled) {
+        event.currentTarget.open = false
+        setOpen(false)
+      } else {
+        setOpen(next)
+        if (!next) setQuery('')
+      }
+    }}>
+      <summary role="combobox" aria-label={label} aria-expanded={menu.open} aria-haspopup="listbox" aria-disabled={disabled}>
+        <span className={css.triggerLabel}>{value || placeholder}</span>
+      </summary>
+      {menu.open && <div ref={menu.panel} className={css.panel} style={menu.style}>
+        {searchLabel !== undefined && <input aria-label={searchLabel} placeholder={searchLabel} value={query} onChange={event => { setQuery(event.target.value) }} />}
+        <div className={css.candidates} role="listbox" aria-label={label}>
+          {shown.map(option => <button key={option.value} type="button" role="option" aria-selected={option.value === selectedValue} onClick={() => { onChange(option.value); setOpen(false); setQuery('') }}>
+            <span className={css.optionLabel}><strong>{option.label}</strong>{option.value === selectedValue && <span aria-hidden="true" className={css.check}>✓</span>}</span>
+            {option.description !== undefined && <small>{option.description}</small>}
+          </button>)}
+          {shown.length === 0 && <span>{t('configuration.empty')}</span>}
+        </div>
+      </div>}
+    </details>
+  </label>
+}
+
+/** The form-field face: model and effort choices in anchored menus ('' = the model's default effort). */
+function ModelFormFields({ directory, error, value, onChange, effort, disabled, classes, t }: {
   directory: LocalAgentModelDirectory | undefined
   error: string | undefined
   value: string
@@ -93,34 +145,24 @@ function ModelSelects({ directory, error, value, onChange, effort, disabled, cla
   t: ConfigurationTranslate
 }) {
   const entries = directory?.entries ?? []
-  // The chosen model stays listed even when the directory hides it.
   const shown = entries.filter(entry => !entry.hidden || entry.value === value)
-  const reasoning = entries.find(entry => entry.value === value)?.reasoning
-  const options = reasoning?.options ?? []
-  const defaultEffort = options.find(option => option.value === reasoning?.default)?.label ?? reasoning?.default
+  const modelOptions = shown.map(entry => ({ value: entry.value, label: entry.label, description: entry.resolvedModel === undefined ? entry.value : `${entry.value} → ${entry.resolvedModel}` }))
+  if (directory !== undefined && value !== '' && !shown.some(entry => entry.value === value || entry.resolvedModel === value)) modelOptions.unshift({ value, label: value, description: value })
+  const currentEntry = entries.find(entry => entry.value === value || entry.resolvedModel === value)
+  const options = currentEntry?.reasoning?.options ?? []
+  const defaultEffort = options.find(option => option.value === currentEntry?.reasoning?.default)?.label ?? currentEntry?.reasoning?.default
   const pickModel = (next: string): void => {
     onChange(next)
-    // An effort the next model does not offer falls back to its default.
     const nextOptions = entries.find(entry => entry.value === next)?.reasoning?.options ?? []
     if (effort !== undefined && effort.value !== '' && !nextOptions.some(option => option.value === effort.value)) effort.onChange('')
   }
   return <div className={classes.row}>
-    <label className={classes.field}>
-      <span className={classes.label}>{t('configuration.model')}</span>
-      <select className={classes.select} aria-label={t('configuration.model')} value={value} disabled={disabled || directory === undefined} onChange={event => { pickModel(event.target.value) }}>
-        {directory === undefined && <option value={value}>{value || t('loading')}</option>}
-        {directory !== undefined && value === '' && <option value="">{t('configuration.choose')}</option>}
-        {directory !== undefined && value !== '' && !shown.some(entry => entry.value === value) && <option value={value}>{value}</option>}
-        {shown.map(entry => <option key={entry.value} value={entry.value}>{entry.label}</option>)}
-      </select>
-      {error !== undefined && <span role="alert">{error}</span>}
-    </label>
-    {effort !== undefined && <label className={classes.field}>
-      <span className={classes.label}>{t('configuration.effort')}</span>
-      <select className={classes.select} aria-label={t('configuration.effort')} value={effort.value} disabled={disabled || options.length === 0} onChange={event => { effort.onChange(event.target.value) }}>
-        <option value="">{defaultEffort === undefined ? t('configuration.effortDefault') : `${t('configuration.effortDefault')}（${defaultEffort}）`}</option>
-        {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-      </select>
-    </label>}
+    <FormSelect label={t('configuration.model')} value={currentEntry?.label ?? value} selectedValue={currentEntry?.value ?? value} placeholder={directory === undefined ? t('loading') : t('configuration.choose')} options={modelOptions} disabled={disabled || directory === undefined} onChange={pickModel} classes={classes} searchLabel={t('configuration.search')} t={t} />
+    {error !== undefined && <span role="alert">{error}</span>}
+    {effort !== undefined && <>
+      <FormSelect label={t('configuration.effort')} value={options.find(option => option.value === effort.value)?.label ?? (effort.value === '' ? defaultEffort === undefined ? t('configuration.effortDefault') : `${t('configuration.effortDefault')}（${defaultEffort}）` : effort.value)} selectedValue={effort.value}
+        placeholder={t('configuration.effortDefault')} options={[{ value: '', label: defaultEffort === undefined ? t('configuration.effortDefault') : `${t('configuration.effortDefault')}（${defaultEffort}）` }, ...options]} disabled={disabled || options.length === 0} onChange={effort.onChange} classes={classes} t={t} />
+      {options.length === 0 && directory !== undefined && <small role="status">{t('configuration.effortUnknown')}</small>}
+    </>}
   </div>
 }

@@ -801,6 +801,28 @@ describe('MembersView', () => {
     expect(await screen.findByText('已保存，ada 这一轮结束后用新的模型和强度')).toBeDefined()
   })
 
+  it('uses the provider directory for a member that has never started', async () => {
+    const renderHarnessModelPicker = vi.fn((_harness: string, props: { value: string; onChange(value: string): void; effort?: { value: string; onChange(value: string): void } }) => (
+      <span>
+        <select aria-label="picker-model" value={props.value} onChange={event => { props.onChange(event.target.value) }}>
+          <option value="">default</option><option value="kimi-k1">kimi-k1</option>
+        </select>
+        <select aria-label="picker-effort" value={props.effort?.value} onChange={event => { props.effort?.onChange(event.target.value) }}>
+          <option value="">default</option><option value="high">high</option>
+        </select>
+      </span>
+    ))
+    const { face } = await bench({ renderHarnessModelPicker })
+    fireEvent.click(Array.from(cardOf('cathy').querySelectorAll('button')).find(button => button.textContent === '编辑')!)
+    const dialog = await screen.findByRole('dialog')
+    await waitFor(() => { expect(renderHarnessModelPicker).toHaveBeenCalledWith('kimi', expect.objectContaining({ fields: expect.any(Object) })) }, { timeout: 3000 })
+    await within(dialog).findByLabelText('picker-model')
+    fireEvent.change(within(dialog).getByLabelText('picker-model'), { target: { value: 'kimi-k1' } })
+    fireEvent.change(within(dialog).getByLabelText('picker-effort'), { target: { value: 'high' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    await waitFor(() => { expect(face.updateMember).toHaveBeenCalledWith('cathy', { model: 'kimi-k1', effort: 'high' }) })
+  })
+
   it('edits the room\'s own agent: name and role on the roster, the model on the session directory', async () => {
     const directory = modelDirectory()
     const { face } = await bench({ modelDirectory: directory })

@@ -64,6 +64,7 @@ Before release, remove the legacy driver adapter, migration switches, obsolete e
 - A fresh `run()` declares `member.create` (`{}` is enough); its omission means continuation, and an unknown continuation is refused instead of creating paid work. `reattach: false` remains supported. Providers record the first round's container target in the existing delegation record, so a continuation needs only the child id.
 - `LiveDriverGenerations` and `LiveRoundScheduler` replace the four private generation switches and round chains. There is no second public execution entry or fact store. Protocol-owned native self-turns, recovery, cancellation and mirror serialization remain in their adapters.
 - No persistent instruction channel is added. `SubagentStartRequest` and the providers have no consumer for one. First-dispatch briefing plus later deltas and the resumed CLI transcript preserve identity without resending the full briefing.
+- Member model configuration keeps the existing provider/member directory faces. An unstarted member falls back to its provider directory without a synthetic child or paid start, and form options match both `value` and `resolvedModel`. Model and effort fields use the existing anchored configuration menus rather than native selects. Undeclared reasoning options stay disabled and explicitly unknown instead of inventing capabilities.
 
 ## Risks
 

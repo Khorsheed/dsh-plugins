@@ -64,6 +64,7 @@ local-agent 核心已经持有 activation 与持久执行账本，但 provider �
 - 首次 `run()` 必须声明 `member.create`（空对象即可）；省略表示续接，未知续接会被拒绝，而不是意外创建一次付费执行。`reattach: false` 保留。provider 在现有 delegation 记录中保存首轮容器目标，因此续轮只需 child id。
 - `LiveDriverGenerations` 与 `LiveRoundScheduler` 替代四份私有代际开关与 round chain，没有第二个公开执行入口或事实源。协议自身的自开轮、恢复、取消与镜像串行仍由各适配器负责。
 - 不新增持久指令通道。`SubagentStartRequest` 与现有 provider 没有消费者。首轮简报、后续增量与恢复后的 CLI transcript 已能保留身份，无需重复发送完整简报。
+- 成员模型配置沿用现有 provider/member 目录接口。未启动成员回退到 provider 目录，不伪造 child 或发起付费执行；表单项同时匹配 `value` 与 `resolvedModel`。模型和推理强度字段复用现有锚定配置菜单，不再使用原生 select。未声明的推理选项保持禁用并明确标为未知，不虚构能力。
 
 ## Risks
 

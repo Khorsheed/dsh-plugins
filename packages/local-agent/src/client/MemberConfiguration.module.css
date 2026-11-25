@@ -26,3 +26,5 @@
 .check { flex-shrink: 0; }
 .panel small { color: var(--dsw-alias-label-secondary, #81858c); font-size: 12px; }
 .panel > small, .fields > small { padding: 2px 8px; }
+.formSelect { width: 100%; background-image: none; }
+.formSelect > summary { max-width: none; min-height: 34px; box-sizing: border-box; padding: 6px 10px; border-color: var(--dsw-alias-border-l2, rgba(127,127,127,.24)); }
