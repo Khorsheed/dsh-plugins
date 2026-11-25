@@ -20,6 +20,7 @@
  * provision/capability/readiness spec runs the face-absent path unmodified.
  */
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { runEntry } from './run-entry.ts'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { instanceCapabilityProbe } from '../src/capability-probe.ts'
@@ -414,7 +415,7 @@ describe('fail-closed: every missing or wrong answer lands where the local failu
   it('a drifted preset-copy digest fails the readiness gate before any delegation — the local drift outcome', async () => {
     const start = vi.fn()
     const localAgent = {
-      start, resume: () => Promise.reject(new Error('no resume')), cancel: () => false, get: () => undefined,
+      start, run: runEntry(start), resume: () => Promise.reject(new Error('no resume')), cancel: () => false, get: () => undefined,
     } as unknown as LocalAgentFace
     const subject: ReadinessSubject = {
       id: 'c1', harnessName: 'dsh', declaredModel: null, provider: 'dsh-local', scope: 'eval-b',
@@ -435,11 +436,9 @@ describe('fail-closed: every missing or wrong answer lands where the local failu
 
   it('a matching digest passes the gate and the probe delegates (the run starts)', async () => {
     const lockedSha = 'b'.repeat(64)
+    const start = vi.fn(() => Promise.resolve({ id: 'child-1', result: Promise.resolve({ stopReason: 'completed' }) }))
     const localAgent = {
-      start: () => Promise.resolve({ id: 'child-1', result: Promise.resolve({ stopReason: 'completed' }) }),
-      resume: () => Promise.reject(new Error('no resume')),
-      cancel: () => false,
-      get: () => undefined,
+      start, run: runEntry(start), resume: () => Promise.reject(new Error('no resume')), cancel: () => false, get: () => undefined,
     } as unknown as LocalAgentFace
     const subject: ReadinessSubject = {
       id: 'c1', harnessName: 'dsh', declaredModel: null, provider: 'dsh-local', scope: 'eval-b',
@@ -458,7 +457,7 @@ describe('fail-closed: every missing or wrong answer lands where the local failu
   it('an evidence face without presetSnapshot leaves the locked record standing — never a guessed digest', async () => {
     const start = vi.fn(() => Promise.resolve({ id: 'child-1', result: Promise.resolve({ stopReason: 'completed' }) }))
     const localAgent = {
-      start, resume: () => Promise.reject(new Error('no resume')), cancel: () => false, get: () => undefined,
+      start, run: runEntry(start), resume: () => Promise.reject(new Error('no resume')), cancel: () => false, get: () => undefined,
     } as unknown as LocalAgentFace
     const subject: ReadinessSubject = {
       id: 'c1', harnessName: 'dsh', declaredModel: null, provider: 'dsh-local', scope: 'eval-b',

@@ -15,7 +15,7 @@ import type { DelegationConfiguration, EvalDelegationOptions } from '../src/face
  * the criteria back out of it, and writes verdicts.json into the sample cwd.
  */
 import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
@@ -620,6 +620,26 @@ class FakeLocalAgent implements LocalAgentFace {
     const model = options?.model !== undefined ? { model: options.model } : {}
     if (options?.exec !== undefined) return { exec: options.exec, ...scope, ...model }
     return { ...options?.cwd !== undefined ? { cwd: options.cwd } : {}, ...scope, ...model }
+  }
+
+  async run(request: import('../src/faces.ts').EvalExecutionRequest): Promise<import('../src/faces.ts').EvalExecutionHandle> {
+    const previous = this.calls.find(call => call.childSessionId === request.member.childSessionId)
+    const options = {
+      ...request.member.create,
+      ...request.member.create === undefined ? {
+        ...previous?.cwd === undefined ? {} : { cwd: previous.cwd },
+        ...previous?.exec === undefined ? {} : { exec: previous.exec },
+        ...previous?.scope === undefined ? {} : { scope: previous.scope },
+      } : {},
+      label: request.label,
+      signal: request.signal,
+      onProgress: request.on?.progress,
+    }
+    const input = typeof request.input === 'function' ? await request.input() : request.input
+    const run = request.member.create === undefined
+      ? await this.resume(request.parentSessionId, request.provider, request.member.childSessionId, input, options)
+      : await this.start(request.parentSessionId, request.provider, input, options)
+    return { executionId: randomUUID(), started: Promise.resolve(run), settled: Promise.resolve({}) }
   }
 
   async start(parentSessionId: string, provider: string, prompt: Array<{ type: 'text'; text: string }>, options?: { cwd?: string; label?: string; exec?: { container: string; workdir: string; env?: Record<string, string> }; scope?: string; model?: string; onProgress?: (event: DelegationProgress) => void }): Promise<DelegationRun> {

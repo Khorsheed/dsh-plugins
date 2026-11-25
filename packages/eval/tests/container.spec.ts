@@ -19,6 +19,7 @@ import {
   UNIT_VERDICTS_DIR, UNIT_WORKSPACE,
 } from '../src/run/unit.ts'
 import { unitProbeExecutor } from '../src/run/probe-exec.ts'
+import { runEntry } from './run-entry.ts'
 import { checkReadiness, READINESS_PROMPT, type ReadinessUnit } from '../src/run/readiness.ts'
 
 const tmpDirs: string[] = []
@@ -256,13 +257,15 @@ describe('the probe executor that runs §6.7 inside the unit', () => {
 /** A localAgent face that records how each delegation was addressed. */
 function fakeAgent(): { agent: LocalAgentFace; starts: Array<Record<string, unknown>> } {
   const starts: Array<Record<string, unknown>> = []
+  const start = async (_parent: string, provider: string, prompt: Array<{ type: 'text'; text: string }>, options?: Record<string, unknown>) => {
+    starts.push({ provider, text: prompt[0]?.text, ...options })
+    return { id: `child-${starts.length}`, result: Promise.resolve({ stopReason: 'completed' as const }) }
+  }
   return {
     starts,
     agent: {
-      async start(_parent, provider, prompt, options) {
-        starts.push({ provider, text: prompt[0]?.text, ...options })
-        return { id: `child-${starts.length}`, result: Promise.resolve({ stopReason: 'completed' }) }
-      },
+      start,
+      run: runEntry(start),
       async resume() { throw new Error('the readiness probe never resumes') },
       cancel: () => true,
       get: () => ({ delegationProvider: 'subagent_codex' }),
@@ -300,6 +303,7 @@ describe('the readiness probe inside a throwaway unit', () => {
     let released = 0
     const agent: LocalAgentFace = {
       async start() { throw new Error('spawn refused') },
+      run: runEntry(async () => { throw new Error('spawn refused') }),
       async resume() { throw new Error('never') },
       cancel: () => true,
       get: () => ({ delegationProvider: 'subagent_codex' }),

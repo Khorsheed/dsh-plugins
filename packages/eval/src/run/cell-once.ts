@@ -5,10 +5,10 @@
  */
 import { effortEvidence, frozenConfigurationOptions, requireEffortAdmission } from '../frozen-configuration.ts'
 import type { DelegationConfiguration } from '../faces.ts'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import type { DelegationProgress, DelegationResult, DelegationToolCalls, DelegationUsage, DatasetsFace, LabUnitInfo, LocalAgentFace, MissionFace } from '../faces.ts'
+import type { DelegationProgress, DelegationResult, DelegationRun, DelegationToolCalls, DelegationUsage, DatasetsFace, LabUnitInfo, LocalAgentFace, MissionFace } from '../faces.ts'
 import { stageStateName } from '../contract/template.ts'
 import { type SuiteManifest } from '../contract/manifest.ts'
 import { type EvalCell } from './matrix.ts'
@@ -277,7 +277,7 @@ export async function runCellOnce(
     const priorObserved = childSessionId === undefined
       ? undefined
       : localAgent.delegationOf?.(childSessionId)?.observedModel
-    let run: Awaited<ReturnType<LocalAgentFace['start']>>
+    let run: DelegationRun
     try {
       requireEffortAdmission(localAgent, env.condition.provider, env.condition.declaredEffort)
       const delegationOptions = {
@@ -316,19 +316,31 @@ export async function runCellOnce(
         },
       }
       const promptBlocks = [{ type: 'text' as const, text: promptBytes.toString('utf8') }]
+      const { label, signal, onProgress, ...create } = delegationOptions
       // The declared model is REQUESTED, not merely compared against: the
       // first round names it and the family records it, so every later round
       // of the same cell re-requests exactly that value — which is why
       // `resume` neither takes it nor needs it. A condition that declares no
       // model asks for none and the harness's own configuration decides, the
       // behavior before this option existed.
-      run = childSessionId === undefined
-        ? await localAgent.start(env.parentSessionId, env.condition.provider, promptBlocks, {
-          ...delegationOptions,
-          ...frozenConfigurationOptions(env.condition.sha, env.condition.declaredEffort),
-          ...(env.condition.declaredModel === null ? {} : { model: env.condition.declaredModel }),
-        })
-        : await localAgent.resume(env.parentSessionId, env.condition.provider, childSessionId, promptBlocks, delegationOptions)
+      const execution = await localAgent.run({
+        parentSessionId: env.parentSessionId,
+        provider: env.condition.provider,
+        member: childSessionId === undefined ? {
+          childSessionId: randomUUID(),
+          create: {
+            ...create,
+            ...frozenConfigurationOptions(env.condition.sha, env.condition.declaredEffort),
+            ...(env.condition.declaredModel === null ? {} : { model: env.condition.declaredModel }),
+          },
+        } : { childSessionId },
+        input: promptBlocks,
+        caller: 'api',
+        label,
+        signal,
+        on: { progress: onProgress },
+      })
+      run = await execution.started
       admitted = localAgent.runConfiguration?.(run)
     } catch (error) {
       clearTimeout(timer)
