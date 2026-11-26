@@ -207,8 +207,8 @@ export function InviteDialog({
   // belongs to the member-configuration card that replaces this field).
   const [effortBaseline, setEffortBaseline] = useState(mode === 'edit' ? member?.effort ?? '' : '')
   // The member-control draft: the fields render once it is read (an empty
-  // value would make the picker pick its first entry). A round in flight
-  // makes a save wait for its end.
+  // value keeps the inherited model). A round in flight makes a save wait
+  // for its end.
   const [draftReady, setDraftReady] = useState(false)
   const [roundBusy, setRoundBusy] = useState(false)
   useEffect(() => {

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { LocalAgentModelDirectory } from '../types.ts'
-import { ModelConfigurationFields, ModelSearchInput, type ConfigurationTranslate } from './ModelConfigurationFields.tsx'
+import { ModelConfigurationFields, ModelCustomInput, ModelSearchInput, type ConfigurationTranslate } from './ModelConfigurationFields.tsx'
 import css from './MemberConfiguration.module.css'
 import { useConfigurationMenu } from './use-configuration-menu.ts'
+import { IconChevronDownOutlineMedium } from './icons.tsx'
 
 export interface ModelDirectoryFace {
   read(refresh: boolean): Promise<LocalAgentModelDirectory | null>
@@ -19,6 +20,8 @@ export interface HarnessModelPickerProps {
    */
   effort?: { value: string; onChange(value: string): void } | undefined
   disabled?: boolean | undefined
+  /** Select the first directory entry when empty. Disable while editing an inherited member model. */
+  autoSelect?: boolean | undefined
   defaultLabel?: string | undefined
   /**
    * Present = render as form fields (anchored model and effort option menus)
@@ -29,7 +32,7 @@ export interface HarnessModelPickerProps {
 }
 
 /** Discover while expanded or resolving an empty choice; settings remain caller-owned drafts. */
-export function HarnessModelPicker({ face, value, onChange, effort, disabled, fields, t }: HarnessModelPickerProps) {
+export function HarnessModelPicker({ face, value, onChange, effort, disabled, autoSelect = true, fields, t }: HarnessModelPickerProps) {
   const menu = useConfigurationMenu('below')
   const { setOpen } = menu
   // Form fields show the directory all the time: discovery runs as if open.
@@ -58,12 +61,12 @@ export function HarnessModelPicker({ face, value, onChange, effort, disabled, fi
   }, [face, open, Boolean(value)])
   useEffect(() => {
     const first = directory?.entries.find(entry => !entry.hidden)
-    if (!value && !disabled && first) onChange(first.value)
-  }, [directory, value, disabled, onChange])
+    if (autoSelect && !value && !disabled && first) onChange(first.value)
+  }, [autoSelect, directory, value, disabled, onChange])
   const entry = directory?.entries.find(entry => entry.value === value)
   if (fields !== undefined) return <ModelFormFields directory={directory} error={error} value={value} onChange={onChange} effort={effort} disabled={disabled} classes={fields} t={t} />
   return <details ref={menu.root} className={`${css.root} ${css.settings}`} open={open} onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary aria-label={t('configuration.model')} aria-expanded={open}><span className={css.triggerLabel}>{entry?.label ?? (value || t('configuration.choose'))}</span></summary>
+    <summary aria-label={t('configuration.model')} aria-expanded={open}><span className={css.triggerLabel}>{entry?.label ?? (value || t('configuration.choose'))}</span><IconChevronDownOutlineMedium size={14} className={css.triggerChevron} /></summary>
     {open && <div ref={menu.panel} className={css.panel} style={menu.style}>
       {error && <div role="alert">{error}</div>}
       {!directory && <span role="status">{t('loading')}</span>}
@@ -86,7 +89,7 @@ interface FormOption {
   readonly description?: string | undefined
 }
 
-function FormSelect({ label, value, selectedValue = value, placeholder, options, disabled, onChange, classes, searchLabel, t }: {
+function FormSelect({ label, value, selectedValue = value, placeholder, options, disabled, onChange, classes, searchLabel, customInput = false, t }: {
   readonly label: string
   readonly value: string
   readonly selectedValue?: string | undefined
@@ -96,6 +99,7 @@ function FormSelect({ label, value, selectedValue = value, placeholder, options,
   readonly onChange: (value: string) => void
   readonly classes: NonNullable<HarnessModelPickerProps['fields']>
   readonly searchLabel?: string | undefined
+  readonly customInput?: boolean | undefined
   readonly t: ConfigurationTranslate
 }) {
   const menu = useConfigurationMenu('below')
@@ -118,6 +122,7 @@ function FormSelect({ label, value, selectedValue = value, placeholder, options,
     }}>
       <summary role="combobox" aria-label={label} aria-expanded={menu.open} aria-haspopup="listbox" aria-disabled={disabled}>
         <span className={css.triggerLabel}>{value || placeholder}</span>
+        <IconChevronDownOutlineMedium size={14} className={css.triggerChevron} />
       </summary>
       {menu.open && <div ref={menu.panel} className={css.panel} style={menu.style}>
         {searchLabel !== undefined && <ModelSearchInput value={query} onChange={setQuery} t={t} />}
@@ -128,6 +133,7 @@ function FormSelect({ label, value, selectedValue = value, placeholder, options,
           </button>)}
           {shown.length === 0 && <span>{t('configuration.empty')}</span>}
         </div>
+        {customInput === true && <ModelCustomInput onSelect={next => { onChange(next); setOpen(false); setQuery('') }} t={t} />}
       </div>}
     </details>
   </label>
@@ -157,7 +163,7 @@ function ModelFormFields({ directory, error, value, onChange, effort, disabled, 
     if (effort !== undefined && effort.value !== '' && !nextOptions.some(option => option.value === effort.value)) effort.onChange('')
   }
   return <div className={classes.row}>
-    <FormSelect label={t('configuration.model')} value={currentEntry?.label ?? value} selectedValue={currentEntry?.value ?? value} placeholder={directory === undefined ? t('loading') : t('configuration.choose')} options={modelOptions} disabled={disabled || directory === undefined} onChange={pickModel} classes={classes} searchLabel={t('configuration.search')} t={t} />
+    <FormSelect label={t('configuration.model')} value={currentEntry?.label ?? value} selectedValue={currentEntry?.value ?? value} placeholder={directory === undefined ? t('loading') : t('configuration.choose')} options={modelOptions} disabled={disabled || directory === undefined} onChange={pickModel} classes={classes} searchLabel={t('configuration.search')} customInput={directory?.customInput} t={t} />
     {error !== undefined && <span role="alert">{error}</span>}
     {effort !== undefined && <>
       <FormSelect label={t('configuration.effort')} value={options.find(option => option.value === effort.value)?.label ?? (effort.value === '' ? defaultEffort === undefined ? t('configuration.effortDefault') : `${t('configuration.effortDefault')}（${defaultEffort}）` : effort.value)} selectedValue={effort.value}

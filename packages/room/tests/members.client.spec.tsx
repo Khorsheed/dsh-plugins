@@ -801,6 +801,23 @@ describe('MembersView', () => {
     expect(await screen.findByText('已保存，ada 这一轮结束后用新的模型和强度')).toBeDefined()
   })
 
+  it('edits only a role without pinning an inherited model', async () => {
+    const saveMemberSelection = vi.fn(async () => ({ ok: true as const, deferred: false }))
+    const { face } = await bench({
+      renderMemberConfiguration: () => <div>live control</div>,
+      renderMemberModelPicker: vi.fn(() => <span>picker</span>),
+      readMemberSelection: async () => ({ model: '', effort: '', busy: false }),
+      saveMemberSelection,
+    })
+    fireEvent.click(Array.from(cardOf('ada').querySelectorAll('button')).find(b => b.textContent === '编辑')!)
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /^职责/ }), { target: { value: '只改职责' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    await waitFor(() => { expect(face.updateMember).toHaveBeenCalledWith('ada', { role: '只改职责' }) })
+    expect(saveMemberSelection).not.toHaveBeenCalled()
+    expect(face.setMemberModel).not.toHaveBeenCalled()
+  })
+
   it('uses the provider directory for a member that has never started', async () => {
     const renderHarnessModelPicker = vi.fn((_harness: string, props: { value: string; onChange(value: string): void; effort?: { value: string; onChange(value: string): void } }) => (
       <span>

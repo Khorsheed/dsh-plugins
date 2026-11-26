@@ -139,7 +139,7 @@ describe('MemberToolsLine', () => {
     expect(screen.queryByText(/⚠/)).toBeNull()
     cleanup()
     line(status({ process: 'none', received: [] }))
-    await screen.findByText(/下一条消息时载入/)
+    await screen.findByText(/收到消息时重新启动/)
     expect(screen.queryByText('重新载入')).toBeNull()
   })
 
@@ -153,7 +153,7 @@ describe('MemberToolsLine', () => {
       return { ok: true as const, when: 'now' as const }
     })
     render(<MemberToolsLine childSessionId="child-gm" modeName="游戏开发" provider="codex-local" running={false} read={reads} reload={reload} t={makeTranslate(zh)} />)
-    await screen.findByText(/下一条消息时载入/)
+    await screen.findByText(/收到消息时重新启动/)
     expect(screen.getByText('启动这个成员的进程并载入工具，对话照常接续')).toBeTruthy()
     fireEvent.click(screen.getByText('立即载入'))
     await screen.findByText('载入中…')
@@ -181,7 +181,7 @@ describe('MemberToolsLine', () => {
 
   it('no process and nothing to start: text only, as before', async () => {
     line(status({ process: 'none', received: [] }))
-    await screen.findByText(/下一条消息时载入/)
+    await screen.findByText(/收到消息时重新启动/)
     expect(screen.queryByText('立即载入')).toBeNull()
   })
 

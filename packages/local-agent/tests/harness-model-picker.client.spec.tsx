@@ -37,9 +37,22 @@ describe('harness model picker', () => {
     expect(view.container.querySelector('details')!.open).toBe(false)
     open(view.container)
     expect(screen.queryByLabelText(zh['configuration.effort'])).toBeNull()
-    expect(screen.queryByText(zh['configuration.custom'])).toBeNull()
     expect(screen.queryByText(zh['configuration.details'])).toBeNull()
+    fireEvent.change(screen.getByLabelText(zh['configuration.custom']), { target: { value: 'custom-outside-model' } })
+    fireEvent.click(screen.getByRole('button', { name: zh['configuration.customApply'] }))
+    expect(change).toHaveBeenLastCalledWith('custom-outside-model')
+  })
 
+  it('keeps an inherited empty model while editing, but still allows an explicit choice', async () => {
+    const face: ModelDirectoryFace = { read: async () => ready, follow: async function* (signal) { yield ready; await untilAbort(signal) } }
+    const change = vi.fn()
+    const view = render(<HarnessModelPicker face={face} value="" onChange={change} autoSelect={false} t={t} />)
+    open(view.container)
+    const option = await screen.findByRole('option', { name: /Full Native Label/ })
+    expect(change).not.toHaveBeenCalled()
+    expect(screen.getByText(zh['configuration.choose'])).toBeTruthy()
+    fireEvent.click(option)
+    expect(change).toHaveBeenCalledWith('alias')
   })
 
   it('preserves a saved choice even when it is absent from a refreshed directory', async () => {
@@ -141,6 +154,10 @@ describe('harness model picker', () => {
     fireEvent.click(screen.getByRole('option', { name: /Small/ }))
     expect(change).toHaveBeenLastCalledWith('small')
     expect(effortChange).toHaveBeenLastCalledWith('')
+    toggleFormSelect(model)
+    fireEvent.change(screen.getByLabelText(zh['configuration.custom']), { target: { value: 'custom-outside-model' } })
+    fireEvent.click(screen.getByRole('button', { name: zh['configuration.customApply'] }))
+    expect(change).toHaveBeenLastCalledWith('custom-outside-model')
   })
 
   it('as form fields: resolves an aliased model for its effort options and selected row', async () => {

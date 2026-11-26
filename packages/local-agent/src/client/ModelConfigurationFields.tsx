@@ -33,6 +33,25 @@ export function ModelSearchInput({ value, onChange, t }: {
   </div>
 }
 
+/** A directory-free model id, offered only when the provider declares customInput. */
+export function ModelCustomInput({ onSelect, t }: {
+  onSelect(value: string): void
+  t: ConfigurationTranslate
+}) {
+  const [value, setValue] = useState('')
+  const submit = (): void => {
+    const model = value.trim()
+    if (model === '') return
+    onSelect(model)
+    setValue('')
+  }
+  return <div className={css.customModel}>
+    <input aria-label={t('configuration.custom')} placeholder={t('configuration.custom')} value={value} onChange={event => setValue(event.target.value)}
+      onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); submit() } }} />
+    <button type="button" disabled={value.trim() === ''} onClick={submit}>{t('configuration.customApply')}</button>
+  </div>
+}
+
 /** User choices are concrete; legacy inheritance stays a backend compatibility concern. */
 export function ModelConfigurationFields({ directory, value, onChange, resolvedModel, resolvedEffort, disabled, showEffort = true, t }: {
   directory?: LocalAgentModelDirectory | undefined
@@ -73,6 +92,7 @@ export function ModelConfigurationFields({ directory, value, onChange, resolvedM
             onClick={() => selectModel(candidate.value)}><span className={css.optionLabel}><strong>{candidate.label}</strong>{candidate.value === model && <span aria-hidden="true" className={css.check}>✓</span>}</span><small>{candidate.value}{candidate.resolvedModel ? ` → ${candidate.resolvedModel}` : ''}</small></button>)}
           {candidates.length === 0 && <span>{t('configuration.empty')}</span>}
         </div>
+        {directory?.customInput === true && <ModelCustomInput onSelect={selectModel} t={t} />}
       </> : <div className={css.candidates} role="listbox" aria-label={t('configuration.effort')}>
         {options.map(option => <button key={option.value} type="button" role="option" aria-selected={option.value === effort}
           onClick={() => { if (model) onChange({ model: { mode: 'value', value: model }, effort: { mode: 'value', value: option.value } }); setPane('root') }}>
