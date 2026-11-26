@@ -114,24 +114,37 @@ export function registerCodex(ctx: Context): void {
 
 `login` is optional: a harness without a device-code flow (e.g. dsh itself, which authenticates through the host instance's `DEEPSEEK_API_KEY`) omits it, and `/dsh login` answers that the harness has no login flow instead of spawning a CLI. Such harnesses still report `status` through `isAuthenticated` and list sessions normally; the status snapshot carries explicit `loginable`/`logoutable` capability flags so surfaces never offer an action the harness would reject.
 
-### Delegation registry (resume carrier)
+### Delegation execution entry (`run`)
 
-The registry also owns the family's **delegation registry**: a per-child-session record of which provider and CLI session a delegation used, plus a per-(parent, provider) FIFO of delegation intents. The family tool (each provider package's `./tool` composition entry, sharing this package's `./tool-factory` export — the former `@khorsheed/dsh-local-agent-tool-subagent` package retired at the family fold) stages exactly one intent per call before `ctx.subagents.startActivation()`, and the owning provider consumes exactly one per start — so fresh and resume rounds stay paired even under parallel delegation. A resume handle (the dsh child session id) resolves through the registry, which rejects a handle naming an unknown child, another parent's session, or the wrong provider; the subagent request descriptor cannot carry the target, so this service is the family-internal carrier. Mappings persist per harness in an append-only `delegations.jsonl` under the harness's scoped home (last line per child session wins), so a resume handle survives a host restart.
+`registry.run(request)` is the only execution entry for the host tool, member composer, Room, eval and other plugins; `start`/`resume` have been removed without compatibility wrappers. The core queues, admits and records every execution in the member's ledger, returning `{ executionId, started, settled }`. `started` yields the `SubagentRun` after the provider accepts and starts it; `settled` yields the terminal execution result and never rejects on a failed execution.
 
-### Delegation call options (facade)
+```ts
+const execution = await registry.run({
+  parentSessionId: parent.id,
+  provider: 'kimi-cli',
+  member: { childSessionId, create: {} },
+  input: [{ type: 'text', text: 'Continue this task' }],
+})
+const run = await execution.started
+const settlement = await execution.settled
+```
 
-The `options` argument of `registry.start(parent, provider, prompt, options)` and `registry.resume(…)` (`DelegationCallOptions`) — purely additive, every field absent meaning the behavior from before it existed:
+Creating a member requires `member.create` (`{}` applies defaults); continuing that child ID omits it. An unknown continuation is refused rather than accidentally starting paid work. The internal family tool still uses its intent FIFO to deliver fresh/resume intent to the owning provider; other callers never touch that carrier. Provider, CLI session, first-round cwd/scope/container target and model configuration persist per harness in append-only `delegations.jsonl` (last line per child wins), so the child ID alone continues the member after a host restart.
 
 | Field | What it does |
 |---|---|
-| `label` | Child display label; absent uses the harness's own display name |
-| `signal` | The caller's own cancellation channel, fused with the facade's internal controller |
-| `onProgress` | Per-call progress callback, the same payload the `localAgent/run-progress` event carries |
-| `reattach` | `resume` only: restore a non-live child session from persistence (default true); `false` fails loud instead |
-| `cwd` | The round's CLI working directory; a resume round must repeat the first round's, or it fails loud before any spawn |
-| `exec` | Run this round inside an **already-acquired container**: `{ container, workdir, env? }` |
-| `model` | The model THIS DELEGATION runs: accepted on `start` only — passing it to `resume` fails loud, because the first round's request is recorded and every later round re-requests it (none, when the first named none). Accepted for exec and live alike (the provider binds it when spawning the process/runtime). Order below |
-| `scope` | Run this round against the harness's **named scoped home** (`<homesRoot>/<harness>@<scope>`); a resume round must repeat the first round's scope, absence included, or it fails loud |
+| `member.childSessionId` | Stable dsh child session ID; the first round also creates under this ID |
+| `member.create` | First-round `cwd`, `scope`, `exec`, `model`, `effort`, `configurationLock` and `label`; continuations restore these from the record instead of repeating them |
+| `input` | The input, or an async function evaluated only when the execution reaches the member's queue head |
+| `operation` | `prompt` (default) or `compact` |
+| `key` | Caller idempotency key; an execution already in the ledger never runs twice |
+| `caller` / `cause` / `task` / `callerRef` | Caller and task attribution, recorded verbatim |
+| `label` / `preview` | Display label and input preview for this execution |
+| `signal` | Cancellation while queued and running |
+| `reattach` | Continuation only: restore a non-live child from persistence (default true); `false` fails loud |
+| `on` | `admitted`, `progress` and `settled` callbacks; progress uses the `localAgent/run-progress` payload |
+
+**Coordinated upgrade.** Room and eval using `run` must upgrade alongside the core that provides it. Older Room/eval probe the removed `start`/`resume`, while newer Room/eval also require the new capability queries; mixing old and new versions is unsupported in either direction. Install the compatible packages together before restarting, never the core alone. Existing member identities, durable logs and execution ledgers remain readable without migration scaffolding.
 
 **One settled observation per round.** A provider calls `recordRoundSettled` once its round's output stream is fully parsed, and the family turns it into one `settled` progress event: the round's `observedModel`, `cliVersion`, `usage`, and its `toolCalls` (`{ count, byName }`). Every field stays absent when the round did not yield it — never guessed, never zero-filled.
 
@@ -145,17 +158,15 @@ The `options` argument of `registry.start(parent, provider, prompt, options)` an
 
 **The model's five layers.** Which model a round starts its CLI with is the first of these that names one:
 
-1. **the session-level override** (set through the member composer's model picker; in-memory, gone with a host restart)
-2. **the delegation's own `model`** (the `start` call option; a resume round reads the same value back off the delegation record)
+1. **the session-level override** (chosen in the member composer; configuration intent and pending state are durable and reconciled with native configuration after restart)
+2. **the first round's `member.create.model`** (continuations read it from the delegation record; absent initially stays absent)
 3. **the harness's `model` plugin-config key** (T30a, harness-wide)
 4. **the harness's scoped configuration file** (codex's `model`, claude's `settings.json`, kimi's `default_model`; dsh inherits the host instance's default model selection)
 5. **the CLI's own default**
 
-All five absent means no model flag on the argv at all — byte for byte the behavior before any of these keys existed. Blank counts as absent.
+All five absent means no model flag on the argv at all — byte for byte the behavior before any of these keys existed. Blank counts as absent. Continuation has no separate model parameter: the first-round record determines the default route, and a later switch goes through the member configuration controller with durable intent and native-state reconciliation. A provider switch cannot be overwritten by the session's last-used route.
 
-**Why `resume` does not take a model.** A model belongs to the DELEGATION, not to one of its rounds: the first round records what it requested and every later round re-requests it. Switching mid-conversation is something the CLI would honour and the transcript would not show, so it is a caller error that fails loud rather than a silently ignored field. To switch models, use the member composer's picker (the session-level override below) — a layer the transcript can account for.
-
-**Member model and reasoning configuration.** The member composer and Room coordinator share the core panel, showing current applied values, pending selections and preparation errors. The compact menu shows model and effort, and selections submit immediately; inheritance and CLI defaults remain backend compatibility for existing configurations. Settings and invitations retain a saved choice, otherwise selecting the first visible directory entry; settings still require Save. The selector shows model and effort without custom IDs, catalog details or persistent provenance diagnostics; catalogs still update in the background. Settings and member menus dismiss on outside interaction or Escape and adapt their placement to available space. Missing native effort options show an unavailable explanation rather than guessed choices. Busy selections prepare after the current complete turn and tool continuations settle. Intent, revisions and pending state are durable and reconciled against native state after restart; users can cancel pending selections or retry failed preparation. Frozen evaluation members reject changes. Legacy `setMemberModel` uses the same controller instead of a separate busy-refusal path.
+**Member model and reasoning configuration.** The member composer and Room coordinator share the core panel, showing current applied values, pending selections and preparation errors. The compact menu shows model and effort, and selections submit immediately. Editing an existing member without an explicit model preserves inheritance: changing only its role never pins the first catalog entry, while an explicit selection still saves. Providers declaring custom input accept model IDs outside the catalog. Settings still require Save; catalogs update in the background. Settings and member menus dismiss on outside interaction or Escape and adapt their placement to available space. Missing native effort options show an unavailable explanation rather than guessed choices. Busy selections prepare after the current complete turn and tool continuations settle. Intent, revisions and pending state are durable and reconciled against native state after restart; users can cancel pending selections or retry failed preparation. Frozen evaluation members reject changes. Legacy `setMemberModel` uses the same controller instead of a separate busy-refusal path.
 
 `effectiveSettings.model` still reports the answer from **the settings layer down** — "what would a round with no model of its own run", which is the harness-wide setting the condition snapshot is asking about; delegation records and session overrides never enter the snapshot.
 
@@ -165,7 +176,7 @@ All five absent means no model flag on the argv at all — byte for byte the beh
 - **The caller must name the scoped home.** `target.env` must carry the in-container scoped-home variable (`CODEX_HOME` / `CLAUDE_CONFIG_DIR` / `KIMI_CODE_HOME` / `DSH_HOME`), or the round fails loud before spawning: the host path means nothing inside the unit, and forwarding it would start the CLI from an empty directory — no credentials, no rollout to read back, and nothing in the output naming the cause.
 - **The scoped home is a HOST directory, bind-mounted read-write.** Readback (codex's rollout, kimi's wire log, the sub-dsh session log) reads it straight off the host filesystem, and credential refreshes land back on the host. **The caller stages what it mounts**: mount a live scoped home and its host-only settings ride along (measured: the `https_proxy` in claude's scoped `settings.json`, meant for the host daemon, points at nothing inside the unit and the round dies with `Connection refused`).
 - **A container round is exec-only and carries no member channel.** The live drivers run resident processes on the HOST — the transport the target exists to replace; the member bridge is a host unix socket whose MCP declaration names a host node path. Both are given up on purpose, not missing by accident.
-- **The caller repeats the target on resume.** The recorded anchor is the host `cwd`, which a swapped container leaves equal — that one the record cannot catch.
+- **Continuations restore the recorded target.** The first round's container target persists in the delegation record, so a continuation needs only the child ID to run in the same container. Historical host records stay on the host. When a member requires a container but its target cannot be restored, admission fails before spawning rather than silently falling back to the host.
 
 ### Named scopes: several scoped homes per harness
 

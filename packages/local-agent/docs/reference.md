@@ -114,24 +114,37 @@ export function registerCodex(ctx: Context): void {
 
 `login` 是可选的：没有登录流程的 harness（例如 dsh 自身——它通过宿主实例的 `DEEPSEEK_API_KEY` 认证，而非 device-code 流程）省略它，`/dsh login` 会回答"该 harness 无登录流程"而不是 spawn 一个 CLI。这类 harness 仍通过 `isAuthenticated` 报告 `status`，并正常列出会话；status 快照携带显式的 `loginable`/`logoutable` 能力标志，设置界面等表面因此不会提供会得到报错回复的操作。
 
-### 委派 registry（resume 载体）
+### 委派执行入口（`run`）
 
-registry 还持有家族的**委派 registry**：每个子会话一条记录，记下该委派用的 provider 与 CLI 会话，以及按 (parent, provider) 分组的委派 intent FIFO。家族工具（各 provider 包的 `./tool` 组合入口，实现共享自本包的 `./tool-factory` 导出——原 `@khorsheed/dsh-local-agent-tool-subagent` 已于家族折叠退役）在每次调用 `ctx.subagents.startActivation()` 前恰好 stage 一个 intent，归属 provider 每次 start 恰好消费一个——因此即使并行委派，fresh 轮与 resume 轮也能正确配对。resume 轮的句柄（dsh 子会话 id）经 registry 解析，凡是未知子会话、他人 parent 的会话、或错误 provider 的句柄都会被拒绝；subagent 请求 descriptor 无法携带该目标，因此本服务就是家族内部的载体。映射按 harness 持久化在其作用域目录下的 append-only `delegations.jsonl`（同一子会话最后一行生效），resume 句柄因此能跨宿主重启存活。
+`registry.run(request)` 是宿主工具、成员输入栏、Room、eval 与插件共用的唯一执行入口；`start`/`resume` 已删除，没有适配包装。核心按成员的执行账本排队、准入并记录执行，返回 `{ executionId, started, settled }`。`started` 在 provider 接受并启动轮次时给出 `SubagentRun`，`settled` 在执行收尾后给出结果，不会因失败而 reject。
 
-### 委派调用选项（facade）
+```ts
+const execution = await registry.run({
+  parentSessionId: parent.id,
+  provider: 'kimi-cli',
+  member: { childSessionId, create: {} },
+  input: [{ type: 'text', text: '继续完成这项任务' }],
+})
+const run = await execution.started
+const settlement = await execution.settled
+```
 
-`registry.start(parent, provider, prompt, options)` 与 `registry.resume(…)` 的 `options`（`DelegationCallOptions`）——纯增量，每个字段缺位就是它出现之前的行为：
+新建成员必须声明 `member.create`（空对象使用默认值），续接同一个 child ID 时省略它；未知续接会被拒绝，不会意外发起一次付费执行。内部家族工具仍经 intent FIFO 把 fresh/resume 意图交给对应 provider，其他调用方不接触这层载体。provider、CLI 会话、首轮 cwd/scope/容器目标与模型配置按 harness 持久化在 append-only `delegations.jsonl`，同一子会话最后一行生效，因此仅凭 child ID 就能跨宿主重启续接。
 
 | 字段 | 作用 |
 |---|---|
-| `label` | 子会话显示名；缺位用 harness 自己的显示名 |
-| `signal` | 调用方自己的取消通道，与 facade 内部 controller 熔合 |
-| `onProgress` | 本次调用的进度回调，与 `localAgent/run-progress` 事件同样的载荷 |
-| `reattach` | 仅 `resume`：子会话不在线时从持久化恢复（默认 true），传 `false` 则 fail loud |
-| `cwd` | 本轮 CLI 的工作目录；resume 轮必须与首轮记录一致，否则进程启动前 fail loud |
-| `exec` | 本轮在**已取得的容器里**跑：`{ container, workdir, env? }` |
-| `model` | 本**次委派**跑哪个模型：只在 `start` 上接受，`resume` 传了即 fail loud——首轮请求的值记进委派记录，之后每轮照它重发（首轮没写就一直不写）。exec 与 live 都接受（provider 在起进程/runtime 时绑定它）。取值顺序见下 |
-| `scope` | 本轮跑该家的**命名作用域目录**（`<homesRoot>/<家名>@<scope>`）；resume 轮必须与首轮记录的 scope 一致（含"都没有"），否则 fail loud |
+| `member.childSessionId` | 稳定的 dsh 子会话 ID；首轮也在此 ID 下创建 |
+| `member.create` | 首轮的 `cwd`、`scope`、`exec`、`model`、`effort`、`configurationLock` 与 `label`；续接从记录恢复，不重复传入 |
+| `input` | 本次输入，或排到成员队首时才求值的异步函数 |
+| `operation` | `prompt`（默认）或 `compact` |
+| `key` | 调用方幂等键；账本中已有的执行不会重复运行 |
+| `caller` / `cause` / `task` / `callerRef` | 调用来源与任务归属，原样写入执行记录 |
+| `label` / `preview` | 本轮显示名与输入预览 |
+| `signal` | 排队和运行阶段共用的取消通道 |
+| `reattach` | 仅续接：子会话不在线时从持久化恢复（默认 true），传 `false` 则 fail loud |
+| `on` | `admitted`、`progress`、`settled` 回调；进度载荷与 `localAgent/run-progress` 一致 |
+
+**配套升级。** 使用 `run` 的 Room、eval 必须与提供该入口的 core 同批升级；旧 Room/eval 会探测已删除的 `start`/`resume`，新 Room/eval 还需要新的能力查询，交叉新旧版本都不是支持组合。先安装同批兼容包再一起重启，不能单独替换 core。已有成员身份、持久日志与执行账本继续可读，不需要迁移脚手架。
 
 **每轮的 settle 观测。** provider 在一轮的输出流解析完之后调用 `recordRoundSettled`，家族把它转成一条 `settled` 进度事件：本轮的 `observedModel`、`cliVersion`、`usage`，以及本轮的 `toolCalls`（`{ count, byName }`）。每个字段取不到就缺位，绝不猜、绝不补零。
 
@@ -145,17 +158,15 @@ registry 还持有家族的**委派 registry**：每个子会话一条记录，�
 
 **模型的五层取值顺序。** 一轮 CLI 用哪个模型，按固定顺序取第一个有值的：
 
-1. **会话级覆盖**（成员 composer 的模型切换器设置；存内存，宿主重启即失效）
-2. **本次委派的 `model`**（`start` 的调用选项；resume 轮从委派记录里读回同一个值）
+1. **会话级覆盖**（成员 composer 的选择；配置意图与待生效状态持久化，重启后核对原生配置）
+2. **首轮 `member.create.model`**（续接从委派记录读回；首轮没写就一直不写）
 3. **该家插件配置的 `model` 键**（T30a，按 provider 全局生效）
 4. **该家作用域配置文件**（codex 的 `model`、claude 的 `settings.json`、kimi 的 `default_model`、dsh 继承宿主实例的默认模型选择）
 5. **CLI 自己的默认**
 
-五层都没有 = argv 上一个模型参数都不加，与这些键出现之前逐字节相同。空白算没写。
+五层都没有 = argv 上一个模型参数都不加，与这些键出现之前逐字节相同。空白算没写。续接不另设一个模型参数；首轮记录决定默认路由，后续切换必须通过有持久配置意图与原生状态核验的成员配置控制器，provider 切换不得被旧会话最后使用的路由覆盖。
 
-**为什么 resume 不接受 model。** 模型属于这次**委派**，不属于它的某一轮：首轮请求什么就记什么，之后每轮照发。中途换模型 CLI 会照办，而转录里看不出来——所以那是调用方的错误，fail loud，而不是被悄悄忽略的字段。要换模型走成员 composer 的切换器（下面的会话级覆盖），它在转录里是有迹可循的一层。
-
-**成员输入栏的模型与推理配置。** 成员输入栏与 Room 协调者入口共用 core 的配置面板，显示本轮有效值、待生效选择及准备错误。常用菜单仅展示模型与强度，选择即提交；继承与 CLI 默认语义只保留为旧配置的后台兼容。设置和邀请保留已有选择，未选择时采用目录第一个可见候选；设置仍需保存。选择菜单只显示模型与强度，不提供自定义 ID、目录详情或常驻的来源诊断；目录仍在后台自动更新。设置与成员菜单均支持点击外部、按 Escape 关闭，浮层按可用空间调整方向。没有原生强度选项时显示不可用说明，不猜测候选。忙时可以选择，新值在当前完整轮次及工具续跑结束后准备生效。配置意图、版本与待生效项持久化，重启后核对原生状态；用户可撤销待生效项或重试失败准备。冻结评测成员禁止变更。legacy `setMemberModel` 接入同一控制器，不再保留忙时拒绝的另一套语义。
+**成员输入栏的模型与推理配置。** 成员输入栏与 Room 协调者入口共用 core 的配置面板，显示本轮有效值、待生效选择及准备错误。常用菜单仅展示模型与强度，选择即提交；编辑已有成员时没有显式模型会继续继承，只改职责不会把目录首项写成固定选择，主动选择仍可保存。声明支持自定义输入的 provider 可保存目录外模型。设置仍需保存；目录在后台自动更新。设置与成员菜单均支持点击外部、按 Escape 关闭，浮层按可用空间调整方向。没有原生强度选项时显示不可用说明，不猜测候选。忙时可以选择，新值在当前完整轮次及工具续跑结束后准备生效。配置意图、版本与待生效项持久化，重启后核对原生状态；用户可撤销待生效项或重试失败准备。冻结评测成员禁止变更。legacy `setMemberModel` 接入同一控制器，不再保留忙时拒绝的另一套语义。
 
 `effectiveSettings.model` 报的仍是**设置层往下**的答案——「一轮没有自带模型时会跑什么」，也就是条件快照要问的那个 harness 级设置；委派记录与会话覆盖不进快照。
 
@@ -165,7 +176,7 @@ registry 还持有家族的**委派 registry**：每个子会话一条记录，�
 - **作用域目录必须由调用方点名。** `target.env` 必须给出容器内的作用域目录变量（`CODEX_HOME` / `CLAUDE_CONFIG_DIR` / `KIMI_CODE_HOME` / `DSH_HOME`），否则进程启动前 fail loud：宿主路径在容器里什么都不是，照转会让 CLI 从一个空目录起步——没凭据、没有可回读的 rollout，而且失败原因不出现在任何输出里。
 - **作用域目录是宿主目录、rw bind 挂进容器。** 回读（codex 的 rollout、kimi 的 wire log、子 dsh 的会话日志）直接读宿主文件系统，凭据续期也回写到宿主目录。**挂什么由调用方备好**：把活的作用域目录整个挂进去，宿主专用的设置会跟着进去（实测：claude 作用域 `settings.json` 里给宿主守护进程用的 `https_proxy` 在容器里指向不存在的地址，本轮当场 `Connection refused`）。
 - **容器轮是 exec-only、且没有成员通道。** 长驻驱动跑的是宿主上的常驻进程，正是 `exec` 目标要替换的传输；成员桥是宿主 unix socket，其 MCP 声明还带着宿主 node 路径。两者都是明确放弃，不是没接上。
-- **resume 由调用方重复同一个目标。** 记录里的锚是宿主 `cwd`，换了容器它仍然相等——这一条记录抓不到。
+- **续接从记录恢复目标。** 首轮容器目标随委派记录持久化，续接只传 child ID 也在原容器中执行；历史宿主记录仍走宿主。已知应有容器、记录却无法恢复目标时，在启动进程前明确报错，不静默回落到宿主。
 
 ### 命名 scope：一家多份作用域目录
 
