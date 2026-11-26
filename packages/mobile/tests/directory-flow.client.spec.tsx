@@ -14,7 +14,13 @@ beforeAll(() => {
 })
 afterEach(cleanup)
 const t = (key: keyof typeof en) => en[key]
-const level = (path = '/home/user'): MobileDirectoryListing => ({ path, parent: '/home', entries: [{ name: 'project', path: '/home/user/project', hidden: false }, { name: '.hidden', path: '/home/user/.hidden', hidden: true }], truncated: false })
+const level = (path = '/home/user'): MobileDirectoryListing => ({ path, parent: path.slice(0, path.lastIndexOf('/')) || '/', entries: [{ name: 'project', path: '/home/user/project', hidden: false }, { name: '.hidden', path: '/home/user/.hidden', hidden: true }], truncated: false })
+const more = () => fireEvent.click(screen.getByRole('button', { name: en.directoryOptions }))
+const enterPath = () => {
+  more()
+  fireEvent.click(screen.getByRole('button', { name: en.directoryManual }))
+  return screen.getByRole('textbox', { name: en.hostPath })
+}
 function setup() {
   const directory = new MobileDirectory(), navigation = new MobileNavigation()
   const picked = vi.fn(), cancel = vi.fn()
@@ -27,15 +33,21 @@ describe('remote workspace directory flow', () => {
     expect(document.activeElement?.tagName).not.toBe('INPUT')
     fireEvent.click(screen.getByRole('button', { name: 'Browse computer' }))
     await screen.findByRole('button', { name: 'project' })
+    expect(screen.queryByRole('textbox')).toBeNull()
     expect(screen.queryByRole('button', { name: '.hidden' })).toBeNull()
-    fireEvent.click(screen.getByRole('checkbox'))
+    expect(screen.queryByRole('switch')).toBeNull()
+    more()
+    fireEvent.click(screen.getByRole('switch', { name: en.directoryHidden }))
     expect(screen.getByRole('button', { name: '.hidden' })).toBeTruthy()
-    fireEvent.click(screen.getByText('Enter a path'))
     fireEvent.click(screen.getByRole('button', { name: 'project' }))
-    await waitFor(() => expect(screen.getByRole('textbox')).toHaveProperty('value', '/home/user/project'))
+    const current = await screen.findByText('project', { selector: '[aria-current]' })
+    expect(current.getAttribute('title')).toBe('/home/user/project')
+    expect(document.activeElement?.tagName).not.toBe('INPUT')
     fireEvent.click(screen.getByRole('button', { name: 'Use this directory' }))
     expect(picked).toHaveBeenCalledExactlyOnceWith('/home/user/project')
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: '/missing' } })
+    const path = enterPath()
+    expect(path).toBe(document.activeElement)
+    fireEvent.change(path, { target: { value: '/missing' } })
     expect(screen.getByRole('button', { name: 'Use this directory' }).hasAttribute('disabled')).toBe(true)
     list.mockRejectedValueOnce(new Error('missing'))
     fireEvent.click(screen.getByRole('button', { name: 'Go', exact: true }))
@@ -55,7 +67,11 @@ describe('remote workspace directory flow', () => {
     view.rerender(<DirectoryFlow {...props} busy/>)
     fireEvent.click(screen.getByRole('button', { name: 'Use this directory' })); expect(picked).not.toHaveBeenCalled()
     fireEvent(screen.getByRole('dialog'), new Event('cancel', { bubbles: false, cancelable: true })); expect(cancel).not.toHaveBeenCalled()
-    view.rerender(<DirectoryFlow {...props}/>); fireEvent.click(screen.getByRole('button', { name: 'Cancel' })); expect(cancel).toHaveBeenCalledOnce()
+    view.rerender(<DirectoryFlow {...props}/>)
+    fireEvent.click(screen.getByRole('button', { name: en.directoryBack }))
+    expect(screen.getByRole('button', { name: /Project/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(cancel).toHaveBeenCalledOnce()
   })
   it('aborts old reads and ignores late results after a newer navigation or dismissal', async () => {
     const { props, list } = setup()
@@ -63,15 +79,40 @@ describe('remote workspace directory flow', () => {
     list.mockImplementation((_path, signal) => new Promise(resolve => { requests.push({ signal, resolve }) }))
     const view = render(<DirectoryFlow {...props}/>)
     fireEvent.click(screen.getByRole('button', { name: 'Browse computer' }))
-    fireEvent.click(screen.getByText('Enter a path'))
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: '/new' } }); fireEvent.click(screen.getByRole('button', { name: 'Go', exact: true }))
+    fireEvent.change(enterPath(), { target: { value: '/home/user/new' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Go', exact: true }))
     expect(requests[0]!.signal.aborted).toBe(true)
-    await act(async () => { requests[1]!.resolve(level('/new')); requests[0]!.resolve(level('/old')) })
-    expect(screen.getByRole('textbox')).toHaveProperty('value', '/new')
-    fireEvent.click(screen.getByRole('button', { name: 'Parent folder' }))
+    await act(async () => { requests[1]!.resolve(level('/home/user/new')); requests[0]!.resolve(level('/old')) })
+    expect(screen.getByText('new', { selector: '[aria-current]' }).getAttribute('title')).toBe('/home/user/new')
+    expect(screen.queryByRole('textbox')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'user' }))
+    expect(list).toHaveBeenLastCalledWith('/home/user', expect.any(AbortSignal))
     view.rerender(<DirectoryFlow {...props} open={false}/>); expect(requests[2]!.signal.aborted).toBe(true)
   })
+
+  it('keeps an unsubmitted path when the initial listing finishes', async () => {
+    const { props, list } = setup()
+    let resolve!: (listing: MobileDirectoryListing) => void
+    list.mockImplementationOnce(() => new Promise(done => { resolve = done }))
+    render(<DirectoryFlow {...props}/>)
+    fireEvent.click(screen.getByRole('button', { name: en.directoryComputer }))
+    fireEvent.change(enterPath(), { target: { value: '/home/user/project' } })
+    await act(async () => { resolve(level()) })
+    expect(screen.getByRole('textbox', { name: en.hostPath })).toHaveProperty('value', '/home/user/project')
+  })
 })
+
+it('keeps Windows network shares intact when navigating breadcrumbs', async () => {
+  const { props, list } = setup()
+  const share = '\\\\files\\work\\'
+  const project = share + 'Project'
+  list.mockResolvedValueOnce({ ...level(project), parent: share })
+  render(<DirectoryFlow {...props} preferSaved={false}/>)
+  const parent = await screen.findByRole('button', { name: share })
+  fireEvent.click(parent)
+  expect(list).toHaveBeenLastCalledWith(share, expect.any(AbortSignal))
+})
+
 it('routes all mobile picks to one pending choice and restores desktop ownership on unload', async () => {
   const native = vi.fn(async () => '/desktop')
   const owner = Object.create({ pickDirectory: native }) as { pickDirectory(): Promise<string | null> }
@@ -88,9 +129,10 @@ it('starts adding a workspace with selectable folders, keeping path entry second
   const { props, list } = setup()
   render(<DirectoryFlow {...props} preferSaved={false}/>)
   await screen.findByRole('button', { name: 'project' })
+  expect(screen.getByRole('dialog', { name: en.directoryAdd })).toBeTruthy()
   expect(list).toHaveBeenCalledExactlyOnceWith(undefined, expect.any(AbortSignal))
-  expect(document.querySelector('[data-directory-manual]')?.hasAttribute('open')).toBe(false)
-  expect(screen.getByRole('button', { name: 'Use this directory' }).hasAttribute('disabled')).toBe(false)
+  expect(screen.queryByRole('textbox')).toBeNull()
+  expect(screen.getByRole('button', { name: en.directoryAddCurrent }).hasAttribute('disabled')).toBe(false)
 })
 
 it('covers the reusable Workspace picker as well as both original directory flows', () => {
