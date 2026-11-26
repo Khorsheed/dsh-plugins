@@ -55,6 +55,18 @@ export class LocalSpeechProvider implements SpeechProvider {
       prepare: options => { this.prepare(options) },
       cancel: () => this.cancel(),
     }
+    // Inspect the cache at registration (the official provider's behavior):
+    // intact models mean ready with no prompt, including after every restart —
+    // otherwise a Host restart would force a pointless re-preparation.
+    void this.inspectInstalled()
+  }
+
+  private async inspectInstalled(): Promise<void> {
+    try {
+      const installed = (await this.service.models()).filter(model => REQUIRED_MODELS.includes(model.id))
+        .every(model => model.state === 'installed')
+      if (installed && !this.stopped && this.state.phase === 'unprepared') this.publish({ phase: 'ready', step: 'verify' })
+    } catch { /* stay unprepared; an explicit prepare can still run */ }
   }
 
   private publish(state: SpeechPreparationState): void {
