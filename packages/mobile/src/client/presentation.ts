@@ -50,7 +50,7 @@ export class MobilePresentation {
         return !target?.closest('[data-conversation-scroll] [data-slot="conversation.session"]')
       })) this.schedule()
     })
-    this.observer.observe(win.document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-sidebar-collapsed', 'data-phase', 'aria-selected', 'aria-expanded', 'data-ds-dark-theme', 'src'], characterData: true })
+    this.observer.observe(win.document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-sidebar-collapsed', 'data-phase', 'aria-selected', 'aria-expanded', 'aria-label', 'disabled', 'data-ds-dark-theme', 'src'], characterData: true })
     this.media.addEventListener('change', this.schedule)
     win.addEventListener('resize', this.schedule)
     win.addEventListener('dsh-mobile-display', this.display)

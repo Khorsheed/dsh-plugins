@@ -552,6 +552,18 @@ function QuestionCard({ p, profile, question, number, answered, draft, handwriti
                 onClick={() => { setVoiceInserted(false); void voice.start() }}
               ><IconMicrophone size={18} /></button>
             )}
+            {voice !== undefined && answered === undefined && (
+              <div className={css.answerVoiceBar}>
+                <VoiceInputBar
+                  voice={voice}
+                  labels={{
+                    cancel: t('quiz.voiceCancel'), done: t('quiz.voiceDone'), retry: t('quiz.voiceRetry'),
+                    discard: t('quiz.voiceDiscard'), transcribing: t('quiz.voiceTranscribing'), failed: t('quiz.voiceFailed'),
+                  }}
+                  errorText={voiceSnapshot.error === undefined ? undefined : t(voiceErrorKey(voiceSnapshot.error))}
+                />
+              </div>
+            )}
           </div>
           {profile.math && <AnswerPreview text={answered?.given ?? draft} t={t} />}
           {voice !== undefined && answered === undefined && (
@@ -562,14 +574,6 @@ function QuestionCard({ p, profile, question, number, answered, draft, handwriti
                   <button type="button" onClick={() => { onDraftRef.current(beforeVoice.current); setVoiceInserted(false) }}>{t('quiz.voiceUndo')}</button>
                 </div>
               )}
-              <VoiceInputBar
-                voice={voice}
-                labels={{
-                  cancel: t('quiz.voiceCancel'), done: t('quiz.voiceDone'), retry: t('quiz.voiceRetry'),
-                  discard: t('quiz.voiceDiscard'), transcribing: t('quiz.voiceTranscribing'), failed: t('quiz.voiceFailed'),
-                }}
-                errorText={voiceSnapshot.error === undefined ? undefined : t(voiceErrorKey(voiceSnapshot.error))}
-              />
               {voiceSnapshot.phase === 'idle' && voiceSnapshot.error !== undefined && (
                 <div className={css.notice} role="alert">{t(voiceErrorKey(voiceSnapshot.error))}</div>
               )}

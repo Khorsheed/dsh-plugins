@@ -35,10 +35,12 @@ function ConversationTitle({ navigation, fallback, prepareNavigation, surface, t
   const current = mainSessionId(sessions)
   useLayoutEffect(() => prepareNavigation(), [current, prepareNavigation])
   const row = current ? sessions.byId[current] : undefined
-  const preset = useSyncExternalStore(surface?.subscribe ?? emptySubscribe, surface?.getSnapshot ?? emptyPreset)
+  const presetLabel = useSyncExternalStore(surface?.subscribe ?? emptySubscribe, surface?.getSnapshot ?? emptyPreset)
   const [renaming, setRenaming] = useState(false)
   useLayoutEffect(() => setRenaming(false), [current])
   const cwd = row?.cwd?.split(/[\\/]/).filter(Boolean).at(-1)
+  const projectedPreset = (row?.projectionValues as { agentPreset?: unknown } | undefined)?.agentPreset
+  const preset = presetLabel || (typeof projectedPreset === 'string' ? projectedPreset : '')
   return <><span data-mobile-title-line><strong data-mobile-session-title={row && !row.blank ? '' : undefined}>{row && !row.blank ? row.title || row.displayTitle : fallback}</strong>{row && !row.blank && <button data-mobile-rename aria-label={t('renameSession')} onClick={() => { prepareNavigation(); setRenaming(true) }}><MobileIcon name="edit" size={16}/></button>}</span>{row && !row.blank && (cwd || preset) && <span data-mobile-subtitle><span title={row.cwd}>{cwd}</span>{cwd && preset && <span aria-hidden>·</span>}{preset && <span>{preset}</span>}</span>}{renaming && row && !row.blank && <SessionRename key={row.id} navigation={navigation} sessionId={row.id} title={row.title || row.displayTitle} close={() => { prepareNavigation(); setRenaming(false) }} t={t}/>}</>
 }
 

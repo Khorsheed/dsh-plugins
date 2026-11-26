@@ -531,4 +531,25 @@ html[data-dsh-mobile] [data-mobile-connection-status][data-mobile-origin-changed
   box-shadow:0 4px 24px #0002; font-size:13px; line-height:1.5; z-index:2147483647;
 }
 html[data-dsh-mobile]:has([data-mobile-origin-changed]) #ankh-guard-browser-handoff[data-kind=disconnected] { display:none !important; }
+
+/* Session context stays in the original second row; named actions use one mobile sheet. */
+html[data-dsh-mobile] [data-mobile-session-context] { gap:8px; }
+html[data-dsh-mobile] [data-mobile-session-context] :is([data-slot="conversation.session.header.actions"],[data-slot="conversation.session.header.utilities"]) { min-width:0; }
+html[data-dsh-mobile] [data-mobile-session-context] [role=status] { min-width:0; }
+[data-mobile-session-actions-list] { display:flex; flex-direction:column; gap:4px; }
+[data-mobile-session-actions-list] > button { display:flex; align-items:center; gap:14px; width:100%; min-height:50px; padding:10px 12px; border-radius:14px; text-align:left; }
+[data-mobile-session-actions-list] > button:active { background:var(--mobile-soft); }
+[data-mobile-session-actions-list] > button > span:nth-child(2) { flex:1; min-width:0; overflow-wrap:anywhere; }
+[data-mobile-session-action-icon] { display:grid; place-items:center; width:22px; height:22px; flex:none; }
+[data-mobile-session-action-icon]:empty { display:none; }
+[data-mobile-session-action-icon] svg { width:20px; height:20px; }
+html[data-dsh-mobile] [data-mobile-session-action-popup] {
+  position:fixed!important; position-anchor:none; position-try-fallbacks:none;
+  inset:auto 12px max(12px,env(safe-area-inset-bottom))!important;
+  width:auto!important; max-width:none; max-height:min(65dvh,560px); height:auto;
+  justify-self:stretch; align-self:end; transform:none!important;
+  box-sizing:border-box; overflow-y:auto; border:1px solid var(--mobile-edge); border-radius:24px; padding:10px;
+  background:var(--mobile-face); color:var(--dsw-alias-label-primary); box-shadow:var(--mobile-shadow);
+}
+html[data-dsh-mobile] [data-mobile-session-action-popup] [role=menuitem] { min-height:48px; }
 `

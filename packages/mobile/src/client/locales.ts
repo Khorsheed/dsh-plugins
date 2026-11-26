@@ -29,7 +29,7 @@ export const en = {
   tunnelUnsupportedHost: "This host cannot manage a public entry (unsupported version or configuration). Configure a fixed HTTPS origin instead.",
 
   directoryManual: 'Enter a path', directoryTitle: 'Choose working directory', directoryHint: 'Select a folder on your computer.', directoryComputer: 'Browse computer', directoryNoSaved: 'No saved workspaces yet. Browse your computer to choose one.', directoryGo: 'Go', directoryParent: 'Parent folder', directoryHidden: 'Hidden folders', directoryLoading: 'Loading folders…', directoryError: 'Could not read this folder. Check the path, permissions and connection.', directoryRetry: 'Retry', directorySearch: 'Filter folders', directoryEmpty: 'No subfolders.', directoryTruncated: 'This listing is limited. Enter a full path to open another folder.', directorySelect: 'Use this directory',
-  renameSession: 'Rename session', sessionTitle: 'Session title', renameUnavailable: 'Could not rename this conversation. Please try again.',
+  renameSession: 'Rename session', sessionTitle: 'Session title', sessionActions: 'Session actions', renameUnavailable: 'Could not rename this conversation. Please try again.',
   roomActionUnavailable: 'Open Members to manage this room; its shortcut is unavailable.', memberFailed: 'Task failed',
   currentConversation: 'Current conversation',
   loadingAgents: 'Checking available agents…', noAgents: 'No local agents are available on this host.', loginAgents: 'Sign in to an agent on the computer before inviting it.',
@@ -81,7 +81,7 @@ export const zh: Record<keyof typeof en, string> = {
   tunnelUnsupportedHost: "当前宿主不支持托管公网入口（宿主版本或配置不满足），请改为配置固定 HTTPS 地址。",
 
   directoryManual: '输入路径', directoryTitle: '选择工作目录', directoryHint: '选择电脑上的文件夹。', directoryComputer: '浏览电脑', directoryNoSaved: '暂无工作区，可以浏览电脑选择文件夹。', directoryGo: '前往', directoryParent: '上一级', directoryHidden: '隐藏目录', directoryLoading: '正在读取目录…', directoryError: '暂时无法读取此目录，请检查路径、权限和连接。', directoryRetry: '重试', directorySearch: '筛选文件夹', directoryEmpty: '没有子目录。', directoryTruncated: '目录较多，仅显示部分内容；可输入完整路径前往。', directorySelect: '使用此目录',
-  renameSession: '重命名会话', sessionTitle: '会话标题', renameUnavailable: '暂时无法修改标题，请重试。',
+  renameSession: '重命名会话', sessionTitle: '会话标题', sessionActions: '会话操作', renameUnavailable: '暂时无法修改标题，请重试。',
   roomActionUnavailable: '快捷入口暂不可用，请进入成员页管理。', memberFailed: '任务失败',
   currentConversation: '当前会话',
   loadingAgents: '正在检查可用代理…', noAgents: '这台电脑暂时没有可用的本地代理。', loginAgents: '请先在电脑上登录代理，再邀请加入。',
