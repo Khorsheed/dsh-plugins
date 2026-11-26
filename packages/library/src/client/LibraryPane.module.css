@@ -3234,6 +3234,14 @@ textarea.input { resize: vertical; font: inherit; line-height: 1.5; }
 }
 
 .answerInput { position: relative; }
+.answerVoiceBar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 0 0 8px 8px;
+  overflow: hidden;
+}
 .answerInput[data-voice='true'] .answer { padding-right: 46px; min-height: 46px; }
 .voiceMic {
   position: absolute;
