@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-11-26-mobile-session-action-overflow.md
-.agents/notes/implemented/feature/2026-11-26-mobile-session-action-overflow.md: 799b2cbfe093ff5acd60b84a7efe39851507038e
-.agents/notes/implemented/feature/2026-11-26-mobile-session-action-overflow.zh.md: 63da65e5fd6a5115112097ac4be1a0e11f643bb1
+.agents/notes/implemented/feature/2026-11-26-mobile-session-action-overflow.md: 2eb257a166ab8640c54797d035a556267b514036
+.agents/notes/implemented/feature/2026-11-26-mobile-session-action-overflow.zh.md: 692bf665f67c047664621e16ca74436d64f7b993

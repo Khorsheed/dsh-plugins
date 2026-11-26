@@ -7,7 +7,6 @@ import type { MobileRooms } from './rooms.ts'
 import { SessionRename } from './SessionRename.tsx'
 import { MobileIcon } from './MobileIcon.tsx'
 import { MobilePanelEntry, MobilePanelNavigation } from './MobilePanelNavigation.tsx'
-import { MobileSessionActions } from './MobileSessionActions.tsx'
 import type { MobilePanels } from './panels.ts'
 import { MobileLibrary } from './MobileLibrary.tsx'
 import type { MobileNavigation, NavigationCapabilities } from './navigation.ts'
@@ -138,7 +137,6 @@ export function MobileChrome({ presentation, toggleSidebar, connection, navigati
           <button data-mobile-new={!!available} aria-label={available ? t('newSession') : t('settings')} onClick={available ? startSession : openSettings}><MobileIcon name={available ? "compose" : "settings"}/></button>
         </div>
         {available && rooms && <MobileRoomNavigation rooms={rooms} navigation={available} prepareNavigation={presentation.prepareNavigation} t={t}/>}
-        <MobileSessionActions surface={presentation.surface} t={t}/>
       </nav>
       {panels && <MobilePanelNavigation panels={panels} active={state.active} prepareNavigation={presentation.prepareNavigation} t={t}/>}
       {originChanged
