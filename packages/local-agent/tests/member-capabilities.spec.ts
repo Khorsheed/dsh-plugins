@@ -86,6 +86,23 @@ describe('memberCapabilities', () => {
     expect(result.steer).toBe('not-running')
   })
 
+  it('uses the roster provider before first binding and the core start gate', () => {
+    const { ctx, host } = mount(harness({
+      prepareMember: async () => {},
+      startMember: async () => 'respawned',
+      canStartMember: () => true,
+    }), {
+      memberBinding: () => undefined,
+      canCoordinateRoom: () => false,
+      canStartMemberProcess: () => false,
+    })
+    expect(memberCapabilities(ctx, host, 'fresh-member', undefined, PROVIDER)).toMatchObject({
+      prepare: true,
+      coordinate: false,
+      startProcess: false,
+    })
+  })
+
   it('reports unsupported optional surfaces instead of inventing them', () => {
     const { ctx, host } = mount(harness({ delegationProvider: 'other' }))
     const result = memberCapabilities(ctx, host, 'member-a')

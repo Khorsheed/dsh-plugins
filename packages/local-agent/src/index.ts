@@ -81,6 +81,7 @@ import type { SessionHandle } from '@deepseek-ai/dsh-session-persistence'
 import type { SubagentActivation, SubagentActivationSpec, SubagentResult, SubagentRun, SubagentRuntime } from '@deepseek-ai/dsh-subagent'
 import type {
   LocalAgentCredentialState,
+  DelegationExecTarget,
   LocalAgentDelegationInfo,
   LocalAgentDelegationIntent,
   LocalAgentDelegationRecord,
@@ -961,6 +962,15 @@ export const DELEGATIONS_FILENAME = 'delegations.jsonl'
  * @param provider - the loading harness's delegation provider.
  * @returns the record, or undefined to skip the line.
  */
+function validDelegationExecTarget(value: unknown): value is DelegationExecTarget {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const target = value as { container?: unknown; workdir?: unknown; env?: unknown }
+  if (typeof target.container !== 'string' || target.container === '' || target.container.startsWith('-')) return false
+  if (typeof target.workdir !== 'string' || !target.workdir.startsWith('/')) return false
+  return target.env === undefined || (typeof target.env === 'object' && target.env !== null && !Array.isArray(target.env)
+    && Object.values(target.env).every(entry => typeof entry === 'string'))
+}
+
 function parseDelegationLine(
   line: string,
   provider: string | undefined,
@@ -980,6 +990,11 @@ function parseDelegationLine(
   if (typeof childSessionId !== 'string' || childSessionId === '') return undefined
   if (typeof parentSessionId !== 'string' || parentSessionId === '') return undefined
   if (typeof cliSessionId !== 'string' || cliSessionId === '') return undefined
+  const exec = record['exec']
+  // A malformed container target invalidates the record rather than silently
+  // resuming on the host: a later continuation fails before any process starts.
+  if (exec !== undefined && !validDelegationExecTarget(exec)) return undefined
+  const execTarget: DelegationExecTarget | undefined = exec
   const kimiMirroredLines = record['kimiMirroredLines']
   const observedModel = record['observedModel']
   const cliVersion = record['cliVersion']
@@ -991,6 +1006,7 @@ function parseDelegationLine(
     provider,
     parentSessionId,
     cliSessionId,
+    ...execTarget === undefined ? {} : { exec: execTarget },
     ...typeof kimiMirroredLines === 'number' && Number.isFinite(kimiMirroredLines)
       ? { kimiMirroredLines }
       : {},
@@ -2511,8 +2527,16 @@ export class LocalAgentRegistry {
   /** Listener lifecycle owns this flag; it is never persisted across host restarts. */
   setMemberBridgeAvailable(available: boolean): void { this.memberBridgeAvailable = available }
 
-  capabilitiesOf(childSessionId: string, executionId?: string): LocalAgentMemberCapabilities {
-    return memberCapabilities(this.ctx, this, childSessionId, executionId)
+  /**
+   * Resolve a member's capabilities. Before the first binding exists, Room may
+   * supply the provider it already knows; later reads prefer the live binding.
+   * @param childSessionId - member child session.
+   * @param executionId - execution for execution-scoped steering, when known.
+   * @param providerHint - provider known by the caller before first preparation.
+   * @returns static provider support and current execution readiness.
+   */
+  capabilitiesOf(childSessionId: string, executionId?: string, providerHint?: string): LocalAgentMemberCapabilities {
+    return memberCapabilities(this.ctx, this, childSessionId, executionId, providerHint)
   }
 
   /** Transport/readiness capability only; authenticated generation needs separate acceptance. */

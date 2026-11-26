@@ -1670,7 +1670,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     if (member?.kind !== 'cli' || member.provider === undefined) return { ok: false, error: { code: 'member-not-found' } }
     const family = probeLocalAgent(this.ctx)
     const child = member.childSessionId ?? memberId(loaded.session.snapshotEvents(), member)
-    if (family?.capabilitiesOf?.(child).prepare !== true) return { ok: false, error: { code: 'coordinator-not-ready', message: 'Native preparation is unavailable in this family core' } }
+    if (family?.capabilitiesOf?.(child, undefined, member.provider).prepare !== true) return { ok: false, error: { code: 'coordinator-not-ready', message: 'Native preparation is unavailable in this family core' } }
     try {
       const childSessionId = await family.prepareMember!(request.sessionId, member.provider, child, {
         ...member.cwd === undefined ? {} : { cwd: member.cwd }, ...member.model === undefined ? {} : { model: member.model }, ...member.effort === undefined ? {} : { effort: member.effort },

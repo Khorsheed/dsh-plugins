@@ -20,6 +20,7 @@ export interface LocalAgentCapabilityHost {
   harnessForProvider(provider: string): LocalAgentHarness | undefined
   memberBinding(childSessionId: string): { readonly provider: string } | undefined
   canCoordinateRoom(childSessionId: string): boolean
+  canStartMemberProcess?(childSessionId: string): boolean
   steerCapability(childSessionId: string, executionId: string): LocalAgentSteerCapability
 }
 
@@ -28,9 +29,10 @@ export function memberCapabilities(
   host: LocalAgentCapabilityHost,
   childSessionId: string,
   executionId?: string,
+  providerHint?: string,
 ): LocalAgentMemberCapabilities {
   const binding = host.memberBinding(childSessionId)
-  const provider = binding?.provider
+  const provider = binding?.provider ?? providerHint
   const harness = provider === undefined ? undefined : host.harnessForProvider(provider)
   const delegated = provider !== undefined
     && harness?.delegationProvider === provider
@@ -45,7 +47,8 @@ export function memberCapabilities(
     steer: executionId === undefined ? 'unsupported' : host.steerCapability(childSessionId, executionId),
     interrupt: delegated,
     reloadProcess: delegated && harness?.reloadMember !== undefined,
-    startProcess: delegated && harness?.startMember !== undefined && harness.canStartMember?.(childSessionId) === true,
+    startProcess: delegated && harness?.startMember !== undefined
+      && (host.canStartMemberProcess?.(childSessionId) ?? harness.canStartMember?.(childSessionId) === true),
     backgroundTasks: delegated && harness?.backgroundTasks !== undefined,
     modelSelection: delegated && harness?.modelBroker !== undefined,
     modeTools: delegated && tools && typeof presets?.mount === 'function',

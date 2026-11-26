@@ -90,7 +90,7 @@ interface FacadeHarness {
  * post-publication cancel channel. The spec is reconstructed into the
  * 0.2.0-era request shape so the recorded `requests` keep their old form.
  */
-async function mountFacade(): Promise<FacadeHarness> {
+async function mountFacade(homesRoot = mkdtempSync(join(tmpdir(), 'facade-homes-'))): Promise<FacadeHarness> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
   await ctx.plugin(CommandRuntime)
@@ -167,7 +167,7 @@ async function mountFacade(): Promise<FacadeHarness> {
       })
     },
   })
-  const fiber = ctx.plugin(localAgent, { homesRoot: mkdtempSync(join(tmpdir(), 'facade-homes-')) })
+  const fiber = ctx.plugin(localAgent, { homesRoot })
   await fiber.await()
   harness.fiber = fiber as unknown as FacadeHarness['fiber']
   harness.registry = ctx.get(LOCAL_AGENT_SERVICE) as localAgent.LocalAgentRegistry
@@ -941,6 +941,34 @@ describe('member creation identity and observation read side', () => {
     expect(h.consumed[1]).toEqual({
       kind: 'resume', execution: API, childSessionId: 'child-exec', cliSessionId: 'cli-2', cwd: '/cell-a', exec,
     })
+  })
+
+  it('restores container and host targets from the same delegation log after a restart', async () => {
+    const homesRoot = mkdtempSync(join(tmpdir(), 'facade-homes-restart-'))
+    const owner = { name: 'fake', displayName: 'Fake', homeEnvVar: 'FAKE_HOME', delegationProvider: PROVIDER, records: { listSessions: async () => [] } }
+    const first = await mountFacade(homesRoot)
+    first.registry.register(owner)
+    const exec = { container: 'dsh-lab-abc', workdir: '/workspace', env: { CODEX_HOME: '/creds/codex' } }
+    first.registry.recordDelegation({ childSessionId: 'child-exec', provider: PROVIDER, parentSessionId: PARENT, cliSessionId: 'cli-2', cwd: '/cell-a', exec })
+    first.registry.recordDelegation({ childSessionId: 'child-host', provider: PROVIDER, parentSessionId: PARENT, cliSessionId: 'cli-3', cwd: '/cell-a' })
+    writeFileSync(join(homesRoot, 'fake', localAgent.DELEGATIONS_FILENAME), `${JSON.stringify({
+      childSessionId: 'child-bad', provider: PROVIDER, parentSessionId: PARENT, cliSessionId: 'cli-4', cwd: '/cell-a', exec: { container: 'dsh-lab-abc', workdir: 'relative' },
+    })}\n`, { flag: 'a' })
+    await first.fiber.dispose()
+
+    const second = await mountFacade(homesRoot)
+    second.registry.register(owner)
+    second.enterParent(PARENT)
+    completeRounds(second)
+    await runMember(second.registry, 'child-exec')
+    await runMember(second.registry, 'child-host')
+    expect(second.consumed).toEqual([
+      { kind: 'resume', execution: API, childSessionId: 'child-exec', cliSessionId: 'cli-2', cwd: '/cell-a', exec },
+      { kind: 'resume', execution: API, childSessionId: 'child-host', cliSessionId: 'cli-3', cwd: '/cell-a' },
+    ])
+    await expect(runMember(second.registry, 'child-bad')).rejects.toThrow(/no delegation recorded/)
+    expect(second.consumed).toHaveLength(2)
+    await second.fiber.dispose()
   })
 
   it('stages no exec target when the option is absent — the round runs on the host', async () => {
