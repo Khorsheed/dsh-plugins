@@ -193,6 +193,23 @@ describe('mirrorDshSession', () => {
     expectStepBoundaries(child)
   })
 
+  it('reports current context pressure instead of cumulative round usage', async () => {
+    const home = tempHome()
+    const lines = twoRoundLines()
+    const current = lines[12] as { data: { usage: { cacheReadTokens?: number } } }
+    current.data.usage.cacheReadTokens = 40
+    writeSubDshSession(home, 'child-context', [
+      { type: 'session', version: 0, id: 'x' },
+      { type: 'request/context', seq: 0, time: 0, data: { provider: 'deepseek-official', model: 'deepseek-v4-flash', contextWindow: 1000 } },
+      ...lines.slice(1),
+    ])
+    const child = childWithRounds('child-context', 2)
+    const delta = await mirrorDshSession(fakeCtx(), child, home, 'child-context')
+    expect(delta.usage).toEqual({ inputTokens: 200, outputTokens: 20, cacheReadTokens: 40 })
+    // The latest request's input and cache traffic, not both rounds' cumulative usage.
+    expect(delta.context).toEqual({ usedTokens: 240, contextWindow: 1000 })
+  })
+
   it('mirrors only the resumed round incrementally on a later round', async () => {
     const home = tempHome()
     writeSubDshSession(home, 'child-2', twoRoundLines())

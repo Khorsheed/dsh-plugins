@@ -44,6 +44,7 @@ import {
   establishSubagentCatalogChild,
   persistChildSession,
   probeCliVersion,
+  recordContextOccupancy,
   resolveChildCwd,
   subagentDelegationLabel,
   openMirrorTurn,
@@ -766,6 +767,9 @@ export async function startDshCliRun(
       // channel: the delegation record's merge plus the `settled` event. The
       // sub-dsh replicates the parent's own launch, so its build is what that
       // launch answers to `--version`.
+      if (delta.context !== undefined) {
+        recordContextOccupancy(childSession, { provider: 'dsh-cli', ...delta.context })
+      }
       const cliVersion = await spec.cliVersion?.()
       localAgent.recordRoundSettled(childSession.id, {
         ...delta.observedModel === undefined ? {} : { observedModel: delta.observedModel },

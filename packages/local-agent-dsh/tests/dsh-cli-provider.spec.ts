@@ -222,6 +222,8 @@ describe('dsh-cli-provider fresh run', () => {
     const homeDir = mkdtempSync(join(tmpdir(), 'dsh-live-'))
     const child = Session.create(SessionId('child-live-dsh'))
     const ctx = new Context()
+    const warnings: string[] = []
+    ctx.provide('logger', { warn: (message: string) => { warnings.push(message) } })
     ctx.provide('credentials', { resolve: async () => ({ value: 'sk-test', source: 'env' }) })
     const reports: { id: string; progress: { kind: string; text?: string; mirroredLines?: number } }[] = []
     ctx.provide('localAgent', {
@@ -277,8 +279,9 @@ describe('dsh-cli-provider fresh run', () => {
     // A live poll mirrors it while the process is STILL running.
     await vi.waitFor(() => {
       expect(child.snapshotEvents().filter(event => event.type === 'assistant/message')).toHaveLength(1)
+      // Mirroring persists before reporting the progress derived from it.
+      expect(reports.some(report => report.progress.kind === 'delta' && report.progress.text === '第一条回复'), warnings.join('\n')).toBe(true)
     })
-    expect(reports.some(report => report.progress.kind === 'delta' && report.progress.text === '第一条回复')).toBe(true)
 
     // Settle: the already-mirrored prefix skip makes the final pass a no-op.
     stdout.push('final answer\n')
@@ -623,6 +626,7 @@ describe('dsh-cli-provider observed model and cwd', () => {
     const source = withModel ? { kind: 'model', provider: 'deepseek-official', model: 'deepseek-v4-flash' } : undefined
     writeFileSync(join(dir, 'session.jsonl'), [
       JSON.stringify({ type: 'session', version: 0, id }),
+      JSON.stringify({ type: 'request/context', seq: 0, time: 1, data: { provider: 'deepseek-official', model: 'deepseek-v4-flash', contextWindow: 1000 } }),
       JSON.stringify({ type: 'turn/start', seq: 0, time: 1, data: { turn: 1 } }),
       JSON.stringify({ type: 'user/message', seq: 1, time: 2, data: { content: [{ type: 'text', text: '建个文件' }], source: { kind: 'user' }, role: 'user' } }),
       JSON.stringify({
@@ -664,6 +668,9 @@ describe('dsh-cli-provider observed model and cwd', () => {
     expect(settled).toHaveBeenCalledWith(child.id, {
       observedModel: 'deepseek-official/deepseek-v4-flash',
       usage: { inputTokens: 100, outputTokens: 10 },
+    })
+    expect(child.snapshotEvents().find(event => event.type === 'local-agent/context')?.data).toMatchObject({
+      provider: 'dsh-cli', usedTokens: 100, contextWindow: 1000,
     })
   })
 

@@ -36,7 +36,7 @@ import {
   type SubagentStopReason,
 } from '@deepseek-ai/dsh-subagent'
 import type { SubprocessHandle, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
-import { delegationEnv, persistChildSession, LiveStreamPublisher, LiveFlush, LiveRoundScheduler, openMirrorTurn } from '@khorsheed/dsh-local-agent'
+import { delegationEnv, persistChildSession, LiveStreamPublisher, LiveFlush, LiveRoundScheduler, openMirrorTurn, recordContextOccupancy } from '@khorsheed/dsh-local-agent'
 import {
   LIVE_SERVER_NAME,
   LIVE_WIRE_PROTOCOL_VERSION,
@@ -934,6 +934,9 @@ export class DshLiveDriver {
               ...delta.toolCalls === undefined ? {} : { toolCalls: delta.toolCalls },
             }
             localAgent.recordRoundSettled(childSession.id, round)
+          }
+          if (delta.context !== undefined) {
+            recordContextOccupancy(childSession, { provider: 'dsh-cli', ...delta.context })
           }
         } catch (error) {
           this.ctx.logger.warn(`subagent-dsh: live settle mirror failed: ${thrown(error).message}`)
