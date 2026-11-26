@@ -13,7 +13,7 @@ import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import type { LocalAgentRegistry } from '@khorsheed/dsh-local-agent'
 
 /** The execution and cancellation entries, plus optional member reads. */
-export type LocalAgentFacade = Pick<LocalAgentRegistry, 'run' | 'cancel'> & Partial<Pick<LocalAgentRegistry, 'capabilitiesOf' | 'participantExecutionVersion' | 'prepareMember' | 'isPreparedMember' | 'readMemberInbox' | 'readExecution' | 'reconcileExecution' | 'interruptedMemberParents' | 'memberBackgroundTasks' | 'lostBackgroundTaskParents' | 'hostProcesses' | 'steerExecution' | 'steerCapability'>>
+export type LocalAgentFacade = Pick<LocalAgentRegistry, 'run' | 'cancel'> & Partial<Pick<LocalAgentRegistry, 'capabilitiesOf' | 'participantExecutionVersion' | 'prepareMember' | 'isPreparedMember' | 'readMemberInbox' | 'readExecution' | 'interruptedMemberParents' | 'memberBackgroundTasks' | 'lostBackgroundTaskParents' | 'hostProcesses' | 'steerExecution' | 'steerCapability'>>
 
 /** The roster slice of the registry. */
 export type LocalAgentRosterSlice = Pick<LocalAgentRegistry, 'roster' | 'statusOf'>

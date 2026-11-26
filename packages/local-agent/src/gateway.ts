@@ -526,8 +526,8 @@ export default class LocalAgentGateway extends TypertRemoteService {
    * session id is the membership proof — the user opened the real child
    * session, and the recorded delegation is the authorization source — so
    * there is no model-forged handle surface; the resume handle never enters
-   * the prompt text. The prompt goes through the facade
-   * ({@link LocalAgentRegistry.resume}) unchanged: ownership check, resume
+   * the prompt text. The prompt goes through the member inbox and its shared
+   * {@link LocalAgentRegistry.run} execution path: ownership check, resume
    * lock, reattach, and run tracking all apply.
    * @param childSessionId - the dsh child session id of the member.
    * @param text - the human's follow-up message.
@@ -545,16 +545,13 @@ export default class LocalAgentGateway extends TypertRemoteService {
   memberInbox(childSessionId: string): LocalAgentMemberInbox { return this.ctx.localAgent.readMemberInbox(childSessionId) }
 
   @Remote({ name: 'controlMemberInbox', resources: { session: (childSessionId: string) => SessionId(childSessionId) } })
-  controlMemberInbox(childSessionId: string, action: 'pause' | 'resume' | 'cancel' | 'reconcile', requestId?: string, outcome?: 'done' | 'cancelled', evidence?: string): LocalAgentPromptResult {
+  controlMemberInbox(childSessionId: string, action: 'pause' | 'resume' | 'cancel', requestId?: string): LocalAgentPromptResult {
     try {
       this.ctx.localAgent.readMemberInbox(childSessionId)
       const inbox = this.ctx.localAgent.memberInbox
       if (action === 'pause') inbox.pause(childSessionId)
       else if (action === 'resume') this.ctx.localAgent.resumeMemberInbox(childSessionId)
       else if (action === 'cancel' && requestId !== undefined) inbox.cancel(childSessionId, requestId)
-      // COMPAT(restart-recovery consolidation, remove one release after):
-      // an old page's 确认已完成/已取消; the core answers with its refusal.
-      else if (action === 'reconcile' && requestId !== undefined && outcome !== undefined && evidence !== undefined) this.ctx.localAgent.reconcileExecution(childSessionId, requestId, outcome, evidence)
       else throw new Error('Invalid member inbox control')
       return { ok: true }
     } catch (error) { return { ok: false, error: String(error) } }

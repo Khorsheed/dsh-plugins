@@ -84,13 +84,6 @@ export function withRunEntry<T extends ScriptedStub>(stub: T, ctx?: Context): T 
   if (stub.readMemberInbox === undefined) {
     stub.readMemberInbox = (child: string) => ({ memberId: child, paused: false, messages: rowsOf(child).map(row => ({ ...row })) })
   }
-  if (stub.reconcileExecution === undefined) {
-    stub.reconcileExecution = (child: string, id: string, outcome: string, evidence: string) => {
-      const row = rowsOf(child).find(entry => entry.id === id || entry.key === id)
-      if (row?.status !== 'uncertain' || evidence.trim() === '') throw new Error('Reconciliation requires an uncertain input and evidence')
-      row.status = outcome; row.error = evidence.trim()
-    }
-  }
   const seqOf = (child: string): number => {
     const last = ctx?.sessions.get(SessionId(child))?.snapshotEvents().at(-1)
     return last === undefined ? 0 : Number(last.seq) + 1

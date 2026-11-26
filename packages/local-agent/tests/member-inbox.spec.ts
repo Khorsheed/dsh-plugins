@@ -136,8 +136,6 @@ describe('member execution ledger', () => {
     // A tool round is only closed (its caller decides); the typed input replays on its own.
     await Promise.resolve()
     expect(after.jobs.map(job => job.row.text)).toEqual(['waiting'])
-    // The retired reconciliation answers an old page with its refusal.
-    expect(() => after.inbox.reconcile('member', 'tool-run', 'failed', 'transcript says it crashed')).toThrow('uncertain')
     after.inbox.dispose()
   })
 

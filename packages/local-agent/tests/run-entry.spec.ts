@@ -263,8 +263,6 @@ describe('run(): the single execution entry', () => {
     expect(ledger.messages.map(row => [row.key, row.status, row.interrupted])).toEqual([['delivery-9', 'done', undefined], ['delivery-10', 'cancelled', 'restart']])
     // The interrupted execution's key reads as that closed execution, never as new work.
     expect(await (await after.registry.run({ parentSessionId: PARENT, provider: PROVIDER, member: { childSessionId: 'member-r' }, input: text('x'), caller: 'room', key: 'delivery-10' })).settled).toMatchObject({ outcome: 'cancelled' })
-    // The retired reconciliation answers an old page with its refusal.
-    expect(() => after.registry.reconcileExecution('member-r', second.executionId, 'done', 'checked the CLI transcript')).toThrow('uncertain')
     // The next room delivery (the room's continuation, say) is admitted at once.
     const next = await after.registry.run({ parentSessionId: PARENT, provider: PROVIDER, member: { childSessionId: 'member-r' }, input: text('check, then finish'), caller: 'room', key: 'delivery-11' })
     await next.started

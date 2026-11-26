@@ -3698,22 +3698,6 @@ export class LocalAgentRegistry {
   }
 
   /**
-   * COMPAT(restart-recovery consolidation, remove one release after): the
-   * retired reconciliation action. A restart no longer leaves an execution
-   * `uncertain` (the ledger closes it as interrupted and the member
-   * continues on its own), so this only answers a client that has not
-   * reloaded — with the old refusal, since no row is uncertain.
-   * @param outcome - what the evidence shows.
-   * @param evidence - non-empty operator evidence.
-   * @deprecated nothing reconciles any more.
-   */
-  reconcileExecution(childSessionId: string, executionId: string, outcome: 'done' | 'failed' | 'cancelled', evidence: string): void {
-    this.memberInbox.reconcile(childSessionId, executionId, outcome, evidence)
-    const session = this.executions.lookup(childSessionId)
-    if (session !== undefined) this.executions.closeReconciled(session)
-  }
-
-  /**
    * Cancel an in-flight facade-started run by its dsh child session id:
    * aborts the internal controller (the pre-publication channel fused into
    * the activation's start signal) and disposes the activation — host 0.2.1's

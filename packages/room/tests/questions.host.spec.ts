@@ -76,9 +76,8 @@ describe('member questions', () => {
     expect(state.questions).toBeUndefined()
     const seq = (posted as { value: { seq: number } }).value.seq
     expect(state.deliveries?.find(row => row.dispatchSeq === seq)).toMatchObject({ status: 'done' })
-    const localAgent = bench.ctx.get('localAgent') as { start: ReturnType<typeof vi.fn>; resume: ReturnType<typeof vi.fn> }
-    expect(localAgent.start).not.toHaveBeenCalled()
-    expect(localAgent.resume).not.toHaveBeenCalled()
+    const localAgent = bench.ctx.get('localAgent') as { run: ReturnType<typeof vi.fn> }
+    expect(localAgent.run).not.toHaveBeenCalled()
   })
 
   it('a card no waiting call stands behind (a restart) expires on the next access', async () => {

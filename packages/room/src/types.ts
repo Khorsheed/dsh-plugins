@@ -1270,10 +1270,6 @@ export type RoomFailure =
   | { readonly code: 'request-conflict' }
   | { readonly code: 'member-cwd-bound' }
   | { readonly code: 'not-coordinator' }
-  | { readonly code: 'delivery-not-uncertain' }
-  | { readonly code: 'plan-reconciliation-required' }
-  /** The local-agent core refused the reconciliation (batch 5 S7: the room reconciles through it). */
-  | { readonly code: 'reconcile-failed'; readonly message: string }
   | { readonly code: 'coordinator-busy' }
   | { readonly code: 'coordinator-not-ready'; readonly message: string }
   | { readonly code: 'coordinator-conflict' }
@@ -1927,16 +1923,6 @@ export interface RoomJob {
   /** The formal goal (room_plan) this task's work belongs to, when any. */
   readonly goalId?: string
 }
-export interface RoomReconcileDeliveryRequest {
-  readonly sessionId: SessionId
-  readonly deliveryId: string
-  readonly outcome: 'done' | 'cancelled'
-  readonly evidence: string
-}
-export type RoomReconcileDeliveryResult =
-  | { readonly ok: true }
-  | { readonly ok: false; readonly error: RoomFailure }
-
 /** The banner's 「全部继续」/「停止」 on rounds a host restart cut off. */
 export interface RoomInterruptedRequest {
   readonly sessionId: SessionId

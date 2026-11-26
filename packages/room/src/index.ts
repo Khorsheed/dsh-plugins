@@ -77,7 +77,7 @@ import type {
   RoomHelp, RoomHelpLinkRequest, RoomHelpLinkResult,
   RoomCancelRequest, RoomCancelResult,
   RoomPrepareMemberRequest, RoomPrepareMemberResult,
-  RoomFailure, RoomSetCoordinatorRequest, RoomSetCoordinatorResult, RoomReconcileDeliveryRequest, RoomReconcileDeliveryResult, RoomInterruptedRequest, RoomInterruptedResult,
+  RoomFailure, RoomSetCoordinatorRequest, RoomSetCoordinatorResult, RoomInterruptedRequest, RoomInterruptedResult,
   RoomGetStateRequest, RoomGetStateResult,
   RoomInviteRequest, RoomInviteResult,
   RoomIsRoomRequest,
@@ -1406,9 +1406,9 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     if (autoContinueRounds(view).length > 0) {
       void this.ensureLive(request.sessionId).catch((error: unknown) => { this.ctx.logger.warn(`room: auto-continue after restart failed: ${String(error)}`) })
     }
-    // The core settled, reconciled or lost a round the journal still shows
-    // open (a reconcile on the members page, say): a live room's records
-    // catch up now; a cold one on its next live access.
+    // The core settled, recovered or lost a round the journal still shows
+    // open: a live room's records catch up now; a cold one on its next live
+    // access.
     const live = this.ctx.sessions.get(request.sessionId)
     if (live !== undefined && this.engine.behindCore(request.sessionId, loaded.state)) {
       void this.engine.recover(live).catch((error: unknown) => { this.ctx.logger.warn(`room: catching up with the core failed: ${String(error)}`) })
@@ -1679,18 +1679,6 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       await this.ctx.sessions.flush(loaded.session)
       return { ok: true, value: { childSessionId } }
     } catch (error) { return { ok: false, error: { code: 'coordinator-not-ready', message: String(error) } } }
-  }
-
-  /**
-   * COMPAT(restart-recovery consolidation, remove one release after): the
-   * retired reconciliation, for a page that has not reloaded. A round a
-   * restart cut off is closed, never `uncertain`, so nothing is left to
-   * reconcile.
-   * @deprecated the member checks and continues on its own.
-   */
-  @Remote('reconcileDelivery')
-  async reconcileDelivery(_request: RoomReconcileDeliveryRequest): Promise<RoomReconcileDeliveryResult> {
-    return { ok: false, error: { code: 'delivery-not-uncertain' } }
   }
 
   /**

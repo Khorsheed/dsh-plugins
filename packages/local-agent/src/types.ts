@@ -374,11 +374,11 @@ export interface LocalAgentExecutionEndEvent {
    */
   providerReportedUsage?: TokenUsage
   /**
-   * The outcome is an operator's finding, not the run's own settlement: a
-   * restart left the execution `uncertain` and it was reconciled
-   * (`reconcileExecution`, batch 5 S7). The core writes this end after the
-   * fact, so the child log closes the execution; `turns` are the turns its
-   * range holds, `endedAt` the reconciliation time.
+   * The outcome is an operator's finding, not the run's own settlement: an
+   * older core left the execution `uncertain` and the operator reconciled it
+   * (batch 5 S7). The core wrote this end after the fact, so the child log
+   * closes the execution; `turns` are the turns its range holds, `endedAt`
+   * the reconciliation time.
    */
   reconciled?: true
   /**
@@ -1088,10 +1088,10 @@ export interface LocalAgentMemberInput {
   admittedAt?: number
   settledAt?: number
   /**
-   * Set when an operator reconciled the row from `uncertain` with an older
-   * core (`reconcileExecution`, batch 5 S7): its terminal status is the
-   * operator's finding, and `error` holds their evidence. Read as an ordinary
-   * outcome; nothing reconciles any more.
+   * Set when an older core recorded an operator's reconciliation of an
+   * `uncertain` row (batch 5 S7): its terminal status is the operator's
+   * finding, and `error` holds their evidence. The current core only reads
+   * this historical field as an ordinary outcome.
    */
   reconciledAt?: number
   error?: string
