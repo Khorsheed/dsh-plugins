@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-11-25-mobile-workspace-picker-footer.md
-.agents/notes/implemented/bug-fix/2026-11-25-mobile-workspace-picker-footer.md: d7967f09d9bc77b4bf28697fdbd7e33c04d64183
-.agents/notes/implemented/bug-fix/2026-11-25-mobile-workspace-picker-footer.zh.md: a5a3ab2829d5927fc731e779531690f846b15704
+.agents/notes/implemented/bug-fix/2026-11-25-mobile-workspace-picker-footer.md: b17178f06c6eb70ffbb57d99e7e78ea4a9bef54a
+.agents/notes/implemented/bug-fix/2026-11-25-mobile-workspace-picker-footer.zh.md: e8ce919ce10d969c4891a9ad77e22d19b1c7ba7c
