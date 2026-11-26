@@ -130,6 +130,7 @@ it('starts adding a workspace with selectable folders, keeping path entry second
   render(<DirectoryFlow {...props} preferSaved={false}/>)
   await screen.findByRole('button', { name: 'project' })
   expect(screen.getByRole('dialog', { name: en.directoryAdd })).toBeTruthy()
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: en.directoryAdd }))
   expect(list).toHaveBeenCalledExactlyOnceWith(undefined, expect.any(AbortSignal))
   expect(screen.queryByRole('textbox')).toBeNull()
   expect(screen.getByRole('button', { name: en.directoryAddCurrent }).hasAttribute('disabled')).toBe(false)

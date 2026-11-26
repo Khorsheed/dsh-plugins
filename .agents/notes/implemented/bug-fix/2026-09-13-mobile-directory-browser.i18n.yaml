@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-09-13-mobile-directory-browser.md
-.agents/notes/implemented/bug-fix/2026-09-13-mobile-directory-browser.md: 37400d257271a1cb3f0337ea368df0f96217da78
-.agents/notes/implemented/bug-fix/2026-09-13-mobile-directory-browser.zh.md: a5fd3911c72d3bb84560d4380307505d1ec799c2
+.agents/notes/implemented/bug-fix/2026-09-13-mobile-directory-browser.md: 7a6d29bb9b747027309a3047f480ad7498840126
+.agents/notes/implemented/bug-fix/2026-09-13-mobile-directory-browser.zh.md: 884769c492b93ce84bb644d1071f36a3911e5722

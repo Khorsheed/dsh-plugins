@@ -93,3 +93,31 @@ it('fades only while more workspace rows remain below the viewport and cleans up
   list.dispatchEvent(new Event('scroll'))
   expect(list.hasAttribute('data-mobile-picker-list-overflow')).toBe(false)
 })
+
+
+it.each([
+  { title: 'Switch coordinator · un-@ed messages go to them from now on', trigger: 'dsh · Coordinator · DSH' },
+  { title: '切换协调者 · 之后不带 @ 的消息都交给他', trigger: 'dsh · 协调者 · DSH' },
+])('marks the checked coordinator menu and tracks its trigger without changing ownership', ({ title, trigger }) => {
+  document.documentElement.setAttribute('data-dsh-mobile', '')
+  document.body.innerHTML = `<div data-composer-seat><span><button aria-haspopup="menu">${trigger}</button><div role="menu"><div role="presentation"><div role="presentation">${title}</div><div><button role="menuitem">Member</button></div></div></div></span><span><button aria-haspopup="menu">Other</button><div role="menu"><div role="presentation"><div role="presentation">Other choices</div></div></div></span></div>`
+  const triggerElement = document.querySelector<HTMLButtonElement>('button')!
+  const seatElement = document.querySelector<HTMLElement>('[data-composer-seat]')!
+  seatElement.getBoundingClientRect = () => ({ left: 21 }) as DOMRect
+  const menuElement = document.querySelector<HTMLElement>('[role=menu]')!
+  Object.defineProperty(menuElement, 'offsetParent', { value: seatElement })
+  let left = 237
+  triggerElement.getBoundingClientRect = () => ({ left }) as DOMRect
+  pickers = new MobilePickers(document)
+  pickers.sync(true)
+  const menu = document.querySelector<HTMLElement>('[data-mobile-coordinator-menu]')!
+  expect(menu).not.toBeNull()
+  expect(menu.style.getPropertyValue('--mobile-coordinator-anchor-left')).toBe('216px')
+  expect(document.querySelectorAll('[data-mobile-coordinator-menu]')).toHaveLength(1)
+  left = 29
+  pickers.sync(true)
+  expect(menu.style.getPropertyValue('--mobile-coordinator-anchor-left')).toBe('8px')
+  pickers.sync(false)
+  expect(menu.hasAttribute('data-mobile-coordinator-menu')).toBe(false)
+  expect(menu.style.getPropertyValue('--mobile-coordinator-anchor-left')).toBe('')
+})
