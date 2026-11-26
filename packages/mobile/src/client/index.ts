@@ -7,6 +7,7 @@ import { ConnectPhone } from './ConnectPhone.tsx'
 import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client'
 import { BRIDGE_VERSION, MOBILE_VERSION } from '../protocol.ts'
 import { MobilePresentation } from './presentation.ts'
+import { MobilePresetNames } from './presetNames.ts'
 import { DirectoryFlow, MobileDirectoryOverlay } from './DirectoryFlow.tsx'
 import { injectMobileDirectoryFlow, type MobileDirectoryFlowSlot } from './directory-slots.ts'
 import { MobileDirectory, installMobileDirectoryPicker } from './directory.ts'
@@ -66,6 +67,21 @@ export function apply(ctx: Context): void {
   })
   const directory = new MobileDirectory()
   const presentation = new MobilePresentation(window, window.__DSH_MOBILE_SHELL__?.bridgeVersion === BRIDGE_VERSION)
+  const presetNames = new MobilePresetNames(key => ctx.locale.bind('settings.agentPreset')(key))
+  ctx.effect(() => {
+    let active = true
+    const remote = ctx.get('remote.agentPresets') as { list?: () => Promise<{ ok: boolean; value?: { presets: readonly { id: string; name?: string }[] } }> } | undefined
+    const load = async () => {
+      if (!remote?.list) return
+      try {
+        const result = await remote.list()
+        if (active && result.ok && result.value) presetNames.setRows(result.value.presets)
+      } catch { /* The official label or raw preset id remains available. */ }
+    }
+    void load()
+    const off = ctx.locale.subscribe(presetNames.refresh)
+    return () => { active = false; off() }
+  }, 'mobile: preset display names')
   ctx.inject(['sessions', 'workspaces', 'uiWorkspace'], scoped => {
     navigation.set({ sessions: scoped.sessions, workspaces: scoped.workspaces, workspace: scoped.uiWorkspace })
     scoped.effect(() => installMobileDirectoryPicker(scoped.uiWorkspace, directory, () => presentation.getSnapshot().active), 'mobile: path picker')
@@ -111,7 +127,7 @@ export function apply(ctx: Context): void {
   }, 'mobile: foreground reconnect')
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay', id: 'mobile-navigation', locale: NS,
-    inject: (): MobileChromeInjected => ({ presentation, connection, navigation, rooms, panels, originRecovery, toggleSidebar: () => { ctx.layout.toggleSidebar() } }),
+    inject: (): MobileChromeInjected => ({ presentation, presetNames, connection, navigation, rooms, panels, originRecovery, toggleSidebar: () => { ctx.layout.toggleSidebar() } }),
   }, MobileChrome))
   ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
     name: 'conversation.session.header.utilities', id: 'mobile-session-actions', order: 1000, locale: NS,

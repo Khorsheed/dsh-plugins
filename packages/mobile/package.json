@@ -66,6 +66,7 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.1",
+    "@deepseek-ai/dsh-agent-preset-registry": "^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1",
     "@deepseek-ai/dsh-client-connection": "^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1",
     "@deepseek-ai/dsh-client-locale": "^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1",
     "@deepseek-ai/dsh-client-ui-layout": "^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1",
@@ -78,6 +79,9 @@
     "@deepseek-ai/dsh-api-workspace-controller": "^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1"
   },
   "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-agent-preset-registry": {
+      "optional": true
+    },
     "@deepseek-ai/dsh-client-connection": {
       "optional": true
     },
@@ -108,6 +112,7 @@
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "^4.0.1",
+    "@deepseek-ai/dsh-agent-preset-registry": "^0.2.0-rc.1",
     "@deepseek-ai/dsh-client-connection": "^0.2.0-rc.1",
     "@deepseek-ai/dsh-client-locale": "^0.2.0-rc.1",
     "@deepseek-ai/dsh-client-ui-layout": "^0.2.0-rc.1",

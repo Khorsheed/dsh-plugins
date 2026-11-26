@@ -157,9 +157,32 @@ describe('mobile session action surfaces', () => {
     const menu = document.querySelector<HTMLElement>('[data-mobile-session-action-popup]')!
     const item = document.querySelector<HTMLElement>('[role="menuitem"]')!
     expect(getComputedStyle(menu).position).toBe('fixed')
-    expect(getComputedStyle(menu).width).toBe('auto')
+    expect(getComputedStyle(menu).width).toBe('100%')
     expect(getComputedStyle(menu).overflowY).toBe('auto')
-    expect(getComputedStyle(item).minHeight).toBe('48px')
+    expect(getComputedStyle(item).minHeight).toBe('50px')
+    expect(MOBILE_CSS).toContain('data-mobile-session-action-title')
+  })
+})
+
+
+describe('mobile session context bar', () => {
+  it('aligns context to the left and one compact launcher to the right', () => {
+    const style = document.createElement('style')
+    style.dataset.mobileTestStyle = ''
+    style.textContent = MOBILE_CSS
+    document.head.append(style)
+    document.documentElement.setAttribute('data-dsh-mobile', '')
+    document.body.innerHTML = '<div data-mobile-session-context><div><div data-slot="conversation.session.header.actions"><button data-bound="true"><span>学习 · 数学</span></button></div></div><div data-slot="conversation.session.header.utilities"><span role="status"><button><span>main</span><span>+1 −0</span></button></span><span><button data-mobile-session-actions-open></button></span></div></div>'
+    const row = document.querySelector<HTMLElement>('[data-mobile-session-context]')!
+    const launcher = document.querySelector<HTMLElement>('[data-mobile-session-actions-open]')!
+    expect(getComputedStyle(row).display).toBe('flex')
+    expect(getComputedStyle(row).minHeight).toBe('44px')
+    expect(getComputedStyle(row.children[0]!).display).toBe('contents')
+    expect(getComputedStyle(launcher).marginLeft).toBe('auto')
+    expect(getComputedStyle(launcher).width).toBe('32px')
+    expect(getComputedStyle(launcher).height).toBe('32px')
+    expect(getComputedStyle(launcher).borderRadius).toBe('50%')
+    expect(getComputedStyle(document.querySelector('[role="status"]')!).borderTopWidth).toBe('0px')
   })
 })
 

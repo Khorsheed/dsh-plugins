@@ -2715,6 +2715,9 @@ importers:
       '@deepseek-ai/cordis':
         specifier: 4.1.0
         version: 4.1.0(@deepseek-ai/cordis-plugin-include@1.1.0)(@deepseek-ai/cordis-plugin-loader@1.1.0)
+      '@deepseek-ai/dsh-agent-preset-registry':
+        specifier: 0.2.2-rc.5
+        version: 0.2.2-rc.5(9c969c148d214ef46c8b64c3abb0e8f8)
       '@deepseek-ai/dsh-api-session-controller':
         specifier: 0.2.2-rc.5
         version: 0.2.2-rc.5(640d4b385326118545f8f57ce5207276)

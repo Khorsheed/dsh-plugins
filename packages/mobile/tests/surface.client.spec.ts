@@ -5,7 +5,7 @@ const instances: MobileSurface[] = []
 afterEach(() => { instances.splice(0).forEach(x => x.dispose()); document.body.innerHTML = '' })
 function fixture() {
   document.body.innerHTML = `<div data-mobile-frame><div data-slot="main.conversation"><div data-phase="active">
-  <div data-slot="conversation.session.header"><header><div data-test-row><div><nav><span><button disabled>Title</button><div data-slot="conversation.session.header.lineage"></div></span></nav><div data-slot="conversation.session.header.actions"><span title="Preset description"><svg><mask id="mask0_agent_preset_16"></mask></svg>Standard</span></div></div><div data-slot="conversation.session.header.utilities"><span><div data-open-target="directory"><button aria-label="Finder"><img src="data:image/png;base64,x"></button><button aria-haspopup="menu">Apps</button></div></span><span><button aria-label="More actions" aria-haspopup="menu" aria-busy="false">More</button></span></div><div data-conversation-header-corner><button data-sidebar-right-expand>Panel</button></div></div><div data-test-views><div role="tablist"><button role="tab" aria-selected="true">对话</button><button role="tab" aria-selected="false">轨迹</button></div><span><button aria-label="More conversation views" aria-haspopup="menu">More views</button></span></div></header></div>
+  <div data-slot="conversation.session.header"><header><div data-test-row><div><nav><span><button disabled>Title</button><div data-slot="conversation.session.header.lineage"></div></span></nav><div data-slot="conversation.session.header.actions"><span title="Preset description"><svg><mask id="mask0_agent_preset_16"></mask></svg>Standard</span></div></div><div data-slot="conversation.session.header.utilities"><span><div data-open-target="directory"><button aria-label="Finder"><img src="data:image/png;base64,x"></button><button aria-haspopup="menu">Apps</button></div></span><span><button aria-label="More actions" data-context-menu-trigger aria-haspopup="menu" aria-busy="false">More</button></span></div><div data-conversation-header-corner><button data-sidebar-right-expand>Panel</button></div></div><div data-test-views><div role="tablist"><button role="tab" aria-selected="true">对话</button><button role="tab" aria-selected="false">轨迹</button></div><span><button aria-label="More conversation views" aria-haspopup="menu">More views</button></span></div></header></div>
   <div data-conversation-scroll><div data-composer-seat><div data-composer-card><textarea>Unsent draft</textarea></div><div>51 tokens</div></div></div>
   </div></div></div>`
   document.body.insertAdjacentHTML('beforeend', '<button data-mobile-panel-entry>Panels</button>')
@@ -193,6 +193,7 @@ it('styles only menus produced by an overflow action, including asynchronous and
   target.button.addEventListener('click', () => document.body.insertAdjacentHTML('beforeend', '<div id="owned" role="menu"></div>'))
   surface.invoke(target); surface.sync(frame)
   expect(document.getElementById('owned')!.hasAttribute('data-mobile-session-action-popup')).toBe(true)
+  expect(document.getElementById('owned')!.getAttribute('data-mobile-session-action-title')).toBe('More conversation views')
   expect(document.getElementById('existing')!.hasAttribute('data-mobile-session-action-popup')).toBe(false)
   document.body.insertAdjacentHTML('beforeend', '<div id="nested" role="menu"></div>'); surface.sync(frame)
   expect(document.getElementById('nested')!.hasAttribute('data-mobile-session-action-popup')).toBe(true)
@@ -224,4 +225,13 @@ it('keeps the mobile overflow launcher out of its own action projection', () => 
   expect(surface.getActions().some(action => action.label === '会话操作')).toBe(false)
   expect(surface.getActions().some(action => action.label === '完成')).toBe(false)
   expect(surface.getActions().filter(action => action.label === '请求明细')).toHaveLength(0)
+})
+
+it('hides the original session context menu by its semantic trigger in any locale', () => {
+  const { frame, surface } = fixture()
+  const trigger = document.querySelector('[data-context-menu-trigger]')!
+  trigger.setAttribute('aria-label', 'その他の操作')
+  surface.sync(frame)
+  expect(trigger.hasAttribute('data-mobile-header-hidden')).toBe(true)
+  expect(surface.getActions().some(action => action.button === trigger)).toBe(false)
 })

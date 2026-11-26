@@ -214,11 +214,11 @@ describe('mobile session navigation', () => {
     expect(page.container.querySelector('textarea')).toBe(editor)
   })
 
-  it('shows the official preset label beside the directory and falls back to the session projection', () => {
+  it('prefers the official preset label and uses localized roster names as fallback', () => {
     const f = fixture(), navigation = new MobileNavigation()
     const state = list([row('one', { cwd: '/home/user/Writing', projectionValues: { agentPreset: 'dsh-learning' } })], 'one')
     navigation.set({ ...f.navigation, sessions: { list: { getSnapshot: () => state, subscribe: () => () => {} } } } as unknown as NavigationCapabilities)
-    let label = '学习模式'
+    let label = '学习模式', names = { 'dsh-learning': '学习模式' }
     const snapshot = { active: true, drawer: false, supported: true, mode: 'mobile' }
     const props = {
       navigation, toggleSidebar: vi.fn(),
@@ -226,6 +226,7 @@ describe('mobile session navigation', () => {
         prepareNavigation: vi.fn(), getSnapshot: () => snapshot, subscribe: () => () => {},
         surface: { getSnapshot: () => label, subscribe: () => () => {} },
       },
+      presetNames: { getSnapshot: () => names, subscribe: () => () => {} },
       connection: { state: { getSnapshot: () => 'connected', subscribe: () => () => {} } },
     } as unknown as MobileChromeInjected
     const page = render(<MobileChrome {...props} t={t}/>)
@@ -233,7 +234,10 @@ describe('mobile session navigation', () => {
     expect(screen.queryByText('dsh-learning')).toBeNull()
     label = ''
     page.rerender(<MobileChrome {...props} t={t}/>)
-    expect(document.querySelector('[data-mobile-subtitle]')!.textContent).toBe('Writing·dsh-learning')
+    expect(document.querySelector('[data-mobile-subtitle]')!.textContent).toBe('Writing·学习模式')
+    names = { 'dsh-learning': 'Learning mode' }
+    page.rerender(<MobileChrome {...props} t={t}/>)
+    expect(document.querySelector('[data-mobile-subtitle]')!.textContent).toBe('Writing·Learning mode')
   })
 
   it('closes an official drawer it did not ask for, keeping the one settings opened', () => {

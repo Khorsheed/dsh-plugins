@@ -17,6 +17,7 @@ export class MobileSurface {
   private knownMenus = new Set<HTMLElement>()
   private collectMenus = false
   private menuTimer: ReturnType<typeof setTimeout> | undefined
+  private actionMenuTitle = ''
   constructor(private readonly doc: Document) {}
   readonly getSnapshot = () => this.preset
   readonly getActions = () => this.actions
@@ -31,8 +32,8 @@ export class MobileSurface {
     this.actions = same ? this.actions : actions
     for (const listener of this.listeners) listener()
   }
-  private mark(el: HTMLElement, name: string) {
-    el.setAttribute(name, '')
+  private mark(el: HTMLElement, name: string, value = '') {
+    el.setAttribute(name, value)
     const names = this.marks.get(el) ?? new Set<string>(); names.add(name); this.marks.set(el, names)
   }
   private collectAction(actions: MobileSessionAction[], button: HTMLButtonElement) {
@@ -47,6 +48,7 @@ export class MobileSurface {
   readonly invoke = (action: MobileSessionAction) => {
     if (!action.button.isConnected || action.button.disabled) return
     if (action.menu) {
+      this.actionMenuTitle = action.label
       this.knownMenus = new Set(this.doc.querySelectorAll<HTMLElement>('[role="menu"], [data-context-menu]'))
       this.collectMenus = true
       clearTimeout(this.menuTimer)
@@ -90,9 +92,7 @@ export class MobileSurface {
           if (/^(＋|\+)?\s*(邀请 agent|Invite agent)$/i.test(button.textContent?.trim() ?? '')) this.mark(button, 'data-mobile-header-hidden')
         }
       }
-      for (const button of row.querySelectorAll<HTMLButtonElement>('[data-slot="conversation.session.header.utilities"] button[aria-label]')) {
-        if (/^(更多操作|More actions)$/i.test(button.getAttribute('aria-label') ?? '')) this.mark(button, 'data-mobile-header-hidden')
-      }
+      for (const target of row.querySelectorAll<HTMLElement>('[data-slot="conversation.session.header.utilities"] [data-context-menu-trigger]')) this.mark(target, 'data-mobile-header-hidden')
       for (const button of row.querySelectorAll<HTMLButtonElement>('[data-slot="conversation.session.header.actions"] button, [data-slot="conversation.session.header.utilities"] button')) this.collectAction(actions, button)
       // Only session context remains in the second row. Unnamed unknown content
       // stays visible rather than risking an inaccessible plugin contribution.
@@ -136,7 +136,10 @@ export class MobileSurface {
   private syncActionMenus() {
     for (const menu of this.actionMenus) {
       if (!menu.isConnected) this.actionMenus.delete(menu)
-      else this.mark(menu, 'data-mobile-session-action-popup')
+      else {
+        this.mark(menu, 'data-mobile-session-action-popup')
+        this.mark(menu, 'data-mobile-session-action-title', this.actionMenuTitle)
+      }
     }
     if (this.collectMenus || this.actionMenus.size) {
       for (const menu of this.doc.querySelectorAll<HTMLElement>('[role="menu"], [data-context-menu]')) {
@@ -144,6 +147,7 @@ export class MobileSurface {
         this.knownMenus.add(menu)
         this.actionMenus.add(menu)
         this.mark(menu, 'data-mobile-session-action-popup')
+        this.mark(menu, 'data-mobile-session-action-title', this.actionMenuTitle)
       }
     }
     if (!this.actionMenus.size) { this.collectMenus = false; this.knownMenus.clear() }
