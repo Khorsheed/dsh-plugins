@@ -120,6 +120,11 @@ describe('mobile workspace picker footer', () => {
     const pinned = Array.from(style.sheet!.cssRules).find((rule): rule is CSSStyleRule => rule.type === CSSRule.STYLE_RULE
       && (rule as CSSStyleRule).selectorText === 'html[data-dsh-mobile] [data-mobile-picker=workspace] > [data-mobile-picker-footer]')!
     expect(pinned.style.borderTop).toBe('1px solid var(--mobile-edge)')
+    expect(pinned.style.marginTop).toBe('4px')
+    expect(pinned.style.paddingTop).toBe('4px')
+    const item = Array.from(style.sheet!.cssRules).find((rule): rule is CSSStyleRule => rule.type === CSSRule.STYLE_RULE
+      && (rule as CSSStyleRule).selectorText === 'html[data-dsh-mobile] [data-mobile-picker=workspace] [role=menuitem]')!
+    expect(item.style.minHeight).toBe('52px')
     document.documentElement.setAttribute('data-dsh-mobile', '')
     document.body.innerHTML = '<div role="menu" data-mobile-picker="workspace"><div data-mobile-picker-chrome></div><span aria-hidden="true"></span><div role="presentation" data-mobile-picker-list><button role="menuitem">Folder</button></div><div role="presentation" data-mobile-picker-footer><button role="menuitem">Add workspace</button></div></div>'
     const regions = document.querySelectorAll<HTMLElement>('[role=presentation]')
