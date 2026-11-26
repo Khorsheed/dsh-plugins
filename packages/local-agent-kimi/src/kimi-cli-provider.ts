@@ -48,7 +48,7 @@ import { MEMBER_BRIDGE_SOCKET_ENV, MEMBER_BRIDGE_TOKEN_ENV } from '@khorsheed/ds
 import { LiveChannelUnavailableError } from './live-driver.ts'
 import type { KimiAcpLiveDriver } from './live-driver.ts'
 import type { KimiModelBroker } from './model-broker.ts'
-import { injectMemberBridge, MEMBER_BRIDGE_SERVER_KEY, removeMemberBridge } from './member-bridge-config.ts'
+import { injectMemberBridge, MEMBER_BRIDGE_SERVER_KEY } from './member-bridge-config.ts'
 import { ensureKimiEndpointProvider, KIMI_MANAGED_BASE_URL, readKimiBaseUrl } from './provision.ts'
 import { endpointAuthEnv, hasEndpointCredential, type KimiEndpointAuth } from './endpoint-auth.ts'
 import { kimiExecConfiguration } from './model-configuration.ts'
@@ -173,20 +173,17 @@ export class KimiCliProvider implements SubagentProvider {
   }
 
   /**
-   * Register one run with the member channel and declare the bridge MCP server
-   * in the scoped home's mcp.json (per-run entry, socket + token in its env).
-   * Returns the release handle, or undefined when the mounted core
-   * predates the member channel (declare-and-degrade: the run proceeds
-   * exactly as before). Token-only auth: host 0.1.5 removed the child pid the
-   * parentage cross-check used; the per-run token is the sole credential (see
-   * the package README's threat model). `release` invalidates the token and
-   * prunes the config entry on any settle path.
+   * Register one run with the member channel and declare the bridge's static
+   * coordinates in the scoped home's mcp.json. The run's token travels in the
+   * CLI process environment, so concurrent runs cannot overwrite each other's
+   * identity in the shared file. Returns that environment and the token's
+   * release handle, or undefined when the mounted core predates the channel.
    */
   private memberRun(
     childSessionId: string,
     parentSessionId: string,
     homeDir: string,
-  ): { release(): void } | undefined {
+  ): { env: Record<string, string>; release(): void } | undefined {
     const registry = this.ctx.localAgent
     if (
       typeof registry.registerMemberRun !== 'function'
@@ -194,11 +191,13 @@ export class KimiCliProvider implements SubagentProvider {
       || typeof registry.memberBridgeCommand !== 'function'
     ) return undefined
     const token = registry.registerMemberRun({ childSessionId, parentSessionId, provider: this.name })
-    const key = MEMBER_BRIDGE_SERVER_KEY
+    const env = {
+      [MEMBER_BRIDGE_SOCKET_ENV]: registry.memberBridgeSocketPath(),
+      [MEMBER_BRIDGE_TOKEN_ENV]: token,
+    }
     try {
-      injectMemberBridge(homeDir, key, registry.memberBridgeCommand(), {
-        [MEMBER_BRIDGE_SOCKET_ENV]: registry.memberBridgeSocketPath(),
-        [MEMBER_BRIDGE_TOKEN_ENV]: token,
+      injectMemberBridge(homeDir, MEMBER_BRIDGE_SERVER_KEY, registry.memberBridgeCommand(), {
+        [MEMBER_BRIDGE_SOCKET_ENV]: env[MEMBER_BRIDGE_SOCKET_ENV],
       })
     } catch (error: unknown) {
       registry.unregisterMemberRun(token)
@@ -207,15 +206,11 @@ export class KimiCliProvider implements SubagentProvider {
     }
     let released = false
     return {
+      env,
       release: () => {
         if (released) return
         released = true
         registry.unregisterMemberRun(token)
-        try {
-          removeMemberBridge(homeDir, key, token)
-        } catch (error: unknown) {
-          this.ctx.logger.warn(`subagent-kimi: member bridge config cleanup failed: ${error instanceof Error ? error.message : String(error)}`)
-        }
       },
     }
   }
@@ -408,7 +403,7 @@ export class KimiCliProvider implements SubagentProvider {
     try {
       const run = await startKimiCliRun(request, {
         cwd,
-        env: delegationEnv({ KIMI_CODE_HOME: homeDir, ...endpointAuthEnv(endpoint) }),
+        env: delegationEnv({ KIMI_CODE_HOME: homeDir, ...member?.env, ...endpointAuthEnv(endpoint) }),
         ...exec === undefined ? {} : { exec },
         endpointLabel: baseUrl,
         // The session-level override (the composer picker) outranks even the
@@ -544,7 +539,7 @@ export class KimiCliProvider implements SubagentProvider {
       try {
         run = await startKimiCliRun(request, {
           cwd,
-          env: delegationEnv({ KIMI_CODE_HOME: homeDir, ...endpointAuthEnv(endpoint) }),
+          env: delegationEnv({ KIMI_CODE_HOME: homeDir, ...member?.env, ...endpointAuthEnv(endpoint) }),
           ...exec === undefined ? {} : { exec },
           endpointLabel: baseUrl,
           // See the fresh path: the session-level override outranks the

@@ -4,13 +4,11 @@ import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { Context } from '@deepseek-ai/cordis'
 import { Session, SessionId } from '@deepseek-ai/dsh-session'
-import type { SubprocessHandle } from '@deepseek-ai/dsh-subprocess'
+import type { SubprocessHandle, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
 import type { SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
 import { describe, expect, it, vi } from 'vitest'
 import { KimiCliProvider } from '../src/kimi-cli-provider.ts'
-import {
-  injectMemberBridge, MEMBER_BRIDGE_SERVER_KEY, MEMBER_BRIDGE_SERVER_PREFIX, removeMemberBridge,
-} from '../src/member-bridge-config.ts'
+import { injectMemberBridge, MEMBER_BRIDGE_SERVER_KEY } from '../src/member-bridge-config.ts'
 import { fakeSessionPersistence } from './fake-persistence.ts'
 
 /** A stub child that prints a reply and exits 0 on a later tick. */
@@ -42,50 +40,45 @@ function mcpServers(homeDir: string): Record<string, unknown> {
 }
 
 describe('member-bridge-config', () => {
-  it('writes the stable bridge entry, preserving user servers and pruning historical member keys', () => {
+  it('writes static coordinates, preserving user servers and pruning only historical hexadecimal member keys', () => {
     const homeDir = mkdtempSync(join(tmpdir(), 'kimi-mcp-'))
     writeFileSync(join(homeDir, 'mcp.json'), JSON.stringify({
       mcpServers: {
         'user-server': { command: 'user-tool' },
-        [`${MEMBER_BRIDGE_SERVER_PREFIX}-deadbeef`]: { command: 'node', args: ['old.js'] },
+        'dsh-member-deadbeef': { command: 'node', args: ['old.js'] },
+        'dsh-membership': { command: 'user-membership' },
+        'dsh-member-custom': { command: 'user-custom' },
       },
     }))
 
     injectMemberBridge(homeDir, MEMBER_BRIDGE_SERVER_KEY, { command: 'node', args: ['/bridge.js'] }, {
       DSH_MEMBER_SOCKET: '/h/member-bridge.sock',
-      DSH_MEMBER_TOKEN: 'token-1',
     })
 
     const servers = mcpServers(homeDir)
     expect(servers['user-server']).toEqual({ command: 'user-tool' })
-    expect(servers[`${MEMBER_BRIDGE_SERVER_PREFIX}-deadbeef`]).toBeUndefined()
+    expect(servers['dsh-member-deadbeef']).toBeUndefined()
+    expect(servers['dsh-membership']).toEqual({ command: 'user-membership' })
+    expect(servers['dsh-member-custom']).toEqual({ command: 'user-custom' })
     expect(servers[MEMBER_BRIDGE_SERVER_KEY]).toEqual({
       command: 'node',
       args: ['/bridge.js'],
-      env: { DSH_MEMBER_SOCKET: '/h/member-bridge.sock', DSH_MEMBER_TOKEN: 'token-1' },
+      env: { DSH_MEMBER_SOCKET: '/h/member-bridge.sock' },
       toolTimeoutMs: 30 * 60_000,
     })
   })
 
-  it('removeMemberBridge drops only the named family entry and tolerates a missing config', () => {
+  it('removes stale identity from the stable entry instead of deleting it between runs', () => {
     const homeDir = mkdtempSync(join(tmpdir(), 'kimi-mcp-'))
-    injectMemberBridge(homeDir, MEMBER_BRIDGE_SERVER_KEY, { command: 'node', args: ['/bridge.js'] }, {})
-    removeMemberBridge(homeDir, MEMBER_BRIDGE_SERVER_KEY)
-    expect(mcpServers(homeDir)).toEqual({})
+    writeFileSync(join(homeDir, 'mcp.json'), JSON.stringify({
+      mcpServers: { [MEMBER_BRIDGE_SERVER_KEY]: { command: 'node', args: ['/bridge.js'], env: { DSH_MEMBER_TOKEN: 'stale' } } },
+    }))
+    injectMemberBridge(homeDir, MEMBER_BRIDGE_SERVER_KEY, { command: 'node', args: ['/bridge.js'] }, { DSH_MEMBER_SOCKET: '/h/member-bridge.sock' })
+    injectMemberBridge(homeDir, MEMBER_BRIDGE_SERVER_KEY, { command: 'node', args: ['/bridge.js'] }, { DSH_MEMBER_SOCKET: '/h/member-bridge.sock' })
 
-    const empty = mkdtempSync(join(tmpdir(), 'kimi-mcp-'))
-    expect(() => removeMemberBridge(empty, MEMBER_BRIDGE_SERVER_KEY)).not.toThrow()
-  })
-
-  it('removeMemberBridge leaves a newer run\'s token in place', () => {
-    const homeDir = mkdtempSync(join(tmpdir(), 'kimi-mcp-'))
-    injectMemberBridge(homeDir, MEMBER_BRIDGE_SERVER_KEY, { command: 'node', args: ['/bridge.js'] }, { DSH_MEMBER_TOKEN: 'old-token' })
-    injectMemberBridge(homeDir, MEMBER_BRIDGE_SERVER_KEY, { command: 'node', args: ['/bridge.js'] }, { DSH_MEMBER_TOKEN: 'new-token' })
-
-    removeMemberBridge(homeDir, MEMBER_BRIDGE_SERVER_KEY, 'old-token')
-    expect(mcpServers(homeDir)[MEMBER_BRIDGE_SERVER_KEY]).toMatchObject({ env: { DSH_MEMBER_TOKEN: 'new-token' } })
-    removeMemberBridge(homeDir, MEMBER_BRIDGE_SERVER_KEY, 'new-token')
-    expect(mcpServers(homeDir)).toEqual({})
+    const entry = mcpServers(homeDir)[MEMBER_BRIDGE_SERVER_KEY]
+    expect(entry).toMatchObject({ env: { DSH_MEMBER_SOCKET: '/h/member-bridge.sock' } })
+    expect(entry).not.toHaveProperty('env.DSH_MEMBER_TOKEN')
   })
 
   it('uses the model-visible server key without a member-specific suffix', () => {
@@ -123,42 +116,43 @@ describe('kimi-cli-provider member bridge injection', () => {
     } as unknown as SubagentStartRequest
   }
 
-  it('declares the bridge MCP with socket+token env and cleans up at settle', async () => {
+  it('writes static bridge coordinates and carries the run token in the CLI process environment', async () => {
     const homeDir = mkdtempSync(join(tmpdir(), 'kimi-member-'))
     const ctx = new Context()
     const registry = memberRegistry(homeDir)
+    const specs: SubprocessSpawnSpec[] = []
     ctx.provide('localAgent', registry as never)
-    ctx.provide('subprocess', { spawn: () => stubChild(4242) } as never)
+    ctx.provide('subprocess', { spawn: (spec: SubprocessSpawnSpec) => { specs.push(spec); return stubChild(4242) } } as never)
     ctx.provide('logger', { warn: () => {}, info: () => {} } as never)
 
     const provider = new KimiCliProvider(ctx)
     const run = await provider.start(request())
 
-    // Registered before spawn, with the run's member identity.
     expect(registry.registerMemberRun).toHaveBeenCalledWith({
       childSessionId: expect.any(String),
       parentSessionId: PARENT,
       provider: 'kimi-cli',
     })
-    // The tool name stays fixed while the per-run token owns member identity.
+    expect(specs).toHaveLength(1)
+    expect(specs[0]?.env).toMatchObject({
+      KIMI_CODE_HOME: homeDir,
+      DSH_MEMBER_SOCKET: join(homeDir, 'member-bridge.sock'),
+      DSH_MEMBER_TOKEN: 'token-xyz-1234',
+    })
+    // The stable file carries no identity, so another process cannot overwrite it.
     const key = MEMBER_BRIDGE_SERVER_KEY
-    const entry = mcpServers(homeDir)[key]
-    expect(entry).toEqual({
+    expect(mcpServers(homeDir)[key]).toEqual({
       command: 'node',
       args: ['/bridge.js'],
-      env: {
-        DSH_MEMBER_SOCKET: join(homeDir, 'member-bridge.sock'),
-        DSH_MEMBER_TOKEN: 'token-xyz-1234',
-      },
+      env: { DSH_MEMBER_SOCKET: join(homeDir, 'member-bridge.sock') },
       toolTimeoutMs: 30 * 60_000,
     })
 
     await run.result
-    // Settle invalidates the token and prunes the config entry.
     await vi.waitFor(() => {
       expect(registry.unregisterMemberRun).toHaveBeenCalledWith('token-xyz-1234')
     })
-    expect(mcpServers(homeDir)[key]).toBeUndefined()
+    expect(mcpServers(homeDir)[key]).toBeDefined()
   })
 
   it('injects the bridge for resume rounds too', async () => {
@@ -194,33 +188,27 @@ describe('kimi-cli-provider member bridge injection', () => {
     })
   })
 
-  it('keeps one tool name while tokens rotate across resume rounds', async () => {
+  it('isolates concurrent exec processes without rewriting their identity in the shared config', async () => {
     const homeDir = mkdtempSync(join(tmpdir(), 'kimi-member-'))
     const ctx = new Context()
-    const child = Session.create(SessionId('child-run-1'))
-    ctx.provide('sessions', { get: (id: SessionId) => (id === SessionId('child-run-1') ? child : undefined) } as never)
-    ctx.provide('sessionPersistence', fakeSessionPersistence() as never)
     const registry = {
       ...memberRegistry(homeDir),
       registerMemberRun: vi.fn().mockImplementationOnce(() => 'token-first').mockImplementationOnce(() => 'token-second'),
-      takeDelegationIntent: () => ({ kind: 'resume', childSessionId: 'child-run-1', cliSessionId: 'run-1' }),
-      acquireResumeLock: () => true,
-      releaseResumeLock: () => {},
     }
+    const specs: SubprocessSpawnSpec[] = []
     ctx.provide('localAgent', registry as never)
-    ctx.provide('subprocess', { spawn: () => stubChild(4343) } as never)
+    ctx.provide('subprocess', { spawn: (spec: SubprocessSpawnSpec) => { specs.push(spec); return stubChild(4343) } } as never)
     ctx.provide('logger', { warn: () => {}, info: () => {} } as never)
 
     const provider = new KimiCliProvider(ctx)
-    const key = MEMBER_BRIDGE_SERVER_KEY
-    const first = await provider.start(request())
-    expect(mcpServers(homeDir)[key]).toMatchObject({ env: { DSH_MEMBER_TOKEN: 'token-first' } })
-    await first.result
-    await vi.waitFor(() => { expect(registry.unregisterMemberRun).toHaveBeenCalledWith('token-first') })
-    const second = await provider.start(request())
-    expect(mcpServers(homeDir)[key]).toMatchObject({ env: { DSH_MEMBER_TOKEN: 'token-second' } })
-    await second.result
-    await vi.waitFor(() => { expect(registry.unregisterMemberRun).toHaveBeenCalledWith('token-second') })
+    await Promise.all([provider.start(request()), provider.start(request())])
+
+    expect(specs).toHaveLength(2)
+    expect(specs.map(spec => spec.env?.['DSH_MEMBER_TOKEN'])).toEqual(['token-first', 'token-second'])
+    expect(mcpServers(homeDir)[MEMBER_BRIDGE_SERVER_KEY]).toMatchObject({
+      env: { DSH_MEMBER_SOCKET: join(homeDir, 'member-bridge.sock') },
+    })
+    expect(mcpServers(homeDir)[MEMBER_BRIDGE_SERVER_KEY]).not.toHaveProperty('env.DSH_MEMBER_TOKEN')
   })
 
   it('degrades to a plain run when the core predates the member channel', async () => {
