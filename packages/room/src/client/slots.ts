@@ -6,6 +6,7 @@ import type { SubagentCardsFace } from './SubagentCards.tsx'
 import type { LocalAgentUi } from '@khorsheed/dsh-local-agent/client'
 import type { ReactNode } from 'react'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { SpeechWatch } from '@khorsheed/dsh-client-ui-voice-input/src/speech.ts'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 // Type-only: pulls ui-conversation's SlotMap merges ('conversation.composer',
@@ -235,6 +236,8 @@ export interface RoomComposerInjected extends RoomGoalInjected, RoomInviteInject
       subscribe(listener: () => void): () => void
     }
   }
+  /** The host's optional speech Remote (watched): the composer's voice mode hides without it. */
+  readonly voice?: SpeechWatch | undefined
   /**
    * Run one host command on the room's own agent (`/compact` while dsh
    * coordinates): the official command channel, as the official composer
