@@ -3006,6 +3006,9 @@ importers:
       '@deepseek-ai/dsh-util-workspace-path':
         specifier: 0.2.2-rc.5
         version: 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)
+      '@khorsheed/dsh-client-ui-voice-input':
+        specifier: workspace:*
+        version: link:../client-ui-voice-input
       '@khorsheed/dsh-local-agent':
         specifier: workspace:*
         version: link:../local-agent
