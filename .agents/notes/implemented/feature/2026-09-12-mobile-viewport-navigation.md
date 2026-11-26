@@ -10,7 +10,7 @@ The mobile shell could scroll as a whole, exposing blank space below the compose
 
 ## Decision
 
-Mobile presentation locks the application frame to the visual viewport and measures the original composer with ResizeObserver. Only the transcript scrolls; its bottom clearance follows the composer height. The original editor remains mounted, preserving drafts, queues and plugin seats.
+Mobile presentation locks the application frame to the visual viewport and measures the original composer with ResizeObserver. The frame top uses the visual viewport's pageTop minus window scrollY, matching fixed-element DOM coordinates when Safari pans an already scrolled page for the software keyboard; raw offsetTop can apply that displacement twice. Only the transcript scrolls; its bottom clearance follows the composer height. The original editor remains mounted, preserving drafts, queues and plugin seats.
 
 Horizontal touch navigation reveals a session list up to 84% of the screen, capped at 380px, leaving a chat preview. At 960px and above, the list is a fixed 320px column and the chat remains interactive. Controls, text selection, dialogs and horizontally scrolling content keep their own gestures. Other mobile pages share list navigation; this does not introduce a separate history stack or override dialog dismissal.
 
@@ -41,3 +41,5 @@ Mobile build and 64 tests pass, including gesture exclusions, picker callback ow
 The adaptive picker update builds with 193 tests passing and two skipped. Browser geometry checks cover both sheets at 1366×1024, phone portrait at 390×844 and phone landscape at 844×390. Tablet sheets have zero measured centering error, phones remain bottom-docked, and preset copy fills its item label. A simulated 500px visual viewport with a 250px offset keeps the workspace sheet centered and its add action visible.
 
 Separate browser contexts show three distinct growing assistant-body samples before completion in an ordinary reply. Public-ingress testing also received incremental wire chunks, but does not supply the same complete body comparison. No root cause is assigned to the user's unreproduced delay, and foreground recovery is not presented as proof that every cross-device delay is resolved.
+
+The keyboard-coordinate regression reproduces the previous 196px double offset before the fix and passes afterward, including a second visual pan relative to an already scrolled page. Mobile now passes 205 tests with three conditional skips. This establishes coordinate conversion only; native keyboard animation and safe-area behavior remain physical-device acceptance items.

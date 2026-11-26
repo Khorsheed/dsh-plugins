@@ -36,6 +36,7 @@ export class MobileSurface {
     const names = this.marks.get(el) ?? new Set<string>(); names.add(name); this.marks.set(el, names)
   }
   private collectAction(actions: MobileSessionAction[], button: HTMLButtonElement) {
+    if (button.hasAttribute('data-mobile-session-actions-open') || button.closest('[data-mobile-session-actions]')) return
     if (button.closest('[data-mobile-header-hidden], [data-mobile-original-rename]')) return
     if (button.matches('[data-bound]') || button.closest('[role="status"]')) return
     const label = button.getAttribute('aria-label')?.trim() || button.textContent?.trim() || ''
@@ -89,6 +90,9 @@ export class MobileSurface {
           if (/^(＋|\+)?\s*(邀请 agent|Invite agent)$/i.test(button.textContent?.trim() ?? '')) this.mark(button, 'data-mobile-header-hidden')
         }
       }
+      for (const button of row.querySelectorAll<HTMLButtonElement>('[data-slot="conversation.session.header.utilities"] button[aria-label]')) {
+        if (/^(更多操作|More actions)$/i.test(button.getAttribute('aria-label') ?? '')) this.mark(button, 'data-mobile-header-hidden')
+      }
       for (const button of row.querySelectorAll<HTMLButtonElement>('[data-slot="conversation.session.header.actions"] button, [data-slot="conversation.session.header.utilities"] button')) this.collectAction(actions, button)
       // Only session context remains in the second row. Unnamed unknown content
       // stays visible rather than risking an inaccessible plugin contribution.
@@ -105,11 +109,10 @@ export class MobileSurface {
         for (const button of views.querySelectorAll<HTMLButtonElement>('button[aria-label]')) {
           if (!button.closest('[role="tablist"]')) this.collectAction(actions, button)
         }
+        const chat = tabs.querySelector<HTMLElement>('[role="tab"]')
+        if (chat?.getAttribute('aria-selected') === 'true') this.mark(chat, 'data-mobile-hidden-tab')
         const trajectory = Array.from(tabs.querySelectorAll<HTMLElement>('[role="tab"]')).find(el => /^(轨迹|Trajectory)$/i.test(el.textContent?.trim() ?? ''))
-        if (trajectory && trajectory.getAttribute('aria-selected') !== 'true') {
-          this.mark(trajectory, 'data-mobile-hidden-tab')
-          if (tabs.querySelectorAll('[role="tab"]').length === 2) this.mark(tabs, 'data-mobile-hidden-tab')
-        }
+        if (trajectory && trajectory.getAttribute('aria-selected') !== 'true') this.mark(trajectory, 'data-mobile-hidden-tab')
         const content = views.cloneNode(true) as HTMLElement
         content.querySelectorAll('[data-mobile-header-hidden], [data-mobile-hidden-tab], svg').forEach(el => el.remove())
         if (!content.textContent?.trim() && !content.querySelector('button, input, a, [role="button"]')) this.mark(views, 'data-mobile-hidden-tab')

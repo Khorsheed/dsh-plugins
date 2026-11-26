@@ -50,6 +50,20 @@ describe('mobile presentation ownership', () => {
     expect(document.querySelector('[data-mobile-owned]')).toBeNull()
     expect(document.documentElement.style.getPropertyValue('--mobile-height')).toBe('')
   })
+  it('uses DOM-relative offsets when the keyboard pans an already scrolled page', async () => {
+    const viewport = Object.assign(new EventTarget(), { height: 376, offsetTop: 196, pageTop: 196 })
+    vi.stubGlobal('visualViewport', viewport)
+    vi.stubGlobal('scrollY', 196)
+    mount(true)
+    expect(document.documentElement.style.getPropertyValue('--mobile-height')).toBe('376px')
+    expect(document.documentElement.style.getPropertyValue('--mobile-top')).toBe('0px')
+    viewport.offsetTop = 150
+    viewport.pageTop = 350
+    vi.stubGlobal('scrollY', 200)
+    viewport.dispatchEvent(new Event('scroll'))
+    await update()
+    expect(document.documentElement.style.getPropertyValue('--mobile-top')).toBe('150px')
+  })
   it('injects home-screen affordances only while the mobile layout is active', () => {
     const p = mount(true)
     expect(document.head.querySelector('link[rel="manifest"]')).not.toBeNull()

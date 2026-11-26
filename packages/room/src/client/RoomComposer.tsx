@@ -73,6 +73,8 @@ import { RoomQueueStrip, type RoomQueueItem } from './RoomQueueStrip.tsx'
 import { RoomQueueCapsules } from './RoomQueueCapsules.tsx'
 import { queueCapsules } from './queue-capsules.ts'
 import { RoomModelPicker } from './RoomModelPicker.tsx'
+import { RoomVoice } from './RoomVoice.tsx'
+import { IconMicrophone } from '@khorsheed/dsh-client-ui-voice-input/src/index.ts'
 import { IconChevronDownOutlineMedium, IconChevronRightOutlineMedium, IconPaperclipOutlineMedium, IconSendOutlineRegular } from './icons.tsx'
 import { Menu, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
 import { RoomAttachments } from './RoomAttachments.tsx'
@@ -81,6 +83,8 @@ import type { InterruptedRound } from '../restart-continue.ts'
 import css from './RoomComposer.module.css'
 
 const NO_TAGS = (): (() => void) => () => {}
+const NO_VOICE_SUBSCRIBE = () => () => undefined
+const NO_VOICE_REMOTE = () => undefined
 const QUEUE_PREVIEW_CHARS = 200
 
 /** The queue row's flat preview: attachment blocks dropped, the rest joined and whitespace-collapsed, 200 chars max (the official QueueDock's rule). */
@@ -195,10 +199,15 @@ export function RoomComposer({
   sessionId, roomStore, submit, stop, openTasks, taskTags, openPlanSession, restartRounds,
   roomCwd, invite, listProviders, browseDirectory, listDirectory, workspaceList, modelSurface, renderHarnessModelPicker,
   modelDirectory, renderMemberConfiguration, renderMemberInbox, renderMemberTools, stopMember, openReference, listSessions, insertSessionReference, useSession, useSessions, useProjection, useInput, inputActions, modeNames, t,
+  voice,
   attachments: attachmentFace, setCoordinator, runCommand, memberActivity, controlMemberQueue, updateDelivery, updateNativeQueue, useBusyEnter,
 }: RoomComposerProps): ReactNode {
   const busyEnter = useBusyEnter(snapshot => snapshot)
   const [coordinatorMenu, setCoordinatorMenu] = useState(false)
+  // Voice mode is opt-in per composer, and only while the host's speech
+  // Remote exists (watched, so enabling the bundle later still lands).
+  const [voiceMode, setVoiceMode] = useState(false)
+  const speechRemote = useSyncExternalStore(voice?.subscribe ?? NO_VOICE_SUBSCRIBE, voice?.remote ?? NO_VOICE_REMOTE)
   const state = useSyncExternalStore(roomStore.subscribe, () => roomStore.getCached(sessionId))
   const roomPreset = useSessions(sessions => roomPresetOf(sessions.byId[sessionId]))
   const modeNameById = useMemberModeNames(modeNames, sessionId)
@@ -292,6 +301,17 @@ export function RoomComposer({
   const coordinator = state === undefined ? undefined : coordinatorMember(state)
   const coordinatorMode = coordinator === undefined ? undefined : memberModeName(coordinator, roomPreset, modeNameById)
   const external = coordinator?.kind === 'cli'
+  const modelSnapshot = useSyncExternalStore(
+    fn => modelDirectory?.store.subscribe(fn) ?? (() => undefined),
+    () => modelDirectory?.store.getSnapshot(),
+  )
+  const voiceModelName = modelSnapshot?.current?.model
+  // Voice preview sends are bare messages to the current coordinator, never
+  // through the input machine's submit (same rule as the keyboard send).
+  const sendVoice = async (text: string): Promise<string | null> => {
+    const outcome = await submit(sessionId, text)
+    return outcome.ok ? null : outcome.message
+  }
   const running = external ? state?.runs.some(run => run.member === coordinator.name && run.state === 'running') ?? false : nativeRunning
   const inbox = useProjection('inbox') as unknown as InboxState | undefined
   const queued: readonly RoomQueueItem[] = (inbox?.['next-turn'] ?? [])
@@ -862,6 +882,18 @@ export function RoomComposer({
         {attachable && (
           <RoomAttachments attachments={drafts} face={attachmentFace} onRemove={removeAttachment} onRetry={(id) => { attachmentFace.retry(sessionId, id) }} t={t} />
         )}
+        {voiceMode && speechRemote !== undefined ? (
+          <RoomVoice
+            speech={speechRemote}
+            coordinatorName={coordinator?.name ?? 'dsh'}
+            modelName={voiceModelName}
+            modelPicker={!external && modelDirectory !== undefined ? <RoomModelPicker directory={modelDirectory} onError={setError} t={t} /> : null}
+            onExit={() => { setVoiceMode(false) }}
+            onSend={sendVoice}
+            t={t}
+          />
+        ) : (
+        <>
         <textarea
           ref={areaRef}
           className={css.input}
@@ -877,6 +909,18 @@ export function RoomComposer({
           onBlur={() => { composing.current = false; justComposed.current = false }}
         />
         <div className={css.row}>
+          {speechRemote !== undefined && (
+            <button
+              type="button"
+              className={css.voiceToggle}
+              aria-label={t('voice.start')}
+              title={t('voice.start')}
+              onMouseDown={(event) => { event.preventDefault() }}
+              onClick={() => { setVoiceMode(true) }}
+            >
+              <IconMicrophone size={16} />
+            </button>
+          )}
           {attachable && (
             <>
               <button
@@ -934,6 +978,8 @@ export function RoomComposer({
               <IconSendOutlineRegular size={16} />
             </button>
         </div>
+        </>
+        )}
       </div>
       {/* The stats row's home (the official composer dock) is hidden with the
           fallback; re-rendered here from the same projections. */}

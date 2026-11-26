@@ -17,7 +17,7 @@ it('projects the real preset label, collapses accounted chrome and restores the 
   const { frame, surface } = fixture(), original = frame.innerHTML
   const listener = vi.fn(); surface.subscribe(listener); surface.sync(frame)
   expect(surface.getSnapshot()).toBe('Standard')
-  expect(surface.getActions().map(action => action.label)).toEqual(['More actions', 'More conversation views'])
+  expect(surface.getActions().map(action => action.label)).toEqual(['More conversation views'])
   expect(listener).toHaveBeenCalledOnce()
   expect(document.querySelector('[data-test-row]')!.hasAttribute('data-mobile-header-hidden')).toBe(true)
   expect(document.querySelector('[data-test-views]')!.hasAttribute('data-mobile-hidden-tab')).toBe(true)
@@ -51,13 +51,28 @@ it('moves named plugin controls into overflow while preserving callbacks and anc
 })
 it('keeps selected trajectory and unrelated views available', () => {
   const { frame, surface } = fixture()
-  const tabs = document.querySelector('[role="tablist"]')!, trajectory = tabs.lastElementChild!
+  const tabs = document.querySelector('[role="tablist"]')!, chat = tabs.firstElementChild!, trajectory = tabs.lastElementChild!
+  chat.setAttribute('aria-selected', 'false')
   trajectory.setAttribute('aria-selected', 'true'); surface.sync(frame)
   expect(document.querySelector('[data-mobile-hidden-tab]')).toBeNull()
   trajectory.setAttribute('aria-selected', 'false'); tabs.insertAdjacentHTML('beforeend', '<button role="tab">Plugin view</button>'); surface.sync(frame)
   expect(trajectory.hasAttribute('data-mobile-hidden-tab')).toBe(true)
   expect(tabs.hasAttribute('data-mobile-hidden-tab')).toBe(false)
   expect(tabs.lastElementChild!.hasAttribute('data-mobile-hidden-tab')).toBe(false)
+})
+it('folds the selected chat independently of tab count and restores it for another selected view', () => {
+  const { frame, surface } = fixture()
+  const tabs = document.querySelector('[role="tablist"]')!, chat = tabs.firstElementChild!
+  surface.sync(frame)
+  expect(chat.hasAttribute('data-mobile-hidden-tab')).toBe(true)
+  tabs.insertAdjacentHTML('beforeend', '<button role="tab" aria-selected="false">Plugin view</button>')
+  surface.sync(frame)
+  expect(chat.hasAttribute('data-mobile-hidden-tab')).toBe(true)
+  chat.setAttribute('aria-selected', 'false')
+  tabs.lastElementChild!.setAttribute('aria-selected', 'true')
+  surface.sync(frame)
+  expect(chat.hasAttribute('data-mobile-hidden-tab')).toBe(false)
+  expect(document.querySelector('[data-test-views]')!.hasAttribute('data-mobile-hidden-tab')).toBe(false)
 })
 it('restyles only the checked Room form and restores its original nodes on desktop', () => {
   const { frame, surface } = fixture()
@@ -164,7 +179,7 @@ it('retains library binding and worktree status as session context and projects 
   expect(document.querySelector('[data-test-row]')!.hasAttribute('data-mobile-session-context')).toBe(true)
   expect(document.querySelector('#inspect')!.hasAttribute('data-mobile-header-hidden')).toBe(true)
   expect(document.querySelector('[aria-label="More conversation views"]')!.hasAttribute('data-mobile-header-hidden')).toBe(true)
-  expect(surface.getActions().map(action => action.label)).toEqual(['Request inspector', 'More actions', 'More conversation views'])
+  expect(surface.getActions().map(action => action.label)).toEqual(['Request inspector', 'More conversation views'])
   const inspect = document.getElementById('inspect')! as HTMLButtonElement
   inspect.disabled = true; surface.sync(frame)
   expect(surface.getActions().find(action => action.button === inspect)?.disabled).toBe(true)
@@ -196,4 +211,17 @@ it('does not adopt an unrelated menu after a direct action', () => {
   document.body.insertAdjacentHTML('beforeend', '<div id="unrelated" role="menu"></div>')
   surface.sync(frame)
   expect(document.getElementById('unrelated')!.hasAttribute('data-mobile-session-action-popup')).toBe(false)
+})
+
+it('keeps the mobile overflow launcher out of its own action projection', () => {
+  const { frame, surface } = fixture()
+  const utilities = document.querySelector('[data-slot="conversation.session.header.utilities"]')!
+  utilities.insertAdjacentHTML('beforeend', '<button data-mobile-session-actions-open aria-label="会话操作">···</button><div data-mobile-session-actions><button aria-label="完成">Done</button><button aria-label="请求明细">Inspect</button></div>')
+  surface.sync(frame)
+  const launcher = document.querySelector('[data-mobile-session-actions-open]')!
+  expect(launcher.hasAttribute('data-mobile-header-hidden')).toBe(false)
+  expect(document.querySelector('[data-mobile-session-actions] button')!.hasAttribute('data-mobile-header-hidden')).toBe(false)
+  expect(surface.getActions().some(action => action.label === '会话操作')).toBe(false)
+  expect(surface.getActions().some(action => action.label === '完成')).toBe(false)
+  expect(surface.getActions().filter(action => action.label === '请求明细')).toHaveLength(0)
 })

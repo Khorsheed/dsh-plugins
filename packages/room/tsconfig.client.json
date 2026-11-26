@@ -36,6 +36,7 @@
     "src/client/MemberEditDialog.tsx",
     "src/client/RoomComposer.tsx",
     "src/client/RoomEventView.tsx",
+    "src/client/RoomVoice.tsx",
     "src/client/RoomModelPicker.tsx",
     "src/client/RoomQueueStrip.tsx",
     "src/client/RoomPlanView.tsx",
