@@ -912,7 +912,7 @@ export function RoomComposer({
           {speechRemote !== undefined && (
             <button
               type="button"
-              className={css.attach}
+              className={css.voiceToggle}
               aria-label={t('voice.start')}
               title={t('voice.start')}
               onMouseDown={(event) => { event.preventDefault() }}

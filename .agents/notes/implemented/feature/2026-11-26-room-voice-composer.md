@@ -26,7 +26,7 @@ Room's composer is a custom takeover of `conversation.composer` (textarea + send
 ## Consequences
 
 - Voice messages are bare coordinator dispatches: they do not carry draft attachments, task tags or @ picks, and they bypass `/compact` handling. This is deliberate scope, not an oversight.
-- The overlay is viewport-fixed (z-index 1000/1001) and holds pointer capture from the hold button, so gestures continue outside the button. Mode exit and unmount release the microphone.
+- The overlay is viewport-fixed (z-index 1000/1001) and holds pointer capture from the hold button, so gestures continue outside the button. Mode exit and unmount release the microphone. Overlay and preview render through `createPortal` to `document.body`: a transformed/filtered ancestor would otherwise trap `position: fixed` inside the composer card and produce the broken half-screen layout. Capture explicitly resumes the `AudioContext` (iOS leaves it suspended when creation follows the async readiness check), and the elapsed timer keeps its last value through transcribing instead of resetting to 0:00.
 - The coordinator chip is not duplicated into the voice row in the real implementation (it lives at the card top); the mockup's in-row chip was simplified.
 - Speech availability is per-host, not per-room: any composition with `remote.speech` and a ready provider gets the microphone, otherwise the composer is byte-identical to before.
 

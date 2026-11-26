@@ -117,6 +117,23 @@
   cursor: pointer;
 }
 
+/* The voice toggle sits beside the attach tool (no auto margin of its own),
+   so the two stay adjacent instead of being pushed to opposite ends. */
+.voiceToggle {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary, rgba(31, 35, 41, 0.7));
+  cursor: pointer;
+  flex: none;
+}
+.voiceToggle:hover { background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.04)); color: var(--dsw-alias-label-primary, #1f2329); }
+
 .attach:hover {
   background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.04));
   color: var(--dsw-alias-label-primary, #1f2329);

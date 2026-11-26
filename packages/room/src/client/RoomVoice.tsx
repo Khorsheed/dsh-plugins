@@ -11,6 +11,7 @@
  * @module @khorsheed/dsh-room/client/RoomVoice
  */
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useVoiceSnapshot, VoiceInput, type VoiceCapture, type VoiceErrorKind, type SpeechRemote } from '@khorsheed/dsh-client-ui-voice-input/src/index.ts'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import css from './RoomVoice.module.css'
@@ -52,7 +53,8 @@ export function RoomVoice({ speech, coordinatorName, modelName, modelPicker, onE
 
   useEffect(() => () => { void voice.dispose() }, [voice])
   useEffect(() => {
-    if (phase !== 'recording') { setElapsed(0); return }
+    if (phase === 'idle') { setElapsed(0); return }
+    if (phase !== 'recording') return
     const clock = setInterval(() => { setElapsed(Math.max(0, Math.floor((Date.now() - snapshot.since) / 1000))) }, 500)
     const bars = setInterval(() => {
       const wave = waveRef.current
@@ -110,7 +112,7 @@ export function RoomVoice({ speech, coordinatorName, modelName, modelPicker, onE
       >{phase === 'recording' ? t('voice.recording') : t('voice.hold')}</button>
       {phase === 'idle' && snapshot.error !== undefined && <div className={css.voiceError} role="alert">{t(errorKey(snapshot.error))}</div>}
 
-      {phase !== 'idle' && (
+      {phase !== 'idle' && createPortal(
         <div className={css.overlay}>
           <div className={css.voicecard} data-tone={phase === 'transcribing' ? 'busy' : phase === 'failed' ? 'fail' : undefined}>
             <div className={css.bigtime}>{mm}:{ss} <span style={{ fontSize: 14, opacity: 0.6 }}>/ {cap}</span></div>
@@ -137,10 +139,11 @@ export function RoomVoice({ speech, coordinatorName, modelName, modelPicker, onE
               </>
             )}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
 
-      {preview !== null && (
+      {preview !== null && createPortal(
         <div className={css.preview}>
           <textarea className={css.previewbubble} value={preview} onChange={event => { setPreview(event.target.value) }} aria-label={t('voice.preview')} />
           <div className={css.previewhint}>{t('voice.previewHint', { name: coordinatorName, model: modelName === undefined ? '' : ` · ${modelName}` })}</div>
@@ -163,7 +166,8 @@ export function RoomVoice({ speech, coordinatorName, modelName, modelPicker, onE
               }}
             >{sending ? t('voice.sending') : t('voice.send')}</button>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   )

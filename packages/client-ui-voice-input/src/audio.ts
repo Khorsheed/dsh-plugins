@@ -92,6 +92,10 @@ export class Recording implements VoiceCapture {
     this.stream = stream
     try {
       this.context = new AudioContext()
+      // iOS starts AudioContext suspended when creation follows an async
+      // readiness check rather than the tap itself; resume explicitly or the
+      // analyser (and later decoding) stays silent.
+      await this.context.resume().catch(() => undefined)
       this.analyser = this.context.createAnalyser()
       this.analyser.fftSize = this.samples.length
       this.context.createMediaStreamSource(stream).connect(this.analyser)

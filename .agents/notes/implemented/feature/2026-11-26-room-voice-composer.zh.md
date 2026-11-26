@@ -26,7 +26,7 @@ Room 的 composer 是对 `conversation.composer` 的自绘接管（textarea + �
 ## Consequences
 
 - 语音消息是发给协调者的裸消息：不带草稿附件、任务标签或 @ 选择，也不经过 `/compact` 处理。这是有意的范围裁剪。
-- 浮层为视口固定定位（z-index 1000/1001），并从按住按钮捕获指针，手势可以滑出按钮继续。退出模式与卸载都会释放麦克风。
+- 浮层为视口固定定位（z-index 1000/1001），并从按住按钮捕获指针，手势可以滑出按钮继续。退出模式与卸载都会释放麦克风。浮层与预览通过 `createPortal` 渲染到 `document.body`：带 transform/filter 的祖先会把 `position: fixed` 困在 composer 卡片内，造成半屏错位。采集显式 `resume()` AudioContext（iOS 在异步就绪检查后创建时保持 suspended），计时在识别中保留最后读数而不是清零。
 - 真实实现中协调者 chip 没有复制进语音行（它在卡片顶部）；交互稿里的行内 chip 是简化画法。
 - 语音能力按宿主而非按 room 生效：组合里有 `remote.speech` 且有就绪引擎就出现麦克风，否则 composer 与之前完全一致。
 
