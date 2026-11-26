@@ -82,7 +82,7 @@ describe('mobile composer menu material', () => {
     document.head.append(style)
     document.documentElement.setAttribute('data-dsh-mobile', '')
     if (dark) document.body.setAttribute('data-ds-dark-theme', '')
-    document.body.innerHTML = '<div data-composer-card><div role="menu"><div data-testid="menu-material"></div></div></div>'
+    document.body.innerHTML = '<div data-composer-seat><div data-room-composer-takeover><div role="menu"><div data-testid="menu-material"></div></div></div></div>'
     const menu = document.querySelector<HTMLElement>('[role="menu"]')!
     const material = document.querySelector<HTMLElement>('[data-testid="menu-material"]')!
     const bodyStyle = getComputedStyle(document.body)
