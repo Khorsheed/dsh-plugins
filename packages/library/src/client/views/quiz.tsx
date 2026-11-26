@@ -532,15 +532,27 @@ function QuestionCard({ p, profile, question, number, answered, draft, handwriti
       )}
       {question.kind !== 'choice' && mode === 'keyboard' && (
         <>
-          <textarea
-            ref={answerRef}
-            className={css.answer}
-            rows={question.kind === 'free' ? 4 : 1}
-            value={answered?.given ?? draft}
-            disabled={answered !== undefined}
-            placeholder={t(question.kind === 'free' ? 'quiz.freePlaceholder' : /\$|\\[a-zA-Z]|[√∫∑∏∂∞±]/.test(question.prompt) ? 'quiz.fillMathPlaceholder' : 'quiz.fillPlaceholder')}
-            onChange={event => { onDraft(event.target.value) }}
-          />
+          <div className={css.answerInput} data-voice={voice !== undefined && answered === undefined ? 'true' : undefined}>
+            <textarea
+              ref={answerRef}
+              className={css.answer}
+              rows={question.kind === 'free' ? 4 : 1}
+              value={answered?.given ?? draft}
+              disabled={answered !== undefined}
+              placeholder={t(question.kind === 'free' ? 'quiz.freePlaceholder' : /\$|\\[a-zA-Z]|[√∫∑∏∂∞±]/.test(question.prompt) ? 'quiz.fillMathPlaceholder' : 'quiz.fillPlaceholder')}
+              onChange={event => { onDraft(event.target.value) }}
+            />
+            {voice !== undefined && answered === undefined && voiceSnapshot.phase === 'idle' && (
+              <button
+                type="button"
+                className={css.voiceMic}
+                aria-label={t('quiz.voiceStart')}
+                title={t('quiz.voiceStart')}
+                disabled={submitting}
+                onClick={() => { setVoiceInserted(false); void voice.start() }}
+              ><IconMicrophone size={18} /></button>
+            )}
+          </div>
           {profile.math && <AnswerPreview text={answered?.given ?? draft} t={t} />}
           {voice !== undefined && answered === undefined && (
             <>
@@ -558,18 +570,6 @@ function QuestionCard({ p, profile, question, number, answered, draft, handwriti
                 }}
                 errorText={voiceSnapshot.error === undefined ? undefined : t(voiceErrorKey(voiceSnapshot.error))}
               />
-              {voiceSnapshot.phase === 'idle' && (
-                <div className={css.voiceRow}>
-                  <span className={css.voiceHint}>{t('quiz.voiceHint')}</span>
-                  <button
-                    type="button"
-                    className={css.voiceMic}
-                    aria-label={t('quiz.voiceStart')}
-                    disabled={submitting}
-                    onClick={() => { setVoiceInserted(false); void voice.start() }}
-                  ><IconMicrophone size={18} /></button>
-                </div>
-              )}
               {voiceSnapshot.phase === 'idle' && voiceSnapshot.error !== undefined && (
                 <div className={css.notice} role="alert">{t(voiceErrorKey(voiceSnapshot.error))}</div>
               )}

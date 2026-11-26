@@ -75,6 +75,27 @@ describe('VoiceInput', () => {
     expect(voice.getSnapshot().phase).toBe('idle')
   })
 
+  it('falls back to a ready provider when the selection is unprepared, and names it in the request', async () => {
+    const catalog: SpeechCatalog = {
+      ...READY,
+      providers: [
+        { ...READY.providers[0]!, id: 'official', preparation: { phase: 'unprepared' } },
+        { ...READY.providers[0]!, id: 'transcribe-local', preparation: { phase: 'ready' } },
+      ],
+      selection: { providerId: 'official', language: 'auto' },
+    }
+    const requests: Array<{ providerId?: string }> = []
+    const remote = speechOf({ catalog })
+    const original = remote.transcribe.bind(remote)
+    remote.transcribe = async (request, signal) => { requests.push(request); return original(request, signal) }
+    const { voice, capture, transcripts } = setup(remote)
+    await voice.start()
+    expect(capture.started).toBe(true)
+    await voice.finish()
+    expect(transcripts).toHaveLength(1)
+    expect(requests[0]?.providerId).toBe('transcribe-local')
+  })
+
   it('maps capture permission failures', async () => {
     const { voice, capture } = setup(speechOf())
     capture.failStart = new RecordingError('permission')

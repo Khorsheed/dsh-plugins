@@ -3233,32 +3233,24 @@ textarea.input { resize: vertical; font: inherit; line-height: 1.5; }
   font-size: var(--dsh-panel-text-meta, 12px);
 }
 
-.voiceRow {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding-top: 6px;
-}
-.voiceHint {
-  flex: 1;
-  min-width: 0;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: var(--dsh-panel-text-meta, 12px);
-}
+.answerInput { position: relative; }
+.answerInput[data-voice='true'] .answer { padding-right: 46px; min-height: 46px; }
 .voiceMic {
-  flex: none;
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
-  border: 1px solid var(--dsw-alias-border-l2);
+  width: 34px;
+  height: 34px;
+  border: none;
   border-radius: 50%;
-  background: var(--dsw-alias-bg-layer-1);
-  color: var(--dsw-alias-label-secondary);
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
 }
-.voiceMic:hover:not(:disabled) { color: var(--lib-accent); border-color: var(--lib-accent); }
+.voiceMic:hover:not(:disabled) { color: var(--lib-accent); background: var(--dsw-alias-bg-layer-1); }
 .voiceMic:disabled { opacity: .45; cursor: default; }
 .voiceInserted {
   display: flex;

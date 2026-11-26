@@ -44,6 +44,7 @@ export class VoiceInput {
   private readonly listeners = new Set<() => void>()
   private capture: VoiceCapture | undefined
   private audio: string | undefined
+  private providerId: string | undefined
   private abort: AbortController | undefined
   private autoStop: ReturnType<typeof setTimeout> | undefined
   private epoch = 0
@@ -79,11 +80,20 @@ export class VoiceInput {
       if (epoch !== this.epoch) return
       if (!catalog.ok) { this.publish({ error: 'unknown' }); return }
       const { providers, selection } = catalog.value
-      const selected = providers.find(provider => provider.id === selection.providerId) ?? providers[0]
-      if (selected !== undefined && !['ready', 'standby'].includes(selected.preparation.phase)) {
+      // The selected provider may be unprepared while another is usable
+      // (e.g. the official engine was never downloaded but the transcribe
+      // engine is ready): record through any ready provider and name it
+      // explicitly in the request, rather than mirroring the selection.
+      const usable = (phase: string): boolean => ['ready', 'standby'].includes(phase)
+      const selected = providers.find(provider => provider.id === selection.providerId)
+      const chosen = selected !== undefined && usable(selected.preparation.phase)
+        ? selected
+        : providers.find(provider => usable(provider.preparation.phase))
+      if (providers.length > 0 && chosen === undefined) {
         this.publish({ error: 'not-ready' })
         return
       }
+      this.providerId = chosen?.id
       this.publish({ maxDurationSeconds: catalog.value.maxDurationSeconds })
     } catch {
       if (epoch === this.epoch) this.publish({ error: 'unknown' })
@@ -131,7 +141,7 @@ export class VoiceInput {
     if (speech === undefined || audio === undefined) return
     this.publish({ phase: 'transcribing' })
     try {
-      const result = await speech.transcribe({ audioBase64: audio, ...(this.options.language === undefined ? {} : { language: this.options.language }) },
+      const result = await speech.transcribe({ audioBase64: audio, ...(this.providerId === undefined ? {} : { providerId: this.providerId }), ...(this.options.language === undefined ? {} : { language: this.options.language }) },
         this.abort?.signal ?? new AbortController().signal)
       if (epoch !== this.epoch || this.disposed) return
       if (!result.ok) { this.publish({ phase: 'failed', error: 'transcription' }); return }
