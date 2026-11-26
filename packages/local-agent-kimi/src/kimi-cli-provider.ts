@@ -194,7 +194,7 @@ export class KimiCliProvider implements SubagentProvider {
       || typeof registry.memberBridgeCommand !== 'function'
     ) return undefined
     const token = registry.registerMemberRun({ childSessionId, parentSessionId, provider: this.name })
-    const key = memberBridgeServerKey(token)
+    const key = memberBridgeServerKey(childSessionId)
     try {
       injectMemberBridge(homeDir, key, registry.memberBridgeCommand(), {
         [MEMBER_BRIDGE_SOCKET_ENV]: registry.memberBridgeSocketPath(),
@@ -212,7 +212,7 @@ export class KimiCliProvider implements SubagentProvider {
         released = true
         registry.unregisterMemberRun(token)
         try {
-          removeMemberBridge(homeDir, key)
+          removeMemberBridge(homeDir, key, token)
         } catch (error: unknown) {
           this.ctx.logger.warn(`subagent-kimi: member bridge config cleanup failed: ${error instanceof Error ? error.message : String(error)}`)
         }

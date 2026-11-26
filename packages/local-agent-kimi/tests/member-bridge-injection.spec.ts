@@ -79,7 +79,18 @@ describe('member-bridge-config', () => {
     expect(() => removeMemberBridge(empty, 'dsh-member-00cc11ee')).not.toThrow()
   })
 
-  it('memberBridgeServerKey carries the token prefix', () => {
+  it('removeMemberBridge leaves a newer run\'s token in place', () => {
+    const homeDir = mkdtempSync(join(tmpdir(), 'kimi-mcp-'))
+    injectMemberBridge(homeDir, 'dsh-member-00cc11ee', { command: 'node', args: ['/bridge.js'] }, { DSH_MEMBER_TOKEN: 'old-token' })
+    injectMemberBridge(homeDir, 'dsh-member-00cc11ee', { command: 'node', args: ['/bridge.js'] }, { DSH_MEMBER_TOKEN: 'new-token' })
+
+    removeMemberBridge(homeDir, 'dsh-member-00cc11ee', 'old-token')
+    expect(mcpServers(homeDir)['dsh-member-00cc11ee']).toMatchObject({ env: { DSH_MEMBER_TOKEN: 'new-token' } })
+    removeMemberBridge(homeDir, 'dsh-member-00cc11ee', 'new-token')
+    expect(mcpServers(homeDir)).toEqual({})
+  })
+
+  it('memberBridgeServerKey is stable for one member', () => {
     expect(memberBridgeServerKey('abcdef1234567890')).toBe('dsh-member-abcdef12')
   })
 })
@@ -131,8 +142,10 @@ describe('kimi-cli-provider member bridge injection', () => {
       parentSessionId: PARENT,
       provider: 'kimi-cli',
     })
-    // The scoped mcp.json declares the per-run bridge server.
-    const entry = mcpServers(homeDir)[memberBridgeServerKey('token-xyz-1234')]
+    // The scoped mcp.json names the member, not the rotating token.
+    const childSessionId = registry.registerMemberRun.mock.calls[0]![0].childSessionId as string
+    const key = memberBridgeServerKey(childSessionId)
+    const entry = mcpServers(homeDir)[key]
     expect(entry).toEqual({
       command: 'node',
       args: ['/bridge.js'],
@@ -148,7 +161,7 @@ describe('kimi-cli-provider member bridge injection', () => {
     await vi.waitFor(() => {
       expect(registry.unregisterMemberRun).toHaveBeenCalledWith('token-xyz-1234')
     })
-    expect(mcpServers(homeDir)[memberBridgeServerKey('token-xyz-1234')]).toBeUndefined()
+    expect(mcpServers(homeDir)[key]).toBeUndefined()
   })
 
   it('injects the bridge for resume rounds too', async () => {
@@ -176,12 +189,41 @@ describe('kimi-cli-provider member bridge injection', () => {
       parentSessionId: PARENT,
       provider: 'kimi-cli',
     })
-    expect(mcpServers(homeDir)[memberBridgeServerKey('token-xyz-1234')]).toBeDefined()
+    expect(mcpServers(homeDir)[memberBridgeServerKey('child-run-1')]).toBeDefined()
 
     await run.result
     await vi.waitFor(() => {
       expect(registry.unregisterMemberRun).toHaveBeenCalledWith('token-xyz-1234')
     })
+  })
+
+  it('keeps one tool name while tokens rotate across resume rounds', async () => {
+    const homeDir = mkdtempSync(join(tmpdir(), 'kimi-member-'))
+    const ctx = new Context()
+    const child = Session.create(SessionId('child-run-1'))
+    ctx.provide('sessions', { get: (id: SessionId) => (id === SessionId('child-run-1') ? child : undefined) } as never)
+    ctx.provide('sessionPersistence', fakeSessionPersistence() as never)
+    const registry = {
+      ...memberRegistry(homeDir),
+      registerMemberRun: vi.fn().mockImplementationOnce(() => 'token-first').mockImplementationOnce(() => 'token-second'),
+      takeDelegationIntent: () => ({ kind: 'resume', childSessionId: 'child-run-1', cliSessionId: 'run-1' }),
+      acquireResumeLock: () => true,
+      releaseResumeLock: () => {},
+    }
+    ctx.provide('localAgent', registry as never)
+    ctx.provide('subprocess', { spawn: () => stubChild(4343) } as never)
+    ctx.provide('logger', { warn: () => {}, info: () => {} } as never)
+
+    const provider = new KimiCliProvider(ctx)
+    const key = memberBridgeServerKey('child-run-1')
+    const first = await provider.start(request())
+    expect(mcpServers(homeDir)[key]).toMatchObject({ env: { DSH_MEMBER_TOKEN: 'token-first' } })
+    await first.result
+    await vi.waitFor(() => { expect(registry.unregisterMemberRun).toHaveBeenCalledWith('token-first') })
+    const second = await provider.start(request())
+    expect(mcpServers(homeDir)[key]).toMatchObject({ env: { DSH_MEMBER_TOKEN: 'token-second' } })
+    await second.result
+    await vi.waitFor(() => { expect(registry.unregisterMemberRun).toHaveBeenCalledWith('token-second') })
   })
 
   it('degrades to a plain run when the core predates the member channel', async () => {
