@@ -113,6 +113,13 @@ describe('mobile workspace picker footer', () => {
       && (rule as CSSStyleRule).selectorText === 'html[data-dsh-mobile] [data-mobile-picker=workspace]')!
     expect(short.style.display).toBe('grid')
     expect(short.style.gridTemplateRows).toBe('auto minmax(0,1fr) auto')
+    const trailing = Array.from(media!.cssRules).find((rule): rule is CSSStyleRule => rule.type === CSSRule.STYLE_RULE
+      && (rule as CSSStyleRule).selectorText === 'html[data-dsh-mobile] [data-mobile-picker=workspace] > [data-mobile-picker-list]')!
+    expect(trailing.style.paddingBottom).toBe('12px')
+    expect(trailing.style.scrollPaddingBottom).toBe('12px')
+    expect(MOBILE_CSS).toContain('[data-mobile-picker-list][data-mobile-picker-list-overflow]')
+    expect(MOBILE_CSS).toContain('-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 24px),transparent 100%)')
+    expect(MOBILE_CSS).toContain('mask-image:linear-gradient(to bottom,#000 calc(100% - 24px),transparent 100%)')
     const centered = Array.from(style.sheet!.cssRules).find((rule): rule is CSSMediaRule => rule.type === CSSRule.MEDIA_RULE
       && (rule as CSSMediaRule).conditionText.replaceAll(' ', '') === '(min-width:768px)and(min-height:600px)')!
     expect(Array.from(centered.cssRules).some(rule => rule.cssText.includes('display:grid'))).toBe(false)

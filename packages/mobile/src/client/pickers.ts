@@ -8,6 +8,7 @@ export class MobilePickers {
   private hidden: HTMLElement[] = []
   private separators: HTMLElement[] = []
   private regions: { list: HTMLElement; footer: HTMLElement | undefined } | undefined
+  private overflow: { list: HTMLElement; sync: () => void; observer: ResizeObserver | undefined } | undefined
   constructor(private readonly doc: Document) { doc.addEventListener('click', this.click, true) }
   private readonly click = (event: Event) => {
     if (!this.doc.documentElement.hasAttribute('data-dsh-mobile')) return
@@ -46,6 +47,7 @@ export class MobilePickers {
           if (item.parentElement?.parentElement === menu.lastElementChild && menu.children.length > 2) continue
           if (!item.textContent?.toLocaleLowerCase().includes(input.value.toLocaleLowerCase()) && !item.hidden) { item.hidden = true; this.hidden.push(item) }
         }
+        this.overflow?.sync()
       }
       header.append(input)
     }
@@ -57,19 +59,37 @@ export class MobilePickers {
       if (list) list.dataset.mobilePickerList = ''
       if (footer) footer.dataset.mobilePickerFooter = ''
       this.regions = list ? { list, footer } : undefined
+      if (list) {
+        const sync = (): void => {
+          const more = list.scrollHeight > list.clientHeight + 1
+          const atEnd = list.scrollTop + list.clientHeight >= list.scrollHeight - 1
+          list.toggleAttribute('data-mobile-picker-list-overflow', more && !atEnd)
+        }
+        list.addEventListener('scroll', sync, { passive: true })
+        const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(sync)
+        observer?.observe(list)
+        this.overflow = { list, sync, observer }
+        sync()
+      }
     }
     const shade = this.doc.createElement('div'); shade.dataset.mobilePickerShade = ''; shade.setAttribute('aria-hidden','true')
     // The official outside-pointer handler closes its menu, including focus restoration.
     menu.before(shade); this.shade = shade
   }
   private clear() {
+    const overflow = this.overflow
+    if (overflow) {
+      overflow.list.removeEventListener('scroll', overflow.sync)
+      overflow.observer?.disconnect()
+      overflow.list.removeAttribute('data-mobile-picker-list-overflow')
+    }
     this.menu?.removeAttribute('data-mobile-picker'); this.chrome?.remove(); this.shade?.remove()
     this.regions?.list.removeAttribute('data-mobile-picker-list')
     this.regions?.footer?.removeAttribute('data-mobile-picker-footer')
     for (const el of this.hidden) el.hidden = false
     for (const el of this.separators) el.removeAttribute('data-mobile-picker-divider')
     this.separators = []
-    this.hidden = []; this.menu = undefined; this.chrome = undefined; this.shade = undefined; this.pending = undefined; this.regions = undefined
+    this.hidden = []; this.menu = undefined; this.chrome = undefined; this.shade = undefined; this.pending = undefined; this.regions = undefined; this.overflow = undefined
   }
   dispose() { this.doc.removeEventListener('click', this.click, true); this.clear() }
 }
