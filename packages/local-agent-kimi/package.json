@@ -59,8 +59,8 @@
     },
     "compat": {
       "minHost": "0.2.0-rc.1",
-      "notes": "The thinkingEffort config item (default high, provision-time only) and the effectiveSettings eval snapshot are plugin-level — scoped-file provisioning and reads with no host-API dependency.",
-      "verifiedHost": "0.2.1-rc.5"
+      "notes": "The thinkingEffort config item (default high, provision-time only) and the effectiveSettings eval snapshot are plugin-level — scoped-file provisioning and reads with no host-API dependency. Member tools require Kimi Code CLI 2.8.1 or later because earlier releases can freeze the first prompt's MCP baseline before discovery.",
+      "verifiedHost": "0.2.2-rc.5"
     }
   },
   "files": [

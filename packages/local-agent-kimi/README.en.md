@@ -38,7 +38,9 @@ Handing work to Kimi happens in a mode that grants delegation, such as "开发�
 
 ## Compatibility
 
-Needs DSH 0.2.0-rc.1 or later; verified on 0.2.1-rc.5.
+Needs DSH 0.2.0-rc.1 or later; verified on 0.2.2-rc.5.
+
+Room tools need Kimi Code CLI 2.8.1 or later; older versions may hide those tools from a new member's first task.
 
 ## For developers
 

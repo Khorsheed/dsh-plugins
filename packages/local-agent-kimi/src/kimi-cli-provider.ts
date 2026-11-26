@@ -151,6 +151,8 @@ export class KimiCliProvider implements SubagentProvider {
      * the managed provider by the pre-spawn config surgery.
      */
     private readonly endpoint?: (scopeHome: string) => Promise<KimiEndpointAuth>,
+    /** Version probe used only when this composition serves member tools. */
+    private readonly memberCliVersion?: (scopeHome: string) => Promise<string | undefined>,
   ) {}
 
   /**
@@ -237,6 +239,18 @@ export class KimiCliProvider implements SubagentProvider {
     // the in-container scoped home fails before any session record is made.
     const exec = intent?.exec
     if (exec !== undefined) containerScopedHome(exec, 'KIMI_CODE_HOME', 'subagent-kimi')
+    if (exec === undefined && scope === undefined && this.memberCliVersion !== undefined && typeof this.ctx.localAgent.memberBridgeCommand === 'function') {
+      const version = await this.memberCliVersion(homeDir)
+      const match = version === undefined ? null : /^(\d+)\.(\d+)\.(\d+)(?:-|$)/.exec(version.trim())
+      if (match !== null) {
+        const major = Number(match[1])
+        const minor = Number(match[2])
+        const patch = Number(match[3])
+        if (major < 2 || major === 2 && (minor < 8 || minor === 8 && patch < 1)) {
+          throw new Error(`subagent-kimi: member tools require Kimi Code CLI 2.8.1 or later on the first turn (found ${version}); upgrade the CLI and retry`)
+        }
+      }
+    }
     if (intent !== undefined && intent.kind === 'resume') {
       // A CLI session continues in the directory its first round ran in; a
       // round resolving elsewhere is rejected before any process spawns.
