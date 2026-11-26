@@ -9,8 +9,8 @@
  * 1. token → the registered in-flight run (sender A's identity; never
  *    self-reported). The per-run token is the SOLE credential (host 0.1.5
  *    removed the child pid the parentage cross-check used): minted at run
- *    start, delivered through the CLI's scoped MCP config (0700 scoped home),
- *    invalidated the moment the run settles. The residual exposure — a
+ *    start, delivered through the CLI process environment and inherited by its
+ *    bridge, invalidated the moment the run settles. The residual exposure — a
  *    same-host same-user sibling CLI replaying a token it read — is
  *    documented in the package README and tracked by the auth-hardening
  *    proposal;
