@@ -54,3 +54,5 @@ Web 插件现提供已登录操作者可用的**设置 → 连接手机 → 显�
 [真机记录](../../docs/acceptance/mobile-device-2026-09-11.md)与[初始验收记录](../../docs/acceptance/mobile-rc1-2026-09-11.md)区分浏览器证据、原生构建证据与未验证流程。
 
 原生设置 Form 增加布局选择（自动/移动/桌面），通过 `dsh-mobile-display` 发送已知模式；浏览器插件负责持久化，并通过既有带版本 ready 桥回报模式。SwiftUI 负责原生安全区，插件在本壳内移除重复底部 inset。Debug 渲染诊断包含输入区、frame、上下文行的数值边界，用于真机布局检查。
+
+语音输入（图书馆答题卡等 Web 界面）在 WKWebView 内通过 `getUserMedia` 录音：工程声明了 `NSMicrophoneUsageDescription` ，首次录音会弹出系统麦克风授权。若缺少该权限声明，iOS 会在首次调用采集时直接终止 App。

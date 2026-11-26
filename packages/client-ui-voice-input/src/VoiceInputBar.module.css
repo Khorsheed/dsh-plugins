@@ -1,0 +1,13 @@
+.bar { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 12px; border-top: 1px solid var(--dsw-alias-border-l1, #e1e5ea); background: var(--dsw-alias-bg-layer-1, #f7f8fa); color: var(--dsw-alias-label-primary, #20242b); font: 13px/1.5 var(--dsw-font-family, sans-serif); }
+.dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: #d35f5f; animation: pulse 1.2s infinite; }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+.timer { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.timer .cap { color: var(--dsw-alias-label-tertiary, #929aa6); }
+.wave { flex: 1; display: flex; align-items: center; gap: 2px; height: 30px; min-width: 0; overflow: hidden; }
+.wave i { flex: none; width: 3px; height: 4px; border-radius: 2px; background: var(--dsw-alias-brand-primary, #4165d8); transition: height .12s; }
+.text { flex: 1; min-width: 0; color: var(--dsw-alias-label-secondary, #606875); }
+.text[data-tone='bad'] { color: #bc4747; }
+.textButton { flex: none; border: none; background: none; color: var(--dsw-alias-label-secondary, #606875); font: inherit; padding: 8px 4px; cursor: pointer; }
+.doneButton { flex: none; border: none; border-radius: 999px; background: var(--dsw-alias-brand-primary, #4165d8); color: var(--dsw-alias-label-on-brand, #fff); font: inherit; padding: 9px 18px; cursor: pointer; }
+.spinner { flex: none; width: 16px; height: 16px; border: 2px solid var(--dsw-alias-border-l2, #cdd3dc); border-top-color: var(--dsw-alias-brand-primary, #4165d8); border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

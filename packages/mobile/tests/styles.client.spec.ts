@@ -113,17 +113,47 @@ describe('mobile workspace picker footer', () => {
       && (rule as CSSStyleRule).selectorText === 'html[data-dsh-mobile] [data-mobile-picker=workspace]')!
     expect(short.style.display).toBe('grid')
     expect(short.style.gridTemplateRows).toBe('auto minmax(0,1fr) auto')
+    const trailing = Array.from(media!.cssRules).find((rule): rule is CSSStyleRule => rule.type === CSSRule.STYLE_RULE
+      && (rule as CSSStyleRule).selectorText === 'html[data-dsh-mobile] [data-mobile-picker=workspace] > [data-mobile-picker-list]')!
+    expect(trailing.style.paddingBottom).toBe('12px')
+    expect(trailing.style.scrollPaddingBottom).toBe('12px')
+    expect(MOBILE_CSS).toContain('[data-mobile-picker-list][data-mobile-picker-list-overflow]')
+    expect(MOBILE_CSS).toContain('-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 24px),transparent 100%)')
+    expect(MOBILE_CSS).toContain('mask-image:linear-gradient(to bottom,#000 calc(100% - 24px),transparent 100%)')
     const centered = Array.from(style.sheet!.cssRules).find((rule): rule is CSSMediaRule => rule.type === CSSRule.MEDIA_RULE
       && (rule as CSSMediaRule).conditionText.replaceAll(' ', '') === '(min-width:768px)and(min-height:600px)')!
     expect(Array.from(centered.cssRules).some(rule => rule.cssText.includes('display:grid'))).toBe(false)
 
     const pinned = Array.from(style.sheet!.cssRules).find((rule): rule is CSSStyleRule => rule.type === CSSRule.STYLE_RULE
-      && (rule as CSSStyleRule).selectorText === 'html[data-dsh-mobile] [data-mobile-picker=workspace] > [role=presentation]:nth-child(3):last-child')!
+      && (rule as CSSStyleRule).selectorText === 'html[data-dsh-mobile] [data-mobile-picker=workspace] > [data-mobile-picker-footer]')!
     expect(pinned.style.borderTop).toBe('1px solid var(--mobile-edge)')
+    expect(pinned.style.marginTop).toBe('4px')
+    expect(pinned.style.paddingTop).toBe('4px')
+    const item = Array.from(style.sheet!.cssRules).find((rule): rule is CSSStyleRule => rule.type === CSSRule.STYLE_RULE
+      && (rule as CSSStyleRule).selectorText === 'html[data-dsh-mobile] [data-mobile-picker=workspace] [role=menuitem]')!
+    expect(item.style.minHeight).toBe('52px')
     document.documentElement.setAttribute('data-dsh-mobile', '')
-    document.body.innerHTML = '<div role="menu" data-mobile-picker="workspace"><div data-mobile-picker-chrome></div><div role="presentation"><button role="menuitem">Folder</button></div><div role="presentation"><button role="menuitem">Add workspace</button></div></div>'
+    document.body.innerHTML = '<div role="menu" data-mobile-picker="workspace"><div data-mobile-picker-chrome></div><span aria-hidden="true"></span><div role="presentation" data-mobile-picker-list><button role="menuitem">Folder</button></div><div role="presentation" data-mobile-picker-footer><button role="menuitem">Add workspace</button></div></div>'
     const regions = document.querySelectorAll<HTMLElement>('[role=presentation]')
     expect(getComputedStyle(regions[0]!).overflowY).toBe('auto')
     expect(getComputedStyle(regions[0]!).minHeight).toBe('0px')
+  })
+})
+
+
+describe('mobile session action surfaces', () => {
+  it('presents an owned official menu as a readable bottom sheet', () => {
+    const style = document.createElement('style')
+    style.dataset.mobileTestStyle = ''
+    style.textContent = MOBILE_CSS
+    document.head.append(style)
+    document.documentElement.setAttribute('data-dsh-mobile', '')
+    document.body.innerHTML = '<div role="menu" data-mobile-session-action-popup><button role="menuitem">Request inspector</button></div>'
+    const menu = document.querySelector<HTMLElement>('[data-mobile-session-action-popup]')!
+    const item = document.querySelector<HTMLElement>('[role="menuitem"]')!
+    expect(getComputedStyle(menu).position).toBe('fixed')
+    expect(getComputedStyle(menu).width).toBe('auto')
+    expect(getComputedStyle(menu).overflowY).toBe('auto')
+    expect(getComputedStyle(item).minHeight).toBe('48px')
   })
 })
