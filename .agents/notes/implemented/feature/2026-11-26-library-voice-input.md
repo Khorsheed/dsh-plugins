@@ -28,6 +28,7 @@ On a phone, typing a long open answer in the library chapter quiz is painful. Th
 - Mobile speed is bounded by upload (32 KB/s of PCM, ≤ 4 MB) plus Host CPU inference (non-autoregressive int8 models, seconds for a typical answer) — no phone-side inference exists. The real first-run cost is the one-time ~1 GB provider model download on the Host, surfaced through the not-ready hint instead of an implicit download.
 - Every future consumer adds a `workspace:*` dependency, probes `remote.speech`, and places its own button; the bar's labels arrive by prop so no locale ownership leaks into the kernel.
 - Library's compatibility notes now declare the voice degradation (host ≥ 0.2.2-rc.2 with an enabled speech provider, otherwise keyboard/handwriting only). The experimental wire face may change on host upgrades; acceptance must re-probe it, with `speech.ts` as the single adaptation point.
+- In the iOS shell, `getUserMedia` inside the WKWebView requires the app's `NSMicrophoneUsageDescription` (added in `apps/ios/DSHMobile.xcodeproj`): without it iOS terminates the app at the first capture call. Devices must run an app build that carries the key; there is no JS-side guard against the crash.
 
 ## Testing
 

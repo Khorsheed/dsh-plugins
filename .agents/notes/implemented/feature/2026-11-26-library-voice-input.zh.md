@@ -28,6 +28,7 @@ Status: implemented
 - 移动端速度取决于上传（PCM 32 KB/秒、≤4 MB）加 Host CPU 推理（非自回归 int8 模型，一段答题通常几秒），手机上不做推理。真正的首启成本是 Host 上一次性的约 1 GB 引擎模型下载，通过未就绪提示呈现，不做隐式下载。
 - 未来每个消费方只需加 `workspace:*` 依赖、探测 `remote.speech`、放置自己的按钮；录音条的文案全部由 prop 传入，语言归属不泄漏进内核。
 - 图书馆兼容性说明新增语音降级条款（宿主 ≥0.2.2-rc.2 且已启用语音引擎，否则仅键盘/手写）。实验性 wire 面可能随宿主升级变化，验收须重新探测，`speech.ts` 是唯一适配点。
+- 在 iOS 壳内，WKWebView 中调用 `getUserMedia` 需要 App 声明 `NSMicrophoneUsageDescription`（已加入 `apps/ios/DSHMobile.xcodeproj`）：缺少该键时 iOS 会在首次采集时直接终止 App。设备必须安装带该键的 App 构建，JS 侧无法防御这种崩溃。
 
 ## Testing
 

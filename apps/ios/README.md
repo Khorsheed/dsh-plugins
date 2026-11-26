@@ -54,3 +54,5 @@ Simulator build/install/launch and signed installation/launch on iPhone Air (iOS
 The [physical-device record](../../docs/acceptance/mobile-device-2026-09-11.md) and [initial acceptance record](../../docs/acceptance/mobile-rc1-2026-09-11.md) distinguish browser evidence, native build evidence and unverified flows.
 
 The settings Form includes a layout picker (automatic/mobile/desktop). It sends the known mode through `dsh-mobile-display`; the browser plugin owns persistence and reports the mode back through the existing versioned ready bridge. SwiftUI owns native safe areas, while the plugin removes its duplicate bottom inset inside this shell. Debug render diagnostics include numeric composer/frame/context bounds for physical-device layout checks.
+
+Voice input (the library quiz and other web surfaces) records through `getUserMedia` inside the WKWebView: the project declares `NSMicrophoneUsageDescription`, so the first recording shows the system microphone prompt. Without the usage-description key iOS would terminate the app at the first capture call.
