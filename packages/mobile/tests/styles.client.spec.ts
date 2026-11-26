@@ -116,20 +116,24 @@ describe('mobile workspace picker footer', () => {
     expect(short.style.gridTemplateRows).toBe('auto minmax(0,1fr) auto')
     const trailing = Array.from(media!.cssRules).find((rule): rule is CSSStyleRule => rule.type === CSSRule.STYLE_RULE
       && (rule as CSSStyleRule).selectorText === 'html[data-dsh-mobile] [data-mobile-picker=workspace] > [data-mobile-picker-list]')!
-    expect(trailing.style.paddingBottom).toBe('12px')
-    expect(trailing.style.scrollPaddingBottom).toBe('12px')
+    expect(trailing.style.paddingBottom).toBe('8px')
+    expect(trailing.style.scrollPaddingBottom).toBe('8px')
+    const shared = Array.from(media!.cssRules).find((rule): rule is CSSStyleRule => rule.type === CSSRule.STYLE_RULE
+      && (rule as CSSStyleRule).selectorText === 'html[data-dsh-mobile] :is([data-mobile-picker=workspace],[data-mobile-directory])')!
+    expect(shared.style.height).toBe('var(--mobile-workspace-sheet-height)')
+    expect(shared.style.borderBottom).toBe('0px')
     expect(MOBILE_CSS).toContain('[data-mobile-picker-list][data-mobile-picker-list-overflow]')
-    expect(MOBILE_CSS).toContain('-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 24px),transparent 100%)')
-    expect(MOBILE_CSS).toContain('mask-image:linear-gradient(to bottom,#000 calc(100% - 24px),transparent 100%)')
+    expect(MOBILE_CSS).toContain('-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 16px),transparent 100%)')
+    expect(MOBILE_CSS).toContain('mask-image:linear-gradient(to bottom,#000 calc(100% - 16px),transparent 100%)')
     const centered = Array.from(style.sheet!.cssRules).find((rule): rule is CSSMediaRule => rule.type === CSSRule.MEDIA_RULE
       && (rule as CSSMediaRule).conditionText.replaceAll(' ', '') === '(min-width:768px)and(min-height:600px)')!
     expect(Array.from(centered.cssRules).some(rule => rule.cssText.includes('display:grid'))).toBe(false)
 
     const pinned = Array.from(style.sheet!.cssRules).find((rule): rule is CSSStyleRule => rule.type === CSSRule.STYLE_RULE
       && (rule as CSSStyleRule).selectorText === 'html[data-dsh-mobile] [data-mobile-picker=workspace] > [data-mobile-picker-footer]')!
-    expect(pinned.style.borderTop).toBe('1px solid var(--mobile-edge)')
-    expect(pinned.style.marginTop).toBe('4px')
-    expect(pinned.style.paddingTop).toBe('4px')
+    expect(pinned.style.borderTopWidth).toBe('0px')
+    expect(pinned.style.marginTop).toBe('0px')
+    expect(pinned.style.paddingTop).toBe('12px')
     const item = Array.from(style.sheet!.cssRules).find((rule): rule is CSSStyleRule => rule.type === CSSRule.STYLE_RULE
       && (rule as CSSStyleRule).selectorText === 'html[data-dsh-mobile] [data-mobile-picker=workspace] [role=menuitem]')!
     expect(item.style.minHeight).toBe('52px')

@@ -31,6 +31,7 @@ function directoryCrumbs({ path, parent }: MobileDirectoryListing, home: string 
 export function DirectoryFlow({ open, busy, onPicked, onCancel, directory, navigation, preferSaved = false, t }: DirectoryFlowOwnerProps & DirectoryInjected & PropsLocale<'mobile'> & { preferSaved?: boolean }) {
   const id = useId()
   const dialog = useRef<HTMLDialogElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
   const more = useRef<HTMLButtonElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
   const home = useRef<string>()
@@ -77,6 +78,7 @@ export function DirectoryFlow({ open, busy, onPicked, onCancel, directory, navig
   useEffect(() => {
     if (open) {
       dialog.current?.showModal()
+      heading.current?.focus({ preventScroll: true })
       if (!preferSaved) void browse()
     } else {
       dialog.current?.close()
@@ -128,7 +130,7 @@ export function DirectoryFlow({ open, busy, onPicked, onCancel, directory, navig
       <button type="button" aria-label={t(canGoBack ? 'directoryBack' : 'cancel')} disabled={busy} onClick={canGoBack ? showSaved : onCancel}>
         <MobileIcon name={canGoBack ? 'back' : 'close'}/>
       </button>
-      <h2 id={id}>{title}</h2>
+      <h2 ref={heading} id={id} tabIndex={-1}>{title}</h2>
       {browsing && <div data-directory-options>
         <button ref={more} type="button" aria-label={t('directoryOptions')} disabled={busy} aria-expanded={options}
           aria-controls={id + '-options'} onClick={() => setOptions(!options)}><MobileIcon name="more"/></button>
@@ -189,7 +191,7 @@ export function DirectoryFlow({ open, busy, onPicked, onCancel, directory, navig
       </>}
     </div>
     <footer>{browsing
-      ? <button type="button" data-mobile-done disabled={selection === undefined} onClick={() => { if (selection !== undefined) onPicked(selection) }}>
+      ? <button type="button" data-directory-confirm disabled={selection === undefined} onClick={() => { if (selection !== undefined) onPicked(selection) }}>
         {t(preferSaved ? 'directorySelect' : 'directoryAddCurrent')}
       </button>
       : <button type="button" data-directory-browse disabled={busy} onClick={() => { if (listing || loading) setBrowsing(true); else void browse() }}>
