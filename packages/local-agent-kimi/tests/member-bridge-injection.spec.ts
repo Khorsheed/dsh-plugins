@@ -9,7 +9,7 @@ import type { SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
 import { describe, expect, it, vi } from 'vitest'
 import { KimiCliProvider } from '../src/kimi-cli-provider.ts'
 import {
-  injectMemberBridge, memberBridgeServerKey, MEMBER_BRIDGE_SERVER_PREFIX, removeMemberBridge,
+  injectMemberBridge, MEMBER_BRIDGE_SERVER_KEY, MEMBER_BRIDGE_SERVER_PREFIX, removeMemberBridge,
 } from '../src/member-bridge-config.ts'
 import { fakeSessionPersistence } from './fake-persistence.ts'
 
@@ -42,56 +42,54 @@ function mcpServers(homeDir: string): Record<string, unknown> {
 }
 
 describe('member-bridge-config', () => {
-  it('writes the per-run bridge entry, preserving user servers and pruning stale family entries', () => {
+  it('writes the stable bridge entry, preserving user servers and pruning historical member keys', () => {
     const homeDir = mkdtempSync(join(tmpdir(), 'kimi-mcp-'))
     writeFileSync(join(homeDir, 'mcp.json'), JSON.stringify({
       mcpServers: {
         'user-server': { command: 'user-tool' },
-        [`${MEMBER_BRIDGE_SERVER_PREFIX}deadbeef`]: { command: 'node', args: ['old.js'] },
+        [`${MEMBER_BRIDGE_SERVER_PREFIX}-deadbeef`]: { command: 'node', args: ['old.js'] },
       },
     }))
 
-    injectMemberBridge(homeDir, 'dsh-member-00cc11ee', { command: 'node', args: ['/bridge.js'] }, {
+    injectMemberBridge(homeDir, MEMBER_BRIDGE_SERVER_KEY, { command: 'node', args: ['/bridge.js'] }, {
       DSH_MEMBER_SOCKET: '/h/member-bridge.sock',
       DSH_MEMBER_TOKEN: 'token-1',
     })
 
     const servers = mcpServers(homeDir)
     expect(servers['user-server']).toEqual({ command: 'user-tool' })
-    // The stale family entry from a crashed run is gone.
-    expect(servers[`${MEMBER_BRIDGE_SERVER_PREFIX}deadbeef`]).toBeUndefined()
-    expect(servers['dsh-member-00cc11ee']).toEqual({
+    expect(servers[`${MEMBER_BRIDGE_SERVER_PREFIX}-deadbeef`]).toBeUndefined()
+    expect(servers[MEMBER_BRIDGE_SERVER_KEY]).toEqual({
       command: 'node',
       args: ['/bridge.js'],
       env: { DSH_MEMBER_SOCKET: '/h/member-bridge.sock', DSH_MEMBER_TOKEN: 'token-1' },
-      // A question card waits for the human far past kimi's 60s MCP default.
       toolTimeoutMs: 30 * 60_000,
     })
   })
 
   it('removeMemberBridge drops only the named family entry and tolerates a missing config', () => {
     const homeDir = mkdtempSync(join(tmpdir(), 'kimi-mcp-'))
-    injectMemberBridge(homeDir, 'dsh-member-00cc11ee', { command: 'node', args: ['/bridge.js'] }, {})
-    removeMemberBridge(homeDir, 'dsh-member-00cc11ee')
+    injectMemberBridge(homeDir, MEMBER_BRIDGE_SERVER_KEY, { command: 'node', args: ['/bridge.js'] }, {})
+    removeMemberBridge(homeDir, MEMBER_BRIDGE_SERVER_KEY)
     expect(mcpServers(homeDir)).toEqual({})
 
     const empty = mkdtempSync(join(tmpdir(), 'kimi-mcp-'))
-    expect(() => removeMemberBridge(empty, 'dsh-member-00cc11ee')).not.toThrow()
+    expect(() => removeMemberBridge(empty, MEMBER_BRIDGE_SERVER_KEY)).not.toThrow()
   })
 
   it('removeMemberBridge leaves a newer run\'s token in place', () => {
     const homeDir = mkdtempSync(join(tmpdir(), 'kimi-mcp-'))
-    injectMemberBridge(homeDir, 'dsh-member-00cc11ee', { command: 'node', args: ['/bridge.js'] }, { DSH_MEMBER_TOKEN: 'old-token' })
-    injectMemberBridge(homeDir, 'dsh-member-00cc11ee', { command: 'node', args: ['/bridge.js'] }, { DSH_MEMBER_TOKEN: 'new-token' })
+    injectMemberBridge(homeDir, MEMBER_BRIDGE_SERVER_KEY, { command: 'node', args: ['/bridge.js'] }, { DSH_MEMBER_TOKEN: 'old-token' })
+    injectMemberBridge(homeDir, MEMBER_BRIDGE_SERVER_KEY, { command: 'node', args: ['/bridge.js'] }, { DSH_MEMBER_TOKEN: 'new-token' })
 
-    removeMemberBridge(homeDir, 'dsh-member-00cc11ee', 'old-token')
-    expect(mcpServers(homeDir)['dsh-member-00cc11ee']).toMatchObject({ env: { DSH_MEMBER_TOKEN: 'new-token' } })
-    removeMemberBridge(homeDir, 'dsh-member-00cc11ee', 'new-token')
+    removeMemberBridge(homeDir, MEMBER_BRIDGE_SERVER_KEY, 'old-token')
+    expect(mcpServers(homeDir)[MEMBER_BRIDGE_SERVER_KEY]).toMatchObject({ env: { DSH_MEMBER_TOKEN: 'new-token' } })
+    removeMemberBridge(homeDir, MEMBER_BRIDGE_SERVER_KEY, 'new-token')
     expect(mcpServers(homeDir)).toEqual({})
   })
 
-  it('memberBridgeServerKey is stable for one member', () => {
-    expect(memberBridgeServerKey('abcdef1234567890')).toBe('dsh-member-abcdef12')
+  it('uses the model-visible server key without a member-specific suffix', () => {
+    expect(MEMBER_BRIDGE_SERVER_KEY).toBe('dsh-member')
   })
 })
 
@@ -142,9 +140,8 @@ describe('kimi-cli-provider member bridge injection', () => {
       parentSessionId: PARENT,
       provider: 'kimi-cli',
     })
-    // The scoped mcp.json names the member, not the rotating token.
-    const childSessionId = registry.registerMemberRun.mock.calls[0]![0].childSessionId as string
-    const key = memberBridgeServerKey(childSessionId)
+    // The tool name stays fixed while the per-run token owns member identity.
+    const key = MEMBER_BRIDGE_SERVER_KEY
     const entry = mcpServers(homeDir)[key]
     expect(entry).toEqual({
       command: 'node',
@@ -189,7 +186,7 @@ describe('kimi-cli-provider member bridge injection', () => {
       parentSessionId: PARENT,
       provider: 'kimi-cli',
     })
-    expect(mcpServers(homeDir)[memberBridgeServerKey('child-run-1')]).toBeDefined()
+    expect(mcpServers(homeDir)[MEMBER_BRIDGE_SERVER_KEY]).toBeDefined()
 
     await run.result
     await vi.waitFor(() => {
@@ -215,7 +212,7 @@ describe('kimi-cli-provider member bridge injection', () => {
     ctx.provide('logger', { warn: () => {}, info: () => {} } as never)
 
     const provider = new KimiCliProvider(ctx)
-    const key = memberBridgeServerKey('child-run-1')
+    const key = MEMBER_BRIDGE_SERVER_KEY
     const first = await provider.start(request())
     expect(mcpServers(homeDir)[key]).toMatchObject({ env: { DSH_MEMBER_TOKEN: 'token-first' } })
     await first.result

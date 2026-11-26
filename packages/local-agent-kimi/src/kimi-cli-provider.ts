@@ -48,7 +48,7 @@ import { MEMBER_BRIDGE_SOCKET_ENV, MEMBER_BRIDGE_TOKEN_ENV } from '@khorsheed/ds
 import { LiveChannelUnavailableError } from './live-driver.ts'
 import type { KimiAcpLiveDriver } from './live-driver.ts'
 import type { KimiModelBroker } from './model-broker.ts'
-import { injectMemberBridge, memberBridgeServerKey, removeMemberBridge } from './member-bridge-config.ts'
+import { injectMemberBridge, MEMBER_BRIDGE_SERVER_KEY, removeMemberBridge } from './member-bridge-config.ts'
 import { ensureKimiEndpointProvider, KIMI_MANAGED_BASE_URL, readKimiBaseUrl } from './provision.ts'
 import { endpointAuthEnv, hasEndpointCredential, type KimiEndpointAuth } from './endpoint-auth.ts'
 import { kimiExecConfiguration } from './model-configuration.ts'
@@ -194,7 +194,7 @@ export class KimiCliProvider implements SubagentProvider {
       || typeof registry.memberBridgeCommand !== 'function'
     ) return undefined
     const token = registry.registerMemberRun({ childSessionId, parentSessionId, provider: this.name })
-    const key = memberBridgeServerKey(childSessionId)
+    const key = MEMBER_BRIDGE_SERVER_KEY
     try {
       injectMemberBridge(homeDir, key, registry.memberBridgeCommand(), {
         [MEMBER_BRIDGE_SOCKET_ENV]: registry.memberBridgeSocketPath(),

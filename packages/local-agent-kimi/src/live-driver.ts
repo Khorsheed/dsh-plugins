@@ -78,7 +78,7 @@ import {
 import { endpointAuthEnv, hasEndpointCredential, type KimiEndpointAuth } from './endpoint-auth.ts'
 import { ensureKimiEndpointProvider, KIMI_MANAGED_BASE_URL } from './provision.ts'
 import { MEMBER_BRIDGE_SOCKET_ENV, MEMBER_BRIDGE_TOKEN_ENV } from '@khorsheed/dsh-local-agent/types'
-import { MEMBER_TOOL_TIMEOUT_MS, memberBridgeServerKey } from './member-bridge-config.ts'
+import { MEMBER_TOOL_TIMEOUT_MS, MEMBER_BRIDGE_SERVER_KEY } from './member-bridge-config.ts'
 import {
   DEFAULT_DISPOSE_GRACE_MS,
   mirrorKimiDelta,
@@ -1580,7 +1580,7 @@ export class KimiAcpLiveDriver {
     return {
       token,
       mcpServers: [{
-        name: memberBridgeServerKey(String(spec.childSession.id)),
+        name: MEMBER_BRIDGE_SERVER_KEY,
         command: bridge.command,
         args: [...bridge.args],
         env: [

@@ -68,6 +68,7 @@ local-agent 核心已经持有 activation 与持久执行账本，但 provider �
 - 子 DSH 续接时显式记录本次启动解析出的模型选择，与官方 headless 行为一致：provider 切换不得被旧会话最后使用的路由覆盖；只有 provider 和模型都不变时，才在未指定强度的情况下保留原强度。一次性与 live 的新建、续接都遵循这一规则。
 - 父会话的 `subagent/catalog` 发现记录按子会话 ID 幂等。首次启动失败可能已留下子会话描述与发现记录；重试拿到重建的 child header 时不得再写重复记录，否则宿主会拒绝读取这份持久日志。
 - 子 DSH 的 exec 和 live 轮次与其他 provider 一样通过 `local-agent/context` 记录当前上下文占用。官方压力投影读取完整原生日志，采用最近一次请求的输入与缓存流量，不使用多轮累计用量。旧日志若无法被投影读取，只省略这一可选观测，不影响对话镜像或轮次结果。
+- Kimi 成员桥固定使用 `dsh-member` server key，不使用逐 run token 或成员 ID 后缀。Kimi 面向模型的工具快照采用这个无后缀命名空间，真实续接会拒绝带后缀的别名。进程环境与逐 run token 继续隔离成员；清理旧的带后缀配置，旧 run 不得删除新 run 的 token。
 
 ## Risks
 
