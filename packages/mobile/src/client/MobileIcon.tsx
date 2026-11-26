@@ -1,4 +1,4 @@
-export type MobileIconName = 'panel' | 'edit' | 'members' | 'back' | 'settings' | 'compose' | 'folder' | 'search' | 'scan' | 'close' | 'down' | 'right' | 'plus' | 'attachment' | 'commands' | 'shield'
+export type MobileIconName = 'panel' | 'edit' | 'members' | 'back' | 'settings' | 'compose' | 'folder' | 'search' | 'scan' | 'close' | 'down' | 'right' | 'plus' | 'attachment' | 'commands' | 'shield' | 'more'
 const paths: Record<MobileIconName, string> = {
   panel: 'M4 4h16v16H4zM14 4v16',
   edit: 'm15 5 4 4M5 19l4-1L20 7a2 2 0 0 0-4-4L5 14l-1 6Z',
@@ -11,6 +11,7 @@ const paths: Record<MobileIconName, string> = {
   search: 'm16 16 5 5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0',
   scan: 'M8 4H5a1 1 0 0 0-1 1v3m12-4h3a1 1 0 0 1 1 1v3M4 16v3a1 1 0 0 0 1 1h3m8 0h3a1 1 0 0 0 1-1v-3M5 12h14',
   close: 'm6 6 12 12M6 18 18 6', down: 'm6 9 6 6 6-6', right: 'm9 6 6 6-6 6',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
 }
 export function MobileIcon({ name, size = 22 }: { name: MobileIconName; size?: number }) {
   return <svg data-mobile-icon={name} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]}/></svg>

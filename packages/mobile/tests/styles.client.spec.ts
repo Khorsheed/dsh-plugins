@@ -139,3 +139,21 @@ describe('mobile workspace picker footer', () => {
     expect(getComputedStyle(regions[0]!).minHeight).toBe('0px')
   })
 })
+
+
+describe('mobile session action surfaces', () => {
+  it('presents an owned official menu as a readable bottom sheet', () => {
+    const style = document.createElement('style')
+    style.dataset.mobileTestStyle = ''
+    style.textContent = MOBILE_CSS
+    document.head.append(style)
+    document.documentElement.setAttribute('data-dsh-mobile', '')
+    document.body.innerHTML = '<div role="menu" data-mobile-session-action-popup><button role="menuitem">Request inspector</button></div>'
+    const menu = document.querySelector<HTMLElement>('[data-mobile-session-action-popup]')!
+    const item = document.querySelector<HTMLElement>('[role="menuitem"]')!
+    expect(getComputedStyle(menu).position).toBe('fixed')
+    expect(getComputedStyle(menu).width).toBe('auto')
+    expect(getComputedStyle(menu).overflowY).toBe('auto')
+    expect(getComputedStyle(item).minHeight).toBe('48px')
+  })
+})

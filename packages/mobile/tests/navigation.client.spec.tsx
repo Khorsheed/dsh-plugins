@@ -214,6 +214,28 @@ describe('mobile session navigation', () => {
     expect(page.container.querySelector('textarea')).toBe(editor)
   })
 
+  it('shows the official preset label beside the directory and falls back to the session projection', () => {
+    const f = fixture(), navigation = new MobileNavigation()
+    const state = list([row('one', { cwd: '/home/user/Writing', projectionValues: { agentPreset: 'dsh-learning' } })], 'one')
+    navigation.set({ ...f.navigation, sessions: { list: { getSnapshot: () => state, subscribe: () => () => {} } } } as unknown as NavigationCapabilities)
+    let label = '学习模式'
+    const snapshot = { active: true, drawer: false, supported: true, mode: 'mobile' }
+    const props = {
+      navigation, toggleSidebar: vi.fn(),
+      presentation: {
+        prepareNavigation: vi.fn(), getSnapshot: () => snapshot, subscribe: () => () => {},
+        surface: { getSnapshot: () => label, subscribe: () => () => {} },
+      },
+      connection: { state: { getSnapshot: () => 'connected', subscribe: () => () => {} } },
+    } as unknown as MobileChromeInjected
+    const page = render(<MobileChrome {...props} t={t}/>)
+    expect(document.querySelector('[data-mobile-subtitle]')!.textContent).toBe('Writing·学习模式')
+    expect(screen.queryByText('dsh-learning')).toBeNull()
+    label = ''
+    page.rerender(<MobileChrome {...props} t={t}/>)
+    expect(document.querySelector('[data-mobile-subtitle]')!.textContent).toBe('Writing·dsh-learning')
+  })
+
   it('closes an official drawer it did not ask for, keeping the one settings opened', () => {
     const f = fixture(), navigation = new MobileNavigation()
     navigation.set(f.navigation)
