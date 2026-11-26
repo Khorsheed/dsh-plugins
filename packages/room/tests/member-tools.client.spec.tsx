@@ -78,12 +78,12 @@ describe('MemberToolsLine', () => {
     expect(screen.getByText('模式工具')).toBeTruthy()
     expect(screen.getByText('✓')).toBeTruthy()
     expect(screen.queryByText('重新载入')).toBeNull()
-    fireEvent.click(screen.getByText('查看 ▾'))
+    fireEvent.click(screen.getByText('查看'))
     for (const name of GAME) expect(screen.getByText(name)).toBeTruthy()
     expect(screen.getByText(/另有房间协作工具.*kimi-cli 自带/)).toBeTruthy()
     expect(screen.getByText('重新载入')).toBeTruthy()
     expect(screen.getByText('上次载入：22:36')).toBeTruthy()
-    expect(screen.getByText('收起 ▴')).toBeTruthy()
+    expect(screen.getByText('收起')).toBeTruthy()
   })
 
   it('missing (idle): amber count, the button inline, a plain reason, the missing tools dashed', async () => {

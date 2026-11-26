@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { Input } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { LocalAgentMemberConfiguration, LocalAgentModelDirectory } from '../types.ts'
 import type { LocalAgentKey } from './locales.ts'
-import { IconCloseFillRegular, IconSearchOutlineRegular } from './icons.tsx'
+import { IconChevronLeftOutlineMedium, IconChevronRightOutlineMedium, IconCloseFillRegular, IconSearchOutlineRegular } from './icons.tsx'
 import css from './MemberConfiguration.module.css'
 
 export type ConfigurationTranslate = (key: LocalAgentKey, params?: Record<string, string>) => string
@@ -80,11 +80,11 @@ export function ModelConfigurationFields({ directory, value, onChange, resolvedM
   }
   return <fieldset className={css.fields} disabled={disabled}>
     {pane === 'root' ? <>
-      <button type="button" className={css.menuRow} onClick={() => setPane('model')}><span>{t('configuration.model')}</span>{' '}<span>{entry?.label ?? model ?? t('loading')} ›</span></button>
-      <button type="button" className={css.menuRow} disabled={options.length === 0} onClick={() => setPane('effort')}><span>{t('configuration.effort')}</span>{' '}<span>{options.find(option => option.value === effort)?.label ?? effort ?? t('configuration.unavailable')}{options.length ? ' ›' : ''}</span></button>
+      <button type="button" className={css.menuRow} onClick={() => setPane('model')}><span>{t('configuration.model')}</span>{' '}<span className={css.menuRowValue}>{entry?.label ?? model ?? t('loading')}<IconChevronRightOutlineMedium /></span></button>
+      <button type="button" className={css.menuRow} disabled={options.length === 0} onClick={() => setPane('effort')}><span>{t('configuration.effort')}</span>{' '}<span className={css.menuRowValue}>{options.find(option => option.value === effort)?.label ?? effort ?? t('configuration.unavailable')}{options.length > 0 && <IconChevronRightOutlineMedium />}</span></button>
       {options.length === 0 && <small role="status">{t('configuration.effortUnknown')}</small>}
     </> : <>
-      {showEffort && <button type="button" className={css.back} onClick={() => setPane('root')}>‹ {t('configuration.back')}</button>}
+      {showEffort && <button type="button" className={css.back} onClick={() => setPane('root')}><IconChevronLeftOutlineMedium />{t('configuration.back')}</button>}
       {pane === 'model' ? <>
         <ModelSearchInput value={search} onChange={setSearch} t={t} />
         <div className={css.candidates} role="listbox" aria-label={t('configuration.model')}>

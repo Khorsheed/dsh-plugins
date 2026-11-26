@@ -17,7 +17,9 @@
 .panel button:disabled { cursor: default; opacity: .5; }
 .menuRow { display: flex; justify-content: space-between; align-items: center; gap: 16px; width: 100%; min-height: 36px; text-align: left; }
 .menuRow span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dsw-alias-label-secondary, #81858c); }
-.back { align-self: flex-start; }
+.menuRowValue { display: inline-flex; align-items: center; gap: 4px; }
+.menuRowValue svg { flex: 0 0 14px; }
+.back { display: inline-flex; align-items: center; gap: 2px; align-self: flex-start; }
 .candidates { display: flex; flex-direction: column; gap: 2px; max-height: 260px; overflow-y: auto; overscroll-behavior: contain; }
 .candidates button { display: flex; flex-direction: column; gap: 1px; flex-shrink: 0; text-align: left; overflow-wrap: anywhere; white-space: normal; }
 .optionLabel { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; }
@@ -37,7 +39,7 @@
 .customModel input:focus-visible { outline: 2px solid var(--dsw-alias-label-secondary, #81858c); outline-offset: 1px; }
 .customModel button { flex: 0 0 auto; }
 .formSelect { width: 100%; padding: 0; background-image: none; }
-.formSelect > summary { width: 100%; max-width: none; min-height: 32px; box-sizing: border-box; padding: 6px 28px 6px 10px; border: 0; border-radius: 7px; }
+.formSelect > summary { width: 100%; max-width: none; min-height: 32px; box-sizing: border-box; padding: 6px 10px; border: 0; border-radius: 7px; }
 .formSelect:focus-within { border-color: var(--dsw-alias-border-l4, rgba(127,127,127,.4)); box-shadow: 0 0 0 1px var(--dsw-alias-border-l4, rgba(127,127,127,.4)); }
 .formSelect > summary:focus-visible { outline: none; }
 @media (pointer: coarse) {

@@ -4,7 +4,7 @@
  * local-agent's member-tools status, with 重新载入 when they are missing,
  * and 立即载入 when the member has no process yet but one can be started
  * (a resumed process lists its tools without a round).
- * Normal is one quiet line (`游戏开发 5 ✓ 查看▾`); missing turns amber with
+ * Normal is one quiet line (`游戏开发 5 ✓ 查看`); missing turns amber with
  * the button inline and one plain sentence of why and when; a process that
  * never reported is neutral, never shown as broken. A reload on an idle
  * member happens now (a fresh process resumes the same conversation, no
@@ -17,6 +17,7 @@ import { BackgroundConfirm } from './MemberActivity.tsx'
 import type { MembersViewProps } from './slots.ts'
 import { clock, count, memberToolsLine } from './member-tools-view.ts'
 import css from './MemberToolsLine.module.css'
+import { IconChevronDownOutlineMedium, IconChevronUpOutlineMedium } from './icons.tsx'
 
 /** Poll intervals: while a reload is in flight (or was just asked for), and otherwise. */
 const FAST_POLL_MS = 1_500
@@ -146,7 +147,8 @@ export function MemberToolsLine({ childSessionId, modeName, provider, running, r
         <span className={css.ok} aria-label={t('tools.allLoaded')}>✓</span>
         <span className={css.actions}>
           <button type="button" className={css.link} aria-expanded={open} onClick={() => { setOpen(value => !value) }}>
-            {open ? t('tools.collapse') : t('tools.view')}
+            <span>{open ? t('tools.collapse') : t('tools.view')}</span>
+            {open ? <IconChevronUpOutlineMedium className={css.linkIcon} /> : <IconChevronDownOutlineMedium className={css.linkIcon} />}
           </button>
           {open && button('neutral')}
         </span>

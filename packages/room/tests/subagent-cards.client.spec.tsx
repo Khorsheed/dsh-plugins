@@ -153,7 +153,7 @@ describe('the subagent cards', () => {
     expect(screen.getByText('已用 32.2K')).toBeTruthy()
     expect(screen.getByText('Read transcript.json')).toBeTruthy()
     expect(screen.queryByTestId('subagent-steps')).toBeNull()
-    fireEvent.click(screen.getByText('展开 ▾'))
+    fireEvent.click(screen.getByText('展开'))
     const steps = screen.getByTestId('subagent-steps')
     expect([...steps.children].map(row => row.textContent)).toEqual([
       '请求 1决定先列出这一期的素材文件12.0 秒',
@@ -162,7 +162,7 @@ describe('the subagent cards', () => {
       '工具Read transcript.json0.4 秒',
     ])
     expect(steps.lastElementChild?.hasAttribute('data-latest')).toBe(true)
-    expect(screen.getByText('收起 ▴')).toBeTruthy()
+    expect(screen.getByText('收起')).toBeTruthy()
     fireEvent.click(screen.getByText('打开'))
     expect(f.open).toHaveBeenCalledWith(`${MEMBER}.sub.call-1`, MEMBER)
   })
@@ -173,7 +173,7 @@ describe('the subagent cards', () => {
     expect(screen.getByText('完成 · 4 分 02 秒')).toBeTruthy()
     expect(screen.getByText('输入 23K · 输出 3.1K')).toBeTruthy()
     expect(container.querySelector('[class*="spin"]')).toBeNull()
-    fireEvent.click(screen.getByText('展开 ▾'))
+    fireEvent.click(screen.getByText('展开'))
     expect(screen.getByTestId('subagent-steps').lastElementChild?.textContent).toBe('回复发现 2 处：12:04 背景里有工作人员，27:31 话筒入画')
   })
 
@@ -211,7 +211,7 @@ describe('the subagent cards', () => {
     expect(rows.children).toHaveLength(3)
     fireEvent.click(screen.getAllByText('打开')[1]!)
     expect(f.open).toHaveBeenCalledWith(`${MEMBER}.sub.agent-1`, MEMBER)
-    fireEvent.click(screen.getByText('收起 ▴'))
+    fireEvent.click(screen.getByText('收起'))
     expect(screen.queryByTestId('subagent-rows')).toBeNull()
   })
 
@@ -232,7 +232,7 @@ describe('the subagent cards', () => {
     await view(reads())
     expect(screen.getByText('暂不支持查看过程')).toBeTruthy()
     expect(screen.queryByText('打开')).toBeNull()
-    expect(screen.queryByText('展开 ▾')).toBeNull()
+    expect(screen.queryByText('展开')).toBeNull()
   })
 
   it('outside a member session: the plain tool row', async () => {
@@ -287,7 +287,7 @@ describe('a Codex member (M8): spawn reads 「暂不支持查看过程」', () =
     expect(screen.getByText('试 0.9 倍语速')).toBeTruthy()
     expect(screen.getByText('暂不支持查看过程')).toBeTruthy()
     expect(screen.queryByText('打开')).toBeNull()
-    expect(screen.queryByText('展开 ▾')).toBeNull()
+    expect(screen.queryByText('展开')).toBeNull()
   })
 
   it('never a running card, and never polled past the first read', () => {

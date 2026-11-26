@@ -24,6 +24,14 @@ export const IconChevronDownOutlineMedium = ({ size = 14, className }: IconProps
 <svg width={size} height={size} className={className} data-icon="dsw-icon-chevron-down-outline-medium" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" strokeWidth="1.3"><path d="M4 6L7.29289 9.29289C7.68342 9.68342 8.31658 9.68342 8.70711 9.29289L12 6" stroke="currentColor"></path></svg>
 )
 
+export const IconChevronLeftOutlineMedium = ({ size = 14, className }: IconProps) => (
+<svg width={size} height={size} className={className} data-icon="dsw-icon-chevron-left-outline-medium" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" strokeWidth="1.3"><path d="M10 4L6.70711 7.29289C6.31658 7.68342 6.31658 8.31658 6.70711 8.70711L10 12" stroke="currentColor"></path></svg>
+)
+
+export const IconChevronRightOutlineMedium = ({ size = 14, className }: IconProps) => (
+<svg width={size} height={size} className={className} data-icon="dsw-icon-chevron-right-outline-medium" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" strokeWidth="1.3"><path d="M6 12L9.29289 8.70711C9.68342 8.31658 9.68342 7.68342 9.29289 7.29289L6 4" stroke="currentColor"></path></svg>
+)
+
 export const IconChevronUpOutlineMedium = ({ size = 14, className }: IconProps) => (
 <svg width={size} height={size} className={className} data-icon="dsw-icon-chevron-up-outline-medium" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" strokeWidth="1.3"><path d="M12 10L8.70711 6.70711C8.31658 6.31658 7.68342 6.31658 7.29289 6.70711L4 10" stroke="currentColor"></path></svg>
 )
