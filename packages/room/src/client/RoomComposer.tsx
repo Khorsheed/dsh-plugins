@@ -305,7 +305,9 @@ export function RoomComposer({
     fn => modelDirectory?.store.subscribe(fn) ?? (() => undefined),
     () => modelDirectory?.store.getSnapshot(),
   )
-  const voiceModelName = modelSnapshot?.current?.model
+  // The preview's model hint follows who actually answers: an external CLI
+  // coordinator uses its own provider, not the main agent's model seat.
+  const voiceModelName = external ? coordinator.provider : modelSnapshot?.current?.model
   // Voice preview sends are bare messages to the current coordinator, never
   // through the input machine's submit (same rule as the keyboard send).
   const sendVoice = async (text: string): Promise<string | null> => {
