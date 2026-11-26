@@ -18,7 +18,6 @@ import { openMobileCommands } from './commands.ts'
 import type { MobileCommandService } from './commands.ts'
 import { MobileTools, type MobileToolsInjected } from './MobileTools.tsx'
 import { MobileChrome } from './MobileChrome.tsx'
-import { MobileSessionActions } from './MobileSessionActions.tsx'
 import { MobilePanels } from './panels.ts'
 import type { MobileChromeInjected } from './MobileChrome.tsx'
 import { MobileQueue } from './MobileQueue.tsx'
@@ -129,10 +128,6 @@ export function apply(ctx: Context): void {
     name: 'shell.overlay', id: 'mobile-navigation', locale: NS,
     inject: (): MobileChromeInjected => ({ presentation, presetNames, connection, navigation, rooms, panels, originRecovery, toggleSidebar: () => { ctx.layout.toggleSidebar() } }),
   }, MobileChrome))
-  ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
-    name: 'conversation.session.header.utilities', id: 'mobile-session-actions', order: 1000, locale: NS,
-    inject: () => ({ surface: presentation.surface }),
-  }, MobileSessionActions))
   for (const name of ['conversation.input.dock', 'conversation.session.header.actions'] as const) {
     ctx.slots.inject(name, () => ctx.slots.register({ name, id: 'mobile-send-focus' }, MobileSubmissionFocus))
   }

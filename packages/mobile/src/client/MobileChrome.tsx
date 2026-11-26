@@ -139,7 +139,7 @@ export function MobileChrome({ presentation, presetNames, toggleSidebar, connect
         <div data-mobile-nav-title>{(available ? <ConversationTitle navigation={available} prepareNavigation={presentation.prepareNavigation} surface={presentation.surface} presetNames={presetNames} fallback={t('newSession')} t={t} /> : <strong>{t('brand')}</strong>)}{!originChanged && wire !== 'connected' && !connectionExpanded && <small role="status">{t(wire ?? 'connecting')}</small>}</div>
         <div data-mobile-header-actions>
           {panels && <MobilePanelEntry panels={panels} t={t} beforeOpen={() => { presentation.prepareNavigation(); setLibrary(false); if (state.drawer) toggleSidebar() }}/>}
-          <button data-mobile-new={!!available} aria-label={available ? t('newSession') : t('settings')} onClick={available ? startSession : openSettings}><MobileIcon name={available ? "compose" : "settings"}/></button>
+          <button data-mobile-new={!!available} aria-label={available ? t('newSession') : t('settings')} onClick={available ? startSession : openSettings}><MobileIcon name={available ? "plus" : "settings"}/></button>
         </div>
         {available && rooms && <MobileRoomNavigation rooms={rooms} navigation={available} prepareNavigation={presentation.prepareNavigation} t={t}/>}
       </nav>

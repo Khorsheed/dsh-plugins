@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-09-13-mobile-shared-header-and-gestures.md
-.agents/notes/implemented/bug-fix/2026-09-13-mobile-shared-header-and-gestures.md: c3fe35164c98c503422121db9595dd907da5e2e7
-.agents/notes/implemented/bug-fix/2026-09-13-mobile-shared-header-and-gestures.zh.md: c38e33389a73b06e56c33d890a2580f3cf108d0b
+.agents/notes/implemented/bug-fix/2026-09-13-mobile-shared-header-and-gestures.md: 8ac384d9b83bc19b513ddb76b9fdedb98ff500a4
+.agents/notes/implemented/bug-fix/2026-09-13-mobile-shared-header-and-gestures.zh.md: a292f68cc4cfaaf4010fb96cb9575885de281269

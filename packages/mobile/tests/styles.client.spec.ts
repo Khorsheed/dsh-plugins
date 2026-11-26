@@ -146,43 +146,69 @@ describe('mobile workspace picker footer', () => {
 })
 
 
-describe('mobile session action surfaces', () => {
-  it('presents an owned official menu as a readable bottom sheet', () => {
+describe('mobile binding menu surfaces', () => {
+  it('presents the original plugin menu as a bottom sheet with a sticky owner heading', () => {
     const style = document.createElement('style')
     style.dataset.mobileTestStyle = ''
     style.textContent = MOBILE_CSS
     document.head.append(style)
     document.documentElement.setAttribute('data-dsh-mobile', '')
-    document.body.innerHTML = '<div role="menu" data-mobile-session-action-popup><button role="menuitem">Request inspector</button></div>'
-    const menu = document.querySelector<HTMLElement>('[data-mobile-session-action-popup]')!
-    const item = document.querySelector<HTMLElement>('[role="menuitem"]')!
+    document.body.innerHTML = '<div role="menu" data-mobile-binding-menu><div role="presentation"><div role="presentation">这次对话写哪块画布</div><button role="menuitem">Agent 手记（七）</button><button role="menuitem">打开画布</button><button role="menuitem">解除绑定</button></div></div>'
+    const menu = document.querySelector<HTMLElement>('[data-mobile-binding-menu]')!
+    const viewport = document.querySelector<HTMLElement>('[role=menu] > [role=presentation]')!
+    const heading = document.querySelector<HTMLElement>('[role=menu] > [role=presentation] > [role=presentation]')!
     expect(getComputedStyle(menu).position).toBe('fixed')
+    expect(getComputedStyle(menu).bottom).toBe('0px')
     expect(getComputedStyle(menu).width).toBe('100%')
-    expect(getComputedStyle(menu).overflowY).toBe('auto')
-    expect(getComputedStyle(item).minHeight).toBe('50px')
-    expect(MOBILE_CSS).toContain('data-mobile-session-action-title')
+    expect(getComputedStyle(menu).maxHeight).toBe('66dvh')
+    expect(getComputedStyle(menu).overflowY).toBe('hidden')
+    expect(getComputedStyle(viewport).overflowY).toBe('auto')
+    expect(getComputedStyle(heading).position).toBe('sticky')
+    expect(getComputedStyle(heading).fontSize).toBe('17px')
+    expect(getComputedStyle(heading).fontWeight).toBe('600')
+    expect(getComputedStyle(document.querySelector('[role=menuitem]')!).minHeight).toBe('46px')
+    expect(MOBILE_CSS).not.toContain('data-mobile-session-action-title')
   })
 })
 
 
 describe('mobile session context bar', () => {
-  it('aligns context to the left and one compact launcher to the right', () => {
+  it('gives binding chips the remaining width and keeps the direct inspector quiet on the right', () => {
     const style = document.createElement('style')
     style.dataset.mobileTestStyle = ''
     style.textContent = MOBILE_CSS
     document.head.append(style)
     document.documentElement.setAttribute('data-dsh-mobile', '')
-    document.body.innerHTML = '<div data-mobile-session-context><div><div data-slot="conversation.session.header.actions"><button data-bound="true"><span>学习 · 数学</span></button></div></div><div data-slot="conversation.session.header.utilities"><span role="status"><button><span>main</span><span>+1 −0</span></button></span><span><button data-mobile-session-actions-open></button></span></div></div>'
+    document.body.innerHTML = '<div data-mobile-session-context><div><div data-slot="conversation.session.header.actions"><span><span><button data-bound="true"><span>学习 · 数学</span></button></span></span></div></div><div data-slot="conversation.session.header.utilities"><span role="status" data-mobile-worktree-status><button><span>main</span><span>+1 −0</span></button></span><span><button data-mobile-request-details></button></span></div></div>'
     const row = document.querySelector<HTMLElement>('[data-mobile-session-context]')!
-    const launcher = document.querySelector<HTMLElement>('[data-mobile-session-actions-open]')!
+    const binding = document.querySelector<HTMLElement>('[data-bound]')!
+    const request = document.querySelector<HTMLElement>('[data-mobile-request-details]')!
     expect(getComputedStyle(row).display).toBe('flex')
-    expect(getComputedStyle(row).minHeight).toBe('44px')
+    expect(getComputedStyle(row).minHeight).toBe('48px')
     expect(getComputedStyle(row.children[0]!).display).toBe('contents')
-    expect(getComputedStyle(launcher).marginLeft).toBe('auto')
-    expect(getComputedStyle(launcher).width).toBe('32px')
-    expect(getComputedStyle(launcher).height).toBe('32px')
-    expect(getComputedStyle(launcher).borderRadius).toBe('50%')
-    expect(getComputedStyle(document.querySelector('[role="status"]')!).borderTopWidth).toBe('0px')
+    expect(getComputedStyle(binding).flexGrow).toBe('1')
+    expect(getComputedStyle(binding.parentElement!).display).toBe('contents')
+    expect(getComputedStyle(document.querySelector('[data-mobile-worktree-status]')!).display).not.toBe('contents')
+    expect(getComputedStyle(binding).maxWidth).toBe('none')
+    expect(getComputedStyle(binding).height).toBe('36px')
+    expect(getComputedStyle(request).marginLeft).toBe('auto')
+    expect(getComputedStyle(request).width).toBe('36px')
+    expect(getComputedStyle(request).height).toBe('36px')
+    expect(getComputedStyle(request).backgroundColor).toBe('rgba(0, 0, 0, 0)')
+    expect(getComputedStyle(document.querySelector('[data-mobile-worktree-status]')!).borderTopWidth).toBe('0px')
+  })
+
+  it('left-aligns worktree when no binding is offered and keeps unbound bindings actionable', () => {
+    const style = document.createElement('style')
+    style.dataset.mobileTestStyle = ''
+    style.textContent = MOBILE_CSS
+    document.head.append(style)
+    document.documentElement.setAttribute('data-dsh-mobile', '')
+    document.body.innerHTML = '<div data-mobile-session-context><span role="status" data-mobile-worktree-status><button>main</button></span><button data-mobile-request-details></button></div><div data-mobile-session-context><button data-bound="false"><span>绑定作品</span></button></div>'
+    const [worktreeRow, unboundRow] = document.querySelectorAll<HTMLElement>('[data-mobile-session-context]')
+    expect(getComputedStyle(worktreeRow!.querySelector('[data-mobile-worktree-status]')!).flexGrow).toBe('1')
+    expect(getComputedStyle(unboundRow!.querySelector('[data-bound]')!.querySelector('span')!).whiteSpace).toBe('nowrap')
+    expect(getComputedStyle(unboundRow!.querySelector('[data-bound]')!).fontWeight).toBe('400')
   })
 })
 
