@@ -101,9 +101,10 @@ export class MobilePresentation {
     }
     doc.documentElement.toggleAttribute('data-dsh-mobile', active)
     frame?.toggleAttribute('data-mobile-frame', active)
-    if (active) doc.documentElement.style.setProperty('--mobile-height', `${Math.round(this.win.visualViewport?.height ?? this.win.innerHeight)}px`)
+    const visualViewport = this.win.visualViewport
+    if (active) doc.documentElement.style.setProperty('--mobile-height', `${Math.round(visualViewport?.height ?? this.win.innerHeight)}px`)
     else doc.documentElement.style.removeProperty('--mobile-height')
-    if (active) doc.documentElement.style.setProperty('--mobile-top', `${Math.round(this.win.visualViewport?.offsetTop ?? 0)}px`)
+    if (active) doc.documentElement.style.setProperty('--mobile-top', `${Math.round(visualViewport ? visualViewport.pageTop - this.win.scrollY : 0)}px`)
     else doc.documentElement.style.removeProperty('--mobile-top')
     doc.documentElement.toggleAttribute('data-mobile-native-insets', active && this.shell)
     if (active && !doc.documentElement.dataset.mobileInput) doc.documentElement.dataset.mobileInput = 'pointer'
