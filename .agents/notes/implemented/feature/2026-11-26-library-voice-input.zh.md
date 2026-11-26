@@ -12,7 +12,7 @@ Status: implemented
 
 - **复用宿主识别管线，而非其界面。** 唯一的宿主触点是实验性 `remote.speech` Remote（`catalog()` 提供就绪状态与输入上限，`transcribe()` 识别一段完整录音）。识别在 Host 机器上由用户已启用的引擎执行（官方 SenseVoice 或社区 transcribe 引擎），浏览器只负责采集音频。不写 Session 事件、不激活 Agent：识别结果就是草稿文字，提交权始终在用户。
 - **一个源码级包承载全部语音能力。** `@khorsheed/dsh-client-ui-voice-input`（私有、`source-plane-library`、无 cordis 行）包含：浏览器采集（`Recording` → 16 kHz 单声道 PCM16 WAV base64，镜像宿主 audio 模块但不 import 它）、无头 `VoiceInput` 状态机（`idle → recording → transcribing → idle/failed`，失败保留录音可重试，epoch 计数使迟到结果失效）、React 绑定（`useVoiceSnapshot`、`VoiceInputBar`、`IconMicrophone`），以及读取 `ctx.get('remote.speech')` 的 `probeSpeechRemote(ctx)`。wire 面以结构化类型声明——零宿主 import——上游 API 变化只需改 `speech.ts`。
-- **Remote 由消费方注入。** 图书馆在客户端入口探测一次，经 `LibraryPaneInjected.voice` 下传；没有它时控制器报告 `available: false`，题卡不渲染任何语音入口。这使内核不依赖宿主、可用 fake 做单测。
+- **Remote 由消费方注入。** 图书馆在客户端入口监听它（`watchSpeechRemote`：先做一次 `ctx.get` 探测，再用 `ctx.inject(['remote.speech'], …)` 覆盖晚挂载与撤离——Remote 命名空间服务在插件 apply 之后才异步安装，缓存一次性探测会让麦克风永远不出现），以 `LibraryPaneInjected.voice` 下传响应式句柄；题卡用 `useSyncExternalStore` 订阅，没有它时控制器报告 `available: false`，不渲染任何语音入口。这使内核不依赖宿主、可用 fake 做单测。
 - **语音属于键盘模式。** `QuestionCard` 中识别文字插入 textarea 光标处，进入现有草稿（经 `onDraft`/`saveQuizDraft` 持久化），撤销条可恢复插入前草稿。录音达到 catalog 时长上限自动完成；切换模式、提交、作答完成或卸载都会取消并释放麦克风。识别失败保留录音，可重试或丢弃。录音前检查所选引擎就绪状态（`ready`/`standby`），未就绪给出本地化提示——点击绝不触发模型下载。
 
 ## Alternatives considered
@@ -31,5 +31,5 @@ Status: implemented
 
 ## Testing
 
-- `packages/client-ui-voice-input/tests`：WAV/base64 编码及九个控制器用例（不可用、正常路径、未就绪、权限、失败重试、丢弃、空识别、录音/识别中取消）。
+- `packages/client-ui-voice-input/tests`：WAV/base64 编码、九个控制器用例（不可用、正常路径、未就绪、权限、失败重试、丢弃、空识别、录音/识别中取消），以及 speech watch 用例（晚挂载、撤离、apply 时已挂载）。
 - 图书馆集成由 workspace 构建及 3080 部署的真机验收覆盖（录音→插入→撤销、失败重试、无 speech Remote 降级）。
