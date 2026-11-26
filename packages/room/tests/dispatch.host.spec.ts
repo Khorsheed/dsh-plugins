@@ -2290,10 +2290,6 @@ describe('restart recovery through the core ledger (restart-recovery consolidati
     expect(await bench.service.stopInterrupted({ sessionId: bench.sessionId, runIds: [id] })).toEqual({ ok: true, value: { continued: 0 } })
   })
 
-  it('the retired reconciliation Remote answers an old page with delivery-not-uncertain', async () => {
-    const { bench, id } = await crashed()
-    expect(await bench.service.reconcileDelivery({ sessionId: bench.sessionId, deliveryId: id, outcome: 'done', evidence: '核对过' })).toEqual({ ok: false, error: { code: 'delivery-not-uncertain' } })
-  })
 })
 
 describe('restart: the room continues interrupted rounds itself (M9)', () => {

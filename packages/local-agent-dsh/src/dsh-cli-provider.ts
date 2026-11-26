@@ -44,6 +44,7 @@ import {
   establishSubagentCatalogChild,
   persistChildSession,
   probeCliVersion,
+  recordContextOccupancy,
   resolveChildCwd,
   subagentDelegationLabel,
   openMirrorTurn,
@@ -204,7 +205,7 @@ export class DshCliProvider implements SubagentProvider {
     const scope = intent?.scope
     const homeDir = this.ctx.localAgent.homeDir('dsh', scope)
     // The effective cwd: the caller's override (the staged intent's `cwd`,
-    // riding DelegationCallOptions.cwd) when present, else the parent
+    // riding member.create.cwd) when present, else the parent
     // session's workspace — the behavior before overrides existed.
     const cwd = resolveChildCwd(request.parent.session.header.cwd, intent?.cwd)
     if (cwd === undefined) {
@@ -319,6 +320,7 @@ export class DshCliProvider implements SubagentProvider {
       // The round's resolved working directory anchors the
       // resume-consistency check.
       cwd,
+      ...exec === undefined ? {} : { exec },
       // …and its scoped home anchors the resume-scope check.
       ...scope === undefined ? {} : { scope },
       // The model this delegation asked for: every resume round reads it back
@@ -765,6 +767,9 @@ export async function startDshCliRun(
       // channel: the delegation record's merge plus the `settled` event. The
       // sub-dsh replicates the parent's own launch, so its build is what that
       // launch answers to `--version`.
+      if (delta.context !== undefined) {
+        recordContextOccupancy(childSession, { provider: 'dsh-cli', ...delta.context })
+      }
       const cliVersion = await spec.cliVersion?.()
       localAgent.recordRoundSettled(childSession.id, {
         ...delta.observedModel === undefined ? {} : { observedModel: delta.observedModel },

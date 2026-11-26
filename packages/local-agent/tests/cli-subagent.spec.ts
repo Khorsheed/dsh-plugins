@@ -36,6 +36,13 @@ const TYPE = 'local-agent/execution'
 const SOURCE = { provider: PROVIDER, model: 'sub-model' }
 const usage = (inputTokens: number, outputTokens: number): TokenUsage => ({ inputTokens, outputTokens } as TokenUsage)
 
+type ExecutionOptions = Partial<Omit<localAgent.LocalAgentExecutionRequest, 'parentSessionId' | 'provider' | 'member' | 'input'>>
+
+async function execute(registry: localAgent.LocalAgentRegistry, childSessionId: string, input: localAgent.LocalAgentExecutionRequest['input'], options: ExecutionOptions = {}): Promise<SubagentRun> {
+  const execution = await registry.run({ parentSessionId: PARENT, provider: PROVIDER, member: { childSessionId, create: {} }, input, ...options })
+  return await execution.started
+}
+
 type Round = (child: Session, turn: number) => Promise<SubagentResult>
 
 interface Harness {
@@ -174,7 +181,7 @@ describe('CLI subagents as grandchild sessions (M2)', () => {
       handles.push(...await Promise.all([openCliSubagent(h.ctx, child, identity), openCliSubagent(h.ctx, child, identity)]))
       handles.push(await openCliSubagent(h.ctx, child, identity))
     }))
-    const run = await h.registry.start(PARENT, PROVIDER, [{ type: 'text', text: 'go' }], { caller: 'room', task: { sessionId: 'room-1', id: 'u-1' } })
+    const run = await execute(h.registry, 'member', [{ type: 'text', text: 'go' }], { caller: 'room', task: { sessionId: 'room-1', id: 'u-1' } })
     await run.result
     const id = cliSubagentSessionId(String(member.id), 'agent-0')
     expect(new Set(handles.map(handle => handle.session))).toHaveProperty('size', 1)
@@ -214,7 +221,7 @@ describe('CLI subagents as grandchild sessions (M2)', () => {
       execution.end('failed')
     }))
     const task = { sessionId: 'room-1', id: 'u-1' }
-    const run = await h.registry.start(PARENT, PROVIDER, [{ type: 'text', text: 'go' }], { caller: 'room', task })
+    const run = await execute(h.registry, 'member', [{ type: 'text', text: 'go' }], { caller: 'room', task })
     await run.result
     const owner = memberStart(member.snapshotEvents())
     const events = await storedGrandchild(h, handle.sessionId, 1)
@@ -247,7 +254,7 @@ describe('CLI subagents as grandchild sessions (M2)', () => {
       execution.mirror({ blocks: [{ kind: 'text', text: '第一次' }], usage: usage(10, 1) }, SOURCE)
       execution.end('done')
     }))
-    const run = await h.registry.start(PARENT, PROVIDER, [{ type: 'text', text: 'go' }])
+    const run = await execute(h.registry, 'member', [{ type: 'text', text: 'go' }])
     await run.result
     const child = String(member.id)
     h.registry.recordDelegation({ childSessionId: child, provider: PROVIDER, parentSessionId: PARENT, cliSessionId: 'native', cwd: '/home/user/work' })
@@ -258,7 +265,7 @@ describe('CLI subagents as grandchild sessions (M2)', () => {
       execution.mirror({ blocks: [{ kind: 'text', text: '第二次' }], usage: usage(20, 2) }, SOURCE)
       execution.end('done')
     }))
-    const second = await h.registry.resume(PARENT, PROVIDER, child, [{ type: 'text', text: 'more' }])
+    const second = await execute(h.registry, child, [{ type: 'text', text: 'more' }])
     await second.result
     expect(again.session).toBe(first.session)
     expect(again.created).toBe(false)
@@ -287,7 +294,7 @@ describe('CLI subagents as grandchild sessions (M2)', () => {
       expect(lost.ended).toBe(true)
       next.end('cancelled')
     }))
-    const run = await h.registry.start(PARENT, PROVIDER, [{ type: 'text', text: 'go' }])
+    const run = await execute(h.registry, 'member', [{ type: 'text', text: 'go' }])
     await run.result
     const owner = memberStart(member.snapshotEvents())
     const events = await storedGrandchild(h, handle.sessionId, 2)
@@ -313,7 +320,7 @@ describe('CLI subagents as grandchild sessions (M2)', () => {
       // The subagent is mid-turn when the host goes down.
       handle.beginExecution({ callId: 'call-1' }).mirror({ blocks: [{ kind: 'text', text: '进行中' }] }, SOURCE)
     }))
-    const run = await before.registry.start(PARENT, PROVIDER, [{ type: 'text', text: 'go' }])
+    const run = await execute(before.registry, 'member', [{ type: 'text', text: 'go' }])
     await run.result
     await handle.persist()
     const startedAs = records(handle.session.snapshotEvents())[0] as LocalAgentExecutionStartEvent
@@ -332,6 +339,20 @@ describe('CLI subagents as grandchild sessions (M2)', () => {
     expect(records(events)).toMatchObject([{ phase: 'start', executionId: startedAs.executionId }, { phase: 'end', outcome: 'uncertain', turns: [1] }])
     expect(member.snapshotEvents().filter(event => event.type === 'subagent/catalog')).toHaveLength(1)
     expect(events.filter(event => event.type === 'subagent/descriptor')).toHaveLength(1)
+  })
+
+  it('a failed first start retried with a recreated child keeps one catalog row', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SessionStore)
+    const room = ctx.sessions.create(SessionId('room'))
+    const first = ctx.sessions.create(SessionId('member'))
+    establishSubagentCatalogChild(room, first.header, 'Kimi Code: kimi')
+    const retry = { ...first.header, createdAt: first.header.createdAt + 1 }
+    establishSubagentCatalogChild(room, retry, 'Kimi Code: kimi')
+    expect(room.snapshotEvents().filter(event => event.type === 'subagent/catalog').map(event => event.data)).toEqual([{
+      version: 0, childId: first.id, childCreatedAt: first.header.createdAt, mode: 'one-shot', label: 'Kimi Code: kimi',
+    }])
+    await ctx.fiber.dispose()
   })
 
   it('the host lineage reads it: SubagentRuntime.listDescendants walks room → member → subagent', async () => {

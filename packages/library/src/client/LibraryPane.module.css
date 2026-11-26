@@ -3232,3 +3232,50 @@ textarea.input { resize: vertical; font: inherit; line-height: 1.5; }
   color: var(--dsw-alias-label-secondary);
   font-size: var(--dsh-panel-text-meta, 12px);
 }
+
+.answerInput { position: relative; }
+.answerVoiceBar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 0 0 8px 8px;
+  overflow: hidden;
+}
+.answerInput[data-voice='true'] .answer { padding-right: 46px; min-height: 46px; }
+.voiceMic {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+}
+.voiceMic:hover:not(:disabled) { color: var(--lib-accent); background: var(--dsw-alias-bg-layer-1); }
+.voiceMic:disabled { opacity: .45; cursor: default; }
+.voiceInserted {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--dsw-alias-brand-primary-soft);
+  color: var(--lib-accent);
+  font-size: var(--dsh-panel-text-meta, 12px);
+}
+.voiceInserted button {
+  margin-left: auto;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

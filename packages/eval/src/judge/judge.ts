@@ -27,7 +27,7 @@ import type { DelegationProgress } from '../faces.ts'
  *   stage outputs are never rewritten.
  * @module @khorsheed/dsh-eval
  */
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import yaml from 'js-yaml'
@@ -1109,19 +1109,29 @@ export async function runJudgeSamples(input: JudgeRunInput): Promise<JudgeRunRes
         try {
           requireEffortAdmission(input.localAgent, judge.provider, judge.declaredEffort)
           let settled: DelegationProgress | undefined
-          const run = await input.localAgent.start(input.parentSessionId, judge.provider, [{ type: 'text', text: prompt }], {
-            ...frozenConfigurationOptions(judge.sha, judge.declaredEffort),
-            onProgress: event => { if (event.kind === 'settled') settled = event },
+          const execution = await input.localAgent.run({
+            parentSessionId: input.parentSessionId,
+            provider: judge.provider,
+            member: {
+              childSessionId: randomUUID(),
+              create: {
+                ...frozenConfigurationOptions(judge.sha, judge.declaredEffort),
+                cwd: sampleDir,
+                ...(judge.scope === undefined ? {} : { scope: judge.scope }),
+                // The judge condition's declared model is requested, not just
+                // compared: a judge that declares one model and silently runs the
+                // instance default is the T22-step-5 failure, and it is what
+                // forced a judge condition to be re-declared into a collision
+                // with a player.
+                ...(judge.declaredModel === null || judge.declaredModel === undefined ? {} : { model: judge.declaredModel }),
+              },
+            },
+            input: [{ type: 'text', text: prompt }],
+            caller: 'api',
             label: `${input.runId}/${input.missionId} judge:${judge.id}#${sample}`,
-            cwd: sampleDir,
-            ...(judge.scope === undefined ? {} : { scope: judge.scope }),
-            // The judge condition's declared model is requested, not just
-            // compared: a judge that declares one model and silently runs the
-            // instance default is the T22-step-5 failure, and it is what
-            // forced a judge condition to be re-declared into a collision
-            // with a player.
-            ...(judge.declaredModel === null || judge.declaredModel === undefined ? {} : { model: judge.declaredModel }),
+            on: { progress: event => { if (event.kind === 'settled') settled = event } },
           })
+          const run = await execution.started
           const admitted = input.localAgent.runConfiguration?.(run)
           const result = await run.result
           const observedModel = settled?.observedModel ?? result.observedModel ?? await awaitObservedModel(input.localAgent, run.id, undefined, input.readbackWaitMs ?? DEFAULT_READBACK_WAIT_MS)

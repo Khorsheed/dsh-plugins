@@ -71,8 +71,26 @@ describe('official local speech provider', () => {
     expect(registry.listProviders()).toEqual([])
   })
 
-  it('rejects invalid WAV input without starting work', async () => {
+  it('reports ready at registration when the required models are already installed', async () => {
     const service = await fixture()
+    vi.spyOn(service, 'models').mockResolvedValue(models('installed'))
+    const provider = new LocalSpeechProvider(service)
+    await vi.waitFor(() => { expect(provider.preparation!.snapshot().phase).toBe('ready') })
+    await provider.dispose()
+  })
+
+  it('stays unprepared at registration when models are missing, without downloading', async () => {
+    const service = await fixture()
+    vi.spyOn(service, 'models').mockResolvedValue(models('missing'))
+    const prepare = vi.spyOn(service, 'prepare')
+    const provider = new LocalSpeechProvider(service)
+    await new Promise(resolve => { setTimeout(resolve, 20) })
+    expect(provider.preparation!.snapshot().phase).toBe('unprepared')
+    expect(prepare).not.toHaveBeenCalled()
+    await provider.dispose()
+  })
+
+  it('rejects invalid WAV input without starting work', async () => {    const service = await fixture()
     const run = vi.spyOn(service, 'run')
     const provider = new LocalSpeechProvider(service)
     await expect(provider.transcribe({ audio: new Uint8Array([1, 2]), language: 'zh' }, new AbortController().signal)).rejects.toThrow('canonical')

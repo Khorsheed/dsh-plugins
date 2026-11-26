@@ -142,6 +142,9 @@
 }
 
 .link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
   flex: none;
   padding: 2px 4px;
   border: none;
@@ -152,6 +155,10 @@
   color: var(--dsw-alias-state-business-primary, rgb(65, 118, 230));
   white-space: nowrap;
   cursor: pointer;
+}
+
+.linkIcon {
+  flex: 0 0 14px;
 }
 
 .link:hover {

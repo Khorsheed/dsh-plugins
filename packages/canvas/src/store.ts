@@ -252,6 +252,13 @@ export class CanvasBoardService {
    * construction — the pad service's own rule).
    */
   private readonly sandboxPolicy: SandboxPolicyService | undefined
+  private readonly sharedListeners = new Set<() => void>()
+
+  private notifySharedBoards(): void {
+    for (const listener of this.sharedListeners) {
+      try { listener() } catch { /* one follower never blocks another */ }
+    }
+  }
 
   /**
    * @param ctx - host context carrying the mounted filesystem and the pad core.
@@ -365,6 +372,7 @@ export class CanvasBoardService {
           { kind: 'replaceIfVersion', version: FsVersion(current.version) },
           undefined, policy,
         )
+        this.notifySharedBoards()
         return { ok: true, board: next, version: outcome.version }
       } catch (error) {
         const code = canvasErrorOf(error)
@@ -382,6 +390,7 @@ export class CanvasBoardService {
     try {
       const target = await this.fileTarget(board.id)
       const outcome = await this.fs.writeText(target, serializeBoard(board), { kind: 'createIfAbsent' }, undefined, policy)
+      this.notifySharedBoards()
       return { ok: true, board, version: outcome.version }
     } catch (error) {
       return { ok: false, error: canvasErrorOf(error) }
@@ -470,6 +479,37 @@ export class CanvasBoardService {
     return { id, title: board.title, cards: board.cards.filter(card => card.status === 'kept' && card.text).map(card => ({
       id: card.id, kind: card.kind, category: board.categories.find(category => category.id === card.kind)?.label ?? '', text: card.text,
     })) }
+  }
+
+  /** Follow the bound board's identity and version, never its card payload. */
+  async *followSharedBoard(sessionId: string, signal: AbortSignal): AsyncIterable<import('./types.ts').SharedBoardSync> {
+    let dirty = true
+    let wake: (() => void) | undefined
+    const notify = (): void => { dirty = true; wake?.(); wake = undefined }
+    this.sharedListeners.add(notify)
+    signal.addEventListener('abort', notify, { once: true })
+    let baseline = true
+    let previous = ''
+    try {
+      while (!signal.aborted) {
+        if (!dirty) await new Promise<void>(resolve => { wake = resolve })
+        if (signal.aborted) return
+        dirty = false
+        const id = await this.boundCanvasId(sessionId)
+        const result = id === undefined ? undefined : await this.readBoard({ canvasId: id })
+        const frame = id === undefined || result === undefined || !result.ok || result.board.archivedAt
+          ? { canvasId: null, version: null }
+          : { canvasId: id, version: result.version }
+        const key = JSON.stringify(frame)
+        if (key === previous) continue
+        previous = key
+        yield { baseline, ...frame }
+        baseline = false
+      }
+    } finally {
+      this.sharedListeners.delete(notify)
+      signal.removeEventListener('abort', notify)
+    }
   }
 
   /** Recheck the member's original text on every guarded store retry. */
@@ -683,6 +723,7 @@ export class CanvasBoardService {
       if (focused === id) this.focused.delete(sessionId)
     }
     await this.dropBindings(id, session)
+    this.notifySharedBoards()
     return { ok: true }
   }
 
@@ -1158,6 +1199,7 @@ export class CanvasBoardService {
           version === undefined ? { kind: 'createIfAbsent' } : { kind: 'replaceIfVersion', version: FsVersion(version) },
           undefined, policy,
         )
+        this.notifySharedBoards()
         return undefined
       } catch (error) {
         const code = canvasErrorOf(error)

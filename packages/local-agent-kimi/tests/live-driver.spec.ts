@@ -26,6 +26,7 @@ import { readKimiDefaultModel } from '../src/provision.ts'
 import { expectValidReleasedLog } from './expect-valid-log.ts'
 import { mirrorSnapshot, snapshotExecution, SNAPSHOT_NOW, until } from './mirror-snapshot.ts'
 import { KIMI_UNRECORDED } from '../src/index.ts'
+import { MEMBER_BRIDGE_SERVER_KEY } from '../src/member-bridge-config.ts'
 
 /** One scripted turn: streamed chunks, the terminal stop reason, or a hang. */
 interface FakeTurn {
@@ -676,6 +677,12 @@ describe('kimi live driver rounds', () => {
 
   it('spawns the resident kimi acp, creates a session, streams the turn, and mirrors via the file fold at settle', async () => {
     const m = mount()
+    Object.assign(m.ctx.localAgent, {
+      registerMemberRun: () => 'bridge-token',
+      unregisterMemberRun: () => {},
+      memberBridgeSocketPath: () => '/member.sock',
+      memberBridgeCommand: () => ({ command: 'node', args: ['bridge.js'] }),
+    })
     const child = Session.create(SessionId('child-kimi-1'))
     const sessionIds: string[] = []
     m.queueChild(new FakeAcpServer({ turn: () => ({ chunks: ['第一', '条回复'] }) }))
@@ -691,7 +698,7 @@ describe('kimi live driver rounds', () => {
     // is lifted so a question card outlives kimi's 60s default.
     expect(spawn.spec.env).toEqual({ KIMI_CODE_HOME: m.homeDir, KIMI_MCP_TOOL_TIMEOUT_MS: String(30 * 60_000) })
     expect(spawn.fake!.requests.map(r => r.method)).toEqual(['initialize', 'session/new', 'session/prompt'])
-    expect(spawn.fake!.requests[1]?.params).toMatchObject({ cwd: '/tmp', mcpServers: [] })
+    expect(spawn.fake!.requests[1]?.params).toMatchObject({ cwd: '/tmp', mcpServers: [{ name: MEMBER_BRIDGE_SERVER_KEY }] })
     // Turn boundaries are the parent's own.
     expect(child.snapshotEvents().find(e => e.type === 'turn/end')?.data).toMatchObject({ turn: 1, reason: { kind: 'completed' } })
     // The settle mirror pass ran (no wire.jsonl yet → total 0) and reported.

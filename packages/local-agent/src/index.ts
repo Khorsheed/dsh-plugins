@@ -18,13 +18,15 @@
  */
 
 import { attachMemberWorkspace } from './member-workspace.ts'
+import { memberCapabilities, type LocalAgentMemberCapabilities } from './member-capabilities.ts'
 import { assertExecutionAuthority } from './participant-authority.ts'
 export { participantMessageSource } from './participant-authority.ts'
 import type { LocalAgentExecutionAuthority } from './types.ts'
 import { COMPACT_COMMAND, isCompactCommand } from './types.ts'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { appendFileSync, chmodSync, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { appendFileSync, chmodSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { isDeepStrictEqual } from 'node:util'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Context } from '@deepseek-ai/cordis'
@@ -79,8 +81,8 @@ import type {} from '@deepseek-ai/dsh-session-persistence'
 import type { SessionHandle } from '@deepseek-ai/dsh-session-persistence'
 import type { SubagentActivation, SubagentActivationSpec, SubagentResult, SubagentRun, SubagentRuntime } from '@deepseek-ai/dsh-subagent'
 import type {
-  DelegationCallOptions,
   LocalAgentCredentialState,
+  DelegationExecTarget,
   LocalAgentDelegationInfo,
   LocalAgentDelegationIntent,
   LocalAgentDelegationRecord,
@@ -162,7 +164,6 @@ export type {
 } from './container.ts'
 
 export type {
-  DelegationCallOptions,
   LocalAgentCredentialState,
   DelegationExecTarget,
   LocalAgentDelegationInfo,
@@ -242,6 +243,9 @@ export { MemberConfigurationController } from './member-control.ts'
 export type { MemberConfigurationAdapter, MemberControlStorage, MemberControlRecord } from './member-control.ts'
 export { FileMemberControlStorage } from './member-control-storage.ts'
 export { LiveFlush, LIVE_FLUSH_INTERVAL_MS } from './live-flush.ts'
+export { LiveDriverGenerations } from './live-driver-switch.ts'
+export type { LiveDriverGeneration, LiveDriverSettings } from './live-driver-switch.ts'
+export { LiveRoundScheduler } from './live-rounds.ts'
 export {
   MIRROR_INTERRUPTED_TOOL_RESULT,
   appendMirrorContent,
@@ -265,6 +269,8 @@ export { settingsFace, vol } from './settings-face.ts'
 export { readCardSettings, writeCardSettings, CARD_SETTINGS_FILE } from './card-settings.ts'
 export type { CardSettings, CardSettingValue } from './card-settings.ts'
 export type { SettingsFace } from './settings-face.ts'
+export { memberCapabilities } from './member-capabilities.ts'
+export type { LocalAgentCapabilityHost, LocalAgentMemberCapabilities } from './member-capabilities.ts'
 
 export {
   CLI_VERSION_FAILURE_TTL_MS,
@@ -307,8 +313,9 @@ export function subagentDelegationLabel(displayName: string, description: string
  * row only for IN-PROCESS children (`run.localAgent.session`, harness
  * `SubagentRuntime.start`); a family provider's run is remote, so the
  * provider appends the row itself, right where the child's
- * `subagent/descriptor` lands — exactly once per child session, since resume
- * rounds never create a session.
+ * `subagent/descriptor` lands — at most once per child session. A failed
+ * first start may already have written the row, so a retry with a recreated
+ * in-memory child header reuses the existing discovery row.
  *
  * The payload mirrors the upstream `establishCatalogChild` helper
  * (harness packages/subagent catalog.ts) byte-for-byte. It is inlined
@@ -328,6 +335,7 @@ export function establishSubagentCatalogChild(
   child: SessionHeader,
   label: string | undefined,
 ): void {
+  if (parent.snapshotEvents().some(event => event.type === 'subagent/catalog' && event.data.childId === child.id)) return
   parent.append('subagent/catalog', {
     version: 0,
     childId: child.id,
@@ -843,19 +851,6 @@ export const MANUAL_LOGIN_LIMIT_MS = 5 * 60_000
 export const RUN_PROGRESS_HEARTBEAT_MS = 5_000
 
 /**
- * Re-announce interval for a tool-registered (non-facade) delegation run's
- * `running: true` on the host session-status channel. Facade runs re-announce
- * on their own {@link RUN_PROGRESS_HEARTBEAT_MS} heartbeat instead.
- *
- * STOPGAP(session-activity-contribution): replace with host activity lease when upstream lands.
- * The host's list summary only knows host agents and its status event is
- * emit-only, so a browser that reloads or reconnects re-baselines a running
- * CLI child to idle; a periodic `true` puts the spinner back within one beat.
- * 4 s matches the client's own pendingCards poll.
- */
-export const SESSION_STATUS_HEARTBEAT_MS = 4_000
-
-/**
  * How long after a run's result settles the facade still routes progress to
  * that call's `onProgress`.
  *
@@ -968,6 +963,15 @@ export const DELEGATIONS_FILENAME = 'delegations.jsonl'
  * @param provider - the loading harness's delegation provider.
  * @returns the record, or undefined to skip the line.
  */
+function validDelegationExecTarget(value: unknown): value is DelegationExecTarget {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const target = value as { container?: unknown; workdir?: unknown; env?: unknown }
+  if (typeof target.container !== 'string' || target.container === '' || target.container.startsWith('-')) return false
+  if (typeof target.workdir !== 'string' || !target.workdir.startsWith('/')) return false
+  return target.env === undefined || (typeof target.env === 'object' && target.env !== null && !Array.isArray(target.env)
+    && Object.values(target.env).every(entry => typeof entry === 'string'))
+}
+
 function parseDelegationLine(
   line: string,
   provider: string | undefined,
@@ -987,6 +991,11 @@ function parseDelegationLine(
   if (typeof childSessionId !== 'string' || childSessionId === '') return undefined
   if (typeof parentSessionId !== 'string' || parentSessionId === '') return undefined
   if (typeof cliSessionId !== 'string' || cliSessionId === '') return undefined
+  const exec = record['exec']
+  // A malformed container target invalidates the record rather than silently
+  // resuming on the host: a later continuation fails before any process starts.
+  if (exec !== undefined && !validDelegationExecTarget(exec)) return undefined
+  const execTarget: DelegationExecTarget | undefined = exec
   const kimiMirroredLines = record['kimiMirroredLines']
   const observedModel = record['observedModel']
   const cliVersion = record['cliVersion']
@@ -998,6 +1007,7 @@ function parseDelegationLine(
     provider,
     parentSessionId,
     cliSessionId,
+    ...execTarget === undefined ? {} : { exec: execTarget },
     ...typeof kimiMirroredLines === 'number' && Number.isFinite(kimiMirroredLines)
       ? { kimiMirroredLines }
       : {},
@@ -1021,7 +1031,7 @@ function parseDelegationLine(
 
 /**
  * Resolve the working directory one CLI delegation round runs in: the caller's
- * override when supplied (the {@link DelegationCallOptions.cwd} position —
+ * override when supplied (the {@link MemberRoundOptions.cwd} position —
  * an orchestrator giving each evaluation cell its own directory), otherwise
  * the parent session's cwd. Returns `undefined` when neither is present — the
  * caller fails loud on that, exactly as it did before overrides existed.
@@ -1242,17 +1252,25 @@ export { COMPACT_COMMAND, isCompactCommand } from './types.ts'
  */
 export const SETTLEMENT_REPORT_WAIT_MS = 2_000
 
-/** One queued execution as the core runs it: `run`'s request, or a start/resume/compact wrapper call. */
+/** The core-internal round options, after the public request's callbacks and creation identity have been separated. */
+interface MemberRoundOptions extends LocalAgentMemberCreate {
+  readonly operation?: 'compact'
+  readonly onAdmitted?: () => void | Promise<void>
+  readonly onProgress?: (event: LocalAgentRunProgress) => void
+  readonly preparedMemberId?: string
+  readonly reattach?: boolean
+  readonly signal?: AbortSignal
+}
+
+/** One queued execution as the core runs it. */
 interface ExecutionPlan {
   readonly authority?: LocalAgentExecutionAuthority | undefined
   readonly parentSessionId: string
   readonly provider: string
   readonly childSessionId: string
-  /** `auto`: the core decides first round vs continuation; `start`/`resume`: a wrapper's explicit choice. */
-  readonly mode: 'auto' | 'start' | 'resume'
   readonly create?: LocalAgentMemberCreate | undefined
-  /** A wrapper's options, passed through to the round verbatim (its cwd, scope, exec, onAdmitted, …). */
-  readonly options?: DelegationCallOptions | undefined
+  readonly requiredExec?: DelegationExecTarget | undefined
+  readonly reattach?: boolean | undefined
   readonly input: LocalAgentExecutionRequest['input']
   readonly operation: LocalAgentExecutionOperation
   readonly caller: LocalAgentExecutionCaller
@@ -1267,17 +1285,6 @@ interface ExecutionPlan {
   /** Display only: the ledger row's preview (see LocalAgentMemberInput.preview). */
   readonly preview?: string | undefined
   readonly on?: LocalAgentExecutionRequest['on']
-}
-
-/** A start/resume/compact wrapper call as an execution plan: the options' facts, verbatim. */
-function legacyPlan(mode: 'start' | 'resume', parentSessionId: string, provider: string, childSessionId: string, prompt: ContentBlock[], options: DelegationCallOptions | undefined): ExecutionPlan {
-  return {
-    parentSessionId, provider, childSessionId, mode, options, input: prompt,
-    operation: options?.operation ?? 'prompt',
-    caller: options?.caller ?? 'api',
-    cause: options?.cause, task: options?.task, callerRef: options?.callerRef,
-    label: options?.label, signal: options?.signal,
-  }
 }
 
 /**
@@ -1686,38 +1693,16 @@ export class LocalAgentRegistry {
    */
   private readonly memberRuns = new Map<string, LocalAgentMemberRun>()
   /**
-   * The ACTIVE DELEGATION REGISTRY — in-flight local-agent runs by dsh child
-   * session id, the key the `/local-agent stop <childSessionId>` command and
-   * {@link LocalAgentRegistry.cancel} look up. Two registration kinds share
-   * the map:
-   *
-   * - **facade-tracked** ({@link trackRun}): runs started through
-   *   {@link LocalAgentRegistry.start} / {@link LocalAgentRegistry.resume},
-   *   carrying the fused AbortController whose signal reached
-   *   `ctx.subagents.startActivation`; cancel aborts the pre-publication
-   *   signal and disposes the published activation.
-   * - **tool-registered** ({@link trackDelegationRun}): runs the family tool
-   *   starts directly through `ctx.subagents.startActivation`, carrying an
-   *   explicit cancel lever (its fused controller plus the activation's
-   *   dispose); cancel calls it.
-   *
-   * Every entry clears itself when the run's result settles (any stop
-   * reason), and facade entries also stop their heartbeat timer then.
+   * In-flight runs by child session id, used by cancellation, progress and the
+   * browser's running-state read. Each entry clears when its result settles.
    */
   private readonly runs = new Map<string, {
-    /** Facade-owned controller (start/resume); aborting it cancels the run. */
-    controller?: AbortController
-    /** Caller-supplied cancel lever for tool-registered (non-facade) runs. */
-    cancel?: () => void
+    /** Facade-owned controller; aborting it cancels the run. */
+    controller: AbortController
     run: SubagentRun
     onProgress: ((event: LocalAgentRunProgress) => void) | undefined
     startedAt: number
     heartbeat?: ReturnType<typeof setInterval>
-    /**
-     * STOPGAP(session-activity-contribution): replace with host activity lease when upstream lands.
-     * Tool-registered runs' periodic `running: true` re-announce timer.
-     */
-    statusBeat?: ReturnType<typeof setInterval>
     /** Its settle report already arrived (a provider may report before the result resolves): nothing is owed. */
     settled?: boolean
   }>()
@@ -1733,8 +1718,7 @@ export class LocalAgentRegistry {
     timer: ReturnType<typeof setTimeout>
   }>()
   /**
-   * Detach disposers for child sessions the facade reattached into the live
-   * store (see {@link LocalAgentRegistry.resume} step 5). Held for the plugin
+   * Detach disposers for child sessions restored during an execution. Held for the plugin
    * lifetime — the same lifecycle a provider-created child session has — and
    * released together on plugin dispose. The reattach's WRITE handle is NOT
    * here: it lives in {@link childWriteHandles}, shared with
@@ -1805,7 +1789,6 @@ export class LocalAgentRegistry {
       this.liveStreams.dispose()
       for (const entry of this.runs.values()) {
         if (entry.heartbeat !== undefined) clearInterval(entry.heartbeat)
-        if (entry.statusBeat !== undefined) clearInterval(entry.statusBeat)
       }
       for (const entry of this.settledRuns.values()) clearTimeout(entry.timer)
       this.settledRuns.clear()
@@ -1982,6 +1965,7 @@ export class LocalAgentRegistry {
     // Restore this harness's persisted delegation mappings before the harness
     // becomes visible: a resume after a host restart resolves them.
     this.loadDelegations(harness)
+    this.loadNamedDelegations(harness)
     this.harnesses.set(harness.name, harness)
     const commandDisposer = this.ctx.commands.register({
       name: harness.name,
@@ -2359,10 +2343,9 @@ export class LocalAgentRegistry {
   /**
    * Read-only lookup of one delegation by its dsh child session id — the
    * member channel's membership check. Unlike {@link resolveDelegation} this
-   * never throws and performs no ownership assertion: the gateway composes it
-   * with {@link resume} (whose ownership checks are unchanged) for the
-   * human-opened child session, where the record itself is the authorization
-   * source.
+   * never throws and performs no ownership assertion: {@link run} performs
+   * the ownership check when the human-opened child receives its next round,
+   * using this record as the authorization source.
    * @param childSessionId - the dsh child session id.
    * @returns the record, or undefined when this child was never delegated
    *   through the family.
@@ -2546,6 +2529,18 @@ export class LocalAgentRegistry {
 
   /** Listener lifecycle owns this flag; it is never persisted across host restarts. */
   setMemberBridgeAvailable(available: boolean): void { this.memberBridgeAvailable = available }
+
+  /**
+   * Resolve a member's capabilities. Before the first binding exists, Room may
+   * supply the provider it already knows; later reads prefer the live binding.
+   * @param childSessionId - member child session.
+   * @param executionId - execution for execution-scoped steering, when known.
+   * @param providerHint - provider known by the caller before first preparation.
+   * @returns static provider support and current execution readiness.
+   */
+  capabilitiesOf(childSessionId: string, executionId?: string, providerHint?: string): LocalAgentMemberCapabilities {
+    return memberCapabilities(this.ctx, this, childSessionId, executionId, providerHint)
+  }
 
   /** Transport/readiness capability only; authenticated generation needs separate acceptance. */
   canCoordinateRoom(childSessionId: string): boolean {
@@ -2843,8 +2838,8 @@ export class LocalAgentRegistry {
   }
 
   /** Prepare a roster-owned identity without a paid prompt; repeated calls coalesce. */
-  prepareMember(parentSessionId: string, provider: string, childSessionId: string, options: DelegationCallOptions = {}): Promise<string> {
-    const signature = JSON.stringify([parentSessionId, provider, options.cwd, options.scope, options.model, options.effort, options.configurationLock, options.exec, options.preparedMemberId])
+  prepareMember(parentSessionId: string, provider: string, childSessionId: string, options: LocalAgentMemberCreate & { signal?: AbortSignal } = {}): Promise<string> {
+    const signature = JSON.stringify([parentSessionId, provider, options.cwd, options.scope, options.model, options.effort, options.configurationLock, options.exec])
     const existing = this.preparations.get(childSessionId)
     if (existing !== undefined) return existing.signature === signature ? existing.promise : Promise.reject(new Error('Prepared member identity cannot change'))
     const preparation = this.prepareMemberNow(parentSessionId, provider, childSessionId, options)
@@ -2853,9 +2848,9 @@ export class LocalAgentRegistry {
     return preparation
   }
 
-  private async prepareMemberNow(parentSessionId: string, provider: string, childSessionId: string, options: DelegationCallOptions): Promise<string> {
+  private async prepareMemberNow(parentSessionId: string, provider: string, childSessionId: string, options: LocalAgentMemberCreate & { signal?: AbortSignal }): Promise<string> {
     options.signal?.throwIfAborted()
-    if (options.exec !== undefined || options.preparedMemberId !== undefined) throw new Error('Member preparation requires a live local harness')
+    if (options.exec !== undefined) throw new Error('Member preparation requires a live local harness')
     const parent = this.requireLiveParent(parentSessionId)
     this.requireProvider(this.requireSubagents(), provider)
     const harness = this.harnessForProvider(provider)
@@ -2904,62 +2899,12 @@ export class LocalAgentRegistry {
 
   isPreparedMember(childSessionId: string): boolean { return this.preparedMembers.read(childSessionId)?.phase === 'ready' && this.getDelegation(childSessionId) === undefined }
 
-  /**
-   * Start a FRESH delegation on one subagent provider — the programmatic
-   * equivalent of the family tool's fresh call, for plugins acting on the
-   * user's behalf (room, orchestrators). One call performs the provider
-   * pre-check, resolves the live parent agent, stages exactly one
-   * `{ kind: 'fresh' }` intent, and starts the provider in the same
-   * synchronous flow, so the per-(parent, provider) FIFO pairing holds. When
-   * the start throws, the staged intent is rolled back via
-   * {@link unstageDelegationIntent} (a no-op once the provider consumed it).
-   *
-   * The returned run is tracked under its `run.id` (== the new dsh child
-   * session id, minted here and carried to the provider through the staged
-   * intent — host 0.2.1's `startActivation` never surfaces it on the
-   * activation) until `run.result` settles; {@link cancel} aborts it by that
-   * id. Note on trust: cordis plugins share one process, so the ownership
-   * checks here and in {@link resume} guard against caller MISTAKES, not
-   * against a malicious plugin — their real protection target is untrusted
-   * model text, which never carries the resume handle (first-class parameter
-   * + intent channel only).
-   * @param parentSessionId - the delegating parent session id; must have a
-   *   live agent (`ctx.agents.get`, a harness hard constraint).
-   * @param provider - the `ctx.subagents` provider name.
-   * @param prompt - the child user message content blocks.
-   * @param options - optional label and caller-owned abort signal.
-   * @returns the published subagent run.
-   * @throws when the subagents/agents service is not mounted, the provider is
-   *   not registered, or the parent session has no live agent — in every case
-   *   BEFORE anything is staged.
-   */
-  async start(
-    parentSessionId: string,
-    provider: string,
-    prompt: ContentBlock[],
-    options?: DelegationCallOptions,
-  ): Promise<SubagentRun> {
-    // A thin wrapper over the execution entry (batch 5 S4): the same checks
-    // fail before anything is queued, then the round goes through the
-    // member's ledger like every other execution.
-    const prepared = options?.preparedMemberId === undefined ? undefined : this.preparedMembers.read(options.preparedMemberId)
-    if (options?.preparedMemberId !== undefined) {
-      if (prepared?.phase !== 'ready' || prepared.binding.parentSessionId !== parentSessionId || prepared.binding.provider !== provider) throw new Error('Prepared member is unavailable or belongs to another parent/provider')
-      if (options.model !== undefined || options.effort !== undefined || options.cwd !== undefined || options.scope !== undefined || options.exec !== undefined || options.configurationLock !== undefined) throw new Error('Prepared member start inherits its fixed creation identity')
-      if (this.preparations.has(prepared.binding.childSessionId)) throw new Error('Member preparation is still in progress')
-    }
-    this.requireProvider(this.requireSubagents(), provider)
-    this.requireLiveParent(parentSessionId)
-    const minted = prepared?.binding.childSessionId ?? randomUUID()
-    return await this.submitExecution(legacyPlan('start', parentSessionId, provider, minted, prompt, options)).started
-  }
-
-  /** The first-round body behind {@link start} and {@link run}: stage the fresh intent and start the provider. */
+  /** Stage a fresh intent and start its provider, rolling back an unconsumed intent on failure. */
   private async startRound(
     parentSessionId: string,
     provider: string,
     prompt: ContentBlock[],
-    options: DelegationCallOptions | undefined,
+    options: MemberRoundOptions | undefined,
     minted: string,
     execution: LocalAgentExecutionIntent,
   ): Promise<SubagentRun> {
@@ -3038,144 +2983,28 @@ export class LocalAgentRegistry {
     return run
   }
 
-  /**
-   * Resume a recorded delegation: continue the SAME CLI session inside the
-   * SAME dsh child session. One call performs, in order:
-   *
-   * 1. provider pre-check (`ctx.subagents.getProvider`) — fails loud WITHOUT
-   *    staging, so an unknown provider never leaves an orphan intent;
-   * 2. `resolveDelegation` ownership check (unchanged semantics): the handle
-   *    must name a delegation THIS parent session recorded through THIS
-   *    provider;
-   * 3. read-only resume-lock probe ({@link isResumeLocked}) — fails fast
-   *    without staging; the provider still takes the authoritative lock inside
-   *    its `start()`;
-   * 4. live parent agent resolution (`ctx.agents.get`) — a harness hard
-   *    constraint, since `ctx.subagents.startActivation` requires a live parent;
-   * 5. child-session REATTACH when `ctx.sessions.get(childSessionId)` is
-   *    undefined (recipe below; `opts.reattach === false` disables this step
-   *    and fails loud on a non-live child instead);
-   * 6. stage `{ kind: 'resume', childSessionId, cliSessionId }` and, in the
-   *    same synchronous flow, `await ctx.subagents.startActivation({…})`;
-   * 7. on start failure, roll the intent back via
-   *    {@link unstageDelegationIntent} (no-op once consumed);
-   * 8. on success, track the run under `childSessionId` for {@link cancel}
-   *    until `run.result` settles.
-   *
-   * **Reattach recipe** (callers replicating this flow — e.g. room — copy
-   * exactly this sequence):
-   *
-   * ```ts
-   * const handle = await ctx.sessionPersistence.open(SessionId(childSessionId), 'write')
-   * try {
-   *   const cold = await handle.read(0)
-   *   // Close a turn a restart interrupted, or the next round's turn/start
-   *   // makes the stored log unreadable.
-   *   const closers = interruptedTurnClosers(cold.events)
-   *   if (closers.length > 0) await handle.append(closers)
-   *   const session = ctx.sessions.prepare(SessionId(childSessionId), {
-   *     seed: [...cold.events, ...closers],
-   *     meta: structuredClone(handle.header),
-   *     inheritedEventCount: handle.inheritedEventCount,
-   *     eventState: cold.eventState,
-   *   })
-   *   // The seeded constructor's session/end-seed marker lands before enter()
-   *   // installs publication hooks — push the unstored suffix through the
-   *   // handle directly, or the writer's contiguous cursor diverges.
-   *   const unstored = session.snapshotEvents().slice(cold.events.length + closers.length)
-   *   if (unstored.length > 0) await handle.append(unstored)
-   *   const detach = ctx.sessions.enter(session)
-   *   try { ctx.sessions.announce(session) }
-   *   catch (error) { detach(); throw error }
-   *   // Hold BOTH for the reattached lifetime: the backend routes live
-   *   // session/event appends into the per-id writer only while the write
-   *   // handle is open; closing it ends persistence for the session.
-   * } catch (error) {
-   *   await handle.close().catch(() => {})
-   *   throw error
-   * }
-   * ```
-   *
-   * Hold `detach` and `handle` for the plugin lifetime. Announce the restored
-   * live session after entering it, rolling back detach if announcement fails.
-   * History followers need this lifecycle edge to replay the constructor's
-   * end-seed suffix before the provider publishes subsequent events.
-   * @param parentSessionId - the delegating parent session id; must match the
-   *   recorded one and have a live agent.
-   * @param provider - the `ctx.subagents` provider that owns the CLI session.
-   * @param childSessionId - the dsh child session id from the first round (the
-   *   resume handle).
-   * @param prompt - the follow-up user message content blocks.
-   * @param options - optional label and caller-owned abort signal.
-   * @returns the published subagent run.
-   * @throws on unknown provider, unknown/foreign-parent/wrong-provider handle,
-   *   an in-flight resume of the same child, or a missing live parent agent —
-   *   all BEFORE anything is staged.
-   */
-  async resume(
-    parentSessionId: string,
-    provider: string,
-    childSessionId: string,
-    prompt: ContentBlock[],
-    options?: DelegationCallOptions,
-  ): Promise<SubagentRun> {
-    // A thin wrapper over the execution entry (batch 5 S4): the documented
-    // checks fail before anything is queued; the round itself runs from the
-    // member's ledger.
-    this.checkResume(parentSessionId, provider, childSessionId, options, true)
-    this.requireLiveParent(parentSessionId)
-    return await this.submitExecution(legacyPlan('resume', parentSessionId, provider, childSessionId, prompt, options)).started
-  }
-
-  /** The continuation body behind {@link resume} and {@link run}: reattach, stage the resume intent, start the provider. */
+  /** Validate a continuation, restore its child session when allowed, and stage its next provider round. */
   private async resumeRound(
     parentSessionId: string,
     provider: string,
     childSessionId: string,
     prompt: ContentBlock[],
-    options: DelegationCallOptions | undefined,
+    options: MemberRoundOptions | undefined,
     execution: LocalAgentExecutionIntent,
   ): Promise<SubagentRun> {
-    // The ledger dispatches a member's rounds one at a time, so the resume
-    // lock probe is the wrapper's alone.
-    const { cliSessionId } = this.checkResume(parentSessionId, provider, childSessionId, options, false)
+    const { cliSessionId } = this.checkResume(parentSessionId, provider, childSessionId)
     const subagents = this.requireSubagents()
     const parent = this.requireLiveParent(parentSessionId)
     return this.resumeStaged(subagents, parent, parentSessionId, provider, childSessionId, cliSessionId, prompt, options, execution)
   }
 
-  /** {@link resume}'s checks that need no I/O (steps 1–3). */
-  private checkResume(parentSessionId: string, provider: string, childSessionId: string, options: DelegationCallOptions | undefined, probeLock: boolean): { cliSessionId: string } {
-    const subagents = this.requireSubagents()
-    this.requireProvider(subagents, provider)
-    const { cliSessionId } = this.resolveDelegation(childSessionId, { provider, parentSessionId })
-    // The scoped home is anchored by the record: a resume naming another
-    // scope (or none, when the first round named one) would continue the CLI
-    // session against a different account's credentials. Checked here so the
-    // facade fails before staging; the provider repeats the check at the same
-    // point it checks the cwd anchor.
-    assertResumeScopeUnchanged(this.delegations.get(childSessionId), options?.scope, 'localAgent')
-    // A model belongs to the delegation, not to one of its rounds: the first
-    // round recorded what it requested and this round re-requests exactly
-    // that. Naming one here would switch a live conversation's model mid-way
-    // — which the CLI would honour and the transcript would not show — so it
-    // is a caller error, not a silently ignored field.
-    if (options?.effort !== undefined || options?.configurationLock !== undefined) {
-      throw new Error('localAgent: resume reuses the member configuration; use member controls to change effort')
-    }
-    if (options?.model !== undefined) {
-      throw new Error(
-        `localAgent: resume does not take a model — child session ${childSessionId} re-requests the model its first `
-        + 'round recorded; start a new delegation to run another model',
-      )
-    }
-    if (probeLock && this.isResumeLocked(childSessionId) && !this.supportsMemberConfiguration(provider)) {
-      throw new Error(`localAgent: child session ${childSessionId} already has an in-flight resume`)
-    }
-    return { cliSessionId }
+  /** The continuation's ownership check, before anything is staged. */
+  private checkResume(parentSessionId: string, provider: string, childSessionId: string): { cliSessionId: string } {
+    this.requireProvider(this.requireSubagents(), provider)
+    return this.resolveDelegation(childSessionId, { provider, parentSessionId })
   }
 
-  /** {@link resume} steps 5–8: reattach, stage, start, track. */
+  /** Restore, stage, and track one continuation round. */
   private async resumeStaged(
     subagents: SubagentRuntime,
     parent: Agent,
@@ -3184,7 +3013,7 @@ export class LocalAgentRegistry {
     childSessionId: string,
     cliSessionId: string,
     prompt: ContentBlock[],
-    options: DelegationCallOptions | undefined,
+    options: MemberRoundOptions | undefined,
     execution: LocalAgentExecutionIntent,
   ): Promise<SubagentRun> {
     if (options?.reattach === false) {
@@ -3495,19 +3324,29 @@ export class LocalAgentRegistry {
   }
 
   /**
-   * Compact a member's context: a resume round whose operation is
-   * `compact`. It queues behind the member's running round like any round,
-   * and input sent meanwhile waits for it (Kimi silently drops a prompt sent
-   * while it compacts; Codex refuses one). The provider records one
-   * `local-agent/compaction` event and writes no turn.
+   * Compact a member's context through the same execution queue as a prompt.
+   * The provider records one `local-agent/compaction` event and writes no turn.
    * @param parentSessionId - the delegating parent session.
    * @param provider - the member's delegation provider.
    * @param childSessionId - the member's dsh child session.
-   * @param options - the resume options (no prompt, no operation).
+   * @param options - attribution, callbacks and cancellation.
    * @returns the compaction run.
    */
-  async compact(parentSessionId: string, provider: string, childSessionId: string, options?: Omit<DelegationCallOptions, 'operation'>): Promise<SubagentRun> {
-    return this.resume(parentSessionId, provider, childSessionId, [{ type: 'text', text: COMPACT_COMMAND }], { ...options, operation: 'compact' })
+  async compact(
+    parentSessionId: string,
+    provider: string,
+    childSessionId: string,
+    options: Pick<LocalAgentExecutionRequest, 'caller' | 'callerRef' | 'cause' | 'task' | 'label' | 'signal' | 'reattach' | 'on'> = {},
+  ): Promise<SubagentRun> {
+    const execution = await this.run({
+      ...options,
+      parentSessionId,
+      provider,
+      member: { childSessionId },
+      input: [{ type: 'text', text: COMPACT_COMMAND }],
+      operation: 'compact',
+    })
+    return await execution.started
   }
 
   /** In-flight ledger executions, by execution id: the round's open record once admitted. */
@@ -3543,8 +3382,9 @@ export class LocalAgentRegistry {
       parentSessionId: request.parentSessionId,
       provider: request.provider,
       childSessionId: request.member.childSessionId,
-      mode: 'auto',
       create: request.member.create,
+      requiredExec: request.requiredExec,
+      reattach: request.reattach,
       input: request.input,
       operation: request.operation ?? 'prompt',
       caller: request.caller ?? 'api',
@@ -3791,52 +3631,43 @@ export class LocalAgentRegistry {
     const onAdmitted = async (): Promise<void> => {
       assertExecutionAuthority(this.ctx, plan.authority)
       admitted()
-      await plan.options?.onAdmitted?.()
       if (plan.on?.admitted === undefined) return
       const last = this.ctx.get('sessions')?.get(SessionId(childSessionId))?.snapshotEvents().at(-1)
       const admission: LocalAgentExecutionAdmitted = { executionId, admittedAt: Date.now(), childFromSeq: last === undefined ? 0 : Number(last.seq) + 1 }
       await plan.on.admitted(admission)
     }
-    const progressTargets = [plan.options?.onProgress, plan.on?.progress].filter(target => target !== undefined)
-    const { onProgress: _onProgress, onAdmitted: _onAdmitted, signal: _signal, ...passed } = plan.options ?? {}
-    const round: DelegationCallOptions = {
-      ...passed,
+    const round: MemberRoundOptions = {
       signal,
       onAdmitted,
-      ...progressTargets.length === 0 ? {} : { onProgress: (event: LocalAgentRunProgress) => { for (const target of progressTargets) target(event) } },
+      ...plan.on?.progress === undefined ? {} : { onProgress: plan.on.progress },
+      ...plan.reattach === undefined ? {} : { reattach: plan.reattach },
       ...plan.label === undefined ? {} : { label: plan.label },
       ...plan.operation === 'compact' ? { operation: 'compact' as const } : {},
     }
-    let mode = plan.mode
-    let options = round
-    if (mode === 'auto') {
-      const record = this.getDelegation(childSessionId)
-      if (record !== undefined) {
-        // A continuation runs where and as its first round did: scope and
-        // cwd come from the record, never from the caller.
-        mode = 'resume'
-        options = { ...round, ...record.scope === undefined ? {} : { scope: record.scope }, ...record.cwd === undefined ? {} : { cwd: record.cwd } }
-      } else {
-        if (plan.operation === 'compact') throw new Error(`localAgent: member ${childSessionId} has no conversation to compact yet`)
-        mode = 'start'
-        const prepared = this.preparedMembers.read(childSessionId)
-        const create = plan.create
-        options = prepared?.phase === 'ready'
-          ? { ...round, preparedMemberId: childSessionId }
-          : {
-            ...round,
-            ...create?.model === undefined ? {} : { model: create.model },
-            ...create?.effort === undefined ? {} : { effort: create.effort },
-            ...create?.cwd === undefined ? {} : { cwd: create.cwd },
-            ...create?.scope === undefined ? {} : { scope: create.scope },
-            ...create?.exec === undefined ? {} : { exec: create.exec },
-            ...create?.configurationLock === undefined ? {} : { configurationLock: create.configurationLock },
-          }
+    const record = this.getDelegation(childSessionId)
+    if (record !== undefined) {
+      if (plan.requiredExec !== undefined && (record.exec === undefined || !isDeepStrictEqual(record.exec, plan.requiredExec))) {
+        throw new Error(`localAgent: continuation requires container ${plan.requiredExec.container}, but the recorded execution target is ${record.exec?.container ?? 'host'}`)
       }
+      return await this.resumeRound(plan.parentSessionId, plan.provider, childSessionId, prompt, {
+        ...round,
+        ...record.scope === undefined ? {} : { scope: record.scope },
+        ...record.cwd === undefined ? {} : { cwd: record.cwd },
+        ...record.exec === undefined ? {} : { exec: record.exec },
+      }, execution)
     }
-    return mode === 'start'
-      ? this.startRound(plan.parentSessionId, plan.provider, prompt, options, childSessionId, execution)
-      : this.resumeRound(plan.parentSessionId, plan.provider, childSessionId, prompt, options, execution)
+    if (plan.operation === 'compact') throw new Error(`localAgent: member ${childSessionId} has no conversation to compact yet`)
+    const prepared = this.preparedMembers.read(childSessionId)
+    if (this.preparations.has(childSessionId) || (prepared !== undefined && prepared.phase !== 'ready')) {
+      throw new Error('Prepared member is unavailable or has already entered execution')
+    }
+    if (prepared?.phase === 'ready') {
+      return await this.startRound(plan.parentSessionId, plan.provider, prompt, { ...round, preparedMemberId: childSessionId }, childSessionId, execution)
+    }
+    if (plan.create === undefined) {
+      return await this.resumeRound(plan.parentSessionId, plan.provider, childSessionId, prompt, round, execution)
+    }
+    return await this.startRound(plan.parentSessionId, plan.provider, prompt, { ...round, ...plan.create }, childSessionId, execution)
   }
 
   /** A composer row as an execution plan (a fresh submission, or a row replayed after a restart). */
@@ -3846,7 +3677,7 @@ export class LocalAgentRegistry {
       parentSessionId: record.parentSessionId,
       provider: record.provider,
       childSessionId,
-      mode: 'auto',
+      create: {},
       input: [{ type: 'text', text }],
       // `/compact` typed to a member compacts it: the entry keeps its place
       // in the queue, then runs as the compaction round instead of a prompt.
@@ -3874,22 +3705,6 @@ export class LocalAgentRegistry {
   }
 
   /**
-   * COMPAT(restart-recovery consolidation, remove one release after): the
-   * retired reconciliation action. A restart no longer leaves an execution
-   * `uncertain` (the ledger closes it as interrupted and the member
-   * continues on its own), so this only answers a client that has not
-   * reloaded — with the old refusal, since no row is uncertain.
-   * @param outcome - what the evidence shows.
-   * @param evidence - non-empty operator evidence.
-   * @deprecated nothing reconciles any more.
-   */
-  reconcileExecution(childSessionId: string, executionId: string, outcome: 'done' | 'failed' | 'cancelled', evidence: string): void {
-    this.memberInbox.reconcile(childSessionId, executionId, outcome, evidence)
-    const session = this.executions.lookup(childSessionId)
-    if (session !== undefined) this.executions.closeReconciled(session)
-  }
-
-  /**
    * Cancel an in-flight facade-started run by its dsh child session id:
    * aborts the internal controller (the pre-publication channel fused into
    * the activation's start signal) and disposes the activation — host 0.2.1's
@@ -3903,105 +3718,14 @@ export class LocalAgentRegistry {
   cancel(childSessionId: string): boolean {
     const entry = this.runs.get(childSessionId)
     if (entry === undefined) return this.memberInbox.cancelStarting(childSessionId)
-    if (entry.controller !== undefined) {
-      entry.controller.abort()
-      // The start signal is unlinked at publication, so disposal is the lever
-      // that actually reaches a running round. Idempotent and memoized by the
-      // manager; a teardown failure is reported, never thrown from here.
-      void entry.run.dispose().catch((error: unknown) => {
-        this.ctx.logger.warn(`localAgent: cancel disposal of ${childSessionId} failed: ${String(error)}`)
-      })
-    } else {
-      // Tool-registered run: the caller-supplied cancel lever (its fused
-      // controller plus the activation's dispose), the same channels the
-      // facade entry drives.
-      entry.cancel?.()
-    }
-    return true
-  }
-
-  /**
-   * Register a NON-facade in-flight delegation run with the active-delegation
-   * registry, keyed by the dsh child session id, so the `/local-agent stop`
-   * command and {@link cancel} can reach it. This is the family TOOL's entry
-   * point: the tool starts its runs through `ctx.subagents.startActivation`
-   * directly (not the facade), so without this registration its in-flight
-   * runs would be invisible to the stop command. The caller owns the cancel
-   * lever — aborting the fused controller (pre-publication) and disposing the
-   * activation (post-publication), the same channels the facade drives. The
-   * entry clears itself when the run's result settles (any stop reason); an
-   * existing facade entry for the same child session wins (it already owns
-   * cancellation and progress).
-   * @param childSessionId - the dsh child session id.
-   * @param run - the published subagent run (the tool's activation adapter).
-   * @param cancel - the lever that cancels the run.
-   */
-  trackDelegationRun(childSessionId: string, run: SubagentRun, cancel: () => void): void {
-    if (this.runs.has(childSessionId)) return
-    // STOPGAP(session-activity-contribution): replace with host activity lease when upstream lands.
-    // Re-announce `running: true` while the run is in flight, so a browser that
-    // reloaded or reconnected (and re-baselined from the host's summary, which
-    // knows nothing of CLI children) gets the spinner back within one beat.
-    // An entry whose run's result never settles would spin forever: the
-    // member's ledger (the source of truth since batch 5 S7) retires it.
-    const startedAt = Date.now()
-    const statusBeat = setInterval(() => {
-      if (this.runs.get(childSessionId)?.run !== run) return
-      const stale = this.ledgerOutlived(childSessionId, startedAt)
-      if (stale === undefined) {
-        this.announceRunning(childSessionId, true)
-        return
-      }
-      clearInterval(statusBeat)
-      this.runs.delete(childSessionId)
-      this.ctx.logger.warn(`localAgent: dropped a stale active run ${childSessionId} (${stale})`)
-      this.announceRunning(childSessionId, false)
-    }, SESSION_STATUS_HEARTBEAT_MS)
-    statusBeat.unref()
-    this.runs.set(childSessionId, {
-      cancel,
-      run,
-      onProgress: undefined,
-      startedAt,
-      statusBeat,
+    entry.controller.abort()
+    // The start signal is unlinked at publication, so disposal is the lever
+    // that actually reaches a running round. Idempotent and memoized by the
+    // manager; a teardown failure is reported, never thrown from here.
+    void entry.run.dispose().catch((error: unknown) => {
+      this.ctx.logger.warn(`localAgent: cancel disposal of ${childSessionId} failed: ${String(error)}`)
     })
-    this.announceRunning(childSessionId, true)
-    const clear = (): void => {
-      clearInterval(statusBeat)
-      const entry = this.runs.get(childSessionId)
-      if (entry?.run !== run) return
-      this.runs.delete(childSessionId)
-      this.announceRunning(childSessionId, false)
-    }
-    void run.result.then(clear, clear)
-  }
-
-  /**
-   * STOPGAP(session-activity-contribution): replace with host activity lease when upstream lands.
-   * Whether the member's ledger says a tool-registered run is over although
-   * its result never settled. A tool-registered entry carries no execution
-   * id, so this is conservative: the ledger must be readable and hold rows,
-   * none of them queued or running, and its latest row must have settled (or
-   * turned uncertain) after the entry started — an older settled history next
-   * to a run that bypassed the ledger never counts. Anything else (no ledger,
-   * an unreadable one, an empty one) keeps the run.
-   * @param childSessionId - the member's dsh child session.
-   * @param startedAt - when the entry was registered.
-   * @returns why the run is stale, or undefined to keep it.
-   */
-  private ledgerOutlived(childSessionId: string, startedAt: number): string | undefined {
-    let rows: readonly LocalAgentMemberInput[]
-    try {
-      const inbox = this.memberInbox.read(childSessionId)
-      if (inbox.error !== undefined) return undefined
-      rows = inbox.messages
-    } catch {
-      return undefined
-    }
-    if (rows.length === 0 || rows.some(row => row.status === 'queued' || row.status === 'running')) return undefined
-    const latest = rows.reduce((last, row) => (row.settledAt ?? row.updatedAt) > (last.settledAt ?? last.updatedAt) ? row : last)
-    if ((latest.settledAt ?? latest.updatedAt) < startedAt) return undefined
-    return `ledger execution ${latest.id}: ${latest.status}`
+    return true
   }
 
   /**
@@ -4121,8 +3845,8 @@ export class LocalAgentRegistry {
   }
 
   /**
-   * Restore a persisted child session into the live store when it is absent —
-   * the reattach recipe documented on {@link resume}. Announce the restored
+   * Restore a persisted child session into the live store when it is absent.
+   * Announce the restored
    * lifecycle so open history followers receive the constructor suffix before
    * subsequent appends. Hold detach in {@link reattachDisposers} until plugin
    * dispose; the write handle comes from the shared
@@ -4363,7 +4087,7 @@ export class LocalAgentRegistry {
     const heartbeat = setInterval(() => {
       this.reportRunProgress(childSessionId, { kind: 'heartbeat', elapsedMs: Date.now() - startedAt })
       // STOPGAP(session-activity-contribution): replace with host activity lease when upstream lands.
-      // The same beat re-announces `running: true` — see SESSION_STATUS_HEARTBEAT_MS.
+      // The same beat re-announces `running: true` until the result settles.
       if (this.runs.get(childSessionId)?.run === run) this.announceRunning(childSessionId, true)
     }, RUN_PROGRESS_HEARTBEAT_MS)
     heartbeat.unref()
@@ -4473,11 +4197,20 @@ export class LocalAgentRegistry {
     }
   }
 
+  /** Restore every scope that already has a directory, before the first child-ID lookup. */
+  private loadNamedDelegations(harness: LocalAgentHarness): void {
+    const prefix = `${harness.name}@`
+    for (const entry of readdirSync(this.homesRoot, { withFileTypes: true })) {
+      if (!entry.isDirectory() || !entry.name.startsWith(prefix)) continue
+      const scope = entry.name.slice(prefix.length)
+      if (scope !== '') this.loadDelegations(harness, scope)
+    }
+  }
+
   /**
    * Load one scoped home's persisted delegation mappings into the in-memory
-   * maps. The default scope runs synchronously inside {@link register} before
-   * `localAgent/harness-added` fires — unchanged; a named scope's file is read
-   * when that scope's directory is materialized ({@link homeDir}). Malformed
+   * maps. Registration restores the default and every existing named scope;
+   * a scope created later is read when materialized ({@link homeDir}). Malformed
    * or foreign-provider lines skip with a warn; the last line per child
    * session wins (matching {@link recordDelegation}'s replace semantics), and
    * a record's `kimiMirroredLines` restores the mirror offset.

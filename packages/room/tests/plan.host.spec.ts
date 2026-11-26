@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { acceptedTask, attemptInterrupted, countedAttempts, dependencyResults, activePlanMs, parsePlanCommand, pausedByRestart, PLAN_RESTART_REASON, planCommandContract, admitPlanAttempt, changePlan, queuePlanAttempt, readyPlanTasks, RECONCILE_RETIRED, recoverPlan, settlePlanAttempt } from '../src/plan.ts'
+import { acceptedTask, attemptInterrupted, countedAttempts, dependencyResults, activePlanMs, parsePlanCommand, pausedByRestart, PLAN_RESTART_REASON, planCommandContract, admitPlanAttempt, changePlan, queuePlanAttempt, readyPlanTasks, recoverPlan, settlePlanAttempt } from '../src/plan.ts'
 import type { PlanActor, PlanCommand, PlanEvidence, PlanTaskInput, RoomPlan } from '../src/plan.ts'
 
 const coordinator: PlanActor = { kind: 'coordinator', memberId: 'main' }
@@ -225,11 +225,9 @@ describe('formal room goal transitions', () => {
     expect(attemptInterrupted({ id: 'x', deliveryId: 'd', number: 1, status: 'cancelled', createdAt: 0, error: 'Restart interrupted the durable admission boundary' })).toBe(true)
   })
 
-  it('the retired `reconcile` command is refused with the reason, for any actor', () => {
-    const plan = recoverPlan(running(), 40)
-    const reconcile = { action: 'reconcile' as const, taskId: 'a', attemptId: 'attempt-a', outcome: 'submitted' as const, evidence }
-    expect(() => change(plan, reconcile, human)).toThrow(RECONCILE_RETIRED)
-    expect(() => change(plan, reconcile)).toThrow(RECONCILE_RETIRED)
+  it('the retired `reconcile` command is outside the public wire contract', () => {
+    const command = { action: 'reconcile', taskId: 'a', attemptId: 'attempt-a', outcome: 'submitted', evidence, requestId: 'retired', expectedRevision: 1 }
+    expect(() => parsePlanCommand(JSON.stringify(command))).toThrow('Invalid plan command')
   })
 
   it('makes matching retries idempotent, rejects changed request IDs and fences stale coordinator edits', () => {

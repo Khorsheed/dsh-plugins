@@ -290,6 +290,11 @@ export class LibraryRemoteService extends TypertRemoteService<LibraryRemoteConfi
     return this.core.getSitting(request)
   }
 
+  @Remote({ mode: 'stream' })
+  followAssessment(request: { projectId: string; assessmentId: string }, signal: AbortSignal): AsyncIterable<import('./types.ts').LibraryAssessmentSync> {
+    return this.core.followAssessment(request, signal)
+  }
+
   @Remote('putSittingAnswer')
   putSittingAnswer(request: { projectId: string; assessmentId: string; questionId: string; content: LibraryAnswer['content'] }): Promise<LibraryOutcome<{ sitting: LibrarySitting; answer: LibrarySitting['answers'][string] }>> {
     return this.core.putSittingAnswer(request)

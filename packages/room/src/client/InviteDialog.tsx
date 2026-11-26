@@ -136,9 +136,10 @@ export interface InviteDialogProps {
    */
   readonly memberModel?: ((childSessionId: string) => Promise<LocalAgentModelInfo | null | undefined>) | undefined
   /**
-   * Edit mode, a started CLI member: the invite picker's two selects over the
-   * member's own directory (local-agent's member-control form face). Absent
-   * (an older core), the live member-configuration control stays.
+   * Edit mode, a started CLI member: the invite picker's two option menus over
+   * the member's own directory (local-agent's member-control form face). Absent
+   * (an older core), the live member-configuration control stays. An unstarted
+   * member instead uses the provider directory through renderHarnessModelPicker.
    */
   readonly renderMemberModelPicker?: LocalAgentUi['renderMemberModelPicker'] | undefined
   readonly readMemberSelection?: LocalAgentUi['readMemberSelection'] | undefined
@@ -206,8 +207,8 @@ export function InviteDialog({
   // belongs to the member-configuration card that replaces this field).
   const [effortBaseline, setEffortBaseline] = useState(mode === 'edit' ? member?.effort ?? '' : '')
   // The member-control draft: the fields render once it is read (an empty
-  // value would make the picker pick its first entry). A round in flight
-  // makes a save wait for its end.
+  // value keeps the inherited model). A round in flight makes a save wait
+  // for its end.
   const [draftReady, setDraftReady] = useState(false)
   const [roundBusy, setRoundBusy] = useState(false)
   useEffect(() => {
@@ -627,7 +628,7 @@ export function InviteDialog({
                 ? (draftReady ? renderMemberModelPicker?.(pickerChild, { value: model, onChange: setModel, effort: { value: effort, onChange: setEffort }, disabled: busy, fields: { row: css.fieldPair, field: css.field, label: css.label, select: css.select } }) : null)
                 : mode === 'edit' && memberConfiguration !== undefined
                   ? <div className={css.field}><span className={css.label}>{t('invite.modelLabel')}</span><div className={css.memberConfiguration}>{memberConfiguration}</div></div>
-                  : memberConfiguration ?? (mode === 'invite' && chosenHarness !== undefined && (modelSurface === undefined || surface !== undefined) ? renderHarnessModelPicker?.(chosenHarness, { value: model, onChange: setModel, effort: { value: effort, onChange: setEffort }, disabled: busy, fields: { row: css.fieldPair, field: css.field, label: css.label, select: css.select } }) : undefined) ?? modelField}
+                  : memberConfiguration ?? ((mode === 'edit' ? providers?.find(entry => entry.provider === member?.provider)?.harness : chosenHarness) !== undefined && (mode === 'edit' || modelSurface === undefined || surface !== undefined) ? renderHarnessModelPicker?.(mode === 'edit' ? providers?.find(entry => entry.provider === member?.provider)?.harness ?? '' : chosenHarness ?? '', { value: model, onChange: setModel, effort: { value: effort, onChange: setEffort }, disabled: busy, fields: { row: css.fieldPair, field: css.field, label: css.label, select: css.select } }) : undefined) ?? modelField}
             {isMain && mainModelDirectory !== undefined && <span className={css.hint}>{t('invite.mainModelHint')}</span>}
             {mode === 'edit' && (memberRunning || roundBusy) && (pickerChild !== undefined || isMain) && (
               <div className={css.pending} role="status">{t('invite.modelBusy', { member: member?.name ?? '' })}</div>

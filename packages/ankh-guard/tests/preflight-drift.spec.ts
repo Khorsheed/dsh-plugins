@@ -17,7 +17,7 @@ import { promisify } from 'node:util'
 import { Worker } from 'node:worker_threads'
 import { rm } from 'node:fs/promises'
 import {
-  existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync,
+  existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync,
 } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -160,9 +160,13 @@ describe('preflight composition drift tripwire', () => {
       const liveProfile = join(generatedHome, 'profiles', 'web', 'package.json')
       const liveProfileBytes = readFileSync(liveProfile)
       const generatedCordisLink = join(generatedHome, 'profiles', 'node_modules', '@deepseek-ai', 'cordis')
+      // Empty official profiles have no shared node_modules. Add the production-style
+      // link this fixture owns, rather than requiring the launcher to create it.
+      mkdirSync(runtimePackage, { recursive: true })
+      mkdirSync(dirname(generatedCordisLink), { recursive: true })
+      symlinkSync(runtimePackage, generatedCordisLink, 'dir')
       expect(lstatSync(generatedCordisLink).isSymbolicLink()).toBe(true)
 
-      mkdirSync(runtimePackage, { recursive: true })
       mkdirSync(pluginPackage, { recursive: true })
       mkdirSync(externalPackage)
       writeFileSync(join(graph, 'package.json'), `${JSON.stringify({

@@ -194,6 +194,10 @@ export const NO_OWN_PATCH: ReadonlyArray<string> = [
   // ui-handwriting is the same shape: the shared document and Web-only editor,
   // inlined into each consumer's own client bundle (no native provider).
   'client-ui-handwriting',
+  // ui-voice-input is the same shape: the shared microphone capture, speech
+  // Remote state machine and unstyled recording bar, inlined into each
+  // consumer's own client bundle (2026-11-26-library-voice-input).
+  'client-ui-voice-input',
 ]
 
 /**
@@ -282,8 +286,9 @@ export const ALLOWED_EDGES: Readonly<Record<string, ReadonlyArray<string>>> = {
   // library → ui-panel-kit: the learning sidebar's panel root, header, tabs,
   // chip row and list rows — the same inlined, zero-runtime source-plane edge.
   // …and ui-agent-nav, the destination follower (proposal agent-sidebar-navigation);
-  // ui-handwriting supplies the inlined document and Web editor (shared-handwriting).
-  'library': ['@khorsheed/dsh-client-ui-panel-kit', '@khorsheed/dsh-client-ui-agent-nav', '@khorsheed/dsh-client-ui-handwriting'],
+  // ui-handwriting supplies the inlined document and Web editor (shared-handwriting);
+  // ui-voice-input supplies the inlined voice-input kernel (2026-11-26-library-voice-input).
+  'library': ['@khorsheed/dsh-client-ui-panel-kit', '@khorsheed/dsh-client-ui-agent-nav', '@khorsheed/dsh-client-ui-handwriting', '@khorsheed/dsh-client-ui-voice-input'],
   // asset-manager uses the same inlined panel and destination-navigation kernels.
   'asset-manager': ['@khorsheed/dsh-client-ui-panel-kit', '@khorsheed/dsh-client-ui-agent-nav'],
   // context-lens → ui-panel-kit: the request panel's root, header, tabs,
@@ -306,7 +311,7 @@ export const ALLOWED_EDGES: Readonly<Record<string, ReadonlyArray<string>>> = {
   // type-only imports, an optional peer dep, a runtime probe, and tested
   // degradation when the family is absent (the room works with the main agent
   // as its only member). Sanctioned per the declare-and-degrade pattern.
-  'room': ['@khorsheed/dsh-local-agent'],
+  'room': ['@khorsheed/dsh-local-agent', '@khorsheed/dsh-client-ui-voice-input'],
 }
 
 /**

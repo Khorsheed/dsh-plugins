@@ -296,7 +296,8 @@ export function apply(ctx: Context, config: Config): void {
       isLive: () => face.get().live,
       liveSwitch,
     })
-    const disposeProvider = ctx.subagents.registerProvider(new KimiCliProvider(ctx, liveSwitch.resolve, resolveModel, broker, resolveEndpoint))
+    const disposeProvider = ctx.subagents.registerProvider(new KimiCliProvider(ctx, liveSwitch.resolve, resolveModel, broker, resolveEndpoint,
+      homeDir => kimiCliVersion(ctx, homeDir)))
     const disposeHarness = ctx.localAgent.register({
       prepareMember: async ({ binding, childSession, configuration, signal }) => {
         const driver = liveSwitch.resolve(binding.childSessionId)

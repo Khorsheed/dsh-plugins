@@ -1,0 +1,49 @@
+{
+  "name": "@khorsheed/dsh-client-ui-voice-input",
+  "private": true,
+  "description": "Shared microphone capture, speech-remote state machine and unstyled recording UI for community clients. Consumed at the SOURCE plane, never mounted as a plugin row.",
+  "keywords": ["dsh", "voice", "speech", "microphone", "client"],
+  "version": "0.1.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Khorsheed/dsh-plugins.git",
+    "directory": "packages/client-ui-voice-input"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "exports": {
+    ".": { "types": "./lib/index.d.ts", "default": "./lib/index.js" },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": ["lib", "src"],
+  "license": "MIT",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "peerDependencies": {
+    "react": "^18.2.0"
+  },
+  "devDependencies": {
+    "@testing-library/react": "^16.1.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "~18.3.1",
+    "@types/react-dom": "~18.3.1",
+    "jsdom": "^30.0.1",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.0.0"
+  },
+  "dsh": {
+    "composition": { "component": "source-plane-library" },
+    "compat": {
+      "minHost": "0.2.2-rc.2",
+      "verifiedHost": "0.2.2-rc.2",
+      "notes": "A source-plane voice-input kernel, not a plugin. Consumers inline it into their own client bundles and inject the host's experimental speech Remote (remote.speech, available since 0.2.2-rc.2); without it the controller reports unavailable and consumers hide every voice affordance. Recognition runs on the Host machine through whichever provider the user enabled; the browser only captures audio. No host package is imported — the wire face is declared structurally."
+    }
+  }
+}

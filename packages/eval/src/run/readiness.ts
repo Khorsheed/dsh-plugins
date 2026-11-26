@@ -22,9 +22,10 @@ import { compositionFreshnessRefusal, readCapabilityCompositionShape } from '../
  * capability face behind it (see {@link capabilityRefusal}).
  * @module @khorsheed/dsh-eval
  */
+import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import type { CapabilityCompositionEvidence, DelegationProgress, DelegationResult, LocalAgentFace, ScopedHomeEvidenceFace } from '../faces.ts'
+import type { CapabilityCompositionEvidence, DelegationProgress, DelegationResult, DelegationRun, LocalAgentFace, ScopedHomeEvidenceFace } from '../faces.ts'
 import { hashPresetTree, scopePresetDir } from '../preset-snapshot.ts'
 import { awaitObservedModel, DEFAULT_READBACK_WAIT_MS } from './readback.ts'
 import { EGRESS_UNAVAILABLE } from './egress.ts'
@@ -581,29 +582,41 @@ async function probeIn(
     reason,
   })
 
-  let run: Awaited<ReturnType<LocalAgentFace['start']>>
+  let run: DelegationRun
   try {
     requireEffortAdmission(localAgent, condition.provider, condition.declaredEffort)
-    run = await localAgent.start(env.parentSessionId, condition.provider, [{ type: 'text', text: READINESS_PROMPT }], {
+    const execution = await localAgent.run({
+      parentSessionId: env.parentSessionId,
+      provider: condition.provider,
+      member: {
+        childSessionId: randomUUID(),
+        create: {
+          ...frozenConfigurationOptions(condition.sha ?? condition.id, condition.declaredEffort),
+          ...(unit === undefined ? { cwd: env.cwd } : { exec: unit.exec }),
+          // The scope is orthogonal to where the round runs: it names WHICH
+          // scoped home the round reads credentials from, on the host and inside
+          // a unit alike (the unit bind-mounts that same directory).
+          ...(condition.scope === undefined ? {} : { scope: condition.scope }),
+          // The probe asks for the SAME model the cells will: a readiness check
+          // that ran the instance default while the cells run the declared model
+          // would prove the wrong thing — which is exactly how a judge condition
+          // declaring one model and inheriting another passed the probe and
+          // failed the run (T22 step 5).
+          ...(condition.declaredModel === null ? {} : { model: condition.declaredModel }),
+        },
+      },
+      input: [{ type: 'text', text: READINESS_PROMPT }],
+      caller: 'api',
       label: `readiness ${condition.id}`,
-      ...frozenConfigurationOptions(condition.sha ?? condition.id, condition.declaredEffort),
       signal: controller.signal,
-      ...(unit === undefined ? { cwd: env.cwd } : { exec: unit.exec }),
-      // The scope is orthogonal to where the round runs: it names WHICH
-      // scoped home the round reads credentials from, on the host and inside
-      // a unit alike (the unit bind-mounts that same directory).
-      ...(condition.scope === undefined ? {} : { scope: condition.scope }),
-      // The probe asks for the SAME model the cells will: a readiness check
-      // that ran the instance default while the cells run the declared model
-      // would prove the wrong thing — which is exactly how a judge condition
-      // declaring one model and inheriting another passed the probe and
-      // failed the run (T22 step 5).
-      ...(condition.declaredModel === null ? {} : { model: condition.declaredModel }),
-      onProgress: (event: DelegationProgress) => {
-        if (event.kind === 'settled' && event.observedEffort !== undefined) settledEffort = event.observedEffort
-        if (event.kind === 'settled' && event.observedModel !== undefined) settledModel = event.observedModel
+      on: {
+        progress: (event: DelegationProgress) => {
+          if (event.kind === 'settled' && event.observedEffort !== undefined) settledEffort = event.observedEffort
+          if (event.kind === 'settled' && event.observedModel !== undefined) settledModel = event.observedModel
+        },
       },
     })
+    run = await execution.started
   } catch (error) {
     clearTimeout(timer)
     const reason = `the delegation failed to start: ${error instanceof Error ? error.message : String(error)}`

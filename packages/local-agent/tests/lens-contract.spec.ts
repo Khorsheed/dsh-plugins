@@ -29,6 +29,7 @@
  * round that resumes the first subagent. It holds the member log and every
  * grandchild log; lens's `cli-subagents.spec.ts` replays them.
  */
+import { randomUUID } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -61,6 +62,13 @@ const UNRECORDED: LocalAgentUnrecordedDeclaration = {
   compact: ['compaction'],
 }
 const ROUND_TOTAL = { inputTokens: 900, outputTokens: 90 } as TokenUsage
+
+type ExecutionOptions = Partial<Omit<localAgent.LocalAgentExecutionRequest, 'parentSessionId' | 'provider' | 'member' | 'input'>>
+
+async function execute(registry: localAgent.LocalAgentRegistry, childSessionId: string, input: localAgent.LocalAgentExecutionRequest['input'], options: ExecutionOptions = {}): Promise<SubagentRun> {
+  const execution = await registry.run({ parentSessionId: PARENT, provider: PROVIDER, member: { childSessionId, create: {} }, input, ...options })
+  return await execution.started
+}
 
 type Round = (child: Session, turn: number) => SubagentResult | Promise<SubagentResult>
 interface Script { round: Round; total?: TokenUsage }
@@ -199,7 +207,7 @@ async function produce(): Promise<{ readonly childSessionId: string; readonly ro
   const h = await mount()
   const room = 'room-session'
   h.next({ round: liveRound })
-  const first = await h.registry.start(PARENT, PROVIDER, [{ type: 'text', text: '看一下文件' }], {
+  const first = await execute(h.registry, randomUUID(), [{ type: 'text', text: '看一下文件' }], {
     caller: 'room', callerRef: '5:m-ada',
     cause: { kind: 'human', sessionId: room, dispatchSeq: 5, via: 'room', messageId: 'u-5' },
     task: { sessionId: room, id: 'u-5' },
@@ -208,7 +216,7 @@ async function produce(): Promise<{ readonly childSessionId: string; readonly ro
   const child = String(first.id)
   h.registry.recordDelegation({ childSessionId: child, provider: PROVIDER, parentSessionId: PARENT, cliSessionId: 'native', cwd: '/home/user/work' })
   h.next({ round: execRound, total: ROUND_TOTAL })
-  const second = await h.registry.resume(PARENT, PROVIDER, child, [{ type: 'text', text: '接着做' }], {
+  const second = await execute(h.registry, child, [{ type: 'text', text: '接着做' }], {
     caller: 'room', callerRef: '9:m-ada',
     cause: { kind: 'member', sessionId: room, fromMemberId: 'm-lead', dispatchSeq: 9 },
     task: { sessionId: room, id: 'u-5' },
@@ -218,7 +226,7 @@ async function produce(): Promise<{ readonly childSessionId: string; readonly ro
   const compaction = await h.registry.compact(PARENT, PROVIDER, child, { cause: { kind: 'human', sessionId: room, dispatchSeq: 12, via: 'room' } })
   await compaction.result
   h.next({ round: backgroundRound })
-  const background = await h.registry.resume(PARENT, PROVIDER, child, [{ type: 'text', text: '后台跑一下' }], {
+  const background = await execute(h.registry, child, [{ type: 'text', text: '后台跑一下' }], {
     caller: 'room', callerRef: '14:m-ada',
     cause: { kind: 'human', sessionId: room, dispatchSeq: 14, via: 'room', messageId: 'u-14' },
     task: { sessionId: room, id: 'u-14' },
@@ -365,7 +373,7 @@ async function produceSubagents(): Promise<{ readonly childSessionId: string; re
     return { stopReason: 'completed', output: [{ type: 'text', text: '补上了' }] }
   }
   h.next({ round: firstRound })
-  const first = await h.registry.start(PARENT, PROVIDER, [{ type: 'text', text: '找穿模点，再出三段字幕' }], {
+  const first = await execute(h.registry, randomUUID(), [{ type: 'text', text: '找穿模点，再出三段字幕' }], {
     caller: 'room', callerRef: '20:m-ada',
     cause: { kind: 'human', sessionId: room, dispatchSeq: 20, via: 'room', messageId: 'u-20' },
     task: { sessionId: room, id: 'u-20' },
@@ -374,7 +382,7 @@ async function produceSubagents(): Promise<{ readonly childSessionId: string; re
   const child = String(first.id)
   h.registry.recordDelegation({ childSessionId: child, provider: PROVIDER, parentSessionId: PARENT, cliSessionId: 'native', cwd: '/home/user/work' })
   h.next({ round: secondRound })
-  const second = await h.registry.resume(PARENT, PROVIDER, child, [{ type: 'text', text: '再看一处' }], {
+  const second = await execute(h.registry, child, [{ type: 'text', text: '再看一处' }], {
     caller: 'room', callerRef: '30:m-ada',
     cause: { kind: 'human', sessionId: room, dispatchSeq: 30, via: 'room', messageId: 'u-30' },
     task: { sessionId: room, id: 'u-30' },

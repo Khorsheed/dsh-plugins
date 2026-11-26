@@ -42,3 +42,82 @@ it('separates nested preset options without depending on menu wrappers or changi
   second.click(); expect(action).toHaveBeenCalledOnce()
   pickers.sync(false); expect(second.hasAttribute('data-mobile-picker-divider')).toBe(false)
 })
+
+
+it('marks workspace list and footer across the host hidden submenu anchor and cleans them up', () => {
+  document.documentElement.setAttribute('data-dsh-mobile', '')
+  document.body.innerHTML = '<div data-phase="hero"><div><button aria-haspopup="menu"><svg></svg></button><span data-slot="conversation.hero.workspace"></span></div></div>'
+  const trigger = document.querySelector('button')!
+  pickers = new MobilePickers(document)
+  trigger.addEventListener('click', () => {
+    document.body.insertAdjacentHTML('beforeend', '<div role="menu"><span aria-hidden="true"></span><div role="presentation"><button role="menuitem">Folder</button></div><div role="presentation"><button role="menuitem">Add workspace</button></div></div>')
+  })
+  trigger.click()
+  pickers.sync(true)
+  const regions = document.querySelectorAll<HTMLElement>('[role=presentation]')
+  expect(regions[0]?.hasAttribute('data-mobile-picker-list')).toBe(true)
+  expect(regions[1]?.hasAttribute('data-mobile-picker-footer')).toBe(true)
+  expect(document.querySelector('[role=menu]')?.children[1]?.hasAttribute('data-mobile-picker-list')).toBe(false)
+  pickers.sync(false)
+  expect(regions[0]?.hasAttribute('data-mobile-picker-list')).toBe(false)
+  expect(regions[1]?.hasAttribute('data-mobile-picker-footer')).toBe(false)
+})
+
+
+it('fades only while more workspace rows remain below the viewport and cleans up scrolling state', () => {
+  document.documentElement.setAttribute('data-dsh-mobile', '')
+  document.body.innerHTML = '<div data-phase="hero"><div><button aria-haspopup="menu"><svg></svg></button><span data-slot="conversation.hero.workspace"></span></div></div>'
+  const trigger = document.querySelector('button')!
+  pickers = new MobilePickers(document)
+  trigger.addEventListener('click', () => {
+    document.body.insertAdjacentHTML('beforeend', '<div role="menu"><span aria-hidden="true"></span><div role="presentation"><button role="menuitem">Folder</button></div><div role="presentation"><button role="menuitem">Add workspace</button></div></div>')
+  })
+  trigger.click()
+  const list = document.querySelector<HTMLElement>('[role=presentation]')!
+  Object.defineProperties(list, {
+    scrollHeight: { configurable: true, value: 200 },
+    clientHeight: { configurable: true, value: 100 },
+  })
+  list.scrollTop = 0
+  pickers.sync(true)
+  expect(list.hasAttribute('data-mobile-picker-list-overflow')).toBe(true)
+  list.scrollTop = 100
+  list.dispatchEvent(new Event('scroll'))
+  expect(list.hasAttribute('data-mobile-picker-list-overflow')).toBe(false)
+  list.scrollTop = 50
+  list.dispatchEvent(new Event('scroll'))
+  expect(list.hasAttribute('data-mobile-picker-list-overflow')).toBe(true)
+  pickers.sync(false)
+  expect(list.hasAttribute('data-mobile-picker-list-overflow')).toBe(false)
+  list.scrollTop = 0
+  list.dispatchEvent(new Event('scroll'))
+  expect(list.hasAttribute('data-mobile-picker-list-overflow')).toBe(false)
+})
+
+
+it.each([
+  { title: 'Switch coordinator · un-@ed messages go to them from now on', trigger: 'dsh · Coordinator · DSH' },
+  { title: '切换协调者 · 之后不带 @ 的消息都交给他', trigger: 'dsh · 协调者 · DSH' },
+])('marks the checked coordinator menu and tracks its trigger without changing ownership', ({ title, trigger }) => {
+  document.documentElement.setAttribute('data-dsh-mobile', '')
+  document.body.innerHTML = `<div data-composer-seat><span><button aria-haspopup="menu">${trigger}</button><div role="menu"><div role="presentation"><div role="presentation">${title}</div><div><button role="menuitem">Member</button></div></div></div></span><span><button aria-haspopup="menu">Other</button><div role="menu"><div role="presentation"><div role="presentation">Other choices</div></div></div></span></div>`
+  const triggerElement = document.querySelector<HTMLButtonElement>('button')!
+  const seatElement = document.querySelector<HTMLElement>('[data-composer-seat]')!
+  seatElement.getBoundingClientRect = () => ({ left: 21 }) as DOMRect
+  const menuElement = document.querySelector<HTMLElement>('[role=menu]')!
+  Object.defineProperty(menuElement, 'offsetParent', { value: seatElement })
+  let left = 237
+  triggerElement.getBoundingClientRect = () => ({ left }) as DOMRect
+  pickers = new MobilePickers(document)
+  pickers.sync(true)
+  const menu = document.querySelector<HTMLElement>('[data-mobile-coordinator-menu]')!
+  expect(menu).not.toBeNull()
+  expect(menu.style.getPropertyValue('--mobile-coordinator-anchor-left')).toBe('216px')
+  expect(document.querySelectorAll('[data-mobile-coordinator-menu]')).toHaveLength(1)
+  left = 29
+  pickers.sync(true)
+  expect(menu.style.getPropertyValue('--mobile-coordinator-anchor-left')).toBe('8px')
+  pickers.sync(false)
+  expect(menu.hasAttribute('data-mobile-coordinator-menu')).toBe(false)
+  expect(menu.style.getPropertyValue('--mobile-coordinator-anchor-left')).toBe('')
+})

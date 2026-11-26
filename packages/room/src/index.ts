@@ -77,7 +77,7 @@ import type {
   RoomHelp, RoomHelpLinkRequest, RoomHelpLinkResult,
   RoomCancelRequest, RoomCancelResult,
   RoomPrepareMemberRequest, RoomPrepareMemberResult,
-  RoomFailure, RoomSetCoordinatorRequest, RoomSetCoordinatorResult, RoomReconcileDeliveryRequest, RoomReconcileDeliveryResult, RoomInterruptedRequest, RoomInterruptedResult,
+  RoomFailure, RoomSetCoordinatorRequest, RoomSetCoordinatorResult, RoomInterruptedRequest, RoomInterruptedResult,
   RoomGetStateRequest, RoomGetStateResult,
   RoomInviteRequest, RoomInviteResult,
   RoomIsRoomRequest,
@@ -1406,9 +1406,9 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     if (autoContinueRounds(view).length > 0) {
       void this.ensureLive(request.sessionId).catch((error: unknown) => { this.ctx.logger.warn(`room: auto-continue after restart failed: ${String(error)}`) })
     }
-    // The core settled, reconciled or lost a round the journal still shows
-    // open (a reconcile on the members page, say): a live room's records
-    // catch up now; a cold one on its next live access.
+    // The core settled, recovered or lost a round the journal still shows
+    // open: a live room's records catch up now; a cold one on its next live
+    // access.
     const live = this.ctx.sessions.get(request.sessionId)
     if (live !== undefined && this.engine.behindCore(request.sessionId, loaded.state)) {
       void this.engine.recover(live).catch((error: unknown) => { this.ctx.logger.warn(`room: catching up with the core failed: ${String(error)}`) })
@@ -1433,8 +1433,8 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     if (executions === undefined) return undefined
     return Promise.all(executions.map(async (execution) => {
       if (execution.executionId === undefined || execution.childSessionId === undefined) return execution
-      const steerCapability = facade?.steerCapability?.(String(execution.childSessionId), execution.executionId)
-      const base = steerCapability === undefined ? execution : { ...execution, steerCapability }
+      const capabilities = facade?.capabilitiesOf?.(String(execution.childSessionId), execution.executionId)
+      const base = capabilities === undefined ? execution : { ...execution, steerCapability: capabilities.steer }
       if (typeof facade?.readExecution !== 'function') return base
       try {
         const reading = await facade.readExecution(String(execution.childSessionId), execution.executionId)
@@ -1669,27 +1669,16 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     const member = loaded.state.members.find(member => member.name === request.name)
     if (member?.kind !== 'cli' || member.provider === undefined) return { ok: false, error: { code: 'member-not-found' } }
     const family = probeLocalAgent(this.ctx)
-    if (family?.prepareMember === undefined) return { ok: false, error: { code: 'coordinator-not-ready', message: 'Native preparation is unavailable in this family core' } }
+    const child = member.childSessionId ?? memberId(loaded.session.snapshotEvents(), member)
+    if (family?.capabilitiesOf?.(child, undefined, member.provider).prepare !== true) return { ok: false, error: { code: 'coordinator-not-ready', message: 'Native preparation is unavailable in this family core' } }
     try {
-      const childSessionId = await family.prepareMember(request.sessionId, member.provider, member.childSessionId ?? memberId(loaded.session.snapshotEvents(), member), {
+      const childSessionId = await family.prepareMember!(request.sessionId, member.provider, child, {
         ...member.cwd === undefined ? {} : { cwd: member.cwd }, ...member.model === undefined ? {} : { model: member.model }, ...member.effort === undefined ? {} : { effort: member.effort },
       })
       loaded.session.append('room/member-updated', { name: member.name, childSessionId: SessionId(childSessionId) })
       await this.ctx.sessions.flush(loaded.session)
       return { ok: true, value: { childSessionId } }
     } catch (error) { return { ok: false, error: { code: 'coordinator-not-ready', message: String(error) } } }
-  }
-
-  /**
-   * COMPAT(restart-recovery consolidation, remove one release after): the
-   * retired reconciliation, for a page that has not reloaded. A round a
-   * restart cut off is closed, never `uncertain`, so nothing is left to
-   * reconcile.
-   * @deprecated the member checks and continues on its own.
-   */
-  @Remote('reconcileDelivery')
-  async reconcileDelivery(_request: RoomReconcileDeliveryRequest): Promise<RoomReconcileDeliveryResult> {
-    return { ok: false, error: { code: 'delivery-not-uncertain' } }
   }
 
   /**
@@ -1766,8 +1755,8 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       const refreshedAgent = this.ctx.agents.get(request.sessionId)
       if (refreshedAgent?.status === 'running' || (refreshedAgent?.inbox?.nextTurn.length ?? 0) > 0 || (refreshedAgent?.inbox?.nextStep.length ?? 0) > 0 || this.engine.hasPending(loaded.session, previous.name) || this.engine.hasPending(loaded.session, candidate.name)) return { ok: false, error: { code: 'coordinator-busy' } }
       if (candidate.kind === 'cli') {
-        const family = this.ctx.get('localAgent') as { canCoordinateRoom?: (id: string) => boolean } | undefined
-        if (candidate.childSessionId === undefined || family?.canCoordinateRoom?.(candidate.childSessionId) !== true) return { ok: false, error: { code: 'coordinator-not-ready', message: 'The member coordination tool channel is unavailable' } }
+        const family = this.ctx.get('localAgent') as { capabilitiesOf?: (id: string) => { coordinate: boolean } } | undefined
+        if (candidate.childSessionId === undefined || family?.capabilitiesOf?.(candidate.childSessionId).coordinate !== true) return { ok: false, error: { code: 'coordinator-not-ready', message: 'The member coordination tool channel is unavailable' } }
       }
       for (const participant of [previous, candidate]) {
         if (participant.kind !== 'cli') continue

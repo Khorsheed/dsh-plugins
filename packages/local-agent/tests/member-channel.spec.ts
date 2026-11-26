@@ -1,6 +1,8 @@
-import { mkdtempSync } from 'node:fs'
+import { existsSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { connect, createServer } from 'node:net'
+import type { LocalAgentRegistry } from '../src/index.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
@@ -307,3 +309,87 @@ describe('LocalAgentRegistry.memberToolsStale', () => {
   })
 })
 
+
+
+describe('MemberChannel socket lifecycle', () => {
+  function channelContext(): { ctx: Context; registry: LocalAgentRegistry } {
+    return {
+      ctx: { logger: { warn: vi.fn() } } as unknown as Context,
+      registry: {
+        setMemberBridgeAvailable: vi.fn(),
+        setMemberToolsCheck: vi.fn(),
+        setMemberToolsFace: vi.fn(),
+      } as unknown as LocalAgentRegistry,
+    }
+  }
+
+  it('does not replace a live listener or delete it when another host exits', async () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'member-channel-owner-')), 'member.sock')
+    const first = new MemberChannel(channelContext().ctx, channelContext().registry, path)
+    const second = new MemberChannel(channelContext().ctx, channelContext().registry, path)
+    try {
+      await first.start()
+      expect(existsSync(path)).toBe(true)
+      await second.start()
+      expect(existsSync(path)).toBe(true)
+      await second.dispose()
+      expect(existsSync(path)).toBe(true)
+      await first.dispose()
+      expect(existsSync(path)).toBe(false)
+    } finally {
+      await Promise.all([first.dispose(), second.dispose()])
+    }
+  })
+
+  async function canConnect(path: string): Promise<boolean> {
+    return await new Promise<boolean>((resolve) => {
+      const socket = connect(path)
+      socket.once('connect', () => { socket.destroy(); resolve(true) })
+      socket.once('error', () => { socket.destroy(); resolve(false) })
+    })
+  }
+
+  it('keeps one live owner across simultaneous starts and a non-owner exit', async () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'member-channel-race-')), 'member.sock')
+    const first = new MemberChannel(channelContext().ctx, channelContext().registry, path)
+    const second = new MemberChannel(channelContext().ctx, channelContext().registry, path)
+    try {
+      await Promise.all([first.start(), second.start()])
+      const firstOwned = (first as unknown as { server?: object }).server !== undefined
+      const owner = firstOwned ? first : second
+      const nonOwner = firstOwned ? second : first
+      await nonOwner.dispose()
+      expect(await canConnect(path)).toBe(true)
+      await owner.dispose()
+      expect(existsSync(path)).toBe(false)
+    } finally {
+      await Promise.all([first.dispose(), second.dispose()])
+    }
+  })
+
+  it('cancels an in-flight start on dispose and never resurrects the socket', async () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'member-channel-dispose-')), 'member.sock')
+    const channel = new MemberChannel(channelContext().ctx, channelContext().registry, path)
+    const starting = channel.start()
+    await channel.dispose()
+    await starting
+    expect(existsSync(path)).toBe(false)
+    await channel.start()
+    expect(existsSync(path)).toBe(false)
+  })
+
+  it('replaces a stale socket left by a crashed host', async () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'member-channel-stale-')), 'member.sock')
+    const orphan = createServer()
+    await new Promise<void>(resolve => { orphan.listen(path, () => { resolve() }) })
+    await new Promise<void>(resolve => { orphan.close(() => { resolve() }) })
+    const channel = new MemberChannel(channelContext().ctx, channelContext().registry, path)
+    try {
+      await channel.start()
+      expect(existsSync(path)).toBe(true)
+    } finally {
+      await channel.dispose()
+    }
+    expect(existsSync(path)).toBe(false)
+  })
+})

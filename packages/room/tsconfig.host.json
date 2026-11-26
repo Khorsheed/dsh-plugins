@@ -24,6 +24,7 @@
     "src/jobs.ts",
     "src/helps.ts",
     "src/messaging.ts",
+    "src/member-prompt.ts",
     "src/report-gate.ts",
     "src/decisions.ts",
     "src/help.ts",

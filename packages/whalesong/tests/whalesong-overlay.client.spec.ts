@@ -161,24 +161,43 @@ describe('createWhalesongOverlay', () => {
     expect(container?.style.left).toBe('24px') // fallback anchor
   })
 
-  it('coalesces mutation bursts into one sync per throttle window', async () => {
-    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000)
-    overlay = createWhalesongOverlay(document)
-    expect(document.body.querySelector('div')?.style.left).toBe('24px') // fallback initially
-    const svg = mountFish(document)
-    mockRect(svg, { left: 10, top: 20, width: 24, height: 18 })
-    await new Promise(resolve => setTimeout(resolve, 0)) // delivery 1: sync → fish
-    expect(document.body.querySelector('div')?.style.left).toBe('22px')
-    now.mockReturnValue(1_050) // 50ms later — inside the throttle window
-    svg.remove()
-    await new Promise(resolve => setTimeout(resolve, 0)) // delivery 2: throttled
-    expect(document.body.querySelector('div')?.style.left).toBe('22px') // still the fish position
-    now.mockReturnValue(1_400) // outside the window again
-    const second = mountFish(document)
-    mockRect(second, { left: 60, top: 20, width: 24, height: 18 })
-    await new Promise(resolve => setTimeout(resolve, 0)) // delivery 3: re-syncs
-    expect(document.body.querySelector('div')?.style.left).toBe('72px')
-    vi.restoreAllMocks()
+  it('coalesces mutation bursts into one frame without polling or observing its own writes', async () => {
+    const frames = new Map<number, FrameRequestCallback>()
+    let next = 0
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { frames.set(++next, callback); return next })
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => { frames.delete(id) })
+    const interval = vi.spyOn(window, 'setInterval')
+    try {
+      overlay = createWhalesongOverlay(document)
+      expect(interval).not.toHaveBeenCalled()
+      expect(document.body.querySelector('div')?.style.left).toBe('24px')
+      const svg = mountFish(document)
+      mockRect(svg, { left: 10, top: 20, width: 24, height: 18 })
+      const measure = vi.mocked(svg.getBoundingClientRect)
+      await new Promise(resolve => setTimeout(resolve, 0))
+      svg.setAttribute('data-extra', '1')
+      await new Promise(resolve => setTimeout(resolve, 0))
+      expect(frames.size).toBe(1)
+      expect(measure).not.toHaveBeenCalled()
+      const [id, callback] = frames.entries().next().value as [number, FrameRequestCallback]
+      frames.delete(id)
+      callback(0)
+      expect(document.body.querySelector('div')?.style.left).toBe('22px')
+      expect(measure).toHaveBeenCalledTimes(1)
+      await new Promise(resolve => setTimeout(resolve, 0))
+      expect(frames.size).toBe(0)
+      svg.remove()
+      const second = mountFish(document)
+      mockRect(second, { left: 60, top: 20, width: 24, height: 18 })
+      await new Promise(resolve => setTimeout(resolve, 0))
+      expect(frames.size).toBe(1)
+      const [nextId, nextCallback] = frames.entries().next().value as [number, FrameRequestCallback]
+      frames.delete(nextId)
+      nextCallback(0)
+      expect(document.body.querySelector('div')?.style.left).toBe('72px')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('dispose removes the container', () => {

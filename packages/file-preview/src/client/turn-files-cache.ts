@@ -22,20 +22,28 @@ import type { FilePreviewRemote } from './contract.ts'
  */
 export function createTurnFilesLoader(remote: FilePreviewRemote) {
   const cache = new Map<string, Map<number, readonly FilePreviewTurnFile[]>>()
+  const pending = new Map<string, Promise<Map<number, readonly FilePreviewTurnFile[]>>>()
   return (sessionId: SessionId, turn: number): Promise<readonly FilePreviewTurnFile[]> => {
     const sessionCache = cache.get(sessionId)
     if (sessionCache !== undefined && sessionCache.has(turn)) {
       return Promise.resolve(sessionCache.get(turn) ?? [])
     }
-    return remote.turnFiles(sessionId).then((result) => {
-      const merged = cache.get(sessionId) ?? new Map<number, readonly FilePreviewTurnFile[]>()
-      if (result.ok) {
-        for (const group of result.value.turns) merged.set(group.turn, group.files)
-      }
+    let request = pending.get(sessionId)
+    if (request === undefined) {
+      request = remote.turnFiles(sessionId).then((result) => {
+        const merged = cache.get(sessionId) ?? new Map<number, readonly FilePreviewTurnFile[]>()
+        if (result.ok) {
+          for (const group of result.value.turns) merged.set(group.turn, group.files)
+        }
+        cache.set(sessionId, merged)
+        return merged
+      }).finally(() => { pending.delete(sessionId) })
+      pending.set(sessionId, request)
+    }
+    return request.then((merged) => {
       // Pin the requested turn's resolution (possibly empty) so the same card
       // never refetches; newer turns still trigger one refetch each.
       if (!merged.has(turn)) merged.set(turn, [])
-      cache.set(sessionId, merged)
       return merged.get(turn) ?? []
     })
   }

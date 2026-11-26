@@ -22,4 +22,4 @@ Status: implemented
 
 ## Consequences
 
-宿主尚未提供展示元数据时，标题识别仍是经过检查的 DOM 降级适配；未知贡献保持可见。iOS 原生设置和第三方弹窗保留各自导航手势。历史 Remote stream frame 报错需要与展示改动独立定位：本次通过公网分别用 WebKit 和 Chromium 重新打开用户反馈的 Room 均成功，所以本次改动不宣称修复了未观察到的现场问题。
+宿主尚未提供展示元数据时，标题识别仍是经过检查的 DOM 降级适配；[后续的溢出决策](../feature/2026-11-26-mobile-session-action-overflow.zh.md)收纳已命名动作，未命名的未知贡献保持可见。iOS 原生设置和第三方弹窗保留各自导航手势。历史 Remote stream frame 报错需要与展示改动独立定位：本次通过公网分别用 WebKit 和 Chromium 重新打开用户反馈的 Room 均成功，所以本次改动不宣称修复了未观察到的现场问题。

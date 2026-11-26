@@ -22,6 +22,7 @@ function stubChild(): SubprocessHandle {
   stdout.push('• 4\n')
   stdout.push(null)
   const stderr = new Readable({ read() {} })
+  stderr.push('To resume this session: kimi -r session_01234567-89ab-cdef-8123-456789abcdef\n')
   stderr.push(null)
   return {
     pid: 4242,
@@ -57,6 +58,7 @@ function mount(intent: unknown): {
   provider: KimiCliProvider
   specs: SubprocessSpawnSpec[]
   homeDir: string
+  recordDelegation: ReturnType<typeof vi.fn>
 } {
   const homeDir = mkdtempSync(join(tmpdir(), 'kimi-container-'))
   const ctx = new Context()
@@ -72,7 +74,7 @@ function mount(intent: unknown): {
     homeDir: () => homeDir,
     get: () => ({ displayName: 'Kimi' }),
     takeDelegationIntent: () => intent,
-    recordDelegation: () => {},
+    recordDelegation: vi.fn(),
     getDelegation: () => undefined,
     recordRoundSettled: () => {},
     reportRunProgress: () => {},
@@ -94,14 +96,15 @@ function mount(intent: unknown): {
     },
   } as never)
   ctx.provide('logger', { warn: () => {}, info: () => {} } as never)
-  return { provider: new KimiCliProvider(ctx), specs, homeDir }
+  return { provider: new KimiCliProvider(ctx), specs, homeDir, recordDelegation: ctx.get('localAgent').recordDelegation as ReturnType<typeof vi.fn> }
 }
 
 describe('kimi container exec target', () => {
   it('wraps the fresh argv in docker exec and forwards the scoped home by name', async () => {
-    const { provider, specs, homeDir } = mount({ kind: 'fresh', exec: TARGET })
+    const { provider, specs, homeDir, recordDelegation } = mount({ kind: 'fresh', exec: TARGET })
     const run = await provider.start(request())
     await run.result
+    await vi.waitFor(() => expect(recordDelegation).toHaveBeenCalledWith(expect.objectContaining({ exec: TARGET })))
     expect(specs[0]?.argv).toEqual([
       'docker', 'exec', '-w', '/workspace', '-e', 'KIMI_CODE_HOME', 'dsh-lab-unit',
       'kimi', '-p', '回答 2+2',

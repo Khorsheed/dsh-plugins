@@ -374,32 +374,84 @@ export function turnEndDefinition(key: string) {
 /** How a mode hands one Turn's summary: data only, read when the Turn ended (null: nothing to show). */
 export type TurnSummaryLoader = (turn: { readonly sessionId: string; readonly turn: number }) => Promise<TurnSummary | null>
 
+/** The connection facts a summary reader needs, without owning the transport. */
+export interface TurnSummaryConnection {
+  readonly state: {
+    getSnapshot(): 'connected' | 'connecting' | 'disconnected' | undefined
+    subscribe(listener: () => void): () => void
+  }
+}
+
 /** The props of a summary Turn-tail entry. */
 export type TurnSummaryTailProps = CardFace & TurnOwnerLike & {
   readonly sessionId?: string
   readonly turnKey: string
   readonly kind: string
   readonly load: TurnSummaryLoader
+  readonly connection?: TurnSummaryConnection
 }
 
-/** The Turn tail of a mode that summarizes its own Turns: the summary card, read when the Turn ends and again on a write. */
+/** The Turn tail of a mode that summarizes its own Turns: connected reads settle once, while offline writes coalesce until recovery. */
 export function TurnSummaryTail(props: TurnSummaryTailProps): ReactNode {
   const state = record(props.turn.data.get(props.turnKey)) as TurnEndState | null
   const sessionId = props.sessionId
   const turn = state?.turn
   const ended = state?.ended === true
-  const { load, kind } = props
+  const { load, kind, connection } = props
   const [summary, setSummary] = useState<TurnSummary | null>(null)
   useEffect(() => {
     if (!ended || sessionId === undefined || turn === undefined) return
     let alive = true
-    const read = (): void => { void load({ sessionId, turn }).then(value => { if (alive) setSummary(value) }, () => {}) }
+    let online = connection === undefined || connection.state.getSnapshot() === 'connected'
+    let started = false
+    let reading = false
+    let requested = true
+    let settleRemaining = true
+    let again: ReturnType<typeof setTimeout> | undefined
+    const read = (): void => {
+      if (!online || reading || !requested) return
+      started = true
+      reading = true
+      requested = false
+      void load({ sessionId, turn }).then(value => { if (alive) setSummary(value) }, () => {}).finally(() => {
+        reading = false
+        if (alive) read()
+      })
+    }
+    const settle = (): void => {
+      if (!online || !settleRemaining || again !== undefined) return
+      // The report can settle a moment after the Turn's end event, but never
+      // overlap a slow read or keep retrying while the transport is down.
+      again = setTimeout(() => {
+        again = undefined
+        settleRemaining = false
+        requested = true
+        read()
+      }, 1500)
+    }
+    const request = (): void => { requested = true; read() }
+    const offConnection = connection?.state.subscribe(() => {
+      online = connection.state.getSnapshot() === 'connected'
+      if (!online) {
+        if (again !== undefined) clearTimeout(again)
+        again = undefined
+        return
+      }
+      requested = true
+      if (started) settleRemaining = false
+      read()
+      settle()
+    })
     read()
-    // The report can settle a moment after the Turn's end event.
-    const again = setTimeout(read, 1500)
-    const stop = subscribeWrites(kind, read)
-    return () => { alive = false; clearTimeout(again); stop() }
-  }, [ended, sessionId, turn, load, kind])
+    settle()
+    const stop = subscribeWrites(kind, request)
+    return () => {
+      alive = false
+      if (again !== undefined) clearTimeout(again)
+      offConnection?.()
+      stop()
+    }
+  }, [ended, sessionId, turn, load, kind, connection])
   if (summary === null || summary.rows.length === 0) return null
   return <SummaryCard copy={props.copy()} summary={summary} go={props.go()} />
 }
@@ -410,13 +462,13 @@ export function TurnSummaryTail(props: TurnSummaryTailProps): ReactNode {
  * @param effect - the context's `ctx.effect`.
  * @param slots - the slot registry.
  * @param conversation - reads `uiConversation` once the tail seat exists.
- * @param options - the owner, its tab kind, locale, face and loader.
+ * @param options - the owner, its tab kind, locale, face, loader and optional connection state.
  */
 export function registerTurnSummary(
   effect: (body: () => () => void, label: string) => void,
   slots: SlotsLike,
   conversation: () => ConversationLike | undefined,
-  options: { readonly owner: string; readonly kind: string; readonly locale?: string; readonly face: () => CardFace; readonly load: TurnSummaryLoader; readonly order?: number },
+  options: { readonly owner: string; readonly kind: string; readonly locale?: string; readonly face: () => CardFace; readonly load: TurnSummaryLoader; readonly connection?: TurnSummaryConnection | undefined; readonly order?: number },
 ): void {
   const turnKey = `${options.owner}/summary`
   effect(() => slots.inject('conversation.chat.turnTail', () => {
@@ -428,7 +480,7 @@ export function registerTurnSummary(
       id: turnKey,
       order: options.order ?? 40,
       ...(options.locale === undefined ? {} : { locale: options.locale }),
-      inject: () => ({ ...options.face(), turnKey, kind: options.kind, load: options.load }),
+      inject: () => ({ ...options.face(), turnKey, kind: options.kind, load: options.load, connection: options.connection }),
     }, TurnSummaryTail)
     return () => { disposeEntry(); disposeDefinition() }
   }), `${options.owner}: turn summary`)

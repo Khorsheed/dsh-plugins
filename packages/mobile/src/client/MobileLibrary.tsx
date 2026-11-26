@@ -8,10 +8,10 @@ import { MobileIcon } from './MobileIcon.tsx'
 import { hasNativeAction, requestNativeAction } from './native.ts'
 import { MOBILE_STARTUP_MARK, afterMobilePaint, markMobileStartup } from './performance.ts'
 
-type Props = PropsLocale<'mobile'> & { rooms?: MobileRooms; navigation: NavigationCapabilities; onOpen: () => void; onBeforeOpen?: () => void; visible?: boolean }
+type Props = PropsLocale<'mobile'> & { rooms?: MobileRooms; navigation: NavigationCapabilities; onOpen: () => void; onBeforeOpen?: () => void; visible?: boolean; syncing?: boolean }
 
 /** Browse official metadata; the official workspace service remains the only navigation writer. */
-export function MobileLibrary({ rooms, navigation, onOpen, onBeforeOpen, visible = true, t }: Props) {
+export function MobileLibrary({ rooms, navigation, onOpen, onBeforeOpen, visible = true, syncing = false, t }: Props) {
   const reads = useMemo(() => new CatalogReads(), [navigation.sessions])
   const sessionFeed = navigation.sessions.list, workspaceFeed = navigation.workspaces.list
   // Official feeds may expose prototype methods. Keep their receiver and stable subscriptions.
@@ -68,7 +68,7 @@ export function MobileLibrary({ rooms, navigation, onOpen, onBeforeOpen, visible
               try { onBeforeOpen?.(); navigation.workspace.openSession(row.id); setError(false); onOpen() } catch { setError(true) }
             }}>
               <span data-mobile-session-copy><strong>{row.title || (row.blank ? t('newSession') : row.displayTitle)}</strong><SessionMetadata row={row} sessions={navigation.sessions} reads={reads} visible={visible && metadataReady} {...(rooms ? { rooms } : {})} t={t}/></span>
-              {row.running ? <span data-mobile-activity role="status">{t('running')}</span> : <time dateTime={new Date(row.updatedAt).toISOString()}>{new Date(row.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</time>}
+              {row.running ? <span data-mobile-activity role="status">{t(syncing ? 'syncing' : 'running')}</span> : <time dateTime={new Date(row.updatedAt).toISOString()}>{new Date(row.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</time>}
             </button>
           </li>)}</ul>}
         </section>

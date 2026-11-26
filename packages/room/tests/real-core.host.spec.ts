@@ -62,14 +62,15 @@ function newHostProcess(): void {
 }
 
 /** Mount the local-agent core (again, after a "crash") on a context that already carries the host and room. */
-const current: { registry?: LocalAgentRegistry; rounds: Round[]; suppressSettlement: boolean; reportedTotal?: TokenUsage } = { rounds: [], suppressSettlement: false }
+const current: { registry?: LocalAgentRegistry; rounds: Round[]; suppressSettlement: boolean; reportedTotal?: TokenUsage; cwd: string } = { rounds: [], suppressSettlement: false, cwd: '/home/user/work' }
 
-async function mountCore(ctx: Context, homes: string, rounds: Round[]): Promise<{ registry: LocalAgentRegistry; dispose: () => Promise<void> }> {
+async function mountCore(ctx: Context, homes: string, rounds: Round[], options: { prepareMember?: () => Promise<void>; cwd?: string } = {}): Promise<{ registry: LocalAgentRegistry; dispose: () => Promise<void> }> {
   const fiber = ctx.plugin(localAgent, { homesRoot: homes })
   await fiber.await()
   const registry = ctx.get('localAgent') as LocalAgentRegistry
   registry.register({
     name: 'fake', displayName: 'Fake', homeEnvVar: 'FAKE_HOME', delegationProvider: PROVIDER,
+    ...options.prepareMember === undefined ? {} : { prepareMember: options.prepareMember },
     records: { listSessions: async () => [] }, isAuthenticated: async () => true,
     modelBroker: { modelInfo: () => ({ choices: [], switchable: true }), configurationAdapter: () => ({
       validate: async () => {}, prepare: async () => ({ model: 'm' }), apply: async () => ({ model: 'm' }),
@@ -81,6 +82,7 @@ async function mountCore(ctx: Context, homes: string, rounds: Round[]): Promise<
   current.registry = registry
   current.rounds = rounds
   current.suppressSettlement = false
+  current.cwd = options.cwd ?? '/home/user/work'
   if (ctx.get('subagents') === undefined) {
     ctx.provide('subagents', {
       getProvider: (name: string) => name === PROVIDER ? { name } : undefined,
@@ -100,11 +102,11 @@ async function mountCore(ctx: Context, homes: string, rounds: Round[]): Promise<
 async function providerStart(registry: LocalAgentRegistry, ctx: Context, request: SubagentStartRequest, rounds: Round[]): Promise<SubagentRun> {
   const parentSessionId = String((request as unknown as { parent: { id: string } }).parent.id)
   const intent = registry.takeDelegationIntent(parentSessionId, PROVIDER) as LocalAgentDelegationIntent
-  const childSessionId = intent.childSessionId!
+  const childSessionId = intent.preparedMemberId ?? intent.childSessionId!
   const prompt = request.prompt.map(block => (block as { text?: string }).text ?? '').join('')
-  return registry.withMemberConfigurationRound({ childSessionId, provider: PROVIDER, parentSessionId, cwd: '/home/user/work' }, async () => {
+  return registry.withMemberConfigurationRound({ childSessionId, provider: PROVIDER, parentSessionId, cwd: current.cwd }, async () => {
     const child = ctx.sessions.get(SessionId(childSessionId))
-      ?? ctx.sessions.create(SessionId(childSessionId), { meta: { cwd: '/home/user/work', parentSession: SessionId(parentSessionId), origin: 'subagent', delegationDepth: 1 } } as never)
+      ?? ctx.sessions.create(SessionId(childSessionId), { meta: { cwd: current.cwd, parentSession: SessionId(parentSessionId), origin: 'subagent', delegationDepth: 1 } } as never)
     if (intent.kind === 'fresh') child.append('subagent/descriptor', { version: 1, mode: 'one-shot', provider: PROVIDER, label: 'Fake' } as never)
     const turn = child.snapshotEvents().filter(event => event.type === 'turn/start').length + 1
     openMirrorTurn(child, turn, 'exec')
@@ -116,7 +118,7 @@ async function providerStart(registry: LocalAgentRegistry, ctx: Context, request
       done = true
       appendMirrorStep(child, turn, 1, { blocks: [{ kind: 'text', text: `answer to ${prompt.slice(-12)}` }], usage: { inputTokens: 10, outputTokens: 2 } as TokenUsage }, { provider: PROVIDER, model: 'm' })
       closeMirrorTurn(child, turn, stop, 'stopped')
-      if (intent.kind === 'fresh') registry.recordDelegation({ childSessionId, provider: PROVIDER, parentSessionId, cliSessionId: 'native', cwd: '/home/user/work' })
+      if (intent.kind === 'fresh') registry.recordDelegation({ childSessionId, provider: PROVIDER, parentSessionId, cliSessionId: 'native', cwd: current.cwd })
       void registry.syncChildSession(child).then(() => {
         registry.recordRoundSettled(childSessionId, { observedModel: 'm', ...current.reportedTotal === undefined ? {} : { providerReportedUsage: current.reportedTotal } })
         settle({ stopReason: stop, output: [{ type: 'text', text: `answer to ${prompt.slice(-12)}` }] })
@@ -128,7 +130,7 @@ async function providerStart(registry: LocalAgentRegistry, ctx: Context, request
   }, request.signal, intent.onAdmitted, intent.execution)
 }
 
-async function mount() {
+async function mount(options: { prepareMember?: () => Promise<void>; cwd?: string } = {}) {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
   await ctx.plugin(CommandRuntime)
@@ -138,11 +140,11 @@ async function mount() {
   stubAgents(ctx)
   const homes = mkdtempSync(join(tmpdir(), 'room-real-core-homes-'))
   const rounds: Round[] = []
-  const core = await mountCore(ctx, homes, rounds)
+  const core = await mountCore(ctx, homes, rounds, options)
   const roomFiber = ctx.plugin(RoomService)
   await roomFiber.await()
   const service = ctx.get('room') as RoomService
-  const sessionId = await createRoom(ctx, service)
+  const sessionId = await createRoom(ctx, service, options.cwd === undefined ? {} : { cwd: options.cwd })
   mounted.push(async () => { await persistence.dispose() })
   const room = () => ctx.sessions.get(sessionId)!
   const stored = async (id: string): Promise<readonly SessionEvent[]> => {
@@ -227,6 +229,22 @@ async function releasedLog(bench: Bench, childSessionId: string, ends: number): 
 }
 
 describe('room on the real local-agent core', () => {
+  it('prepares a newly invited coordinator from its roster provider before any binding or paid round', async () => {
+    const prepare = vi.fn(async () => {})
+    const bench = await mount({ prepareMember: prepare, cwd: mkdtempSync(join(tmpdir(), 'room-prepare-cwd-')) })
+    const ada = await invite(bench)
+    expect(bench.core.registry.capabilitiesOf(ada).prepare).toBe(false)
+    expect(await bench.service.setCoordinator({ sessionId: bench.sessionId, memberId: ada, expectedRevision: 0 })).toMatchObject({ ok: true, value: { memberId: ada, revision: 1 } })
+    expect(prepare).toHaveBeenCalledTimes(1)
+    expect(bench.rounds).toHaveLength(0)
+
+    await bench.service.postMessage({ sessionId: bench.sessionId, text: '@ada first task' })
+    await roundsReach(bench, 1)
+    expect(bench.rounds[0]).toMatchObject({ kind: 'fresh', childSessionId: ada })
+    bench.rounds[0]!.release()
+    await bench.service.engine.idle()
+  })
+
   it('a human dispatch runs as one recorded execution: cause, key, executionId and childTurn line up', async () => {
     const bench = await mount()
     const ada = await invite(bench)

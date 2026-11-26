@@ -2,6 +2,7 @@
 
 ## 未发布
 
+- 修复发布产物加载 provider 时误读 token-meter TypeScript 源码的问题，官方上下文压力投影现随包内联，token-meter 可用或缺席都不影响入口加载。
 - 修复 Desktop 把 Electron 入口误当成 DSH CLI 的问题，版本检测与委派启动改用 Desktop 自带的官方 CLI。
 - 子 DSH 可沿用当前实例的 DeepSeek 网页登录，不再要求另外配置 API Key；账号 token 仅通过私有启动环境传递，不写入子 profile 或凭据库。账号路线需要宿主 0.2.2-rc.2 或更新版本。
 

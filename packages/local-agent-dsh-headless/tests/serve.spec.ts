@@ -142,6 +142,7 @@ async function makeHandle(
     options: options.agentOptions ?? {},
     session,
     inbox: stubInbox(),
+    model: { current: () => undefined, select: () => {} },
     status: 'idle',
     ctx: agentCtx,
     cancel: (cause: { kind?: string }) => { trace.cancels.push(cause) },

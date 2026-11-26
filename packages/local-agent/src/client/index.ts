@@ -323,7 +323,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     renderMemberInbox: id => createElement(MemberInboxView, { key: id, face: inboxFace(id), t: ctx.locale.bind(NS) }),
     renderHarnessModelPicker: (name, props) => createElement(HarnessModelPicker, { ...props, key: name, face: directoryFace(name), t: ctx.locale.bind(NS) }),
     renderMemberConfiguration: id => createElement(MemberConfiguration, { key: id, store: configurations.get(id), diagnostics: outputs.diagnostics, t: ctx.locale.bind(NS) }),
-    renderMemberModelPicker: (id, props) => createElement(HarnessModelPicker, { ...props, key: `member:${id}`, face: memberDirectoryFace(id), t: ctx.locale.bind(NS) }),
+    renderMemberModelPicker: (id, props) => createElement(HarnessModelPicker, { ...props, autoSelect: false, key: `member:${id}`, face: memberDirectoryFace(id), t: ctx.locale.bind(NS) }),
     readMemberSelection: async (id) => {
       try {
         const state = await configurations.get(id).face.read(id)

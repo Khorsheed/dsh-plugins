@@ -55,6 +55,7 @@ function mount(intent: LocalAgentDelegationIntent | undefined): {
   capture: Capture
   homeDir: string
   member: ReturnType<typeof vi.fn>
+  recordDelegation: ReturnType<typeof vi.fn>
 } {
   const homeDir = mkdtempSync(join(tmpdir(), 'dsh-container-'))
   const capture: Capture = {}
@@ -66,7 +67,7 @@ function mount(intent: LocalAgentDelegationIntent | undefined): {
   ctx.provide('localAgent', {
     homeDir: () => homeDir,
     takeDelegationIntent: () => intent,
-    recordDelegation: () => {},
+    recordDelegation: vi.fn(),
     getDelegation: () => undefined,
     recordRoundSettled: () => {},
     get: () => undefined,
@@ -96,7 +97,7 @@ function mount(intent: LocalAgentDelegationIntent | undefined): {
   ctx.provide('logger', { warn: () => {}, info: () => {} })
   // `cliLaunch` is the existing knob for naming the CLI entry: on the host it
   // replicates this process, in a unit it is the image's own `dsh`.
-  return { provider: new DshCliProvider(ctx, { cliLaunch: ['dsh'] }), capture, homeDir, member }
+  return { provider: new DshCliProvider(ctx, { cliLaunch: ['dsh'] }), capture, homeDir, member, recordDelegation: ctx.get('localAgent').recordDelegation as ReturnType<typeof vi.fn> }
 }
 
 function request(): unknown {
@@ -110,9 +111,10 @@ function request(): unknown {
 
 describe('dsh container exec target', () => {
   it('wraps the fresh argv in docker exec, forwarding the key and the proxy flag by name', async () => {
-    const { provider, capture, homeDir, member } = mount({ kind: 'fresh', exec: TARGET })
+    const { provider, capture, homeDir, member, recordDelegation } = mount({ kind: 'fresh', exec: TARGET })
     const run = await provider.start(request() as never)
     await run.result
+    expect(recordDelegation).toHaveBeenCalledWith(expect.objectContaining({ exec: TARGET }))
     const argv = capture.argv as readonly string[]
     // Names are sorted, so the flag block is stable; the session id and task
     // stay wherever the CLI argv puts them.

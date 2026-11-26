@@ -388,12 +388,35 @@ export interface LocalAgentScopeStatus {
   effectiveSettings?: LocalAgentEffectiveSettingsFace
 }
 
+export interface EvalExecutionRequest {
+  readonly parentSessionId: string
+  readonly provider: string
+  readonly member: {
+    readonly childSessionId: string
+    readonly create?: EvalDelegationOptions
+  }
+  readonly input: readonly { type: 'text'; text: string }[]
+  /** Continuation only: fail before launch unless the delegation recorded this exact container target. */
+  readonly requiredExec?: { container: string; workdir: string; env?: Record<string, string> }
+  readonly caller?: 'api'
+  readonly label?: string
+  readonly signal?: AbortSignal
+  readonly on?: {
+    progress?(event: DelegationProgress): void
+  }
+}
+
+export interface EvalExecutionHandle {
+  readonly executionId: string
+  readonly started: Promise<DelegationRun>
+  readonly settled: Promise<unknown>
+}
+
 /** The localAgent verbs the run loop uses. */
 export interface LocalAgentFace {
   supportsMemberConfiguration?(provider: string): boolean
   runConfiguration?(run: object): DelegationConfiguration | undefined
-  start(parentSessionId: string, provider: string, prompt: Array<{ type: 'text'; text: string }>, options?: EvalDelegationOptions): Promise<DelegationRun>
-  resume(parentSessionId: string, provider: string, childSessionId: string, prompt: Array<{ type: 'text'; text: string }>, options?: EvalDelegationOptions): Promise<DelegationRun>
+  run(request: EvalExecutionRequest): Promise<EvalExecutionHandle>
   cancel(childSessionId: string): boolean
   /** Harness lookup (name → delegationProvider); absent harness = undefined. */
   get(name: string): { delegationProvider?: string } | undefined

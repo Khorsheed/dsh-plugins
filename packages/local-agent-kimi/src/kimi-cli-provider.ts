@@ -43,12 +43,12 @@ import {
   closeMirrorTurn,
   openMirrorTurn,
 } from '@khorsheed/dsh-local-agent'
-import type { DelegationExecTarget, LocalAgentToolCalls, LocalAgentAppliedConfiguration } from '@khorsheed/dsh-local-agent/types'
+import type { DelegationExecTarget, LocalAgentToolCalls, LocalAgentAppliedConfiguration, RoomMemberMessageGate } from '@khorsheed/dsh-local-agent/types'
 import { MEMBER_BRIDGE_SOCKET_ENV, MEMBER_BRIDGE_TOKEN_ENV } from '@khorsheed/dsh-local-agent/types'
 import { LiveChannelUnavailableError } from './live-driver.ts'
 import type { KimiAcpLiveDriver } from './live-driver.ts'
 import type { KimiModelBroker } from './model-broker.ts'
-import { injectMemberBridge, memberBridgeServerKey, removeMemberBridge } from './member-bridge-config.ts'
+import { injectMemberBridge, MEMBER_BRIDGE_SERVER_KEY } from './member-bridge-config.ts'
 import { ensureKimiEndpointProvider, KIMI_MANAGED_BASE_URL, readKimiBaseUrl } from './provision.ts'
 import { endpointAuthEnv, hasEndpointCredential, type KimiEndpointAuth } from './endpoint-auth.ts'
 import { kimiExecConfiguration } from './model-configuration.ts'
@@ -151,6 +151,8 @@ export class KimiCliProvider implements SubagentProvider {
      * the managed provider by the pre-spawn config surgery.
      */
     private readonly endpoint?: (scopeHome: string) => Promise<KimiEndpointAuth>,
+    /** Version probe used only when this composition serves member tools. */
+    private readonly memberCliVersion?: (scopeHome: string) => Promise<string | undefined>,
   ) {}
 
   /**
@@ -173,20 +175,17 @@ export class KimiCliProvider implements SubagentProvider {
   }
 
   /**
-   * Register one run with the member channel and declare the bridge MCP server
-   * in the scoped home's mcp.json (per-run entry, socket + token in its env).
-   * Returns the release handle, or undefined when the mounted core
-   * predates the member channel (declare-and-degrade: the run proceeds
-   * exactly as before). Token-only auth: host 0.1.5 removed the child pid the
-   * parentage cross-check used; the per-run token is the sole credential (see
-   * the package README's threat model). `release` invalidates the token and
-   * prunes the config entry on any settle path.
+   * Register one run with the member channel and declare the bridge's static
+   * coordinates in the scoped home's mcp.json. The run's token travels in the
+   * CLI process environment, so concurrent runs cannot overwrite each other's
+   * identity in the shared file. Returns that environment and the token's
+   * release handle, or undefined when the mounted core predates the channel.
    */
   private memberRun(
     childSessionId: string,
     parentSessionId: string,
     homeDir: string,
-  ): { release(): void } | undefined {
+  ): { env: Record<string, string>; release(): void } | undefined {
     const registry = this.ctx.localAgent
     if (
       typeof registry.registerMemberRun !== 'function'
@@ -194,11 +193,13 @@ export class KimiCliProvider implements SubagentProvider {
       || typeof registry.memberBridgeCommand !== 'function'
     ) return undefined
     const token = registry.registerMemberRun({ childSessionId, parentSessionId, provider: this.name })
-    const key = memberBridgeServerKey(token)
+    const env = {
+      [MEMBER_BRIDGE_SOCKET_ENV]: registry.memberBridgeSocketPath(),
+      [MEMBER_BRIDGE_TOKEN_ENV]: token,
+    }
     try {
-      injectMemberBridge(homeDir, key, registry.memberBridgeCommand(), {
-        [MEMBER_BRIDGE_SOCKET_ENV]: registry.memberBridgeSocketPath(),
-        [MEMBER_BRIDGE_TOKEN_ENV]: token,
+      injectMemberBridge(homeDir, MEMBER_BRIDGE_SERVER_KEY, registry.memberBridgeCommand(), {
+        [MEMBER_BRIDGE_SOCKET_ENV]: env[MEMBER_BRIDGE_SOCKET_ENV],
       })
     } catch (error: unknown) {
       registry.unregisterMemberRun(token)
@@ -207,15 +208,11 @@ export class KimiCliProvider implements SubagentProvider {
     }
     let released = false
     return {
+      env,
       release: () => {
         if (released) return
         released = true
         registry.unregisterMemberRun(token)
-        try {
-          removeMemberBridge(homeDir, key)
-        } catch (error: unknown) {
-          this.ctx.logger.warn(`subagent-kimi: member bridge config cleanup failed: ${error instanceof Error ? error.message : String(error)}`)
-        }
       },
     }
   }
@@ -231,7 +228,7 @@ export class KimiCliProvider implements SubagentProvider {
     const scope = intent?.scope
     const homeDir = this.ctx.localAgent.homeDir('kimi', scope)
     // The effective cwd: the caller's override (the staged intent's `cwd`,
-    // riding DelegationCallOptions.cwd) when present, else the parent
+    // riding member.create.cwd) when present, else the parent
     // session's workspace — the behavior before overrides existed.
     const cwd = resolveChildCwd(request.parent.session.header.cwd, intent?.cwd)
     if (cwd === undefined) {
@@ -242,6 +239,20 @@ export class KimiCliProvider implements SubagentProvider {
     // the in-container scoped home fails before any session record is made.
     const exec = intent?.exec
     if (exec !== undefined) containerScopedHome(exec, 'KIMI_CODE_HOME', 'subagent-kimi')
+    const room = this.ctx.get('room') as RoomMemberMessageGate | undefined
+    const inRoom = await room?.isRoom?.({ sessionId: request.parent.session.id }) === true
+    if (exec === undefined && scope === undefined && inRoom && this.memberCliVersion !== undefined && typeof this.ctx.localAgent.memberBridgeCommand === 'function') {
+      const version = await this.memberCliVersion(homeDir)
+      const match = version === undefined ? null : /^(\d+)\.(\d+)\.(\d+)(?:-|$)/.exec(version.trim())
+      if (match !== null) {
+        const major = Number(match[1])
+        const minor = Number(match[2])
+        const patch = Number(match[3])
+        if (major < 2 || major === 2 && (minor < 8 || minor === 8 && patch < 1)) {
+          throw new Error(`subagent-kimi: member tools require Kimi Code CLI 2.8.1 or later on the first turn (found ${version}); upgrade the CLI and retry`)
+        }
+      }
+    }
     if (intent !== undefined && intent.kind === 'resume') {
       // A CLI session continues in the directory its first round ran in; a
       // round resolving elsewhere is rejected before any process spawns.
@@ -378,6 +389,7 @@ export class KimiCliProvider implements SubagentProvider {
               // The round's resolved working directory anchors the
               // resume-consistency check.
               cwd,
+              ...exec === undefined ? {} : { exec },
               // …and its scoped home anchors the resume-scope check.
               ...scope === undefined ? {} : { scope },
               // The model this delegation asked for: every resume round reads
@@ -407,7 +419,7 @@ export class KimiCliProvider implements SubagentProvider {
     try {
       const run = await startKimiCliRun(request, {
         cwd,
-        env: delegationEnv({ KIMI_CODE_HOME: homeDir, ...endpointAuthEnv(endpoint) }),
+        env: delegationEnv({ KIMI_CODE_HOME: homeDir, ...member?.env, ...endpointAuthEnv(endpoint) }),
         ...exec === undefined ? {} : { exec },
         endpointLabel: baseUrl,
         // The session-level override (the composer picker) outranks even the
@@ -439,6 +451,7 @@ export class KimiCliProvider implements SubagentProvider {
             // The round's resolved working directory anchors the
             // resume-consistency check.
             cwd,
+            ...exec === undefined ? {} : { exec },
             // …and its scoped home anchors the resume-scope check.
             ...scope === undefined ? {} : { scope },
             // The model this delegation asked for (see the live branch).
@@ -542,7 +555,7 @@ export class KimiCliProvider implements SubagentProvider {
       try {
         run = await startKimiCliRun(request, {
           cwd,
-          env: delegationEnv({ KIMI_CODE_HOME: homeDir, ...endpointAuthEnv(endpoint) }),
+          env: delegationEnv({ KIMI_CODE_HOME: homeDir, ...member?.env, ...endpointAuthEnv(endpoint) }),
           ...exec === undefined ? {} : { exec },
           endpointLabel: baseUrl,
           // See the fresh path: the session-level override outranks the

@@ -17,6 +17,7 @@ import { openMobileCommands } from './commands.ts'
 import type { MobileCommandService } from './commands.ts'
 import { MobileTools, type MobileToolsInjected } from './MobileTools.tsx'
 import { MobileChrome } from './MobileChrome.tsx'
+import { MobileSessionActions } from './MobileSessionActions.tsx'
 import { MobilePanels } from './panels.ts'
 import type { MobileChromeInjected } from './MobileChrome.tsx'
 import { MobileQueue } from './MobileQueue.tsx'
@@ -24,6 +25,8 @@ import { MobileRooms, type RoomRemoteFace } from './rooms.ts'
 import { MessageMenu } from './messageMenu.ts'
 import { installSheetGestures } from './sheetGestures.ts'
 import { installForegroundRecovery } from './foreground.ts'
+import { createMobileSessionRecovery } from './sessionRecovery.ts'
+import { installOriginRecovery, MobileOriginRecovery } from './originRecovery.ts'
 import { NS, en, zh } from './locales.ts'
 import { MOBILE_STARTUP_MARK, markMobileStartup } from './performance.ts'
 
@@ -69,14 +72,37 @@ export function apply(ctx: Context): void {
     scoped.effect(() => () => { navigation.set(undefined) }, 'mobile: optional navigation')
   })
 
+  const recoverSessions = createMobileSessionRecovery(() => navigation.getSnapshot()?.sessions)
+  const requestSessionRecovery = () => {
+    if (!presentation.getSnapshot().active || connection.generation.getSnapshot() === undefined) return
+    void recoverSessions().catch(() => {})
+  }
+  ctx.effect(() => {
+    requestSessionRecovery()
+    const offGeneration = connection.generation.subscribe(requestSessionRecovery)
+    const offNavigation = navigation.subscribe(requestSessionRecovery)
+    const offPresentation = presentation.subscribe(requestSessionRecovery)
+    return () => { offGeneration(); offNavigation(); offPresentation() }
+  }, 'mobile: session recovery')
   ctx.effect(() => { const off = presentation.subscribe(() => { if (!presentation.getSnapshot().active) directory.finish(null) }); return () => { off(); directory.finish(null) } }, 'mobile: pending directory')
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({ name: 'shell.overlay', id: 'mobile-directory', locale: NS, inject: () => ({ directory, navigation }) }, MobileDirectoryOverlay))
   ctx.effect(() => installSheetGestures(document), 'mobile: sheet dismissal')
   ctx.effect(() => () => { presentation.dispose() }, 'mobile: presentation')
+  const originRecovery = new MobileOriginRecovery()
   ctx.effect(() => {
     let remove: (() => void) | undefined
     const sync = () => {
-      if (presentation.getSnapshot().active) remove ??= installForegroundRecovery(window, () => connection.reconnect(), () => connection.state.getSnapshot())
+      if (presentation.getSnapshot().active) remove ??= installOriginRecovery(window, originRecovery)
+      else { remove?.(); remove = undefined }
+    }
+    sync()
+    const unsubscribe = presentation.subscribe(sync)
+    return () => { unsubscribe(); remove?.() }
+  }, 'mobile: origin recovery')
+  ctx.effect(() => {
+    let remove: (() => void) | undefined
+    const sync = () => {
+      if (presentation.getSnapshot().active) remove ??= installForegroundRecovery(window, () => connection.reconnect(), () => connection.state.getSnapshot(), requestSessionRecovery)
       else { remove?.(); remove = undefined }
     }
     sync()
@@ -85,8 +111,12 @@ export function apply(ctx: Context): void {
   }, 'mobile: foreground reconnect')
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay', id: 'mobile-navigation', locale: NS,
-    inject: (): MobileChromeInjected => ({ presentation, connection, navigation, rooms, panels, toggleSidebar: () => { ctx.layout.toggleSidebar() } }),
+    inject: (): MobileChromeInjected => ({ presentation, connection, navigation, rooms, panels, originRecovery, toggleSidebar: () => { ctx.layout.toggleSidebar() } }),
   }, MobileChrome))
+  ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
+    name: 'conversation.session.header.utilities', id: 'mobile-session-actions', order: 1000, locale: NS,
+    inject: () => ({ surface: presentation.surface }),
+  }, MobileSessionActions))
   for (const name of ['conversation.input.dock', 'conversation.session.header.actions'] as const) {
     ctx.slots.inject(name, () => ctx.slots.register({ name, id: 'mobile-send-focus' }, MobileSubmissionFocus))
   }

@@ -342,18 +342,6 @@ export class MemberInbox {
     if (active?.id === row.id) active.controller.abort(new Error('Queued input cancelled'))
     else this.finish(memberId, row, undefined, new Error('Queued input cancelled'))
   }
-  /**
-   * COMPAT(restart-recovery consolidation, remove one release after): the
-   * old reconciliation action, kept for a client that has not reloaded. No
-   * row is `uncertain` once loaded (load closes it as interrupted), so this
-   * throws the old refusal.
-   * @deprecated nothing reconciles any more.
-   */
-  reconcile(memberId: string, idOrKey: string, _outcome: 'done' | 'failed' | 'cancelled', evidence: string): void {
-    const state = this.read(memberId)
-    const row = state.messages.find(row => row.id === idOrKey) ?? state.messages.find(row => row.key === idOrKey)
-    if (row?.status !== 'uncertain' || evidence.trim() === '') throw new Error('Reconciliation requires an uncertain input and evidence')
-  }
   private update(memberId: string, id: string, update: (row: LocalAgentMemberInput) => void): LocalAgentMemberInput {
     const state = this.read(memberId)
     const row = state.messages.find(row => row.id === id)

@@ -15,7 +15,7 @@ import type { DelegationConfiguration, EvalDelegationOptions } from '../src/face
  * the criteria back out of it, and writes verdicts.json into the sample cwd.
  */
 import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
@@ -372,6 +372,8 @@ interface DelegationCall {
   cwd?: string
   /** T17's container target, when the round was addressed at a unit instead of a cwd. */
   exec?: { container: string; workdir: string; env?: Record<string, string> }
+  /** The exact target the continuation caller requires, before core checks it. */
+  requiredExec?: { container: string; workdir: string; env?: Record<string, string> }
   /** T29's scoped home, when the condition named one. */
   scope?: string
   /** T30b's per-delegation model, when the condition declared one. */
@@ -622,6 +624,27 @@ class FakeLocalAgent implements LocalAgentFace {
     return { ...options?.cwd !== undefined ? { cwd: options.cwd } : {}, ...scope, ...model }
   }
 
+  async run(request: import('../src/faces.ts').EvalExecutionRequest): Promise<import('../src/faces.ts').EvalExecutionHandle> {
+    const previous = this.calls.find(call => call.childSessionId === request.member.childSessionId)
+    const options = {
+      ...request.member.create,
+      ...request.member.create === undefined ? {
+        ...previous?.cwd === undefined ? {} : { cwd: previous.cwd },
+        ...previous?.exec === undefined ? {} : { exec: previous.exec },
+        ...previous?.scope === undefined ? {} : { scope: previous.scope },
+        ...request.requiredExec === undefined ? {} : { requiredExec: request.requiredExec },
+      } : {},
+      label: request.label,
+      signal: request.signal,
+      onProgress: request.on?.progress,
+    }
+    const input = typeof request.input === 'function' ? await request.input() : request.input
+    const run = request.member.create === undefined
+      ? await this.resume(request.parentSessionId, request.provider, request.member.childSessionId, input, options)
+      : await this.start(request.parentSessionId, request.provider, input, options)
+    return { executionId: randomUUID(), started: Promise.resolve(run), settled: Promise.resolve({}) }
+  }
+
   async start(parentSessionId: string, provider: string, prompt: Array<{ type: 'text'; text: string }>, options?: { cwd?: string; label?: string; exec?: { container: string; workdir: string; env?: Record<string, string> }; scope?: string; model?: string; onProgress?: (event: DelegationProgress) => void }): Promise<DelegationRun> {
     void parentSessionId
     // The readiness probe is answered before any scripted failure: those
@@ -649,9 +672,9 @@ class FakeLocalAgent implements LocalAgentFace {
     return this.makeRun(childSessionId)
   }
 
-  async resume(_parentSessionId: string, provider: string, childSessionId: string, prompt: Array<{ type: 'text'; text: string }>, options?: { cwd?: string; exec?: { container: string; workdir: string; env?: Record<string, string> }; scope?: string; onProgress?: (event: DelegationProgress) => void }): Promise<DelegationRun> {
+  async resume(_parentSessionId: string, provider: string, childSessionId: string, prompt: Array<{ type: 'text'; text: string }>, options?: { cwd?: string; exec?: { container: string; workdir: string; env?: Record<string, string> }; scope?: string; requiredExec?: { container: string; workdir: string; env?: Record<string, string> }; onProgress?: (event: DelegationProgress) => void }): Promise<DelegationRun> {
     const text = prompt[0]?.text ?? ''
-    this.calls.push({ kind: 'resume', provider, childSessionId, prompt: text, ...this.addressed(options) })
+    this.calls.push({ kind: 'resume', provider, childSessionId, prompt: text, ...this.addressed(options), ...options?.requiredExec === undefined ? {} : { requiredExec: options.requiredExec } })
     this.writeStageOutputs(text.startsWith('STAGE-ONE') ? 'stage1' : 'stage2', this.target(options), this.behaviorFor(text))
     this.emitProgress(options?.onProgress)
     this.armRecord(childSessionId)
@@ -2625,6 +2648,7 @@ describe('runPlan — the container path drives one unit per cell (I3·T20)', ()
       // start the CLI in a directory the unit does not have.
       expect(round.exec).toEqual({ container: 'dsh-lab-u2', workdir: '/workspace', env: { DSH_HOME: '/creds/dsh' } })
     }
+    expect(stageRounds[1]?.requiredExec).toEqual(stageRounds[1]?.exec)
     // The readiness probe ran in its own unit, on the same rule.
     const probe = agent.calls.find(call => call.readiness === true)
     expect(probe?.cwd).toBeUndefined()

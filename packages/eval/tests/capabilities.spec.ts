@@ -17,6 +17,7 @@ import { hashPresetTree } from '../src/preset-snapshot.ts'
 import { LOCK_SCHEMA, PRESET_CAPABLE_HARNESSES, validateJson } from '../src/contract/schema.ts'
 import type { LocalAgentEffectiveSettingsFace, LocalAgentFace, LocalAgentScopeStatus } from '../src/faces.ts'
 import { cleanupTmp, tmpTree, writeJson } from './helpers.ts'
+import { runEntry } from './run-entry.ts'
 
 afterEach(cleanupTmp)
 
@@ -258,6 +259,7 @@ describe('capabilityRefusal — the readiness gate on the preset claim', () => {
 describe('checkReadiness spends no delegation on an unmeasured preset', () => {
   const localAgent = {
     start: async (): Promise<never> => { throw new Error('the readiness probe must not delegate here') },
+    run: runEntry(async (): Promise<never> => { throw new Error('the readiness probe must not delegate here') }),
     cancel: (): void => {},
     get: (): undefined => undefined,
     delegationOf: (): undefined => undefined,
@@ -284,6 +286,10 @@ describe('checkReadiness spends no delegation on an unmeasured preset', () => {
         started.push(parent)
         return { id: 'child-1', result: Promise.resolve({ stopReason: 'completed' as const, text: 'READY' }) }
       },
+      run: runEntry(async (parent: string) => {
+        started.push(parent)
+        return { id: 'child-1', result: Promise.resolve({ stopReason: 'completed' as const, text: 'READY' }) }
+      }),
     }
     const records = await checkReadiness({
       localAgent: facade as never,

@@ -9,6 +9,7 @@
  */
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { SpeechWatch } from '@khorsheed/dsh-client-ui-voice-input/src/speech.ts'
 import type {
   GlobalStandardProps, InjectFace, PropsLocale, PropsStore,
 } from '@deepseek-ai/dsh-client-ui-slots'
@@ -20,6 +21,7 @@ import type {
   LibraryAnswer,
   LibraryAssessResult,
   LibraryAssessment,
+  LibraryAssessmentSync,
   LibraryAttachmentRef,
   LibraryAttempt,
   LibraryBinding,
@@ -51,6 +53,8 @@ type Answer<T> = Promise<RemoteResult<LibraryOutcome<T>>>
  * pane cannot perform itself (priming the conversation, binding the session).
  */
 export interface LibraryPaneInjected {
+  /** The host's optional speech Remote, watched (it installs after apply): voice input hides itself without it. */
+  voice?: SpeechWatch
   listProjects: () => Promise<RemoteResult<{ projects: LibraryProjectSummary[] }>>
   getProject: (id: string) => Answer<{ project: LibraryProjectSummary; resources: LibraryResource[] }>
   createProject: (request: { name: string; template: LibraryTemplate; goal?: string }) => Answer<{ project: LibraryProject }>
@@ -81,6 +85,7 @@ export interface LibraryPaneInjected {
   listAssessments: (projectId: string, resourceId?: string, nodeId?: string, type?: 'quiz' | 'practice') => Promise<RemoteResult<{ assessments: LibraryAssessment[] }>>
   getAssessment: (projectId: string, assessmentId: string) => Answer<{ assessment: LibraryAssessment }>
   getSitting: (projectId: string, assessmentId: string) => Answer<{ sitting?: LibrarySitting }>
+  followAssessment: (projectId: string, assessmentId: string, signal: AbortSignal) => AsyncIterable<LibraryAssessmentSync>
   putSittingAnswer: (projectId: string, assessmentId: string, questionId: string, content: LibraryAnswer['content']) => Answer<{ sitting: LibrarySitting; answer: LibrarySitting['answers'][string] }>
   finishSitting: (projectId: string, assessmentId: string, verdicts: readonly LibraryVerdict[]) => Answer<LibraryAssessResult>
   savePhoto: (data: string, mediaType: string) => Answer<{ attachment: LibraryAttachmentRef }>

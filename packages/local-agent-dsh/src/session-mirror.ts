@@ -60,6 +60,7 @@ import type {} from '@deepseek-ai/dsh-tool-todo'
 import type {} from '@deepseek-ai/dsh-web-search-deepseek'
 import type { LocalAgentToolCalls } from '@khorsheed/dsh-local-agent/types'
 import { MIRROR_INTERRUPTED_TOOL_RESULT, persistChildSession } from '@khorsheed/dsh-local-agent'
+import { contextPressureProjectionDefinition } from '@deepseek-ai/dsh-token-meter/src/usage-projection.ts'
 
 /** Decompress one zstd session log (Node ≥22.15 built-in; engines require ^22.19). */
 const decompressZstd = promisify(zstdDecompress)
@@ -201,6 +202,18 @@ export interface DshMirrorDelta {
    * staying absent.
    */
   sessionLogFile?: string
+  /** Current context occupancy from the native session's full log, not the round's cumulative usage. */
+  context?: { usedTokens: number; contextWindow: number }
+}
+
+/** Read the official next-request context pressure over the whole native log. */
+function contextObservation(events: readonly SessionEvent[]): DshMirrorDelta['context'] {
+  let state = contextPressureProjectionDefinition.init()
+  for (const event of events) state = contextPressureProjectionDefinition.apply(state, event)
+  const pressure = contextPressureProjectionDefinition.wire.view(state)
+  const usedTokens = pressure.projectedTokens ?? pressure.pressureTokens
+  if (usedTokens === undefined || pressure.contextWindow === undefined) return undefined
+  return { usedTokens, contextWindow: pressure.contextWindow }
 }
 
 /**
@@ -691,11 +704,20 @@ export async function mirrorDshSession(
     if (appended > 0 || todosAppended > 0) {
       await persistChildSession(ctx, childSession)
     }
+    let context: DshMirrorDelta['context']
+    try {
+      context = contextObservation(events)
+    } catch (error) {
+      // Older logs can lack the stream metadata this optional projection
+      // expects; their conversation and usage still mirror normally.
+      ctx.logger.warn(`subagent-dsh: context observation failed: ${error instanceof Error ? error.message : String(error)}`)
+    }
     return {
       texts,
       total: mirrored + mirroredTodos.length + appended + todosAppended,
       sessionLogFile: log.filename,
       ...observation,
+      ...context === undefined ? {} : { context },
     }
   } catch (error) {
     ctx.logger.warn(`subagent-dsh: session mirror failed: ${error instanceof Error ? error.message : String(error)}`)

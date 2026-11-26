@@ -254,7 +254,7 @@ export class ClaudeCliProvider implements SubagentProvider {
     const scope = intent?.scope
     const homeDir = this.ctx.localAgent.homeDir('claude-code', scope)
     // The effective cwd: the caller's override (the staged intent's `cwd`,
-    // riding DelegationCallOptions.cwd) when present, else the parent
+    // riding member.create.cwd) when present, else the parent
     // session's workspace — the behavior before overrides existed.
     const cwd = resolveChildCwd(request.parent.session.header.cwd, intent?.cwd)
     if (cwd === undefined) {
@@ -404,6 +404,7 @@ export class ClaudeCliProvider implements SubagentProvider {
               // The round's resolved working directory anchors the
               // resume-consistency check.
               cwd,
+              ...exec === undefined ? {} : { exec },
               // …and its scoped home anchors the resume-scope check.
               ...scope === undefined ? {} : { scope },
               // The model the member is BOUND to (see `round` above): every
@@ -461,6 +462,7 @@ export class ClaudeCliProvider implements SubagentProvider {
             // The round's resolved working directory anchors the
             // resume-consistency check.
             cwd,
+            ...exec === undefined ? {} : { exec },
             // …and its scoped home anchors the resume-scope check.
             ...scope === undefined ? {} : { scope },
             // The model the member is BOUND to (see `round` above; the exec

@@ -623,6 +623,13 @@ export interface LibrarySitting {
   readonly updatedAt: string
 }
 
+/** One assessment's change signal; full answers and history stay off the follow stream. */
+export interface LibraryAssessmentSync {
+  readonly baseline: boolean
+  readonly sittingVersion: string | null
+  readonly latestAttempt: { readonly id: string; readonly at: string } | null
+}
+
 /** One graded sitting (`attempts.jsonl` line). */
 export interface LibraryAttempt {
   readonly id: string

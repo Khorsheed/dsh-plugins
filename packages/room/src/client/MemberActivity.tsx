@@ -24,6 +24,7 @@ import {
   type ActivityGroup, type ActivityItem, type ActivityRead,
 } from './member-activity-view.ts'
 import css from './MemberActivity.module.css'
+import { IconChevronDownOutlineMedium, IconChevronUpOutlineMedium } from './icons.tsx'
 
 type T = TranslateNS<'room'>
 
@@ -484,7 +485,10 @@ export function CommandCard({ item, keepAliveUntil, reveals, t }: {
         exit
         line={line}
         body={body}
-        actions={<button type="button" className={css.link} aria-expanded={open} onClick={() => { setOpen(value => !value) }}>{open ? t('bg.action.collapse') : t('bg.action.output')}</button>}
+        actions={<button type="button" className={css.link} aria-expanded={open} onClick={() => { setOpen(value => !value) }}>
+          <span>{open ? t('bg.action.collapse') : t('bg.action.output')}</span>
+          {open ? <IconChevronUpOutlineMedium className={css.linkIcon} /> : <IconChevronDownOutlineMedium className={css.linkIcon} />}
+        </button>}
       />
     </div>
   )

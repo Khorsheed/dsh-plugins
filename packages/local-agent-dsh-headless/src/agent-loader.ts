@@ -10,7 +10,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import { installModelSelection } from '@deepseek-ai/dsh-agent'
-import type { AgentHandle, ModelSelection } from '@deepseek-ai/dsh-agent'
+import type { Agent, AgentHandle, ModelSelection } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent-default-model'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
@@ -141,7 +141,18 @@ export async function loadSubDshAgent(
     model: selection.model,
     ...selection.reasoningEffort === undefined ? {} : { reasoningEffort: selection.reasoningEffort },
   }
-  const setup = async (agentCtx: Context): Promise<void> => {
+  const setup = async (agentCtx: Context, agent: Agent): Promise<void> => {
+    // A resumed Session continues with this launch's configured model.
+    if (identity.resumeSessionId !== undefined) {
+      const previous = agent.model.current()
+      const configured = { ...selection }
+      if (configured.reasoningEffort === undefined && previous !== undefined
+        && previous.provider === configured.provider && previous.model === configured.model
+        && previous.reasoningEffort !== undefined) {
+        configured.reasoningEffort = previous.reasoningEffort
+      }
+      agent.model.select(configured)
+    }
     // The run owns the whole process lifetime, so the listener disposer is
     // deliberately dropped. Route, model and effort live in agentOptions.
     installModelSelection(agentCtx)

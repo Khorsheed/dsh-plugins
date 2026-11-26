@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record: the git blob hash of each side as of the
+# last confirmed-consistent state. Both languages carry equal authority; after
+# editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/proposed/bug-fix/2026-11-25-host-history-layout-performance.md
+.agents/notes/proposed/bug-fix/2026-11-25-host-history-layout-performance.md: e2272b95150e08b4253c8ff9de9999ffb829cd2b
+.agents/notes/proposed/bug-fix/2026-11-25-host-history-layout-performance.zh.md: b8bfc1f096cc0776ee965504299329fec3029dc5

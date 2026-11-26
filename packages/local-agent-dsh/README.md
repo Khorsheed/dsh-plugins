@@ -33,7 +33,7 @@
 
 ## Compatibility
 
-需要 DSH 0.2.2-rc.1 或更新版本；0.2.1 及更早宿主请留在上一发布线。DeepSeek 网页登录委派需要 0.2.2-rc.2 或更新版本，API Key 路线仍支持 0.2.2-rc.1。委派会话默认固定使用 DeepSeek Search API 与本地 HTTP 抓取，不跟随 0.2.2-rc.5 的模型路由搜索默认值；高级配置可在 rc.5 上显式改用 Messages 搜索，已在该版本上验证。常驻模式的当前轮次支持插话；单次 exec 仍按顺序排队。
+需要 DSH 0.2.2-rc.1 或更新版本；0.2.1 及更早宿主请留在上一发布线。DeepSeek 网页登录委派需要 0.2.2-rc.2 或更新版本，API Key 路线仍支持 0.2.2-rc.1。委派会话默认固定使用 DeepSeek Search API 与本地 HTTP 抓取，不跟随 0.2.2-rc.5 的模型路由搜索默认值；高级配置可在 rc.5 上显式改用 Messages 搜索，已在该版本上验证。常驻模式的当前轮次支持插话；单次 exec 仍按顺序排队。官方上下文压力投影已编进发布产物，加载 provider 不需要 token-meter，也不会读取其 TypeScript 源码。
 
 ## 给开发者
 

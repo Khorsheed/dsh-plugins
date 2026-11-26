@@ -39,6 +39,7 @@ import type {
   ScopedHomeEvidenceFace,
 } from '../src/faces.ts'
 import { cleanupTmp, tmpTree, writeJson } from './helpers.ts'
+import { runEntry } from './run-entry.ts'
 
 afterEach(cleanupTmp)
 
@@ -261,7 +262,7 @@ describe('the readiness gate compares the recorded measurement', () => {
     const start = vi.fn(() => Promise.resolve({ id: 'child-1', result: Promise.resolve({ stopReason: 'completed' }) }))
     return {
       start,
-      agent: { start, resume: () => Promise.reject(new Error('no resume')), cancel: () => false, get: () => undefined } as unknown as LocalAgentFace,
+      agent: { start, run: runEntry(start), resume: () => Promise.reject(new Error('no resume')), cancel: () => false, get: () => undefined } as unknown as LocalAgentFace,
     }
   }
 

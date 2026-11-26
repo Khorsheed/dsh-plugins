@@ -38,3 +38,15 @@ it('cancels a queued resume when the page goes hidden again', () => {
   visible = 'hidden'; document.dispatchEvent(new Event('visibilitychange')); vi.advanceTimersByTime(1000)
   expect(reconnect).not.toHaveBeenCalled(); dispose()
 })
+
+it('reconciles a healthy foreground resume without forcing a physical reconnect', () => {
+  vi.useFakeTimers()
+  const reconnect = vi.fn(), resume = vi.fn()
+  const dispose = installForegroundRecovery(window, reconnect, () => 'connected', resume)
+  window.dispatchEvent(new Event('dsh-mobile-foreground'))
+  window.dispatchEvent(new Event('dsh-mobile-foreground'))
+  vi.advanceTimersByTime(200)
+  expect(reconnect).not.toHaveBeenCalled()
+  expect(resume).toHaveBeenCalledOnce()
+  dispose()
+})

@@ -36,7 +36,7 @@ import {
   type SubagentStopReason,
 } from '@deepseek-ai/dsh-subagent'
 import type { SubprocessHandle, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
-import { delegationEnv, persistChildSession, LiveStreamPublisher, LiveFlush, openMirrorTurn } from '@khorsheed/dsh-local-agent'
+import { delegationEnv, persistChildSession, LiveStreamPublisher, LiveFlush, LiveRoundScheduler, openMirrorTurn, recordContextOccupancy } from '@khorsheed/dsh-local-agent'
 import {
   LIVE_SERVER_NAME,
   LIVE_WIRE_PROTOCOL_VERSION,
@@ -321,8 +321,8 @@ export class DshLiveDriver {
   /** In-flight spawns by member: concurrent rounds share one, disposeAll waits them out. */
   private readonly ensuring = new Map<string, Promise<LiveRuntime>>()
   private readonly idleTimers = new Map<string, NodeJS.Timeout>()
-  /** Per-member round serialization (the resume lock covers resume-vs-resume only). */
-  private readonly roundChains = new Map<string, Promise<unknown>>()
+  /** Per-member round serialization. */
+  private readonly rounds = new LiveRoundScheduler()
   /** When the channel last failed its spawn/handshake probe (breaker with cooldown). */
   private channelBrokenAt: number | undefined
   private disposed = false
@@ -425,10 +425,10 @@ export class DshLiveDriver {
   async drain(): Promise<void> {
     this.draining = true
     // Snapshot: rounds chain synchronously at startRound, so every accepted
-    // round is already in roundChains; anything later is refused.
-    const keys = new Set([...this.runtimes.keys(), ...this.ensuring.keys(), ...this.roundChains.keys()])
+    // round is already in the scheduler; anything later is refused.
+    const keys = new Set([...this.runtimes.keys(), ...this.ensuring.keys(), ...this.rounds.keys()])
     await Promise.all([...keys].map(async (key) => {
-      await (this.roundChains.get(key) ?? Promise.resolve()).catch(() => undefined)
+      await (this.rounds.tail(key) ?? Promise.resolve()).catch(() => undefined)
       await (this.ensuring.get(key) ?? Promise.resolve()).catch(() => undefined)
       await this.reclaim(key)
     }))
@@ -638,15 +638,7 @@ export class DshLiveDriver {
       throw new LiveChannelUnavailableError('the live driver is draining (a settings change retired this generation)')
     }
     const key = String(spec.childSession.id)
-    const previous = this.roundChains.get(key) ?? Promise.resolve()
-    const round = previous.catch(() => {}).then(() => this.startRoundLocked(request, spec))
-    // The chain holds until the round's result SETTLES (never rejects by the
-    // seam contract), not merely until the handle publishes.
-    this.roundChains.set(key, round.then(
-      handle => handle.result.catch(() => ({})),
-      () => ({}),
-    ))
-    return round
+    return await this.rounds.start(key, () => this.startRoundLocked(request, spec))
   }
 
   /**
@@ -942,6 +934,9 @@ export class DshLiveDriver {
               ...delta.toolCalls === undefined ? {} : { toolCalls: delta.toolCalls },
             }
             localAgent.recordRoundSettled(childSession.id, round)
+          }
+          if (delta.context !== undefined) {
+            recordContextOccupancy(childSession, { provider: 'dsh-cli', ...delta.context })
           }
         } catch (error) {
           this.ctx.logger.warn(`subagent-dsh: live settle mirror failed: ${thrown(error).message}`)

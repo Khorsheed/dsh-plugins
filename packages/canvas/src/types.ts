@@ -1029,6 +1029,13 @@ export interface SharedCanvas {
   cards: { id: string; kind: string; category: string; text: string }[]
 }
 
+/** The bound board's change signal; card contents travel only after a version change. */
+export interface SharedBoardSync {
+  readonly baseline: boolean
+  readonly canvasId: string | null
+  readonly version: string | null
+}
+
 export interface SharedCardEdit {
   canvasId: string
   cardId: string

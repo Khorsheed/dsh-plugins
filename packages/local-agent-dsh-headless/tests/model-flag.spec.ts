@@ -4,6 +4,7 @@
  */
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
+import type { ResumeAgentOptions } from '@deepseek-ai/dsh-agent'
 import { applyModelRequest, loadSubDshAgent } from '../src/agent-loader.ts'
 
 const DEFAULT = { provider: 'deepseek-official', model: 'deepseek-v4-flash', reasoningEffort: 'high' } as never
@@ -25,6 +26,41 @@ describe('applyModelRequest', () => {
     expect(resolveModelInfo).toHaveBeenCalledWith('other', 'selected', expect.any(AbortSignal))
     expect(create).toHaveBeenCalledOnce()
     await ctx.fiber.dispose()
+  })
+
+  it('records the launch selection on resume and preserves effort only on the same route', async () => {
+    const scenarios = [
+      {
+        name: 'cross-provider',
+        defaults: DEFAULT,
+        request: { resumeSessionId: 'prior', model: 'deepseek-official/deepseek-flash', effort: 'low' },
+        previous: { provider: 'kimi-coding', model: 'k3.1-pro', reasoningEffort: 'max' },
+        expected: { provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'low' },
+      },
+      {
+        name: 'same-route effort',
+        defaults: { provider: 'deepseek-official', model: 'deepseek-v4-flash' },
+        request: { resumeSessionId: 'prior' },
+        previous: DEFAULT,
+        expected: DEFAULT,
+      },
+    ]
+    for (const scenario of scenarios) {
+      const ctx = new Context()
+      const select = vi.fn()
+      const agent = { model: { current: () => scenario.previous, select } }
+      const create = vi.fn()
+      const resume = vi.fn(async (options: ResumeAgentOptions) => {
+        await options.setup?.(ctx, agent as never)
+        return { agent }
+      })
+      ctx.provide('agentDefaultModel', { currentSelection: () => scenario.defaults } as never)
+      ctx.provide('agents', { create, resume } as never)
+      ctx.provide('llm', { resolveModelInfo: async () => ({ reasoning: { efforts: [{ id: 'low', name: 'Low' }] } }) } as never)
+      await loadSubDshAgent(ctx, scenario.request)
+      expect(select, scenario.name).toHaveBeenCalledWith(scenario.expected)
+      await ctx.fiber.dispose()
+    }
   })
 
   it('splits provider/model and replaces both halves', () => {

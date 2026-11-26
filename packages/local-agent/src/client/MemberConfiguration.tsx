@@ -8,6 +8,7 @@ import { MemberPaintDiagnostics } from './MemberPaintDiagnostics.tsx'
 import type { LivePaintDiagnostics } from './live-paint.ts'
 import { useConfigurationMenu } from './use-configuration-menu.ts'
 import { BackgroundConfirm } from './BackgroundConfirm.tsx'
+import { IconChevronDownOutlineMedium } from './icons.tsx'
 
 export function MemberConfiguration({ store, t, diagnostics }: { store: MemberConfigurationStore; t: ConfigurationTranslate; diagnostics?: LivePaintDiagnostics }) {
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot)
@@ -60,7 +61,7 @@ export function MemberConfiguration({ store, t, diagnostics }: { store: MemberCo
     menu.setOpen(event.currentTarget.open)
     if (!event.currentTarget.open) setConfirm(undefined)
   }}>
-    <summary aria-label={t('configuration.title')} aria-expanded={menu.open}><span className={css.triggerLabel}>{currentLabel}{state?.pending || state?.operation ? ` · ${t('configuration.pending')}` : ''}</span></summary>
+    <summary aria-label={t('configuration.title')} aria-expanded={menu.open}><span className={css.triggerLabel}>{currentLabel}{state?.pending || state?.operation ? ` · ${t('configuration.pending')}` : ''}</span><IconChevronDownOutlineMedium size={14} className={css.triggerChevron} /></summary>
     {diagnostics && <MemberPaintDiagnostics sessionId={store.id} diagnostics={diagnostics} />}
     <div ref={menu.panel} className={css.panel} style={menu.style}>
       {selection && <ModelConfigurationFields directory={snapshot.directory} value={selection} resolvedModel={state?.current.resolved.model} resolvedEffort={state?.current.resolved.effort} disabled={disabled} t={t}

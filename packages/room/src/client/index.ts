@@ -20,6 +20,7 @@ import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 // Type-only: pulls the generated Remote API merge for the room namespace.
 import type {} from '@khorsheed/dsh-room/remote'
+import { watchSpeechRemote } from '@khorsheed/dsh-client-ui-voice-input/src/speech.ts'
 // Type-only: pulls ui-conversation's SlotMap merges ('conversation.composer',
 // 'conversation.view', 'conversation.session.header.actions').
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -376,7 +377,6 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
     switch (error.code) {
       case 'coordinator-busy': return t('coordinator.busy')
       case 'coordinator-not-ready': return error.message
-      case 'reconcile-failed': return error.message
       case 'coordinator-conflict': return t('coordinator.conflict')
       case 'active-coordinator': return t('coordinator.active')
       case 'member-cwd-bound': return t('coordinator.cwdBound')
@@ -823,6 +823,7 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
       selectRoomComposer(owner, id => roomStore.isRoomCached(id) === true),
     inject: (sessionId: SessionId): RoomComposerInjected => ({
       hooks: { busyEnter },
+      voice: watchSpeechRemote(ctx),
       ...goalFace(sessionId),
       ...inviteFace(sessionId),
       modeNames,

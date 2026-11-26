@@ -59,6 +59,7 @@ function request(): SubagentStartRequest {
 function mount(intent: unknown, extra?: Record<string, unknown>): {
   provider: CodexCliProvider
   specs: SubprocessSpawnSpec[]
+  recordDelegation: ReturnType<typeof vi.fn>
 } {
   const ctx = new Context()
   const specs: SubprocessSpawnSpec[] = []
@@ -73,7 +74,7 @@ function mount(intent: unknown, extra?: Record<string, unknown>): {
     homeDir: () => HOME,
     get: () => ({ displayName: 'Codex' }),
     takeDelegationIntent: () => intent,
-    recordDelegation: () => {},
+    recordDelegation: vi.fn(),
     getDelegation: () => undefined,
     recordRoundSettled: () => {},
     reportRunProgress: () => {},
@@ -94,14 +95,15 @@ function mount(intent: unknown, extra?: Record<string, unknown>): {
     },
   } as never)
   ctx.provide('logger', { warn: () => {}, info: () => {} } as never)
-  return { provider: new CodexCliProvider(ctx, 'read-only'), specs }
+  return { provider: new CodexCliProvider(ctx, 'read-only'), specs, recordDelegation: ctx.get('localAgent').recordDelegation as ReturnType<typeof vi.fn> }
 }
 
 describe('codex container exec target', () => {
   it('wraps the fresh argv in docker exec and forwards the scoped home by name', async () => {
-    const { provider, specs } = mount({ kind: 'fresh', exec: TARGET })
+    const { provider, specs, recordDelegation } = mount({ kind: 'fresh', exec: TARGET })
     const run = await provider.start(request())
     await run.result
+    await vi.waitFor(() => expect(recordDelegation).toHaveBeenCalledWith(expect.objectContaining({ exec: TARGET })))
     expect(specs[0]?.argv).toEqual([
       'docker', 'exec', '-w', '/workspace', '-e', 'CODEX_HOME', 'dsh-lab-unit',
       'codex', 'exec', '--sandbox', 'read-only', '--skip-git-repo-check', '--json', '回答 2+2',

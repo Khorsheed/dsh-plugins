@@ -1,5 +1,5 @@
-/** Adapt only the next menu opened by a checked official hero trigger.
- * Choices, disabled state, selection, refusal and dismissal remain with its owner. */
+/** Adapt checked official hero and composer menus.
+ * Choices, disabled state, selection, refusal and dismissal remain with their owners. */
 export class MobilePickers {
   private pending: { trigger: HTMLButtonElement; kind: 'workspace' | 'preset'; before: Set<Element>; until: number } | undefined
   private menu: HTMLElement | undefined
@@ -7,6 +7,9 @@ export class MobilePickers {
   private shade: HTMLElement | undefined
   private hidden: HTMLElement[] = []
   private separators: HTMLElement[] = []
+  private regions: { list: HTMLElement; footer: HTMLElement | undefined } | undefined
+  private overflow: { list: HTMLElement; sync: () => void; observer: ResizeObserver | undefined } | undefined
+  private coordinator: { menu: HTMLElement; trigger: HTMLButtonElement } | undefined
   constructor(private readonly doc: Document) { doc.addEventListener('click', this.click, true) }
   private readonly click = (event: Event) => {
     if (!this.doc.documentElement.hasAttribute('data-dsh-mobile')) return
@@ -17,8 +20,35 @@ export class MobilePickers {
     if (!preset && !workspace) return
     this.pending = { trigger, kind: preset ? 'preset' : 'workspace', before: new Set(this.doc.querySelectorAll('[role=menu]')), until: Date.now() + 1000 }
   }
+  private syncCoordinator() {
+    if (this.coordinator && (!this.coordinator.menu.isConnected || !this.coordinator.menu.closest('[data-composer-seat]'))) this.clearCoordinator()
+    if (!this.coordinator) {
+      const menu = Array.from(this.doc.querySelectorAll<HTMLElement>('[data-composer-seat] [role="menu"]')).find(candidate => {
+        if (candidate.parentElement?.closest('[role="menu"]')) return false
+        const label = candidate.querySelector(':scope > [role="presentation"] > [role="presentation"]:first-child')
+        return /^(?:Switch coordinator|切换协调者) ·/.test(label?.textContent?.trim() ?? '')
+      })
+      const trigger = menu?.parentElement?.querySelector<HTMLButtonElement>(':scope > button[aria-haspopup="menu"]')
+      if (menu && trigger && /Coordinator|协调者/.test(trigger.textContent ?? '')) {
+        menu.dataset.mobileCoordinatorMenu = ''
+        this.coordinator = { menu, trigger }
+      }
+    }
+    const current = this.coordinator
+    if (current) {
+      const containerLeft = current.menu.offsetParent?.getBoundingClientRect().left ?? 0
+      const left = Math.max(0, Math.round(current.trigger.getBoundingClientRect().left - containerLeft))
+      current.menu.style.setProperty('--mobile-coordinator-anchor-left', `${left}px`)
+    }
+  }
+  private clearCoordinator() {
+    this.coordinator?.menu.removeAttribute('data-mobile-coordinator-menu')
+    this.coordinator?.menu.style.removeProperty('--mobile-coordinator-anchor-left')
+    this.coordinator = undefined
+  }
   sync(active: boolean) {
     if (!active) { this.clear(); return }
+    this.syncCoordinator()
     if (this.menu && !this.menu.isConnected) this.clear()
     const pending = this.pending
     if (!pending) return
@@ -45,20 +75,50 @@ export class MobilePickers {
           if (item.parentElement?.parentElement === menu.lastElementChild && menu.children.length > 2) continue
           if (!item.textContent?.toLocaleLowerCase().includes(input.value.toLocaleLowerCase()) && !item.hidden) { item.hidden = true; this.hidden.push(item) }
         }
+        this.overflow?.sync()
       }
       header.append(input)
     }
     menu.prepend(header); this.chrome = header
+    if (pending.kind === 'workspace') {
+      const list = menu.querySelector<HTMLElement>(':scope > [role="presentation"]')
+      const last = menu.lastElementChild
+      const footer = last instanceof HTMLElement && last !== list && last.getAttribute('role') === 'presentation' ? last : undefined
+      if (list) list.dataset.mobilePickerList = ''
+      if (footer) footer.dataset.mobilePickerFooter = ''
+      this.regions = list ? { list, footer } : undefined
+      if (list) {
+        const sync = (): void => {
+          const more = list.scrollHeight > list.clientHeight + 1
+          const atEnd = list.scrollTop + list.clientHeight >= list.scrollHeight - 1
+          list.toggleAttribute('data-mobile-picker-list-overflow', more && !atEnd)
+        }
+        list.addEventListener('scroll', sync, { passive: true })
+        const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(sync)
+        observer?.observe(list)
+        this.overflow = { list, sync, observer }
+        sync()
+      }
+    }
     const shade = this.doc.createElement('div'); shade.dataset.mobilePickerShade = ''; shade.setAttribute('aria-hidden','true')
     // The official outside-pointer handler closes its menu, including focus restoration.
     menu.before(shade); this.shade = shade
   }
   private clear() {
+    const overflow = this.overflow
+    if (overflow) {
+      overflow.list.removeEventListener('scroll', overflow.sync)
+      overflow.observer?.disconnect()
+      overflow.list.removeAttribute('data-mobile-picker-list-overflow')
+    }
     this.menu?.removeAttribute('data-mobile-picker'); this.chrome?.remove(); this.shade?.remove()
+    this.regions?.list.removeAttribute('data-mobile-picker-list')
+    this.regions?.footer?.removeAttribute('data-mobile-picker-footer')
     for (const el of this.hidden) el.hidden = false
     for (const el of this.separators) el.removeAttribute('data-mobile-picker-divider')
     this.separators = []
-    this.hidden = []; this.menu = undefined; this.chrome = undefined; this.shade = undefined; this.pending = undefined
+    this.clearCoordinator()
+    this.hidden = []; this.menu = undefined; this.chrome = undefined; this.shade = undefined; this.pending = undefined; this.regions = undefined; this.overflow = undefined
   }
   dispose() { this.doc.removeEventListener('click', this.click, true); this.clear() }
 }

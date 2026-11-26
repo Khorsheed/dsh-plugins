@@ -34,6 +34,13 @@ const TYPE = 'local-agent/execution'
 const UNRECORDED: LocalAgentUnrecordedDeclaration = { exec: ['call-boundaries', 'per-call-usage'], live: ['internal-calls'], compact: ['compaction'] }
 const TOTAL: TokenUsage = { inputTokens: 120, outputTokens: 30 } as TokenUsage
 
+type ExecutionOptions = Partial<Omit<localAgent.LocalAgentExecutionRequest, 'parentSessionId' | 'provider' | 'member' | 'input'>>
+
+async function execute(registry: localAgent.LocalAgentRegistry, childSessionId: string, input: localAgent.LocalAgentExecutionRequest['input'], options: ExecutionOptions = {}): Promise<SubagentRun> {
+  const execution = await registry.run({ parentSessionId: PARENT, provider: PROVIDER, member: { childSessionId, create: {} }, input, ...options })
+  return await execution.started
+}
+
 type Round = (child: Session, turn: number) => Promise<SubagentResult> | SubagentResult
 interface Script {
   /** What the provider does with the child once admitted. */
@@ -191,7 +198,7 @@ describe('local-agent/execution records (batch 5 S1)', () => {
     h.next({ round: promptRound('exec'), report: 'before' })
     const cause = { kind: 'member' as const, sessionId: 'room-1', fromMemberId: 'm-2', dispatchSeq: 7 }
     const task = { sessionId: 'room-1', id: 'task-3' }
-    const run = await h.registry.start(PARENT, PROVIDER, [{ type: 'text', text: 'go' }], { caller: 'room', callerRef: 'run-9', cause, task })
+    const run = await execute(h.registry, 'member', [{ type: 'text', text: 'go' }], { caller: 'room', callerRef: 'run-9', cause, task })
     await run.result
     const events = await storedLog(h, String(run.id), 1)
     expect(types(events)).toEqual(['subagent/descriptor', TYPE, 'turn/start', 'turn/end', TYPE])
@@ -204,7 +211,7 @@ describe('local-agent/execution records (batch 5 S1)', () => {
   it('a resume: the start is written at admission, before the provider opens its turn; a live round copies the live declaration', async () => {
     const h = await mount()
     h.next({ round: promptRound('exec'), report: 'before' })
-    const first = await h.registry.start(PARENT, PROVIDER, [{ type: 'text', text: 'go' }])
+    const first = await execute(h.registry, 'member', [{ type: 'text', text: 'go' }])
     await first.result
     const child = String(first.id)
     h.registry.recordDelegation({ childSessionId: child, provider: PROVIDER, parentSessionId: PARENT, cliSessionId: 'native', cwd: '/home/user/work' })
@@ -214,7 +221,7 @@ describe('local-agent/execution records (batch 5 S1)', () => {
       startedBeforeTurn = records(session.snapshotEvents()).filter(record => record.phase === 'start').length === 2
       return promptRound('live')(session, turn)
     }, report: 'before' })
-    const second = await h.registry.resume(PARENT, PROVIDER, child, [{ type: 'text', text: 'more' }])
+    const second = await execute(h.registry, child, [{ type: 'text', text: 'more' }])
     await second.result
     expect(startedBeforeTurn).toBe(true)
     const events = await storedLog(h, child, 2)
@@ -229,7 +236,7 @@ describe('local-agent/execution records (batch 5 S1)', () => {
   it('a compaction: no turn, the compact declaration, the end written without waiting for a settle report', async () => {
     const h = await mount()
     h.next({ round: promptRound('exec'), report: 'before' })
-    const first = await h.registry.start(PARENT, PROVIDER, [{ type: 'text', text: 'go' }])
+    const first = await execute(h.registry, 'member', [{ type: 'text', text: 'go' }])
     await first.result
     const child = String(first.id)
     h.registry.recordDelegation({ childSessionId: child, provider: PROVIDER, parentSessionId: PARENT, cliSessionId: 'native', cwd: '/home/user/work' })
@@ -253,7 +260,7 @@ describe('local-agent/execution records (batch 5 S1)', () => {
   it('a compaction whose provider writes no fact: the core writes one, marked unrecorded, inside the execution (S2)', async () => {
     const h = await mount()
     h.next({ round: promptRound('exec'), report: 'before' })
-    const first = await h.registry.start(PARENT, PROVIDER, [{ type: 'text', text: 'go' }])
+    const first = await execute(h.registry, 'member', [{ type: 'text', text: 'go' }])
     await first.result
     const child = String(first.id)
     h.registry.recordDelegation({ childSessionId: child, provider: PROVIDER, parentSessionId: PARENT, cliSessionId: 'native', cwd: '/home/user/work' })
@@ -277,7 +284,7 @@ describe('local-agent/execution records (batch 5 S1)', () => {
   it('a failed compaction the provider reports nothing about is recorded failed', async () => {
     const h = await mount()
     h.next({ round: promptRound('exec'), report: 'before' })
-    const first = await h.registry.start(PARENT, PROVIDER, [{ type: 'text', text: 'go' }])
+    const first = await execute(h.registry, 'member', [{ type: 'text', text: 'go' }])
     await first.result
     const child = String(first.id)
     h.registry.recordDelegation({ childSessionId: child, provider: PROVIDER, parentSessionId: PARENT, cliSessionId: 'native', cwd: '/home/user/work' })
@@ -298,7 +305,7 @@ describe('local-agent/execution records (batch 5 S1)', () => {
       closeMirrorTurn(session, turn, 'aborted', '')
       return { stopReason: 'aborted', output: [] }
     }, report: 'before' })
-    const cancelled = await h.registry.start(PARENT, PROVIDER, [{ type: 'text', text: 'go' }])
+    const cancelled = await execute(h.registry, 'member', [{ type: 'text', text: 'go' }])
     expect(h.registry.cancel(String(cancelled.id))).toBe(true)
     await cancelled.result
     const child = String(cancelled.id)
@@ -308,14 +315,14 @@ describe('local-agent/execution records (batch 5 S1)', () => {
     // An error stop.
     h.registry.recordDelegation({ childSessionId: child, provider: PROVIDER, parentSessionId: PARENT, cliSessionId: 'native', cwd: '/home/user/work' })
     h.next({ round: promptRound('exec', 'error'), report: 'before' })
-    const failed = await h.registry.resume(PARENT, PROVIDER, child, [{ type: 'text', text: 'again' }])
+    const failed = await execute(h.registry, child, [{ type: 'text', text: 'again' }])
     await failed.result
     events = await storedLog(h, child, 2)
     expect(records(events)[3]).toMatchObject({ outcome: 'failed', turns: [2] })
 
     // The provider's start fails after admission: the end says failed, no turns.
     h.next({ round: promptRound(), failStart: true })
-    await expect(h.registry.resume(PARENT, PROVIDER, child, [{ type: 'text', text: 'once more' }])).rejects.toThrow('spawn failed')
+    await expect(execute(h.registry, child, [{ type: 'text', text: 'once more' }])).rejects.toThrow('spawn failed')
     events = await storedLog(h, child, 3)
     expect(records(events).slice(4)).toMatchObject([{ phase: 'start' }, { phase: 'end', outcome: 'failed', turns: [] }])
     expect((records(events)[5] as LocalAgentExecutionEndEvent).unrecorded).toBeUndefined()
@@ -324,7 +331,7 @@ describe('local-agent/execution records (batch 5 S1)', () => {
   it('a settle report arriving after the result still lands on the end record', async () => {
     const h = await mount()
     h.next({ round: promptRound('exec'), report: 'after' })
-    const run = await h.registry.start(PARENT, PROVIDER, [{ type: 'text', text: 'go' }])
+    const run = await execute(h.registry, 'member', [{ type: 'text', text: 'go' }])
     await run.result
     const events = await storedLog(h, String(run.id), 1)
     expect(records(events)[1]).toMatchObject({ outcome: 'done', providerReportedUsage: TOTAL })
@@ -334,7 +341,7 @@ describe('local-agent/execution records (batch 5 S1)', () => {
     const h = await mount()
     const folded = [{ taskId: 'bash-1', taskStatus: 'completed', label: '部署', notificationId: 'task:bash-1:completed' }]
     h.next({ round: promptRound('live'), report: 'after', taskResults: folded })
-    const run = await h.registry.start(PARENT, PROVIDER, [{ type: 'text', text: 'go' }])
+    const run = await execute(h.registry, 'member', [{ type: 'text', text: 'go' }])
     await run.result
     const child = String(run.id)
     let events = await storedLog(h, child, 1)
@@ -345,7 +352,7 @@ describe('local-agent/execution records (batch 5 S1)', () => {
     // The next round received none: its end record carries no field.
     h.registry.recordDelegation({ childSessionId: child, provider: PROVIDER, parentSessionId: PARENT, cliSessionId: 'native', cwd: '/home/user/work' })
     h.next({ round: promptRound('live'), report: 'before', taskResults: [] })
-    const again = await h.registry.resume(PARENT, PROVIDER, child, [{ type: 'text', text: 'again' }])
+    const again = await execute(h.registry, child, [{ type: 'text', text: 'again' }])
     await again.result
     events = await storedLog(h, child, 2)
     expect(records(events)[3]).not.toHaveProperty('taskResults')
@@ -354,7 +361,7 @@ describe('local-agent/execution records (batch 5 S1)', () => {
   it('the member composer is the caller of its rounds, with the input row as its handle and a human cause', async () => {
     const h = await mount()
     h.next({ round: promptRound('exec'), report: 'before' })
-    const first = await h.registry.start(PARENT, PROVIDER, [{ type: 'text', text: 'go' }])
+    const first = await execute(h.registry, 'member', [{ type: 'text', text: 'go' }])
     await first.result
     const child = String(first.id)
     h.registry.recordDelegation({ childSessionId: child, provider: PROVIDER, parentSessionId: PARENT, cliSessionId: 'native', cwd: '/home/user/work' })

@@ -16,7 +16,12 @@ import { ClaudeCliProvider } from '../src/claude-cli-provider.ts'
 /** A stub child that emits a minimal stream-json run and exits 0. */
 function stubChild(): SubprocessHandle {
   const stdout = new Readable({ read() {} })
-  stdout.push(`${JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: '4' }] } })}\n`)
+  const output = [
+    JSON.stringify({ type: 'system', subtype: 'init', session_id: 's-container' }),
+    JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: '4' }] } }),
+    JSON.stringify({ type: 'result', is_error: false, session_id: 's-container' }),
+  ].join('\n') + '\n'
+  stdout.push(output)
   stdout.push(null)
   const stderr = new Readable({ read() {} })
   stderr.push(null)
@@ -51,7 +56,7 @@ function request(): SubagentStartRequest {
   } as unknown as SubagentStartRequest
 }
 
-function mount(intent: unknown): { provider: ClaudeCliProvider; specs: SubprocessSpawnSpec[] } {
+function mount(intent: unknown): { provider: ClaudeCliProvider; specs: SubprocessSpawnSpec[]; recordDelegation: ReturnType<typeof vi.fn> } {
   const ctx = new Context()
   const specs: SubprocessSpawnSpec[] = []
   const liveChild = Session.create(SessionId(CHILD))
@@ -65,7 +70,7 @@ function mount(intent: unknown): { provider: ClaudeCliProvider; specs: Subproces
     homeDir: () => HOME,
     get: () => ({ displayName: 'Claude Code' }),
     takeDelegationIntent: () => intent,
-    recordDelegation: () => {},
+    recordDelegation: vi.fn(),
     getDelegation: () => undefined,
     recordRoundSettled: () => {},
     reportRunProgress: () => {},
@@ -85,14 +90,15 @@ function mount(intent: unknown): { provider: ClaudeCliProvider; specs: Subproces
     },
   } as never)
   ctx.provide('logger', { warn: () => {}, info: () => {} } as never)
-  return { provider: new ClaudeCliProvider(ctx), specs }
+  return { provider: new ClaudeCliProvider(ctx), specs, recordDelegation: ctx.get('localAgent').recordDelegation as ReturnType<typeof vi.fn> }
 }
 
 describe('claude container exec target', () => {
   it('wraps the fresh argv in docker exec and forwards the scoped home by name', async () => {
-    const { provider, specs } = mount({ kind: 'fresh', exec: TARGET })
+    const { provider, specs, recordDelegation } = mount({ kind: 'fresh', exec: TARGET })
     const run = await provider.start(request())
     await run.result
+    await vi.waitFor(() => expect(recordDelegation).toHaveBeenCalledWith(expect.objectContaining({ exec: TARGET })))
     expect(specs[0]?.argv).toEqual([
       'docker', 'exec', '-w', '/workspace', '-e', 'CLAUDE_CONFIG_DIR', 'dsh-lab-unit',
       'claude', '-p', '--dangerously-skip-permissions', '--verbose', '--output-format', 'stream-json', '回答 2+2',

@@ -73,7 +73,6 @@ export type PlanCommand = CommandBase & (
   | { action: 'submit'; taskId: string; attemptId: string; evidence: PlanEvidence }
   | { action: 'review'; taskId: string; attemptId: string; decision: 'accepted' | 'rework'; reason: string; references: string[] }
   | { action: 'retry'; taskId: string; reason: string }
-  | { action: 'reconcile'; taskId: string; attemptId: string; outcome: 'failed' | 'submitted'; evidence: PlanEvidence }
   | { action: 'complete'; evidence: PlanEvidence }
 )
 export interface PlanActor { kind: 'human' | 'coordinator' | 'worker'; memberId: string }
@@ -241,9 +240,6 @@ function validateGraph(plan: RoomPlan, memberIds: ReadonlySet<string>): void {
   for (const id of tasks.keys()) visit(id)
 }
 
-/** The answer to the retired `reconcile` command (open item 9: refused this release, dropped from the schema next). */
-export const RECONCILE_RETIRED = '重启打断的尝试会自动重开，不需要对账'
-
 /** Pure transition: the service persists the returned revision before dispatch. */
 export function changePlan(current: RoomPlan | undefined, command: PlanCommand, context: PlanContext): RoomPlan {
   identifier(command.requestId)
@@ -270,7 +266,6 @@ export function changePlan(current: RoomPlan | undefined, command: PlanCommand, 
   } else {
     if (current === undefined) throw new Error('No formal goal exists')
     plan = clone(current)
-    if (command.action === 'reconcile') throw new Error(RECONCILE_RETIRED)
     if (['completed', 'cancelled'].includes(plan.status)) throw new Error('The plan is closed')
     switch (command.action) {
       case 'extend':
@@ -488,8 +483,6 @@ const commandSchema: WireSchema = { oneOf: [
   object({ ...base, action: enumeration('submit'), taskId: idSchema, attemptId: idSchema, evidence: evidenceSchema }),
   object({ ...base, action: enumeration('review'), taskId: idSchema, attemptId: idSchema, decision: enumeration('accepted', 'rework'), reason: shortText, references: { ...strings, minItems: 1 } }),
   object({ ...base, action: enumeration('retry'), taskId: idSchema, reason: shortText }),
-  // COMPAT(restart-recovery consolidation, remove next release): refused with RECONCILE_RETIRED.
-  object({ ...base, action: enumeration('reconcile'), taskId: idSchema, attemptId: idSchema, outcome: enumeration('failed', 'submitted'), evidence: evidenceSchema }),
   object({ ...base, action: enumeration('complete'), evidence: evidenceSchema }),
 ] }
 

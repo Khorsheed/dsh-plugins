@@ -1,9 +1,56 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { Input } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { LocalAgentMemberConfiguration, LocalAgentModelDirectory } from '../types.ts'
 import type { LocalAgentKey } from './locales.ts'
+import { IconChevronLeftOutlineMedium, IconChevronRightOutlineMedium, IconCloseFillRegular, IconSearchOutlineRegular } from './icons.tsx'
 import css from './MemberConfiguration.module.css'
 
 export type ConfigurationTranslate = (key: LocalAgentKey, params?: Record<string, string>) => string
+
+/** One search field shared by the member and form-faced model menus. */
+export function ModelSearchInput({ value, onChange, t }: {
+  value: string
+  onChange(value: string): void
+  t: ConfigurationTranslate
+}) {
+  const input = useRef<HTMLInputElement>(null)
+  return <div className={css.searchRow}>
+    <Input
+      ref={input}
+      className={`${css.search} ${value !== '' ? css.searchWithQuery : ''}`}
+      icon={<IconSearchOutlineRegular size={16} className={css.searchIcon} />}
+      type="text"
+      role="searchbox"
+      aria-label={t('configuration.search')}
+      placeholder={t('configuration.search')}
+      value={value}
+      autoFocus
+      onChange={event => onChange(event.target.value)}
+    />
+    {value !== '' && <button type="button" className={css.searchClear} aria-label={t('configuration.clearSearch')} onClick={() => { onChange(''); input.current?.focus() }}>
+      <IconCloseFillRegular size={14} />
+    </button>}
+  </div>
+}
+
+/** A directory-free model id, offered only when the provider declares customInput. */
+export function ModelCustomInput({ onSelect, t }: {
+  onSelect(value: string): void
+  t: ConfigurationTranslate
+}) {
+  const [value, setValue] = useState('')
+  const submit = (): void => {
+    const model = value.trim()
+    if (model === '') return
+    onSelect(model)
+    setValue('')
+  }
+  return <div className={css.customModel}>
+    <input aria-label={t('configuration.custom')} placeholder={t('configuration.custom')} value={value} onChange={event => setValue(event.target.value)}
+      onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); submit() } }} />
+    <button type="button" disabled={value.trim() === ''} onClick={submit}>{t('configuration.customApply')}</button>
+  </div>
+}
 
 /** User choices are concrete; legacy inheritance stays a backend compatibility concern. */
 export function ModelConfigurationFields({ directory, value, onChange, resolvedModel, resolvedEffort, disabled, showEffort = true, t }: {
@@ -33,18 +80,19 @@ export function ModelConfigurationFields({ directory, value, onChange, resolvedM
   }
   return <fieldset className={css.fields} disabled={disabled}>
     {pane === 'root' ? <>
-      <button type="button" className={css.menuRow} onClick={() => setPane('model')}><span>{t('configuration.model')}</span>{' '}<span>{entry?.label ?? model ?? t('loading')} ›</span></button>
-      <button type="button" className={css.menuRow} disabled={options.length === 0} onClick={() => setPane('effort')}><span>{t('configuration.effort')}</span>{' '}<span>{options.find(option => option.value === effort)?.label ?? effort ?? t('configuration.unavailable')}{options.length ? ' ›' : ''}</span></button>
+      <button type="button" className={css.menuRow} onClick={() => setPane('model')}><span>{t('configuration.model')}</span>{' '}<span className={css.menuRowValue}>{entry?.label ?? model ?? t('loading')}<IconChevronRightOutlineMedium /></span></button>
+      <button type="button" className={css.menuRow} disabled={options.length === 0} onClick={() => setPane('effort')}><span>{t('configuration.effort')}</span>{' '}<span className={css.menuRowValue}>{options.find(option => option.value === effort)?.label ?? effort ?? t('configuration.unavailable')}{options.length > 0 && <IconChevronRightOutlineMedium />}</span></button>
       {options.length === 0 && <small role="status">{t('configuration.effortUnknown')}</small>}
     </> : <>
-      {showEffort && <button type="button" className={css.back} onClick={() => setPane('root')}>‹ {t('configuration.back')}</button>}
+      {showEffort && <button type="button" className={css.back} onClick={() => setPane('root')}><IconChevronLeftOutlineMedium />{t('configuration.back')}</button>}
       {pane === 'model' ? <>
-        <input aria-label={t('configuration.search')} placeholder={t('configuration.search')} value={search} onChange={event => setSearch(event.target.value)} />
+        <ModelSearchInput value={search} onChange={setSearch} t={t} />
         <div className={css.candidates} role="listbox" aria-label={t('configuration.model')}>
           {candidates.map(candidate => <button key={candidate.value} type="button" role="option" aria-selected={candidate.value === model}
             onClick={() => selectModel(candidate.value)}><span className={css.optionLabel}><strong>{candidate.label}</strong>{candidate.value === model && <span aria-hidden="true" className={css.check}>✓</span>}</span><small>{candidate.value}{candidate.resolvedModel ? ` → ${candidate.resolvedModel}` : ''}</small></button>)}
           {candidates.length === 0 && <span>{t('configuration.empty')}</span>}
         </div>
+        {directory?.customInput === true && <ModelCustomInput onSelect={selectModel} t={t} />}
       </> : <div className={css.candidates} role="listbox" aria-label={t('configuration.effort')}>
         {options.map(option => <button key={option.value} type="button" role="option" aria-selected={option.value === effort}
           onClick={() => { if (model) onChange({ model: { mode: 'value', value: model }, effort: { mode: 'value', value: option.value } }); setPane('root') }}>

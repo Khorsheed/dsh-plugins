@@ -11,6 +11,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { runEntry } from './run-entry.ts'
 import { instanceCapabilityProbe, scopeKeepsOwnPreset } from '../src/capability-probe.ts'
 import { presetFromPatch, readScopePreset } from '../src/sub-profile.ts'
 import { compositionAbsolutePaths, hashPresetTree, scopePresetDir } from '../src/preset-snapshot.ts'
@@ -335,6 +336,7 @@ describe('capabilityRefusal — freshness', () => {
 describe('checkReadiness — the re-measure runs before any delegation', () => {
   const localAgent = {
     start: async (): Promise<never> => { throw new Error('the readiness probe must not delegate here') },
+    run: runEntry(async (): Promise<never> => { throw new Error('the readiness probe must not delegate here') }),
     cancel: (): void => {},
     get: (): undefined => undefined,
     delegationOf: (): undefined => undefined,
@@ -383,6 +385,7 @@ describe('checkReadiness — the re-measure runs before any delegation', () => {
       localAgent: {
         ...localAgent,
         start: async () => ({ id: 'child-1', result: Promise.resolve({ stopReason: 'completed' as const, text: 'READY' }) }),
+        run: runEntry(async () => ({ id: 'child-1', result: Promise.resolve({ stopReason: 'completed' as const, text: 'READY' }) })),
       } as never,
       conditions: [{ id: 'plain', harnessName: 'dsh', declaredModel: null, provider: 'dsh-cli' }],
       parentSessionId: 'session-1',
@@ -400,6 +403,7 @@ describe('checkReadiness — the re-measure runs before any delegation', () => {
       localAgent: {
         ...localAgent,
         start: async () => ({ id: 'child-1', result: Promise.resolve({ stopReason: 'completed' as const, text: 'READY' }) }),
+        run: runEntry(async () => ({ id: 'child-1', result: Promise.resolve({ stopReason: 'completed' as const, text: 'READY' }) })),
       } as never,
       conditions: [subject],
       parentSessionId: 'session-1',

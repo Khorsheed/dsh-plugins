@@ -13,7 +13,7 @@
  *
  * @module @khorsheed/dsh-library/client/views/quiz
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { PanelHeader } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import { HandwritingEditor } from '@khorsheed/dsh-client-ui-handwriting/src/client/HandwritingEditor.tsx'
 import { createHandwritingDocument, normalizeHandwritingDocument, type HandwritingDocument } from '@khorsheed/dsh-client-ui-handwriting/src/model.ts'
@@ -23,6 +23,7 @@ import { profileOf, type LibraryProfile } from '../../profiles.ts'
 import { clearQuizDraft, hasHandwritingContent, loadQuizDraft, saveQuizDraft } from '../quiz-drafts.ts'
 import { useSittingSync } from '../sitting-sync.ts'
 import { HandwritingPreview, handwritingImage, handwritingPaperImage } from '../handwriting.tsx'
+import { IconMicrophone, useVoiceSnapshot, VoiceInput, VoiceInputBar, type VoiceErrorKind } from '@khorsheed/dsh-client-ui-voice-input/src/index.ts'
 import { MathText, splitBareMath, splitMath, Tex } from '../math.tsx'
 import { Highlight, outcome, StateLine, useLoad, value, type ViewProps } from '../ui.tsx'
 import { IconCheckOutlineMedium } from '../icons.tsx'
@@ -402,6 +403,9 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
 }
 
 /** One question on the paper: its number, two tags, the answer control, the feedback. The evidence quote shows only after answering — quoted up front, it often IS the answer. */
+const noVoiceSubscribe = () => () => undefined
+const noVoiceRemote = () => undefined
+
 function QuestionCard({ p, profile, question, number, answered, draft, handwritingDraft, onDraft, onHandwritingDraft, onAnswer, onSubmitHandwriting, onReviewHandwriting, onReopen, pending, onExplain }: {
   p: ViewProps['p']
   profile: LibraryProfile
@@ -446,7 +450,40 @@ function QuestionCard({ p, profile, question, number, answered, draft, handwriti
     if (answered?.handwriting !== undefined) setMode('handwriting')
   }, [answered?.handwriting])
   const editingDocument = handwritingDraft ?? createHandwritingDocument()
+  // Voice input belongs to keyboard mode: the transcript IS draft text. The
+  // controller is created once per card; every callback goes through refs so
+  // a stale closure never writes an older draft over a newer one.
+  const voiceDraft = useRef(draft)
+  voiceDraft.current = draft
+  const onDraftRef = useRef(onDraft)
+  onDraftRef.current = onDraft
+  const beforeVoice = useRef('')
+  const [voiceInserted, setVoiceInserted] = useState(false)
+  // The speech namespace installs asynchronously after apply: subscribe
+  // instead of caching a probe, so the microphone appears when it lands.
+  const speechRemote = useSyncExternalStore(p.voice?.subscribe ?? noVoiceSubscribe, p.voice?.remote ?? noVoiceRemote)
+  const voice = useMemo<VoiceInput | undefined>(() => speechRemote === undefined ? undefined : new VoiceInput({
+    speech: speechRemote,
+    onTranscript: text => {
+      const current = voiceDraft.current
+      const at = answerRef.current?.selectionStart ?? current.length
+      const glue = current.length > 0 && at === current.length && !current.endsWith('\n') ? '\n' : ''
+      beforeVoice.current = current
+      onDraftRef.current(current.slice(0, at) + glue + text + current.slice(at))
+      setVoiceInserted(true)
+    },
+  }), [speechRemote])
+  const voiceSnapshot = useVoiceSnapshot(voice)
+  useEffect(() => () => { void voice?.dispose() }, [voice])
+  useEffect(() => { if (answered !== undefined) { void voice?.cancel(); setVoiceInserted(false) } }, [answered, voice])
+  const voiceErrorKey = (kind: VoiceErrorKind) => ({
+    'not-ready': 'quiz.voiceNotReady', permission: 'quiz.voicePermission', empty: 'quiz.voiceEmpty',
+    unavailable: 'quiz.voiceUnavailable', deviceMissing: 'quiz.voiceUnavailable', interrupted: 'quiz.voiceInterrupted',
+    transcription: 'quiz.voiceFailed', unknown: 'quiz.voiceFailed',
+  } as const)[kind]
   const selectMode = (next: 'keyboard' | 'handwriting'): void => {
+    void voice?.cancel()
+    setVoiceInserted(false)
     if (next === 'handwriting' && handwritingDraft === undefined) onHandwritingDraft(editingDocument)
     setMode(next)
   }
@@ -495,16 +532,53 @@ function QuestionCard({ p, profile, question, number, answered, draft, handwriti
       )}
       {question.kind !== 'choice' && mode === 'keyboard' && (
         <>
-          <textarea
-            ref={answerRef}
-            className={css.answer}
-            rows={question.kind === 'free' ? 4 : 1}
-            value={answered?.given ?? draft}
-            disabled={answered !== undefined}
-            placeholder={t(question.kind === 'free' ? 'quiz.freePlaceholder' : /\$|\\[a-zA-Z]|[√∫∑∏∂∞±]/.test(question.prompt) ? 'quiz.fillMathPlaceholder' : 'quiz.fillPlaceholder')}
-            onChange={event => { onDraft(event.target.value) }}
-          />
+          <div className={css.answerInput} data-voice={voice !== undefined && answered === undefined ? 'true' : undefined}>
+            <textarea
+              ref={answerRef}
+              className={css.answer}
+              rows={question.kind === 'free' ? 4 : 1}
+              value={answered?.given ?? draft}
+              disabled={answered !== undefined}
+              placeholder={t(question.kind === 'free' ? 'quiz.freePlaceholder' : /\$|\\[a-zA-Z]|[√∫∑∏∂∞±]/.test(question.prompt) ? 'quiz.fillMathPlaceholder' : 'quiz.fillPlaceholder')}
+              onChange={event => { onDraft(event.target.value) }}
+            />
+            {voice !== undefined && answered === undefined && voiceSnapshot.phase === 'idle' && (
+              <button
+                type="button"
+                className={css.voiceMic}
+                aria-label={t('quiz.voiceStart')}
+                title={t('quiz.voiceStart')}
+                disabled={submitting}
+                onClick={() => { setVoiceInserted(false); void voice.start() }}
+              ><IconMicrophone size={18} /></button>
+            )}
+            {voice !== undefined && answered === undefined && (
+              <div className={css.answerVoiceBar}>
+                <VoiceInputBar
+                  voice={voice}
+                  labels={{
+                    cancel: t('quiz.voiceCancel'), done: t('quiz.voiceDone'), retry: t('quiz.voiceRetry'),
+                    discard: t('quiz.voiceDiscard'), transcribing: t('quiz.voiceTranscribing'), failed: t('quiz.voiceFailed'),
+                  }}
+                  errorText={voiceSnapshot.error === undefined ? undefined : t(voiceErrorKey(voiceSnapshot.error))}
+                />
+              </div>
+            )}
+          </div>
           {profile.math && <AnswerPreview text={answered?.given ?? draft} t={t} />}
+          {voice !== undefined && answered === undefined && (
+            <>
+              {voiceInserted && voiceSnapshot.phase === 'idle' && (
+                <div className={css.voiceInserted}>
+                  <span>{t('quiz.voiceInserted')}</span>
+                  <button type="button" onClick={() => { onDraftRef.current(beforeVoice.current); setVoiceInserted(false) }}>{t('quiz.voiceUndo')}</button>
+                </div>
+              )}
+              {voiceSnapshot.phase === 'idle' && voiceSnapshot.error !== undefined && (
+                <div className={css.notice} role="alert">{t(voiceErrorKey(voiceSnapshot.error))}</div>
+              )}
+            </>
+          )}
         </>
       )}
       {question.kind !== 'choice' && mode === 'handwriting' && answered === undefined && (
@@ -545,6 +619,7 @@ function QuestionCard({ p, profile, question, number, answered, draft, handwriti
             className={css.secondary}
             disabled={submitting || (mode === 'handwriting' ? !hasHandwritingContent(handwritingDraft) : draft.trim() === '')}
             onClick={() => {
+              void voice?.cancel()
               if (question.kind === 'fill' && mode === 'keyboard') { onAnswer(judgeFillAnswer(profile, draft, question.answer)); return }
               if (mode === 'keyboard') { onAnswer({ given: draft }); return }
               if (onSubmitHandwriting === undefined) return

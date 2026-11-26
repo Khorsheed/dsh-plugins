@@ -252,7 +252,7 @@ describe('the member session\'s command card', () => {
     expect(container.textContent).toContain('输出（最后 2 行，随时刷新）✓ tests/store.spec.ts (112 tests)\n✓ tests/chapter-markdown.spec.ts (38 tests)')
     expect(container.textContent).toContain('由 人物协调 的派活启动')
     expect(container.textContent).toContain('进程最晚保留到 02:41')
-    expect(screen.getByText('收起 ▴')).toBeTruthy()
+    expect(screen.getByText('收起')).toBeTruthy()
   })
 
   it('ended: the exit code replaces the time', () => {
@@ -273,7 +273,7 @@ describe('the member session\'s command card', () => {
     const reveals = new ActivityReveals()
     reveals.request('a', true)
     const { container } = render(<CommandCard item={item!} reveals={reveals} t={t} />)
-    expect(container.textContent).toContain('收起 ▴')
+    expect(container.textContent).toContain('收起')
     expect(reveals.take('a')).toBeUndefined()
   })
 })

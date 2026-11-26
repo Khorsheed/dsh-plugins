@@ -547,6 +547,7 @@ describe('dsh live driver rounds', () => {
         mkdirSync(dir, { recursive: true })
         writeFileSync(join(dir, 'session.jsonl'), [
           JSON.stringify({ type: 'session', version: 0, id: 'child-live-obs' }),
+          JSON.stringify({ type: 'request/context', seq: 0, time: 1, data: { provider: 'deepseek-official', model: 'deepseek-v4-flash', contextWindow: 1000 } }),
           JSON.stringify({ type: 'turn/start', seq: 0, time: 1, data: { turn: 1 } }),
           JSON.stringify({
             type: 'user/message', seq: 0, time: 1,
@@ -574,6 +575,9 @@ describe('dsh live driver rounds', () => {
     expect(m.settles[0]?.round).toMatchObject({
       observedModel: 'deepseek-official/deepseek-v4-flash',
       usage: { inputTokens: 100, outputTokens: 10 },
+    })
+    expect(child.snapshotEvents().find(event => event.type === 'local-agent/context')?.data).toMatchObject({
+      provider: 'dsh-cli', usedTokens: 100, contextWindow: 1000,
     })
     await m.driver.disposeAll()
   })

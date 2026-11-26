@@ -12,12 +12,26 @@ import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import SessionStore, { SESSION_FORMAT_VERSION, SessionId } from '@deepseek-ai/dsh-session'
 import type { SubagentActivationSpec, SubagentResult, SubagentRun, SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
 import * as localAgent from '@khorsheed/dsh-local-agent'
-import { LOCAL_AGENT_SERVICE, RUN_PROGRESS_HEARTBEAT_MS, SESSION_STATUS_HEARTBEAT_MS } from '@khorsheed/dsh-local-agent'
-import type { LocalAgentDelegationIntent, LocalAgentMemberInput, LocalAgentRunProgress } from '@khorsheed/dsh-local-agent'
+import { LOCAL_AGENT_SERVICE, RUN_PROGRESS_HEARTBEAT_MS } from '@khorsheed/dsh-local-agent'
+import type { LocalAgentDelegationIntent, LocalAgentExecutionRequest, LocalAgentMemberCreate, LocalAgentRunProgress } from '@khorsheed/dsh-local-agent'
 
 const PROVIDER = 'fake-cli'
 const PARENT = 'parent-1'
 const PROMPT: ContentBlock[] = [{ type: 'text', text: 'do the thing' }]
+
+type MemberCall = Partial<Omit<LocalAgentExecutionRequest, 'parentSessionId' | 'provider' | 'member'>> & { create?: LocalAgentMemberCreate }
+
+async function runMember(registry: localAgent.LocalAgentRegistry, childSessionId = 'child-1', call: MemberCall = {}): Promise<SubagentRun> {
+  const { create, ...request } = call
+  const execution = await registry.run({
+    parentSessionId: PARENT,
+    provider: PROVIDER,
+    member: { childSessionId, ...create === undefined ? {} : { create } },
+    input: PROMPT,
+    ...request,
+  })
+  return await execution.started
+}
 /** The execution facts every facade call stages (batch 5 S1): the facade is the caller. */
 const API = { caller: 'api' }
 
@@ -76,7 +90,7 @@ interface FacadeHarness {
  * post-publication cancel channel. The spec is reconstructed into the
  * 0.2.0-era request shape so the recorded `requests` keep their old form.
  */
-async function mountFacade(): Promise<FacadeHarness> {
+async function mountFacade(homesRoot = mkdtempSync(join(tmpdir(), 'facade-homes-'))): Promise<FacadeHarness> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
   await ctx.plugin(CommandRuntime)
@@ -153,7 +167,7 @@ async function mountFacade(): Promise<FacadeHarness> {
       })
     },
   })
-  const fiber = ctx.plugin(localAgent, { homesRoot: mkdtempSync(join(tmpdir(), 'facade-homes-')) })
+  const fiber = ctx.plugin(localAgent, { homesRoot })
   await fiber.await()
   harness.fiber = fiber as unknown as FacadeHarness['fiber']
   harness.registry = ctx.get(LOCAL_AGENT_SERVICE) as localAgent.LocalAgentRegistry
@@ -163,6 +177,15 @@ async function mountFacade(): Promise<FacadeHarness> {
 /** Assert that no intent is left staged for the (parent, provider) pair. */
 function expectNothingStaged(registry: localAgent.LocalAgentRegistry): void {
   expect(registry.takeDelegationIntent(PARENT, PROVIDER)).toBeUndefined()
+}
+
+function completeRounds(h: FacadeHarness): void {
+  h.setStartHandler(request => {
+    h.consumeIntent(request)
+    const round = makeRun('child-complete')
+    round.settle({ stopReason: 'completed', output: [] })
+    return round.run
+  })
 }
 
 describe('LocalAgentRegistry delegation facade', () => {
@@ -175,7 +198,7 @@ describe('LocalAgentRegistry delegation facade', () => {
       return controllable.run
     })
 
-    const run = await h.registry.start(PARENT, PROVIDER, PROMPT, { label: 'scout' })
+    const run = await runMember(h.registry, 'child-fresh', { create: {}, label: 'scout' })
 
     // The facade adapts the 0.2.1 activation: the returned run's id is the
     // child session id minted into the staged intent, never the provider's
@@ -211,7 +234,7 @@ describe('LocalAgentRegistry delegation facade', () => {
     })
     expect(h.ctx.sessions.get(SessionId('child-1'))).toBeUndefined()
 
-    const run = await h.registry.resume(PARENT, PROVIDER, 'child-1', PROMPT)
+    const run = await runMember(h.registry, 'child-1')
 
     // The reattach recipe ran: the child session is live in the store now.
     expect(h.prepared).toEqual(['child-1'])
@@ -237,7 +260,7 @@ describe('LocalAgentRegistry delegation facade', () => {
       cliSessionId: 'cli-42',
     })
 
-    await h.registry.resume(PARENT, PROVIDER, 'child-1', PROMPT)
+    await runMember(h.registry, 'child-1')
 
     const child = h.ctx.sessions.get(SessionId('child-1'))!
     // A post-reattach append + flush cycle works (the writer is bound).
@@ -261,7 +284,7 @@ describe('LocalAgentRegistry delegation facade', () => {
     })
     h.ctx.sessions.create(SessionId('child-1'))
 
-    await h.registry.resume(PARENT, PROVIDER, 'child-1', PROMPT)
+    await runMember(h.registry, 'child-1')
 
     expect(h.prepared).toEqual([])
     expect(h.consumed).toEqual([{ kind: 'resume', execution: API, childSessionId: 'child-1', cliSessionId: 'cli-42' }])
@@ -276,7 +299,7 @@ describe('LocalAgentRegistry delegation facade', () => {
       parentSessionId: PARENT,
       cliSessionId: 'cli-42',
     })
-    await h.registry.resume(PARENT, PROVIDER, 'child-1', PROMPT)
+    await runMember(h.registry, 'child-1')
     const sessions = h.ctx.sessions
     expect(sessions.get(SessionId('child-1'))).toBeDefined()
 
@@ -289,21 +312,21 @@ describe('LocalAgentRegistry delegation facade', () => {
     it('rejects an unknown provider', async () => {
       const h = await mountFacade()
       h.enterParent(PARENT)
-      await expect(h.registry.start(PARENT, 'no-such-provider', PROMPT))
+      await expect(h.registry.run({ parentSessionId: PARENT, provider: 'no-such-provider', member: { childSessionId: 'child-fresh', create: {} }, input: PROMPT }))
         .rejects.toThrow(/not registered/)
       h.registry.recordDelegation({
         childSessionId: 'child-1', provider: PROVIDER, parentSessionId: PARENT, cliSessionId: 'cli-42',
       })
-      await expect(h.registry.resume(PARENT, 'no-such-provider', 'child-1', PROMPT))
+      await expect(h.registry.run({ parentSessionId: PARENT, provider: 'no-such-provider', member: { childSessionId: 'child-1' }, input: PROMPT }))
         .rejects.toThrow(/not registered/)
       expectNothingStaged(h.registry)
       expect(h.requests).toHaveLength(0)
     })
 
-    it('rejects an unknown resume handle', async () => {
+    it('rejects an unknown continuation handle instead of creating a member', async () => {
       const h = await mountFacade()
       h.enterParent(PARENT)
-      await expect(h.registry.resume(PARENT, PROVIDER, 'child-missing', PROMPT))
+      await expect(runMember(h.registry, 'child-missing'))
         .rejects.toThrow(/no delegation recorded/)
       expectNothingStaged(h.registry)
     })
@@ -314,7 +337,7 @@ describe('LocalAgentRegistry delegation facade', () => {
       h.registry.recordDelegation({
         childSessionId: 'child-1', provider: PROVIDER, parentSessionId: 'parent-2', cliSessionId: 'cli-42',
       })
-      await expect(h.registry.resume(PARENT, PROVIDER, 'child-1', PROMPT))
+      await expect(runMember(h.registry, 'child-1'))
         .rejects.toThrow(/belongs to another parent/)
       expectNothingStaged(h.registry)
     })
@@ -327,7 +350,7 @@ describe('LocalAgentRegistry delegation facade', () => {
       h.registry.recordDelegation({
         childSessionId: 'child-1', provider: 'other-cli', parentSessionId: PARENT, cliSessionId: 'cli-42',
       })
-      await expect(h.registry.resume(PARENT, PROVIDER, 'child-1', PROMPT))
+      await expect(runMember(h.registry, 'child-1'))
         .rejects.toThrow(/was delegated through other-cli/)
       expectNothingStaged(h.registry)
     })
@@ -355,8 +378,8 @@ describe('LocalAgentRegistry delegation facade', () => {
           return turn.run
         }, request.signal)
       })
-      await h.registry.resume(PARENT, PROVIDER, binding.childSessionId, PROMPT)
-      const second = h.registry.resume(PARENT, PROVIDER, binding.childSessionId, PROMPT)
+      await runMember(h.registry, binding.childSessionId)
+      const second = runMember(h.registry, binding.childSessionId)
       await vi.waitFor(() => expect(h.registry.queuedMemberRounds(binding.childSessionId)).toBe(1))
       expect(turns).toHaveLength(1)
       turns[0]!.settle({ output: [], stopReason: 'completed' })
@@ -399,24 +422,9 @@ describe('LocalAgentRegistry delegation facade', () => {
       await h.fiber.dispose()
     })
 
-    it('rejects a child with an in-flight resume', async () => {
-      const h = await mountFacade()
-      h.enterParent(PARENT)
-      h.registry.recordDelegation({
-        childSessionId: 'child-1', provider: PROVIDER, parentSessionId: PARENT, cliSessionId: 'cli-42',
-      })
-      expect(h.registry.acquireResumeLock('child-1')).toBe(true)
-
-      await expect(h.registry.resume(PARENT, PROVIDER, 'child-1', PROMPT))
-        .rejects.toThrow(/in-flight resume/)
-
-      expectNothingStaged(h.registry)
-      h.registry.releaseResumeLock('child-1')
-    })
-
     it('rejects a parent session without a live agent', async () => {
       const h = await mountFacade()
-      await expect(h.registry.start(PARENT, PROVIDER, PROMPT))
+      await expect(runMember(h.registry, 'child-fresh', { create: {} }))
         .rejects.toThrow(/no live agent/)
       expectNothingStaged(h.registry)
       expect(h.requests).toHaveLength(0)
@@ -438,7 +446,7 @@ describe('LocalAgentRegistry delegation facade', () => {
         throw new Error('provider capability check failed')
       })
 
-      await expect(h.registry.resume(PARENT, PROVIDER, 'child-1', PROMPT))
+      await expect(runMember(h.registry, 'child-1'))
         .rejects.toThrow(/capability check failed/)
 
       // The orphan was rolled back: the next start consumes only its own
@@ -448,7 +456,7 @@ describe('LocalAgentRegistry delegation facade', () => {
         h.consumeIntent(request)
         return makeRun('child-2', request.signal).run
       })
-      await h.registry.start(PARENT, PROVIDER, PROMPT)
+      await runMember(h.registry, 'child-fresh', { create: {} })
       expect(h.consumed).toEqual([{ kind: 'fresh', execution: API, childSessionId: expect.any(String) }])
     })
 
@@ -460,7 +468,7 @@ describe('LocalAgentRegistry delegation facade', () => {
         throw new Error('spawn failed after pairing')
       })
 
-      await expect(h.registry.start(PARENT, PROVIDER, PROMPT))
+      await expect(runMember(h.registry, 'child-fresh', { create: {} }))
         .rejects.toThrow(/spawn failed after pairing/)
 
       // The provider consumed the intent, so the rollback found nothing to
@@ -475,7 +483,7 @@ describe('LocalAgentRegistry delegation facade', () => {
       const h = await mountFacade()
       h.enterParent(PARENT)
 
-      const run = await h.registry.start(PARENT, PROVIDER, PROMPT)
+      const run = await runMember(h.registry, 'child-fresh', { create: {} })
       expect(h.registry.cancel(String(run.id))).toBe(true)
       expect((await run.result).stopReason).toBe('aborted')
     })
@@ -485,7 +493,7 @@ describe('LocalAgentRegistry delegation facade', () => {
       h.enterParent(PARENT)
       const caller = new AbortController()
 
-      const run = await h.registry.start(PARENT, PROVIDER, PROMPT, { signal: caller.signal })
+      const run = await runMember(h.registry, 'child-fresh', { create: {}, signal: caller.signal })
       caller.abort()
       expect((await run.result).stopReason).toBe('aborted')
     })
@@ -510,7 +518,7 @@ describe('LocalAgentRegistry delegation facade', () => {
           return controllable.run
         })
 
-        await h.registry.start(PARENT, PROVIDER, PROMPT)
+        await runMember(h.registry, 'child-fresh', { create: {} })
         const minted = (h.consumed[0] as { childSessionId?: string } | undefined)?.childSessionId
         expect(minted).toBeDefined()
         expect(events).toHaveLength(0)
@@ -544,8 +552,8 @@ describe('LocalAgentRegistry delegation facade', () => {
         if (run === undefined) throw new Error('unexpected extra start')
         return run
       })
-      await h.registry.start(PARENT, PROVIDER, PROMPT, { onProgress: progress => { seenA.push(progress) } })
-      await h.registry.start(PARENT, PROVIDER, PROMPT, { onProgress: progress => { seenB.push(progress) } })
+      await runMember(h.registry, 'child-a', { create: {}, on: { progress: progress => { seenA.push(progress) } } })
+      await runMember(h.registry, 'child-b', { create: {}, on: { progress: progress => { seenB.push(progress) } } })
       // The facade tracks each run under the child session id it minted into
       // the staged intent (host 0.2.1: the provider's run id is per-execution).
       const idA = (h.consumed[0] as { childSessionId?: string } | undefined)?.childSessionId
@@ -571,7 +579,7 @@ describe('LocalAgentRegistry delegation facade', () => {
       const seen: LocalAgentRunProgress[] = []
       const controllable = makeRun('child-late')
       h.setStartHandler((request) => { h.consumeIntent(request); return controllable.run })
-      await h.registry.start(PARENT, PROVIDER, PROMPT, { onProgress: progress => { seen.push(progress) } })
+      await runMember(h.registry, 'child-late', { create: {}, on: { progress: progress => { seen.push(progress) } } })
       const minted = (h.consumed[0] as { childSessionId?: string } | undefined)?.childSessionId
       expect(minted).toBeDefined()
 
@@ -611,11 +619,11 @@ describe('LocalAgentRegistry delegation facade', () => {
       h.setStartHandler((request) => { h.consumeIntent(request); return runs.shift()!.run })
       const seenA: LocalAgentRunProgress[] = []
       const seenB: LocalAgentRunProgress[] = []
-      await h.registry.resume(PARENT, PROVIDER, 'child-1', PROMPT, { onProgress: progress => { seenA.push(progress) } })
+      await runMember(h.registry, 'child-1', { on: { progress: progress => { seenA.push(progress) } } })
       first.settle({ stopReason: 'completed', output: [] })
       await first.run.result
       await Promise.resolve()
-      await h.registry.resume(PARENT, PROVIDER, 'child-1', PROMPT, { onProgress: progress => { seenB.push(progress) } })
+      await runMember(h.registry, 'child-1', { on: { progress: progress => { seenB.push(progress) } } })
 
       h.registry.recordRoundSettled('child-1', { usage: { inputTokens: 10, outputTokens: 4 } })
       expect(seenA).toEqual([{ kind: 'settled', usage: { inputTokens: 10, outputTokens: 4 } }])
@@ -639,12 +647,12 @@ describe('LocalAgentRegistry delegation facade', () => {
       h.setStartHandler((request) => { h.consumeIntent(request); return runs.shift()!.run })
       const seenA: LocalAgentRunProgress[] = []
       const seenB: LocalAgentRunProgress[] = []
-      await h.registry.resume(PARENT, PROVIDER, 'child-1', PROMPT, { onProgress: progress => { seenA.push(progress) } })
+      await runMember(h.registry, 'child-1', { on: { progress: progress => { seenA.push(progress) } } })
       h.registry.recordRoundSettled('child-1', { usage: { inputTokens: 10, outputTokens: 4 } })
       first.settle({ stopReason: 'completed', output: [] })
       await first.run.result
       await Promise.resolve()
-      await h.registry.resume(PARENT, PROVIDER, 'child-1', PROMPT, { onProgress: progress => { seenB.push(progress) } })
+      await runMember(h.registry, 'child-1', { on: { progress: progress => { seenB.push(progress) } } })
       h.registry.recordRoundSettled('child-1', { usage: { inputTokens: 5, outputTokens: 1 } })
       expect(seenA).toEqual([{ kind: 'settled', usage: { inputTokens: 10, outputTokens: 4 } }])
       expect(seenB).toEqual([{ kind: 'settled', usage: { inputTokens: 5, outputTokens: 1 } }])
@@ -667,7 +675,7 @@ describe('LocalAgentRegistry delegation facade', () => {
         h.enterParent(PARENT)
         const events: [string, LocalAgentRunProgress][] = []
         h.ctx.on('localAgent/run-progress', (id, progress) => { events.push([id, progress]) })
-        await h.registry.start(PARENT, PROVIDER, PROMPT)
+        await runMember(h.registry, 'child-fresh', { create: {} })
         await vi.advanceTimersByTimeAsync(RUN_PROGRESS_HEARTBEAT_MS)
         expect(events).toHaveLength(1)
 
@@ -689,7 +697,7 @@ describe('LocalAgentRegistry delegation facade', () => {
       })
       expect(h.ctx.sessions.get(SessionId('child-1'))).toBeUndefined()
 
-      await expect(h.registry.resume(PARENT, PROVIDER, 'child-1', PROMPT, { reattach: false }))
+      await expect(runMember(h.registry, 'child-1', { reattach: false }))
         .rejects.toThrow(/is not live and reattach is disabled/)
 
       expectNothingStaged(h.registry)
@@ -704,21 +712,26 @@ describe('LocalAgentRegistry delegation facade', () => {
       })
       h.ctx.sessions.create(SessionId('child-1'))
 
-      await h.registry.resume(PARENT, PROVIDER, 'child-1', PROMPT, { reattach: false })
+      await runMember(h.registry, 'child-1', { reattach: false })
 
       expect(h.prepared).toEqual([])
       expect(h.consumed).toEqual([{ kind: 'resume', execution: API, childSessionId: 'child-1', cliSessionId: 'cli-42' }])
     })
   })
 
-  describe('active-delegation registry (tool registration + stop)', () => {
-    it('a tracked run is announced running on the host status channel, and settled again when it ends', async () => {
+  describe('active-delegation registry (run + stop)', () => {
+    it('a run is announced running on the host status channel, and settled again when it ends', async () => {
       const h = await mountFacade()
+      h.enterParent(PARENT)
       const flips: [string, boolean][] = []
       ;(h.ctx as unknown as { on: (name: string, listener: (id: string, running: boolean) => void) => void })
         .on('api-session/status', (id, running) => { flips.push([String(id), running]) })
       const controllable = makeRun('child-flip')
-      h.registry.trackDelegationRun('child-flip', controllable.run, () => {})
+      h.setStartHandler((request) => {
+        h.consumeIntent(request)
+        return controllable.run
+      })
+      await runMember(h.registry, 'child-flip', { create: {} })
       controllable.settle({ stopReason: 'completed', output: [] })
       await controllable.run.result
       await Promise.resolve()
@@ -735,24 +748,29 @@ describe('LocalAgentRegistry delegation facade', () => {
         return flips
       }
 
-      it('a tool-registered run re-announces running at the interval, then ends with one false', async () => {
+      it('a run re-announces running at the interval, then ends with one false', async () => {
         vi.useFakeTimers()
         try {
           const h = await mountFacade()
+          h.enterParent(PARENT)
           const flips = listen(h)
           const controllable = makeRun('child-beat')
-          h.registry.trackDelegationRun('child-beat', controllable.run, () => {})
+          h.setStartHandler((request) => {
+            h.consumeIntent(request)
+            return controllable.run
+          })
+          await runMember(h.registry, 'child-beat', { create: {} })
           expect(flips).toEqual([['child-beat', true]])
-          await vi.advanceTimersByTimeAsync(SESSION_STATUS_HEARTBEAT_MS)
+          await vi.advanceTimersByTimeAsync(RUN_PROGRESS_HEARTBEAT_MS)
           expect(flips).toEqual([['child-beat', true], ['child-beat', true]])
-          await vi.advanceTimersByTimeAsync(SESSION_STATUS_HEARTBEAT_MS * 2)
+          await vi.advanceTimersByTimeAsync(RUN_PROGRESS_HEARTBEAT_MS * 2)
           expect(flips.filter(([, running]) => running)).toHaveLength(4)
 
           controllable.settle({ stopReason: 'completed', output: [] })
           await vi.advanceTimersByTimeAsync(0)
           expect(flips.at(-1)).toEqual(['child-beat', false])
           const settled = flips.length
-          await vi.advanceTimersByTimeAsync(SESSION_STATUS_HEARTBEAT_MS * 3)
+          await vi.advanceTimersByTimeAsync(RUN_PROGRESS_HEARTBEAT_MS * 3)
           expect(flips).toHaveLength(settled)
         } finally {
           vi.useRealTimers()
@@ -770,7 +788,7 @@ describe('LocalAgentRegistry delegation facade', () => {
             h.consumeIntent(request)
             return controllable.run
           })
-          await h.registry.start(PARENT, PROVIDER, PROMPT)
+          await runMember(h.registry, 'child-fresh', { create: {} })
           const minted = (h.consumed[0] as { childSessionId?: string } | undefined)?.childSessionId
           expect(flips).toEqual([[minted, true]])
           await vi.advanceTimersByTimeAsync(RUN_PROGRESS_HEARTBEAT_MS * 2)
@@ -787,58 +805,12 @@ describe('LocalAgentRegistry delegation facade', () => {
         }
       })
 
-      it('drops a tool-registered run its member ledger says is over, emitting false once', async () => {
-        vi.useFakeTimers()
-        try {
-          const h = await mountFacade()
-          const flips = listen(h)
-          const warn = vi.spyOn(h.ctx.logger, 'warn')
-          const rows = [{ id: 'exec-1', caller: 'tool' as const, status: 'running' as LocalAgentMemberInput['status'], createdAt: Date.now(), updatedAt: Date.now(), settledAt: undefined as number | undefined }]
-          vi.spyOn(h.registry.memberInbox, 'read').mockImplementation(() => ({ memberId: 'child-leak', paused: false, messages: rows }))
-          h.registry.trackDelegationRun('child-leak', makeRun('child-leak').run, () => {})
-          await vi.advanceTimersByTimeAsync(SESSION_STATUS_HEARTBEAT_MS)
-          expect(flips).toEqual([['child-leak', true], ['child-leak', true]])
-
-          // The ledger settled the execution; the run's result never did.
-          rows[0]!.status = 'done'
-          rows[0]!.settledAt = Date.now()
-          await vi.advanceTimersByTimeAsync(SESSION_STATUS_HEARTBEAT_MS)
-          expect(flips).toEqual([['child-leak', true], ['child-leak', true], ['child-leak', false]])
-          expect(h.registry.isDelegationActive('child-leak')).toBe(false)
-          expect(warn.mock.calls.some(([message]) => String(message).includes('dropped a stale active run'))).toBe(true)
-          await vi.advanceTimersByTimeAsync(SESSION_STATUS_HEARTBEAT_MS * 3)
-          expect(flips).toHaveLength(3)
-        } finally {
-          vi.useRealTimers()
-        }
-      })
-
-      it('keeps a tool-registered run whose ledger shows it running, or holds only older settled history', async () => {
-        vi.useFakeTimers()
-        try {
-          const h = await mountFacade()
-          const flips = listen(h)
-          const old = Date.now() - 60_000
-          vi.spyOn(h.registry.memberInbox, 'read').mockImplementation((id: string) => ({ memberId: id, paused: false, messages: id === 'child-live'
-            ? [{ id: 'exec-1', caller: 'tool' as const, status: 'running' as const, createdAt: Date.now(), updatedAt: Date.now() }]
-            : [{ id: 'exec-0', caller: 'tool' as const, status: 'done' as const, createdAt: old, updatedAt: old, settledAt: old }] }))
-          h.registry.trackDelegationRun('child-live', makeRun('child-live').run, () => {})
-          h.registry.trackDelegationRun('child-bypass', makeRun('child-bypass').run, () => {})
-          await vi.advanceTimersByTimeAsync(SESSION_STATUS_HEARTBEAT_MS * 2)
-          expect(flips.filter(([id, running]) => id === 'child-live' && running)).toHaveLength(3)
-          expect(flips.filter(([id, running]) => id === 'child-bypass' && running)).toHaveLength(3)
-          expect(flips.some(([, running]) => !running)).toBe(false)
-        } finally {
-          vi.useRealTimers()
-        }
-      })
-
       it('emits nothing while no run is tracked', async () => {
         vi.useFakeTimers()
         try {
           const h = await mountFacade()
           const flips = listen(h)
-          await vi.advanceTimersByTimeAsync(SESSION_STATUS_HEARTBEAT_MS * 3)
+          await vi.advanceTimersByTimeAsync(RUN_PROGRESS_HEARTBEAT_MS * 3)
           expect(flips).toEqual([])
         } finally {
           vi.useRealTimers()
@@ -849,61 +821,44 @@ describe('LocalAgentRegistry delegation facade', () => {
         vi.useFakeTimers()
         try {
           const h = await mountFacade()
+          h.enterParent(PARENT)
           const flips = listen(h)
-          h.registry.trackDelegationRun('child-gone', makeRun('child-gone').run, () => {})
-          await vi.advanceTimersByTimeAsync(SESSION_STATUS_HEARTBEAT_MS)
+          h.setStartHandler((request) => {
+            h.consumeIntent(request)
+            return makeRun('child-gone').run
+          })
+          await runMember(h.registry, 'child-gone', { create: {} })
+          await vi.advanceTimersByTimeAsync(RUN_PROGRESS_HEARTBEAT_MS)
           expect(flips).toHaveLength(2)
 
           await h.fiber.dispose()
-          await vi.advanceTimersByTimeAsync(SESSION_STATUS_HEARTBEAT_MS * 3)
-          expect(flips).toHaveLength(2)
+          await vi.advanceTimersByTimeAsync(RUN_PROGRESS_HEARTBEAT_MS)
+          expect(flips.at(-1)).toEqual(['child-gone', false])
+          const settled = flips.length
+          await vi.advanceTimersByTimeAsync(RUN_PROGRESS_HEARTBEAT_MS * 2)
+          expect(flips).toHaveLength(settled)
         } finally {
           vi.useRealTimers()
         }
       })
     })
 
-    it('tracks a tool-registered run and cancel() fires its cancel lever', async () => {
-      const h = await mountFacade()
-      const controllable = makeRun('child-tool')
-      let cancelled = 0
-      h.registry.trackDelegationRun('child-tool', controllable.run, () => { cancelled += 1 })
-
-      expect(h.registry.isDelegationActive('child-tool')).toBe(true)
-      expect(h.registry.cancel('child-tool')).toBe(true)
-      expect(cancelled).toBe(1)
-
-      // The entry clears itself once the run settles (any stop reason).
-      controllable.settle({ stopReason: 'aborted', output: [] })
-      await controllable.run.result
-      await Promise.resolve()
-      expect(h.registry.isDelegationActive('child-tool')).toBe(false)
-      expect(h.registry.cancel('child-tool')).toBe(false)
-    })
-
-    it('keeps the facade entry when a tool registration lands for the same child session', async () => {
+    it('tracks a run and cancel() disposes its activation', async () => {
       const h = await mountFacade()
       h.enterParent(PARENT)
-      const controllable = makeRun('child-fresh')
+      const controllable = makeRun('child-tool')
       h.setStartHandler((request) => {
         h.consumeIntent(request)
         return controllable.run
       })
-      await h.registry.start(PARENT, PROVIDER, PROMPT)
-      // The facade tracks the child under the id it minted into the intent;
-      // a tool registration must not replace the facade controller (which
-      // owns cancellation + progress).
-      const minted = (h.consumed[0] as { childSessionId?: string } | undefined)?.childSessionId
-      expect(minted).toBeDefined()
-      let strayCancelled = 0
-      h.registry.trackDelegationRun(minted!, controllable.run, () => { strayCancelled += 1 })
+      await runMember(h.registry, 'child-tool', { create: {} })
 
-      expect(h.registry.isDelegationActive(minted!)).toBe(true)
-      expect(h.registry.cancel(minted!)).toBe(true)
-      // The facade controller aborted the run; the tool lever never fired.
-      expect(strayCancelled).toBe(0)
-      controllable.settle({ stopReason: 'aborted', output: [] })
+      expect(h.registry.isDelegationActive('child-tool')).toBe(true)
+      expect(h.registry.cancel('child-tool')).toBe(true)
       await controllable.run.result
+      await Promise.resolve()
+      expect(h.registry.isDelegationActive('child-tool')).toBe(false)
+      expect(h.registry.cancel('child-tool')).toBe(false)
     })
 
     it('reports a miss for an unknown child without throwing', async () => {
@@ -914,108 +869,112 @@ describe('LocalAgentRegistry delegation facade', () => {
   })
 })
 
-describe('delegation cwd option and observation read side', () => {
-  it('rides the cwd override into the staged fresh and resume intents', async () => {
+describe('member creation identity and observation read side', () => {
+  it('restores the recorded cwd instead of asking the continuation to repeat it', async () => {
     const h = await mountFacade()
+    completeRounds(h)
     h.enterParent(PARENT)
-    await h.registry.start(PARENT, PROVIDER, PROMPT, { cwd: '/cell-a' })
-    expect(h.consumed[0]).toEqual({ kind: 'fresh', execution: API, childSessionId: expect.any(String), cwd: '/cell-a' })
+    await runMember(h.registry, 'child-cwd', { create: { cwd: '/cell-a' } })
+    expect(h.consumed[0]).toEqual({ kind: 'fresh', execution: API, childSessionId: 'child-cwd', cwd: '/cell-a' })
 
     h.registry.recordDelegation({
       childSessionId: 'child-cwd', provider: PROVIDER, parentSessionId: PARENT, cliSessionId: 'cli-1', cwd: '/cell-a',
     })
-    await h.registry.resume(PARENT, PROVIDER, 'child-cwd', PROMPT, { cwd: '/cell-a' })
+    await runMember(h.registry, 'child-cwd')
     expect(h.consumed[1]).toEqual({
       kind: 'resume', execution: API, childSessionId: 'child-cwd', cliSessionId: 'cli-1', cwd: '/cell-a',
     })
   })
 
-  it('rides the scope into the staged fresh and resume intents, and refuses a resume that changes it', async () => {
+  it('anchors scope and cwd to the first round and ignores creation overrides on a continuation', async () => {
     const h = await mountFacade()
+    completeRounds(h)
     h.enterParent(PARENT)
-    await h.registry.start(PARENT, PROVIDER, PROMPT, { cwd: '/cell-a', scope: 'eval-b' })
-    expect(h.consumed[0]).toEqual({ kind: 'fresh', execution: API, childSessionId: expect.any(String), cwd: '/cell-a', scope: 'eval-b' })
+    await runMember(h.registry, 'child-scope', { create: { cwd: '/cell-a', scope: 'eval-b' } })
+    expect(h.consumed[0]).toEqual({ kind: 'fresh', execution: API, childSessionId: 'child-scope', cwd: '/cell-a', scope: 'eval-b' })
 
     h.registry.recordDelegation({
       childSessionId: 'child-scope', provider: PROVIDER, parentSessionId: PARENT, cliSessionId: 'cli-3', cwd: '/cell-a', scope: 'eval-b',
     })
-    await h.registry.resume(PARENT, PROVIDER, 'child-scope', PROMPT, { cwd: '/cell-a', scope: 'eval-b' })
+    await runMember(h.registry, 'child-scope', { create: { cwd: '/elsewhere', scope: 'other' } })
     expect(h.consumed[1]).toEqual({
       kind: 'resume', execution: API, childSessionId: 'child-scope', cliSessionId: 'cli-3', cwd: '/cell-a', scope: 'eval-b',
     })
-
-    // Another scope — or none — would continue the CLI session under another
-    // account's credentials, so the facade refuses BEFORE staging anything.
-    await expect(h.registry.resume(PARENT, PROVIDER, 'child-scope', PROMPT, { cwd: '/cell-a' }))
-      .rejects.toThrow(/resume scope \(default\) differs/)
-    await expect(h.registry.resume(PARENT, PROVIDER, 'child-scope', PROMPT, { cwd: '/cell-a', scope: 'other' }))
-      .rejects.toThrow(/resume scope other differs/)
-    expect(h.consumed).toHaveLength(2)
     expectNothingStaged(h.registry)
   })
 
-  it('rides the delegation model into the staged fresh intent, and refuses one on resume', async () => {
+  it('keeps the first round model when a continuation supplies a different creation identity', async () => {
     const h = await mountFacade()
+    completeRounds(h)
     h.enterParent(PARENT)
-    await h.registry.start(PARENT, PROVIDER, PROMPT, { cwd: '/cell-a', model: 'model-a' })
-    expect(h.consumed[0]).toEqual({ kind: 'fresh', execution: API, childSessionId: expect.any(String), cwd: '/cell-a', model: 'model-a' })
+    await runMember(h.registry, 'child-model', { create: { cwd: '/cell-a', model: 'model-a' } })
+    expect(h.consumed[0]).toEqual({ kind: 'fresh', execution: API, childSessionId: 'child-model', cwd: '/cell-a', model: 'model-a' })
 
-    // A resume re-requests what the record holds; naming one here would
-    // switch a live conversation's model mid-way, so it is refused BEFORE
-    // anything is staged.
     h.registry.recordDelegation({
       childSessionId: 'child-model', provider: PROVIDER, parentSessionId: PARENT, cliSessionId: 'cli-4', cwd: '/cell-a', model: 'model-a',
     })
-    await expect(h.registry.resume(PARENT, PROVIDER, 'child-model', PROMPT, { cwd: '/cell-a', model: 'model-a' }))
-      .rejects.toThrow(/resume does not take a model/)
-    await expect(h.registry.resume(PARENT, PROVIDER, 'child-model', PROMPT, { cwd: '/cell-a', model: 'other' }))
-      .rejects.toThrow(/resume does not take a model/)
-    expect(h.consumed).toHaveLength(1)
-    expectNothingStaged(h.registry)
-
-    // Without one, the resume stages the ordinary intent and the provider
-    // reads the model back off the record.
-    await h.registry.resume(PARENT, PROVIDER, 'child-model', PROMPT, { cwd: '/cell-a' })
+    await runMember(h.registry, 'child-model', { create: { model: 'other' } })
     expect(h.consumed[1]).toEqual({ kind: 'resume', execution: API, childSessionId: 'child-model', cliSessionId: 'cli-4', cwd: '/cell-a' })
     expect(h.registry.getDelegation('child-model')).toMatchObject({ model: 'model-a' })
   })
 
-  it('stages no model when the option is absent — the default intent is unchanged', async () => {
+  it('stages a bare fresh intent for an empty creation configuration', async () => {
     const h = await mountFacade()
     h.enterParent(PARENT)
-    await h.registry.start(PARENT, PROVIDER, PROMPT, {})
-    expect(h.consumed[0]).toEqual({ kind: 'fresh', execution: API, childSessionId: expect.any(String) })
-  })
-
-  it('stages no cwd when the option is absent — the default intent is unchanged', async () => {
-    const h = await mountFacade()
-    h.enterParent(PARENT)
-    await h.registry.start(PARENT, PROVIDER, PROMPT)
-    expect(h.consumed[0]).toEqual({ kind: 'fresh', execution: API, childSessionId: expect.any(String) })
+    await runMember(h.registry, 'child-fresh', { create: {} })
+    expect(h.consumed[0]).toEqual({ kind: 'fresh', execution: API, childSessionId: 'child-fresh' })
     expectNothingStaged(h.registry)
   })
 
-  it('rides the container exec target into the staged fresh and resume intents', async () => {
+  it('restores the recorded container target on a continuation that names only the child', async () => {
     const h = await mountFacade()
+    completeRounds(h)
     h.enterParent(PARENT)
     const exec = { container: 'dsh-lab-abc', workdir: '/workspace', env: { CODEX_HOME: '/creds/codex' } }
-    await h.registry.start(PARENT, PROVIDER, PROMPT, { cwd: '/cell-a', exec })
-    expect(h.consumed[0]).toEqual({ kind: 'fresh', execution: API, childSessionId: expect.any(String), cwd: '/cell-a', exec })
+    await runMember(h.registry, 'child-exec', { create: { cwd: '/cell-a', exec } })
+    expect(h.consumed[0]).toEqual({ kind: 'fresh', execution: API, childSessionId: 'child-exec', cwd: '/cell-a', exec })
 
     h.registry.recordDelegation({
-      childSessionId: 'child-exec', provider: PROVIDER, parentSessionId: PARENT, cliSessionId: 'cli-2', cwd: '/cell-a',
+      childSessionId: 'child-exec', provider: PROVIDER, parentSessionId: PARENT, cliSessionId: 'cli-2', cwd: '/cell-a', exec,
     })
-    // The caller repeats the target on resume, exactly as it repeats the cwd.
-    await h.registry.resume(PARENT, PROVIDER, 'child-exec', PROMPT, { cwd: '/cell-a', exec })
+    await runMember(h.registry, 'child-exec')
     expect(h.consumed[1]).toEqual({
       kind: 'resume', execution: API, childSessionId: 'child-exec', cliSessionId: 'cli-2', cwd: '/cell-a', exec,
     })
   })
 
+  it('restores container and host targets from the same delegation log after a restart', async () => {
+    const homesRoot = mkdtempSync(join(tmpdir(), 'facade-homes-restart-'))
+    const owner = { name: 'fake', displayName: 'Fake', homeEnvVar: 'FAKE_HOME', delegationProvider: PROVIDER, records: { listSessions: async () => [] } }
+    const first = await mountFacade(homesRoot)
+    first.registry.register(owner)
+    const exec = { container: 'dsh-lab-abc', workdir: '/workspace', env: { CODEX_HOME: '/creds/codex' } }
+    first.registry.recordDelegation({ childSessionId: 'child-exec', provider: PROVIDER, parentSessionId: PARENT, cliSessionId: 'cli-2', cwd: '/cell-a', exec })
+    first.registry.recordDelegation({ childSessionId: 'child-host', provider: PROVIDER, parentSessionId: PARENT, cliSessionId: 'cli-3', cwd: '/cell-a' })
+    writeFileSync(join(homesRoot, 'fake', localAgent.DELEGATIONS_FILENAME), `${JSON.stringify({
+      childSessionId: 'child-bad', provider: PROVIDER, parentSessionId: PARENT, cliSessionId: 'cli-4', cwd: '/cell-a', exec: { container: 'dsh-lab-abc', workdir: 'relative' },
+    })}\n`, { flag: 'a' })
+    await first.fiber.dispose()
+
+    const second = await mountFacade(homesRoot)
+    second.registry.register(owner)
+    second.enterParent(PARENT)
+    completeRounds(second)
+    await runMember(second.registry, 'child-exec')
+    await runMember(second.registry, 'child-host')
+    expect(second.consumed).toEqual([
+      { kind: 'resume', execution: API, childSessionId: 'child-exec', cliSessionId: 'cli-2', cwd: '/cell-a', exec },
+      { kind: 'resume', execution: API, childSessionId: 'child-host', cliSessionId: 'cli-3', cwd: '/cell-a' },
+    ])
+    await expect(runMember(second.registry, 'child-bad')).rejects.toThrow(/no delegation recorded/)
+    expect(second.consumed).toHaveLength(2)
+    await second.fiber.dispose()
+  })
+
   it('stages no exec target when the option is absent — the round runs on the host', async () => {
     const h = await mountFacade()
     h.enterParent(PARENT)
-    await h.registry.start(PARENT, PROVIDER, PROMPT, { cwd: '/cell-a' })
+    await runMember(h.registry, 'child-host', { create: { cwd: '/cell-a' } })
     expect(h.consumed[0]).toEqual({ kind: 'fresh', execution: API, childSessionId: expect.any(String), cwd: '/cell-a' })
     expectNothingStaged(h.registry)
   })

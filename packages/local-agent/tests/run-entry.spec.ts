@@ -113,7 +113,7 @@ async function mount(homes = mkdtempSync(join(tmpdir(), 'run-entry-homes-')), st
         running -= 1
         appendMirrorStep(child, turn, 1, { blocks: [{ kind: 'text', text: 'ok' }, ...toolCallId === undefined ? [] : [{ kind: 'tool' as const, id: toolCallId, name: 'Bash', args: 'deploy &', result: 'started bash-1' }]], usage: { inputTokens: 10, outputTokens: 2 } as TokenUsage }, { provider: PROVIDER, model: 'm' })
         closeMirrorTurn(child, turn, stop, 'stopped')
-        if (intent.kind === 'fresh') registry.recordDelegation({ childSessionId, provider: PROVIDER, parentSessionId: PARENT, cliSessionId: 'native', cwd: '/home/user/work', ...intent.scope === undefined ? {} : { scope: intent.scope } })
+        if (intent.kind === 'fresh') registry.recordDelegation({ childSessionId, provider: PROVIDER, parentSessionId: PARENT, cliSessionId: 'native', cwd: '/home/user/work', ...intent.scope === undefined ? {} : { scope: intent.scope }, ...intent.exec === undefined ? {} : { exec: intent.exec } })
         registry.recordRoundSettled(childSessionId, { observedModel: 'model-seen', cliVersion: '1.2.3' })
         settle({ stopReason: stop, output: [{ type: 'text', text: `answer to ${prompt}` }] })
       }
@@ -186,9 +186,81 @@ describe('run(): the single execution entry', () => {
     ])
   })
 
+  it('restores a named scope before any child-ID or scope lookup after a cold restart', async () => {
+    const before = await mount()
+    const first = await before.registry.run({
+      parentSessionId: PARENT, provider: PROVIDER,
+      member: { childSessionId: 'member-cold-scope', create: { scope: 'team-c', cwd: '/home/user/work' } },
+      input: text('first'),
+    })
+    await roundsReach(before, 1)
+    before.rounds[0]!.release()
+    await first.settled
+    await before.dispose()
+    mounted.splice(mounted.indexOf(before.dispose), 1)
+
+    const after = await mount(before.homes, before.store)
+    const continuation = await after.registry.run({
+      parentSessionId: PARENT, provider: PROVIDER,
+      member: { childSessionId: 'member-cold-scope' }, input: text('continued'),
+    })
+    await roundsReach(after, 1)
+    expect(after.rounds[0]).toMatchObject({ kind: 'resume', childSessionId: 'member-cold-scope', scope: 'team-c', prompt: 'continued' })
+    after.rounds[0]!.release()
+    expect(await continuation.settled).toMatchObject({ outcome: 'done' })
+  })
+
+  it('requires an explicitly named continuation target without rejecting legacy host continuations', async () => {
+    const h = await mount()
+    const target = { container: 'unit-a', workdir: '/workspace', env: { KIMI_CODE_HOME: '/creds/kimi' } }
+    const container = await h.registry.run({
+      parentSessionId: PARENT, provider: PROVIDER,
+      member: { childSessionId: 'member-target', create: { exec: target } }, input: text('container'),
+    })
+    await roundsReach(h, 1)
+    h.rounds[0]!.release()
+    await container.settled
+    expect(h.registry.getDelegation('member-target')).toMatchObject({ exec: target })
+
+    const wrongTarget = await h.registry.run({
+      parentSessionId: PARENT, provider: PROVIDER,
+      member: { childSessionId: 'member-target' }, requiredExec: { ...target, container: 'unit-b' }, input: text('wrong target'),
+    })
+    await expect(wrongTarget.started).rejects.toThrow('recorded execution target')
+    expect(await wrongTarget.settled).toMatchObject({ outcome: 'failed', error: expect.stringContaining('recorded execution target') })
+
+    const matching = await h.registry.run({
+      parentSessionId: PARENT, provider: PROVIDER,
+      member: { childSessionId: 'member-target' }, requiredExec: target, input: text('matching'),
+    })
+    await roundsReach(h, 2)
+    h.rounds[1]!.release()
+    expect(await matching.settled).toMatchObject({ outcome: 'done' })
+
+    const legacy = await h.registry.run({
+      parentSessionId: PARENT, provider: PROVIDER,
+      member: { childSessionId: 'member-legacy-host', create: {} }, input: text('legacy host'),
+    })
+    await roundsReach(h, 3)
+    h.rounds[2]!.release()
+    await legacy.settled
+    const wrongLegacyTarget = await h.registry.run({
+      parentSessionId: PARENT, provider: PROVIDER,
+      member: { childSessionId: 'member-legacy-host' }, requiredExec: target, input: text('must not fall back to host'),
+    })
+    await expect(wrongLegacyTarget.started).rejects.toThrow('recorded execution target is host')
+    const host = await h.registry.run({
+      parentSessionId: PARENT, provider: PROVIDER,
+      member: { childSessionId: 'member-legacy-host' }, input: text('legacy host still continues'),
+    })
+    await roundsReach(h, 4)
+    h.rounds[3]!.release()
+    expect(await host.settled).toMatchObject({ outcome: 'done' })
+  })
+
   it('runs a key once: the same key returns the same execution while it runs and its settlement after', async () => {
     const h = await mount()
-    const request = { parentSessionId: PARENT, provider: PROVIDER, member: { childSessionId: 'member-k' }, input: text('deliver'), caller: 'room' as const, key: 'delivery-1' }
+    const request = { parentSessionId: PARENT, provider: PROVIDER, member: { childSessionId: 'member-k', create: {} }, input: text('deliver'), caller: 'room' as const, key: 'delivery-1' }
     const first = await h.registry.run(request)
     const again = await h.registry.run(request)
     expect(again.executionId).toBe(first.executionId)
@@ -205,7 +277,7 @@ describe('run(): the single execution entry', () => {
 
   it('queues in order, one round at a time; a queued row can be cancelled and never runs', async () => {
     const h = await mount()
-    const member = { childSessionId: 'member-q' }
+    const member = { create: {}, childSessionId: 'member-q' }
     const a = await h.registry.run({ parentSessionId: PARENT, provider: PROVIDER, member, input: text('a') })
     const b = await h.registry.run({ parentSessionId: PARENT, provider: PROVIDER, member, input: text('b') })
     const c = await h.registry.run({ parentSessionId: PARENT, provider: PROVIDER, member, input: text('c') })
@@ -226,7 +298,7 @@ describe('run(): the single execution entry', () => {
 
   it('a caller signal cancels a queued row; cancel() stops the running one', async () => {
     const h = await mount()
-    const member = { childSessionId: 'member-s' }
+    const member = { create: {}, childSessionId: 'member-s' }
     const a = await h.registry.run({ parentSessionId: PARENT, provider: PROVIDER, member, input: text('a') })
     const controller = new AbortController()
     const b = await h.registry.run({ parentSessionId: PARENT, provider: PROVIDER, member, input: text('b'), signal: controller.signal })
@@ -240,7 +312,7 @@ describe('run(): the single execution entry', () => {
 
   it('after a restart a running row closes as 「被重启打断」 and blocks nothing: the next room delivery is admitted at once', async () => {
     const before = await mount()
-    const running = await before.registry.run({ parentSessionId: PARENT, provider: PROVIDER, member: { childSessionId: 'member-r' }, input: text('long'), caller: 'room', key: 'delivery-9' })
+    const running = await before.registry.run({ parentSessionId: PARENT, provider: PROVIDER, member: { childSessionId: 'member-r', create: {} }, input: text('long'), caller: 'room', key: 'delivery-9' })
     await roundsReach(before, 1)
     before.rounds[0]!.release()
     await running.settled
@@ -263,8 +335,6 @@ describe('run(): the single execution entry', () => {
     expect(ledger.messages.map(row => [row.key, row.status, row.interrupted])).toEqual([['delivery-9', 'done', undefined], ['delivery-10', 'cancelled', 'restart']])
     // The interrupted execution's key reads as that closed execution, never as new work.
     expect(await (await after.registry.run({ parentSessionId: PARENT, provider: PROVIDER, member: { childSessionId: 'member-r' }, input: text('x'), caller: 'room', key: 'delivery-10' })).settled).toMatchObject({ outcome: 'cancelled' })
-    // The retired reconciliation answers an old page with its refusal.
-    expect(() => after.registry.reconcileExecution('member-r', second.executionId, 'done', 'checked the CLI transcript')).toThrow('uncertain')
     // The next room delivery (the room's continuation, say) is admitted at once.
     const next = await after.registry.run({ parentSessionId: PARENT, provider: PROVIDER, member: { childSessionId: 'member-r' }, input: text('check, then finish'), caller: 'room', key: 'delivery-11' })
     await next.started
@@ -312,7 +382,7 @@ describe('run(): the single execution entry', () => {
     expect(starts.map(start => start.executionId)).toEqual(h.registry.readMemberInbox(handle).messages.map(row => row.id))
   })
 
-  it('the old wrappers queue through the same ledger, so a resume waits behind a running tool round', async () => {
+  it('a plugin execution queues through the same ledger, so its continuation waits behind a running tool round', async () => {
     const h = await mount()
     const fresh = h.call(1, 'call-1', { description: 'scout', prompt: 'one' })
     await roundsReach(h, 1)
@@ -320,7 +390,8 @@ describe('run(): the single execution entry', () => {
     const handle = /resume="([^"]+)"/.exec((await fresh).content.map(block => (block as { text?: string }).text ?? '').join(''))![1]!
     const tool = h.call(2, 'call-2', { description: 'more', prompt: 'two', resume: handle })
     await roundsReach(h, 2)
-    const resumed = h.registry.resume(PARENT, PROVIDER, handle, text('three'))
+    const execution = await h.registry.run({ parentSessionId: PARENT, provider: PROVIDER, member: { childSessionId: handle }, input: text('three') })
+    const resumed = execution.started
     await vi.waitFor(() => expect(h.registry.queuedMemberRounds(handle)).toBe(1))
     h.rounds[1]!.release()
     await tool
@@ -355,7 +426,7 @@ describe('admitSelf: a round the member\'s CLI opened itself (member-self-starte
 
   it('takes the slot at once and is recorded caller cli, cause self with startedBy and the task copied; a room run asked meanwhile waits for it', async () => {
     const h = await mount()
-    const member = { childSessionId: 'member-self' }
+    const member = { create: {}, childSessionId: 'member-self' }
     const first = await h.registry.run({ parentSessionId: PARENT, provider: PROVIDER, member, input: text('部署到3080吧'), caller: 'room', task: { sessionId: 'room-1', id: 'task-7' }, callerRef: 'run-1' })
     await roundsReach(h, 1)
     // The round started the background task with this tool call.
@@ -396,7 +467,7 @@ describe('admitSelf: a round the member\'s CLI opened itself (member-self-starte
 
   it('without a recorded link no startedBy and no task; refused for a non-member, another provider, or a member with a round dispatched', async () => {
     const h = await mount()
-    const member = { childSessionId: 'member-plain' }
+    const member = { create: {}, childSessionId: 'member-plain' }
     expect(await h.registry.admitSelf({ childSessionId: 'member-plain', provider: PROVIDER, cause, follow: vi.fn() })).toBeUndefined()
     const first = await h.registry.run({ parentSessionId: PARENT, provider: PROVIDER, member, input: text('a'), caller: 'room', task: { sessionId: 'room-1', id: 'task-1' } })
     await roundsReach(h, 1)
@@ -425,7 +496,7 @@ describe('admitSelf: a round the member\'s CLI opened itself (member-self-starte
 
   it('steers only a registered running execution and returns its original settlement', async () => {
     const h = await mount()
-    const first = await h.registry.run({ parentSessionId: PARENT, provider: PROVIDER, member: { childSessionId: 'member-steer' }, input: text('first') })
+    const first = await h.registry.run({ parentSessionId: PARENT, provider: PROVIDER, member: { childSessionId: 'member-steer', create: {} }, input: text('first') })
     await roundsReach(h, 1)
     expect(h.registry.steerCapability('member-steer', first.executionId)).toBe('unsupported')
     expect(await h.registry.steerExecution({ parentSessionId: PARENT, childSessionId: 'member-steer', executionId: first.executionId, key: 'delivery-1', input: text('mid-turn') }))

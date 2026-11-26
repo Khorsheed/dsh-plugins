@@ -66,15 +66,23 @@ export function withRunEntry<T extends ScriptedStub>(stub: T, ctx?: Context): T 
     const row = rowsOf(child).find(entry => entry.id === id)
     if (row !== undefined) { row.status = status; if (error !== undefined) row.error = error }
   }
+  if (stub.capabilitiesOf === undefined) {
+    stub.capabilitiesOf = (child: string, executionId?: string) => ({
+      prepare: typeof stub.prepareMember === 'function',
+      coordinate: typeof stub.canCoordinateRoom === 'function' && (stub.canCoordinateRoom as (id: string) => boolean)(child),
+      continuation: true,
+      queue: true,
+      steer: executionId === undefined || typeof stub.steerCapability !== 'function' ? 'unsupported' : (stub.steerCapability as (child: string, execution: string) => string)(child, executionId),
+      interrupt: true,
+      reloadProcess: false,
+      startProcess: false,
+      backgroundTasks: typeof stub.memberBackgroundTasks === 'function',
+      modelSelection: false,
+      modeTools: false,
+    })
+  }
   if (stub.readMemberInbox === undefined) {
     stub.readMemberInbox = (child: string) => ({ memberId: child, paused: false, messages: rowsOf(child).map(row => ({ ...row })) })
-  }
-  if (stub.reconcileExecution === undefined) {
-    stub.reconcileExecution = (child: string, id: string, outcome: string, evidence: string) => {
-      const row = rowsOf(child).find(entry => entry.id === id || entry.key === id)
-      if (row?.status !== 'uncertain' || evidence.trim() === '') throw new Error('Reconciliation requires an uncertain input and evidence')
-      row.status = outcome; row.error = evidence.trim()
-    }
   }
   const seqOf = (child: string): number => {
     const last = ctx?.sessions.get(SessionId(child))?.snapshotEvents().at(-1)

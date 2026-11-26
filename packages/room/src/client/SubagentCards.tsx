@@ -28,6 +28,7 @@ import {
   type SubagentCallFacts, type SubagentEntry, type TokenUsage,
 } from './subagent-card-view.ts'
 import css from './MemberActivity.module.css'
+import { IconChevronDownOutlineMedium, IconChevronUpOutlineMedium } from './icons.tsx'
 
 type T = TranslateNS<'room'>
 
@@ -260,7 +261,8 @@ export function SubagentCard({ entry, background, memberSessionId, face, t }: {
         <>
           {call.steps.length > 0 && (
             <button type="button" className={css.link} aria-expanded={open} onClick={() => { setOpen(value => !value) }}>
-              {open ? t('sub.action.collapse') : t('sub.action.expand')}
+              <span>{open ? t('sub.action.collapse') : t('sub.action.expand')}</span>
+              {open ? <IconChevronUpOutlineMedium className={css.linkIcon} /> : <IconChevronDownOutlineMedium className={css.linkIcon} />}
             </button>
           )}
           <button type="button" className={css.link} onClick={() => { face.open(call.sessionId, memberSessionId) }}>{t('sub.action.open')}</button>
@@ -315,7 +317,8 @@ export function SubagentGroupCard({ model, memberSessionId, face, t }: {
       ) : undefined}
       actions={(
         <button type="button" className={css.link} aria-expanded={open} onClick={() => { setOpen(value => !value) }}>
-          {open ? t('sub.action.collapse') : t('sub.action.expand')}
+          <span>{open ? t('sub.action.collapse') : t('sub.action.expand')}</span>
+          {open ? <IconChevronUpOutlineMedium className={css.linkIcon} /> : <IconChevronDownOutlineMedium className={css.linkIcon} />}
         </button>
       )}
     />

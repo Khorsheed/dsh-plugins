@@ -25,7 +25,10 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { ClientRemote } from '@deepseek-ai/dsh-api-gateway/client'
 import libraryRemote from '@khorsheed/dsh-library/remote'
+import { followRemote } from './remote-follow.ts'
+import { watchSpeechRemote } from '@khorsheed/dsh-client-ui-voice-input/src/speech.ts'
 import type { LibraryPaneInjected } from './contract.ts'
 import type { LibraryNavParams } from '../nav-line.ts'
 import { LIBRARY_KIND, LIBRARY_TAB_ID, libraryDefinition } from './definition.tsx'
@@ -175,6 +178,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
 
   /** The injected business face, identical for whichever session mounts it. */
   const face = (sessionId: SessionId): LibraryPaneInjected => ({
+    voice: watchSpeechRemote(ctx),
     listProjects: () => remote.listProjects(),
     getProject: id => remote.getProject({ id }),
     createProject: request => remote.createProject(request),
@@ -204,6 +208,12 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     listAssessments: (projectId, resourceId, nodeId, type) => remote.listAssessments({ projectId, ...(resourceId === undefined ? {} : { resourceId }), ...(nodeId === undefined ? {} : { nodeId }), ...(type === undefined ? {} : { type }) }),
     getAssessment: (projectId, assessmentId) => remote.getAssessment({ projectId, assessmentId }),
     getSitting: (projectId, assessmentId) => remote.getSitting({ projectId, assessmentId }),
+    followAssessment: (projectId, assessmentId, signal) => followRemote(
+      ctx.remote as ClientRemote,
+      'library assessment',
+      current => remote.followAssessment({ projectId, assessmentId }, current),
+      signal,
+    ),
     putSittingAnswer: (projectId, assessmentId, questionId, content) => remote.putSittingAnswer({ projectId, assessmentId, questionId, content }),
     finishSitting: async (projectId, assessmentId, verdicts) => {
       const result = await remote.finishSitting({ projectId, assessmentId, verdicts })
