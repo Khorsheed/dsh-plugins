@@ -1,6 +1,8 @@
-import { mkdtempSync } from 'node:fs'
+import { existsSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createServer } from 'node:net'
+import type { LocalAgentRegistry } from '../src/index.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
@@ -307,3 +309,50 @@ describe('LocalAgentRegistry.memberToolsStale', () => {
   })
 })
 
+
+
+describe('MemberChannel socket lifecycle', () => {
+  function channelContext(): { ctx: Context; registry: LocalAgentRegistry } {
+    return {
+      ctx: { logger: { warn: vi.fn() } } as unknown as Context,
+      registry: {
+        setMemberBridgeAvailable: vi.fn(),
+        setMemberToolsCheck: vi.fn(),
+        setMemberToolsFace: vi.fn(),
+      } as unknown as LocalAgentRegistry,
+    }
+  }
+
+  it('does not replace a live listener or delete it when another host exits', async () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'member-channel-owner-')), 'member.sock')
+    const first = new MemberChannel(channelContext().ctx, channelContext().registry, path)
+    const second = new MemberChannel(channelContext().ctx, channelContext().registry, path)
+    try {
+      await first.start()
+      expect(existsSync(path)).toBe(true)
+      await second.start()
+      expect(existsSync(path)).toBe(true)
+      await second.dispose()
+      expect(existsSync(path)).toBe(true)
+      await first.dispose()
+      expect(existsSync(path)).toBe(false)
+    } finally {
+      await Promise.all([first.dispose(), second.dispose()])
+    }
+  })
+
+  it('replaces a stale socket left by a crashed host', async () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'member-channel-stale-')), 'member.sock')
+    const orphan = createServer()
+    await new Promise<void>(resolve => { orphan.listen(path, () => { resolve() }) })
+    await new Promise<void>(resolve => { orphan.close(() => { resolve() }) })
+    const channel = new MemberChannel(channelContext().ctx, channelContext().registry, path)
+    try {
+      await channel.start()
+      expect(existsSync(path)).toBe(true)
+    } finally {
+      await channel.dispose()
+    }
+    expect(existsSync(path)).toBe(false)
+  })
+})

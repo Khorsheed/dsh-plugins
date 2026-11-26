@@ -69,6 +69,7 @@ Before release, remove the legacy driver adapter, migration switches, obsolete e
 - Parent-side `subagent/catalog` discovery rows are idempotent by child ID. A failed first start may leave both the child descriptor and the discovery row behind; a retry with a recreated child header must not write a duplicate row that the host's durable-log validation would reject.
 - Sub-DSH exec and live rounds record current context occupancy through the same `local-agent/context` event as the other providers. The official pressure projection reads the whole native log and uses the latest request's input and cache traffic, not cumulative round usage. A legacy log that the projection cannot read loses only this optional observation, never its conversation mirror or settled result.
 - Kimi's member bridge uses the fixed server key `dsh-member`, not a rotating token or member-ID suffix. Kimi's model-facing tool snapshot uses this unadorned namespace, and real resumed calls reject suffixed aliases as unknown tools. Per-process environment and per-run tokens retain member isolation; stale suffixed entries are pruned, and an older run cannot remove a newer run's token.
+- A member-channel listener never replaces a live socket when another host starts over the same homes root, and disposal removes only the socket inode owned by that listener. A second host degrades its own bridge instead of invalidating the first; crashed-host stale sockets remain recoverable and repeated disposal stays idempotent. This keeps preflight and online members independent.
 
 ## Risks
 

@@ -26,8 +26,9 @@
  * @module @khorsheed/dsh-local-agent/member-channel
  */
 
-import { createServer, type Server, type Socket } from 'node:net'
-import { mkdirSync, rmSync } from 'node:fs'
+import { connect, createServer, type Server, type Socket } from 'node:net'
+import { lstatSync, mkdirSync, rmSync } from 'node:fs'
+import type { Stats } from 'node:fs'
 import { dirname } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import type { LocalAgentRegistry } from './index.ts'
@@ -106,6 +107,7 @@ const MODE_TOOL_TIMEOUT_MS = 30 * 60_000
  */
 export class MemberChannel {
   private server: Server | undefined
+  private socketIdentity: Pick<Stats, 'dev' | 'ino'> | undefined
   /** Per bridge token: what that member process was last served (see {@link ServedModeTools}). */
   private readonly served = new Map<string, ServedModeTools>()
   /** Per member: reloads and what the room was told (the edit dialog's 模式工具 line). */
@@ -276,11 +278,23 @@ export class MemberChannel {
    * platform limit) degrades the whole member channel to absent — the run
    * itself is never at risk, so this warns instead of throwing.
    */
+  private async socketInUse(): Promise<boolean> {
+    return await new Promise<boolean>((resolve) => {
+      const probe = connect(this.socketPath)
+      probe.once('connect', () => { probe.destroy(); resolve(true) })
+      probe.once('error', () => { probe.destroy(); resolve(false) })
+    })
+  }
+
   async start(): Promise<void> {
     try {
       mkdirSync(dirname(this.socketPath), { recursive: true })
-      // A stale socket from a crashed host is safe to replace: the path is
-      // per-homes-root, and only this plugin instance binds it.
+      // Preflight and the live instance may share a homes root. A live listener
+      // is never replaced; only a crashed host's stale socket may be removed.
+      if (await this.socketInUse()) {
+        this.ctx.logger.warn(`localAgent: member channel listener unavailable (${this.socketPath} is already in use); member_message calls will fail on this instance`)
+        return
+      }
       rmSync(this.socketPath, { force: true })
       const server = createServer((socket) => { this.serve(socket) })
       await new Promise<void>((resolve, reject) => {
@@ -289,6 +303,7 @@ export class MemberChannel {
       })
       server.removeAllListeners('error')
       this.server = server
+      this.socketIdentity = lstatSync(this.socketPath)
       this.registry.setMemberBridgeAvailable(true)
     } catch (error: unknown) {
       this.ctx.logger.warn(
@@ -297,10 +312,12 @@ export class MemberChannel {
     }
   }
 
-  /** Close the listener and remove the socket file. */
+  /** Close the listener and remove only the socket this instance created. */
   async dispose(): Promise<void> {
     const server = this.server
+    const identity = this.socketIdentity
     this.server = undefined
+    this.socketIdentity = undefined
     this.registry.setMemberBridgeAvailable(false)
     if (typeof this.registry.setMemberToolsCheck === 'function') this.registry.setMemberToolsCheck(undefined)
     this.served.clear()
@@ -308,7 +325,13 @@ export class MemberChannel {
     if (typeof this.registry.setMemberToolsFace === 'function') this.registry.setMemberToolsFace(undefined)
     if (server === undefined) return
     await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
-    rmSync(this.socketPath, { force: true })
+    if (identity === undefined) return
+    try {
+      const current = lstatSync(this.socketPath)
+      if (current.dev === identity.dev && current.ino === identity.ino) rmSync(this.socketPath, { force: true })
+    } catch (error) {
+      if ((error as { code?: string }).code !== 'ENOENT') throw error
+    }
   }
 
   /** Serve one bridge connection: newline-delimited JSON request lines. */
