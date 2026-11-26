@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-11-26-room-voice-composer.md
-.agents/notes/implemented/feature/2026-11-26-room-voice-composer.md: 6e8c32a807376ecb2b478347a872b2a49ded8f7c
-.agents/notes/implemented/feature/2026-11-26-room-voice-composer.zh.md: cb3b070c0312f0b271f2e05e06760a147000016c
+.agents/notes/implemented/feature/2026-11-26-room-voice-composer.md: 865253834a1af85cbac68aecf0d70751610b9038
+.agents/notes/implemented/feature/2026-11-26-room-voice-composer.zh.md: 649a7bb6f340d4e908a4891400effc2afc095fee

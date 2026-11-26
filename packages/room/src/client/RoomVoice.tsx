@@ -45,9 +45,7 @@ export function RoomVoice({ speech, coordinatorName, modelName, modelPicker, onE
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState<string | null>(null)
   const [elapsed, setElapsed] = useState(0)
-  const [gesture, setGesture] = useState<'default' | 'cancel' | 'text'>('default')
-  const gestureRef = useRef<'default' | 'cancel' | 'text'>('default')
-  const hold = useRef({ startX: 0, downAt: 0, tapMode: false })
+  const hold = useRef({ downAt: 0 })
   const waveRef = useRef<HTMLDivElement>(null)
   const phase = snapshot.phase
 
@@ -68,24 +66,8 @@ export function RoomVoice({ speech, coordinatorName, modelName, modelPicker, onE
   const onHoldDown = (event: ReactPointerEvent<HTMLButtonElement>): void => {
     event.preventDefault()
     if (phase !== 'idle') return
-    hold.current = { startX: event.clientX, downAt: performance.now(), tapMode: false }
-    event.currentTarget.setPointerCapture?.(event.pointerId)
-    setGesture('default')
-    gestureRef.current = 'default'
+    hold.current.downAt = performance.now()
     void voice.start()
-  }
-  const onHoldMove = (event: ReactPointerEvent<HTMLButtonElement>): void => {
-    if (phase !== 'recording' || hold.current.tapMode) return
-    const dx = event.clientX - hold.current.startX
-    const next = dx < -60 ? 'cancel' : dx > 60 ? 'text' : 'default'
-    if (next !== gestureRef.current) { gestureRef.current = next; setGesture(next) }
-  }
-  const onHoldUp = (): void => {
-    if (phase !== 'recording') return
-    const quick = (performance.now() - hold.current.downAt) < 280
-    if (quick && !hold.current.tapMode) { hold.current.tapMode = true; return }
-    if (gestureRef.current === 'cancel') void voice.cancel()
-    else void voice.finish()
   }
 
   const mm = Math.floor(elapsed / 60)
@@ -105,9 +87,8 @@ export function RoomVoice({ speech, coordinatorName, modelName, modelPicker, onE
         type="button"
         className={css.holdbtn}
         aria-label={t('voice.hold')}
+        data-active={phase === 'recording' ? 'true' : undefined}
         onPointerDown={onHoldDown}
-        onPointerMove={onHoldMove}
-        onPointerUp={onHoldUp}
         onPointerCancel={() => { void voice.cancel() }}
       >{phase === 'recording' ? t('voice.recording') : t('voice.hold')}</button>
       {phase === 'idle' && snapshot.error !== undefined && <div className={css.voiceError} role="alert">{t(errorKey(snapshot.error))}</div>}
@@ -120,7 +101,7 @@ export function RoomVoice({ speech, coordinatorName, modelName, modelPicker, onE
               {Array.from({ length: 32 }, (_, at) => <i key={at} />)}
             </div>
             <div className={css.busyline}>
-              {phase === 'recording' && (hold.current.tapMode ? t('voice.tapHint') : gesture === 'cancel' ? t('voice.releaseCancel') : t('voice.listening'))}
+              {phase === 'recording' && t('voice.tapHint')}
               {phase === 'transcribing' && t('voice.transcribing')}
               {phase === 'failed' && t('voice.failed')}
             </div>
@@ -128,8 +109,8 @@ export function RoomVoice({ speech, coordinatorName, modelName, modelPicker, onE
           <div className={css.zones}>
             {phase === 'recording' && (
               <>
-                <button type="button" className={css.zone} data-active={gesture === 'cancel' ? 'cancel' : undefined} onClick={() => { void voice.cancel() }}>✕<span>{t('voice.cancel')}</span><small>{t('voice.slideHere')}</small></button>
-                <button type="button" className={css.zone} data-active={gesture === 'text' ? 'text' : undefined} onClick={() => { void voice.finish() }}>文<span>{t('voice.toText')}</span><small>{t('voice.slideHere')}</small></button>
+                <button type="button" className={`${css.zone} ${css.danger}`} onClick={() => { void voice.cancel() }}>{t('voice.cancel')}</button>
+                <button type="button" className={`${css.zone} ${css.primary}`} onClick={() => { void voice.finish() }}>{t('voice.toText')}</button>
               </>
             )}
             {phase === 'failed' && (
@@ -145,6 +126,7 @@ export function RoomVoice({ speech, coordinatorName, modelName, modelPicker, onE
 
       {preview !== null && createPortal(
         <div className={css.preview}>
+          <div className={css.previewcard}>
           <textarea className={css.previewbubble} value={preview} onChange={event => { setPreview(event.target.value) }} aria-label={t('voice.preview')} />
           <div className={css.previewhint}>{t('voice.previewHint', { name: coordinatorName, model: modelName === undefined ? '' : ` · ${modelName}` })}</div>
           {sendError !== null && <div className={css.previewerror} role="alert">{sendError}</div>}
@@ -165,6 +147,7 @@ export function RoomVoice({ speech, coordinatorName, modelName, modelPicker, onE
                 }).finally(() => { setSending(false) })
               }}
             >{sending ? t('voice.sending') : t('voice.send')}</button>
+          </div>
           </div>
         </div>,
         document.body,
