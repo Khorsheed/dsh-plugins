@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createServer } from 'node:net'
+import { connect, createServer } from 'node:net'
 import type { LocalAgentRegistry } from '../src/index.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
@@ -339,6 +339,43 @@ describe('MemberChannel socket lifecycle', () => {
     } finally {
       await Promise.all([first.dispose(), second.dispose()])
     }
+  })
+
+  async function canConnect(path: string): Promise<boolean> {
+    return await new Promise<boolean>((resolve) => {
+      const socket = connect(path)
+      socket.once('connect', () => { socket.destroy(); resolve(true) })
+      socket.once('error', () => { socket.destroy(); resolve(false) })
+    })
+  }
+
+  it('keeps one live owner across simultaneous starts and a non-owner exit', async () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'member-channel-race-')), 'member.sock')
+    const first = new MemberChannel(channelContext().ctx, channelContext().registry, path)
+    const second = new MemberChannel(channelContext().ctx, channelContext().registry, path)
+    try {
+      await Promise.all([first.start(), second.start()])
+      const firstOwned = (first as unknown as { server?: object }).server !== undefined
+      const owner = firstOwned ? first : second
+      const nonOwner = firstOwned ? second : first
+      await nonOwner.dispose()
+      expect(await canConnect(path)).toBe(true)
+      await owner.dispose()
+      expect(existsSync(path)).toBe(false)
+    } finally {
+      await Promise.all([first.dispose(), second.dispose()])
+    }
+  })
+
+  it('cancels an in-flight start on dispose and never resurrects the socket', async () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'member-channel-dispose-')), 'member.sock')
+    const channel = new MemberChannel(channelContext().ctx, channelContext().registry, path)
+    const starting = channel.start()
+    await channel.dispose()
+    await starting
+    expect(existsSync(path)).toBe(false)
+    await channel.start()
+    expect(existsSync(path)).toBe(false)
   })
 
   it('replaces a stale socket left by a crashed host', async () => {

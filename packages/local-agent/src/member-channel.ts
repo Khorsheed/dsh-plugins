@@ -273,11 +273,10 @@ export class MemberChannel {
     return reason
   }
 
-  /**
-   * Start listening. A listener failure (e.g. a socket path beyond the
-   * platform limit) degrades the whole member channel to absent — the run
-   * itself is never at risk, so this warns instead of throwing.
-   */
+  private starting: Promise<void> | undefined
+  private disposed = false
+
+  /** Start listening. A listener failure degrades the member channel, never the run. */
   private async socketInUse(): Promise<boolean> {
     return await new Promise<boolean>((resolve) => {
       const probe = connect(this.socketPath)
@@ -286,34 +285,80 @@ export class MemberChannel {
     })
   }
 
-  async start(): Promise<void> {
+  private socketIdentityNow(): Stats | undefined {
+    try { return lstatSync(this.socketPath) } catch { return undefined }
+  }
+
+  private async bind(): Promise<Server> {
+    const server = createServer((socket) => { this.serve(socket) })
     try {
-      mkdirSync(dirname(this.socketPath), { recursive: true })
-      // Preflight and the live instance may share a homes root. A live listener
-      // is never replaced; only a crashed host's stale socket may be removed.
-      if (await this.socketInUse()) {
-        this.ctx.logger.warn(`localAgent: member channel listener unavailable (${this.socketPath} is already in use); member_message calls will fail on this instance`)
-        return
-      }
-      rmSync(this.socketPath, { force: true })
-      const server = createServer((socket) => { this.serve(socket) })
       await new Promise<void>((resolve, reject) => {
         server.once('error', reject)
         server.listen(this.socketPath, () => { resolve() })
       })
       server.removeAllListeners('error')
-      this.server = server
-      this.socketIdentity = lstatSync(this.socketPath)
-      this.registry.setMemberBridgeAvailable(true)
+      return server
+    } catch (error) {
+      server.close()
+      throw error
+    }
+  }
+
+  private async adopt(server: Server): Promise<void> {
+    const identity = this.socketIdentityNow()
+    if (this.disposed) {
+      await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
+      if (identity !== undefined) this.removeSocket(identity)
+      return
+    }
+    this.server = server
+    this.socketIdentity = identity
+    this.registry.setMemberBridgeAvailable(true)
+  }
+
+  private async listen(): Promise<void> {
+    mkdirSync(dirname(this.socketPath), { recursive: true })
+    const previous = this.socketIdentityNow()
+    try {
+      await this.adopt(await this.bind())
     } catch (error: unknown) {
-      this.ctx.logger.warn(
-        `localAgent: member channel listener unavailable (${error instanceof Error ? error.message : String(error)}); member_message calls will fail`,
-      )
+      // Only a socket that already existed and is still the SAME dead inode is
+      // recoverable. If another host won the bind in between, leave its path.
+      if (previous === undefined || (error as { code?: string }).code !== 'EADDRINUSE' || await this.socketInUse()) {
+        this.ctx.logger.warn(`localAgent: member channel listener unavailable (${error instanceof Error ? error.message : String(error)}); member_message calls will fail`)
+        return
+      }
+      const current = this.socketIdentityNow()
+      if (current === undefined || current.dev !== previous.dev || current.ino !== previous.ino) return
+      rmSync(this.socketPath, { force: true })
+      try {
+        await this.adopt(await this.bind())
+      } catch (retry: unknown) {
+        this.ctx.logger.warn(`localAgent: member channel listener unavailable (${retry instanceof Error ? retry.message : String(retry)}); member_message calls will fail`)
+      }
+    }
+  }
+
+  async start(): Promise<void> {
+    if (this.disposed || this.server !== undefined) return
+    if (this.starting !== undefined) return this.starting
+    this.starting = this.listen()
+    try { await this.starting } finally { this.starting = undefined }
+  }
+
+  private removeSocket(identity: Pick<Stats, 'dev' | 'ino'>): void {
+    try {
+      const current = lstatSync(this.socketPath)
+      if (current.dev === identity.dev && current.ino === identity.ino) rmSync(this.socketPath, { force: true })
+    } catch (error) {
+      if ((error as { code?: string }).code !== 'ENOENT') throw error
     }
   }
 
   /** Close the listener and remove only the socket this instance created. */
   async dispose(): Promise<void> {
+    this.disposed = true
+    await this.starting
     const server = this.server
     const identity = this.socketIdentity
     this.server = undefined
@@ -323,15 +368,8 @@ export class MemberChannel {
     this.served.clear()
     this.tools.clear()
     if (typeof this.registry.setMemberToolsFace === 'function') this.registry.setMemberToolsFace(undefined)
-    if (server === undefined) return
-    await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
-    if (identity === undefined) return
-    try {
-      const current = lstatSync(this.socketPath)
-      if (current.dev === identity.dev && current.ino === identity.ino) rmSync(this.socketPath, { force: true })
-    } catch (error) {
-      if ((error as { code?: string }).code !== 'ENOENT') throw error
-    }
+    if (server !== undefined) await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
+    if (identity !== undefined) this.removeSocket(identity)
   }
 
   /** Serve one bridge connection: newline-delimited JSON request lines. */
