@@ -59,3 +59,47 @@ export function probeSpeechRemote(ctx: { get(name: string): unknown }): SpeechRe
     return undefined
   }
 }
+
+/** A reactive speech-Remote handle: `remote()` reads the current face, `subscribe` fires on install/withdrawal. */
+export interface SpeechWatch {
+  readonly remote: () => SpeechRemote | undefined
+  readonly subscribe: (listener: () => void) => () => void
+}
+
+/** The cordis surface the watch needs (structural, no host import). */
+export interface SpeechWatchScope {
+  get(name: string): unknown
+  effect(fn: () => unknown): void
+}
+
+export interface SpeechWatchContext extends SpeechWatchScope {
+  inject(names: readonly string[], callback: (scope: SpeechWatchScope) => void): void
+}
+
+/**
+ * Watch the optional speech Remote instead of probing once: Remote namespace
+ * services install asynchronously AFTER a plugin applies (and an experimental
+ * bundle can be enabled later still), so a one-time probe caches a stale
+ * undefined. `ctx.inject` fires when the namespace service lands and its
+ * effect cleanup fires on withdrawal.
+ */
+export function watchSpeechRemote(ctx: SpeechWatchContext): SpeechWatch {
+  let current = probeSpeechRemote(ctx)
+  const listeners = new Set<() => void>()
+  const publish = (next: SpeechRemote | undefined): void => {
+    if (current === next) return
+    current = next
+    for (const listener of listeners) listener()
+  }
+  ctx.inject(['remote.speech'], scope => {
+    publish(probeSpeechRemote(scope) ?? probeSpeechRemote(ctx))
+    scope.effect(() => () => { publish(undefined) })
+  })
+  return {
+    remote: () => current,
+    subscribe: listener => {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+  }
+}

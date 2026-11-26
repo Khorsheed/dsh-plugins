@@ -28,7 +28,7 @@ import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { ClientRemote } from '@deepseek-ai/dsh-api-gateway/client'
 import libraryRemote from '@khorsheed/dsh-library/remote'
 import { followRemote } from './remote-follow.ts'
-import { probeSpeechRemote } from '@khorsheed/dsh-client-ui-voice-input/src/speech.ts'
+import { watchSpeechRemote } from '@khorsheed/dsh-client-ui-voice-input/src/speech.ts'
 import type { LibraryPaneInjected } from './contract.ts'
 import type { LibraryNavParams } from '../nav-line.ts'
 import { LIBRARY_KIND, LIBRARY_TAB_ID, libraryDefinition } from './definition.tsx'
@@ -178,7 +178,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
 
   /** The injected business face, identical for whichever session mounts it. */
   const face = (sessionId: SessionId): LibraryPaneInjected => ({
-    voice: probeSpeechRemote(ctx),
+    voice: watchSpeechRemote(ctx),
     listProjects: () => remote.listProjects(),
     getProject: id => remote.getProject({ id }),
     createProject: request => remote.createProject(request),

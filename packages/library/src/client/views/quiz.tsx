@@ -13,7 +13,7 @@
  *
  * @module @khorsheed/dsh-library/client/views/quiz
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { PanelHeader } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import { HandwritingEditor } from '@khorsheed/dsh-client-ui-handwriting/src/client/HandwritingEditor.tsx'
 import { createHandwritingDocument, normalizeHandwritingDocument, type HandwritingDocument } from '@khorsheed/dsh-client-ui-handwriting/src/model.ts'
@@ -403,6 +403,9 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
 }
 
 /** One question on the paper: its number, two tags, the answer control, the feedback. The evidence quote shows only after answering — quoted up front, it often IS the answer. */
+const noVoiceSubscribe = () => () => undefined
+const noVoiceRemote = () => undefined
+
 function QuestionCard({ p, profile, question, number, answered, draft, handwritingDraft, onDraft, onHandwritingDraft, onAnswer, onSubmitHandwriting, onReviewHandwriting, onReopen, pending, onExplain }: {
   p: ViewProps['p']
   profile: LibraryProfile
@@ -456,8 +459,11 @@ function QuestionCard({ p, profile, question, number, answered, draft, handwriti
   onDraftRef.current = onDraft
   const beforeVoice = useRef('')
   const [voiceInserted, setVoiceInserted] = useState(false)
-  const [voice] = useState<VoiceInput | undefined>(() => p.voice === undefined ? undefined : new VoiceInput({
-    speech: p.voice,
+  // The speech namespace installs asynchronously after apply: subscribe
+  // instead of caching a probe, so the microphone appears when it lands.
+  const speechRemote = useSyncExternalStore(p.voice?.subscribe ?? noVoiceSubscribe, p.voice?.remote ?? noVoiceRemote)
+  const voice = useMemo<VoiceInput | undefined>(() => speechRemote === undefined ? undefined : new VoiceInput({
+    speech: speechRemote,
     onTranscript: text => {
       const current = voiceDraft.current
       const at = answerRef.current?.selectionStart ?? current.length
@@ -466,7 +472,7 @@ function QuestionCard({ p, profile, question, number, answered, draft, handwriti
       onDraftRef.current(current.slice(0, at) + glue + text + current.slice(at))
       setVoiceInserted(true)
     },
-  }))
+  }), [speechRemote])
   const voiceSnapshot = useVoiceSnapshot(voice)
   useEffect(() => () => { void voice?.dispose() }, [voice])
   useEffect(() => { if (answered !== undefined) { void voice?.cancel(); setVoiceInserted(false) } }, [answered, voice])
