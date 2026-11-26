@@ -1812,6 +1812,8 @@ export interface LocalAgentExecutionRequest {
   }
   /** The input, or a function evaluated when the execution reaches the head of the member's queue. */
   readonly input: readonly ContentBlock[] | (() => Promise<readonly ContentBlock[]>)
+  /** Continuation only: require exactly this recorded execution target; absent preserves the recorded host/container target. */
+  readonly requiredExec?: DelegationExecTarget
   readonly operation?: LocalAgentExecutionOperation
   /** Who asks; absent = `api`. */
   readonly caller?: LocalAgentExecutionCaller

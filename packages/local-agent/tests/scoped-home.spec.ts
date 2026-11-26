@@ -326,12 +326,11 @@ describe('scoped homes: delegation records', () => {
     expect(defaultLog).toContain('child-default')
     expect(defaultLog).not.toContain('child-scoped')
 
-    // A restart restores the default scope at register time and the named one
-    // when something names it.
+    // A restart restores the default and every existing named scope at register time.
     const second = await mount(homesRoot)
     second.registry.register(harness({ delegationProvider: 'fake-cli' }))
     expect(second.registry.delegationOf('child-default')).toMatchObject({ cwd: '/w' })
-    expect(second.registry.delegationOf('child-scoped')).toBeUndefined()
+    expect(second.registry.delegationOf('child-scoped')).toMatchObject({ scope: 'eval-b', cwd: '/w' })
     second.registry.homeDir('fake', 'eval-b')
     expect(second.registry.delegationOf('child-scoped')).toMatchObject({ scope: 'eval-b', cwd: '/w' })
   })

@@ -25,7 +25,8 @@ import type { LocalAgentExecutionAuthority } from './types.ts'
 import { COMPACT_COMMAND, isCompactCommand } from './types.ts'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { appendFileSync, chmodSync, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { appendFileSync, chmodSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { isDeepStrictEqual } from 'node:util'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Context } from '@deepseek-ai/cordis'
@@ -1268,6 +1269,7 @@ interface ExecutionPlan {
   readonly provider: string
   readonly childSessionId: string
   readonly create?: LocalAgentMemberCreate | undefined
+  readonly requiredExec?: DelegationExecTarget | undefined
   readonly reattach?: boolean | undefined
   readonly input: LocalAgentExecutionRequest['input']
   readonly operation: LocalAgentExecutionOperation
@@ -1963,6 +1965,7 @@ export class LocalAgentRegistry {
     // Restore this harness's persisted delegation mappings before the harness
     // becomes visible: a resume after a host restart resolves them.
     this.loadDelegations(harness)
+    this.loadNamedDelegations(harness)
     this.harnesses.set(harness.name, harness)
     const commandDisposer = this.ctx.commands.register({
       name: harness.name,
@@ -3380,6 +3383,7 @@ export class LocalAgentRegistry {
       provider: request.provider,
       childSessionId: request.member.childSessionId,
       create: request.member.create,
+      requiredExec: request.requiredExec,
       reattach: request.reattach,
       input: request.input,
       operation: request.operation ?? 'prompt',
@@ -3642,6 +3646,9 @@ export class LocalAgentRegistry {
     }
     const record = this.getDelegation(childSessionId)
     if (record !== undefined) {
+      if (plan.requiredExec !== undefined && (record.exec === undefined || !isDeepStrictEqual(record.exec, plan.requiredExec))) {
+        throw new Error(`localAgent: continuation requires container ${plan.requiredExec.container}, but the recorded execution target is ${record.exec?.container ?? 'host'}`)
+      }
       return await this.resumeRound(plan.parentSessionId, plan.provider, childSessionId, prompt, {
         ...round,
         ...record.scope === undefined ? {} : { scope: record.scope },
@@ -4190,11 +4197,20 @@ export class LocalAgentRegistry {
     }
   }
 
+  /** Restore every scope that already has a directory, before the first child-ID lookup. */
+  private loadNamedDelegations(harness: LocalAgentHarness): void {
+    const prefix = `${harness.name}@`
+    for (const entry of readdirSync(this.homesRoot, { withFileTypes: true })) {
+      if (!entry.isDirectory() || !entry.name.startsWith(prefix)) continue
+      const scope = entry.name.slice(prefix.length)
+      if (scope !== '') this.loadDelegations(harness, scope)
+    }
+  }
+
   /**
    * Load one scoped home's persisted delegation mappings into the in-memory
-   * maps. The default scope runs synchronously inside {@link register} before
-   * `localAgent/harness-added` fires — unchanged; a named scope's file is read
-   * when that scope's directory is materialized ({@link homeDir}). Malformed
+   * maps. Registration restores the default and every existing named scope;
+   * a scope created later is read when materialized ({@link homeDir}). Malformed
    * or foreign-provider lines skip with a warn; the last line per child
    * session wins (matching {@link recordDelegation}'s replace semantics), and
    * a record's `kimiMirroredLines` restores the mirror offset.

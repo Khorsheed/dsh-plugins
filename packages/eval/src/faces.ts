@@ -396,6 +396,8 @@ export interface EvalExecutionRequest {
     readonly create?: EvalDelegationOptions
   }
   readonly input: readonly { type: 'text'; text: string }[]
+  /** Continuation only: fail before launch unless the delegation recorded this exact container target. */
+  readonly requiredExec?: { container: string; workdir: string; env?: Record<string, string> }
   readonly caller?: 'api'
   readonly label?: string
   readonly signal?: AbortSignal

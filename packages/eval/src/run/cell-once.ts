@@ -334,6 +334,7 @@ export async function runCellOnce(
             ...(env.condition.declaredModel === null ? {} : { model: env.condition.declaredModel }),
           },
         } : { childSessionId },
+        ...('exec' in create ? { requiredExec: create.exec } : {}),
         input: promptBlocks,
         caller: 'api',
         label,

@@ -61,7 +61,7 @@ local-agent 核心已经持有 activation 与持久执行账本，但 provider �
 
 ## 实现决策
 
-- 首次 `run()` 必须声明 `member.create`（空对象即可）；省略表示续接，未知续接会被拒绝，而不是意外创建一次付费执行。`reattach: false` 保留。provider 在现有 delegation 记录中保存首轮容器目标，因此续轮只需 child id。
+- 首次 `run()` 必须声明 `member.create`（空对象即可）；省略表示续接，未知续接会被拒绝，而不是意外创建一次付费执行。`reattach: false` 保留。注册时恢复默认与全部已有命名 scope，冷启动按 child ID 续接不再依赖预先调用 `homeDir`。provider 在现有 delegation 记录中保存首轮容器目标；续轮通常只需 child id，若调用方给出 `requiredExec` 则必须精确匹配，否则启动前失败，旧宿主续接不受影响。
 - `LiveDriverGenerations` 与 `LiveRoundScheduler` 替代四份私有代际开关与 round chain，没有第二个公开执行入口或事实源。协议自身的自开轮、恢复、取消与镜像串行仍由各适配器负责。
 - 已到期的单版本对账兼容连同 Remote 参数、wire schema 分支与测试替身一起删除：core `reconcileExecution`、收件箱 `reconcile`、Room `reconcileDelivery` 与正式目标 `reconcile` action。历史对账记录和旧持久状态仍按原语义读取。
 - 不新增持久指令通道。`SubagentStartRequest` 与现有 provider 没有消费者。首轮简报、后续增量与恢复后的 CLI transcript 已能保留身份，无需重复发送完整简报。

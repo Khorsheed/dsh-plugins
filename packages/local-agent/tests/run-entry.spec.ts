@@ -113,7 +113,7 @@ async function mount(homes = mkdtempSync(join(tmpdir(), 'run-entry-homes-')), st
         running -= 1
         appendMirrorStep(child, turn, 1, { blocks: [{ kind: 'text', text: 'ok' }, ...toolCallId === undefined ? [] : [{ kind: 'tool' as const, id: toolCallId, name: 'Bash', args: 'deploy &', result: 'started bash-1' }]], usage: { inputTokens: 10, outputTokens: 2 } as TokenUsage }, { provider: PROVIDER, model: 'm' })
         closeMirrorTurn(child, turn, stop, 'stopped')
-        if (intent.kind === 'fresh') registry.recordDelegation({ childSessionId, provider: PROVIDER, parentSessionId: PARENT, cliSessionId: 'native', cwd: '/home/user/work', ...intent.scope === undefined ? {} : { scope: intent.scope } })
+        if (intent.kind === 'fresh') registry.recordDelegation({ childSessionId, provider: PROVIDER, parentSessionId: PARENT, cliSessionId: 'native', cwd: '/home/user/work', ...intent.scope === undefined ? {} : { scope: intent.scope }, ...intent.exec === undefined ? {} : { exec: intent.exec } })
         registry.recordRoundSettled(childSessionId, { observedModel: 'model-seen', cliVersion: '1.2.3' })
         settle({ stopReason: stop, output: [{ type: 'text', text: `answer to ${prompt}` }] })
       }
@@ -184,6 +184,78 @@ describe('run(): the single execution entry', () => {
     expect(h.registry.readMemberInbox('member-a').messages.map(row => [row.id, row.caller, row.status])).toEqual([
       [first.executionId, 'room', 'done'], [second.executionId, 'api', 'done'],
     ])
+  })
+
+  it('restores a named scope before any child-ID or scope lookup after a cold restart', async () => {
+    const before = await mount()
+    const first = await before.registry.run({
+      parentSessionId: PARENT, provider: PROVIDER,
+      member: { childSessionId: 'member-cold-scope', create: { scope: 'team-c', cwd: '/home/user/work' } },
+      input: text('first'),
+    })
+    await roundsReach(before, 1)
+    before.rounds[0]!.release()
+    await first.settled
+    await before.dispose()
+    mounted.splice(mounted.indexOf(before.dispose), 1)
+
+    const after = await mount(before.homes, before.store)
+    const continuation = await after.registry.run({
+      parentSessionId: PARENT, provider: PROVIDER,
+      member: { childSessionId: 'member-cold-scope' }, input: text('continued'),
+    })
+    await roundsReach(after, 1)
+    expect(after.rounds[0]).toMatchObject({ kind: 'resume', childSessionId: 'member-cold-scope', scope: 'team-c', prompt: 'continued' })
+    after.rounds[0]!.release()
+    expect(await continuation.settled).toMatchObject({ outcome: 'done' })
+  })
+
+  it('requires an explicitly named continuation target without rejecting legacy host continuations', async () => {
+    const h = await mount()
+    const target = { container: 'unit-a', workdir: '/workspace', env: { KIMI_CODE_HOME: '/creds/kimi' } }
+    const container = await h.registry.run({
+      parentSessionId: PARENT, provider: PROVIDER,
+      member: { childSessionId: 'member-target', create: { exec: target } }, input: text('container'),
+    })
+    await roundsReach(h, 1)
+    h.rounds[0]!.release()
+    await container.settled
+    expect(h.registry.getDelegation('member-target')).toMatchObject({ exec: target })
+
+    const wrongTarget = await h.registry.run({
+      parentSessionId: PARENT, provider: PROVIDER,
+      member: { childSessionId: 'member-target' }, requiredExec: { ...target, container: 'unit-b' }, input: text('wrong target'),
+    })
+    await expect(wrongTarget.started).rejects.toThrow('recorded execution target')
+    expect(await wrongTarget.settled).toMatchObject({ outcome: 'failed', error: expect.stringContaining('recorded execution target') })
+
+    const matching = await h.registry.run({
+      parentSessionId: PARENT, provider: PROVIDER,
+      member: { childSessionId: 'member-target' }, requiredExec: target, input: text('matching'),
+    })
+    await roundsReach(h, 2)
+    h.rounds[1]!.release()
+    expect(await matching.settled).toMatchObject({ outcome: 'done' })
+
+    const legacy = await h.registry.run({
+      parentSessionId: PARENT, provider: PROVIDER,
+      member: { childSessionId: 'member-legacy-host', create: {} }, input: text('legacy host'),
+    })
+    await roundsReach(h, 3)
+    h.rounds[2]!.release()
+    await legacy.settled
+    const wrongLegacyTarget = await h.registry.run({
+      parentSessionId: PARENT, provider: PROVIDER,
+      member: { childSessionId: 'member-legacy-host' }, requiredExec: target, input: text('must not fall back to host'),
+    })
+    await expect(wrongLegacyTarget.started).rejects.toThrow('recorded execution target is host')
+    const host = await h.registry.run({
+      parentSessionId: PARENT, provider: PROVIDER,
+      member: { childSessionId: 'member-legacy-host' }, input: text('legacy host still continues'),
+    })
+    await roundsReach(h, 4)
+    h.rounds[3]!.release()
+    expect(await host.settled).toMatchObject({ outcome: 'done' })
   })
 
   it('runs a key once: the same key returns the same execution while it runs and its settlement after', async () => {
