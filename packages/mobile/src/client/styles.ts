@@ -147,6 +147,17 @@ html[data-dsh-mobile] :is([data-composer-seat],[data-slot="conversation.hero.age
   border:1px solid var(--mobile-edge); background-color:var(--mobile-face); color:var(--dsw-alias-label-primary); box-shadow:var(--mobile-shadow);
 }
 html[data-dsh-mobile] :is([data-composer-seat],[data-slot="conversation.hero.agentPreset"],[data-slot="conversation.hero.workspace"]) [role="menuitem"] { min-height:48px; }
+html[data-dsh-mobile] [data-composer-seat] [data-mobile-coordinator-menu]:not([role="menu"] [role="menu"]) {
+  top:auto!important; right:16px!important; bottom:calc(var(--mobile-composer-height,180px) + max(8px,env(safe-area-inset-bottom,0px)))!important; left:16px!important;
+  display:flex; flex-direction:column; width:auto!important; max-width:480px;
+  max-height:min(40dvh,360px,max(96px,calc(var(--mobile-height,100dvh) - var(--mobile-composer-height,180px) - var(--mobile-bar,64px) - 32px)))!important;
+  margin:0 auto; overflow-x:hidden; overflow-y:hidden;
+}
+html[data-dsh-mobile] [data-mobile-coordinator-menu] > [role=presentation] { min-height:0; overflow-y:auto; overscroll-behavior:contain; }
+html[data-dsh-mobile] [data-mobile-coordinator-menu] > [role=presentation] > [role=presentation]:first-child { position:sticky; top:0; z-index:1; background:var(--mobile-face); box-shadow:0 1px 0 var(--mobile-edge); }
+@media (min-width:768px) and (min-height:600px) {
+ html[data-dsh-mobile] [data-composer-seat] [data-mobile-coordinator-menu]:not([role="menu"] [role="menu"]) { right:auto!important; left:var(--mobile-coordinator-anchor-left,16px)!important; width:min(480px,calc(100% - var(--mobile-coordinator-anchor-left,16px) - 16px))!important; margin:0!important; }
+}
 /* Approved mobile visual system. Native SwiftUI owns its safe area; Safari owns its own. */
 /* Resolve aliases on body: the official theme presenter publishes its palette there.
    Root aliases resolve before body tokens exist and freeze their light fallbacks. */

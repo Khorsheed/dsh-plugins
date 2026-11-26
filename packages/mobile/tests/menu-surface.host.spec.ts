@@ -13,7 +13,7 @@ afterEach(async () => {
 })
 
 describe.skipIf(harness === undefined)('Mobile composer menu surfaces', () => {
-  it('keeps the real Room coordinator menu opaque in light and dark themes', async () => {
+  it('keeps the real Room coordinator readable, scrollable and above the composer', async () => {
     const packageRoot = process.cwd()
     const { launchWebScaffold } = await import(pathToFileURL(join(harness!, 'apps/web/tests/scaffold.ts')).href) as {
       launchWebScaffold(options: object): Promise<{
@@ -50,7 +50,9 @@ describe.skipIf(harness === undefined)('Mobile composer menu surfaces', () => {
     expect(blank).toBeDefined()
     const promoted = await scaffold.ctx.room.ensureRoom(blank!.id)
     expect(promoted.ok).toBe(true)
-    promoted.session.append('room/member-added', { id: 'm-ada', name: 'ada', kind: 'cli', provider: 'kimi', invitedBy: 'human' })
+    for (const [index, name] of ['ada', 'bill', 'claude', 'codex', 'erin', 'frank', 'grace', 'henry'].entries()) {
+      promoted.session.append('room/member-added', { id: `m-${name}`, name, kind: 'cli', provider: index % 2 === 0 ? 'kimi' : 'codex', invitedBy: 'human' })
+    }
     await scaffold.ctx.sessions.flush(promoted.session)
 
     await page.setViewportSize({ width: 390, height: 844 })
@@ -63,9 +65,33 @@ describe.skipIf(harness === undefined)('Mobile composer menu surfaces', () => {
     const libraryClose = page.locator('[data-mobile-peek-close]')
     if (await libraryClose.count()) await libraryClose.click()
     await trigger.click()
-    const menu = page.getByRole('menu').filter({ hasText: 'Switch coordinator' })
+    const menu = page.locator('[data-mobile-coordinator-menu]')
     await menu.waitFor()
     expect(await menu.evaluate(element => element.closest('[data-composer-card]') !== null)).toBe(false)
+    const seat = page.locator('[data-composer-seat]')
+    const expectAboveComposer = async () => {
+      const menuBox = await menu.boundingBox(), seatBox = await seat.boundingBox()
+      expect(menuBox).not.toBeNull(); expect(seatBox).not.toBeNull()
+      expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(seatBox!.y + 1)
+    }
+    await expectAboveComposer()
+    let menuBox = await menu.boundingBox()
+    const phoneContainer = await menu.evaluate(element => {
+      const rect = element.offsetParent?.getBoundingClientRect()
+      return { left: rect?.left ?? 0, right: rect?.right ?? innerWidth }
+    })
+    expect(Math.abs(menuBox!.x - phoneContainer.left - 16)).toBeLessThanOrEqual(1)
+    expect(Math.abs(menuBox!.x + menuBox!.width - phoneContainer.right + 16)).toBeLessThanOrEqual(1)
+    expect(menuBox!.height).toBeLessThanOrEqual(338)
+
+    const list = menu.locator(':scope > [role=presentation]')
+    const label = list.locator('[role=presentation]').first()
+    await expect.poll(() => list.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true)
+    const labelTop = (await label.boundingBox())!.y
+    await list.evaluate(element => { element.scrollTop = element.scrollHeight })
+    await expect.poll(() => list.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
+    expect((await label.boundingBox())!.y).toBeCloseTo(labelTop, 0)
+    await page.getByRole('menuitem', { name: /henry/ }).waitFor()
 
     const readings: { dark: boolean; position: string; menuBackground: string; materialBackground: string; filter: string }[] = []
     for (const dark of [false, true]) {
@@ -91,6 +117,43 @@ describe.skipIf(harness === undefined)('Mobile composer menu surfaces', () => {
       expect(reading.filter).toBe('none')
     }
     expect(readings[0]!.menuBackground).not.toBe(readings[1]!.menuBackground)
+
+    const editor = page.locator('[data-composer-seat] textarea').first()
+    await editor.click()
+    await menu.waitFor({ state: 'hidden' })
+    expect(await editor.evaluate(element => document.activeElement === element)).toBe(true)
+    const reopen = async () => {
+      if (!(await menu.isVisible().catch(() => false))) await trigger.click()
+      await menu.waitFor()
+    }
+    await reopen()
+
+    await page.setViewportSize({ width: 1366, height: 1024 })
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('dsh-mobile-display', { detail: { mode: 'mobile' } })))
+    await page.locator('html[data-dsh-mobile]').waitFor()
+    await reopen()
+    await expectAboveComposer()
+    await expect.poll(async () => {
+      const menuLeft = (await menu.boundingBox())!.x, triggerLeft = (await trigger.boundingBox())!.x
+      return Math.abs(menuLeft - triggerLeft)
+    }).toBeLessThanOrEqual(1)
+    expect((await menu.boundingBox())!.width).toBe(480)
+
+    await page.setViewportSize({ width: 844, height: 390 })
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('dsh-mobile-display', { detail: { mode: 'mobile' } })))
+    await reopen()
+    await expectAboveComposer()
+    menuBox = await menu.boundingBox()
+    expect(menuBox!.height).toBeLessThanOrEqual(156)
+    await expect.poll(() => list.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true)
+
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('dsh-mobile-display', { detail: { mode: 'desktop' } })))
+    await page.waitForFunction(() => !document.documentElement.hasAttribute('data-dsh-mobile'))
+    const nativeMenu = page.getByRole('menu').filter({ hasText: 'Switch coordinator' })
+    if (!(await nativeMenu.isVisible().catch(() => false))) await trigger.click()
+    await nativeMenu.waitFor()
+    expect(await nativeMenu.getAttribute('data-mobile-coordinator-menu')).toBeNull()
     expect(errors).toEqual([])
   }, 120_000)
 })
