@@ -1,9 +1,37 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { Input } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { LocalAgentMemberConfiguration, LocalAgentModelDirectory } from '../types.ts'
 import type { LocalAgentKey } from './locales.ts'
+import { IconCloseFillRegular, IconSearchOutlineRegular } from './icons.tsx'
 import css from './MemberConfiguration.module.css'
 
 export type ConfigurationTranslate = (key: LocalAgentKey, params?: Record<string, string>) => string
+
+/** One search field shared by the member and form-faced model menus. */
+export function ModelSearchInput({ value, onChange, t }: {
+  value: string
+  onChange(value: string): void
+  t: ConfigurationTranslate
+}) {
+  const input = useRef<HTMLInputElement>(null)
+  return <div className={css.searchRow}>
+    <Input
+      ref={input}
+      className={`${css.search} ${value !== '' ? css.searchWithQuery : ''}`}
+      icon={<IconSearchOutlineRegular size={16} className={css.searchIcon} />}
+      type="text"
+      role="searchbox"
+      aria-label={t('configuration.search')}
+      placeholder={t('configuration.search')}
+      value={value}
+      autoFocus
+      onChange={event => onChange(event.target.value)}
+    />
+    {value !== '' && <button type="button" className={css.searchClear} aria-label={t('configuration.clearSearch')} onClick={() => { onChange(''); input.current?.focus() }}>
+      <IconCloseFillRegular size={14} />
+    </button>}
+  </div>
+}
 
 /** User choices are concrete; legacy inheritance stays a backend compatibility concern. */
 export function ModelConfigurationFields({ directory, value, onChange, resolvedModel, resolvedEffort, disabled, showEffort = true, t }: {
@@ -39,7 +67,7 @@ export function ModelConfigurationFields({ directory, value, onChange, resolvedM
     </> : <>
       {showEffort && <button type="button" className={css.back} onClick={() => setPane('root')}>‹ {t('configuration.back')}</button>}
       {pane === 'model' ? <>
-        <input aria-label={t('configuration.search')} placeholder={t('configuration.search')} value={search} onChange={event => setSearch(event.target.value)} />
+        <ModelSearchInput value={search} onChange={setSearch} t={t} />
         <div className={css.candidates} role="listbox" aria-label={t('configuration.model')}>
           {candidates.map(candidate => <button key={candidate.value} type="button" role="option" aria-selected={candidate.value === model}
             onClick={() => selectModel(candidate.value)}><span className={css.optionLabel}><strong>{candidate.label}</strong>{candidate.value === model && <span aria-hidden="true" className={css.check}>✓</span>}</span><small>{candidate.value}{candidate.resolvedModel ? ` → ${candidate.resolvedModel}` : ''}</small></button>)}

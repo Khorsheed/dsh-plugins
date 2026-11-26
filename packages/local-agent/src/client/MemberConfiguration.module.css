@@ -6,11 +6,10 @@
 .root[open] > summary, .root > summary:hover { background: var(--dsw-alias-interactive-bg-hover, rgba(127,127,127,.1)); color: var(--dsw-alias-label-primary, #1f2329); }
 .root[open] > summary::after { margin-top: 3px; transform: rotate(225deg); }
 .settings > summary { border-color: var(--dsw-alias-border-l2, rgba(127,127,127,.2)); }
-.root > summary:focus-visible, .panel button:focus-visible, .fields input:focus-visible { outline: 2px solid var(--dsw-alias-label-secondary, #81858c); outline-offset: 2px; }
+.root > summary:focus-visible, .panel button:focus-visible { outline: 2px solid var(--dsw-alias-label-secondary, #81858c); outline-offset: 2px; }
 .panel { position: absolute; z-index: 20; bottom: calc(100% + 6px); right: 0; display: flex; flex-direction: column; gap: 8px; width: min(300px, calc(100vw - 32px)); max-height: min(400px, 65vh); overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box; padding: 6px; border: 1px solid var(--dsw-alias-border-l2, rgba(127,127,127,.2)); border-radius: 12px; background: var(--dsw-specific-menu, var(--dsw-alias-bg-layer-2, #fff)); /* rc.1's menu material is translucent (~0.5 alpha); pair it with the host's backdrop blur or the page bleeds through. */ backdrop-filter: var(--dsw-menu-backdrop-filter, blur(20px)); box-shadow: 0 8px 24px rgba(0,0,0,.18); }
 .settings .panel { top: calc(100% + 6px); bottom: auto; left: 0; right: auto; }
 .fields { display: flex; flex-direction: column; min-width: 0; gap: 6px; border: 0; padding: 0; margin: 0; }
-.fields input { box-sizing: border-box; width: 100%; min-width: 0; padding: 7px 9px; margin: 2px 0 4px; border: 1px solid var(--dsw-alias-border-l2, rgba(127,127,127,.2)); border-radius: 7px; color: inherit; background: transparent; font: inherit; }
 .actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .panel button { font: inherit; color: inherit; border: none; border-radius: 7px; padding: 7px 10px; background: transparent; cursor: pointer; }
 .panel button:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover, rgba(127,127,127,.1)); }
@@ -26,5 +25,20 @@
 .check { flex-shrink: 0; }
 .panel small { color: var(--dsw-alias-label-secondary, #81858c); font-size: 12px; }
 .panel > small, .fields > small { padding: 2px 8px; }
-.formSelect { width: 100%; background-image: none; }
-.formSelect > summary { max-width: none; min-height: 34px; box-sizing: border-box; padding: 6px 10px; border-color: var(--dsw-alias-border-l2, rgba(127,127,127,.24)); }
+.searchRow { position: relative; flex-shrink: 0; margin: 2px 0 3px; }
+.searchRow .search { display: flex; box-sizing: border-box; width: 100%; height: auto; min-height: 32px; padding: 5px 7px; border: 0 solid transparent; border-radius: 7px; background: transparent; }
+.searchRow .search:focus-within { border-color: transparent; background: var(--dsw-alias-interactive-bg-hover, rgba(127,127,127,.1)); }
+.searchRow .searchWithQuery { padding-right: 34px; }
+.searchRow .search input { padding: 0; margin: 0; font: inherit; line-height: 20px; }
+.searchRow .search input::placeholder, .searchIcon { color: var(--dsw-alias-label-secondary, #81858c); }
+.panel .searchClear { position: absolute; top: 50%; right: 4px; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border-radius: 50%; color: var(--dsw-alias-label-secondary, #81858c); }
+.formSelect { width: 100%; padding: 0; background-image: none; }
+.formSelect > summary { width: 100%; max-width: none; min-height: 32px; box-sizing: border-box; padding: 6px 28px 6px 10px; border: 0; border-radius: 7px; }
+.formSelect:focus-within { border-color: var(--dsw-alias-border-l4, rgba(127,127,127,.4)); box-shadow: 0 0 0 1px var(--dsw-alias-border-l4, rgba(127,127,127,.4)); }
+.formSelect > summary:focus-visible { outline: none; }
+@media (pointer: coarse) {
+  .searchRow .search { min-height: 40px; }
+  .searchRow .search input { font-size: 16px; }
+  .searchRow .searchWithQuery { padding-right: 44px; }
+  .panel .searchClear { right: 0; width: 40px; height: 40px; }
+}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { LocalAgentModelDirectory } from '../types.ts'
-import { ModelConfigurationFields, type ConfigurationTranslate } from './ModelConfigurationFields.tsx'
+import { ModelConfigurationFields, ModelSearchInput, type ConfigurationTranslate } from './ModelConfigurationFields.tsx'
 import css from './MemberConfiguration.module.css'
 import { useConfigurationMenu } from './use-configuration-menu.ts'
 
@@ -120,7 +120,7 @@ function FormSelect({ label, value, selectedValue = value, placeholder, options,
         <span className={css.triggerLabel}>{value || placeholder}</span>
       </summary>
       {menu.open && <div ref={menu.panel} className={css.panel} style={menu.style}>
-        {searchLabel !== undefined && <input aria-label={searchLabel} placeholder={searchLabel} value={query} onChange={event => { setQuery(event.target.value) }} />}
+        {searchLabel !== undefined && <ModelSearchInput value={query} onChange={setQuery} t={t} />}
         <div className={css.candidates} role="listbox" aria-label={label}>
           {shown.map(option => <button key={option.value} type="button" role="option" aria-selected={option.value === selectedValue} onClick={() => { onChange(option.value); setOpen(false); setQuery('') }}>
             <span className={css.optionLabel}><strong>{option.label}</strong>{option.value === selectedValue && <span aria-hidden="true" className={css.check}>✓</span>}</span>
