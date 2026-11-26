@@ -43,7 +43,7 @@ import {
   closeMirrorTurn,
   openMirrorTurn,
 } from '@khorsheed/dsh-local-agent'
-import type { DelegationExecTarget, LocalAgentToolCalls, LocalAgentAppliedConfiguration } from '@khorsheed/dsh-local-agent/types'
+import type { DelegationExecTarget, LocalAgentToolCalls, LocalAgentAppliedConfiguration, RoomMemberMessageGate } from '@khorsheed/dsh-local-agent/types'
 import { MEMBER_BRIDGE_SOCKET_ENV, MEMBER_BRIDGE_TOKEN_ENV } from '@khorsheed/dsh-local-agent/types'
 import { LiveChannelUnavailableError } from './live-driver.ts'
 import type { KimiAcpLiveDriver } from './live-driver.ts'
@@ -239,7 +239,9 @@ export class KimiCliProvider implements SubagentProvider {
     // the in-container scoped home fails before any session record is made.
     const exec = intent?.exec
     if (exec !== undefined) containerScopedHome(exec, 'KIMI_CODE_HOME', 'subagent-kimi')
-    if (exec === undefined && scope === undefined && this.memberCliVersion !== undefined && typeof this.ctx.localAgent.memberBridgeCommand === 'function') {
+    const room = this.ctx.get('room') as RoomMemberMessageGate | undefined
+    const inRoom = await room?.isRoom?.({ sessionId: request.parent.session.id }) === true
+    if (exec === undefined && scope === undefined && inRoom && this.memberCliVersion !== undefined && typeof this.ctx.localAgent.memberBridgeCommand === 'function') {
       const version = await this.memberCliVersion(homeDir)
       const match = version === undefined ? null : /^(\d+)\.(\d+)\.(\d+)(?:-|$)/.exec(version.trim())
       if (match !== null) {

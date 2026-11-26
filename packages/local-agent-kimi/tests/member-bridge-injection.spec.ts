@@ -122,6 +122,7 @@ describe('kimi-cli-provider member bridge injection', () => {
     const registry = memberRegistry(homeDir)
     const specs: SubprocessSpawnSpec[] = []
     ctx.provide('localAgent', registry as never)
+    ctx.provide('room', { isRoom: async () => true } as never)
     ctx.provide('subprocess', { spawn: (spec: SubprocessSpawnSpec) => { specs.push(spec); return stubChild(4242) } } as never)
     ctx.provide('logger', { warn: () => {}, info: () => {} } as never)
 
@@ -129,6 +130,22 @@ describe('kimi-cli-provider member bridge injection', () => {
     await expect(provider.start(request())).rejects.toThrow('member tools require Kimi Code CLI 2.8.1 or later')
     expect(specs).toHaveLength(0)
     expect(registry.registerMemberRun).not.toHaveBeenCalled()
+  })
+
+  it('does not block a non-room delegation on the older CLI', async () => {
+    const homeDir = mkdtempSync(join(tmpdir(), 'kimi-member-'))
+    const ctx = new Context()
+    const registry = memberRegistry(homeDir)
+    const specs: SubprocessSpawnSpec[] = []
+    ctx.provide('localAgent', registry as never)
+    ctx.provide('room', { isRoom: async () => false } as never)
+    ctx.provide('subprocess', { spawn: (spec: SubprocessSpawnSpec) => { specs.push(spec); return stubChild(4242) } } as never)
+    ctx.provide('logger', { warn: () => {}, info: () => {} } as never)
+
+    const provider = new KimiCliProvider(ctx, undefined, undefined, undefined, undefined, async () => '2.7.2')
+    const run = await provider.start(request())
+    await run.result
+    expect(specs.map(spec => spec.argv)).toEqual([['kimi', '-p', '建个文件']])
   })
 
   it('writes static bridge coordinates and carries the run token in the CLI process environment', async () => {
