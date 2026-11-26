@@ -76,6 +76,7 @@ export function RoomVoice({ speech, coordinatorName, modelName, modelPicker, onE
 
   return (
     <>
+      <div className={css.voicerow}>
       <button type="button" className={css.exitbtn} aria-label={t('voice.keyboard')} title={t('voice.keyboard')} onClick={() => { void voice.cancel(); onExit() }}>
         <svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" aria-hidden="true">
           <rect x="1.75" y="3.75" width="12.5" height="8.5" rx="1.5" />
@@ -91,6 +92,7 @@ export function RoomVoice({ speech, coordinatorName, modelName, modelPicker, onE
         onPointerDown={onHoldDown}
         onPointerCancel={() => { void voice.cancel() }}
       >{phase === 'recording' ? t('voice.recording') : t('voice.hold')}</button>
+      </div>
       {phase === 'idle' && snapshot.error !== undefined && <div className={css.voiceError} role="alert">{t(errorKey(snapshot.error))}</div>}
 
       {phase !== 'idle' && createPortal(
@@ -126,7 +128,6 @@ export function RoomVoice({ speech, coordinatorName, modelName, modelPicker, onE
 
       {preview !== null && createPortal(
         <div className={css.preview}>
-          <div className={css.previewcard}>
           <textarea className={css.previewbubble} value={preview} onChange={event => { setPreview(event.target.value) }} aria-label={t('voice.preview')} />
           <div className={css.previewhint}>{t('voice.previewHint', { name: coordinatorName, model: modelName === undefined ? '' : ` · ${modelName}` })}</div>
           {sendError !== null && <div className={css.previewerror} role="alert">{sendError}</div>}
@@ -147,7 +148,6 @@ export function RoomVoice({ speech, coordinatorName, modelName, modelPicker, onE
                 }).finally(() => { setSending(false) })
               }}
             >{sending ? t('voice.sending') : t('voice.send')}</button>
-          </div>
           </div>
         </div>,
         document.body,
