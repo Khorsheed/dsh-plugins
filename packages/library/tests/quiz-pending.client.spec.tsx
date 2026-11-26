@@ -312,7 +312,7 @@ describe('QuizView handwriting answers', () => {
     const content = putSittingAnswer.mock.calls[0]![3]
     if (content.kind !== 'handwriting') throw new Error('expected handwriting content')
     const submitted = normalizeHandwritingDocument(content.document)
-    expect(submitted.strokes[0]?.points[0]?.pressure).toBeCloseTo(0.67, 6)
+    expect(submitted.strokes[0]?.points[0]?.pressure).toBeCloseTo(0.595, 6)
     expect(sendPhoto).not.toHaveBeenCalled()
     expect(finishSitting).not.toHaveBeenCalled()
     expect(putAttempt).not.toHaveBeenCalled()

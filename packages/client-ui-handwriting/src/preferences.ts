@@ -28,7 +28,7 @@ export const HANDWRITING_PREFERENCES_EVENT = 'dsh-handwriting-preferences'
 const DEFAULTS: HandwritingPreferences = {
   tool: 'pen',
   tools: {
-    pen: { colors: ['#252a33', '#4263eb', '#d64545'], slot: 0, size: 10, pressure: 0.1, penStyle: 'pen' },
+    pen: { colors: ['#252a33', '#4263eb', '#d64545'], slot: 0, size: 5, pressure: 0.35, penStyle: 'pen' },
     marker: { colors: ['#e3aa32', '#77c9b0', '#f49ba6'], slot: 0, size: 18, pressure: 0, penStyle: 'pen' },
   },
   eraserMode: 'stroke',
@@ -66,22 +66,37 @@ function toolSettings(raw: unknown, fallback: HandwritingToolSettings): Handwrit
   }
 }
 
+export const DARK_PAPER_COLOR = '#20242b'
+
+function defaultPreferences(): HandwritingPreferences {
+  const dark = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches
+  const colors: [string, string, string] = dark
+    ? ['#f5f5f5', DEFAULTS.tools.pen.colors[1]!, DEFAULTS.tools.pen.colors[2]!]
+    : DEFAULTS.tools.pen.colors
+  return {
+    ...DEFAULTS,
+    paperColor: dark ? DARK_PAPER_COLOR : DEFAULTS.paperColor,
+    tools: { ...DEFAULTS.tools, pen: { ...DEFAULTS.tools.pen, colors } },
+  }
+}
+
 function normalize(raw: unknown): HandwritingPreferences {
+  const defaults = defaultPreferences()
   const value = object(raw)
   const tools = object(value['tools'])
   const background = value['background']
   return {
     tool: value['tool'] === 'marker' || value['tool'] === 'eraser' ? value['tool'] : 'pen',
     tools: {
-      pen: toolSettings(tools['pen'], DEFAULTS.tools.pen),
-      marker: toolSettings(tools['marker'], DEFAULTS.tools.marker),
+      pen: toolSettings(tools['pen'], defaults.tools.pen),
+      marker: toolSettings(tools['marker'], defaults.tools.marker),
     },
     eraserMode: value['eraserMode'] === 'precision' ? 'precision' : 'stroke',
-    eraserRadius: finite(value['eraserRadius'], 4, 100, DEFAULTS.eraserRadius),
-    onlyMarker: typeof value['onlyMarker'] === 'boolean' ? value['onlyMarker'] : DEFAULTS.onlyMarker,
-    background: background === 'plain' || background === 'ruled' || background === 'grid' ? background : DEFAULTS.background,
-    paperColor: color(value['paperColor'], DEFAULTS.paperColor),
-    zoom: finite(value['zoom'], 0.75, 2, DEFAULTS.zoom),
+    eraserRadius: finite(value['eraserRadius'], 4, 100, defaults.eraserRadius),
+    onlyMarker: typeof value['onlyMarker'] === 'boolean' ? value['onlyMarker'] : defaults.onlyMarker,
+    background: background === 'plain' || background === 'ruled' || background === 'grid' ? background : defaults.background,
+    paperColor: color(value['paperColor'], defaults.paperColor),
+    zoom: finite(value['zoom'], 0.75, 2, defaults.zoom),
   }
 }
 

@@ -3,7 +3,7 @@ import { appendHandwritingPage, createHandwritingDocument, nextHandwritingId, ty
 import { distance, eraseHandwriting, pointInSvg, type EraserMode } from '../geometry.ts'
 import { strokePathOf } from '../render.ts'
 import { canDrawWithPointer, pressureForPointer } from '../input.ts'
-import { HANDWRITING_PREFERENCES_EVENT, loadHandwritingPreferences, saveHandwritingPreferences, type HandwritingEditorTool, type HandwritingPreferences, type HandwritingToolSettings } from '../preferences.ts'
+import { DARK_PAPER_COLOR, HANDWRITING_PREFERENCES_EVENT, loadHandwritingPreferences, saveHandwritingPreferences, type HandwritingEditorTool, type HandwritingPreferences, type HandwritingToolSettings } from '../preferences.ts'
 import { activatePencilEditor, deactivatePencilEditor, isActivePencilEditor, nextToolAfterPencilDoubleTap, PENCIL_DOUBLE_TAP_EVENT } from '../pencil.ts'
 import css from './HandwritingEditor.module.css'
 
@@ -49,7 +49,7 @@ type Popover = 'pen' | 'marker' | 'eraser' | 'page' | 'palette'
 
 const PEN_STYLE_LABELS: Readonly<Record<HandwritingPenStyle, string>> = { pen: '钢笔', pencil: '铅笔', ballpoint: '圆珠笔' }
 const PALETTE = ['#252a33', '#4263eb', '#d64545', '#e3aa32', '#247a50', '#805ad5', '#ec7f3c', '#ffffff']
-const PAPER_COLORS = ['#ffffff', '#fff8e7', '#eef5ff']
+const PAPER_COLORS = ['#ffffff', '#fff8e7', '#eef5ff', '#20242b']
 
 function ToolIcon({ kind }: { kind: 'pen' | 'marker' | 'eraser' | 'undo' | 'redo' | 'page' | 'image' }): ReactNode {
   return (
@@ -256,6 +256,16 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     setPopover(undefined)
   }
 
+  const choosePaperColor = (value: string): void => {
+    if (value === DARK_PAPER_COLOR && document.strokes.length === 0 && document.images.length === 0 && active.colors[active.slot] === '#252a33') {
+      const colors = active.colors.map((color, index) => index === active.slot ? '#f5f5f5' : color) as ToolSettings['colors']
+      currentSettings(activeKind, { colors })
+    }
+    saveHandwritingPreferences({ paperColor: value })
+    emit({ ...document, paperColor: value })
+    setPopover(undefined)
+  }
+
   const pointOf = (event: ReactPointerEvent<SVGSVGElement> | PointerEvent): HandwritingPoint => {
     const svg = svgRef.current!
     const point = pointInSvg(svg, event.clientX, event.clientY, pressureForPointer(event, active.pressure))
@@ -395,7 +405,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
           <>
             <strong>{labels.page}</strong>
             <div className={css.choices}>{(['plain', 'grid', 'ruled'] as const).map(value => <button key={value} type="button" data-active={document.background === value || undefined} onClick={() => { saveHandwritingPreferences({ background: value }); emit({ ...document, background: value }); setPopover(undefined) }}>{value === 'plain' ? '空白' : value === 'grid' ? '网格' : '横线'}</button>)}</div>
-            <label>{labels.paperColor}<span className={css.colorRow}>{PAPER_COLORS.map(color => <button key={color} type="button" className={css.color} style={{ background: color }} aria-label={color} data-active={document.paperColor === color || undefined} onClick={() => { saveHandwritingPreferences({ paperColor: color }); emit({ ...document, paperColor: color }); setPopover(undefined) }} />)}</span></label>
+            <label>{labels.paperColor}<span className={css.colorRow}>{PAPER_COLORS.map(color => <button key={color} type="button" className={css.color} style={{ background: color }} aria-label={color} data-active={document.paperColor === color || undefined} onClick={() => { choosePaperColor(color) }} />)}</span></label>
             <button type="button" onClick={() => { emit(appendHandwritingPage(document)); setPopover(undefined) }}>{labels.extend}</button>
             <label>缩放 <button type="button" aria-label="缩小" onClick={() => { const next = Math.max(0.75, zoom - 0.25); setZoom(next); saveHandwritingPreferences({ zoom: next }) }}>−</button><span>{Math.round(zoom * 100)}%</span><button type="button" aria-label="放大" onClick={() => { const next = Math.min(2, zoom + 0.25); setZoom(next); saveHandwritingPreferences({ zoom: next }) }}>＋</button></label>
           </>
@@ -434,7 +444,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
       </div>
       {renderPopover()}
       <div className={css.scroller}>
-        <div className={css.paper} data-background={document.background} style={{ width: `${zoom * 100}%`, backgroundColor: document.paperColor }}>
+        <div className={css.paper} data-background={document.background} data-paper-color={document.paperColor} style={{ width: `${zoom * 100}%`, backgroundColor: document.paperColor }}>
           <svg
             ref={svgRef} viewBox={`0 0 ${document.width} ${document.height}`} style={{ aspectRatio: `${document.width} / ${document.height}` }}
             role="img" aria-label="手写区域" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}

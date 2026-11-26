@@ -5,9 +5,10 @@ import { useState } from 'react'
 import { HandwritingEditor } from '../src/client/HandwritingEditor.tsx'
 import { createHandwritingDocument, type HandwritingDocument as Document } from '../src/model.ts'
 import { PENCIL_DOUBLE_TAP_EVENT } from '../src/pencil.ts'
+import { DARK_PAPER_COLOR, loadHandwritingPreferences } from '../src/preferences.ts'
 
 beforeEach(() => { localStorage.clear() })
-afterEach(() => { cleanup(); localStorage.clear(); vi.useRealTimers() })
+afterEach(() => { cleanup(); localStorage.clear(); vi.useRealTimers(); vi.unstubAllGlobals() })
 
 function longPress(element: HTMLElement): void {
   vi.useFakeTimers()
@@ -157,11 +158,11 @@ describe('HandwritingEditor', () => {
     expect(screen.getByText(/1 笔/)).not.toBeNull()
   })
 
-  it('uses a gentle 10% default for Apple Pencil pressure', () => {
+  it('uses a gentle 35% default for Apple Pencil pressure', () => {
     const changes: Document[] = []
     render(<HandwritingEditor document={createHandwritingDocument()} onChange={document => { changes.push(document) }} />)
     fireEvent.click(screen.getByRole('button', { name: '钢笔' }))
-    expect((screen.getByRole('slider', { name: '压力敏感' }) as HTMLInputElement).value).toBe('0.1')
+    expect((screen.getByRole('slider', { name: '压力敏感' }) as HTMLInputElement).value).toBe('0.35')
     fireEvent.click(screen.getByRole('button', { name: '钢笔', pressed: true }))
     const svg = screen.getByRole('img', { name: '手写区域' }) as SVGSVGElement
     Object.defineProperty(svg, 'getBoundingClientRect', { value: () => ({ left: 0, top: 0, width: 960, height: 600, right: 960, bottom: 600, x: 0, y: 0, toJSON: () => ({}) }) })
@@ -169,8 +170,30 @@ describe('HandwritingEditor', () => {
     fireEvent.pointerDown(svg, { button: 0, pointerId: 2, pointerType: 'pen', pressure: 0.35, clientX: 10, clientY: 20 })
     fireEvent.pointerMove(svg, { pointerId: 2, pointerType: 'pen', pressure: 0.55, clientX: 80, clientY: 100 })
     fireEvent.pointerUp(svg, { pointerId: 2, pointerType: 'pen', pressure: 0, clientX: 80, clientY: 100 })
-    expect(changes.at(-1)?.strokes[0]?.points[0]?.pressure).toBeCloseTo(0.665, 6)
-    expect(changes.at(-1)?.strokes[0]?.points.at(-1)?.pressure).toBeCloseTo(0.685, 6)
+    expect(changes.at(-1)?.strokes[0]?.points[0]?.pressure).toBeCloseTo(0.5775, 6)
+    expect(changes.at(-1)?.strokes[0]?.points.at(-1)?.pressure).toBeCloseTo(0.6475, 6)
+  })
+
+  it('uses dark paper and light ink for a fresh dark theme', async () => {
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })))
+    render(<Harness />)
+    await waitFor(() => {
+      const paper = document.querySelector('[data-paper-color]') as HTMLElement
+      expect(paper.getAttribute('data-paper-color')).toBe(DARK_PAPER_COLOR)
+      expect(paper.style.backgroundColor).toBe('rgb(32, 36, 43)')
+    })
+    expect(loadHandwritingPreferences().tools.pen.size).toBe(5)
+    expect(loadHandwritingPreferences().tools.pen.pressure).toBe(0.35)
+    expect(loadHandwritingPreferences().tools.pen.colors[0]).toBe('#f5f5f5')
+  })
+
+  it('switches default black ink to light ink when choosing dark paper on a blank document', () => {
+    render(<Harness />)
+    fireEvent.click(screen.getByRole('button', { name: '页面' }))
+    fireEvent.click(screen.getByRole('button', { name: DARK_PAPER_COLOR }))
+    const paper = document.querySelector('[data-paper-color]') as HTMLElement
+    expect(paper.style.backgroundColor).toBe('rgb(32, 36, 43)')
+    expect((screen.getByRole('button', { name: '颜色槽 1' }) as HTMLElement).style.background).toBe('rgb(245, 245, 245)')
   })
 
   it('applies the configured pressure sensitivity to stored points', () => {
