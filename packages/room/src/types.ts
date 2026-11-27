@@ -945,6 +945,8 @@ export interface RoomHelpInEvent extends RoomHelpOrigin {
 
 /** One message on a help thread after the request. */
 export interface RoomHelpMessageEvent {
+  /** Addressed member in the target Room for this exchange. */
+  readonly recipient?: string
   readonly remoteRequest?: string
   readonly help: string
   /**

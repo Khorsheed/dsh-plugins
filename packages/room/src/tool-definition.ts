@@ -347,7 +347,7 @@ export function roomHelpTool(backend: RoomHelpToolBackend) {
       },
       member: {
         type: 'string',
-        description: 'When the session is another room: the member of that room to ask. Omit to let its coordinator decide.',
+        description: 'Room member to address on this message. Omit to use the original thread target (the coordinator for a room-wide request).',
       },
       help: {
         type: 'string',

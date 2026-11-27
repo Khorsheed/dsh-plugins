@@ -35,6 +35,7 @@ export interface MachineReceipt {
   receivedAt: number
   finishedAt?: number
   sessionId?: string
+  recipient?: string
   reply?: string
   error?: string
 }
@@ -95,6 +96,7 @@ function validReceipt(r: MachineReceipt): boolean {
       ? r.reply === undefined && r.error === undefined
       : Number.isSafeInteger(r.finishedAt) &&
         ((r.error === undefined && field(r.reply, 128000, true)) || (r.reply === undefined && field(r.error, 1000)))) &&
+    (r.recipient === undefined || field(r.recipient, 100)) &&
     (r.sessionId === undefined || field(r.sessionId, 256))
   )
 }
@@ -225,7 +227,7 @@ export class TaskMailbox {
   async accept(
     peer: string,
     batch: Exchange,
-    execute: (task: MachineTask) => Promise<{ sessionId: string; reply: string }>,
+    execute: (task: MachineTask) => Promise<{ sessionId: string; reply: string; recipient?: string }>,
   ): Promise<string[]> {
     if (
       !batch ||
@@ -264,8 +266,8 @@ export class TaskMailbox {
           let receipt: MachineReceipt
           try {
             const result = await execute(task)
-            if (!field(result.reply, 128000, true) || !field(result.sessionId, 256)) throw Error('回复超出传输范围。')
             receipt = { receivedAt, ...result, finishedAt: Date.now() }
+            if (!field(result.sessionId, 256) || !validReceipt(receipt)) throw Error('回复超出传输范围。')
           } catch (e) {
             receipt = {
               receivedAt,

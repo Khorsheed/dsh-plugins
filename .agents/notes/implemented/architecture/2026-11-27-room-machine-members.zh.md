@@ -20,4 +20,6 @@ Status: implemented
 
 来源开发机和来源会话共同定位接收端的一个 Room。跨宿主邀请在这个 Room 创建成员，并返回 Room 的会话 ID。发起端保存关联会话，协调者通过现有的 `room_help` 把问题原文发给接收端协调者。接收端记录收到的求助和成员讨论。协调者分派任务时，由收到该任务各成员回报后的协调者轮次给出答复。配对邮箱把答复送回发起成员，并对重复交换去重。
 
+续问时可以点名接收端 Room 的另一名成员，只对当条消息生效。省略成员沿用线程最初的收件对象。接收端在回信中带回实际接单的成员名，点名成员不存在时将错误送回发起者。
+
 构建 Room、协作插件、local-agent 和 Kimi Provider 后运行 `pnpm exec tsx packages/collaboration/dev/verify-machine-tasks.mts`。测试在两端分别配置 CLI 协调者，核对两次实际读文件、合并答复和重复投递。设置 `PROBE_KEEP=1` 可以在验收通过后继续体验两个实例，`PROBE_A_PORT` 和 `PROBE_B_PORT` 可指定本地端口。

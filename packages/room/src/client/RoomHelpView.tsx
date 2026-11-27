@@ -80,6 +80,7 @@ export function RoomHelpView({ node, sessionId, roomStore, openSession, linkSess
                 {message.kind === 'message'
                   ? t('help.msg.message', { from: help.fromName })
                   : t(message.kind === 'reply' ? (message.fallback === true ? 'help.msg.fallback' : 'help.msg.reply') : 'help.msg.question')}
+                {message.recipient && (message.kind === 'message' ? ' → ' : ' · ') + message.recipient}
               </span>
               <p className={css.copy}>{message.text}</p>
               {message.handoff !== undefined && <p className={css.handoff}><b>{t('help.handoff')}</b>{message.handoff}</p>}
@@ -102,7 +103,7 @@ export function RoomHelpReplyView({ node, sessionId, roomStore, openSession, t }
   const message = help?.messages.filter(entry => entry.kind !== 'message' && entry.time <= data.time).at(-1)
   // A room helper reads by its member's name; a plain session by its title.
   const target = help === undefined ? t('help.reply.someone')
-    : help.target.member ?? t('help.reply.session', { title: help.target.title })
+    : message?.recipient ?? help.target.member ?? t('help.reply.session', { title: help.target.title })
   const kind = message?.kind === 'question' ? 'question' : message?.fallback === true ? 'fallback' : 'reply'
   return (
     <div className={css.thread} data-state={kind === 'question' ? 'asking' : 'replied'}>

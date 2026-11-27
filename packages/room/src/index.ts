@@ -2386,9 +2386,11 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     if (threadId !== undefined && threadId !== '') {
       const help = helps.find(entry => entry.id === threadId)
       if (help === undefined) return `No help thread "${threadId}" in this room.`
-      room.append('room/help-message', { help: help.id, kind: 'message', text })
+      const recipient = request.member?.trim() || help.target.member
+      if (recipient && !help.target.room) return 'Only a Room has addressable members.'
+      room.append('room/help-message', { help: help.id, kind: 'message', text, ...(recipient ? { recipient } : {}) })
       await this.ctx.sessions.flush(room)
-      if (help.target.room === true) return this.deliverToRoom(room, help, text, 'message')
+      if (help.target.room === true) return this.deliverToRoom(room, help, text, 'message', recipient)
       return this.deliverHelp(room, help, messagePrompt(help, roomTitle, text), 'message', text)
     }
 
@@ -2416,6 +2418,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     // (the argument, or the 「成员（房间）」 label the @ menu wrote), else its coordinator.
     const targetRoom = !!remote || (await this.isRoom({ sessionId: SessionId(target.sessionId) })) === true
     const named = request.member?.trim() || (targetRoom ? memberFromLabel(request.session, target.title) : undefined)
+    if (named && !targetRoom) return 'Only a Room has addressable members.'
     if (targetRoom && !remote) {
       const other = await this.ensureLive(SessionId(target.sessionId))
       if (!other.ok) return `Could not open the room "${target.title}".`
@@ -2452,7 +2455,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
    * agent message while that room is paused — and shown on that room's
    * timeline. The member's final reply comes back through {@link helpSettled}.
    */
-  private async deliverToRoom(room: Session, help: Pick<RoomHelpEvent, 'id' | 'fromName' | 'task' | 'target'>, text: string, op: 'request' | 'message'): Promise<string> {
+  private async deliverToRoom(room: Session, help: Pick<RoomHelpEvent, 'id' | 'fromName' | 'task' | 'target'>, text: string, op: 'request' | 'message', recipient = help.target.member): Promise<string> {
     const fail = async (error: string): Promise<string> => {
       room.append('room/help-state', { help: help.id, state: 'failed', error })
       await this.ctx.sessions.flush(room)
@@ -2467,18 +2470,18 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       try {
         await service.sendHelp(machine.id, { operation: 'help', id: randomUUID(), helpId: help.id, op,
           sessionId: room.id, sessionTitle: this.roomTitle(room), workspaceId: machine.workspaceId, sender: help.fromName,
-          ...(help.target.member ? { recipient: help.target.member } : {}), text, sentAt: Date.now() })
+          ...(recipient ? { recipient } : {}), text, sentAt: Date.now() })
       } catch (error) { return fail(String(error)) }
-      return `Sent to "${help.target.title}". Help id: ${help.id}. The reply will reach you automatically.`
+      return `Queued for ${recipient ?? 'the coordinator'} in "${help.target.title}". Help id: ${help.id}. Wait for the remote Room to return a reply or delivery error.`
     }
     const other = await this.ensureLive(SessionId(help.target.sessionId))
     if (!other.ok) return fail('that room is not available')
     const origin = { id: help.id, room: room.id, roomTitle: this.roomTitle(room), from: help.fromName, ...help.task === undefined ? {} : { task: help.task } }
-    const delivery = await this.dispatchRoomHelp(other, origin, help.target.member, text, op, async delivered => {
+    const delivery = await this.dispatchRoomHelp(other, origin, recipient, text, op, async delivered => {
       room.append('room/help-state', { help: help.id, state: delivered ? 'running' : 'queued' })
       await this.ctx.sessions.flush(room)
     })
-    if (!delivery) return fail('the addressed member or coordinator is unavailable')
+    if (!delivery) return fail(recipient ? `no member named "${recipient}" in this room` : 'the coordinator is unavailable')
     const who = `${delivery.member.name} in the room "${help.target.title}"`
     return `${delivery.sent.delivered ? `Sent to ${who}.` : `Sent to ${who}; that room is paused, so the request waits until it resumes.`} Help id: ${help.id}. The reply reaches you on its own — end your turn now; do not poll.`
   }
@@ -2504,7 +2507,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
   // The paired mailbox owns retry and receipt delivery. Room owns the addressed turn.
   private readonly remoteAnswers = new Map<string, ReturnType<typeof Promise.withResolvers<string>>>()
 
-  async receiveMachineHelp(sessionId: SessionId, task: RoomHelpTask): Promise<{ sessionId: string; reply: string }> {
+  async receiveMachineHelp(sessionId: SessionId, task: RoomHelpTask): Promise<{ sessionId: string; recipient: string; reply: string }> {
     const other = await this.ensureLive(sessionId)
     if (!other.ok) throw Error('执行 Room 不可用。')
     const key = sessionId + ':' + task.id
@@ -2513,12 +2516,12 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     try {
       const delivery = await this.dispatchRoomHelp(other, { id: task.helpId, room: task.sessionId, roomTitle: task.sessionTitle,
         from: task.sender, remoteRequest: task.id }, task.recipient, task.text, task.op)
-      if (!delivery) throw Error('执行 Room 缺少指定成员或协调者。')
-      return { sessionId, reply: await answer.promise }
+      if (!delivery) throw Error(task.recipient ? `执行 Room 中没有成员「${task.recipient}」。` : '执行 Room 缺少协调者。')
+      return { sessionId, recipient: delivery.member.name, reply: await answer.promise }
     } finally { this.remoteAnswers.delete(key) }
   }
 
-  async receiveHelpReceipt(machineId: string, task: RoomHelpTask, receipt: { reply?: string; error?: string }): Promise<void> {
+  async receiveHelpReceipt(machineId: string, task: RoomHelpTask, receipt: { recipient?: string; reply?: string; error?: string }): Promise<void> {
     const loaded = await this.ensureLive(SessionId(task.sessionId))
     if (!loaded.ok) throw Error('发起 Room 不可用。')
     const room = loaded.session, events = room.snapshotEvents()
@@ -2526,9 +2529,10 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     if (!thread || events.some(e => (e.type === 'room/help-state' || e.type === 'room/help-message') && e.data.remoteRequest === task.id)) return
     if (receipt.error) {
       room.append('room/help-state', { help: thread.id, state: 'failed', error: receipt.error, remoteRequest: task.id })
-      await this.ctx.sessions.flush(room)
+      await this.reportToAsker(room, thread, `[Help ${thread.id} failed in ${thread.target.title}]\n${receipt.error}`)
     } else {
-      await this.recordHelperMessage(room, thread, { kind: 'reply', text: receipt.reply || '（对方这一轮结束了，没有给出答复）', remoteRequest: task.id })
+      const recipient = receipt.recipient ?? task.recipient
+      await this.recordHelperMessage(room, thread, { kind: 'reply', ...(recipient ? { recipient } : {}), text: receipt.reply || '（对方这一轮结束了，没有给出答复）', remoteRequest: task.id })
     }
   }
 
@@ -2567,7 +2571,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     if (thread === undefined) return
     if (outcome.state === 'done') {
       const text = outcome.text?.trim()
-      await this.recordHelperMessage(loaded.session, thread, { kind: 'reply', text: text === undefined || text === '' ? '（对方这一轮结束了，没有给出答复）' : text })
+      await this.recordHelperMessage(loaded.session, thread, { kind: 'reply', ...(source.data.targets[0] ? { recipient: source.data.targets[0] } : {}), text: text === undefined || text === '' ? '（对方这一轮结束了，没有给出答复）' : text })
       return
     }
     loaded.session.append('room/help-state', { help: thread.id, state: 'failed', error: outcome.error ?? `对方这一轮${outcome.state === 'cancelled' ? '被取消了' : '没有完成'}` })
@@ -2643,9 +2647,13 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
   }
 
   /** Journal a helper's question or reply and hand it to the asking member. */
-  private async recordHelperMessage(room: Session, help: RoomHelp, message: { readonly remoteRequest?: string; readonly kind: 'question' | 'reply'; readonly text: string; readonly handoff?: string; readonly fallback?: true }): Promise<void> {
-    room.append('room/help-message', { help: help.id, kind: message.kind, text: message.text, ...message.remoteRequest ? { remoteRequest: message.remoteRequest } : {}, ...message.handoff === undefined ? {} : { handoff: message.handoff }, ...message.fallback === undefined ? {} : { fallback: true } })
+  private async recordHelperMessage(room: Session, help: RoomHelp, message: { readonly recipient?: string; readonly remoteRequest?: string; readonly kind: 'question' | 'reply'; readonly text: string; readonly handoff?: string; readonly fallback?: true }): Promise<void> {
+    room.append('room/help-message', { help: help.id, ...message })
     room.append('room/help-state', { help: help.id, state: message.kind === 'reply' ? 'replied' : 'asking' })
+    await this.reportToAsker(room, help, askerPrompt(help, message), `help:${help.id}`)
+  }
+
+  private async reportToAsker(room: Session, help: RoomHelp, text: string, reportFor?: string): Promise<void> {
     const events = room.snapshotEvents()
     const state = replay(events)
     const asker = state.members.find(member => memberId(events, member) === help.from) ?? coordinatorMember(state, events)
@@ -2653,9 +2661,8 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       await this.ctx.sessions.flush(room)
       return
     }
-    const text = askerPrompt(help, message)
     const dispatch = room.append('room/dispatch', {
-      id: randomUUID(), origin: 'report', reportFor: `help:${help.id}`, targets: [asker.name], targetIds: [memberId(events, asker)], text,
+      id: randomUUID(), origin: 'report', ...(reportFor ? { reportFor } : {}), targets: [asker.name], targetIds: [memberId(events, asker)], text,
     })
     await this.ctx.sessions.flush(room)
     this.engine.dispatch(room, asker.name, text, { dispatchSeq: dispatch.seq })

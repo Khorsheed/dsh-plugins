@@ -202,7 +202,7 @@ export function messagePrompt(help: { id: string; fromName: string }, roomTitle:
 }
 
 /** A helper's message as the asking member reads it. */
-export function askerPrompt(help: RoomHelp, message: Pick<RoomHelpMessageEvent, 'kind' | 'text' | 'handoff' | 'fallback'>): string {
+export function askerPrompt(help: RoomHelp, message: Pick<RoomHelpMessageEvent, 'kind' | 'text' | 'handoff' | 'fallback' | 'recipient'>): string {
   if (message.kind === 'question') {
     return [
       `[Question from "${help.target.title}" about your help request · help ${help.id}]`,
@@ -212,11 +212,13 @@ export function askerPrompt(help: RoomHelp, message: Pick<RoomHelpMessageEvent, 
     ].join('\n')
   }
   return [
-    `[Help reply from "${help.target.title}" · help ${help.id}]`,
+    `[Help reply from ${message.recipient ? message.recipient + ' in ' : ''}"${help.target.title}" · help ${help.id}]`,
     message.text,
     ...message.handoff === undefined ? [] : ['', `Handoff: ${message.handoff}`],
     '',
-    'Carry on with this in the room. To ask them more, call room_help again with this help id.',
+    message.recipient
+      ? `To follow up with this member, call room_help with help: "${help.id}", member: ${JSON.stringify(message.recipient)}.`
+      : 'Carry on with this in the room. To ask them more, call room_help again with this help id.',
   ].join('\n')
 }
 

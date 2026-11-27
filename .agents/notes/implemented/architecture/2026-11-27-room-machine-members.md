@@ -20,4 +20,6 @@ One receiver Room per member would divide a single source team across several co
 
 The source machine and source session identify one Room on the receiver. Remote invitations create its native members and return that Room’s session ID. The source saves a linked session. Its coordinator uses the existing `room_help` thread to send the original question to the receiving coordinator. The receiver records the inbound help and its member discussions. When the addressed coordinator delegates, the turn that has received the task’s member reports supplies the help reply. The paired mailbox returns it to the asking member and deduplicates repeated exchanges.
 
+A follow-up can address a different member of the same receiving Room for that message. Omitting the member preserves the original thread address. The receiver returns the actual member name with its answer and reports a missing recipient to the asker.
+
 Build Room, collaboration, local-agent and its Kimi provider and run `pnpm exec tsx packages/collaboration/dev/verify-machine-tasks.mts`. The fixture configures a CLI coordinator on each host. It checks two real file reads, their combined reply, and replay. Set `PROBE_KEEP=1` to leave both instances open after acceptance. `PROBE_A_PORT` and `PROBE_B_PORT` select the loopback ports.

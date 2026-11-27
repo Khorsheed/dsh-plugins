@@ -117,13 +117,21 @@ describe('cross-session help', () => {
     const first = queued[0]!
     expect(first).toMatchObject({ operation: 'help', op: 'request', sessionId: bench.sessionId, sender: 'dsh' })
     await bench.service.receiveHelpReceipt('other-peer', first, { reply: '错误来源' })
-    await bench.service.receiveHelpReceipt('peer', first, { reply: '合并结果' })
+    await bench.service.receiveHelpReceipt('peer', first, { reply: '合并结果', recipient: 'MacCoordinator' })
     await bench.service.receiveHelpReceipt('peer', first, { reply: '重复投递' })
-    await bench.service.askHelp({ sessionId: bench.sessionId, help: first.helpId, text: '再核对一次' }, bench.caller as never)
-    expect(queued[1]).toMatchObject({ helpId: first.helpId, op: 'message' })
+    const follow = (text: string, member?: string) => bench.service.askHelp({ sessionId: bench.sessionId, help: first.helpId, member, text }, bench.caller as never)
+    expect(await follow('再核对一次', 'ReaderB')).toContain('Queued for ReaderB')
+    expect(queued[1]).toMatchObject({ helpId: first.helpId, op: 'message', recipient: 'ReaderB' })
     expect(queued[1]!.id).not.toBe(first.id)
-    await bench.service.receiveHelpReceipt('peer', queued[1]!, { error: '执行会话已归档' })
-    expect(bench.thread().filter(e => e.type === 'room/help-message').map(e => e.data.text)).toEqual(['合并结果', '再核对一次'])
+    await bench.service.receiveHelpReceipt('peer', queued[1]!, { reply: '7', recipient: 'ReaderB' })
+    expect(await follow('请协调者汇总')).toContain('Queued for the coordinator')
+    expect(queued[2]!.recipient).toBeUndefined()
+    expect(bench.thread().filter(e => e.type === 'room/help-message').map(e => e.data)).toMatchObject([
+      { kind: 'reply', text: '合并结果', recipient: 'MacCoordinator' },
+      { kind: 'message', recipient: 'ReaderB' }, { kind: 'reply', text: '7', recipient: 'ReaderB' }, { kind: 'message' },
+    ])
+    await bench.service.receiveHelpReceipt('peer', queued[2]!, { error: '执行会话已归档' })
+    expect(bench.room.snapshotEvents().findLast(e => e.type === 'room/dispatch')?.data).toMatchObject({ targets: ['dsh'], text: expect.stringContaining('执行会话已归档') })
     expect(bench.thread().at(-1)?.data).toMatchObject({ state: 'failed', error: '执行会话已归档' })
   })
 
@@ -328,6 +336,23 @@ describe('asking another room', () => {
     const rows = (await bench.service.getState({ sessionId: bench.asked }) as { value: { deliveries: { text: string; status: string }[] } }).value.deliveries
     expect(rows.map(row => [row.text, row.status])).toEqual([['旧活', 'cancelled'], ['在做什么游戏', 'running']])
     expect(other.snapshotEvents().findLast(event => event.type === 'room/dispatch')?.data).toMatchObject({ origin: 'help', continues: [`${lost.seq}:${gm.id}`] })
+  })
+
+  it('uses a named override once and rejects a removed original recipient without dispatching', async () => {
+    const bench = await rooms()
+    await bench.service.setSettings({ sessionId: bench.asked, paused: true })
+    await bench.service.askHelp({ sessionId: bench.asking, session: '游戏开发', member: '游戏大师', text: 'first' }, bench.caller as never)
+    const help = bench.inbound()[0]!.id
+    const follow = (member?: string) => bench.service.askHelp({ sessionId: bench.asking, help, member, text: 'again' }, bench.caller as never)
+    expect(await follow('dsh')).toContain('Sent to dsh')
+    expect(await follow()).toContain('Sent to 游戏大师')
+    expect((await bench.service.removeMember({ sessionId: bench.asked, name: '游戏大师' })).ok).toBe(true)
+    expect(await follow()).toContain('no member named "游戏大师"')
+    await expect(bench.service.receiveMachineHelp(bench.asked, {
+      operation: 'help', op: 'message', id: 'delivery', helpId: help, recipient: '游戏大师', text: 'again',
+      workspaceId: 'project', sessionId: bench.asking, sessionTitle: 'A', sender: 'dsh', sentAt: 0,
+    })).rejects.toThrow('执行 Room 中没有成员「游戏大师」')
+    expect(bench.inbound().map(event => event.member)).toEqual(['游戏大师', 'dsh', '游戏大师'])
   })
 
   it('refuses a member the room does not have', async () => {

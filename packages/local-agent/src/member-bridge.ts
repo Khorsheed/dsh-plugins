@@ -97,7 +97,7 @@ const ROOM_TOOLS = [
       + 'To answer its question or ask more, call again with the help id and no session.',
     inputSchema: { type: 'object', properties: {
       session: { type: 'string', description: 'The session to ask (title, id, or @ mention). Omit when continuing a thread.' },
-      member: { type: 'string', description: 'When the session is another room: the member to ask. Omit to let its coordinator decide.' },
+      member: { type: 'string', description: 'Room member to address on this message. Omit to use the original thread target (the coordinator for a room-wide request).' },
       help: { type: 'string', description: 'The help id of an existing thread.' },
       text: { type: 'string', description: 'What you need, self-contained: the helper does not see this room.' },
     }, required: ['text'], additionalProperties: false } },
