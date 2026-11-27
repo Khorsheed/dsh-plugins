@@ -10,7 +10,8 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 const pkg = resolve(import.meta.dirname, '..'),
   harness = process.env.DSH_HARNESS ?? join(homedir(), 'code/deepseek-harness')
-const base = join(pkg, 'lib', 'machine-task-lab')
+// Test profiles link back to these packages. Keep them outside the packer's lib tree.
+const base = resolve(pkg, '../../scratch-machine-task-lab')
 await mkdir(base, { recursive: true })
 const root = await mkdtemp(join(base, 'run-'))
 const children = new Set<ReturnType<typeof spawn>>()
