@@ -8,7 +8,7 @@ export interface TaskPeer {
   decision?: 'denied' | 'pending'
   remoteWorkspace?: string
   supported: boolean
-  online: boolean
+  online: boolean | null
   hidden: boolean
 }
 export async function machineTasks<T>(body: object, signal?: AbortSignal): Promise<T> {

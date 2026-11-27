@@ -67,6 +67,8 @@ export function installTaskLink(
   const mailbox = new TaskMailbox(join(root, 'task-history'))
   const controller = new AbortController()
   const peers = join(root, 'task-peers')
+  const startedAt = Date.now()
+  const presenceWindow = 60_000
   const presence = new Map<string, Presence>(),
     recovered = new Map<string, Promise<void>>()
   function recover(id: string) {
@@ -210,7 +212,7 @@ export function installTaskLink(
     return confirmed
   }
   const sources = () => [...presence].flatMap(([id, { name, offer, time }]) =>
-    offer?.catalog && Date.now() - time < 60_000
+    offer?.catalog && Date.now() - time < presenceWindow
       ? [{ id, name, workspaceId: offer.workspaceId, workspace: offer.workspace, cwd: offer.cwd, providers: offer.catalog.providers, presets: offer.catalog.presets, canInvite: offer.roomHelp === true }]
       : [],
   )
@@ -398,7 +400,7 @@ export function installTaskLink(
               workspaceId: row.taskWorkspaceId, decision: row.grants?.decision, term: row.grants?.term ?? 0,
               outgoing: !row.grants?.remote && contact?.offer ? 'granted' : outgoingStatus(row.grants),
               remoteWorkspace: row.grants?.remote?.workspace ?? contact?.offer?.workspace, remoteTerm: row.grants?.remote?.term,
-              supported: !!row.grants?.remote, online: !!contact && Date.now() - contact.time < 60000 }
+              supported: !!row.grants?.remote, online: contact ? Date.now() - contact.time < presenceWindow : Date.now() - startedAt < presenceWindow ? null : false }
           }) })
         }
         if (typeof id !== 'string' || !await record(id)) return new Response(null, { status: 404 })

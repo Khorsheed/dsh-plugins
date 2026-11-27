@@ -24,4 +24,6 @@ Status: implemented
 
 每台开发机独立决定向对端开放哪个本机工作区。待处理请求不授予执行权限。两端在现有交换通道同步决定，用序号去重；放弃操作只针对当时看到的授权。移除 Web 入口及其登录凭据后，原配对继续通信。设备卡片和 Room 工具使用当前宿主保存的同一备注名。
 
+可编辑的设备名称共用行内编辑器与宿主编辑图标。地址行展示已知域名或 IP 及端口，连接状态取自配对通信。Web 登录和双向 agent 授权分别维护。宿主菜单提供打开已知 Web 入口和移除本机入口两项操作。
+
 构建 Room、协作插件、local-agent 和 Kimi Provider 后运行 `pnpm exec tsx packages/collaboration/dev/verify-machine-tasks.mts`。测试在两端分别配置 CLI 协调者，核对两次实际读文件、合并答复和重复投递。设置 `PROBE_KEEP=1` 可以在验收通过后继续体验两个实例，`PROBE_A_PORT` 和 `PROBE_B_PORT` 可指定本地端口。

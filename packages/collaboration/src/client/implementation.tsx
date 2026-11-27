@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { IconLayersOutlineRegular, IconGlobeOutlineRegular, IconEllipsisOutlineRegular, IconPlusOutlineRegular, Button, Input, Menu } from '@deepseek-ai/dsh-client-ui-primitives'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { IconEditOutlineRegular, IconLinkOutlineRegular, IconTrashOutlineRegular, IconLayersOutlineRegular, IconGlobeOutlineRegular, IconEllipsisOutlineRegular, IconPlusOutlineRegular, Button, Input, Menu } from '@deepseek-ai/dsh-client-ui-primitives'
 import { PanelRoot, PanelHeader, UnderlineTabs } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import { membershipPath, oncePath } from '../member-link.ts'
 import { Connections, MACHINE_SETTINGS_HASH, type ConnectionAdapter, type ConnectionState } from './connections.ts'
@@ -20,17 +20,17 @@ export interface CollaborationUi {
 const labels: Record<ConnectionState, string> = { pending: '待宿主确认', saved: '已保存 · 尚未验证', checking: '正在检查…', ready: '已验证', authenticated: '认证已验证', 'sign-in-required': '需要授权', unavailable: '暂不可用', unsupported: '暂不支持此连接' }
 export const inject = ['slots']
 
-interface ConnectionAction { label: string; run: () => void; disabled?: boolean; danger?: boolean }
+interface ConnectionAction { label: string; run: () => void; disabled?: boolean; danger?: boolean; icon?: ReactNode }
 
 function MachineOptions({ name, actions }: { name: string; actions: ConnectionAction[] }) {
   const [expanded, setExpanded] = useState(false)
   if (!actions.length) return null
-  const rows = actions.map(({ label, disabled, danger }) => ({ id: label, label, disabled: !!disabled, danger: !!danger }))
+  const rows = actions.map(({ label, disabled, danger, icon }) => ({ id: label, label, icon, disabled: !!disabled, danger: !!danger }))
   const regular = rows.filter(row => !row.danger)
   const destructive = rows.filter(row => row.danger)
   const items = regular.length && destructive.length
     ? [...regular, { type: 'separator' as const, id: 'connection-actions-divider' }, ...destructive] : rows
-  return <Menu open={expanded} align="end" dense autoFocus items={items}
+  return <Menu open={expanded} align="end" listClassName={css.machineMenu} autoFocus items={items}
     onClose={() => setExpanded(false)} onSelect={label => { setExpanded(false); actions.find(action => action.label === label)?.run() }}
     anchor={<button type="button" className={css.moreButton} aria-label={name + '的更多操作'} title="更多操作"
       aria-haspopup="menu" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}><IconEllipsisOutlineRegular size={18} /></button>} />
@@ -167,6 +167,7 @@ export function apply(ctx: any): void {
     let oneTime = true
     try { oneTime = oncePath.test(new URL(address).pathname) } catch { /* The invitation may still be incomplete. */ }
     const [editing, setEditing] = useState<string | null>(null), [rename, setRename] = useState('')
+    const [removing, setRemoving] = useState<string | null>(null)
     const [adding, setAdding] = useState(false)
     const addButton = useRef<HTMLButtonElement>(null)
     const [saving, setSaving] = useState(false)
@@ -207,7 +208,7 @@ export function apply(ctx: any): void {
       <div className={css.manager}>
         {viewMode && <div className={css.content}>{returnToEntry}</div>}
         <UnderlineTabs tabs={[...(connections.canJoin() ? [{ id: 'received' as const, label: '接受协作邀请' }] : []), { id: 'members', label: '邀请其他人' }, { id: 'connections', label: '我的开发机' }]}
-          value={section} onChange={next => { setSection(next); setName(''); setAddress(''); setError(''); setNotice(''); setEditing(null); setAdding(false); setAuthorizing(null); setLoginUrl('') }} label="连接与共享" />
+          value={section} onChange={next => { setSection(next); setRemoving(null); setName(''); setAddress(''); setError(''); setNotice(''); setEditing(null); setAdding(false); setAuthorizing(null); setLoginUrl('') }} label="连接与共享" />
         {section === 'members' ? <MembershipPanel ctx={ctx} onOpenSettings={() => setSection('connections')} /> :
         <div className={`${css.content} ${css.dashboard} ${joining ? '' : css.fleet}`} data-collaboration-manager>
           <section className={css.directory} aria-label={joining ? '收到的邀请' : '开发机列表'}>
@@ -226,17 +227,36 @@ export function apply(ctx: any): void {
                 const canEditConnection = !viewMode && (destination.id !== local.id || !!current)
                 const membership = !!destination.address && membershipPath.test(new URL(destination.address).pathname)
                 const type = isCurrent ? '当前开发机' : membership ? '已加入的分享' : destination.kind ? destinationTypes[destination.kind] : '远端开发机'
+                const canRename = canEditConnection && (pairedOnly || connections.canRename(destination.id))
+                const editLabel = isCurrent ? '修改本机名称' : '修改本机备注名'
+                const startRename = () => { setRemoving(null); setEditing(destination.id); setRename(destination.name) }
+                const openMachine = (settings = false) => attempt(async () => {
+                  if (connections.canAuthorize(destination.id)) {
+                    await connections.check(destination.id)
+                    const checked = connections.getSnapshot().statuses[destination.id]
+                    if (checked?.state === 'sign-in-required') { setAuthorizing(destination.id); setLoginUrl(''); return }
+                    if (checked?.state !== 'authenticated') throw Error(checked?.detail ?? '暂时无法打开此开发机。')
+                  }
+                  open(destination.id, settings)
+                })
+                const remove = () => void attempt(async () => {
+                  setSaving(true)
+                  try {
+                    if (pairedOnly) await machineTasks({ method: 'hide', id: destination.id })
+                    else await connections.remove(destination.id)
+                    setRemoving(null); refresh(); setNotice(membership ? '已退出协作。' : '已移除「' + destination.name + '」。')
+                  } finally { setSaving(false) }
+                })
                 const secondary: ConnectionAction[] = []
                 if (canEditConnection) {
+                  if (machine && !pairedOnly) secondary.push({ label: '打开开发机', icon: <IconLinkOutlineRegular size={15} />, disabled: saving, run: () => void openMachine() })
                   if (joining && destination.kind !== 'bookmark') secondary.push({ label: '检查连接', disabled: saving || state === 'checking',
                     run: () => void attempt(() => connections.check(destination.id)) })
-                  if (!machine && connections.canRename(destination.id)) secondary.push({ label: '重命名', disabled: saving, run: () => { setEditing(destination.id); setRename(destination.name) } })
+                  if (joining && canRename) secondary.push({ label: '重命名', disabled: saving, run: startRename })
                   if (pairedOnly || connections.canRemove(destination.id)) secondary.push({ label: membership ? '退出协作' : machine ? '从本机列表移除' : '移除连接',
-                    disabled: saving, danger: true, run: () => void attempt(async () => { if (machine && !window.confirm('从本机列表移除此入口？本机保存的 Web 登录将清除；已有 agent 授权可在对应行单独撤销。')) return
-                      if (pairedOnly) await machineTasks({ method: 'hide', id: destination.id })
-                      else await connections.remove(destination.id)
-                      refresh(); setNotice(membership ? '已退出协作。' : '已移除「' + destination.name + '」。') }) })
+                    icon: <IconTrashOutlineRegular size={15} />, disabled: saving, danger: true, run: machine ? () => setRemoving(destination.id) : remove })
                 }
+                const presence = peer?.online == null ? 'unknown' : peer.online ? 'online' : 'offline'
                 return <section key={destination.id} className={css.destination} data-current={isCurrent} data-connection-id={destination.id}>
                   <div className={css.identity}>
                     <span className={css.initial} aria-hidden="true">{joining ? Array.from(destination.name)[0] : isCurrent ? <IconLayersOutlineRegular size={22} /> : <IconGlobeOutlineRegular size={22} />}</span>
@@ -253,32 +273,27 @@ export function apply(ctx: any): void {
                         <Button variant="outline" size="sm" type="submit" disabled={saving || !rename.trim()}>保存名称</Button>
                         <Button variant="ghost" size="sm" disabled={saving} onClick={() => setEditing(null)}>取消</Button>
                       </span>
-                    </form> : machine && canEditConnection ? <button className={css.aliasName} title="设置本机备注名" aria-label={'设置备注名：' + destination.name} onClick={() => { setEditing(destination.id); setRename(destination.name) }}>{destination.name}</button> : <strong className={css.machineName}>{destination.name}</strong>}
-                    <span className={css.address}>{peer ? (peer.online ? '已连接' : '离线') : destination.address}</span>
+                    </form> : !joining && canRename ? <button className={css.aliasName} title={editLabel} aria-label={editLabel + '：' + destination.name} onClick={startRename}>
+                      <span>{destination.name}</span><IconEditOutlineRegular size={14} /></button> : <strong className={css.machineName}>{destination.name}</strong>}
+                    <span className={css.address}>{joining ? destination.address : <>
+                      {destination.address && <bdi>{new URL(destination.address).host}</bdi>}
+                      {machine && <span className={css.presence} data-state={presence}>{presence === 'online' ? '已连接' : presence === 'offline' ? '离线' : '待确认'}</span>}
+                    </>}</span>
                   </div>
                   {canEditConnection && editing !== destination.id && <div className={css.actions}>
-                    {!isCurrent && !pairedOnly && (destination.kind === 'bookmark' ? <a className={css.bookmarkOpen} href={destination.address} target="_blank" rel="noreferrer">打开分享</a> : <button className={css.open} disabled={saving} onClick={() => attempt(async () => {
-                      if (machine && connections.canAuthorize(destination.id)) {
-                        await connections.check(destination.id)
-                        const status = connections.getSnapshot().statuses[destination.id]
-                        if (status?.state === 'sign-in-required') { setAuthorizing(destination.id); setLoginUrl(''); return }
-                        if (status?.state !== 'authenticated') throw Error(status?.detail ?? '无法打开开发机。')
-                      }
-                      open(destination.id)
-                    })}>{destination.kind === 'share' || membership ? '进入协作' : '打开开发机'}</button>)}
+                    {joining && (destination.kind === 'bookmark' ? <a className={css.bookmarkOpen} href={destination.address} target="_blank" rel="noreferrer">打开分享</a> :
+                      <button className={css.open} disabled={saving} onClick={() => void attempt(() => open(destination.id))}>{destination.kind === 'share' || membership ? '进入协作' : '打开开发机'}</button>)}
                     {joining ? secondary.map(action => <button key={action.label} disabled={action.disabled} onClick={action.run}>{action.label}</button>) : <MachineOptions name={destination.name} actions={secondary} />}
                   </div>}
                   {snapshot.statuses[destination.id]?.detail && <p>{snapshot.statuses[destination.id]?.detail}</p>}
                   {isCurrent ? <MachineAccess ctx={ctx} /> : !joining && !peer && !pairedOnly && <RemoteMachineAccess connections={connections} id={destination.id} status={state}
-                    manage={() => void attempt(async () => {
-                      if (connections.canAuthorize(destination.id)) {
-                        await connections.check(destination.id)
-                        const checked = connections.getSnapshot().statuses[destination.id]
-                        if (checked?.state === 'sign-in-required') { setAuthorizing(destination.id); setLoginUrl(''); return }
-                        if (checked?.state !== 'authenticated') throw Error(checked?.detail ?? '暂时无法打开此开发机。')
-                      }
-                      open(destination.id, true)
-                    })} />}
+                    manage={() => void openMachine(true)} />}
+                  {removing === destination.id && <div className={css.removePrompt}>
+                    <strong>从本机列表移除「{destination.name}」？</strong>
+                    <small>{!pairedOnly && '本机保存的 Web 登录凭据将清除。'}已有的 agent 授权继续有效。</small>
+                    <div className={css.formActions}><Button variant="ghost" size="sm" disabled={saving} onClick={() => setRemoving(null)}>取消</Button>
+                      <Button variant="outline" size="sm" disabled={saving} onClick={remove}>移除</Button></div>
+                  </div>}
                   {machine && peer && connections.taskWorkspaces && <MachineGrants peer={{ ...peer, name: destination.name }} workspaces={connections.taskWorkspaces} refresh={refresh} />}
                   {authorizing === destination.id && <form className={css.form} onSubmit={e => {
                     e.preventDefault()

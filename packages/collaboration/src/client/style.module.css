@@ -267,7 +267,6 @@
 .fleet .identity:has(.rename) .connectionMeta { display: none; }
 .fleet .address { grid-column: 2 / -1; grid-row: 2; }
 .fleet .actions { justify-self: end; align-items: center; margin: 0; padding-inline-end: 14px; }
-.fleet .actions .open { padding: 6px 12px; border: 1px solid var(--line); color: inherit; background: transparent; font-weight: 500; }
 .fleet .moreButton { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; background: transparent; color: var(--dsw-alias-label-secondary, GrayText); }
 .fleet .moreButton:hover, .fleet .moreButton[aria-expanded=true] { background: var(--dsw-alias-interactive-bg-hover, #8882); }
 .fleet .destination > .accessRow, .fleet .machineAccess {
@@ -293,13 +292,26 @@
   .fleet .connectionMeta > span:first-child { background: transparent; padding: 0; }
   .fleet .address { grid-row: 3; }
   .fleet .actions { padding-inline-end: 6px; }
-  .fleet .actions .open { padding-inline: 6px; }
   .fleet .destination > .accessRow, .fleet .machineAccess { padding-inline: 12px; }
   .fleet .setup .form { grid-template-columns: minmax(0, 1fr); }
 }
 
 .taskWorkspace { display: grid; gap: 6px; grid-column: 1 / -1; padding: 0 14px 12px; }
-.fleet .identity .aliasName { grid-column: 2; grid-row: 1; text-align: start; padding: 0; color: inherit; background: transparent; font-size: inherit; font-weight: 600; overflow-wrap: anywhere; }
+.fleet .identity .aliasName {
+  display: inline-flex; align-items: center; justify-self: start; gap: 6px; max-width: 100%; grid-column: 2; grid-row: 1;
+  text-align: start; padding: 0; background: transparent; color: inherit; font-size: var(--dsh-panel-text-title, 16px); font-weight: 600;
+}
+.aliasName span { min-width: 0; overflow-wrap: anywhere; }
+.aliasName svg { flex: none; color: var(--dsw-alias-label-secondary, GrayText); }
+.aliasName:hover svg { color: var(--accent); }
+.fleet .address { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 12px; font-size: var(--dsh-panel-text-body, 13px); }
+.presence { display: inline-flex; align-items: center; gap: 5px; }
+.presence::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--dsw-alias-label-tertiary, GrayText); }
+.presence[data-state=online]::before { background: var(--dsw-alias-state-success, #368469); }
+.presence[data-state=offline]::before { background: var(--dsw-alias-state-error, #c54b49); }
+.machineMenu[role=menu] { min-width: 174px; }
+.removePrompt { display: grid; gap: 6px; padding: 12px 18px; border-top: 1px solid var(--line); }
+.removePrompt small { color: var(--dsw-alias-label-secondary, GrayText); }
 .fleet .connectionMeta .pendingGrant { color: var(--accent); }
 .fleet .grantRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 18px; border-top: 1px solid var(--line); }
 .grantRow small { display: block; padding-inline-start: 2em; color: var(--dsw-alias-label-secondary, GrayText); }
