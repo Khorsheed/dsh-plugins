@@ -15,6 +15,7 @@ import { QuizTab } from '../src/client/views/station-quiz.tsx'
 import type { ViewProps } from '../src/client/ui.tsx'
 import type { LibraryAnswer, LibraryAssessment, LibraryAttempt, LibraryQuizQuestion, LibrarySitting, RoadmapNode } from '../src/types.ts'
 import { normalizeHandwritingDocument } from '@khorsheed/dsh-client-ui-handwriting/src/model.ts'
+import { HANDWRITING_PREFERENCES_KEY, saveHandwritingPreferences } from '@khorsheed/dsh-client-ui-handwriting/src/preferences.ts'
 
 vi.mock('@khorsheed/dsh-client-ui-handwriting/src/render.ts', async importOriginal => ({
   ...await importOriginal<typeof import('@khorsheed/dsh-client-ui-handwriting/src/render.ts')>(),
@@ -36,17 +37,18 @@ const QUESTIONS = [
   question('q3', 'free'),
 ]
 
-function mount(questions: readonly LibraryQuizQuestion[] = QUESTIONS, options: { attempts?: LibraryAttempt[]; sitting?: LibrarySitting } = {}) {
+function mount(questions: readonly LibraryQuizQuestion[] = QUESTIONS, options: { attempts?: LibraryAttempt[]; sitting?: LibrarySitting; quizId?: string } = {}) {
+  const quizId = options.quizId ?? 'quiz-1'
   const primeConversation = vi.fn(() => true)
   const actions = { pop: vi.fn(), replace: vi.fn() }
   const savePhoto = vi.fn(() => ok({ attachment: { attachmentId: 'att_answer', mediaType: 'image/png', bytes: 3, width: 960, height: 600 } }))
   const sendPhoto = vi.fn(() => true)
   const putSittingAnswer = vi.fn((_projectId: string, _quizId: string, questionId: string, content: LibraryAnswer['content']) => {
     const answer = { revision: (options.sitting?.answers[questionId]?.revision ?? 0) + 1, submittedAt: '2026-01-02T00:00:00.000Z', content }
-    return ok({ sitting: { assessmentId: 'quiz-1', answers: { [questionId]: answer }, updatedAt: answer.submittedAt }, answer })
+    return ok({ sitting: { assessmentId: quizId, answers: { [questionId]: answer }, updatedAt: answer.submittedAt }, answer })
   })
   const result = {
-    attempt: { id: 'attempt-finished', assessmentId: 'quiz-1', verdicts: [], ratio: 1, at: '2026-01-03T00:00:00.000Z' },
+    attempt: { id: 'attempt-finished', assessmentId: quizId, verdicts: [], ratio: 1, at: '2026-01-03T00:00:00.000Z' },
     cardUpdates: [], unlocked: [], passRatio: 0.8,
   }
   const finishSitting = vi.fn(() => ok(result))
@@ -54,7 +56,7 @@ function mount(questions: readonly LibraryQuizQuestion[] = QUESTIONS, options: {
   const p = {
     t,
     actions,
-    getAssessment: () => ok({ assessment: { id: 'quiz-1', type: 'quiz', scope: {}, questions } }),
+    getAssessment: () => ok({ assessment: { id: quizId, type: 'quiz', scope: {}, questions } }),
     getProject: () => ok({ project: { template: undefined } }),
     getSitting: () => ok(options.sitting === undefined ? {} : { sitting: options.sitting }),
     listAttempts: () => Promise.resolve({ ok: true, value: { attempts: options.attempts ?? [] } }),
@@ -67,7 +69,7 @@ function mount(questions: readonly LibraryQuizQuestion[] = QUESTIONS, options: {
     finishSitting,
     putAttempt,
   } as unknown as ViewProps['p']
-  const view = render(<QuizView p={p} projectId="p1" resourceId={undefined} quizId="quiz-1" />)
+  const view = render(<QuizView p={p} projectId="p1" resourceId={undefined} quizId={quizId} />)
   return { primeConversation, actions, savePhoto, sendPhoto, putSittingAnswer, finishSitting, putAttempt, unmount: view.unmount }
 }
 
@@ -298,6 +300,43 @@ const reviewedSitting: LibrarySitting = {
 }
 
 describe('QuizView handwriting answers', () => {
+  it.each(['writable', 'full'])('keeps the latest pen settings on a different quiz with %s site storage', async storage => {
+    saveHandwritingPreferences({})
+    const stored = localStorage.getItem(HANDWRITING_PREFERENCES_KEY)
+    const writes = vi.spyOn(Storage.prototype, 'setItem')
+    if (storage === 'full') {
+      writes.mockImplementation(() => { throw new DOMException('Storage is full', 'QuotaExceededError') })
+    }
+    try {
+      const firstPaper = mount()
+      await screen.findByText('q2 的题干')
+      const first = within(document.querySelector('[data-question="q2"]')!)
+      fireEvent.click(first.getByRole('button', { name: '手写' }))
+      fireEvent.click(first.getByRole('button', { name: '钢笔' }))
+      fireEvent.change(first.getByRole('slider', { name: '笔尖' }), { target: { value: '9' } })
+      fireEvent.change(first.getByRole('slider', { name: '压力敏感' }), { target: { value: '0.55' } })
+      const afterChange = localStorage.getItem(HANDWRITING_PREFERENCES_KEY)
+      if (storage === 'full') {
+        expect(afterChange).toBe(stored)
+      } else {
+        expect(JSON.parse(afterChange!).tools.pen).toMatchObject({ size: 9, pressure: 0.55 })
+      }
+      firstPaper.unmount()
+
+      mount([question('q4', 'free')], { quizId: 'quiz-2' })
+      await screen.findByText('q4 的题干')
+      const second = within(document.querySelector('[data-question="q4"]')!)
+      fireEvent.click(second.getByRole('button', { name: '手写' }))
+      fireEvent.click(second.getByRole('button', { name: '钢笔' }))
+      expect((second.getByRole('slider', { name: '笔尖' }) as HTMLInputElement).value).toBe('9')
+      expect((second.getByRole('slider', { name: '压力敏感' }) as HTMLInputElement).value).toBe('0.55')
+    } finally {
+      writes.mockRestore()
+      saveHandwritingPreferences({})
+    }
+    expect(JSON.parse(localStorage.getItem(HANDWRITING_PREFERENCES_KEY)!).tools.pen).toMatchObject({ size: 9, pressure: 0.55 })
+  })
+
   it('saves pressure-adjusted pen input without sending, then reviews one question only on demand', async () => {
     const { savePhoto, sendPhoto, putSittingAnswer, finishSitting, putAttempt } = mount()
     await screen.findByText('q1 的题干')
@@ -312,7 +351,8 @@ describe('QuizView handwriting answers', () => {
     const content = putSittingAnswer.mock.calls[0]![3]
     if (content.kind !== 'handwriting') throw new Error('expected handwriting content')
     const submitted = normalizeHandwritingDocument(content.document)
-    expect(submitted.strokes[0]?.points[0]?.pressure).toBeCloseTo(0.595, 6)
+    expect(submitted.strokes[0]?.size).toBe(3)
+    expect(submitted.strokes[0]?.points[0]?.pressure).toBeCloseTo(0.61, 6)
     expect(sendPhoto).not.toHaveBeenCalled()
     expect(finishSitting).not.toHaveBeenCalled()
     expect(putAttempt).not.toHaveBeenCalled()

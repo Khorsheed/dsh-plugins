@@ -28,7 +28,7 @@ export const HANDWRITING_PREFERENCES_EVENT = 'dsh-handwriting-preferences'
 const DEFAULTS: HandwritingPreferences = {
   tool: 'pen',
   tools: {
-    pen: { colors: ['#252a33', '#4263eb', '#d64545'], slot: 0, size: 5, pressure: 0.35, penStyle: 'pen' },
+    pen: { colors: ['#252a33', '#4263eb', '#d64545'], slot: 0, size: 3, pressure: 0.3, penStyle: 'pen' },
     marker: { colors: ['#e3aa32', '#77c9b0', '#f49ba6'], slot: 0, size: 18, pressure: 0, penStyle: 'pen' },
   },
   eraserMode: 'stroke',
@@ -40,6 +40,7 @@ const DEFAULTS: HandwritingPreferences = {
 }
 
 let memory: HandwritingPreferences | undefined
+let lastWriteFailed = false
 
 function object(value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null ? value as Record<string, unknown> : {}
@@ -101,6 +102,7 @@ function normalize(raw: unknown): HandwritingPreferences {
 }
 
 export function loadHandwritingPreferences(): HandwritingPreferences {
+  if (lastWriteFailed && memory !== undefined) return memory
   let raw: unknown = memory
   try {
     const stored = localStorage.getItem(HANDWRITING_PREFERENCES_KEY)
@@ -115,7 +117,12 @@ export function loadHandwritingPreferences(): HandwritingPreferences {
 export function saveHandwritingPreferences(patch: Partial<HandwritingPreferences>): HandwritingPreferences {
   const next = normalize({ ...loadHandwritingPreferences(), ...patch })
   memory = next
-  try { localStorage.setItem(HANDWRITING_PREFERENCES_KEY, JSON.stringify(next)) } catch { /* Keep the in-memory preference. */ }
+  try {
+    localStorage.setItem(HANDWRITING_PREFERENCES_KEY, JSON.stringify(next))
+    lastWriteFailed = false
+  } catch {
+    lastWriteFailed = true
+  }
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(HANDWRITING_PREFERENCES_EVENT, { detail: next }))
   return next
 }

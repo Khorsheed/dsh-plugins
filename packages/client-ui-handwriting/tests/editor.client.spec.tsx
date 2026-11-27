@@ -158,11 +158,12 @@ describe('HandwritingEditor', () => {
     expect(screen.getByText(/1 笔/)).not.toBeNull()
   })
 
-  it('uses a gentle 35% default for Apple Pencil pressure', () => {
+  it('draws with a 3 px nib and 30% pressure sensitivity by default', () => {
     const changes: Document[] = []
     render(<HandwritingEditor document={createHandwritingDocument()} onChange={document => { changes.push(document) }} />)
     fireEvent.click(screen.getByRole('button', { name: '钢笔' }))
-    expect((screen.getByRole('slider', { name: '压力敏感' }) as HTMLInputElement).value).toBe('0.35')
+    expect((screen.getByRole('slider', { name: '笔尖' }) as HTMLInputElement).value).toBe('3')
+    expect((screen.getByRole('slider', { name: '压力敏感' }) as HTMLInputElement).value).toBe('0.3')
     fireEvent.click(screen.getByRole('button', { name: '钢笔', pressed: true }))
     const svg = screen.getByRole('img', { name: '手写区域' }) as SVGSVGElement
     Object.defineProperty(svg, 'getBoundingClientRect', { value: () => ({ left: 0, top: 0, width: 960, height: 600, right: 960, bottom: 600, x: 0, y: 0, toJSON: () => ({}) }) })
@@ -170,8 +171,9 @@ describe('HandwritingEditor', () => {
     fireEvent.pointerDown(svg, { button: 0, pointerId: 2, pointerType: 'pen', pressure: 0.35, clientX: 10, clientY: 20 })
     fireEvent.pointerMove(svg, { pointerId: 2, pointerType: 'pen', pressure: 0.55, clientX: 80, clientY: 100 })
     fireEvent.pointerUp(svg, { pointerId: 2, pointerType: 'pen', pressure: 0, clientX: 80, clientY: 100 })
-    expect(changes.at(-1)?.strokes[0]?.points[0]?.pressure).toBeCloseTo(0.5775, 6)
-    expect(changes.at(-1)?.strokes[0]?.points.at(-1)?.pressure).toBeCloseTo(0.6475, 6)
+    expect(changes.at(-1)?.strokes[0]?.size).toBe(3)
+    expect(changes.at(-1)?.strokes[0]?.points[0]?.pressure).toBeCloseTo(0.595, 6)
+    expect(changes.at(-1)?.strokes[0]?.points.at(-1)?.pressure).toBeCloseTo(0.655, 6)
   })
 
   it('uses dark paper and light ink for a fresh dark theme', async () => {
@@ -182,8 +184,8 @@ describe('HandwritingEditor', () => {
       expect(paper.getAttribute('data-paper-color')).toBe(DARK_PAPER_COLOR)
       expect(paper.style.backgroundColor).toBe('rgb(32, 36, 43)')
     })
-    expect(loadHandwritingPreferences().tools.pen.size).toBe(5)
-    expect(loadHandwritingPreferences().tools.pen.pressure).toBe(0.35)
+    expect(loadHandwritingPreferences().tools.pen.size).toBe(3)
+    expect(loadHandwritingPreferences().tools.pen.pressure).toBe(0.3)
     expect(loadHandwritingPreferences().tools.pen.colors[0]).toBe('#f5f5f5')
   })
 
