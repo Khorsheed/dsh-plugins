@@ -8,11 +8,11 @@
  * tag at factory execution (the loader removes plugin-owned tags on unload).
  * The virtual loader registers each real stylesheet as a watch dependency.
  */
-import { readFile } from 'node:fs/promises'
+import { readFile, stat, utimes } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { basename, dirname, relative, resolve as resolvePath, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { UserConfig } from 'tsdown'
+import { Rolldown, type TsdownPlugin, type UserConfig } from 'tsdown'
 import { transform } from 'lightningcss'
 import { PLATFORM_MODULES } from './web/src/platform.ts'
 
@@ -114,7 +114,7 @@ export function clientBundle(
     const face = buildFace(env?.DSH_BUILD_FACE)
     const client = clientConfig(id, face === undefined
       ? 'src/client/index.ts'
-      : 'lib/types/client/index.js')
+      : 'lib/types/client/index.js', options.splitChunks)
     const node = [lib, ...(options.companions ?? [])]
     if (face === 'host') return options.hostPhase === true ? node : [SKIP_WORKSPACE_BUILD]
     if (face === 'client') return options.hostPhase === true ? [client] : [...node, client]
@@ -151,6 +151,8 @@ interface ClientBundleOptions {
   readonly companions?: readonly UserConfig[]
   /** Overrides for the package's primary Node-side library config. */
   readonly lib?: UserConfig
+  /** Emit package-local lazy chunks for hosts with asynchronous module loading. */
+  readonly splitChunks?: boolean
 }
 
 type BuildFace = 'host' | 'client' | undefined
@@ -181,7 +183,46 @@ function clientLibraryConfig(
   }
 }
 
-function clientConfig(id: string, entry: string): UserConfig {
+/** Point generated CJS dynamic imports at the host's revisioned chunk loader. */
+function asyncClientChunks(): TsdownPlugin {
+  return {
+    name: 'dsh-client-async-chunks',
+    renderChunk(code, chunk) {
+      const fileName = (specifier: string) => specifier.replace(/^\.\//, '')
+      const imports = new Set(chunk.dynamicImports.map(fileName).filter(name => /^client\.[\w-]+\.js$/.test(name)))
+      if (!imports.size) return null
+      const missing = new Set(imports)
+      const transformed = new Rolldown.RolldownMagicString(code)
+      const call = /Promise\.resolve\(\)\.then\(\(\)\s*=>\s*require\((['"])(\.\/client\.[\w-]+\.js)\1\)\)/g
+      for (const match of code.matchAll(call)) {
+        const specifier = match[2]!
+        if (!imports.has(fileName(specifier))) continue
+        missing.delete(fileName(specifier))
+        transformed.overwrite(match.index, match.index + match[0].length, 'require.async(' + JSON.stringify(specifier) + ')')
+      }
+      if (missing.size) throw new Error('client bundle: missing dynamic import expressions for ' + [...missing].join(', '))
+      return transformed
+    },
+    generateBundle(_options, bundle) {
+      for (const output of Object.values(bundle)) {
+        if (output.type !== 'chunk') continue
+        const localImport = output.imports.find(specifier => bundle[specifier.replace(/^\.\//, '')]?.type === 'chunk')
+        if (localImport) throw new Error('client bundle: load package-local chunk ' + localImport + ' through import()')
+      }
+    },
+    async writeBundle(options) {
+      if (options.dir === undefined) return
+      // The host derives the shared entry/chunk revision from the entry file.
+      // Publish its new timestamp after all chunk writes have completed.
+      const entry = resolvePath(options.dir, 'client.js')
+      const info = await stat(entry)
+      const completed = new Date(Math.max(Date.now(), Math.ceil(info.mtimeMs) + 1))
+      await utimes(entry, completed, completed)
+    },
+  }
+}
+
+function clientConfig(id: string, entry: string, splitChunks = false): UserConfig {
   // Emitted `//#region` markers quote the virtual id verbatim, so the id must
   // not carry the builder's absolute path (repo hygiene forbids it in
   // published artifacts); the Map keeps the real path for load()/watch.
@@ -223,7 +264,7 @@ function clientConfig(id: string, entry: string): UserConfig {
     // guaranteed runtime throw, so the rule is the table list itself: no
     // opinion for table entries (external above wins), bundle everything else.
     noExternal: (id: string) => (CLIENT_EXTERNALS.includes(id) ? undefined : true),
-    plugins: [{
+    plugins: [...(splitChunks ? [asyncClientChunks()] : []), {
       // Bundle purity gate (build-time mirror of the module-edge rules):
       // platform seed entries stay external, inline-safe wire layers inline,
       // and every other @deepseek-ai value import is a build error — a
@@ -287,12 +328,16 @@ function clientConfig(id: string, entry: string): UserConfig {
     }],
     outputOptions: {
       entryFileNames: 'client.js',
+      ...(splitChunks ? { chunkFileNames: 'client.[name].js', dynamicImportInCjs: false } : {}),
       // The map is served from /plugins/<scoped-package>/client.js.map. The
       // browser resolves its local sources back into URLs that mirror the
       // /packages/<group>/<package>/src directories; sourcesContent keeps them usable
       // without exposing that tree as an HTTP route.
       sourcemapPathTransform: browserSourcePath,
-      banner: `window.__ModuleLoader__.load({ id: ${JSON.stringify(id)}, factory: (require) => {`,
+      banner: chunk => {
+        const registration = chunk.isEntry || !splitChunks ? '' : `chunk: ${JSON.stringify(chunk.fileName)}, `
+        return `window.__ModuleLoader__.load({ id: ${JSON.stringify(id)}, ${registration}factory: (require) => {`
+      },
       footer: 'return module.exports; } });',
       intro: 'var module = { exports: {} }; var exports = module.exports;',
     },

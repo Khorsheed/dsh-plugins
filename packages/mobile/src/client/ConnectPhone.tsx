@@ -1,16 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import qrcode from 'qrcode-generator'
+import { useEffect, useRef, useState } from 'react'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import { CONNECT_PATH, TUNNEL_PATH, type MobileConnectInfo, type MobileTunnelStatus } from '../protocol.ts'
 
-/** Encode entirely in this browser; the login credential never visits a QR service. */
-export function LoginQR({ value, label }: { value: string; label: string }) {
-  const { size, path } = useMemo(() => {
-    const code = qrcode(0, 'M'); code.addData(value); code.make()
-    const n = code.getModuleCount(), cells: string[] = []
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (code.isDark(y, x)) cells.push(`M${x + 4} ${y + 4}h1v1h-1z`)
-    return { size: n + 8, path: cells.join('') }
-  }, [value])
+function LoginQR({ size, path, label }: { size: number; path: string; label: string }) {
   return <svg role="img" aria-label={label} viewBox={`0 0 ${size} ${size}`} width="256" height="256" shapeRendering="crispEdges"><rect width={size} height={size} fill="white"/><path d={path} fill="black"/></svg>
 }
 
@@ -18,11 +10,12 @@ const TUNNEL_STATES = new Set(['off', 'starting', 'ready', 'recovering', 'error'
 
 /** Settings owns this page's lifetime; no credential is persisted or put in the URL. */
 export function ConnectPhone({ t }: PropsLocale<'mobile'>) {
-  const [info, setInfo] = useState<MobileConnectInfo>(), [login, setLogin] = useState<string>()
+  const [info, setInfo] = useState<MobileConnectInfo>()
+  const [qr, setQR] = useState<{ origin: string; size: number; path: string }>()
   const [tunnel, setTunnel] = useState<MobileTunnelStatus>()
   const [busy, setBusy] = useState(false), [failed, setFailed] = useState(false)
   const request = useRef<AbortController>(), timer = useRef<ReturnType<typeof setTimeout>>(), settling = useRef(false)
-  const hide = () => { request.current?.abort(); clearTimeout(timer.current); setLogin(undefined); setBusy(false) }
+  const hide = () => { request.current?.abort(); clearTimeout(timer.current); setQR(undefined); setBusy(false) }
   const loadTunnel = async (signal?: AbortSignal) => {
     try {
       const response = await fetch(TUNNEL_PATH, { credentials: 'same-origin', cache: 'no-store', ...(signal ? { signal } : {}) })
@@ -45,11 +38,13 @@ export function ConnectPhone({ t }: PropsLocale<'mobile'>) {
         if (result.state === 'unreachable') { setInfo(result); return }
         throw new Error('unavailable')
       }
-      if (controller.signal.aborted) return
       if (generate) {
         const url = new URL(result.loginUrl)
         if (!info?.origin || url.origin !== info.origin || url.protocol !== 'https:' || !url.searchParams.get('token')) throw new Error('invalid')
-        setLogin(url.href); timer.current = setTimeout(hide, 120_000)
+        const { encodeLoginQR } = await import('./login-qr.ts')
+        if (controller.signal.aborted) return
+        setQR({ origin: url.origin, ...encodeLoginQR(url.href) })
+        timer.current = setTimeout(hide, 120_000)
       } else setInfo(result)
     } catch { if (!controller.signal.aborted && !background) setFailed(true) }
     finally { if (!controller.signal.aborted) setBusy(false) }
@@ -83,7 +78,7 @@ export function ConnectPhone({ t }: PropsLocale<'mobile'>) {
     return () => clearInterval(poll)
   }, [tunnel?.state])
   useEffect(() => {
-    if (!login) return
+    if (!qr) return
     const controller = new AbortController()
     let checking = false
     const poll = setInterval(async () => {
@@ -96,12 +91,12 @@ export function ConnectPhone({ t }: PropsLocale<'mobile'>) {
         if (controller.signal.aborted) return
         setInfo(next)
         void loadTunnel(controller.signal)
-        if (next.state !== 'ready' || next.origin !== new URL(login).origin) hide()
+        if (next.state !== 'ready' || next.origin !== qr.origin) hide()
       } catch { if (!controller.signal.aborted) { hide(); setFailed(true) } }
       finally { checking = false }
     }, 15_000)
     return () => { controller.abort(); clearInterval(poll) }
-  }, [login])
+  }, [qr])
   const managed = !!tunnel && tunnel.state !== 'off' && tunnel.state !== 'unsupported'
   // Offer the one-click entry whenever the static path is not working —
   // enabling managed mode is also the recovery for a dead, untrusted or
@@ -128,7 +123,7 @@ export function ConnectPhone({ t }: PropsLocale<'mobile'>) {
     </div>}
     {failed && <p role="alert">{t('connectError')}</p>}
     {busy && <p role="status">{t('connectLoading')}</p>}
-    {login ? <div data-connect-code><LoginQR value={login} label={t('connectQR')}/><p>{t('connectConceal')}</p><button type="button" onClick={hide}>{t('connectHide')}</button></div>
+    {qr ? <div data-connect-code><LoginQR size={qr.size} path={qr.path} label={t('connectQR')}/><p>{t('connectConceal')}</p><button type="button" onClick={hide}>{t('connectHide')}</button></div>
       : <button type="button" disabled={busy} onClick={() => { void load(info?.state === 'ready') }}>{t(info?.state === 'ready' ? 'connectGenerate' : 'directoryRetry')}</button>}
     <ol><li>{t('connectStepOpen')}</li><li>{t('connectStepScan')}</li><li>{t('connectStepConfirm')}</li></ol>
     <p data-connect-note>{t('connectPrivacy')}</p><p data-connect-note>{t('connectNetwork')}</p>

@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record: the git blob hash of each side as of the
+# last confirmed-consistent state. Both languages carry equal authority; after
+# editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/simplification/2026-11-28-mobile-lazy-login-qr.md
+.agents/notes/implemented/simplification/2026-11-28-mobile-lazy-login-qr.md: 53b9b00a694180e886582fb35b6797522c7ff533
+.agents/notes/implemented/simplification/2026-11-28-mobile-lazy-login-qr.zh.md: a6d752617cfb224282b3f886960f1acbf384e506

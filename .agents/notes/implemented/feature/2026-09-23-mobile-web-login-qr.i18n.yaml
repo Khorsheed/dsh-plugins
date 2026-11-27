@@ -1,3 +1,6 @@
-# Bilingual-pair consistency record.
-.agents/notes/implemented/feature/2026-09-23-mobile-web-login-qr.md: c97dd82efa78659704a5510bede885969fd86adc
-.agents/notes/implemented/feature/2026-09-23-mobile-web-login-qr.zh.md: 5f77201e25384ef6f1d2a1a6c9fce80d790aeea1
+# Bilingual-pair consistency record: the git blob hash of each side as of the
+# last confirmed-consistent state. Both languages carry equal authority; after
+# editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-23-mobile-web-login-qr.md
+.agents/notes/implemented/feature/2026-09-23-mobile-web-login-qr.md: 5bf8b7a0e77d63ca10c6ac30fd2c03fdb0186dd9
+.agents/notes/implemented/feature/2026-09-23-mobile-web-login-qr.zh.md: 8a40a9a4fb0cb82f1fad0692ca7f2ab57c4f719e

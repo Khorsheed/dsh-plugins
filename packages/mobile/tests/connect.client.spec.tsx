@@ -47,6 +47,26 @@ it('aborts pending generation when leaving, so a late response cannot redisplay 
   await act(async () => { resolve({ ok: true, json: async () => ({ loginUrl: 'https://phone.example.test/?token=late' }) }) })
   expect(screen.queryByRole('img')).toBeNull()
 })
+
+it('keeps the QR hidden if the encoder loads after the page is hidden', async () => {
+  const encodeLoginQR = vi.fn(() => ({ size: 29, path: 'M4 4h1v1h-1z' }))
+  let finishImport!: (encoder: { encodeLoginQR: typeof encodeLoginQR }) => void
+  const loadEncoder = vi.fn(() => new Promise<{ encodeLoginQR: typeof encodeLoginQR }>(resolve => { finishImport = resolve }))
+  vi.doMock('../src/client/login-qr.ts', loadEncoder)
+  try {
+    fixture()
+    await screen.findByRole('button', { name: en.connectGenerate })
+    expect(loadEncoder).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: en.connectGenerate }))
+    await waitFor(() => expect(loadEncoder).toHaveBeenCalledTimes(1))
+    act(() => { window.dispatchEvent(new Event('pagehide')) })
+    await act(async () => { finishImport({ encodeLoginQR }) })
+    expect(screen.queryByRole('img')).toBeNull()
+    expect(encodeLoginQR).not.toHaveBeenCalled()
+  } finally {
+    vi.doUnmock('../src/client/login-qr.ts')
+  }
+})
 it('shows setup and retry states without requesting a login link automatically', async () => {
   const fetcher = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ state: 'untrusted-origin', origin: 'https://phone.example.test' }) })
   vi.stubGlobal('fetch', fetcher); render(<ConnectPhone t={t}/>)
