@@ -823,14 +823,22 @@ export class DispatchEngine {
       || replayDeliveries(room.snapshotEvents()).some(delivery => delivery.memberId === member.id && ['queued', 'running'].includes(delivery.status)))
   }
 
-  dispatch(room: Session, memberName: string, text: string, options: DispatchOptions = {}): void {
+  dispatch(room: Session, memberName: string, text: string, options: DispatchOptions = {}): void | Promise<void> {
     const events = room.snapshotEvents()
     const member = replay(events).members.find(entry => entry.name === memberName)
     if (member === undefined) return
     const targetId = options.targetId ?? memberId(events, member)
     const key = `${room.id} ${targetId}`
     const deliveryId = options.dispatchSeq === undefined ? undefined : `${options.dispatchSeq}:${targetId}`
-    if (deliveryId !== undefined && events.some(event => event.type === 'room/delivery-state' && event.data.id === deliveryId)) return
+    if (deliveryId !== undefined) {
+      const last = events.findLast(event => event.type === 'room/delivery-state' && event.data.id === deliveryId)
+      if (last?.type === 'room/delivery-state' && !(member.machine && last.data.state === 'running')) return
+      if (member.machine || member.kind === 'main-agent') {
+        const key = `${room.id}:${deliveryId}`
+        if (this.agentScheduled.has(key)) return
+        this.agentScheduled.add(key)
+      }
+    }
     if (member.kind !== 'main-agent') {
       // A CLI member: straight to the core (batch 5 S7). Its ledger orders the
       // member's rounds; submissions keep dispatch order (each reaches the
@@ -843,14 +851,12 @@ export class DispatchEngine {
           else await this.run(room, memberName, text, { ...options, targetId })
         })
         .catch((error: unknown) => { this.ctx.logger.warn(`room: dispatch to "${memberName}" faulted: ${String(error)}`) })
-        .finally(() => { this.inFlight.delete(next) })
+        .finally(() => {
+          this.inFlight.delete(next)
+          if (member.machine && deliveryId !== undefined) this.agentScheduled.delete(`${room.id}:${deliveryId}`)
+        })
       this.inFlight.set(next, key)
-      return
-    }
-    if (deliveryId !== undefined) {
-      const scopedId = `${room.id}:${deliveryId}`
-      if (this.agentScheduled.has(scopedId)) return
-      this.agentScheduled.add(scopedId)
+      return next
     }
     // A report to the room's own agent never waits behind that agent's
     // running round: it joins the round (runMainAgent steers it in) — queued,
@@ -1036,7 +1042,9 @@ export class DispatchEngine {
     }
     const deliveries = state.deliveries?.map((row): RoomDelivery => {
       if (row.status === 'queued' && closedGoal(state, row.plan?.goalId)) return { ...row, status: 'cancelled' }
-      const child = cliChild(state.members.find(entry => entry.id === row.memberId))
+      const member = state.members.find(entry => entry.id === row.memberId)
+      if (member?.machine) return row
+      const child = cliChild(member)
       if (child === undefined) {
         // The room's own agent (or a removed member): the room's own verdict.
         if (row.status === 'running' && !this.agentScheduled.has(`${sessionId}:${row.id}`)) return interrupted(row)
@@ -1074,6 +1082,7 @@ export class DispatchEngine {
       const executionId = run.executionId ?? executionOf(run.runId)
       const delivery = run.runId === undefined ? undefined : deliveries?.find(row => row.id === run.runId)
       const child = cliChild(member)
+      if (member?.machine) return run
       if (executionId !== undefined && run.state === 'running' && claimed.has(executionId)) return run
       if (executionId !== undefined && child !== undefined && (run.state === 'running' || interruptedByRestart(run))) {
         const core = ledgers.find(child, undefined, executionId)
@@ -1192,9 +1201,15 @@ export class DispatchEngine {
         const id = `${dispatch.seq}:${targetId}`
         const target = state.members.find(member => memberId(events, member) === targetId)
         const cli = target !== undefined && target.kind !== 'main-agent'
-        if (!cli && this.agentScheduled.has(`${room.id}:${id}`)) continue
+        if (this.agentScheduled.has(`${room.id}:${id}`)) continue
         const edges = events.filter(event => event.type === 'room/delivery-state' && event.data.id === id)
         const last = edges.at(-1)
+        // A paired member's durable delivery lives in the peer mailbox.
+        // After a source restart, resume waiting on the same request id.
+        if (target?.machine && last?.type === 'room/delivery-state' && last.data.state === 'running') {
+          this.dispatch(room, target.name, dispatch.data.text, { dispatchSeq: dispatch.seq, targetId })
+          continue
+        }
         if (last === undefined && closedGoal(state, dispatch.data.plan?.goalId)) {
           room.append('room/delivery-state', { id, dispatchSeq: dispatch.seq, memberId: targetId, state: 'cancelled', error: 'Goal closed before delivery admission' })
           await this.ctx.sessions.flush(room)
@@ -1358,7 +1373,7 @@ export class DispatchEngine {
     if (deliveryId !== undefined && this.waitsForContinuation(room, identity, options.dispatchSeq)) return
     // Settled while it waited in the queue (a removal cancels queued work;
     // an undo must not resurrect it).
-    if (deliveryId !== undefined && state.deliveries?.some(delivery => delivery.id === deliveryId && delivery.status !== 'queued')) return
+    if (deliveryId !== undefined && state.deliveries?.some(delivery => delivery.id === deliveryId && delivery.status !== 'queued' && !(member.machine && delivery.status === 'running'))) return
     const runId = deliveryId ?? randomUUID()
     // A human's `/compact` to a CLI member runs as a compaction round: its
     // run-state edges say so (the card reads 「正在压缩」, and no child turn is
@@ -1750,7 +1765,7 @@ export class DispatchEngine {
       text, ...(member.instructions ? { instructions: member.instructions } : {}), sentAt: Date.now(),
     })
     const reportedTo = seq === undefined ? undefined : reportRecipient(events, seq)?.name
-    room.append('room/speech', { member: member.name, text: result.reply, runId, ...reportedTo === undefined ? {} : { reportedTo } })
+    if (!room.snapshotEvents().some(e => e.type === 'room/speech' && e.data.runId === runId)) room.append('room/speech', { member: member.name, text: result.reply, runId, ...reportedTo === undefined ? {} : { reportedTo } })
     await this.ctx.sessions.flush(room)
     return { state: 'done', text: result.reply }
   }

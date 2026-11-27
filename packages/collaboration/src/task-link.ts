@@ -1,8 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { mkdir, readFile, readdir, realpath, rename, writeFile } from 'node:fs/promises'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { taskLinkKey } from './access/guest.ts'
-import { taskHistory } from './task-history.ts'
 import { TaskMailbox, type Exchange, type MachineTask, type MachineOffer } from './task-mailbox.ts'
 import type { MachineRegistry } from './registry.ts'
 import type { TargetAccess } from './target-access.ts'
@@ -15,6 +14,7 @@ interface Peer {
   id: string
   name: string
   workspaceId?: string
+  nativeMembers?: true
 }
 interface Presence {
   name: string
@@ -79,7 +79,9 @@ export function installTaskLink(
   async function readPeer(id: string): Promise<Peer | undefined> {
     if (!/^[a-f0-9]{64}$/.test(id)) return
     try {
-      return JSON.parse(await readFile(join(peers, id), 'utf8'))
+      const peer: Peer = JSON.parse(await readFile(join(peers, id), 'utf8'))
+      if (peer.nativeMembers !== true) delete peer.workspaceId
+      return peer
     } catch (e: any) {
       if (e.code !== 'ENOENT') throw e
     }
@@ -131,19 +133,45 @@ export function installTaskLink(
       cachedCatalog = { until: Date.now() + 30_000, value: load() }
     }
     const catalog = await cachedCatalog.value
-    return { workspaceId: ws.id, cwd: ws.path, workspace: ws.name ?? ws.title ?? ws.path, providers: [], ...(catalog ? { catalog } : {}) }
+    return { ...(room.receiveMachineMember && scope.get('sessionController') ? { nativeMembers: true as const } : {}), workspaceId: ws.id, cwd: ws.path, workspace: ws.name ?? ws.title ?? ws.path, providers: [], ...(catalog ? { catalog } : {}) }
   }
   async function accept(id: string, name: string, body: Exchange) {
     if (!validOffer(body?.offer)) throw Error('无效的开发机能力。')
     await recover(id)
     presence.set(id, { name, offer: body.offer, time: Date.now() })
-    return mailbox.accept(id, body, async () => {
-      throw Error('此开发机尚未接入跨宿主成员执行。')
+    return mailbox.accept(id, body, async task => {
+      const ws = await workspace(id), room = scope.get('room')
+      if (!ws || ws.id !== task.workspaceId || !room?.receiveMachineMember) throw Error('本机未向此开发机开放该工作区。')
+      const local = await offer(id)
+      if (!local?.catalog?.providers.some(p => p.provider === task.provider && p.authenticated)) throw Error('执行 Provider 不可用。')
+      const rootPath = await realpath(ws.path)
+      const cwd = await realpath(resolve(rootPath, task.cwd || '.'))
+      const fromRoot = relative(rootPath, cwd)
+      if (fromRoot === '..' || fromRoot.startsWith('..' + sep) || isAbsolute(fromRoot)) throw Error('工作目录应位于所选工作区内。')
+      const roomId = createHash('sha256').update(JSON.stringify(['paired-room', id, task.sessionId])).digest('hex')
+      const controller = scope.get('sessionController')
+      if (!controller) throw Error('会话服务不可用。')
+      await configChange(async () => {
+        const workspaces = scope.get('workspaceRegistry')
+        if (workspaces.archivedSessionIds?.includes(roomId)) throw Error('执行会话已归档。')
+        if (ws.sessionIds.includes(roomId)) {
+          const resolved = await controller.resolveAgent(roomId)
+          if (!resolved.agent) throw Error('本地会话不可用。')
+        } else {
+          if (workspaces.list().some((item: { sessionIds: string[] }) => item.sessionIds.includes(roomId))) {
+            throw Error('此会话已绑定其他工作区。')
+          }
+          if (task.operation !== 'invite') throw Error('请先邀请执行成员。')
+          const created = await controller.create({ sessionId: roomId, workspaceId: ws.id })
+          if (created.sessionId !== roomId) throw Error('原会话已迁移。')
+        }
+      })
+      return room.receiveMachineMember(roomId, { ...task, cwd })
     })
   }
   const sources = () => [...presence].flatMap(([id, { name, offer, time }]) =>
     offer?.catalog && Date.now() - time < 60_000
-      ? [{ id, name, workspaceId: offer.workspaceId, workspace: offer.workspace, cwd: offer.cwd, providers: offer.catalog.providers, presets: offer.catalog.presets, canInvite: false }]
+      ? [{ id, name, workspaceId: offer.workspaceId, workspace: offer.workspace, cwd: offer.cwd, providers: offer.catalog.providers, presets: offer.catalog.presets, canInvite: offer.nativeMembers === true }]
       : [],
   )
   const service = {
@@ -309,13 +337,13 @@ export function installTaskLink(
     }
   })
   scope.connection.fetch.register({
-    path: '/api/collaboration.task-history',
+    path: '/api/collaboration.task-peers',
     methods: ['POST'],
     requestBody: 'buffered',
     fetch: async (req: Request) => {
       try {
         if (req.headers.get('content-type') !== 'application/json') return new Response(null, { status: 415 })
-        const { id, method, workspaceId, filter } = await req.json()
+        const { id, method, workspaceId } = await req.json()
         if (method === 'peers') return Response.json({ peers: await reversePeers() })
         const reverse = await readPeer(id)
         if (!reverse && !(await registry.read()).machines.some((m) => !m.kind && m.id === id))
@@ -330,14 +358,12 @@ export function installTaskLink(
             const peer = await readPeer(id)
             if (!peer) throw Error()
             if (workspaceId === null) delete peer.workspaceId
-            else peer.workspaceId = workspaceId
+            else { peer.workspaceId = workspaceId; peer.nativeMembers = true }
             await savePeer(peer)
           })
           return Response.json({ ok: true })
         }
-        if (method !== 'history') return new Response(null, { status: 400 })
-        const [incoming, outgoing] = await Promise.all([mailbox.list(id, 'in'), mailbox.list(id, 'out')])
-        return Response.json(taskHistory(incoming, outgoing, filter), { headers: { 'cache-control': 'no-store' } })
+        return new Response(null, { status: 400 })
       } catch {
         return new Response(null, { status: 400 })
       }

@@ -69,8 +69,9 @@ const ROOM_TOOLS = [
     inputSchema: { type: 'object', properties: { command: { type: 'string', description: 'JSON command with action, requestId and expectedRevision; see room_read planCommands.' } }, required: ['command'], additionalProperties: false } },
   { name: 'room_read', description: 'Read your room: roster with roles, coordinator, tasks with their numbers, deliveries, recent outcomes and available harness providers. Identity comes from the host. Use it to look around, not to wait for a result.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
-  { name: 'room_invite', description: 'Coordinator only: invite a member. An optional firstTask starts in the background and returns its result to you automatically.',
+  { name: 'room_invite', description: 'Coordinator only: invite a member. When the user specifies a remote machine, pass its machineId from room_read. To assign work immediately, pass the instructions in firstTask. Its result returns to you automatically.',
     inputSchema: { type: 'object', properties: {
+      machineId: { type: 'string', description: 'Optional source machine id from room_read. Omit for this host.' },
       provider: { type: 'string' }, name: { type: 'string' }, note: { type: 'string', description: 'What you will wait for before acting on the first task result.' }, role: { type: 'string', description: 'Short public role (≤30 chars) the other members see, e.g. 代码审查.' }, instructions: { type: 'string', description: 'Private instructions only this member reads.' },
       cwd: { type: 'string' }, model: { type: 'string' }, firstTask: { type: 'string' },
       mode: { type: 'string', description: 'The member\'s dsh mode (a host preset id, e.g. dsh-gamedev). Omit to keep this room\'s own mode; "none" for only its own CLI tools.' },

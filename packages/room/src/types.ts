@@ -35,7 +35,7 @@ export interface RoomCreatedEvent {
  * instances of one provider can coexist (`ada (kimi-cli)`).
  */
 export interface RoomMemberAddedEvent {
-  readonly machine?: { readonly id: string; readonly name: string; readonly workspaceId: string; readonly workspace: string }
+  readonly machine?: { readonly sessionId?: string; readonly id: string; readonly name: string; readonly workspaceId: string; readonly workspace: string }
   /** Stable identity; older journals derive it from their original join event. */
   readonly id?: string
   readonly name: string
@@ -1058,7 +1058,7 @@ declare module '@deepseek-ai/dsh-session/types' {
 
 /** One roster member, as folded by the journal replay. */
 export interface RoomMember {
-  readonly machine?: { readonly id: string; readonly name: string; readonly workspaceId: string; readonly workspace: string }
+  readonly machine?: { readonly sessionId?: string; readonly id: string; readonly name: string; readonly workspaceId: string; readonly workspace: string }
   readonly id?: string
   readonly name: string
   readonly kind: 'main-agent' | 'cli'

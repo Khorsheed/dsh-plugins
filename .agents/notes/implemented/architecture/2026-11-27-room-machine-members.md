@@ -10,16 +10,14 @@ An owner can already open another development machine from the entry. A Room coo
 
 Collaboration handles pairing, the outgoing HTTPS exchange, per-peer workspace grants, durable requests and receipts. The existing owned-machine authorization enrolls a separate credential for the pair. The entry polls the destination while the host runs. Both directions share that connection. Each receiver selects its own workspace independently. Room discovers the optional service at runtime and accepts an optional machine ID through its existing invitation dialog and tool.
 
-The receiving host now shares the providers, authentication states and modes from its ordinary Room catalog. Local invitations use the existing local-agent member flow and preset tools. The prototype file reader and its custom provider have been removed. A workspace choice records a directory. Existing records carry no general CLI execution grant.
-
-The invitation uses the receiving machine’s configured workspace path as an editable default. The provider owns model and effort choices. Pending requests stay pending until a receipt reports an outcome. Only a recorded error counts as an issue.
+Selecting a local workspace enables native members for that pair. Older inventory-only selections require a fresh selection. The receiving host publishes its own provider and mode catalog. The editable working directory resolves inside the selected workspace. The provider supplies its model and effort choices.
 
 ## Alternatives considered
 
-The browser relay requires an open page and a callback needs a reachable receiver. The existing outgoing exchange works behind NAT.
+One receiver Room per member would divide a single source team across several conversations. The source session gives all its invited members a shared local Room.
 
 ## Consequences
 
-Both machines retain the existing per-session request history and receipts. The original prototype could create an isolated test session and return text. There is currently no receiver binding for normal local-agent invitations over the paired-host channel. The remote inventory is visible with an explicit explanation and the user can invite on the receiving machine. Existing test members cannot silently become ordinary CLI members.
+The source machine and source session identify one Room on the receiver. Two members invited from that session have separate local-agent child sessions in that Room. The original Room journals each member’s reply. The mailbox deduplicates repeated requests after reconnect.
 
-After building both packages, run `pnpm exec tsx packages/collaboration/dev/verify-machine-tasks.mts` to compare both inventories with their receiving Room and check reconnection after restart. Set `MACHINE_TASK_BROWSER=1` to include desktop and phone history controls.
+Run `pnpm exec tsx packages/collaboration/dev/verify-machine-tasks.mts` after building Room, collaboration and local-agent and its Kimi provider. The lab uses two local hosts and the configured Kimi model endpoint. Set `PROBE_AGENT_PROVIDER=codex` to use the Codex provider. It checks member identity, two replies and redelivery.

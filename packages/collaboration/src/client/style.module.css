@@ -2,8 +2,8 @@
 .nativeActions { display: flex; align-items: center; gap: 8px; }
 .nativeActions > :first-child { flex: 1; }
 .picker { padding: 4px 0; }
-.picker select, .fleet .taskWorkspace select, .historyFilters select { width: 100%; min-width: 0; padding: 8px 32px 8px 12px; border-radius: 8px; background: var(--dsw-alias-bg-layer-1, transparent); color: var(--dsw-alias-label-primary, inherit); border: 1px solid var(--dsw-alias-border-l2, #ddd); }
-.picker select, .fleet .taskWorkspace select, .historyFilters select { color-scheme: inherit; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M3 4.5L6 7.5L9 4.5' stroke='%2381858C' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-position: right 12px center; background-repeat: no-repeat; background-size: 12px 12px; }
+.picker select, .fleet .taskWorkspace select { width: 100%; min-width: 0; padding: 8px 32px 8px 12px; border-radius: 8px; background: var(--dsw-alias-bg-layer-1, transparent); color: var(--dsw-alias-label-primary, inherit); border: 1px solid var(--dsw-alias-border-l2, #ddd); }
+.picker select, .fleet .taskWorkspace select { color-scheme: inherit; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M3 4.5L6 7.5L9 4.5' stroke='%2381858C' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-position: right 12px center; background-repeat: no-repeat; background-size: 12px 12px; }
 .picker option { background: var(--dsw-alias-bg-layer-1, Canvas); color: var(--dsw-alias-label-primary, CanvasText); }
 .picker p { font-size: var(--dsh-panel-text-caption, 12px); }
 .dialog { box-sizing: border-box; padding: 22px; width: min(680px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; border: 1px solid var(--dsw-alias-border-l2, #ddd); border-radius: 16px; color: var(--dsw-alias-label-primary, #222); background: var(--dsw-alias-bg-layer-1, white); }
@@ -299,19 +299,3 @@
 }
 
 .taskWorkspace { display: grid; gap: 6px; grid-column: 1 / -1; padding: 0 14px 12px; }
-
-.history { display: grid; gap: 12px; margin: 0 auto; max-width: 920px; padding: 16px; color: var(--dsw-alias-label-primary, inherit); }
-.history header, .history footer, .historyEntry { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.history header { justify-content: space-between; }
-.historyEntry { grid-column: 1/-1; padding: 8px 14px; }
-.history small, .history time, .historyEntry small { color: var(--dsw-alias-label-secondary, GrayText); }
-.history h2, .history p { margin: 0; }
-.historyFilters { display: grid; gap: 10px; grid-template-columns: repeat(3,minmax(0,1fr)); }
-.historyFilters label { display: grid; gap: 5px; }
-.history input[type=search] { min-width: 0; padding: 8px 12px; }
-.historyRow, .history article { border: 1px solid var(--dsw-alias-border-l2, #8885); border-radius: 8px; padding: 12px; background: var(--dsw-alias-bg-layer-1, Canvas); color: inherit; }
-.historyRow { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 5px 12px; text-align: start; }
-.history article { display: grid; gap: 6px; white-space: pre-wrap; }
-.history article, .history small, .historyRow strong { overflow-wrap: anywhere; }
-.history blockquote { margin: 4px 0; padding-inline-start: 12px; border-inline-start: 2px solid var(--dsw-alias-border-l2, #8885); }
-@container dsh-panel (max-width: 560px) { .historyFilters { grid-template-columns: 1fr 1fr; } .historyFilters label:last-child { grid-column: 1/-1; } .historyRow { grid-template-columns: 1fr; } }

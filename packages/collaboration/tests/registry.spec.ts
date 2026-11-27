@@ -91,6 +91,9 @@ it('binds incoming tasks to a receiver-selected workspace until disabled or remo
   const { machines } = await store.update({ action: 'add', revision: 0, name: 'Cloud', address: 'https://cloud.example.test/' })
   const id = machines[0]!.id
   const set = (revision: number, workspaceId: unknown) => handle('update', { action: 'task-workspace', id, revision, workspaceId }, new AbortController().signal)
+  const old = await store.read()
+  await writeFile(join(root, 'registry.json'), JSON.stringify({ ...old, machines: [{ ...machines[0], taskWorkspaceId: 'desk' }] }))
+  expect((await store.read()).machines[0]).not.toHaveProperty('taskWorkspaceId')
   expect(await set(1, 'unknown')).toMatchObject({ ok: false })
   expect(await set(1, 'desk')).toMatchObject({ ok: true })
   expect(await set(1, null)).toMatchObject({ ok: false })

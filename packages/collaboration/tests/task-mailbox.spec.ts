@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { mkdtemp, mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { TaskMailbox, type MachineTask } from '../src/task-mailbox.ts'
-import { taskHistory } from '../src/task-history.ts'
 
 const task: MachineTask = {
   id: 'request-a',
@@ -51,31 +50,5 @@ describe('cross-host task delivery', () => {
     } finally {
       await rm(root, { recursive: true, force: true })
     }
-  })
-  it('keeps old requests pending until the receiver reports an outcome', () => {
-    const queued = { task }
-    const received = { task: { ...task, id: 'received' }, receipt: { receivedAt: 200 } }
-    const history = taskHistory([], [queued, received], { issues: true })
-    expect(history.issues).toBe(0)
-    expect(history.groups).toEqual([])
-  })
-  it('keeps identical session IDs on opposite hosts distinct, supports short ID and sender filters', () => {
-    const remote = { task, receipt: { receivedAt: 200, finishedAt: 210, reply: 'local' } }
-    const local = {
-      task: { ...task, sentAt: 300, recipient: 'cloud' },
-      receipt: { receivedAt: 305, finishedAt: 310, error: '拒绝' },
-    }
-    const all = taskHistory([remote], [local])
-    expect(all.groups.map((g) => g.key)).toEqual(['out/session-12345', 'in/session-12345'])
-    expect(all.latestReceived).toBe(200)
-    expect(all.issues).toBe(1)
-    const selected = taskHistory([remote], [local], {
-      sender: 'peer/管理员',
-      recipient: 'self',
-      session: '123',
-      group: 'in/session-12345',
-    })
-    expect(selected.total).toBe(1)
-    expect(selected.details).toEqual([remote])
   })
 })

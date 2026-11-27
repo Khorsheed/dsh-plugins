@@ -33,6 +33,7 @@ export interface TaskRecord {
   receipt?: MachineReceipt
 }
 export interface MachineOffer {
+  nativeMembers?: true
   cwd?: string
   workspaceId: string
   workspace: string

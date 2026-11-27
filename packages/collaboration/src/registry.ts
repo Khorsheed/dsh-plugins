@@ -9,7 +9,7 @@ function memberAddress(address: string): boolean {
   return url.searchParams.has('collaborationHost') || applicationPath.test(url.pathname) || membershipPath.test(url.pathname)
 }
 
-export interface Machine { id: string; name: string; address: string; taskWorkspaceId?: string; kind?: 'share' | 'member' | 'bookmark' }
+export interface Machine { id: string; name: string; address: string; taskWorkspaceId?: string; nativeMembers?: true; kind?: 'share' | 'member' | 'bookmark' }
 export interface RegistryState { version: 1; revision: number; entry: { id: string; name: string }; machines: Machine[] }
 export class RegistryError extends Error {
   constructor(readonly code: string, message: string) { super(message) }
@@ -35,6 +35,7 @@ function parse(text: string): RegistryState {
     ids.add(m.id); label(m.name)
     if (m.kind !== undefined && m.kind !== 'share' && m.kind !== 'member' && m.kind !== 'bookmark') throw Error('Invalid destination kind')
     if (m.taskWorkspaceId !== undefined && (m.kind || typeof m.taskWorkspaceId !== 'string' || !m.taskWorkspaceId.trim())) throw Error('Invalid task workspace')
+    if (m.nativeMembers !== true) delete m.taskWorkspaceId
     const origin = m.kind === 'bookmark' ? bookmarkLink(m.address).address : m.kind ? savedInvitation(m.address) : new URL(address(m.address)).origin
     if (m.kind && m.kind !== 'bookmark' && memberAddress(origin) !== (m.kind === 'member')) throw Error('Invalid invitation kind')
     const key = m.kind === 'bookmark' ? 'bookmark:' + origin : origin
@@ -97,8 +98,8 @@ export class MachineRegistry {
         } else if (patch.action === 'task-workspace') {
           const machine = state.machines.find(m => m.id === patch.id && !m.kind)
           if (!machine) throw new RegistryError('not-found', '只能为已保存的自有开发机设置任务目录。')
-          if (patch.workspaceId === null) delete machine.taskWorkspaceId
-          else if (typeof patch.workspaceId === 'string' && patch.workspaceId.trim()) machine.taskWorkspaceId = patch.workspaceId
+          if (patch.workspaceId === null) { delete machine.taskWorkspaceId; delete machine.nativeMembers }
+          else if (typeof patch.workspaceId === 'string' && patch.workspaceId.trim()) { machine.taskWorkspaceId = patch.workspaceId; machine.nativeMembers = true }
           else throw new RegistryError('invalid-workspace', '请选择本机的工作区。')
         } else if (patch.action === 'remove') {
           if (!state.machines.some(m => m.id === patch.id)) throw new RegistryError('not-found', '开发机不存在，且不能移除入口自身。')

@@ -50,7 +50,7 @@ const catalogModules = await Promise.all([
 for (const catalog of catalogModules) {
   for (const type of ROOM_EVENT_TYPES) catalog?.KNOWN_SESSION_EVENT_TYPES?.add(type)
 }
-import { machineService } from './machine-member.ts'
+import { machineService, type PeerTask } from './machine-member.ts'
 import { composeRoomAgent, deriveSessionPreset, probeAgentPresets, inspectCold, preloadPresetDerivationHost, presetDerivationHost, roomSessionPreset } from './agent-setup.ts'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 // Type-only: pulls the `room/*` SessionEventMap merges.
@@ -1470,7 +1470,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
    * @param invitedBy - the invitation's origin.
    * @returns the invitation receipt, or a rejection.
    */
-  async inviteMember(request: RoomInviteRequest, invitedBy: 'human' | 'agent', actorChildSessionId?: string): Promise<RoomInviteResult> {
+  async inviteMember(request: RoomInviteRequest, invitedBy: 'human' | 'agent', actorChildSessionId?: string, nativeMemberId?: string): Promise<RoomInviteResult> {
     // Invite PROMOTES: inviting an agent into a plain session makes it a room.
     const loaded = await this.ensureRoom(request.sessionId)
     if (!loaded.ok) return { ok: false, error: loaded.error }
@@ -1500,7 +1500,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     const inherited = request.preset === undefined && request.inheritPreset === true ? roomSessionPreset(loaded.session) : undefined
     if (inherited !== undefined) request = { ...request, preset: inherited }
     let machine: RoomMember['machine']
-    let memberKey: string = randomUUID()
+    let memberKey: string = nativeMemberId ?? randomUUID()
     if (request.machineId !== undefined) {
       const previous = loaded.session.snapshotEvents().filter(e => e.type === 'room/member-added' && e.data.name === request.name).length
       memberKey = createHash('sha256').update(JSON.stringify([request.sessionId, request.machineId, request.name, previous])).digest('hex')
@@ -1522,7 +1522,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
         return { ok: false, error: { code: 'unknown-preset', preset: request.preset, available: offered.presets?.map(row => row.id) ?? [] } }
       machine = { id: offered.id, name: offered.name, workspaceId: offered.workspaceId, workspace: offered.workspace }
       try {
-        await service.request(offered.id, {
+        const receipt = await service.request(offered.id, {
           id: memberKey, memberId: memberKey, sessionId: request.sessionId, sessionTitle: this.roomTitle(loaded.session),
           ...(request.cwd ? { cwd: request.cwd } : {}),
           ...(request.model ? { model: request.model } : {}),
@@ -1532,6 +1532,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
           workspaceId: offered.workspaceId, provider: request.provider, ...(request.preset ? { preset: request.preset } : {}), sender: invitedBy === 'human' ? '管理员' : '协调者',
           recipient: request.name, operation: 'invite', text: '', sentAt: Date.now(),
         })
+        machine = { ...machine, sessionId: receipt.sessionId }
       } catch (error) {
         return { ok: false, error: { code: 'machine-unavailable', message: error instanceof Error ? error.message : '邀请失败。' } }
       }
@@ -1614,6 +1615,44 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       this.engine.dispatch(loaded.session, request.name, request.firstTask, { dispatchSeq: firstTaskSeq })
     }
     return { ok: true, value: { name: request.name, pendingFirstTask: request.firstTask !== undefined, ...request.preset === undefined ? {} : { preset: request.preset } } }
+  }
+
+  /** Called on the executing host after collaboration resolves the peer's local workspace. */
+  async receiveMachineMember(sessionId: SessionId, task: PeerTask): Promise<{ sessionId: string; reply: string }> {
+    const loaded = await this.ensureRoom(sessionId)
+    if (!loaded.ok) throw Error(loaded.error.code)
+    const room = loaded.session
+    const id = createHash('sha256').update(JSON.stringify([sessionId, task.memberId])).digest('hex')
+    const member = loaded.state.members.find(entry => entry.id === id)
+    if (task.operation === 'invite') {
+      if (!member) {
+        const result = await this.inviteMember({
+          sessionId, name: task.recipient, provider: task.provider,
+          ...(task.preset ? { preset: task.preset } : {}),
+          ...(task.cwd ? { cwd: task.cwd } : {}),
+          ...(task.model ? { model: task.model } : {}),
+          ...(task.effort ? { effort: task.effort } : {}),
+          ...(task.instructions ? { instructions: task.instructions } : {}),
+          ...(task.role ? { role: task.role } : {}),
+        }, 'human', undefined, id)
+        if (!result.ok) throw Error(result.error.code)
+      }
+      return { sessionId: member?.childSessionId ?? id, reply: '' }
+    }
+    if (!member || member.kind !== 'cli' || member.machine || member.provider !== task.provider) throw Error('执行成员不可用。')
+    const seq = room.append('room/dispatch', {
+      origin: 'human', id: task.id, task: task.id, targets: [member.name], targetIds: [id], text: task.text,
+    }).seq
+    await this.ctx.sessions.flush(room)
+    await this.engine.dispatch(room, member.name, task.text, { targetId: id, dispatchSeq: seq })
+    const events = room.snapshotEvents(), runId = `${seq}:${id}`
+    const outcome = events.findLast(event => event.type === 'room/run-state' && event.data.runId === runId)
+    if (outcome?.type !== 'room/run-state' || outcome.data.state !== 'done') {
+      throw Error(outcome?.type === 'room/run-state' && outcome.data.error || '成员未完成执行。')
+    }
+    const speech = events.findLast(event => event.type === 'room/speech' && event.data.runId === runId)
+    if (speech?.type !== 'room/speech' || !speech.data.childSessionId) throw Error('成员缺少执行回执。')
+    return { sessionId: speech.data.childSessionId, reply: speech.data.text }
   }
 
   /**

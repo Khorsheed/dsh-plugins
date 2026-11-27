@@ -1,9 +1,9 @@
-/** Two real DSH hosts sharing their local Room catalogs over the paired connection. */
+/** One instruction on the source host, two native members on the receiver, then replay their completed requests. */
 import assert from 'node:assert/strict'
 import { spawn, execFileSync } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
-import { createRequire } from 'node:module'
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -11,10 +11,14 @@ import { setTimeout as delay } from 'node:timers/promises'
 const pkg = resolve(import.meta.dirname, '..'),
   harness = process.env.DSH_HARNESS ?? join(homedir(), 'code/deepseek-harness')
 // Test profiles link back to these packages. Keep them outside the packer's lib tree.
-const base = resolve(pkg, '../../scratch-machine-task-lab')
+const common = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: pkg, encoding: 'utf8' }).trim()
+const base = resolve(common, '../scratch-machine-task-lab')
 await mkdir(base, { recursive: true })
 const root = await mkdtemp(join(base, 'run-'))
 const children = new Set<ReturnType<typeof spawn>>()
+const harnessName = process.env.PROBE_AGENT_PROVIDER === 'codex' ? 'codex' : 'kimi'
+const provider = harnessName === 'codex' ? 'codex-local' : 'kimi-cli'
+const model = process.env.PROBE_AGENT_MODEL ?? (harnessName === 'codex' ? 'gpt-6.1-sol' : 'k3.1-pro')
 async function launch(port: number, name: string) {
   const home = join(root, name),
     profile = join(home, 'profiles', 'task-lab'),
@@ -22,11 +26,15 @@ async function launch(port: number, name: string) {
     workspace = join(home, 'project')
   await mkdir(profile, { recursive: true })
   await mkdir(workspace, { recursive: true })
+  const providerHome = join(home, 'local-agent', harnessName)
+  const source = process.env.PROBE_AGENT_HOME ?? join(homedir(), '.dsh/local-agent', harnessName)
+  await mkdir(providerHome, { recursive: true, mode: 0o700 })
+  for (const file of ['endpoint-auth.json', 'models.json']) await copyFile(join(source, file), join(providerHome, file))
   const deps = {
     '@khorsheed/dsh-room': 'link:' + resolve(pkg, '../room'),
     '@khorsheed/dsh-collaboration': 'link:' + pkg,
     '@khorsheed/dsh-local-agent': 'link:' + resolve(pkg, '../local-agent'),
-    '@khorsheed/dsh-local-agent-codex': 'link:' + resolve(pkg, '../local-agent-codex'),
+    ['@khorsheed/dsh-local-agent-' + harnessName]: 'link:' + resolve(pkg, '../local-agent-' + harnessName),
   }
   await writeFile(
     join(profile, 'package.json'),
@@ -54,6 +62,9 @@ async function launch(port: number, name: string) {
 - id: ui-settings-models
   config:
     credentialOnboarding: false
+- id: local-agent-${harnessName}
+  config:
+    model: ${JSON.stringify(model)}${harnessName === 'codex' ? '\n    sandbox: read-only' : ''}
 - id: workspace-controller
   config:
     documentsDirectory: ${JSON.stringify(workspace)}
@@ -64,6 +75,7 @@ async function launch(port: number, name: string) {
     const proc = spawn(
       process.execPath,
       [
+        ...(name === 'mac' ? ['--import', join(import.meta.dirname, 'replay-machine-exchange.mjs')] : []),
         join(harness, 'apps/cli/lib/bin.js'),
         '--profile',
         'task-lab',
@@ -73,7 +85,7 @@ async function launch(port: number, name: string) {
         String(port),
         '--no-open',
       ],
-      { cwd: pkg, env: { ...process.env, DSH_HOME: home }, stdio: ['ignore', 'pipe', 'pipe'] },
+      { cwd: pkg, env: { ...process.env, DSH_HOME: home, PATH: [process.env.PATH, ...(harnessName === 'kimi' ? [join(homedir(), '.kimi-code/bin')] : [])].join(':'), MACHINE_REPLAY_LOG: join(home, 'replayed.txt') }, stdio: ['ignore', 'pipe', 'pipe'] },
     )
     children.add(proc)
     let output = ''
@@ -135,74 +147,6 @@ async function until<T>(fn: () => Promise<T | undefined>, label: string, ms = 75
   } while (Date.now() < deadline)
   throw Error('Timed out: ' + label)
 }
-async function verifyHistoryUI(login: string) {
-  const require = createRequire(new URL('../../game/package.json', import.meta.url))
-  const browser = await require('puppeteer-core').launch({
-    executablePath: process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    headless: true,
-  })
-  try {
-    const page = await browser.newPage()
-    await page.setViewport({ width: 1440, height: 1000 })
-    await page.evaluateOnNewDocument('globalThis.__name = value => value')
-    await page.goto(login, { waitUntil: 'domcontentloaded' })
-    await page.waitForSelector('[aria-label="插件"]')
-    await page.click('[aria-label="插件"]')
-    await page.waitForSelector('[aria-label="查看 开发机连接"]')
-    await page.click('[aria-label="查看 开发机连接"]')
-    await page.waitForSelector('[data-collaboration-manager]')
-    await page.waitForFunction(() =>
-      [...document.querySelectorAll('button')].some((el) => el.textContent === '任务历史 →'),
-    )
-    const trigger = '[aria-label="Cloud的更多操作"]'
-    await page.click(trigger)
-    await page.waitForSelector('[role=menuitem]')
-    const renameItem = await page.evaluateHandle(() =>
-      [...document.querySelectorAll<HTMLButtonElement>('[role=menuitem]')].find(el => el.textContent === '重命名')!,
-    )
-    assert.equal(await renameItem.evaluate((el: HTMLElement) => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)')
-    await renameItem.asElement()!.click()
-    const editor = '[aria-label="连接新名称"]'
-    await page.waitForSelector(editor)
-    for (const width of [1440, 390]) {
-      await page.setViewport({ width, height: 950 })
-      const fits = await page.$eval(editor, (el: HTMLInputElement) => {
-        const card = el.closest('section')!.getBoundingClientRect()
-        return [el, ...el.form!.querySelectorAll('button')].every(ctrl => {
-          const rect = ctrl.getBoundingClientRect()
-          return rect.width > 0 && rect.left >= card.left && rect.right <= card.right
-        }) && el.offsetWidth <= 260
-      })
-      assert(fits, 'rename editor and both actions must fit the card')
-    }
-    await page.focus(editor)
-    await page.keyboard.press('Escape')
-    await page.waitForSelector(editor, {hidden:true})
-    await page.setViewport({ width: 1440, height: 1000 })
-    await page.evaluate(() =>
-      [...document.querySelectorAll('button')].find((el) => el.textContent === '任务历史 →')!.click(),
-    )
-    const search = 'input[placeholder="短 ID 或完整 ID"]'
-    await page.waitForSelector(search)
-    for (const width of [1440, 390]) {
-      await page.setViewport({ width, height: 950 })
-      const filters = await page.$$eval('label select', (selects: HTMLSelectElement[]) =>
-        selects
-          .filter((el) => /发出者|接收者/.test(el.parentElement?.textContent ?? ''))
-          .map((el) => ({ pad: getComputedStyle(el).paddingRight, arrow: getComputedStyle(el).backgroundPositionX })),
-      )
-      assert.equal(filters.length, 2)
-      for (const filter of filters) {
-        assert.equal(filter.pad, '32px')
-        assert.match(filter.arrow, /12px/)
-      }
-    }
-    await page.setViewport({ width: 1440, height: 1000 })
-    console.log('Verified the history filters and dropdown insets at desktop and phone widths.')
-  } finally {
-    await browser.close()
-  }
-}
 try {
   const [left, right] = await Promise.all([launch(4782, 'mac'), launch(4783, 'cloud')])
   let mac = await left.start()
@@ -229,7 +173,7 @@ try {
   assert(auth.ok, JSON.stringify(auth.error))
   await until(
     async () =>
-      (await cloud.call('/api/collaboration.task-history', { method: 'peers' })).peers.length === 1 ? true : undefined,
+      (await cloud.call('/api/collaboration.task-peers', { method: 'peers' })).peers.length === 1 ? true : undefined,
     'pair enrollment',
   )
   assert.equal(
@@ -243,21 +187,79 @@ try {
   const source: any = await machine(cloud)
   const checkCatalog = async (receiver: typeof mac, offered: typeof source) => {
     const local = await receiver.rpc('room/listProviders', { request: {} })
-    assert(local.providers.some((row: {provider: string}) => row.provider === 'codex-local'), 'missing real local-agent provider')
+    assert(local.providers.some((row: {provider: string}) => row.provider === provider), 'missing real local-agent provider')
     assert.deepEqual(offered.providers.map(({ directory, ...row }: { directory?: unknown }) => row), local.providers)
     assert.equal(offered.cwd, receiver.workspace)
     assert.deepEqual(offered.presets, local.presets)
-    assert.equal(offered.canInvite, false)
+    assert.equal(offered.canInvite, true)
   }
   await checkCatalog(mac, source)
-  const old = mac.proc, closed = once(old, 'exit')
-  old.kill('SIGTERM')
-  await closed
-  mac = await left.start()
-  await cloud.call('/api/collaboration.task-history', { method: 'set-workspace', id: source.id, workspaceId: cloudWs })
-  await checkCatalog(cloud, await machine(mac))
-  console.log('Verified native Room catalogs in both directions and reconnection after restart.')
-  if (process.env.MACHINE_TASK_BROWSER === '1') await verifyHistoryUI(mac.login)
+  const { sessionId } = await cloud.rpc('session/create', { request: { workspaceId: cloudWs } })
+  async function action(method: string, request: object) {
+    const result = await cloud.rpc('room/' + method, { request: { sessionId, ...request } })
+    assert(result.ok, JSON.stringify(result.error))
+    return result.value
+  }
+  const state = () => action('getState', {})
+  const names = ['ReaderA', 'ReaderB']
+  const markers = names.map(() => randomUUID())
+  await Promise.all(names.map((name, i) => writeFile(join(mac.workspace, name + '.txt'), markers[i]!)))
+  await action('invite', { name: 'Coordinator', provider })
+  const coordinator = (await state()).members.find((m: any) => m.name === 'Coordinator')
+  await action('setCoordinator', { memberId: coordinator.id, expectedRevision: 0 })
+  const invitations = names.map(name => ({ machineId: source.id, provider, name,
+    firstTask: '读取当前工作目录里的 ' + name + '.txt，回复文件内容。' }))
+  await action('postMessage', { text: '@Coordinator 请在 Mac 上创建这两名成员并派发首个任务。逐项用下面的完整参数调用 room_invite，每个对象调用一次。' +
+    '工具回执应有 pendingFirstTask=true。无需自己读文件。\n' + JSON.stringify(invitations) })
+  const events = async (host: typeof mac, id: string) => {
+    const page = await host.rpc('session/events', { request: { address: { kind: 'session', sessionId: id }, maxMessages: 100 } })
+    return page.records.map((row: any) => row.event ?? row)
+  }
+  const replies = await until(async () => {
+    const log = await events(cloud, sessionId)
+    const replies = names.map((name, i) => log.find((e: any) => e.type === 'room/speech' && e.data.member === name && e.data.text.includes(markers[i])))
+    if (replies.every(Boolean)) return replies
+    for (const member of names) {
+      const rejection = log.find((e: any) => e.type === 'room/speech' && e.data.member === member && !e.data.text)
+      if (rejection) throw Error(member + ' returned an empty response')
+    }
+    const roster = await state()
+    if (roster.members.some((m: any) => names.includes(m.name) && m.machine?.id !== source.id)) throw Error('Coordinator invited on the wrong host')
+    const failed = roster.runs.find((r: any) => r.state === 'failed')
+    if (failed) throw Error(failed.member + ': ' + failed.error)
+  }, 'two replies in the originating Room', 360000)
+  await until(async () => {
+    const replays = await readFile(join(root, 'mac/replayed.txt'), 'utf8').catch(() => '')
+    return names.every(name => ['invite', 'message'].every(op => replays.split('\n').includes(op + ' ' + name))) || undefined
+  }, 'redelivery of both confirmed invitations and tasks')
+  const workspaces = await mac.rpc('session/list', { _request: {} })
+  const roomIds: string[] = []
+  for (const item of workspaces.items) {
+    const id = item.sessionId ?? item.id
+    const value = await mac.rpc('room/getState', { request: { sessionId: id } })
+    if (value.ok && names.some(name => value.value.members.some((m: any) => m.name === name))) roomIds.push(id)
+  }
+  assert.equal(roomIds.length, 1)
+  const target = await mac.rpc('room/getState', { request: { sessionId: roomIds[0] } })
+  const localMembers = target.value.members.filter((m: any) => m.kind === 'cli')
+  assert.deepEqual(localMembers.map((m: any) => m.name).sort(), names)
+  const targetLog = await events(mac, roomIds[0]!)
+  for (const member of localMembers) {
+    assert(member.childSessionId)
+    assert.equal(targetLog.filter((e: any) => e.type === 'room/dispatch' && e.data.targets.includes(member.name)).length, 1)
+    assert.equal(targetLog.filter((e: any) => e.type === 'room/speech' && e.data.member === member.name).length, 1)
+    assert.equal((await state()).members.find((m: any) => m.name === member.name).machine.sessionId, member.childSessionId)
+  }
+  const finalLog = await events(cloud, sessionId)
+  for (const name of names) assert.equal(finalLog.filter((e: any) => e.type === 'room/speech' && e.data.member === name).length, 1)
+  console.log(JSON.stringify({ sourceSession: sessionId, targetSession: roomIds[0], members: localMembers.map((m: any) => ({name: m.name, sessionId: m.childSessionId})), replies: replies.map(e => ({member: e.data.member, text: e.data.text})) }))
 } finally {
-  for (const child of children) if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM')
+  await Promise.all([...children].map(async child => {
+    if (child.exitCode !== null || child.signalCode !== null) return
+    const exited = once(child, 'exit')
+    const force = setTimeout(() => child.kill('SIGKILL'), 5000)
+    child.kill('SIGTERM')
+    try { await exited } finally { clearTimeout(force) }
+  }))
+  await rm(root, { recursive: true, force: true })
 }
