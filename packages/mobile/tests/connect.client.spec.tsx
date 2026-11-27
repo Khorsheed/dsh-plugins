@@ -32,7 +32,10 @@ it('waits for a user action, renders locally, and clears the QR on hide and page
 it('hides after two minutes without claiming the bearer credential has expired', async () => {
   fixture(); await screen.findByRole('button', { name: en.connectGenerate })
   vi.useFakeTimers()
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.connectGenerate })) })
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: en.connectGenerate }))
+    await vi.dynamicImportSettled()
+  })
   expect(screen.getByRole('img')).toBeTruthy()
   act(() => { vi.advanceTimersByTime(120_000) })
   expect(screen.queryByRole('img')).toBeNull()
@@ -79,7 +82,10 @@ it('shows setup and retry states without requesting a login link automatically',
 it('checks an exposed QR again and removes it when the public path fails', async () => {
   const f = fixture(); await screen.findByRole('button', { name: en.connectGenerate })
   vi.useFakeTimers()
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.connectGenerate })) })
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: en.connectGenerate }))
+    await vi.dynamicImportSettled()
+  })
   expect(screen.getByRole('img')).toBeTruthy()
   f.connect.mockResolvedValue({ ok: true, json: async () => ({ state: 'unreachable', origin: 'https://phone.example.test' }) })
   await act(async () => { await vi.advanceTimersByTimeAsync(15_000) })
