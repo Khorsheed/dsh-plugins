@@ -50,7 +50,7 @@ const catalogModules = await Promise.all([
 for (const catalog of catalogModules) {
   for (const type of ROOM_EVENT_TYPES) catalog?.KNOWN_SESSION_EVENT_TYPES?.add(type)
 }
-import { machineService, type PeerTask } from './machine-member.ts'
+import { machineService, type MemberTask, type RoomHelpTask } from './machine-member.ts'
 import { composeRoomAgent, deriveSessionPreset, probeAgentPresets, inspectCold, preloadPresetDerivationHost, presetDerivationHost, roomSessionPreset } from './agent-setup.ts'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 // Type-only: pulls the `room/*` SessionEventMap merges.
@@ -64,7 +64,7 @@ import { RESTART_STOPPED_TEXT } from './restart-interrupted.ts'
 import { LOST_TASK_LOOKBACK_MS, lostReportText, lostToRecord, recordLostTask, type ReportedLoss } from './background-lost.ts'
 import { CoreLedgers } from './core-ledger.ts'
 import { coordinatorMember, DEFAULT_ROOM_SETTINGS, memberId, isRoomLog, MAIN_AGENT_MEMBER, parseMentions, replay, ROOM_EVENT_TYPES, ROOM_ROLE_MAX } from './journal.ts'
-import { messageId, parseMessageRef, releaseIntent, SELF_TASK, sendOrHold, workingHop } from './messaging.ts'
+import { messageId, pairedHelpRoot, parseMessageRef, releaseIntent, SELF_TASK, sendOrHold, workingHop } from './messaging.ts'
 import { isHumanMessage, linkedTask, replayDeliveries, taskLinks } from './deliveries.ts'
 import { WITHDRAWN_TEXT } from './delivery-notes.ts'
 import { resolveTaskRef } from './jobs.ts'
@@ -75,7 +75,7 @@ import { decisionRecord } from './decisions.ts'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { askerPrompt, claimed, helperTools, helpMessage, memberFromLabel, mentionedSessions, messagePrompt, readHelpSource, receivedHelps, referencedSessions, replayHelps, requestPrompt, turnAnswer, type HelpSource } from './help.ts'
 import type {
-  RoomHelp, RoomHelpLinkRequest, RoomHelpLinkResult,
+  RoomHelp, RoomHelpOrigin, RoomHelpEvent, RoomHelpLinkRequest, RoomHelpLinkResult,
   RoomCancelRequest, RoomCancelResult,
   RoomPrepareMemberRequest, RoomPrepareMemberResult,
   RoomFailure, RoomSetCoordinatorRequest, RoomSetCoordinatorResult, RoomInterruptedRequest, RoomInterruptedResult,
@@ -1477,7 +1477,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     if (this.handoffs.has(request.sessionId)) return { ok: false, error: { code: 'coordinator-busy' } }
     if (invitedBy === 'agent' && !this.isCurrentCoordinator(loaded.session, actorChildSessionId)) return { ok: false, error: { code: 'not-coordinator' } }
     if (!validName(request.name)) return { ok: false, error: { code: 'invalid-name' } }
-    if (loaded.state.members.some(member => member.name === request.name)) {
+    if (request.machineId === undefined && loaded.state.members.some(member => member.name === request.name)) {
       return { ok: false, error: { code: 'duplicate-name' } }
     }
     if (request.provider.trim() === '') return { ok: false, error: { code: 'empty-provider' } }
@@ -1497,13 +1497,10 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       return { ok: false, error: { code: 'empty-text' } }
     }
     // The coordinator's default: the member works in the room's own mode.
-    const inherited = request.preset === undefined && request.inheritPreset === true ? roomSessionPreset(loaded.session) : undefined
+    const inherited = request.machineId === undefined && request.preset === undefined && request.inheritPreset === true ? roomSessionPreset(loaded.session) : undefined
     if (inherited !== undefined) request = { ...request, preset: inherited }
-    let machine: RoomMember['machine']
-    let memberKey: string = nativeMemberId ?? randomUUID()
+    const memberKey: string = nativeMemberId ?? randomUUID()
     if (request.machineId !== undefined) {
-      const previous = loaded.session.snapshotEvents().filter(e => e.type === 'room/member-added' && e.data.name === request.name).length
-      memberKey = createHash('sha256').update(JSON.stringify([request.sessionId, request.machineId, request.name, previous])).digest('hex')
       const principal = principalOf(this.ctx.invocation)
       if (principal && principal.kind !== 'owner') {
         return { ok: false, error: { code: 'machine-unavailable', message: '只有开发机管理员可跨宿主邀请成员。' } }
@@ -1520,7 +1517,6 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       request = { ...request, provider: provider.provider }
       if (request.preset && !offered.presets?.some(row => row.id === request.preset && !row.broken))
         return { ok: false, error: { code: 'unknown-preset', preset: request.preset, available: offered.presets?.map(row => row.id) ?? [] } }
-      machine = { id: offered.id, name: offered.name, workspaceId: offered.workspaceId, workspace: offered.workspace }
       try {
         const receipt = await service.request(offered.id, {
           id: memberKey, memberId: memberKey, sessionId: request.sessionId, sessionTitle: this.roomTitle(loaded.session),
@@ -1530,9 +1526,21 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
           ...(request.role ? { role: request.role } : {}),
           ...(request.instructions ? { instructions: request.instructions } : {}),
           workspaceId: offered.workspaceId, provider: request.provider, ...(request.preset ? { preset: request.preset } : {}), sender: invitedBy === 'human' ? '管理员' : '协调者',
-          recipient: request.name, operation: 'invite', text: '', sentAt: Date.now(),
+          recipient: request.name, roomOnly: true, operation: 'invite', text: '', sentAt: Date.now(),
         })
-        machine = { ...machine, sessionId: receipt.sessionId }
+        const target = receipt.sessionId
+        const linked = replay(loaded.session.snapshotEvents()).linked
+        if (!linked?.some(entry => entry.sessionId === target && entry.machine?.id === offered.id)) {
+          loaded.session.append('room/help-link', { sessionId: target, title: offered.name,
+            machine: { id: offered.id, workspaceId: offered.workspaceId } })
+        }
+        await this.ctx.sessions.flush(loaded.session)
+        if (request.firstTask) {
+          const coordinator = coordinatorMember(replay(loaded.session.snapshotEvents()))
+          await this.askHelp({ sessionId: request.sessionId, session: target, text: request.firstTask }, undefined,
+            actorChildSessionId ?? coordinator?.childSessionId)
+        }
+        return { ok: true, value: { name: request.name, roomSessionId: target, pendingFirstTask: !!request.firstTask } }
       } catch (error) {
         return { ok: false, error: { code: 'machine-unavailable', message: error instanceof Error ? error.message : '邀请失败。' } }
       }
@@ -1579,7 +1587,6 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     if (replay(loaded.session.snapshotEvents()).members.some(member => member.name === request.name)) return { ok: false, error: { code: 'duplicate-name' } }
     loaded.session.append('room/member-added', {
       id: memberKey,
-      ...machine ? { machine } : {},
       name: request.name,
       kind: 'cli',
       provider: request.provider,
@@ -1618,7 +1625,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
   }
 
   /** Called on the executing host after collaboration resolves the peer's local workspace. */
-  async receiveMachineMember(sessionId: SessionId, task: PeerTask): Promise<{ sessionId: string; reply: string }> {
+  async receiveMachineMember(sessionId: SessionId, task: MemberTask): Promise<{ sessionId: string; reply: string }> {
     const loaded = await this.ensureRoom(sessionId)
     if (!loaded.ok) throw Error(loaded.error.code)
     const room = loaded.session
@@ -1637,7 +1644,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
         }, 'human', undefined, id)
         if (!result.ok) throw Error(result.error.code)
       }
-      return { sessionId: member?.childSessionId ?? id, reply: '' }
+      return { sessionId: task.roomOnly ? sessionId : member?.childSessionId ?? id, reply: '' }
     }
     if (!member || member.kind !== 'cli' || member.machine || member.provider !== task.provider) throw Error('执行成员不可用。')
     const seq = room.append('room/dispatch', {
@@ -2388,9 +2395,13 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     if (request.session === undefined || request.session.trim() === '') return 'Name the session to ask: its title, its id, or the @ mention the human wrote.'
     // Discovery ranks by the asking agent's workspace; a CLI member has no
     // agent here, so the room's own stands in.
+    const address = request.session.trim()
+    const linked = loaded.state.linked?.filter(entry => entry.machine && (entry.sessionId === address || entry.title === address || mentionedSessions(address).includes(entry.sessionId))) ?? []
+    if (linked.length > 1) return 'Multiple connected rooms match. Use the session id from room_read.'
+    const remote = linked[0]
     const finder = caller ?? this.ctx.agents.get(room.id)
-    if (finder === undefined) return 'This room has no live agent to look sessions up with; try again in a moment.'
-    const target = await this.resolveHelpTarget(finder, request.session.trim())
+    if (!remote && finder === undefined) return 'This room has no live agent to look sessions up with; try again in a moment.'
+    const target = remote ?? await this.resolveHelpTarget(finder!, address)
     if ('error' in target) return target.error
     if (target.sessionId === room.id || loaded.state.members.some(member => member.childSessionId === target.sessionId)) {
       return 'That session is this room or one of its members; use room_message instead.'
@@ -2403,16 +2414,16 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     }
     // A room target goes through that room's own roster: the named member
     // (the argument, or the 「成员（房间）」 label the @ menu wrote), else its coordinator.
-    const targetRoom = (await this.isRoom({ sessionId: SessionId(target.sessionId) })) === true
+    const targetRoom = !!remote || (await this.isRoom({ sessionId: SessionId(target.sessionId) })) === true
     const named = request.member?.trim() || (targetRoom ? memberFromLabel(request.session, target.title) : undefined)
-    if (targetRoom) {
+    if (targetRoom && !remote) {
       const other = await this.ensureLive(SessionId(target.sessionId))
       if (!other.ok) return `Could not open the room "${target.title}".`
       if (named !== undefined && !other.state.members.some(member => member.name === named)) {
         return `The room "${target.title}" has no member "${named}"; its members are ${other.state.members.map(member => member.name).join(', ')}.`
       }
     }
-    const consented = referencedSessions(events).has(target.sessionId) || helps.some(entry => entry.target.sessionId === target.sessionId)
+    const consented = !!remote || referencedSessions(events).has(target.sessionId) || helps.some(entry => entry.target.sessionId === target.sessionId)
     if (!consented) {
       const answers = await this.askQuestions(room, asker, [{
         id: 'help', header: '求助',
@@ -2441,38 +2452,84 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
    * agent message while that room is paused — and shown on that room's
    * timeline. The member's final reply comes back through {@link helpSettled}.
    */
-  private async deliverToRoom(room: Session, help: { readonly id: string; readonly fromName: string; readonly task?: string; readonly target: { readonly sessionId: string; readonly title: string; readonly member?: string } }, text: string, op: 'request' | 'message'): Promise<string> {
+  private async deliverToRoom(room: Session, help: Pick<RoomHelpEvent, 'id' | 'fromName' | 'task' | 'target'>, text: string, op: 'request' | 'message'): Promise<string> {
     const fail = async (error: string): Promise<string> => {
       room.append('room/help-state', { help: help.id, state: 'failed', error })
       await this.ctx.sessions.flush(room)
       return `Could not reach "${help.target.title}": ${error}`
     }
+    const machine = help.target.machine
+    if (machine) {
+      const principal = principalOf(this.ctx.invocation)
+      if (principal && principal.kind !== 'owner') return fail('只有开发机管理员可发起跨宿主求助。')
+      const service = machineService(this.ctx)
+      if (!service) return fail('开发机连接服务不可用。')
+      try {
+        await service.sendHelp(machine.id, { operation: 'help', id: randomUUID(), helpId: help.id, op,
+          sessionId: room.id, sessionTitle: this.roomTitle(room), workspaceId: machine.workspaceId, sender: help.fromName,
+          ...(help.target.member ? { recipient: help.target.member } : {}), text, sentAt: Date.now() })
+      } catch (error) { return fail(String(error)) }
+      return `Sent to "${help.target.title}". Help id: ${help.id}. The reply will reach you automatically.`
+    }
     const other = await this.ensureLive(SessionId(help.target.sessionId))
     if (!other.ok) return fail('that room is not available')
-    const events = other.session.snapshotEvents()
-    const member = help.target.member === undefined
-      ? coordinatorMember(other.state, events)
-      : other.state.members.find(entry => entry.name === help.target.member)
-    if (member === undefined) return fail(help.target.member === undefined ? 'that room has no coordinator' : `that room has no member "${help.target.member}"`)
     const origin = { id: help.id, room: room.id, roomTitle: this.roomTitle(room), from: help.fromName, ...help.task === undefined ? {} : { task: help.task } }
-    // The member's round a restart cut off: this request continues it (the
-    // member checks first), as a human message to that member does.
+    const delivery = await this.dispatchRoomHelp(other, origin, help.target.member, text, op, async delivered => {
+      room.append('room/help-state', { help: help.id, state: delivered ? 'running' : 'queued' })
+      await this.ctx.sessions.flush(room)
+    })
+    if (!delivery) return fail('the addressed member or coordinator is unavailable')
+    const who = `${delivery.member.name} in the room "${help.target.title}"`
+    return `${delivery.sent.delivered ? `Sent to ${who}.` : `Sent to ${who}; that room is paused, so the request waits until it resumes.`} Help id: ${help.id}. The reply reaches you on its own — end your turn now; do not poll.`
+  }
+
+  private async dispatchRoomHelp(other: Extract<RoomLoad, { ok: true }>, origin: RoomHelpOrigin, name: string | undefined, text: string, op: 'request' | 'message', onAccepted?: (delivered: boolean) => Promise<void>) {
+    const member = name === undefined ? coordinatorMember(other.state, other.session.snapshotEvents()) : other.state.members.find(entry => entry.name === name)
+    if (!member) return
     const continues = this.continuesFor(other.session, [member.name])
     const sent = sendOrHold(other.session, {
-      to: member, text, fromName: `${help.fromName}（${origin.roomTitle}）`,
-      intent: { origin: 'help', hop: 1, kind: 'task', help: origin, ...op === 'request' ? { task: SELF_TASK } : {}, ...continues.length === 0 ? {} : { continues } },
+      to: member, text, fromName: `${origin.from}（${origin.roomTitle}）`,
+      intent: { origin: 'help', hop: 1, kind: 'task', help: origin, ...op === 'request' || origin.remoteRequest ? { task: SELF_TASK } : {}, ...continues.length === 0 ? {} : { continues } },
     })
     other.session.append('room/help-in', { ...origin, member: member.name, text, op, ...sent.delivered ? {} : { held: true } })
     await this.ctx.sessions.flush(other.session)
-    room.append('room/help-state', { help: help.id, state: sent.delivered ? 'running' : 'queued' })
-    await this.ctx.sessions.flush(room)
+    await onAccepted?.(sent.delivered)
     if (sent.delivered) {
       this.engine.dispatch(other.session, member.name, text, { dispatchSeq: sent.seq })
       if (continues.length > 0) await this.engine.recover(other.session)
     }
-    const who = `${member.name} in the room "${help.target.title}"`
-    return `${sent.delivered ? `Sent to ${who}.` : `Sent to ${who}; that room is paused, so the request waits until it resumes.`}`
-      + ` Help id: ${help.id}. The reply reaches you on its own — end your turn now; do not poll.`
+    return { member, sent }
+  }
+
+  // The paired mailbox owns retry and receipt delivery. Room owns the addressed turn.
+  private readonly remoteAnswers = new Map<string, ReturnType<typeof Promise.withResolvers<string>>>()
+
+  async receiveMachineHelp(sessionId: SessionId, task: RoomHelpTask): Promise<{ sessionId: string; reply: string }> {
+    const other = await this.ensureLive(sessionId)
+    if (!other.ok) throw Error('执行 Room 不可用。')
+    const key = sessionId + ':' + task.id
+    const answer = Promise.withResolvers<string>()
+    this.remoteAnswers.set(key, answer)
+    try {
+      const delivery = await this.dispatchRoomHelp(other, { id: task.helpId, room: task.sessionId, roomTitle: task.sessionTitle,
+        from: task.sender, remoteRequest: task.id }, task.recipient, task.text, task.op)
+      if (!delivery) throw Error('执行 Room 缺少指定成员或协调者。')
+      return { sessionId, reply: await answer.promise }
+    } finally { this.remoteAnswers.delete(key) }
+  }
+
+  async receiveHelpReceipt(machineId: string, task: RoomHelpTask, receipt: { reply?: string; error?: string }): Promise<void> {
+    const loaded = await this.ensureLive(SessionId(task.sessionId))
+    if (!loaded.ok) throw Error('发起 Room 不可用。')
+    const room = loaded.session, events = room.snapshotEvents()
+    const thread = replayHelps(events).find(h => h.id === task.helpId && h.target.machine?.id === machineId)
+    if (!thread || events.some(e => (e.type === 'room/help-state' || e.type === 'room/help-message') && e.data.remoteRequest === task.id)) return
+    if (receipt.error) {
+      room.append('room/help-state', { help: thread.id, state: 'failed', error: receipt.error, remoteRequest: task.id })
+      await this.ctx.sessions.flush(room)
+    } else {
+      await this.recordHelperMessage(room, thread, { kind: 'reply', text: receipt.reply || '（对方这一轮结束了，没有给出答复）', remoteRequest: task.id })
+    }
   }
 
   /**
@@ -2483,8 +2540,26 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
    * @param outcome - the run's outcome.
    */
   private async helpSettled(room: Session, dispatchSeq: number | undefined, outcome: { readonly state: string; readonly text?: string; readonly error?: string }): Promise<void> {
-    const source = dispatchSeq === undefined ? undefined : room.snapshotEvents().find(event => event.seq === dispatchSeq)
-    if (source?.type !== 'room/dispatch' || source.data.help === undefined) return
+    const events = room.snapshotEvents()
+    const source = events.find(event => event.seq === dispatchSeq)
+    if (source?.type !== 'room/dispatch') return
+    const root = pairedHelpRoot(events, source)
+    if (root?.data.help?.remoteRequest) {
+      const target = root.data.targetIds?.[0]
+      const answer = this.remoteAnswers.get(room.id + ':' + root.data.help.remoteRequest)
+      if (!answer) return
+      if (outcome.state !== 'done') { answer.reject(Error(outcome.error || outcome.state)); return }
+      // The coordinator can finish its first turn after delegating. Each task already
+      // has a correlated Room report. Return the turn that has actually received them all.
+      const rows = replay(events).deliveries ?? []
+      const requests = rows.filter(row => row.task === root.data.id && row.replyTo === target)
+      if (source.data.help && requests.length) return
+      const received = requests.every(row => rows.some(report => report.reportFor === row.id &&
+        (report.dispatchSeq === dispatchSeq || report.status === 'done')))
+      if (received) answer.resolve(outcome.text ?? '')
+      return
+    }
+    if (source.data.help === undefined) return
     const asked = source.data.help
     const loaded = await this.ensureLive(SessionId(asked.room))
     if (!loaded.ok) return
@@ -2568,8 +2643,8 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
   }
 
   /** Journal a helper's question or reply and hand it to the asking member. */
-  private async recordHelperMessage(room: Session, help: RoomHelp, message: { readonly kind: 'question' | 'reply'; readonly text: string; readonly handoff?: string; readonly fallback?: true }): Promise<void> {
-    room.append('room/help-message', { help: help.id, kind: message.kind, text: message.text, ...message.handoff === undefined ? {} : { handoff: message.handoff }, ...message.fallback === undefined ? {} : { fallback: true } })
+  private async recordHelperMessage(room: Session, help: RoomHelp, message: { readonly remoteRequest?: string; readonly kind: 'question' | 'reply'; readonly text: string; readonly handoff?: string; readonly fallback?: true }): Promise<void> {
+    room.append('room/help-message', { help: help.id, kind: message.kind, text: message.text, ...message.remoteRequest ? { remoteRequest: message.remoteRequest } : {}, ...message.handoff === undefined ? {} : { handoff: message.handoff }, ...message.fallback === undefined ? {} : { fallback: true } })
     room.append('room/help-state', { help: help.id, state: message.kind === 'reply' ? 'replied' : 'asking' })
     const events = room.snapshotEvents()
     const state = replay(events)
@@ -3299,7 +3374,8 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     await this.ctx.sessions.flush(loaded.session)
     // A dismissed help request from another room ends that room's thread.
     const asked = relay.intent?.help
-    if (asked !== undefined) {
+    if (asked?.remoteRequest) this.remoteAnswers.get(loaded.session.id + ':' + asked.remoteRequest)?.reject(Error('对方房间没有接这条求助'))
+    else if (asked !== undefined) {
       const asking = await this.ensureLive(SessionId(asked.room))
       if (asking.ok && replayHelps(asking.session.snapshotEvents()).some(entry => entry.id === asked.id)) {
         asking.session.append('room/help-state', { help: asked.id, state: 'failed', error: '对方房间没有接这条求助' })

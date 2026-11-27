@@ -2,16 +2,26 @@ import { createHash, randomUUID } from 'node:crypto'
 import { link, mkdir, readFile, readdir, rename, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-export interface MachineTask {
+interface TaskAddress {
   id: string
   sessionId: string
   sessionTitle: string
-  memberId: string
   sender: string
-  recipient: string
   text: string
-  provider: string
   workspaceId: string
+  sentAt: number
+}
+export interface RoomHelpTask extends TaskAddress {
+  operation: 'help'
+  helpId: string
+  op: 'request' | 'message'
+  recipient?: string
+}
+interface MemberTask extends TaskAddress {
+  roomOnly?: true
+  memberId: string
+  recipient: string
+  provider: string
   cwd?: string
   model?: string
   effort?: string
@@ -19,8 +29,8 @@ export interface MachineTask {
   preset?: string
   instructions?: string
   operation: 'invite' | 'message'
-  sentAt: number
 }
+export type MachineTask = MemberTask | RoomHelpTask
 export interface MachineReceipt {
   receivedAt: number
   finishedAt?: number
@@ -33,6 +43,7 @@ export interface TaskRecord {
   receipt?: MachineReceipt
 }
 export interface MachineOffer {
+  roomHelp?: true
   nativeMembers?: true
   cwd?: string
   workspaceId: string
@@ -55,14 +66,17 @@ function field(value: unknown, max: number, blank = false): value is string {
   return typeof value === 'string' && (blank || !!value.trim()) && value.length <= max
 }
 export function validTask(t: MachineTask): boolean {
+  if (!t || !field(t.id, 200) || !field(t.sessionId, 256) || !field(t.sessionTitle, 400, true) ||
+      !field(t.sender, 100) || !field(t.workspaceId, 256) || !Number.isSafeInteger(t.sentAt) ||
+      !field(t.text, 64000, t.operation === 'invite')) return false
+  if (t.operation === 'help') {
+    return field(t.helpId, 200) && ['request', 'message'].includes(t.op) &&
+      (t.recipient === undefined || field(t.recipient, 100))
+  }
   return (
-    !!t &&
     ['invite', 'message'].includes(t.operation) &&
-    field(t.id, 200) &&
-    field(t.sessionId, 256) &&
-    field(t.sessionTitle, 400, true) &&
+    (t.roomOnly === undefined || t.roomOnly === true) &&
     field(t.memberId, 180) &&
-    field(t.sender, 100) &&
     field(t.recipient, 100) &&
     field(t.provider, 160) &&
     (t.cwd === undefined || field(t.cwd, 4096)) &&
@@ -70,10 +84,7 @@ export function validTask(t: MachineTask): boolean {
     (t.effort === undefined || field(t.effort, 256)) &&
     (t.role === undefined || field(t.role, 256)) &&
     (t.preset === undefined || field(t.preset, 256)) &&
-    (t.instructions === undefined || field(t.instructions, 16000)) &&
-    field(t.text, 64000, t.operation === 'invite') &&
-    field(t.workspaceId, 256) &&
-    Number.isSafeInteger(t.sentAt)
+    (t.instructions === undefined || field(t.instructions, 16000))
   )
 }
 function validReceipt(r: MachineReceipt): boolean {
@@ -264,7 +275,9 @@ export class TaskMailbox {
           }
           await this.change(() => this.save(peer, 'in', { task, receipt }))
         })
-        this.workers.set(peer, run)
+        // The Room schedules its own help turns. A paused Room must not block
+        // invitations or help for another Room on the same peer.
+        if (task.operation !== 'help') this.workers.set(peer, run)
         // Keep later tasks moving after an I/O failure. The durable admission remains for recovery.
         void run.then(
           () => this.release(peer, run),

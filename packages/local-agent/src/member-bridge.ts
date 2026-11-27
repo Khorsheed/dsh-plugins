@@ -71,7 +71,7 @@ const ROOM_TOOLS = [
     inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'room_invite', description: 'Coordinator only: invite a member. When the user specifies a remote machine, pass its machineId from room_read. To assign work immediately, pass the instructions in firstTask. Its result returns to you automatically.',
     inputSchema: { type: 'object', properties: {
-      machineId: { type: 'string', description: 'Optional source machine id from room_read. Omit for this host.' },
+      machineId: { type: 'string', description: 'Optional source machine id from room_read. Omit for this host. A remote invitation creates the member in the remote Room. Use room_help with the returned roomSessionId to ask the team.' },
       provider: { type: 'string' }, name: { type: 'string' }, note: { type: 'string', description: 'What you will wait for before acting on the first task result.' }, role: { type: 'string', description: 'Short public role (≤30 chars) the other members see, e.g. 代码审查.' }, instructions: { type: 'string', description: 'Private instructions only this member reads.' },
       cwd: { type: 'string' }, model: { type: 'string' }, firstTask: { type: 'string' },
       mode: { type: 'string', description: 'The member\'s dsh mode (a host preset id, e.g. dsh-gamedev). Omit to keep this room\'s own mode; "none" for only its own CLI tools.' },

@@ -18,6 +18,6 @@ Status: implemented
 
 ## 后果
 
-来源开发机和来源会话共同定位接收端的一个 Room。在同一来源会话邀请的两名成员共用这个 Room，各自拥有独立的 local-agent 子会话。原 Room 记录两名成员的回复。请求邮箱处理重连后的重复投递。
+来源开发机和来源会话共同定位接收端的一个 Room。跨宿主邀请在这个 Room 创建成员，并返回 Room 的会话 ID。发起端保存关联会话，协调者通过现有的 `room_help` 把问题原文发给接收端协调者。接收端记录收到的求助和成员讨论。协调者分派任务时，由收到该任务各成员回报后的协调者轮次给出答复。配对邮箱把答复送回发起成员，并对重复交换去重。
 
-构建 Room、协作插件、local-agent 及 Kimi Provider 后运行 `pnpm exec tsx packages/collaboration/dev/verify-machine-tasks.mts`。测试使用两个本地宿主和已配置的 Kimi 模型端点。设置 `PROBE_AGENT_PROVIDER=codex` 可以改用 Codex。验收核对成员身份、两条回复和重复投递。
+构建 Room、协作插件、local-agent 和 Kimi Provider 后运行 `pnpm exec tsx packages/collaboration/dev/verify-machine-tasks.mts`。测试在两端分别配置 CLI 协调者，核对两次实际读文件、合并答复和重复投递。设置 `PROBE_KEEP=1` 可以在验收通过后继续体验两个实例，`PROBE_A_PORT` 和 `PROBE_B_PORT` 可指定本地端口。

@@ -59,7 +59,7 @@ export function RoomHelpView({ node, sessionId, roomStore, openSession, linkSess
         <button type="button" className={css.action} aria-expanded={open} onClick={() => { setOpen(value => !value) }}>
           {t(open ? 'help.collapse' : 'help.expand')}
         </button>
-        <button type="button" className={css.action} onClick={() => { openSession(help.target.sessionId as SessionId) }}>{t('help.open')}</button>
+        {!help.target.machine && <button type="button" className={css.action} onClick={() => { openSession(help.target.sessionId as SessionId) }}>{t('help.open')}</button>}
       </div>
       {nudge && (
         <div className={css.nudge}>
@@ -114,7 +114,7 @@ export function RoomHelpReplyView({ node, sessionId, roomStore, openSession, t }
             {t(open ? 'help.collapse' : kind === 'question' ? 'help.reply.expandQuestion' : 'help.reply.expand')}
           </button>
         )}
-        {help !== undefined && <button type="button" className={css.action} onClick={() => { openSession(help.target.sessionId as SessionId) }}>{t('help.open')}</button>}
+        {help !== undefined && !help.target.machine && <button type="button" className={css.action} onClick={() => { openSession(help.target.sessionId as SessionId) }}>{t('help.open')}</button>}
       </div>
       {open && message !== undefined && (
         <div className={css.body}>
@@ -145,7 +145,7 @@ export function RoomHelpRequestView({ node, openSession, t }: RoomHelpRequestVie
           {data.member !== undefined && t('help.card.to', { member: data.member })}
         </span>
         {data.held === true && <span className={css.tag}>{t('help.card.held')}</span>}
-        <button type="button" className={css.action} onClick={() => { openSession(data.room as SessionId) }}>{t('help.card.back')}</button>
+        {!data.remote && <button type="button" className={css.action} onClick={() => { openSession(data.room as SessionId) }}>{t('help.card.back')}</button>}
       </div>
       <p className={css.cardBody} data-folded={long && !open ? 'true' : undefined}>{data.text}</p>
       {long && (

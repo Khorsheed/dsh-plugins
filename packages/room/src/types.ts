@@ -881,7 +881,7 @@ export interface RoomHelpEvent {
    * The helper's session. A room target (`room`) routes through that room:
    * to the named `member`, else to its coordinator.
    */
-  readonly target: { readonly sessionId: string; readonly title: string; readonly room?: true; readonly member?: string }
+  readonly target: { readonly sessionId: string; readonly title: string; readonly machine?: RoomHelpMachine; readonly room?: true; readonly member?: string }
   /** The request as the helper reads it. */
   readonly text: string
   /**
@@ -892,8 +892,14 @@ export interface RoomHelpEvent {
   readonly task?: string
 }
 
+export interface RoomHelpMachine {
+  readonly id: string
+  readonly workspaceId: string
+}
+
 /** An outside session kept on this room's member list (「加入房间成员」): a shortcut for asking it. */
 export interface RoomLinkedSession {
+  readonly machine?: RoomHelpMachine
   readonly sessionId: string
   readonly title: string
   readonly time: number
@@ -915,6 +921,7 @@ export type RoomHelpLinkResult =
 
 /** Where a help request in this room came from (the asking room's thread). */
 export interface RoomHelpOrigin {
+  readonly remoteRequest?: string
   /** The thread id in the asking room. */
   readonly id: string
   readonly room: string
@@ -938,6 +945,7 @@ export interface RoomHelpInEvent extends RoomHelpOrigin {
 
 /** One message on a help thread after the request. */
 export interface RoomHelpMessageEvent {
+  readonly remoteRequest?: string
   readonly help: string
   /**
    * `question`: the helper asks the asker. `reply`: the helper's answer (its
@@ -957,6 +965,7 @@ export type RoomHelpStatus = 'queued' | 'running' | 'asking' | 'replied' | 'fail
 
 /** A help thread changed state. */
 export interface RoomHelpStateEvent {
+  readonly remoteRequest?: string
   readonly help: string
   readonly state: RoomHelpStatus
   readonly error?: string
@@ -1048,7 +1057,7 @@ declare module '@deepseek-ai/dsh-session/types' {
     /** Another room asked this room for help. */
     'room/help-in': RoomHelpInEvent
     /** An outside session joined this room's member list (a shortcut for asking it). */
-    'room/help-link': { readonly sessionId: string; readonly title: string }
+    'room/help-link': { readonly machine?: RoomHelpMachine; readonly sessionId: string; readonly title: string }
     /** It left the list (its own session is untouched). */
     'room/help-unlink': { readonly sessionId: string }
     /** The human dismissed the 加入房间成员 hint for a session. */
@@ -1414,6 +1423,7 @@ export interface RoomInviteRequest {
 
 /** invite receipt. */
 export interface RoomInvitation {
+  readonly roomSessionId?: string
   /** The accepted member name. */
   readonly name: string
   /** True when a first task was supplied and dispatched with the invitation. */

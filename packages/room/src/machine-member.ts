@@ -1,12 +1,24 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { RoomMachineSource } from './types.ts'
 
-export interface PeerTask {
+interface TaskAddress {
   id: string
-  memberId: string
   sessionId: string
   sessionTitle: string
   workspaceId: string
+  sender: string
+  text: string
+  sentAt: number
+}
+export interface RoomHelpTask extends TaskAddress {
+  operation: 'help'
+  helpId: string
+  op: 'request' | 'message'
+  recipient?: string
+}
+export interface MemberTask extends TaskAddress {
+  roomOnly?: true
+  memberId: string
   cwd?: string
   model?: string
   effort?: string
@@ -14,15 +26,13 @@ export interface PeerTask {
   preset?: string
   provider: string
   instructions?: string
-  sender: string
   recipient: string
   operation: 'invite' | 'message'
-  text: string
-  sentAt: number
 }
 interface PeerService {
   sources(): RoomMachineSource[]
-  request(host: string, task: PeerTask): Promise<{ sessionId: string; reply: string }>
+  sendHelp(host: string, task: RoomHelpTask): Promise<void>
+  request(host: string, task: MemberTask): Promise<{ sessionId: string; reply: string }>
 }
 export function machineService(ctx: Context): PeerService | undefined {
   const service = ctx.get('collaborationMachineTasks') as Partial<PeerService> | undefined
@@ -30,6 +40,7 @@ export function machineService(ctx: Context): PeerService | undefined {
   const peer = service as PeerService
   return {
     sources: () => peer.sources().filter(source => typeof source.canInvite === 'boolean'),
+    sendHelp: (host, task) => peer.sendHelp(host, task),
     request: (host, task) => peer.request(host, task),
   }
 }

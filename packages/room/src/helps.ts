@@ -39,7 +39,7 @@ export function replayLinks(events: readonly SessionEvent[]): { readonly linked:
   const linked = new Map<string, RoomLinkedSession>()
   const dismissed = new Set<string>()
   for (const event of events) {
-    if (event.type === 'room/help-link') linked.set(event.data.sessionId, { sessionId: event.data.sessionId, title: event.data.title, time: event.time })
+    if (event.type === 'room/help-link') linked.set(event.data.sessionId, { ...event.data, time: event.time })
     else if (event.type === 'room/help-unlink') linked.delete(event.data.sessionId)
     else if (event.type === 'room/help-nudge-dismissed') dismissed.add(event.data.sessionId)
   }

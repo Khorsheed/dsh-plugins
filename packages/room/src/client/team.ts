@@ -234,7 +234,7 @@ function externalNodes(state: RoomState, members: readonly TeamNode[]): TeamNode
     const done = helps.every(help => help.state === 'replied' || help.state === 'failed')
     nodes.push({
       id, parent: asker?.id ?? coordinator?.id ?? TEAM_ROOT, coordinator: false,
-      member: { name: title, kind: 'cli', invitedBy: 'agent', childSessionId: target.sessionId as NonNullable<RoomMember['childSessionId']> },
+      member: { name: title, kind: 'cli', invitedBy: 'agent', ...target.machine ? {} : { childSessionId: target.sessionId as NonNullable<RoomMember['childSessionId']> } },
       status: done ? 'idle' : helps.some(help => help.state === 'running' || help.state === 'asking') ? 'running' : 'idle',
       tokens: 0, elapsedMs: 0, rounds: helps.length,
       deliveries: helps.slice().reverse().map(help => ({ id: help.id, seq: 0, from: help.fromName, text: help.text, status: helpStatus(help), kind: 'task' as const })),
@@ -245,7 +245,7 @@ function externalNodes(state: RoomState, members: readonly TeamNode[]): TeamNode
     if (groups.has(externalId(entry.sessionId))) continue
     nodes.push({
       id: externalId(entry.sessionId), parent: coordinator?.id ?? TEAM_ROOT, coordinator: false,
-      member: { name: entry.title, kind: 'cli', invitedBy: 'human', childSessionId: entry.sessionId as NonNullable<RoomMember['childSessionId']> },
+      member: { name: entry.title, kind: 'cli', invitedBy: 'human', ...entry.machine ? {} : { childSessionId: entry.sessionId as NonNullable<RoomMember['childSessionId']> } },
       status: 'idle', tokens: 0, elapsedMs: 0, rounds: 0, deliveries: [],
       external: { sessionId: entry.sessionId, linked: true, room: false, done: false, helps: [] },
     })

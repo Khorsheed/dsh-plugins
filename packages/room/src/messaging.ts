@@ -148,6 +148,15 @@ function followUpLabel(events: readonly SessionEvent[], reportFor: string | unde
   return status === undefined ? '' : FOLLOW_UP_LABEL[status] ?? `后台任务 ${status}`
 }
 
+/** The incoming paired-host request whose addressee is handling this task or its reports. */
+export function pairedHelpRoot(events: readonly SessionEvent[], event: Extract<SessionEvent, { type: 'room/dispatch' }>) {
+  const root = event.data.help ? event : event.data.origin === 'report' && event.data.task
+    ? events.find(row => row.type === 'room/dispatch' && row.data.id === event.data.task)
+    : undefined
+  return root?.type === 'room/dispatch' && root.data.help?.remoteRequest &&
+    root.data.targetIds?.some(id => event.data.targetIds?.includes(id)) ? root : undefined
+}
+
 /**
  * The envelope line a delivered message opens with, or undefined for a
  * dispatch without one (legacy journals). Names resolve against the CURRENT
@@ -171,6 +180,12 @@ export function envelopeLine(events: readonly SessionEvent[], seq: number): stri
       // The human's own words need no envelope: an unmarked message is theirs.
       return undefined
     case 'report': {
+      const root = pairedHelpRoot(events, event)
+      if (root) {
+        const sourceId = dispatch.reportFor?.split(':')[1]
+        const sender = nameOf(sourceId)
+        return `【跨宿主求助 · ${sender ?? '成员'}回报】发起方问的是「${root.data.text}」。收齐回报后，直接在这一轮的最终答复中写出合并结果。Room 会自动送回发起方，无需查找对方会话或调用工具回信。`
+      }
       // A follow-up (A④/C②): 【#m12 的后续回报 · 来自 kimi-canvas · 后台任务完成】.
       if (dispatch.followUpOf !== undefined && /^\d+:/.test(dispatch.followUpOf)) {
         const source = Number(dispatch.followUpOf.split(':', 1)[0])

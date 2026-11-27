@@ -129,6 +129,7 @@ export interface RoomHelpReplyData {
 
 /** Chat node data of a help request (or a follow-up on it), in the helper's own session. */
 export interface RoomHelpRequestData {
+  readonly remote?: boolean
   readonly seq: number
   readonly time: number
   readonly help: string
@@ -784,7 +785,7 @@ export const roomHelpInDefinition: ConversationNodeDefinition<RoomHelpRequestDat
     const data = event.data
     return {
       seq: event.seq, time: event.time, help: data.id, room: data.room, roomTitle: data.roomTitle, from: data.from,
-      op: data.op, text: data.text, member: data.member, ...data.held === true ? { held: true } : {},
+      op: data.op, text: data.text, member: data.member, ...data.remoteRequest ? { remote: true } : {}, ...data.held === true ? { held: true } : {},
     }
   },
   update: context => context.state,

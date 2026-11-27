@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
 import RoomService from '../src/index.ts'
+import type { RoomHelpTask } from '../src/machine-member.ts'
 import { mentionedSessions, readHelpSource, turnAnswer } from '../src/help.ts'
 import { createRoom } from './promote.ts'
 import { withRunEntry } from './run-entry-shim.ts'
@@ -103,6 +104,27 @@ describe('cross-session help', () => {
     await vi.waitFor(() => expect(bench.helper.whenIdle).toHaveBeenCalled())
     await new Promise(resolve => setTimeout(resolve, 10))
     expect(bench.thread().filter(event => event.type === 'room/help-message')).toHaveLength(1)
+  })
+
+  it('routes a paired Room follow-up through the same thread and applies each receipt once', async () => {
+    const bench = await boot()
+    const queued: RoomHelpTask[] = []
+    bench.ctx.provide('collaborationMachineTasks', {
+      sources: () => [], request: vi.fn(), sendHelp: async (_id: string, task: RoomHelpTask) => { queued.push(task) },
+    } as never)
+    bench.room.append('room/help-link', { sessionId: 'remote-room', title: 'Mac', machine: { id: 'peer', workspaceId: 'project' } })
+    await bench.service.askHelp({ sessionId: bench.sessionId, session: 'Mac', text: '读取两个文件' }, bench.caller as never)
+    const first = queued[0]!
+    expect(first).toMatchObject({ operation: 'help', op: 'request', sessionId: bench.sessionId, sender: 'dsh' })
+    await bench.service.receiveHelpReceipt('other-peer', first, { reply: '错误来源' })
+    await bench.service.receiveHelpReceipt('peer', first, { reply: '合并结果' })
+    await bench.service.receiveHelpReceipt('peer', first, { reply: '重复投递' })
+    await bench.service.askHelp({ sessionId: bench.sessionId, help: first.helpId, text: '再核对一次' }, bench.caller as never)
+    expect(queued[1]).toMatchObject({ helpId: first.helpId, op: 'message' })
+    expect(queued[1]!.id).not.toBe(first.id)
+    await bench.service.receiveHelpReceipt('peer', queued[1]!, { error: '执行会话已归档' })
+    expect(bench.thread().filter(e => e.type === 'room/help-message').map(e => e.data.text)).toEqual(['合并结果', '再核对一次'])
+    expect(bench.thread().at(-1)?.data).toMatchObject({ state: 'failed', error: '执行会话已归档' })
   })
 
   it('asks the human before the first ask of a session nobody @-mentioned', async () => {

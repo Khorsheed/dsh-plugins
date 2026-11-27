@@ -61,7 +61,7 @@ export function roomInviteTool(backend: RoomInviteToolBackend) {
       + 'tasks with no continuation. room_read lists the invitable providers and modes (it works before '
       + 'the session is a room too); the provider may be its id or the harness name (e.g. claude-code).',
     parameters: {
-      machineId: { type: 'string', description: 'Optional connected execution host ID from room_read machines. Omit for this Room host; the receiver chooses its workspace.' },
+      machineId: { type: 'string', description: 'Optional connected execution host ID from room_read machines. Omit for this host. A remote invitation adds the member to the remote Room. Ask its team with room_help using the returned session id.' },
       provider: {
         type: 'string',
         required: true,
@@ -153,6 +153,7 @@ export function roomInviteTool(backend: RoomInviteToolBackend) {
                   : ''
         return { text: `Could not invite "${args.name}": ${result.error.code}.${hint}` }
       }
+      if (result.value.roomSessionId) return { text: `Member ${result.value.name} joined remote Room ${result.value.roomSessionId}. Use room_help with that session to ask its coordinator.` }
       return {
         text: result.value.pendingFirstTask
           ? `Member ${result.value.name} joined the room and its first task was dispatched.${modeNote(result.value.preset)}`

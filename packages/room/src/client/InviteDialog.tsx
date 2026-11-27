@@ -368,7 +368,7 @@ export function InviteDialog({
   // is the only hard requirement.
   const canSubmit = mode === 'edit'
     ? validName(name) && !(name !== member?.name && existingNames.includes(name))
-    : (!machineId || machine?.canInvite === true) && localAgentAvailable && authenticated.some(row => row.provider === chosen) && validName(name) && !existingNames.includes(name)
+    : (!machineId || machine?.canInvite === true) && localAgentAvailable && authenticated.some(row => row.provider === chosen) && validName(name) && (!!machineId || !existingNames.includes(name))
 
   // The model row: the same control the provider settings cards use. An unset
   // field DISPLAYS the provider's current default dimmed (inherited, never
@@ -474,7 +474,7 @@ export function InviteDialog({
   // A typed name that cannot be saved: invalid (whitespace, @) or another member's.
   const nameProblem = name === '' ? undefined
     : !validName(name) ? 'invite.error.invalid' as const
-      : name !== member?.name && existingNames.includes(name) ? 'invite.error.duplicate' as const
+      : !machineId && name !== member?.name && existingNames.includes(name) ? 'invite.error.duplicate' as const
         : undefined
 
   const rollDice = (): void => {
@@ -754,7 +754,7 @@ export function InviteDialog({
                   value={firstTask}
                   onChange={event => { setFirstTask(event.target.value) }}
                 />
-                <span className={css.hint}>{t('invite.firstTaskHint')}</span>
+                <span className={css.hint}>{t(machineId ? 'invite.remoteFirstTaskHint' : 'invite.firstTaskHint')}</span>
               </label>
             )}
             <details

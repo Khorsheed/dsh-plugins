@@ -133,21 +133,24 @@ export function installTaskLink(
       cachedCatalog = { until: Date.now() + 30_000, value: load() }
     }
     const catalog = await cachedCatalog.value
-    return { ...(room.receiveMachineMember && scope.get('sessionController') ? { nativeMembers: true as const } : {}), workspaceId: ws.id, cwd: ws.path, workspace: ws.name ?? ws.title ?? ws.path, providers: [], ...(catalog ? { catalog } : {}) }
+    return { ...(room.receiveMachineHelp && scope.get('sessionController') ? { roomHelp: true as const } : {}), ...(room.receiveMachineMember && scope.get('sessionController') ? { nativeMembers: true as const } : {}), workspaceId: ws.id, cwd: ws.path, workspace: ws.name ?? ws.title ?? ws.path, providers: [], ...(catalog ? { catalog } : {}) }
   }
   async function accept(id: string, name: string, body: Exchange) {
     if (!validOffer(body?.offer)) throw Error('无效的开发机能力。')
     await recover(id)
     presence.set(id, { name, offer: body.offer, time: Date.now() })
-    return mailbox.accept(id, body, async task => {
+    const confirmed = await mailbox.accept(id, body, async task => {
       const ws = await workspace(id), room = scope.get('room')
       if (!ws || ws.id !== task.workspaceId || !room?.receiveMachineMember) throw Error('本机未向此开发机开放该工作区。')
-      const local = await offer(id)
-      if (!local?.catalog?.providers.some(p => p.provider === task.provider && p.authenticated)) throw Error('执行 Provider 不可用。')
-      const rootPath = await realpath(ws.path)
-      const cwd = await realpath(resolve(rootPath, task.cwd || '.'))
-      const fromRoot = relative(rootPath, cwd)
-      if (fromRoot === '..' || fromRoot.startsWith('..' + sep) || isAbsolute(fromRoot)) throw Error('工作目录应位于所选工作区内。')
+      let cwd: string | undefined
+      if (task.operation !== 'help') {
+        const local = await offer(id)
+        if (!local?.catalog?.providers.some(p => p.provider === task.provider && p.authenticated)) throw Error('执行 Provider 不可用。')
+        const rootPath = await realpath(ws.path)
+        cwd = await realpath(resolve(rootPath, task.cwd || '.'))
+        const fromRoot = relative(rootPath, cwd)
+        if (fromRoot === '..' || fromRoot.startsWith('..' + sep) || isAbsolute(fromRoot)) throw Error('工作目录应位于所选工作区内。')
+      }
       const roomId = createHash('sha256').update(JSON.stringify(['paired-room', id, task.sessionId])).digest('hex')
       const controller = scope.get('sessionController')
       if (!controller) throw Error('会话服务不可用。')
@@ -166,17 +169,30 @@ export function installTaskLink(
           if (created.sessionId !== roomId) throw Error('原会话已迁移。')
         }
       })
+      if (task.operation === 'help') return room.receiveMachineHelp(roomId, task)
       return room.receiveMachineMember(roomId, { ...task, cwd })
     })
+    // Project a finished help receipt before acknowledging it. A lost exchange replays it.
+    for (const key of confirmed) {
+      const entry = await mailbox.outgoing(id, key)
+      if (entry?.task.operation === 'help' && entry.receipt) {
+        await scope.get('room').receiveHelpReceipt(id, entry.task, entry.receipt)
+      }
+    }
+    return confirmed
   }
   const sources = () => [...presence].flatMap(([id, { name, offer, time }]) =>
     offer?.catalog && Date.now() - time < 60_000
-      ? [{ id, name, workspaceId: offer.workspaceId, workspace: offer.workspace, cwd: offer.cwd, providers: offer.catalog.providers, presets: offer.catalog.presets, canInvite: offer.nativeMembers === true }]
+      ? [{ id, name, workspaceId: offer.workspaceId, workspace: offer.workspace, cwd: offer.cwd, providers: offer.catalog.providers, presets: offer.catalog.presets, canInvite: offer.roomHelp === true }]
       : [],
   )
   const service = {
     sources,
-    async request(id: string, task: MachineTask) {
+    async sendHelp(id: string, task: Extract<MachineTask, { operation: 'help' }>) {
+      if (!sources().some(s => s.id === id && s.workspaceId === task.workspaceId && s.canInvite)) throw Error('开发机当前不可用。')
+      await mailbox.enqueue(id, task)
+    },
+    async request(id: string, task: Exclude<MachineTask, { operation: 'help' }>) {
       const prior = await mailbox.outgoing(id, task.id)
       if (
         !prior &&

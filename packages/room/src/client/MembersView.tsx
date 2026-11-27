@@ -278,7 +278,7 @@ export function MembersView({
               <span className={css.linkedAvatar} style={{ '--member-color': memberColor(entry.title) } as CSSProperties} aria-hidden>{entry.title.slice(0, 1)}</span>
               <span className={css.linkedName}>{entry.title}</span>
               <span className={css.linkedTag}>{t('team.external.linked')}</span>
-              <button type="button" className={css.linkedAction} onClick={() => { openSession(entry.sessionId as SessionId) }}>{t('members.linkedOpen')}</button>
+              {!entry.machine && <button type="button" className={css.linkedAction} onClick={() => { openSession(entry.sessionId as SessionId) }}>{t('members.linkedOpen')}</button>}
               {unlinkSession !== undefined && (
                 <button type="button" className={css.linkedAction} onClick={() => { unlinkSession(entry.sessionId) }}>{t('team.external.unlink')}</button>
               )}

@@ -148,26 +148,22 @@ describe('room_invite tool (real composition)', () => {
     expect(requests).toMatchObject([{operation:'invite',sessionId:plain.id,workspaceId:'project',recipient:'reader',provider:'dsh-cli',preset:'writing',cwd:'/home/user/project',model:'m',effort:'high'}])
   })
 
-  it('keeps a remote first task running while the source Room is opened again', async () => {
+  it('links the remote Room once and keeps both remote members there', async () => {
     const { ctx, service } = await boot()
-    const pending = Promise.withResolvers<{ sessionId: string; reply: string }>()
-    const request = vi.fn(async (_id: string, task: { operation: string }) =>
-      task.operation === 'invite' ? { sessionId: 'remote-child', reply: '' } : pending.promise)
+    const request = vi.fn(async () => ({ sessionId: 'remote-room', reply: '' }))
     ctx.provide('collaborationMachineTasks' as never, { sources: () => [{
       id: 'peer', name: 'Mac', workspaceId: 'desk', workspace: 'Desk', canInvite: true,
       providers: [{ provider: 'codex-cli', displayName: 'Codex', authenticated: true }],
-    }], request } as never)
-    const room = ctx.sessions.create(SessionId('paired-first-task'), { meta: {} })
-    expect(await service.invite({ sessionId: room.id, name: 'reader', machineId: 'peer', provider: 'codex-cli', firstTask: 'Read it' })).toMatchObject({ ok: true })
-    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2))
-    try {
-      for (let i = 0; i < 2; i++) {
-        const state = await service.getState({ sessionId: room.id })
-        expect(state).toMatchObject({ ok: true, value: { runs: [expect.objectContaining({ member: 'reader', state: 'running' })] } })
-      }
-    } finally { pending.resolve({ sessionId: 'remote-child', reply: 'read' }) }
-    await vi.waitFor(() => expect(room.snapshotEvents().filter(e => e.type === 'room/speech')).toHaveLength(1))
+    }], request, sendHelp: async () => {} } as never)
+    const room = ctx.sessions.create(SessionId('paired-team'), { meta: {} })
+    for (const name of ['ReaderA', 'ReaderB']) {
+      expect(await service.invite({ sessionId: room.id, name, machineId: 'peer', provider: 'codex-cli', firstTask: 'Read it' }))
+        .toMatchObject({ ok: true, value: { roomSessionId: 'remote-room' } })
+    }
     expect(request).toHaveBeenCalledTimes(2)
+    expect(room.snapshotEvents().filter(e => e.type === 'room/help-link')).toHaveLength(1)
+    expect(room.snapshotEvents().filter(e => e.type === 'room/help').map(e => e.data.target.sessionId)).toEqual(['remote-room', 'remote-room'])
+    expect(room.snapshotEvents().some(e => e.type === 'room/member-added' && e.data.kind === 'cli')).toBe(false)
   })
 
   it('returns a retryable error text on a name collision and an invalid name', async () => {
