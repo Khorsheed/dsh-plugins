@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { IconLayersOutlineRegular, IconGlobeOutlineRegular, IconEllipsisOutlineRegular, IconPlusOutlineRegular, Menu } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconLayersOutlineRegular, IconGlobeOutlineRegular, IconEllipsisOutlineRegular, IconPlusOutlineRegular, Button, Input, Menu } from '@deepseek-ai/dsh-client-ui-primitives'
 import { PanelRoot, PanelHeader, UnderlineTabs } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import { membershipPath, oncePath } from '../member-link.ts'
 import { Connections, MACHINE_SETTINGS_HASH, type ConnectionAdapter, type ConnectionState } from './connections.ts'
@@ -24,7 +24,12 @@ interface ConnectionAction { label: string; run: () => void; disabled?: boolean;
 function MachineOptions({ name, actions }: { name: string; actions: ConnectionAction[] }) {
   const [expanded, setExpanded] = useState(false)
   if (!actions.length) return null
-  return <Menu open={expanded} align="end" dense autoFocus items={actions.map(({ label, disabled, danger }) => ({ id: label, label, disabled: !!disabled, danger: !!danger }))}
+  const rows = actions.map(({ label, disabled, danger }) => ({ id: label, label, disabled: !!disabled, danger: !!danger }))
+  const regular = rows.filter(row => !row.danger)
+  const destructive = rows.filter(row => row.danger)
+  const items = regular.length && destructive.length
+    ? [...regular, { type: 'separator' as const, id: 'connection-actions-divider' }, ...destructive] : rows
+  return <Menu open={expanded} align="end" dense autoFocus items={items}
     onClose={() => setExpanded(false)} onSelect={label => { setExpanded(false); actions.find(action => action.label === label)?.run() }}
     anchor={<button type="button" className={css.moreButton} aria-label={name + '的更多操作'} title="更多操作"
       aria-haspopup="menu" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}><IconEllipsisOutlineRegular size={18} /></button>} />
@@ -235,13 +240,19 @@ export function apply(ctx: any): void {
                       <span>{type}</span>
                       {(joining || (!isCurrent && state !== 'saved')) && <span className={css.status} data-state={state} role="status">{destination.kind === 'bookmark' ? '已保存在本机' : labels[state]}</span>}
                     </div>
-                    {editing === destination.id ? <form className={css.rename} onSubmit={e => { e.preventDefault(); void saveName(destination.id) }}>
-                      <input autoFocus aria-label="连接新名称" value={rename} maxLength={80} onChange={e => setRename(e.target.value)} required />
-                      <button type="submit" disabled={saving}>保存名称</button><button type="button" disabled={saving} onClick={() => setEditing(null)}>取消</button>
+                    {editing === destination.id ? <form className={css.rename}
+                      onSubmit={e => { e.preventDefault(); void saveName(destination.id) }}
+                      onKeyDown={e => { if (e.key === 'Escape' && !e.nativeEvent.isComposing && !saving) { e.preventDefault(); e.stopPropagation(); setEditing(null) } }}>
+                      <Input className={css.renameField!} autoFocus aria-label="连接新名称" value={rename} maxLength={80}
+                        onFocus={e => e.target.select()} onChange={e => setRename(e.target.value)} required />
+                      <span className={css.renameActions}>
+                        <Button variant="outline" size="sm" type="submit" disabled={saving || !rename.trim()}>保存名称</Button>
+                        <Button variant="ghost" size="sm" disabled={saving} onClick={() => setEditing(null)}>取消</Button>
+                      </span>
                     </form> : <strong className={css.machineName}>{destination.name}</strong>}
                     <span className={css.address}>{destination.address}</span>
                   </div>
-                  {canEditConnection && <div className={css.actions}>
+                  {canEditConnection && editing !== destination.id && <div className={css.actions}>
                     {!isCurrent && (destination.kind === 'bookmark' ? <a className={css.bookmarkOpen} href={destination.address} target="_blank" rel="noreferrer">打开分享</a> : <button className={css.open} disabled={saving} onClick={() => attempt(() => open(destination.id))}>{destination.kind === 'share' || membershipPath.test(new URL(destination.address).pathname) ? '进入协作' : '打开开发机'}</button>)}
                     {joining ? secondary.map(action => <button key={action.label} disabled={action.disabled} onClick={action.run}>{action.label}</button>) : <MachineOptions name={destination.name} actions={secondary} />}
                   </div>}

@@ -159,6 +159,31 @@ async function verifyHistoryUI(login: string, sourceSession: string, expected: s
     await page.waitForFunction(() =>
       [...document.querySelectorAll('button')].some((el) => el.textContent === '任务历史 →'),
     )
+    const trigger = '[aria-label="Cloud的更多操作"]'
+    await page.click(trigger)
+    await page.waitForSelector('[role=menuitem]')
+    const renameItem = await page.evaluateHandle(() =>
+      [...document.querySelectorAll<HTMLButtonElement>('[role=menuitem]')].find(el => el.textContent === '重命名')!,
+    )
+    assert.equal(await renameItem.evaluate((el: HTMLElement) => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)')
+    await renameItem.asElement()!.click()
+    const editor = '[aria-label="连接新名称"]'
+    await page.waitForSelector(editor)
+    for (const width of [1440, 390]) {
+      await page.setViewport({ width, height: 950 })
+      const fits = await page.$eval(editor, (el: HTMLInputElement) => {
+        const card = el.closest('section')!.getBoundingClientRect()
+        return [el, ...el.form!.querySelectorAll('button')].every(ctrl => {
+          const rect = ctrl.getBoundingClientRect()
+          return rect.width > 0 && rect.left >= card.left && rect.right <= card.right
+        }) && el.offsetWidth <= 260
+      })
+      assert(fits, 'rename editor and both actions must fit the card')
+    }
+    await page.focus(editor)
+    await page.keyboard.press('Escape')
+    await page.waitForSelector(editor, {hidden:true})
+    await page.setViewport({ width: 1440, height: 1000 })
     await page.evaluate(() =>
       [...document.querySelectorAll('button')].find((el) => el.textContent === '任务历史 →')!.click(),
     )
