@@ -183,7 +183,7 @@ function validName(name: string): boolean {
 
 /** The invite/edit modal card. */
 export function InviteDialog({
-  mode, member, machines, providers: localProviders, presets, sessionPreset, localAgentAvailable: localAvailable, inheritedCwd, existingNames,
+  mode, member, machines, providers: localProviders, presets: localPresets, sessionPreset, localAgentAvailable: localAvailable, inheritedCwd, existingNames,
   browseDirectory, listDirectory, workspaceList, modelSurface, renderHarnessModelPicker, memberModel, memberConfiguration,
   renderMemberModelPicker, readMemberSelection, mainModelDirectory, memberRunning = false, memberRun, memberTools, reloadMemberTools,
   memberRecovery, retryMemberStart, runningBackgroundTasks, onSubmit, onClose, t,
@@ -195,11 +195,8 @@ export function InviteDialog({
   const [machineId, setMachineId] = useState('')
   const remoteExecution = !!machineId || !!member?.machine
   const machine = machines?.find(m => m.id === machineId)
-  const providers: readonly RoomProviderInfo[] | undefined = machineId ? machine?.providers.map(provider => ({
-    provider,
-    displayName: provider === 'dsh-workspace-reader' ? t('invite.workspaceReader') : provider,
-    authenticated: true,
-  })) : localProviders
+  const providers = machineId ? machine?.providers : localProviders
+  const presets = machineId ? machine?.presets : localPresets
   const localAgentAvailable = machineId ? !!machine : localAvailable
   const [provider, setProvider] = useState('')
   const [name, setName] = useState(member?.name ?? '')
@@ -318,7 +315,7 @@ export function InviteDialog({
   const cliPreset = cliPicked ?? roomMode ?? ''
   const someLoggedOut = (providers ?? []).some(entry => !entry.authenticated)
   /** The chosen provider's roster harness name (the harnessModel lookup key). */
-  const chosenHarness = (providers ?? []).find(entry => entry.provider === chosen)?.harness
+  const chosenHarness = remoteExecution ? undefined : (providers ?? []).find(entry => entry.provider === chosen)?.harness
 
   // The model surface follows the chosen provider: a harness without a
   // broker read (or a composition without the family's client half) leaves
@@ -359,7 +356,7 @@ export function InviteDialog({
   // is the only hard requirement.
   const canSubmit = mode === 'edit'
     ? validName(name) && !(name !== member?.name && existingNames.includes(name))
-    : localAgentAvailable && chosen !== '' && validName(name) && !existingNames.includes(name)
+    : (!machineId || machine?.canInvite === true) && localAgentAvailable && authenticated.some(row => row.provider === chosen) && validName(name) && !existingNames.includes(name)
 
   // The model row: the same control the provider settings cards use. An unset
   // field DISPLAYS the provider's current default dimmed (inherited, never
@@ -512,7 +509,7 @@ export function InviteDialog({
       const mainChanged = isMain && mainSelection != null && !sameSelection(mainSelection, mainBaseline)
       const outcome = await onSubmit({
         ...(machineId ? { machineId } : {}),
-        provider: chosen, preset: machineId ? '' : cliPreset, name, role: role.trim(), instructions: instructions.trim(), cwd: machineId ? '' : cwd.trim(), firstTask: firstTask.trim(),
+        provider: chosen, preset: cliPreset, name, role: role.trim(), instructions: instructions.trim(), cwd: machineId ? '' : cwd.trim(), firstTask: firstTask.trim(),
         model: machineId ? '' : model.trim(), modelBaseline, effort: machineId ? '' : effort.trim(), effortBaseline,
         ...pickerChild !== undefined && draftReady ? { memberPicker: true as const } : {},
         ...mainChanged && mainSelection != null ? { mainSelection } : {},
@@ -547,12 +544,13 @@ export function InviteDialog({
             </div>}
             {mode === 'invite' && !!machines?.length && <label className={css.field}>
               <span className={css.label}>{t('invite.machine')}</span>
-              <select className={css.select} value={machineId} onChange={e => { setMachineId(e.target.value); setProvider(''); setModel(''); setEffort('') }}>
+              <select className={css.select} value={machineId} onChange={e => { setMachineId(e.target.value); setCliPreset(undefined); setProvider(''); setModel(''); setEffort('') }}>
                 <option value="">{t('invite.thisHost')}</option>
                 {machines.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
               </select>
               {machine && <span className={css.hint}>{t('invite.executionWorkspace', { name:machine.workspace })}</span>}
             </label>}
+            {machine && !machine.canInvite && <div className={css.hint} role="status">{t('invite.remoteCatalogOnly')}</div>}
             {mode === 'invite' && (
               !localAgentAvailable ? (
                 <div className={css.hint} role="status">{t('invite.facadeMissing')}</div>
@@ -574,7 +572,7 @@ export function InviteDialog({
                 </label>
               )
             )}
-            {mode === 'invite' && !machineId && presets !== undefined && presets.length > 0 && localAgentAvailable && (
+            {mode === 'invite' && presets !== undefined && presets.length > 0 && localAgentAvailable && (
               <label className={css.field}>
                 <span className={css.label}>{t('invite.cliPreset')}</span>
                 <select

@@ -1756,7 +1756,15 @@ export interface RoomProviderInfo {
 }
 
 /** listProviders result: the facade verdict plus the roster. */
-export interface RoomMachineSource { id: string; name: string; workspaceId: string; workspace: string; providers: string[] }
+export interface RoomMachineSource {
+  id: string
+  name: string
+  workspaceId: string
+  workspace: string
+  canInvite: boolean
+  providers: readonly RoomProviderInfo[]
+  presets?: readonly RoomPresetInfo[]
+}
 export interface RoomProviderList {
   readonly machines?: readonly RoomMachineSource[]
   /** False when the local-agent delegation facade is absent (CLI members undispatchable). */

@@ -1,7 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises'
-import { openWorkspaceFile } from './access/workspace-preview.ts'
-import { join, resolve, isAbsolute } from 'node:path'
+import { join } from 'node:path'
 import { taskLinkKey } from './access/guest.ts'
 import { taskHistory } from './task-history.ts'
 import { TaskMailbox, type Exchange, type MachineTask, type MachineOffer } from './task-mailbox.ts'
@@ -22,10 +21,6 @@ interface Presence {
   offer: MachineOffer | null
   time: number
 }
-export interface TaskSource extends MachineOffer {
-  id: string
-  name: string
-}
 const isKey = (value: unknown): value is string => typeof value === 'string' && /^[\w-]{43}$/.test(value)
 const validOffer = (offer: MachineOffer | null) =>
   offer === null ||
@@ -36,7 +31,14 @@ const validOffer = (offer: MachineOffer | null) =>
     offer.workspace.length <= 1024 &&
     Array.isArray(offer.providers) &&
     offer.providers.length <= 100 &&
-    offer.providers.every((p) => typeof p === 'string' && p.length <= 160))
+    offer.providers.every((p) => typeof p === 'string' && p.length <= 160) &&
+    (offer.catalog === undefined || (
+      Array.isArray(offer.catalog?.providers) && offer.catalog.providers.length <= 100 &&
+      offer.catalog.providers.every(p => typeof p?.provider === 'string' && typeof p.displayName === 'string' && typeof p.authenticated === 'boolean') &&
+      (offer.catalog.presets === undefined || (Array.isArray(offer.catalog.presets) && offer.catalog.presets.length <= 1000 &&
+        offer.catalog.presets.every(p => typeof p?.id === 'string' && typeof p.isDefault === 'boolean' &&
+          [p.name, p.description, p.broken].every(value => value === undefined || typeof value === 'string'))))
+    )))
 
 /** A saved owner connection enrolls a scoped peer. Subsequent exchanges use only the pair credential. */
 export function installTaskLink(
@@ -93,56 +95,37 @@ export function installTaskLink(
       : (await registry.read()).machines.find((m) => !m.kind && m.id === id)?.taskWorkspaceId
     return wid ? scope.get('workspaceRegistry')?.get(wid) : undefined
   }
+  let cachedCatalog: { until: number; value: Promise<MachineOffer['catalog']> } | undefined
   async function offer(id: string): Promise<MachineOffer | null> {
-    const ws = await workspace(id),
-      room = scope.get('roomMachineExecutor')
-    if (!ws?.path || !room?.execute) return null
-    return { workspaceId: ws.id, workspace: ws.name ?? ws.title ?? ws.path, providers: ['dsh-workspace-reader'] }
+    const ws = await workspace(id)
+    const room = scope.get('room')
+    if (!ws?.path || !room?.listProviders) return null
+    if (!cachedCatalog || cachedCatalog.until <= Date.now()) {
+      cachedCatalog = { until: Date.now() + 30_000, value: room.listProviders({}).then(({ providers, presets }: NonNullable<MachineOffer['catalog']>) => ({ providers, presets })) }
+    }
+    const catalog = await cachedCatalog.value
+    return { workspaceId: ws.id, workspace: ws.name ?? ws.title ?? ws.path, providers: [], ...(catalog ? { catalog } : {}) }
   }
   async function accept(id: string, name: string, body: Exchange) {
     if (!validOffer(body?.offer)) throw Error('无效的开发机能力。')
     await recover(id)
     presence.set(id, { name, offer: body.offer, time: Date.now() })
-    return mailbox.accept(id, body, async (task) => {
-      const ws = await workspace(id)
-      if (!ws?.path || ws.id !== task.workspaceId) throw Error('此开发机未获准在该工作区执行任务。')
-      const room = scope.get('roomMachineExecutor')
-      if (!room?.execute) throw Error('执行宿主未提供 Room 成员。')
-      return room.execute(id, ws, task, async (relativePath: string) => {
-        const current = await workspace(id)
-        if (current?.id !== ws.id || current.path !== ws.path || !relativePath || isAbsolute(relativePath))
-          throw Error('文件不在授权工作区内。')
-        const handle = await openWorkspaceFile(ws.path, resolve(ws.path, relativePath))
-        try {
-          const stat = await handle.stat()
-          if (!stat.isFile() || stat.size > 256 * 1024) throw Error('仅支持 256 KiB 以内的文本文件。')
-          const buffer = Buffer.alloc(stat.size)
-          let offset = 0
-          while (offset < buffer.length) {
-            const { bytesRead } = await handle.read(buffer, offset, buffer.length - offset, offset)
-            if (!bytesRead) break
-            offset += bytesRead
-          }
-          const text = new TextDecoder('utf-8', { fatal: true }).decode(buffer.subarray(0, offset))
-          if (text.includes('\0')) throw Error('仅支持 UTF-8 文本文件。')
-          return text
-        } finally {
-          await handle.close()
-        }
-      })
+    return mailbox.accept(id, body, async () => {
+      throw Error('此宿主已停用验收成员。请在执行开发机的 Room 中邀请普通成员。')
     })
   }
-  const sources = (): TaskSource[] =>
-    [...presence].flatMap(([id, p]) =>
-      p.offer && Date.now() - p.time < 60_000 ? [{ ...p.offer, id, name: p.name }] : [],
-    )
+  const sources = () => [...presence].flatMap(([id, { name, offer, time }]) =>
+    offer?.catalog && Date.now() - time < 60_000
+      ? [{ id, name, workspaceId: offer.workspaceId, workspace: offer.workspace, providers: offer.catalog.providers, presets: offer.catalog.presets, canInvite: false }]
+      : [],
+  )
   const service = {
     sources,
     async request(id: string, task: MachineTask) {
       const prior = await mailbox.outgoing(id, task.id)
       if (
         !prior &&
-        !sources().some((s) => s.id === id && s.workspaceId === task.workspaceId && s.providers.includes(task.provider))
+        !sources().some((s) => s.id === id && s.workspaceId === task.workspaceId && s.canInvite && s.providers.some(row => row.provider === task.provider && row.authenticated))
       )
         throw Error('开发机离线或已停止接收此类任务。')
       await mailbox.enqueue(id, prior ? { ...task, sentAt: prior.task.sentAt } : task)

@@ -12,6 +12,7 @@ export interface MachineTask {
   text: string
   provider: string
   workspaceId: string
+  preset?: string
   instructions?: string
   operation: 'invite' | 'message'
   sentAt: number
@@ -30,7 +31,12 @@ export interface TaskRecord {
 export interface MachineOffer {
   workspaceId: string
   workspace: string
+  /** Legacy peers use this list to enable invites. Catalog-only hosts send an empty list. */
   providers: string[]
+  catalog?: {
+    providers: { provider: string; displayName: string; authenticated: boolean }[]
+    presets?: { id: string; isDefault: boolean; name?: string; description?: string; broken?: string }[]
+  }
 }
 export interface Exchange {
   offer: MachineOffer | null
@@ -53,6 +59,7 @@ export function validTask(t: MachineTask): boolean {
     field(t.sender, 100) &&
     field(t.recipient, 100) &&
     field(t.provider, 160) &&
+    (t.preset === undefined || field(t.preset, 256)) &&
     (t.instructions === undefined || field(t.instructions, 16000)) &&
     field(t.text, 64000, t.operation === 'invite') &&
     field(t.workspaceId, 256) &&

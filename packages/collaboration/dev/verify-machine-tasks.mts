@@ -1,4 +1,4 @@
-/** Two real DSH hosts, isolated profiles and a deterministic model adapter. */
+/** Two real DSH hosts sharing their local Room catalogs over the paired connection. */
 import assert from 'node:assert/strict'
 import { spawn, execFileSync } from 'node:child_process'
 import { once } from 'node:events'
@@ -21,12 +21,12 @@ async function launch(port: number, name: string) {
     patch = join(profile, 'cordis.patch.yml'),
     workspace = join(home, 'project')
   await mkdir(profile, { recursive: true })
-  await mkdir(join(workspace, 'packages', 'room'), { recursive: true })
-  const version = name + '-' + crypto.randomUUID()
-  await writeFile(join(workspace, 'packages', 'room', 'package.json'), JSON.stringify({ version }))
+  await mkdir(workspace, { recursive: true })
   const deps = {
     '@khorsheed/dsh-room': 'link:' + resolve(pkg, '../room'),
     '@khorsheed/dsh-collaboration': 'link:' + pkg,
+    '@khorsheed/dsh-local-agent': 'link:' + resolve(pkg, '../local-agent'),
+    '@khorsheed/dsh-local-agent-codex': 'link:' + resolve(pkg, '../local-agent-codex'),
   }
   await writeFile(
     join(profile, 'package.json'),
@@ -48,18 +48,12 @@ async function launch(port: number, name: string) {
       name: '@deepseek-ai/dsh-credentials-local'
       config:
         path: ${JSON.stringify(join(home, 'credentials.yaml'))}
-    - id: task-model
-      name: ${JSON.stringify(join(import.meta.dirname, 'task-model.mjs'))}
 - id: ui-settings-general
   config:
     welcomeNoticeVersion: '2026-09-28.1'
 - id: ui-settings-models
   config:
     credentialOnboarding: false
-- id: agent-default-model
-  config:
-    provider: task-lab
-    model: test
 - id: workspace-controller
   config:
     documentsDirectory: ${JSON.stringify(workspace)}
@@ -128,7 +122,7 @@ async function launch(port: number, name: string) {
       assert(result.ok, method + ' ' + result.error?.message)
       return result.value
     }
-    return { call, rpc, login, origin, proc, workspace, version, safeLog }
+    return { call, rpc, login, origin, proc, workspace, safeLog }
   }
   return { start }
 }
@@ -141,7 +135,7 @@ async function until<T>(fn: () => Promise<T | undefined>, label: string, ms = 75
   } while (Date.now() < deadline)
   throw Error('Timed out: ' + label)
 }
-async function verifyHistoryUI(login: string, sourceSession: string, expected: string) {
+async function verifyHistoryUI(login: string) {
   const require = createRequire(new URL('../../game/package.json', import.meta.url))
   const browser = await require('puppeteer-core').launch({
     executablePath: process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -204,18 +198,7 @@ async function verifyHistoryUI(login: string, sourceSession: string, expected: s
       }
     }
     await page.setViewport({ width: 1440, height: 1000 })
-    await page.type(search, sourceSession)
-    await page.waitForFunction(() => document.body.innerText.includes('1 个会话'))
-    await page.evaluate(() => {
-      const row = [...document.querySelectorAll('button')].find((el) => el.querySelector('time'))
-      if (!row) throw Error('missing session')
-      row.click()
-    })
-    await page.waitForFunction((text: string) => document.body.innerText.includes(text), {}, expected)
-    assert(
-      (await page.evaluate(() => document.body.innerText)).includes('Read the version in packages/room/package.json'),
-    )
-    console.log('Verified history search, request and reply, plus dropdown insets at desktop and phone widths.')
+    console.log('Verified the history filters and dropdown insets at desktop and phone widths.')
   } finally {
     await browser.close()
   }
@@ -258,61 +241,22 @@ try {
   const machine = async (h: typeof mac) =>
     until(async () => (await h.rpc('room/listProviders', { request: {} })).machines?.[0], 'machine offer')
   const source: any = await machine(cloud)
-  const ask = async (h: typeof mac, ws: string, source: any, name: string, expected: string) => {
-    const { sessionId } = await h.rpc('session/create', { request: { workspaceId: ws } })
-    const result = await h.rpc('room/invite', {
-      request: {
-        sessionId,
-        provider: 'dsh-workspace-reader',
-        machineId: source.id,
-        name,
-        firstTask: 'Read the version in packages/room/package.json',
-      },
-    })
-    assert(result.ok, JSON.stringify(result.error))
-    const detail = async () =>
-      h.call('/api/collaboration.task-history', {
-        method: 'history',
-        id: source.id,
-        filter: { group: 'out/' + sessionId },
-      })
-    const row: any = await until(async () => {
-      const records = (await detail()).details
-      const record = records?.find((r: any) => r.task.operation === 'message' && r.receipt?.finishedAt)
-      if (record?.receipt.error) throw Error(record.receipt.error)
-      return record
-    }, 'version reply')
-    assert(row.receipt.reply.includes(expected), 'reply did not contain target workspace version')
-    await until(async () => {
-      const state = await h.rpc('room/getState', { request: { sessionId } })
-      return state.ok && state.value.latestSpeechSeq !== undefined ? true : undefined
-    }, 'member speech in originating Room')
-    return { sessionId, execution: row.receipt.sessionId, detail }
+  const checkCatalog = async (receiver: typeof mac, offered: typeof source) => {
+    const local = await receiver.rpc('room/listProviders', { request: {} })
+    assert(local.providers.some((row: {provider: string}) => row.provider === 'codex-local'), 'missing real local-agent provider')
+    assert.deepEqual(offered.providers, local.providers)
+    assert.deepEqual(offered.presets, local.presets)
+    assert.equal(offered.canInvite, false)
   }
-  const first = await ask(cloud, cloudWs, source, 'mac-reader', mac.version)
-  console.log('Verified cloud Room invitation, native Mac session and workspace-file reply.')
-  const old = mac.proc,
-    closed = once(old, 'exit')
+  await checkCatalog(mac, source)
+  const old = mac.proc, closed = once(old, 'exit')
   old.kill('SIGTERM')
   await closed
   mac = await left.start()
-  await delay(4500)
-  const follow = await cloud.rpc('room/postMessage', {
-    request: { sessionId: first.sessionId, text: '@mac-reader Read packages/room/package.json again' },
-  })
-  assert(follow.ok, JSON.stringify(follow.error))
-  await until(async () => {
-    const records = (await first.detail()).details.filter(
-      (r: any) => r.task.operation === 'message' && r.receipt?.reply?.includes(mac.version),
-    )
-    return records.length === 2 && records.every((r: any) => r.receipt.sessionId === first.execution) ? true : undefined
-  }, 'same session after restart')
-  console.log('Verified reconnection and conversation continuity after receiver restart.')
   await cloud.call('/api/collaboration.task-history', { method: 'set-workspace', id: source.id, workspaceId: cloudWs })
-  const cloudSource = await machine(mac)
-  await ask(mac, macWs, cloudSource, 'cloud-reader', cloud.version)
-  console.log('Verified reverse invitation and actual workspace reply.')
-  if (process.env.MACHINE_TASK_BROWSER === '1') await verifyHistoryUI(mac.login, first.sessionId, mac.version)
+  await checkCatalog(cloud, await machine(mac))
+  console.log('Verified native Room catalogs in both directions and reconnection after restart.')
+  if (process.env.MACHINE_TASK_BROWSER === '1') await verifyHistoryUI(mac.login)
 } finally {
   for (const child of children) if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM')
 }

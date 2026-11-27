@@ -3,7 +3,7 @@ import { open, type FileHandle } from 'node:fs/promises'
 import { dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path'
 
 /** Open the canonical registry path without following symlinks during the open itself. */
-export async function openWorkspaceFile(root: string, path: string): Promise<FileHandle> {
+async function openWorkspaceFile(root: string, path: string): Promise<FileHandle> {
   const rel = relative(root, path)
   if (!isAbsolute(root) || !rel || rel === '..' || rel.startsWith('..' + sep) || isAbsolute(rel)) throw Error('outside-workspace')
   const flags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK

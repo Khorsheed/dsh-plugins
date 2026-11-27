@@ -50,7 +50,7 @@ const catalogModules = await Promise.all([
 for (const catalog of catalogModules) {
   for (const type of ROOM_EVENT_TYPES) catalog?.KNOWN_SESSION_EVENT_TYPES?.add(type)
 }
-import { machineService, executeMachineTask } from './machine-member.ts'
+import { machineService } from './machine-member.ts'
 import { composeRoomAgent, deriveSessionPreset, probeAgentPresets, inspectCold, preloadPresetDerivationHost, presetDerivationHost, roomSessionPreset } from './agent-setup.ts'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 // Type-only: pulls the `room/*` SessionEventMap merges.
@@ -353,9 +353,6 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
    */
   constructor(ctx: Context) {
     super(ctx, 'room')
-    ctx.provide('roomMachineExecutor', {
-      execute: executeMachineTask.bind(undefined, ctx),
-    })
     // Resolve the preset-registry module before any resume/create path
     // derives a session preset (a host without the module degrades to no
     // preset).
@@ -1506,17 +1503,21 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       }
       const service = machineService(this.ctx)
       const offered = service?.sources().find(source => source.id === request.machineId)
-      if (!service || !offered?.providers.includes(request.provider)) {
+      if (offered && !offered.canInvite)
+        return { ok: false, error: { code: 'machine-unavailable', message: '请在执行开发机的 Room 中邀请普通成员。' } }
+      if (!service || !offered?.canInvite || !offered.providers.some(row => row.provider === request.provider && row.authenticated)) {
         return { ok: false, error: { code: 'machine-unavailable', message: '执行宿主离线或未提供此成员。' } }
       }
-      if (request.cwd || request.preset || request.model || request.effort) {
+      if (request.cwd || request.model || request.effort) {
         return { ok: false, error: { code: 'machine-unavailable', message: '远端成员使用执行宿主配置的工作区和模型。' } }
       }
+      if (request.preset && !offered.presets?.some(row => row.id === request.preset && !row.broken))
+        return { ok: false, error: { code: 'unknown-preset', preset: request.preset, available: offered.presets?.map(row => row.id) ?? [] } }
       machine = { id: offered.id, name: offered.name, workspaceId: offered.workspaceId, workspace: offered.workspace }
       try {
         await service.request(offered.id, {
           id: memberKey, memberId: memberKey, sessionId: request.sessionId, sessionTitle: this.roomTitle(loaded.session),
-          workspaceId: offered.workspaceId, provider: request.provider, sender: invitedBy === 'human' ? '管理员' : '协调者',
+          workspaceId: offered.workspaceId, provider: request.provider, ...(request.preset ? { preset: request.preset } : {}), sender: invitedBy === 'human' ? '管理员' : '协调者',
           recipient: request.name, operation: 'invite', text: '', sentAt: Date.now(),
         })
       } catch (error) {

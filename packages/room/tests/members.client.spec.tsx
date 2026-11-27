@@ -377,19 +377,22 @@ describe('MembersView', () => {
     await screen.findByText('已邀请 dora 并开始工作')
   })
 
-  it('offers the paired machine without a local provider and submits the receiver workspace implicitly', async () => {
+  it('shows the receiving machine modes and provider auth without offering an unsupported invitation', async () => {
     const providers = { localAgentAvailable: false, providers: [],
-      machines: [{ id: 'peer', name: 'Desk Mac', workspaceId: 'docs', workspace: 'Notes', providers: ['dsh-workspace-reader'] }] }
+      machines: [{ id: 'peer', name: 'Desk Mac', workspaceId: 'docs', workspace: 'Notes', canInvite: false, providers: [{provider:'dsh-cli',displayName:'Remote DSH',authenticated:true}, {provider:'codex-local',displayName:'Codex',authenticated:false}], presets:[{id:'writing',name:'远端写作',isDefault:false}] }] }
     const { face } = await bench({ providers })
     fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     const source = await screen.findByLabelText('成员来源')
     expect((source as HTMLSelectElement).value).toBe('')
     fireEvent.change(source, { target: { value: 'peer' } })
-    await screen.findByText('工作区问答', { selector: 'option' })
+    await screen.findByText('Remote DSH', { selector: 'option' })
+    expect((screen.getByRole('option', { name: /Codex/ }) as HTMLOptionElement).disabled).toBe(true)
+    fireEvent.change(screen.getByRole('option', { name: '远端写作' }).closest('select')!, {target:{value:'writing'}})
     expect(screen.queryByText('工作目录（可选）')).toBeNull()
     fireEvent.change(screen.getByPlaceholderText('ada'), { target: { value: 'reader' } })
     fireEvent.click(screen.getByRole('button', { name: '邀请入队' }))
-    await waitFor(() => expect(face.invite).toHaveBeenCalledWith({ machineId: 'peer', provider: 'dsh-workspace-reader', name: 'reader' }))
+    expect((screen.getByRole('button', {name:'邀请入队'}) as HTMLButtonElement).disabled).toBe(true)
+    expect(face.invite).not.toHaveBeenCalled()
   })
 
   it('omits cwd from the invite when the field is left empty (inherit)', async () => {

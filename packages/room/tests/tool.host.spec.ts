@@ -133,7 +133,7 @@ describe('room_invite tool (real composition)', () => {
 
   it('discovers a connected host from a plain session and sends the invite to that host', async () => {
     const { ctx, service } = await boot()
-    const machine = { id: 'peer', name: 'Desk', workspace: 'Project', workspaceId: 'project', providers: ['dsh-workspace-reader'] }
+    const machine = { id: 'peer', name: 'Desk', workspace: 'Project', workspaceId: 'project', canInvite: true, providers: [{provider:'dsh-cli',displayName:'DSH',authenticated:true}], presets: [{id:'writing', isDefault:false}] }
     const requests: object[] = []
     ctx.provide('collaborationMachineTasks', {
       sources: () => [machine],
@@ -144,8 +144,8 @@ describe('room_invite tool (real composition)', () => {
     const bad = await service.invite({sessionId:plain.id,provider:'kimi-cli',name:'reader',machineId:machine.id})
     expect(bad).toMatchObject({ok:false,error:{code:'machine-unavailable'}})
     expect(requests).toHaveLength(0)
-    expect(await service.invite({sessionId:plain.id,provider:machine.providers[0]!,name:'reader',machineId:machine.id})).toMatchObject({ok:true})
-    expect(requests).toMatchObject([{operation:'invite',sessionId:plain.id,workspaceId:'project',recipient:'reader'}])
+    expect(await service.invite({sessionId:plain.id,provider:'dsh-cli',preset:'writing',name:'reader',machineId:machine.id})).toMatchObject({ok:true})
+    expect(requests).toMatchObject([{operation:'invite',sessionId:plain.id,workspaceId:'project',recipient:'reader',preset:'writing'}])
   })
 
   it('returns a retryable error text on a name collision and an invalid name', async () => {

@@ -12,7 +12,7 @@ const task: MachineTask = {
   sessionTitle: '核对插件版本',
   sender: '管理员',
   recipient: '项目助手',
-  provider: 'dsh-workspace-reader',
+  provider: 'dsh-cli',
   operation: 'message',
   text: 'Which version?',
   sentAt: 100,

@@ -10,14 +10,14 @@ An owner can already open another development machine from the entry. A Room coo
 
 Collaboration handles pairing, the outgoing HTTPS exchange, per-peer workspace grants, durable requests and receipts. The existing owned-machine authorization enrolls a separate credential for the pair. The entry polls the destination while the host runs. Both directions share that connection. Each receiver selects its own workspace independently. Room discovers the optional service at runtime and accepts an optional machine ID through its existing invitation dialog and tool.
 
-The first provider creates a native DSH session and reads UTF-8 files in the selected workspace on macOS and Linux. A follow-up resumes the same execution session. The originating Room owns membership, dispatch and the returned speech. The receiving host owns the execution session and its tool events. Both endpoints record each request and its receipt. The development-machine history groups them by originating session and host direction, with the original question and reply in the detail.
+The receiving host now shares the providers, authentication states and modes from its ordinary Room catalog. Local invitations use the existing local-agent member flow and preset tools. The prototype file reader and its custom provider have been removed. A workspace choice records a directory. Existing records carry no general CLI execution grant.
 
 ## Alternatives considered
 
-A browser relay needs an open browser. A public callback to a local machine requires a reachable address. The outgoing exchange uses the existing destination address and works while the entry is behind NAT.
+The browser relay requires an open page and a callback needs a reachable receiver. The existing outgoing exchange works behind NAT.
 
 ## Consequences
 
-The two plugins can still run independently. Local invitations retain their existing provider path. A receiver restart during execution records an interruption instead of replaying an uncertain operation. A reply arriving after the sender's two-minute wait is available in the task history. Remote CLI providers, editing files and mirroring the full execution log into the originating Room are outside this increment.
+Both machines retain the existing per-session request history and receipts. The original prototype could create an isolated test session and return text. There is currently no receiver binding for normal local-agent invitations over the paired-host channel. The remote inventory is visible with an explicit explanation and the user can invite on the receiving machine. Existing test members cannot silently become ordinary CLI members.
 
-Run the two-host fixture with `pnpm exec tsx packages/collaboration/dev/verify-machine-tasks.mts` after building both packages. Set `MACHINE_TASK_BROWSER=1` to include the browser history checks. The host, sessions and filesystem reads are real. A deterministic model adapter supplies tool calls for the fixture.
+After building both packages, run `pnpm exec tsx packages/collaboration/dev/verify-machine-tasks.mts` to compare both inventories with their receiving Room and check reconnection after restart. Set `MACHINE_TASK_BROWSER=1` to include desktop and phone history controls.
