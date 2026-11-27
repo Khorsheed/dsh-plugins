@@ -689,10 +689,16 @@ export interface RoomModesService {
   subscribe: (listener: () => void) => () => void
 }
 
+/** A client surface can supply member navigation and reuse Room's editor. */
+export interface RoomMembersUi {
+  edit: (sessionId: SessionId, member: string, onClose: () => void) => Promise<ReactNode>
+}
+
 declare module '@deepseek-ai/cordis' {
   interface Context {
     /** The modes at work in a room, provided by @khorsheed/dsh-room's browser half. */
     roomModes: RoomModesService
+    roomMembersUi: RoomMembersUi
   }
 }
 

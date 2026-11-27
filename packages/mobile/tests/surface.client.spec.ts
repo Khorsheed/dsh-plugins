@@ -123,6 +123,23 @@ it('folds the selected chat independently of tab count and restores it for anoth
   expect(chat.hasAttribute('data-mobile-hidden-tab')).toBe(false)
   expect(document.querySelector('[data-test-views]')!.hasAttribute('data-mobile-hidden-tab')).toBe(false)
 })
+it.each(['Members', '成员'])('folds the %s tab only while the mobile member editor is available', label => {
+  const { frame, surface } = fixture()
+  const tabs = frame.querySelector('[role="tablist"]')!
+  tabs.insertAdjacentHTML('beforeend', `<button role="tab" aria-selected="false">${label}</button>`)
+  const members = tabs.lastElementChild!
+  surface.sync(frame)
+  expect(members.hasAttribute('data-mobile-hidden-tab')).toBe(false)
+
+  frame.insertAdjacentHTML('beforeend', '<button data-mobile-member-editor>Manage members</button>')
+  surface.sync(frame)
+  expect(members.hasAttribute('data-mobile-hidden-tab')).toBe(true)
+  expect(frame.querySelector('[data-test-views]')!.hasAttribute('data-mobile-hidden-tab')).toBe(true)
+
+  surface.sync(undefined)
+  expect(members.hasAttribute('data-mobile-hidden-tab')).toBe(false)
+})
+
 it('restyles only the checked Room form and restores its original nodes on desktop', () => {
   const { frame, surface } = fixture()
   frame.insertAdjacentHTML('beforeend', '<div role="presentation"><div role="dialog" aria-modal="true"><div data-member="ada"></div><details><input /></details><button aria-label="Random name">Dice</button></div></div><div role="dialog" aria-modal="true"><input /></div>')

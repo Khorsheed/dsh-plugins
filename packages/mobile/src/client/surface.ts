@@ -1,3 +1,5 @@
+import { roomMembersTab } from './roomActions.ts'
+
 const REQUEST_INSPECTOR_LABELS = new Set(['请求明细', 'Request inspector'])
 const WORKTREE_STATUS_LABELS = new Set(['当前会话的仓库与 worktree 状态', 'Current session repository and worktree status'])
 const WORKTREE_ACTION_LABELS = new Set(['打开改动详情', 'Open the worktrees tab'])
@@ -84,6 +86,13 @@ export class MobileSurface {
         }
         const chat = tabs.querySelector<HTMLElement>('[role="tab"]')
         if (chat?.getAttribute('aria-selected') === 'true') this.mark(chat, 'data-mobile-hidden-tab')
+        // The host does not expose view IDs on tabs. Keep Room's registration
+        // (including its people slot) and fold the duplicate only when the
+        // mobile shortcut offers Room's independent editor.
+        if (frame?.querySelector('[data-mobile-member-editor]')) {
+          const members = roomMembersTab(tabs)
+          if (members) this.mark(members, 'data-mobile-hidden-tab')
+        }
         const trajectory = Array.from(tabs.querySelectorAll<HTMLElement>('[role="tab"]')).find(el => /^(轨迹|Trajectory)$/i.test(el.textContent?.trim() ?? ''))
         if (trajectory && trajectory.getAttribute('aria-selected') !== 'true') this.mark(trajectory, 'data-mobile-hidden-tab')
         const content = views.cloneNode(true) as HTMLElement

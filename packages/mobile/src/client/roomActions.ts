@@ -9,9 +9,14 @@ export function openRoomInvite(doc: Document): boolean {
   if (!button || button.disabled || !doc.documentElement.hasAttribute('data-dsh-mobile')) return false
   button.click(); return true
 }
+export function roomMembersTab(root: ParentNode | null | undefined): HTMLButtonElement | undefined {
+  return [...root?.querySelectorAll<HTMLButtonElement>('button[role="tab"]') ?? []]
+    .find(tab => /^(成员|Members)$/i.test(tab.textContent?.trim() ?? ''))
+}
+
 export async function openRoomMemberSettings(doc: Document, name: string, stillCurrent: () => boolean): Promise<boolean> {
   const root = doc.querySelector('[data-slot="main.conversation"]')
-  const tab = [...root?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? []].find(b => /^(成员|Members)$/i.test(b.textContent?.trim() ?? ''))
+  const tab = roomMembersTab(root)
   if (!root || !tab || tab.disabled || !stillCurrent()) return false
   tab.click()
   return new Promise(resolve => {

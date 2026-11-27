@@ -21,7 +21,7 @@ import { MobileChrome } from './MobileChrome.tsx'
 import { MobilePanels } from './panels.ts'
 import type { MobileChromeInjected } from './MobileChrome.tsx'
 import { MobileQueue } from './MobileQueue.tsx'
-import { MobileRooms, type RoomRemoteFace } from './rooms.ts'
+import { MobileRooms, type RoomMembersUi, type RoomRemoteFace } from './rooms.ts'
 import { MessageMenu } from './messageMenu.ts'
 import { installSheetGestures } from './sheetGestures.ts'
 import { installForegroundRecovery } from './foreground.ts'
@@ -55,6 +55,10 @@ export function apply(ctx: Context): void {
   const connection = ctx.get('connection') as ConnectionHandle
   const rooms = new MobileRooms(() => ctx.get('remote.room' as never) as unknown as RoomRemoteFace | undefined)
   ctx.effect(() => () => rooms.dispose(), 'mobile: room presentation')
+  ctx.inject(['roomMembersUi' as never], scoped => {
+    rooms.setMembersUi(scoped.get('roomMembersUi' as never) as RoomMembersUi | undefined)
+    scoped.effect(() => () => rooms.setMembersUi(undefined), 'mobile: optional Room member editor')
+  })
   const messages = new MessageMenu(document)
   ctx.effect(() => () => messages.dispose(), 'mobile: message actions')
   const navigation = new MobileNavigation()

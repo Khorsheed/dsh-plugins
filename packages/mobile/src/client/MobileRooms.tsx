@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type { NavigationCapabilities } from './navigation.ts'
@@ -16,8 +16,11 @@ export function MobileRoomNavigation({ rooms, navigation, prepareNavigation, t }
   useSyncExternalStore(rooms.subscribe, rooms.getSnapshot)
   const room = current ? rooms.get(current) : undefined
   const [open, setOpen] = useState(false), [error, setError] = useState(false)
+  const [editor, setEditor] = useState<{ sessionId: string; node: ReactNode }>()
   const dialog = useRef<HTMLDialogElement>(null), epoch = useRef(0)
+  const membersUi = rooms.membersUi
   const roomState = room === null ? 'ordinary' : room === undefined ? 'unknown' : 'room'
+  useLayoutEffect(() => { setEditor(undefined) }, [current, membersUi])
   useEffect(() => {
     epoch.current++; setOpen(false); setError(false)
     if (!current) return
@@ -63,9 +66,17 @@ export function MobileRoomNavigation({ rooms, navigation, prepareNavigation, t }
   }, [current, rooms])
   useEffect(() => { if (open) dialog.current?.showModal(); else dialog.current?.close() }, [open])
   const edit = async (name: string) => {
+    if (!current) return
     const generation = epoch.current; close()
-    const ok = await openRoomMemberSettings(document, name, () => epoch.current === generation)
-    if (!ok && epoch.current === generation) { setError(true); setOpen(true) }
+    if (membersUi) {
+      const node = await membersUi.edit(current, name, () => {
+        setEditor(undefined)
+        void rooms.refresh(current, true)
+      }).catch(() => null)
+      if (epoch.current !== generation || rooms.membersUi !== membersUi) return
+      if (node != null) { setEditor({ sessionId: current, node }); return }
+    } else if (await openRoomMemberSettings(document, name, () => epoch.current === generation)) return
+    if (epoch.current === generation) { setError(true); setOpen(true) }
   }
   // The official workspace service is the only navigation writer; it throws synchronously on failure.
   const openChat = (childSessionId: string) => {
@@ -74,7 +85,8 @@ export function MobileRoomNavigation({ rooms, navigation, prepareNavigation, t }
     catch { setError(true); setOpen(true) }
   }
   return <>
-    {room && <button data-mobile-members-open aria-label={t('members')} onClick={() => { setOpen(true); setError(false) }}><MobileIcon name="members"/><small>{room.members.length}</small></button>}
+    {editor?.sessionId === current && editor?.node}
+    {room && <button data-mobile-members-open data-mobile-member-editor={membersUi ? '' : undefined} aria-label={t('members')} onClick={() => { setOpen(true); setError(false) }}><MobileIcon name="members"/><small>{room.members.length}</small></button>}
     {createPortal(<dialog ref={dialog} data-mobile-room-dialog data-mobile-tools-dialog aria-label={t('members')} onClose={() => setOpen(false)}>
       <div data-mobile-tools-handle/>
       <header><strong>{t('members')}</strong><button aria-label={t('done')} onClick={close}><MobileIcon name="close"/></button></header>

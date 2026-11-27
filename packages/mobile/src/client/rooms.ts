@@ -1,3 +1,9 @@
+import type { ReactNode } from 'react'
+
+export interface RoomMembersUi {
+  edit: (sessionId: string, member: string, onClose: () => void) => Promise<ReactNode>
+}
+
 /** Optional Room Remote vocabulary, audited against dsh-room's public wire face.
  * No sibling runtime import, registration, roster persistence or agent execution. */
 export interface MobileMember { name: string; kind: 'main-agent' | 'cli'; provider?: string; instructions?: string; cwd?: string; childSessionId?: string }
@@ -10,6 +16,12 @@ export class MobileRooms {
   private listeners = new Set<() => void>()
   private version = 0
   private alive = true
+  membersUi: RoomMembersUi | undefined
+  setMembersUi(membersUi: RoomMembersUi | undefined) {
+    if (this.membersUi === membersUi) return
+    this.membersUi = membersUi
+    this.notify()
+  }
   constructor(private remote: () => RoomRemoteFace | undefined) {}
   readonly subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn) } }
   readonly getSnapshot = () => this.version
@@ -45,7 +57,11 @@ export class MobileRooms {
     if (previous?.signature === signature) { previous.at = Date.now(); return }
     this.cache.delete(id); this.cache.set(id, { state, at: Date.now(), signature })
     if (this.cache.size > 200) this.cache.delete(this.cache.keys().next().value!)
-    this.version++; for (const fn of this.listeners) fn()
+    this.notify()
+  }
+  private notify() {
+    this.version++
+    for (const listener of this.listeners) listener()
   }
   private async readState(sessionId: string): Promise<MobileRoom> {
     const remote = this.remote()

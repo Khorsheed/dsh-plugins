@@ -42,7 +42,9 @@ import { reloadThroughGateway } from './member-tools-view.ts'
 import { activityCallsDefinition, MemberActivityTail, type MemberActivityTailInjected } from './MemberActivityTail.tsx'
 import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
 import { en, zh } from './locales.ts'
+import { createElement } from 'react'
 import { InviteAgentAction } from './InviteAgentAction.tsx'
+import { MemberEditDialog } from './MemberEditDialog.tsx'
 import { MembersView } from './MembersView.tsx'
 import { RoomComposer, roomInteractionKey, selectRoomComposer } from './RoomComposer.tsx'
 import { ROOM_TASKS_KIND, ROOM_TASKS_TAB_ID, RoomTasksTab, type RoomTasksInjected } from './TasksTab.tsx'
@@ -962,6 +964,15 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
     }, MembersView),
     () => roomChrome.show(mainSessionId(ctx.sessions.list.getSnapshot())),
   )
+  ctx.provide('roomMembersUi', {
+    async edit(sessionId, memberName, onClose) {
+      if (!roomStore.getCached(sessionId)?.members.some(member => member.name === memberName)) {
+        await roomStore.refresh(sessionId)
+      }
+      if (!roomStore.getCached(sessionId)?.members.some(member => member.name === memberName)) return null
+      return createElement(MemberEditDialog, { sessionId, memberName, face: membersFace(sessionId), onClose, t })
+    },
+  })
   ctx.slots.inject('conversation.view', () => {
     membersToggle.setReady(true)
     return () => { membersToggle.setReady(false) }
