@@ -25,7 +25,7 @@ export async function loadRegistry(connections: Connections, signal: AbortSignal
       entryId: state.entry.id,
       currentId: state.entry.id,
       open: (id, settings) => location.assign((id === state.entry.id ? '/' : '/api/collaboration.open?id=' + encodeURIComponent(id)) + (settings ? MACHINE_SETTINGS_HASH : '')),
-      ...(state.taskWorkspaces ? { taskWorkspaces: state.taskWorkspaces, setTaskWorkspace: (id: string, workspaceId: string | null) => update({ action: 'task-workspace', id, workspaceId }) } : {}),
+      ...(state.taskWorkspaces ? { taskWorkspaces: state.taskWorkspaces } : {}),
       admission: (id, signal) => access(id, 'admission', signal),
       destinations: [{ ...state.entry, address: location.origin + '/' }, ...state.machines],
       add: (name, address) => update({ action: 'add', name, address }),

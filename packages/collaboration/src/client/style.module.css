@@ -299,3 +299,9 @@
 }
 
 .taskWorkspace { display: grid; gap: 6px; grid-column: 1 / -1; padding: 0 14px 12px; }
+.fleet .identity .aliasName { grid-column: 2; grid-row: 1; text-align: start; padding: 0; color: inherit; background: transparent; font-size: inherit; font-weight: 600; overflow-wrap: anywhere; }
+.fleet .connectionMeta .pendingGrant { color: var(--accent); }
+.fleet .grantRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 18px; border-top: 1px solid var(--line); }
+.grantRow small { display: block; padding-inline-start: 2em; color: var(--dsw-alias-label-secondary, GrayText); }
+.grantRow button { flex: none; }
+.fleet .destination select { appearance: none; padding-inline: 10px 34px; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%); background-position: calc(100% - 17px) center, calc(100% - 13px) center; background-size: 4px 4px; background-repeat: no-repeat; }

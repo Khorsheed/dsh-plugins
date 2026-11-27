@@ -2398,7 +2398,15 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     // Discovery ranks by the asking agent's workspace; a CLI member has no
     // agent here, so the room's own stands in.
     const address = request.session.trim()
-    const linked = loaded.state.linked?.filter(entry => entry.machine && (entry.sessionId === address || entry.title === address || mentionedSessions(address).includes(entry.sessionId))) ?? []
+    const machines = machineService(this.ctx)?.sources() ?? []
+    const matches = machines.filter(machine => machine.name === address)
+    if (matches.length > 1) return 'Multiple machines have this name. Ask the human which machine they mean.'
+    const linked = loaded.state.linked?.filter(entry => {
+      if (!entry.machine) return false
+      if (entry.sessionId === address || mentionedSessions(address).includes(entry.sessionId)) return true
+      if (matches.length) return entry.machine.id === matches[0]!.id
+      return entry.title === address && !machines.some(machine => machine.id === entry.machine!.id)
+    }) ?? []
     if (linked.length > 1) return 'Multiple connected rooms match. Use the session id from room_read.'
     const remote = linked[0]
     const finder = caller ?? this.ctx.agents.get(room.id)

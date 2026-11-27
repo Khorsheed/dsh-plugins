@@ -52,8 +52,7 @@ export class TargetAccess {
     return value as Grant
   }
 
-  /** The pinned owner grant permits this entry to reconnect with its enrolled task key.
-   * A cookie expiring ends browser access. Explicit disconnect also stops the task link. */
+  /** Bootstrap a saved machine into pairing. An enrolled link uses its own credential. */
   async taskOrigin(machine: Machine): Promise<string | undefined> {
     if (machine.kind) return
     const record = await this.vault.readRecord(targetCredentialKey(machine.id))

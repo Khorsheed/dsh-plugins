@@ -3,14 +3,17 @@ import { mkdir, readFile, readdir, realpath, rename, writeFile } from 'node:fs/p
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { taskLinkKey } from './access/guest.ts'
 import { TaskMailbox, type Exchange, type MachineTask, type MachineOffer } from './task-mailbox.ts'
-import type { MachineRegistry } from './registry.ts'
+import { grantAction, grantWire, outgoingStatus, receiveGrant, validWire, type GrantRecord } from './task-grants.ts'
+import type { Machine, MachineRegistry } from './registry.ts'
 import type { TargetAccess } from './target-access.ts'
 
 const peerPath = '/collaboration/task-exchange'
 const pairPath = '/api/collaboration.task-pair'
 const maxBody = 2_000_000
 const peerId = (key: string) => createHash('sha256').update(key).digest('hex')
-interface Peer {
+interface Peer extends GrantRecord {
+  alias?: string
+  hidden?: boolean
   id: string
   name: string
   workspaceId?: string
@@ -80,7 +83,9 @@ export function installTaskLink(
     if (!/^[a-f0-9]{64}$/.test(id)) return
     try {
       const peer: Peer = JSON.parse(await readFile(join(peers, id), 'utf8'))
-      if (peer.nativeMembers !== true) delete peer.workspaceId
+      if (peer.nativeMembers === true && peer.workspaceId) peer.taskWorkspaceId = peer.workspaceId
+      delete peer.workspaceId
+      if (peer.nativeMembers !== true) delete peer.taskWorkspaceId
       return peer
     } catch (e: any) {
       if (e.code !== 'ENOENT') throw e
@@ -103,16 +108,28 @@ export function installTaskLink(
     }
     return (await Promise.all(files.map(readPeer))).filter((p): p is Peer => !!p)
   }
-  async function workspace(id: string) {
-    const reverse = await readPeer(id)
-    const wid = reverse
-      ? reverse.workspaceId
-      : (await registry.read()).machines.find((m) => !m.kind && m.id === id)?.taskWorkspaceId
-    return wid ? scope.get('workspaceRegistry')?.get(wid) : undefined
+  const savedMachine = async (id: string) => (await registry.read(true)).machines.find(m => !m.kind && m.id === id)
+  const record = async (id: string) => await readPeer(id) ?? await savedMachine(id)
+  function workspaceOf(row?: GrantRecord) {
+    return row?.taskWorkspaceId ? scope.get('workspaceRegistry')?.get(row.taskWorkspaceId) : undefined
+  }
+  async function change(id: string, update: (row: Peer | Machine) => boolean) {
+    return configChange(async () => {
+      const reverse = await readPeer(id)
+      if (!reverse) return registry.changePair(id, update)
+      if (update(reverse)) await savePeer(reverse)
+    })
+  }
+  async function batchFor(id: string) {
+    const row = await record(id)
+    const batch = await mailbox.send(id, await offer(id))
+    const ws = workspaceOf(row)
+    if (row) batch.grants = grantWire(row, ws?.name ?? ws?.title ?? ws?.path)
+    return batch
   }
   let cachedCatalog: { until: number; value: Promise<MachineOffer['catalog']> } | undefined
   async function offer(id: string): Promise<MachineOffer | null> {
-    const ws = await workspace(id)
+    const ws = workspaceOf(await record(id))
     const room = scope.get('room')
     if (!ws?.path || !room?.listProviders) return null
     if (!cachedCatalog || cachedCatalog.until <= Date.now()) {
@@ -138,9 +155,20 @@ export function installTaskLink(
   async function accept(id: string, name: string, body: Exchange) {
     if (!validOffer(body?.offer)) throw Error('无效的开发机能力。')
     await recover(id)
-    presence.set(id, { name, offer: body.offer, time: Date.now() })
+    let row = await record(id)
+    const wire = body.grants
+    if (wire !== undefined) {
+      if (!validWire(wire)) throw Error('无效的授权状态。')
+      if (!row?.grants?.remote || wire.revision > row.grants.remote.revision) {
+        await change(id, current => receiveGrant(current, wire))
+        row = await record(id)
+      }
+    }
+    const remote = row?.grants?.remote
+    const usable = !remote || outgoingStatus(row?.grants) === 'granted' && body.grants?.revision === remote.revision
+    presence.set(id, { name: (row as Peer | undefined)?.alias || row?.name || name, offer: usable ? body.offer : null, time: Date.now() })
     const confirmed = await mailbox.accept(id, body, async task => {
-      const ws = await workspace(id), room = scope.get('room')
+      const ws = workspaceOf(await record(id)), room = scope.get('room')
       if (!ws || ws.id !== task.workspaceId || !room?.receiveMachineMember) throw Error('本机未向此开发机开放该工作区。')
       let cwd: string | undefined
       if (task.operation !== 'help') {
@@ -277,7 +305,7 @@ export function installTaskLink(
           }
           const batch = JSON.parse(Buffer.concat(parts).toString('utf8'))
           const confirmed = await accept(peer.id, peer.name, batch)
-          const response = await mailbox.send(peer.id, await offer(peer.id))
+          const response = await batchFor(peer.id)
           response.confirmed = confirmed
           res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(response))
         } catch {
@@ -287,12 +315,12 @@ export function installTaskLink(
     }),
   )
   const confirmations = new Map<string, string[]>()
-  async function sync(machine: { id: string; address: string; name: string }, entryName: string) {
+  async function sync(machine: Machine, entryName: string) {
     const id = machine.id,
       origin = new URL(machine.address).origin,
       key = await taskLinkKey(root, id, origin)
     await recover(id)
-    const batch = await mailbox.send(id, await offer(id))
+    const batch = await batchFor(id)
     batch.confirmed = confirmations.get(id) ?? []
     const post = (path: string, headers: Record<string, string>, body: unknown) =>
       fetch(origin + path, {
@@ -305,6 +333,7 @@ export function installTaskLink(
     let response = await post(peerPath, { authorization: 'DSH-Task ' + key }, batch)
     if (response.status === 401) {
       await response.body?.cancel()
+      if (machine.paired) return
       const carrier = await access()?.carrier(id)
       if (!carrier || carrier.origin !== origin) return
       const enrolled = await post(pairPath, { cookie: carrier.cookie }, { key, name: entryName })
@@ -320,18 +349,19 @@ export function installTaskLink(
       return
     }
     confirmations.set(id, await accept(id, machine.name, await response.json()))
+    if (!machine.paired) await registry.changePair(id, row => { row.paired = true; return true })
   }
   let running = false
   async function tick() {
     if (running || controller.signal.aborted) return
     running = true
     try {
-      const { entry, machines } = await registry.read()
+      const { entry, machines } = await registry.read(true)
       await Promise.allSettled(
         machines
           .filter((m) => !m.kind)
           .map(async (machine) => {
-            if (!(await access()?.taskOrigin(machine))) {
+            if (!machine.paired && !(await access()?.taskOrigin(machine))) {
               presence.delete(machine.id)
               return
             }
@@ -359,29 +389,46 @@ export function installTaskLink(
     fetch: async (req: Request) => {
       try {
         if (req.headers.get('content-type') !== 'application/json') return new Response(null, { status: 415 })
-        const { id, method, workspaceId } = await req.json()
-        if (method === 'peers') return Response.json({ peers: await reversePeers() })
-        const reverse = await readPeer(id)
-        if (!reverse && !(await registry.read()).machines.some((m) => !m.kind && m.id === id))
-          return new Response(null, { status: 404 })
-        if (method === 'set-workspace' && reverse) {
-          if (
-            workspaceId !== null &&
-            (typeof workspaceId !== 'string' || !scope.get('workspaceRegistry')?.get(workspaceId)?.path)
-          )
-            return new Response(null, { status: 400 })
-          await configChange(async () => {
-            const peer = await readPeer(id)
-            if (!peer) throw Error()
-            if (workspaceId === null) delete peer.workspaceId
-            else { peer.workspaceId = workspaceId; peer.nativeMembers = true }
-            await savePeer(peer)
-          })
-          return Response.json({ ok: true })
+        const { id, method, workspaceId, alias, term, remoteTerm } = await req.json()
+        if (method === 'peers') {
+          const reverse = await reversePeers(), saved = (await registry.read(true)).machines.filter(m => !m.kind && m.paired && !m.hidden)
+          return Response.json({ peers: [...reverse, ...saved].map(row => {
+            const contact = presence.get(row.id)
+            return { id: row.id, name: ('alias' in row && row.alias) || row.name, hidden: row.hidden === true,
+              workspaceId: row.taskWorkspaceId, decision: row.grants?.decision, term: row.grants?.term ?? 0,
+              outgoing: !row.grants?.remote && contact?.offer ? 'granted' : outgoingStatus(row.grants),
+              remoteWorkspace: row.grants?.remote?.workspace ?? contact?.offer?.workspace, remoteTerm: row.grants?.remote?.term,
+              supported: !!row.grants?.remote, online: !!contact && Date.now() - contact.time < 60000 }
+          }) })
         }
-        return new Response(null, { status: 400 })
-      } catch {
-        return new Response(null, { status: 400 })
+        if (typeof id !== 'string' || !await record(id)) return new Response(null, { status: 404 })
+        if (['rename', 'hide', 'restore'].includes(method)) {
+          if (!await readPeer(id)) throw Error('请通过开发机入口管理。')
+          await change(id, row => {
+            if (method === 'rename') {
+              if (typeof alias !== 'string' || !alias.trim() || alias.trim().length > 80) throw Error('备注名须为 1 至 80 个字符。')
+              const peer = row as Peer
+              peer.alias = alias.trim()
+              const contact = presence.get(id)
+              if (contact) contact.name = alias.trim()
+            } else row.hidden = method === 'hide'
+            return true
+          })
+        } else {
+          const action = method === 'set-workspace' ? workspaceId === null ? 'revoke' : 'allow' : method
+          if (!['request', 'release', 'allow', 'deny', 'revoke'].includes(action)) throw Error('不支持的操作。')
+          if (action === 'allow' && (typeof workspaceId !== 'string' || !scope.get('workspaceRegistry')?.get(workspaceId)?.path)) throw Error('请选择有效的本机工作区。')
+          await change(id, row => {
+            if (action === 'release' && remoteTerm !== undefined && remoteTerm !== row.grants?.remote?.term) throw Error('对端授权已变化，请刷新。')
+            if (term !== undefined && term !== (row.grants?.term ?? 0)) throw Error('授权已变化，请刷新。')
+            grantAction(row, action, workspaceId)
+            if (action === 'release') { const p = presence.get(id); if (p) p.offer = null }
+            return true
+          })
+        }
+        return Response.json({ ok: true })
+      } catch (error) {
+        return Response.json({ error: error instanceof Error ? error.message : '操作失败。' }, { status: 400 })
       }
     },
   })

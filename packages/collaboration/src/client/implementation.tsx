@@ -7,6 +7,7 @@ import css from './style.module.css'
 import { loadRegistry, loadView } from './registry-client.ts'
 import { applyPeople } from './people-ui.tsx'
 import { machineTasks, type TaskPeer } from './task-peers.ts'
+import { MachineGrants } from './MachineGrants.tsx'
 import { MachineAccess, MembershipPanel } from './members-ui.tsx'
 
 export interface CollaborationUi {
@@ -149,7 +150,7 @@ export function apply(ctx: any): void {
         if (!controller.signal.aborted) setReverse(result.peers)
       }, () => {})
       void load()
-      const timer = setInterval(() => { if (!document.hidden) void load() }, 30000)
+      const timer = setInterval(() => { if (!document.hidden) void load() }, 3500)
       return () => { controller.abort(); clearInterval(timer) }
     }, [status, peerRevision])
     const joining = section === 'received'
@@ -157,8 +158,11 @@ export function apply(ctx: any): void {
     const current = snapshot.currentId ? snapshot.destinations.find(d => d.id === snapshot.currentId)
       : snapshot.destinations.find(d => !d.kind && d.address === location.origin + '/')
     const local = current ?? { id: 'current', name: '当前开发机', address: location.origin + '/' }
+    const peersById = new Map(reverse.map(p => [p.id, p]))
+    const reverseOnly = reverse.filter(p => !p.hidden && !snapshot.destinations.some(d => d.id === p.id))
+    const refresh = () => refreshPeers(n => n + 1)
     const destinations = joining ? snapshot.destinations.filter(d => d.kind)
-      : [local, ...(viewMode ? [] : snapshot.destinations.filter(d => !d.kind && d.id !== local.id))]
+      : [local, ...(viewMode ? [] : snapshot.destinations.filter(d => !d.kind && d.id !== local.id)), ...reverseOnly.map(p => ({id: p.id, name: p.name, address: '', kind: undefined}))]
     const [name, setName] = useState(''), [address, setAddress] = useState(''), [error, setError] = useState('')
     let oneTime = true
     try { oneTime = oncePath.test(new URL(address).pathname) } catch { /* The invitation may still be incomplete. */ }
@@ -171,7 +175,11 @@ export function apply(ctx: any): void {
     const saveName = async (id: string) => {
       if (saving) return
       setSaving(true)
-      try { await connections.rename(id, rename); setEditing(null); setError('') }
+      try {
+        if (reverseOnly.some(p => p.id === id)) { await machineTasks({ method: 'rename', id, alias: rename }); refresh() }
+        else await connections.rename(id, rename)
+        setEditing(null); setError('')
+      }
       catch (error) { setError(error instanceof Error ? error.message : '保存名称失败，请重试。') }
       finally { setSaving(false) }
     }
@@ -203,36 +211,37 @@ export function apply(ctx: any): void {
         {section === 'members' ? <MembershipPanel ctx={ctx} onOpenSettings={() => setSection('connections')} /> :
         <div className={`${css.content} ${css.dashboard} ${joining ? '' : css.fleet}`} data-collaboration-manager>
           <section className={css.directory} aria-label={joining ? '收到的邀请' : '开发机列表'}>
-            <div className={css.listHeading}><h3 className={css.sectionTitle}>{joining ? '收到的邀请' : '开发机列表'} <span>{destinations.length + (joining ? 0 : reverse.length)}{joining ? '' : ' 台'}</span></h3>
+            <div className={css.listHeading}><h3 className={css.sectionTitle}>{joining ? '收到的邀请' : '开发机列表'} <span>{destinations.length}{joining ? '' : ' 台'}</span></h3>
               {!joining && !viewMode && <button ref={addButton} className={css.addButton} type="button" aria-expanded={adding} onClick={() => { setAdding(!adding); setName(''); setAddress(''); setError(''); setNotice('') }}><IconPlusOutlineRegular size={15} />添加开发机</button>}
             </div>
-            {!joining && adding && setup}
+            {!joining && adding && <>{setup}{reverse.filter(p => p.hidden).map(p => <button key={p.id} type="button" onClick={() => void attempt(async () => { await machineTasks({ method: 'restore', id: p.id }); refresh() })}>恢复「{p.name}」入口</button>)}</>}
             {joining && !destinations.length && <p>加入后，可以从这里再次打开分享。</p>}
             <div className={css.list}>
               {destinations.map(destination => {
                 const state = snapshot.statuses[destination.id]?.state ?? 'saved'
                 const isCurrent = !joining && destination.id === local.id
+                const peer = peersById.get(destination.id)
+                const pairedOnly = !destination.address
+                const machine = !joining && !isCurrent && !destination.kind
                 const canEditConnection = !viewMode && (destination.id !== local.id || !!current)
-                const type = isCurrent ? '当前开发机' : membershipPath.test(new URL(destination.address).pathname) ? '已加入的分享' : destination.kind ? destinationTypes[destination.kind] : '远端开发机'
+                const membership = !!destination.address && membershipPath.test(new URL(destination.address).pathname)
+                const type = isCurrent ? '当前开发机' : membership ? '已加入的分享' : destination.kind ? destinationTypes[destination.kind] : '远端开发机'
                 const secondary: ConnectionAction[] = []
                 if (canEditConnection) {
-                  if (!isCurrent && destination.kind !== 'bookmark') secondary.push({ label: '检查连接', disabled: saving || state === 'checking',
+                  if (joining && destination.kind !== 'bookmark') secondary.push({ label: '检查连接', disabled: saving || state === 'checking',
                     run: () => void attempt(() => connections.check(destination.id)) })
-                  if (connections.canAuthorize(destination.id)) secondary.push(
-                    { label: '授权连接', disabled: saving, run: () => { setAuthorizing(destination.id); setLoginUrl(''); setError('') } },
-                    { label: '断开授权', disabled: saving, danger: true, run: () => void attempt(async () => {
-                      setSaving(true); try { await connections.disconnect(destination.id) } finally { setSaving(false) }
-                    }) },
-                  )
-                  if (connections.canRename(destination.id)) secondary.push({ label: '重命名', disabled: saving, run: () => { setEditing(destination.id); setRename(destination.name) } })
-                  if (connections.canRemove(destination.id)) secondary.push({ label: membershipPath.test(new URL(destination.address).pathname) ? '退出协作' : '移除连接',
-                    disabled: saving, danger: true, run: () => void attempt(async () => { await connections.remove(destination.id); setNotice(membershipPath.test(new URL(destination.address).pathname) ? '已退出协作。' : '已移除「' + destination.name + '」。') }) })
+                  if (!machine && connections.canRename(destination.id)) secondary.push({ label: '重命名', disabled: saving, run: () => { setEditing(destination.id); setRename(destination.name) } })
+                  if (pairedOnly || connections.canRemove(destination.id)) secondary.push({ label: membership ? '退出协作' : machine ? '从本机列表移除' : '移除连接',
+                    disabled: saving, danger: true, run: () => void attempt(async () => { if (machine && !window.confirm('从本机列表移除此入口？本机保存的 Web 登录将清除；已有 agent 授权可在对应行单独撤销。')) return
+                      if (pairedOnly) await machineTasks({ method: 'hide', id: destination.id })
+                      else await connections.remove(destination.id)
+                      refresh(); setNotice(membership ? '已退出协作。' : '已移除「' + destination.name + '」。') }) })
                 }
                 return <section key={destination.id} className={css.destination} data-current={isCurrent} data-connection-id={destination.id}>
                   <div className={css.identity}>
                     <span className={css.initial} aria-hidden="true">{joining ? Array.from(destination.name)[0] : isCurrent ? <IconLayersOutlineRegular size={22} /> : <IconGlobeOutlineRegular size={22} />}</span>
                     <div className={css.connectionMeta}>
-                      <span>{type}</span>
+                      <span>{type}</span>{peer?.decision === 'pending' && <span className={css.pendingGrant}>待处理请求</span>}
                       {(joining || (!isCurrent && state !== 'saved')) && <span className={css.status} data-state={state} role="status">{destination.kind === 'bookmark' ? '已保存在本机' : labels[state]}</span>}
                     </div>
                     {editing === destination.id ? <form className={css.rename}
@@ -244,15 +253,23 @@ export function apply(ctx: any): void {
                         <Button variant="outline" size="sm" type="submit" disabled={saving || !rename.trim()}>保存名称</Button>
                         <Button variant="ghost" size="sm" disabled={saving} onClick={() => setEditing(null)}>取消</Button>
                       </span>
-                    </form> : <strong className={css.machineName}>{destination.name}</strong>}
-                    <span className={css.address}>{destination.address}</span>
+                    </form> : machine && canEditConnection ? <button className={css.aliasName} title="设置本机备注名" aria-label={'设置备注名：' + destination.name} onClick={() => { setEditing(destination.id); setRename(destination.name) }}>{destination.name}</button> : <strong className={css.machineName}>{destination.name}</strong>}
+                    <span className={css.address}>{peer ? (peer.online ? '已连接' : '离线') : destination.address}</span>
                   </div>
                   {canEditConnection && editing !== destination.id && <div className={css.actions}>
-                    {!isCurrent && (destination.kind === 'bookmark' ? <a className={css.bookmarkOpen} href={destination.address} target="_blank" rel="noreferrer">打开分享</a> : <button className={css.open} disabled={saving} onClick={() => attempt(() => open(destination.id))}>{destination.kind === 'share' || membershipPath.test(new URL(destination.address).pathname) ? '进入协作' : '打开开发机'}</button>)}
+                    {!isCurrent && !pairedOnly && (destination.kind === 'bookmark' ? <a className={css.bookmarkOpen} href={destination.address} target="_blank" rel="noreferrer">打开分享</a> : <button className={css.open} disabled={saving} onClick={() => attempt(async () => {
+                      if (machine && connections.canAuthorize(destination.id)) {
+                        await connections.check(destination.id)
+                        const status = connections.getSnapshot().statuses[destination.id]
+                        if (status?.state === 'sign-in-required') { setAuthorizing(destination.id); setLoginUrl(''); return }
+                        if (status?.state !== 'authenticated') throw Error(status?.detail ?? '无法打开开发机。')
+                      }
+                      open(destination.id)
+                    })}>{destination.kind === 'share' || membership ? '进入协作' : '打开开发机'}</button>)}
                     {joining ? secondary.map(action => <button key={action.label} disabled={action.disabled} onClick={action.run}>{action.label}</button>) : <MachineOptions name={destination.name} actions={secondary} />}
                   </div>}
                   {snapshot.statuses[destination.id]?.detail && <p>{snapshot.statuses[destination.id]?.detail}</p>}
-                  {isCurrent ? <MachineAccess ctx={ctx} /> : !joining && <RemoteMachineAccess connections={connections} id={destination.id} status={state}
+                  {isCurrent ? <MachineAccess ctx={ctx} /> : !joining && !peer && !pairedOnly && <RemoteMachineAccess connections={connections} id={destination.id} status={state}
                     manage={() => void attempt(async () => {
                       if (connections.canAuthorize(destination.id)) {
                         await connections.check(destination.id)
@@ -262,44 +279,20 @@ export function apply(ctx: any): void {
                       }
                       open(destination.id, true)
                     })} />}
-                  {!joining && !isCurrent && !destination.kind && connections.taskWorkspaces && <label className={css.taskWorkspace}>
-                    为此开发机运行成员的工作区
-                    <select aria-label={destination.name + '的本机任务工作区'} value={destination.taskWorkspaceId ?? ''} disabled={saving}
-                      onChange={e => { const id = e.currentTarget.value || null; setSaving(true)
-                        void attempt(() => connections.setTaskWorkspace(destination.id, id)).finally(() => setSaving(false))
-                      }}>
-                      <option value="">不接收</option>
-                      {destination.taskWorkspaceId && !connections.taskWorkspaces.some(w => w.id === destination.taskWorkspaceId)
-                        && <option value={destination.taskWorkspaceId} disabled>原工作区已移除</option>}
-                      {connections.taskWorkspaces.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
-                    </select>
-                  </label>}
+                  {machine && peer && connections.taskWorkspaces && <MachineGrants peer={{ ...peer, name: destination.name }} workspaces={connections.taskWorkspaces} refresh={refresh} />}
                   {authorizing === destination.id && <form className={css.form} onSubmit={e => {
                     e.preventDefault()
                     if (saving) return
                     const submitted = loginUrl; setLoginUrl(''); setSaving(true)
                     void attempt(async () => { try { await connections.authorize(destination.id, submitted); setAuthorizing(null) } finally { setSaving(false) } })
                   }}>
-                    <p>使用目标开发机的启动登录链接授权此入口管理会话、文件和模型设置。</p>
+                    <p>粘贴目标开发机的启动登录链接，以打开它的 Web 工作区。</p>
                     <label>目标启动登录链接<input autoFocus aria-label="目标启动登录链接" type="password" autoComplete="off" value={loginUrl} onChange={e => setLoginUrl(e.target.value)} maxLength={4096} required /></label>
-                    <div className={css.formActions}><button type="button" disabled={saving} onClick={() => { setAuthorizing(null); setLoginUrl('') }}>取消授权</button>
-                      <button type="submit" className={css.submit} disabled={saving}>确认授权</button></div>
+                    <div className={css.formActions}><button type="button" disabled={saving} onClick={() => { setAuthorizing(null); setLoginUrl('') }}>取消</button>
+                      <button type="submit" className={css.submit} disabled={saving}>登录开发机</button></div>
                   </form>}
                 </section>
               })}
-              {!joining && reverse.map(peer => <section key={peer.id} className={css.destination}>
-                <strong className={css.machineName}>{peer.name}</strong><small>已关联的开发机</small>
-                <label className={css.taskWorkspace}>为此开发机运行成员的工作区
-                  <select disabled={saving || !connections.taskWorkspaces} value={peer.workspaceId ?? ''} onChange={event => {
-                    const workspaceId = event.target.value || null
-                    setSaving(true)
-                    void attempt(async () => {
-                      await machineTasks({ method: 'set-workspace', id: peer.id, workspaceId })
-                      refreshPeers(revision => revision + 1)
-                    }).finally(() => setSaving(false))
-                  }}><option value="">不接收</option>{peer.workspaceId && !connections.taskWorkspaces && <option value={peer.workspaceId}>已配置</option>}{connections.taskWorkspaces?.map(w => <option value={w.id} key={w.id}>{w.name}</option>)}</select>
-                </label>
-              </section>)}
             </div>
           </section>
           {joining && setup}

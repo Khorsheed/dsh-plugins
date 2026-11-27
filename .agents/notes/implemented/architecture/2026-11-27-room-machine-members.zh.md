@@ -22,4 +22,6 @@ Status: implemented
 
 续问时可以点名接收端 Room 的另一名成员，只对当条消息生效。省略成员沿用线程最初的收件对象。接收端在回信中带回实际接单的成员名，点名成员不存在时将错误送回发起者。
 
+每台开发机独立决定向对端开放哪个本机工作区。待处理请求不授予执行权限。两端在现有交换通道同步决定，用序号去重；放弃操作只针对当时看到的授权。移除 Web 入口及其登录凭据后，原配对继续通信。设备卡片和 Room 工具使用当前宿主保存的同一备注名。
+
 构建 Room、协作插件、local-agent 和 Kimi Provider 后运行 `pnpm exec tsx packages/collaboration/dev/verify-machine-tasks.mts`。测试在两端分别配置 CLI 协调者，核对两次实际读文件、合并答复和重复投递。设置 `PROBE_KEEP=1` 可以在验收通过后继续体验两个实例，`PROBE_A_PORT` 和 `PROBE_B_PORT` 可指定本地端口。

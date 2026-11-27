@@ -22,4 +22,6 @@ The source machine and source session identify one Room on the receiver. Remote 
 
 A follow-up can address a different member of the same receiving Room for that message. Omitting the member preserves the original thread address. The receiver returns the actual member name with its answer and reports a missing recipient to the asker.
 
+Each peer decides which local workspace accepts tasks. A pending request grants no access. The two directions exchange decisions over the existing mailbox connection, with sequence numbers to ignore replays. A release refers to the grant it observed. The pairing survives removing a saved Web entry and its browser credential. Device cards and Room tools read the same host-local device name.
+
 Build Room, collaboration, local-agent and its Kimi provider and run `pnpm exec tsx packages/collaboration/dev/verify-machine-tasks.mts`. The fixture configures a CLI coordinator on each host. It checks two real file reads, their combined reply, and replay. Set `PROBE_KEEP=1` to leave both instances open after acceptance. `PROBE_A_PORT` and `PROBE_B_PORT` select the loopback ports.

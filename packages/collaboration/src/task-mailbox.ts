@@ -57,6 +57,7 @@ export interface MachineOffer {
   }
 }
 export interface Exchange {
+  grants?: import('./task-grants.ts').GrantWire
   offer: MachineOffer | null
   tasks: MachineTask[]
   receipts: { id: string; receipt: MachineReceipt }[]

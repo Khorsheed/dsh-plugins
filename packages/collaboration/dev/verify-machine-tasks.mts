@@ -184,7 +184,37 @@ try {
     0,
     'pairing alone must not advertise a workspace',
   )
-  await registry(mac, 'update', { action: 'task-workspace', id: dest, workspaceId: macWs, revision: saved.revision })
+  const peerRows = async (host: typeof mac) => (await host.call('/api/collaboration.task-peers', { method: 'peers' })).peers
+  const changePeer = (host: typeof mac, id: string, method: string, patch: object = {}) =>
+    host.call('/api/collaboration.task-peers', { id, method, ...patch })
+  const reverse = await until(async () => (await peerRows(cloud)).find((p: any) => p.supported), 'grant protocol')
+  await changePeer(cloud, reverse.id, 'rename', { alias: 'A子的电脑' })
+  await changePeer(cloud, reverse.id, 'request')
+  await until(async () => (await peerRows(mac)).find((p: any) => p.decision === 'pending'), 'incoming authorization request')
+  await changePeer(mac, dest, 'deny')
+  await until(async () => (await peerRows(cloud)).find((p: any) => p.outgoing === 'denied'), 'refusal')
+  await changePeer(cloud, reverse.id, 'request')
+  await until(async () => (await peerRows(mac)).find((p: any) => p.decision === 'pending'), 'second request')
+  await changePeer(mac, dest, 'allow', { workspaceId: macWs })
+  await changePeer(cloud, reverse.id, 'allow', { workspaceId: cloudWs })
+  await until(async () => (await peerRows(mac)).find((p: any) => p.outgoing === 'granted'), 'opposite grant')
+  await changePeer(mac, dest, 'release')
+  await until(async () => (await peerRows(mac)).find((p: any) => p.outgoing === 'none'), 'release')
+  await changePeer(mac, dest, 'revoke')
+  await until(async () => (await peerRows(cloud)).find((p: any) => p.outgoing === 'none'), 'revocation')
+  await changePeer(mac, dest, 'allow', { workspaceId: macWs })
+  const beforeRemoval = await registry(mac, 'state')
+  const removed = await registry(mac, 'update', { action: 'remove', id: dest, revision: beforeRemoval.revision })
+  assert(!removed.machines.some((m: any) => m.id === dest))
+  await until(async () => (await peerRows(cloud)).find((p: any) => p.outgoing === 'granted'), 'grant before release')
+  await changePeer(cloud, reverse.id, 'release')
+  await until(async () => (await peerRows(cloud)).find((p: any) => p.outgoing === 'none'), 'release acknowledged while entry is removed')
+  await changePeer(cloud, reverse.id, 'allow', { workspaceId: cloudWs })
+  const restored = await registry(mac, 'update', { action: 'add', address: cloud.origin + '/', name: 'Cloud', revision: removed.revision })
+  assert.equal(restored.machines[0].id, dest)
+  assert.equal((await mac.call('/api/collaboration.access', { method: 'check', id: dest })).value.state, 'sign-in-required')
+  await until(async () => (await peerRows(mac)).find((p: any) => p.outgoing === 'granted'), 'restored grant without Web login')
+  await changePeer(mac, dest, 'allow', { workspaceId: macWs })
   const machine = async (h: typeof mac) =>
     until(async () => (await h.rpc('room/listProviders', { request: {} })).machines?.[0], 'machine offer')
   const source: any = await machine(cloud)
@@ -196,6 +226,7 @@ try {
     assert.deepEqual(offered.presets, local.presets)
     assert.equal(offered.canInvite, true)
   }
+  assert.equal(source.name, 'A子的电脑')
   await checkCatalog(mac, source)
   const { sessionId } = await cloud.rpc('session/create', { request: { workspaceId: cloudWs } })
   async function action(method: string, request: object) {
@@ -221,7 +252,7 @@ try {
   const remoteCoordinator = (await target('getState')).members.find((m: any) => m.name === 'MacCoordinator')
   await target('setCoordinator', { memberId: remoteCoordinator.id, expectedRevision: 0 })
   const query = '请分别派 ReaderA 和 ReaderB 读取自己同名的 .txt 文件，两人都回报后，向发起会话返回一份包含两份文件原文的结果。'
-  await action('postMessage', { text: `@Coordinator 请在已连接的「Mac 测试机」的同一个 Room 里创建 ReaderA 和 ReaderB，两人都使用 ${harnessName}。`
+  await action('postMessage', { text: `@Coordinator 请在已连接的「A子的电脑」的同一个 Room 里创建 ReaderA 和 ReaderB，两人都使用 ${harnessName}。`
     + '建好后，把下面这句话原样发给那个 Room 的协调者。收到答复后，把含核对码的两行文件原文展示给我。\n' + query })
   const events = async (host: typeof mac, id: string) => {
     const page = await host.rpc('session/events', { request: { address: { kind: 'session', sessionId: id }, maxMessages: 200 } })

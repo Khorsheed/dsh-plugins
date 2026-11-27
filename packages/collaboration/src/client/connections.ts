@@ -25,7 +25,6 @@ export interface ManagedConnections {
   currentId?: string
   open?(id: string, settings?: boolean): void
   taskWorkspaces?: readonly { id: string; name: string }[]
-  setTaskWorkspace?(id: string, workspaceId: string | null): Promise<void>
   admission?(id: string, signal: AbortSignal): Promise<boolean | null>
   destinations: readonly Destination[]
   add(name: string, address: string): Promise<void>
@@ -128,10 +127,6 @@ export class Connections {
     this.save([...this.saved, { id: address, name: name.trim().slice(0, 80), address }])
   }
   get taskWorkspaces() { return this.managed?.taskWorkspaces }
-  async setTaskWorkspace(id: string, workspaceId: string | null) {
-    if (!this.managed?.setTaskWorkspace || this.destination(id).kind || id === this.managed.entryId) throw Error('此开发机不支持任务接入设置。')
-    await this.managed.setTaskWorkspace(id, workspaceId)
-  }
   canJoin(): boolean { return !!this.managed?.join }
   async join(name: string, invitation: string): Promise<void> {
     if (!this.managed?.join) throw Error('请返回自己的实例接受邀请。')

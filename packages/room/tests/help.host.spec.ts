@@ -110,10 +110,10 @@ describe('cross-session help', () => {
     const bench = await boot()
     const queued: RoomHelpTask[] = []
     bench.ctx.provide('collaborationMachineTasks', {
-      sources: () => [], request: vi.fn(), sendHelp: async (_id: string, task: RoomHelpTask) => { queued.push(task) },
+      sources: () => [{ id: 'peer', name: 'A子的电脑', canInvite: true }], request: vi.fn(), sendHelp: async (_id: string, task: RoomHelpTask) => { queued.push(task) },
     } as never)
     bench.room.append('room/help-link', { sessionId: 'remote-room', title: 'Mac', machine: { id: 'peer', workspaceId: 'project' } })
-    await bench.service.askHelp({ sessionId: bench.sessionId, session: 'Mac', text: '读取两个文件' }, bench.caller as never)
+    await bench.service.askHelp({ sessionId: bench.sessionId, session: 'A子的电脑', text: '读取两个文件' }, bench.caller as never)
     const first = queued[0]!
     expect(first).toMatchObject({ operation: 'help', op: 'request', sessionId: bench.sessionId, sender: 'dsh' })
     await bench.service.receiveHelpReceipt('other-peer', first, { reply: '错误来源' })
