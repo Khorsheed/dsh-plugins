@@ -22,6 +22,16 @@ export interface MobilePanelSnapshot {
   readonly failed: boolean
 }
 const EMPTY: MobilePanelSnapshot = { available: false, managed: false, expanded: false, sessionId: undefined, activeId: '', tabs: [], failed: false }
+const PANEL = '[data-sidebar-right-panel]'
+
+function affectsPanel(record: MutationRecord): boolean {
+  const target = record.target instanceof Element ? record.target : record.target.parentElement
+  if (target?.closest(PANEL)) return true
+  if (record.type === 'attributes') return record.attributeName === 'data-sidebar-right-panel'
+  if (target?.closest('[data-conversation-scroll] [data-slot="conversation.session"]')) return false
+  return [...record.addedNodes, ...record.removedNodes].some(node =>
+    node instanceof Element && (node.matches(PANEL) || !!node.querySelector(PANEL)))
+}
 
 /** Public services do actions; checked DOM anchors supply presentation-only change notifications. */
 export class MobilePanels {
@@ -29,24 +39,22 @@ export class MobilePanels {
   private releases: (() => void)[] = []
   private listeners = new Set<() => void>()
   private snapshot = EMPTY
-  private observer: MutationObserver
-  private disposed = false
-  private scheduled = false
+  private readonly observer: MutationObserver
+  private active = false
+  private observing = false
   private failed = false
   constructor(private readonly doc: Document) {
     this.observer = new MutationObserver(records => {
-      if (this.scheduled || !records.some(record => {
-        const target = record.target instanceof Element ? record.target : record.target.parentElement
-        return !target?.closest('[data-conversation-scroll] [data-slot="conversation.session"]')
-      })) return
-      this.scheduled = true
-      queueMicrotask(() => { this.scheduled = false; if (!this.disposed) this.sync() })
+      if (records.some(affectsPanel)) this.sync()
     })
-    this.observer.observe(doc.body, { subtree: true, childList: true, attributes: true,
-      attributeFilter: ['data-sidebar-right-open', 'data-dockkit-pane-active', 'data-dockkit-float-active', 'aria-selected', 'hidden'] })
   }
   readonly getSnapshot = () => this.snapshot
   readonly subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener) } }
+  setActive(active: boolean): void {
+    if (this.active === active) return
+    this.active = active
+    this.sync()
+  }
   set(value: unknown): void {
     for (const release of this.releases) release()
     this.releases = []
@@ -62,11 +70,13 @@ export class MobilePanels {
     this.sync()
   }
   private readonly sync = () => {
+    const service = this.active ? this.service : undefined
+    let sessionId: string | undefined
     let next = EMPTY
     try {
-      const service = this.service, sessionId = service?.mounted.getSnapshot()
+      sessionId = service?.mounted.getSnapshot()
       if (service && sessionId) {
-        const panel = Array.from(this.doc.querySelectorAll<HTMLElement>('[data-sidebar-right-panel][data-sidebar-right-session]'))
+        const panel = Array.from(this.doc.querySelectorAll<HTMLElement>(PANEL + '[data-sidebar-right-session]'))
           .find(element => element.dataset.sidebarRightSession === sessionId)
         const tabs = service.tabsIn?.(sessionId) ?? []
         const active = service.active()
@@ -77,6 +87,15 @@ export class MobilePanels {
           tabs: tabs.map(({ id, title, kind }) => ({ id, title, kind })), failed: this.failed }
       }
     } catch { /* A newer host can withdraw this optional face during scope teardown. */ }
+    const shouldObserve = !!sessionId
+    if (shouldObserve !== this.observing) {
+      this.observing = shouldObserve
+      if (shouldObserve) {
+        // The owner can mount or replace the anchor after publishing its session.
+        this.observer.observe(this.doc.body, { subtree: true, childList: true, attributes: true,
+          attributeFilter: ['data-sidebar-right-panel', 'data-sidebar-right-session', 'data-sidebar-right-open', 'data-dockkit-host', 'data-dockkit-pane-active', 'data-dockkit-float-active', 'aria-selected', 'hidden'] })
+      } else this.observer.disconnect()
+    }
     if (JSON.stringify(next) !== JSON.stringify(this.snapshot)) {
       this.snapshot = next
       for (const listener of this.listeners) listener()
@@ -95,8 +114,6 @@ export class MobilePanels {
   readonly close = () => this.run(service => { if (this.snapshot.activeId) service.close?.(this.snapshot.activeId) })
   readonly add = () => this.run(service => service.openTab?.('guide'))
   dispose(): void {
-    this.disposed = true
-    this.observer.disconnect()
     this.set(undefined)
     this.listeners.clear()
   }

@@ -20,6 +20,7 @@ const names = { guide: '面板首页', files: '文件列表', worktrees: '工作
 const open = kind => dock.openContent({ kind, contentId: kind, title: names[kind] })
 dock.setExpanded(true)
 const panels = new MobilePanels(document)
+panels.setActive(true)
 const state = () => dock.getSnapshot().state
 panels.set({ mounted: { getSnapshot: () => 'preview', subscribe: dock.subscribe }, openTabs: { subscribe: dock.subscribe },
   isExpanded: () => state().expanded, toggleExpanded: () => dock.toggleExpanded(),

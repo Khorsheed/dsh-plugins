@@ -66,6 +66,11 @@ export function apply(ctx: Context): void {
   })
   const directory = new MobileDirectory()
   const presentation = new MobilePresentation(window, window.__DSH_MOBILE_SHELL__?.bridgeVersion === BRIDGE_VERSION)
+  ctx.effect(() => {
+    const sync = () => panels.setActive(presentation.getSnapshot().active)
+    sync()
+    return presentation.subscribe(sync)
+  }, 'mobile: panel presentation')
   const presetNames = new MobilePresetNames(key => ctx.locale.bind('settings.agentPreset')(key))
   ctx.effect(() => {
     let active = true

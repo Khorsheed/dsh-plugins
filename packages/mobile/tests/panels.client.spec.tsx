@@ -21,7 +21,7 @@ function fixture() {
     focus: vi.fn(id => { active = id }), close: vi.fn(id => { tabs = tabs.filter(tab => tab.id !== id); active = tabs[0]?.id ?? '' }),
     openTab: vi.fn(() => { tabs = [...tabs, { id: 'guide', title: 'Start', kind: 'guide' }]; active = 'guide' }),
   }
-  const panels = new MobilePanels(document); owned.push(panels); panels.set(service)
+  const panels = new MobilePanels(document); owned.push(panels); panels.setActive(true); panels.set(service)
   return { panels, service, listeners, setSession: (id: string | undefined) => { session = id; for (const listener of listeners) listener() } }
 }
 it('uses owner operations for open, switch, add, close and return, retaining the existing body', () => {
@@ -192,4 +192,46 @@ it('does not re-read panel state for streaming text or history node insertion', 
   expect(read).not.toHaveBeenCalled()
   await act(async () => { document.querySelector('[data-dockkit-host]')!.remove() })
   expect(f.panels.getSnapshot().managed).toBe(false)
+})
+
+it('ignores unrelated boot mutations and finds a sidebar mounted after its session', async () => {
+  const f = fixture()
+  await act(async () => { document.querySelector('[data-sidebar-right-panel]')!.remove() })
+  const read = vi.spyOn(f.service, 'tabsIn')
+  await act(async () => {
+    const bootSurface = document.body.appendChild(document.createElement('div'))
+    for (let index = 0; index < 100; index++) {
+      const row = bootSurface.appendChild(document.createElement('button'))
+      row.setAttribute('aria-selected', 'true')
+    }
+  })
+  expect(read).not.toHaveBeenCalled()
+  await act(async () => {
+    document.body.insertAdjacentHTML('beforeend', '<section><div data-sidebar-right-panel data-sidebar-right-session="s1"><div data-dockkit-host></div></div></section>')
+  })
+  expect(read).toHaveBeenCalledTimes(1)
+  expect(f.panels.getSnapshot().managed).toBe(true)
+})
+
+it('observes the sidebar only during mobile display with a mounted session', async () => {
+  const observe = vi.spyOn(MutationObserver.prototype, 'observe')
+  const disconnect = vi.spyOn(MutationObserver.prototype, 'disconnect')
+  try {
+    const f = fixture()
+    expect(observe).toHaveBeenCalledTimes(1)
+    f.panels.setActive(false)
+    expect(disconnect).toHaveBeenCalledTimes(1)
+    f.setSession(undefined)
+    f.panels.setActive(true)
+    expect(observe).toHaveBeenCalledTimes(1)
+    await act(async () => { document.querySelector('[data-dockkit-host]')!.remove() })
+    f.setSession('s1')
+    expect(observe).toHaveBeenCalledTimes(2)
+    expect(f.panels.getSnapshot()).toMatchObject({ available: true, managed: false })
+    f.panels.set(undefined)
+    expect(disconnect).toHaveBeenCalledTimes(2)
+  } finally {
+    observe.mockRestore()
+    disconnect.mockRestore()
+  }
 })
