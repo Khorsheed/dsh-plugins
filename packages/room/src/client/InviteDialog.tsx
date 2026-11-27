@@ -37,7 +37,7 @@ import { Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {
   MembersViewProps, RoomInviteOutcome, RoomInviteValues, RoomModelDirectory, RoomModelSelection, RoomMutationOutcome, RoomWorkspaceSource,
 } from './slots.ts'
-import type { RoomMember, RoomMemberRun, RoomPresetInfo, RoomProviderInfo } from '../types.ts'
+import type { RoomMachineSource, RoomMember, RoomMemberRun, RoomPresetInfo, RoomProviderInfo } from '../types.ts'
 import type { LocalAgentModelInfo } from '@khorsheed/dsh-local-agent/types'
 import { IconChevronDownOutlineMedium } from './icons.tsx'
 import { MemberCard } from './MemberCard.tsx'
@@ -53,6 +53,7 @@ import css from './InviteDialog.module.css'
 
 /** The dialog's submit values (edit mode carries name/cwd/instructions/model/effort). */
 export interface InviteDialogSubmit {
+  readonly machineId?: string
   readonly provider: string
   readonly name: string
   /** The member's mode: a host preset id ('' = none). */
@@ -88,6 +89,7 @@ export interface InviteDialogSubmit {
 export function inviteRequest(values: InviteDialogSubmit): RoomInviteValues {
   return {
     provider: values.provider,
+    ...(values.machineId ? { machineId: values.machineId } : {}),
     name: values.name,
     ...values.instructions === '' ? {} : { instructions: values.instructions },
     ...values.role === '' ? {} : { role: values.role },
@@ -100,6 +102,7 @@ export function inviteRequest(values: InviteDialogSubmit): RoomInviteValues {
 }
 
 export interface InviteDialogProps {
+  readonly machines?: readonly RoomMachineSource[] | undefined
   readonly renderHarnessModelPicker?: LocalAgentUi['renderHarnessModelPicker'] | undefined
   readonly memberConfiguration?: ReactNode | undefined
   readonly mode: 'invite' | 'edit'
@@ -180,7 +183,7 @@ function validName(name: string): boolean {
 
 /** The invite/edit modal card. */
 export function InviteDialog({
-  mode, member, providers, presets, sessionPreset, localAgentAvailable, inheritedCwd, existingNames,
+  mode, member, machines, providers: localProviders, presets, sessionPreset, localAgentAvailable: localAvailable, inheritedCwd, existingNames,
   browseDirectory, listDirectory, workspaceList, modelSurface, renderHarnessModelPicker, memberModel, memberConfiguration,
   renderMemberModelPicker, readMemberSelection, mainModelDirectory, memberRunning = false, memberRun, memberTools, reloadMemberTools,
   memberRecovery, retryMemberStart, runningBackgroundTasks, onSubmit, onClose, t,
@@ -189,6 +192,15 @@ export function InviteDialog({
   /** A started CLI member edited through the member-control form fields (saved on 保存). */
   const pickerChild = mode === 'edit' && member?.kind === 'cli' && renderMemberModelPicker !== undefined && readMemberSelection !== undefined
     ? member.childSessionId : undefined
+  const [machineId, setMachineId] = useState('')
+  const remoteExecution = !!machineId || !!member?.machine
+  const machine = machines?.find(m => m.id === machineId)
+  const providers: readonly RoomProviderInfo[] | undefined = machineId ? machine?.providers.map(provider => ({
+    provider,
+    displayName: provider === 'dsh-workspace-reader' ? t('invite.workspaceReader') : provider,
+    authenticated: true,
+  })) : localProviders
+  const localAgentAvailable = machineId ? !!machine : localAvailable
   const [provider, setProvider] = useState('')
   const [name, setName] = useState(member?.name ?? '')
   const [role, setRole] = useState(member?.role ?? '')
@@ -499,8 +511,9 @@ export function InviteDialog({
       }
       const mainChanged = isMain && mainSelection != null && !sameSelection(mainSelection, mainBaseline)
       const outcome = await onSubmit({
-        provider: chosen, preset: cliPreset, name, role: role.trim(), instructions: instructions.trim(), cwd: cwd.trim(), firstTask: firstTask.trim(),
-        model: model.trim(), modelBaseline, effort: effort.trim(), effortBaseline,
+        ...(machineId ? { machineId } : {}),
+        provider: chosen, preset: machineId ? '' : cliPreset, name, role: role.trim(), instructions: instructions.trim(), cwd: machineId ? '' : cwd.trim(), firstTask: firstTask.trim(),
+        model: machineId ? '' : model.trim(), modelBaseline, effort: machineId ? '' : effort.trim(), effortBaseline,
         ...pickerChild !== undefined && draftReady ? { memberPicker: true as const } : {},
         ...mainChanged && mainSelection != null ? { mainSelection } : {},
       })
@@ -529,6 +542,17 @@ export function InviteDialog({
         <div className={css.title}>{title}</div>
         <div className={css.body}>
           <div className={css.form}>
+            {mode === 'edit' && member?.machine && <div className={css.hint}>
+              {member.machine.name} · {t('invite.executionWorkspace', { name: member.machine.workspace })}
+            </div>}
+            {mode === 'invite' && !!machines?.length && <label className={css.field}>
+              <span className={css.label}>{t('invite.machine')}</span>
+              <select className={css.select} value={machineId} onChange={e => { setMachineId(e.target.value); setProvider(''); setModel(''); setEffort('') }}>
+                <option value="">{t('invite.thisHost')}</option>
+                {machines.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+              </select>
+              {machine && <span className={css.hint}>{t('invite.executionWorkspace', { name:machine.workspace })}</span>}
+            </label>}
             {mode === 'invite' && (
               !localAgentAvailable ? (
                 <div className={css.hint} role="status">{t('invite.facadeMissing')}</div>
@@ -550,7 +574,7 @@ export function InviteDialog({
                 </label>
               )
             )}
-            {mode === 'invite' && presets !== undefined && presets.length > 0 && localAgentAvailable && (
+            {mode === 'invite' && !machineId && presets !== undefined && presets.length > 0 && localAgentAvailable && (
               <label className={css.field}>
                 <span className={css.label}>{t('invite.cliPreset')}</span>
                 <select
@@ -619,7 +643,7 @@ export function InviteDialog({
                 />
               )}
             </div>}
-            {isMain
+            {remoteExecution ? null : isMain
               ? (mainModelDirectory !== undefined && mainSnapshot !== undefined && (
                 <MainModelFields snapshot={mainSnapshot} value={mainSelection ?? null} onChange={setMainSelection} disabled={busy}
                   classes={{ row: css.fieldPair, field: css.field, label: css.label, select: css.select }} t={t} />
@@ -669,7 +693,7 @@ export function InviteDialog({
               <span className={css.hint}>{t('invite.roleHint')}</span>
             </label>
             {/* The room's own agent works in the session's cwd: nothing to pick. */}
-            {!isMain && <label className={css.field}>
+            {!isMain && !remoteExecution && <label className={css.field}>
               <span className={css.label}>{t('invite.cwd')}</span>
               <span className={css.cwdRow}>
                 <input

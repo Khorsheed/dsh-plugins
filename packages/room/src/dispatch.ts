@@ -1,3 +1,4 @@
+import { machineService } from './machine-member.ts'
 /**
  * Dispatch engine: turns `room/dispatch` journal records and confirmed
  * notification relays into member runs. A CLI member's every round goes
@@ -1396,7 +1397,7 @@ export class DispatchEngine {
     const follow: { executionId?: string } = {}
     try {
       try {
-        const reached = member.kind === 'main-agent'
+        const reached = member.machine ? await this.runMachineMember(room, member, text, runId, options.dispatchSeq, admitted) : member.kind === 'main-agent'
           ? await this.runMainAgent(room, member, cursor, text, await admitted(), options.relayIds ?? [], options.dispatchSeq, options.direct, options.delivery)
           : await this.runCliMember(room, member, text, admitted, options.relayIds ?? [], runId, deliveryId, options.dispatchSeq, follow)
         // Settled elsewhere before the core reached it, or another room run owns it.
@@ -1732,6 +1733,27 @@ export class DispatchEngine {
     return { state: 'done', ...output === '' ? {} : { text: output } }
   }
 
+  private async runMachineMember(room: Session, member: RoomMember, text: string, runId: string, seq: number | undefined, admitted: () => Promise<number>): Promise<RunOutcome> {
+    const source = member.machine!
+    const service = machineService(this.ctx)
+    const events = room.snapshotEvents()
+    const dispatch = events.find(event => event.seq === seq)
+    if (!service || !member.id) throw Error('跨宿主连接不可用。')
+    const origin = dispatch?.type === 'room/dispatch' ? dispatch.data : undefined
+    if (origin?.authority) throw Error('共享会话的操作权限不包含跨宿主执行。')
+    const sender = origin?.from ?? (origin?.origin === 'human' ? '管理员' : '协调者')
+    const title = events.findLast(event => String(event.type) === 'session/title') as { data: { title?: string } } | undefined
+    await admitted()
+    const result = await service.request(source.id, {
+      id: runId, memberId: member.id, sessionId: room.id, sessionTitle: title?.data.title || room.id,
+      provider: member.provider!, workspaceId: source.workspaceId, sender, recipient: member.name, operation: 'message',
+      text, ...(member.instructions ? { instructions: member.instructions } : {}), sentAt: Date.now(),
+    })
+    const reportedTo = seq === undefined ? undefined : reportRecipient(events, seq)?.name
+    room.append('room/speech', { member: member.name, text: result.reply, runId, ...reportedTo === undefined ? {} : { reportedTo } })
+    await this.ctx.sessions.flush(room)
+    return { state: 'done', text: result.reply }
+  }
   /**
    * CLI member turn through local-agent's execution entry `run()`, then the
    * speech mirror. The core decides first round vs continuation from its own

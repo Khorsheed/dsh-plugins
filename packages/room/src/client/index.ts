@@ -376,6 +376,7 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
   const failureText = (error: RoomFailure): string => {
     switch (error.code) {
       case 'coordinator-busy': return t('coordinator.busy')
+      case 'machine-unavailable':
       case 'coordinator-not-ready': return error.message
       case 'coordinator-conflict': return t('coordinator.conflict')
       case 'active-coordinator': return t('coordinator.active')

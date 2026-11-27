@@ -20,6 +20,9 @@ async function localKey(root: string) {
   try { await link(temp, file) } catch (e: any) { if (e.code !== 'EEXIST') throw e } finally { await unlink(temp) }
   return readKey()
 }
+export async function taskLinkKey(root: string, id: string, origin: string) {
+  return createHmac('sha256', await localKey(root)).update(JSON.stringify(['machine-task-v1', id, origin])).digest('base64url')
+}
 export async function guestHeaders(root: string, url: URL) {
   const parts = (oncePath.exec(url.pathname) ?? membershipPath.exec(url.pathname))!
   const secret = createHmac('sha256', await localKey(root)).update(JSON.stringify([url.origin, parts[1], parts[2]])).digest('base64url')

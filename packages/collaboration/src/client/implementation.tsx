@@ -6,6 +6,7 @@ import { Connections, MACHINE_SETTINGS_HASH, type ConnectionAdapter, type Connec
 import css from './style.module.css'
 import { loadRegistry, loadView } from './registry-client.ts'
 import { applyPeople } from './people-ui.tsx'
+import { machineTasks, MachineHistory, TaskHistoryEntry, type TaskPeer } from './task-history.tsx'
 import { MachineAccess, MembershipPanel } from './members-ui.tsx'
 
 export interface CollaborationUi {
@@ -134,6 +135,20 @@ export function apply(ctx: any): void {
     const [section, setSection] = useState<'connections' | 'members' | 'received'>('connections')
     const status = useSyncExternalStore(subscribe, () => registryStatus)
     const snapshot = useSyncExternalStore(connections.subscribe, connections.getSnapshot)
+    const [history, setHistory] = useState<{ peer: TaskPeer; issues: boolean }>()
+    const [reverse, setReverse] = useState<TaskPeer[]>([])
+    const [peerRevision, refreshPeers] = useState(0)
+    useEffect(() => {
+      if (status !== 'ready' || !entryMode || viewMode || !connections.taskWorkspaces) return
+      const controller = new AbortController()
+      const load = () => machineTasks<{ peers: TaskPeer[] }>({ method: 'peers' }, controller.signal).then(result => {
+        if (!controller.signal.aborted) setReverse(result.peers)
+      }, () => {})
+      void load()
+      const timer = setInterval(() => { if (!document.hidden) void load() }, 30000)
+      return () => { controller.abort(); clearInterval(timer) }
+    }, [status, peerRevision])
+    const openHistory = (peer: TaskPeer, issues: boolean) => setHistory({ peer, issues })
     const joining = section === 'received'
     const [notice, setNotice] = useState('')
     const current = snapshot.currentId ? snapshot.destinations.find(d => d.id === snapshot.currentId)
@@ -161,6 +176,9 @@ export function apply(ctx: any): void {
     if (status === 'error') return <PanelRoot><p role="alert">{registryError} 请刷新后重试。</p></PanelRoot>
     const returnToEntry = <button type="button" onClick={() => { if (snapshot.entryId) open(snapshot.entryId) }}>返回入口管理连接</button>
     if (participantView) return <PanelRoot className={css.panel}><div className={css.content}>{returnToEntry}</div></PanelRoot>
+    if (history) return <PanelRoot className={css.panel}>
+      <MachineHistory peer={history.peer} self={local.name} issues={history.issues} onBack={() => setHistory(undefined)} />
+    </PanelRoot>
     const setup = !viewMode && <section className={css.setup} aria-label={joining ? '接受邀请' : '添加开发机'}>
       <h3 className={css.sectionTitle}>{joining ? '添加收到的邀请' : '添加自己的开发机'}</h3>
       <form className={css.form} onSubmit={event => { event.preventDefault(); if (saving) return
@@ -185,7 +203,7 @@ export function apply(ctx: any): void {
         {section === 'members' ? <MembershipPanel ctx={ctx} onOpenSettings={() => setSection('connections')} /> :
         <div className={`${css.content} ${css.dashboard} ${joining ? '' : css.fleet}`} data-collaboration-manager>
           <section className={css.directory} aria-label={joining ? '收到的邀请' : '开发机列表'}>
-            <div className={css.listHeading}><h3 className={css.sectionTitle}>{joining ? '收到的邀请' : '开发机列表'} <span>{destinations.length}{joining ? '' : ' 台'}</span></h3>
+            <div className={css.listHeading}><h3 className={css.sectionTitle}>{joining ? '收到的邀请' : '开发机列表'} <span>{destinations.length + (joining ? 0 : reverse.length)}{joining ? '' : ' 台'}</span></h3>
               {!joining && !viewMode && <button ref={addButton} className={css.addButton} type="button" aria-expanded={adding} onClick={() => { setAdding(!adding); setName(''); setAddress(''); setError(''); setNotice('') }}><IconPlusOutlineRegular size={15} />添加开发机</button>}
             </div>
             {!joining && adding && setup}
@@ -250,6 +268,7 @@ export function apply(ctx: any): void {
                       {connections.taskWorkspaces.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
                     </select>
                   </label>}
+                  {!joining && !isCurrent && !destination.kind && connections.taskWorkspaces && <TaskHistoryEntry peer={destination} open={openHistory}/>}
                   {authorizing === destination.id && <form className={css.form} onSubmit={e => {
                     e.preventDefault()
                     if (saving) return
@@ -263,6 +282,19 @@ export function apply(ctx: any): void {
                   </form>}
                 </section>
               })}
+              {!joining && reverse.map(peer => <section key={peer.id} className={css.destination}>
+                <strong className={css.machineName}>{peer.name}</strong><small>已关联的开发机</small>
+                <label className={css.taskWorkspace}>来自此开发机的任务
+                  <select disabled={saving} value={peer.workspaceId ?? ''} onChange={event => {
+                    const workspaceId = event.target.value || null
+                    setSaving(true)
+                    void attempt(async () => {
+                      await machineTasks({ method: 'set-workspace', id: peer.id, workspaceId })
+                      refreshPeers(revision => revision + 1)
+                    }).finally(() => setSaving(false))
+                  }}><option value="">不接收</option>{connections.taskWorkspaces?.map(w => <option value={w.id} key={w.id}>{w.name}</option>)}</select>
+                </label><TaskHistoryEntry peer={peer} open={openHistory}/>
+              </section>)}
             </div>
           </section>
           {joining && setup}

@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { MachineRegistry, RegistryError } from './registry.ts'
+import { installTaskLink } from './task-link.ts'
 import { TargetAccess } from './target-access.ts'
 import { ParticipantAccess } from './participant-access.ts'
 import { installPageCarrier } from './page-carrier.ts'
@@ -58,6 +59,7 @@ export function apply(ctx: any, config: Config = {}): void {
   }
   ctx.inject(['connection', 'webServer'], (scope: any) => {
     if (!scope.connection?.fetch?.register) return
+    installTaskLink(scope, root, registry, () => access)
     const participants = new ParticipantAccess(registry, () => scope.get('collaborationParticipantConnector'))
     const members = new MemberAccess(registry, () => scope.get('collaborationMemberConnector'))
     if (scope.webServer?.register && scope.webServer?.registerUpgrade) pages = installPageCarrier(scope, registry, () => access, participants, members)

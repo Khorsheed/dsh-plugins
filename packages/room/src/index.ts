@@ -50,6 +50,7 @@ const catalogModules = await Promise.all([
 for (const catalog of catalogModules) {
   for (const type of ROOM_EVENT_TYPES) catalog?.KNOWN_SESSION_EVENT_TYPES?.add(type)
 }
+import { machineService, executeMachineTask } from './machine-member.ts'
 import { composeRoomAgent, deriveSessionPreset, probeAgentPresets, inspectCold, preloadPresetDerivationHost, presetDerivationHost, roomSessionPreset } from './agent-setup.ts'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 // Type-only: pulls the `room/*` SessionEventMap merges.
@@ -352,6 +353,9 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
    */
   constructor(ctx: Context) {
     super(ctx, 'room')
+    ctx.provide('roomMachineExecutor', {
+      execute: executeMachineTask.bind(undefined, ctx),
+    })
     // Resolve the preset-registry module before any resume/create path
     // derives a session preset (a host without the module degrades to no
     // preset).
@@ -1135,12 +1139,14 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
    */
   @Remote('listProviders')
   async listProviders(request: RoomListProvidersRequest): Promise<RoomProviderList> {
+    const principal = principalOf(this.ctx.invocation)
+    const machines = !principal || principal.kind === 'owner' ? machineService(this.ctx)?.sources() : undefined
     const localAgentAvailable = probeLocalAgent(this.ctx) !== undefined
     const listed = await this.listPresets()
     const sessionPreset = request.sessionId === undefined || listed === undefined ? undefined : await this.sessionPreset(request.sessionId)
     const presets = listed === undefined ? {} : { presets: listed, ...sessionPreset === undefined ? {} : { sessionPreset } }
     const roster = probeLocalAgentRoster(this.ctx)
-    if (roster === undefined) return { localAgentAvailable, providers: [], ...presets }
+    if (roster === undefined) return { localAgentAvailable, providers: [], ...presets, ...(machines?.length ? { machines } : {}) }
     const providers: RoomProviderInfo[] = []
     for (const row of roster.roster()) {
       const status = await roster.statusOf(row.name)
@@ -1155,7 +1161,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
         authenticated: status.authenticated,
       })
     }
-    return { localAgentAvailable, providers, ...presets }
+    return { localAgentAvailable, providers, ...presets, ...(machines?.length ? { machines } : {}) }
   }
 
   /** A session's own mode (preset id), live or cold; undefined when unreadable. */
@@ -1489,51 +1495,81 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     if (request.effort !== undefined && request.effort.trim() === '') {
       return { ok: false, error: { code: 'empty-text' } }
     }
-    // The coordinator's default: the member works in the room's own mode.
-    const inherited = request.preset === undefined && request.inheritPreset === true ? roomSessionPreset(loaded.session) : undefined
-    if (inherited !== undefined) request = { ...request, preset: inherited }
-    if (request.preset !== undefined) {
-      // A member reaches that preset's plugin tools through its bridge.
-      // Reject an id the host does not declare instead of failing at the
-      // member's first round.
-      const presets = probeAgentPresets(this.ctx)
-      if (presets !== undefined) {
-        try { await presets.resolve(request.preset) } catch {
-          const available = (await presets.list?.())?.map(row => row.id) ?? []
-          return { ok: false, error: { code: 'unknown-preset', preset: request.preset, available } }
+    let machine: RoomMember['machine']
+    let memberKey: string = randomUUID()
+    if (request.machineId !== undefined) {
+      const previous = loaded.session.snapshotEvents().filter(e => e.type === 'room/member-added' && e.data.name === request.name).length
+      memberKey = createHash('sha256').update(JSON.stringify([request.sessionId, request.machineId, request.name, previous])).digest('hex')
+      const principal = principalOf(this.ctx.invocation)
+      if (principal && principal.kind !== 'owner') {
+        return { ok: false, error: { code: 'machine-unavailable', message: '只有开发机管理员可跨宿主邀请成员。' } }
+      }
+      const service = machineService(this.ctx)
+      const offered = service?.sources().find(source => source.id === request.machineId)
+      if (!service || !offered?.providers.includes(request.provider)) {
+        return { ok: false, error: { code: 'machine-unavailable', message: '执行宿主离线或未提供此成员。' } }
+      }
+      if (request.cwd || request.preset || request.model || request.effort) {
+        return { ok: false, error: { code: 'machine-unavailable', message: '远端成员使用执行宿主配置的工作区和模型。' } }
+      }
+      machine = { id: offered.id, name: offered.name, workspaceId: offered.workspaceId, workspace: offered.workspace }
+      try {
+        await service.request(offered.id, {
+          id: memberKey, memberId: memberKey, sessionId: request.sessionId, sessionTitle: this.roomTitle(loaded.session),
+          workspaceId: offered.workspaceId, provider: request.provider, sender: invitedBy === 'human' ? '管理员' : '协调者',
+          recipient: request.name, operation: 'invite', text: '', sentAt: Date.now(),
+        })
+      } catch (error) {
+        return { ok: false, error: { code: 'machine-unavailable', message: error instanceof Error ? error.message : '邀请失败。' } }
+      }
+    } else {
+      // The coordinator's default: the member works in the room's own mode.
+      const inherited = request.preset === undefined && request.inheritPreset === true ? roomSessionPreset(loaded.session) : undefined
+      if (inherited !== undefined) request = { ...request, preset: inherited }
+      if (request.preset !== undefined) {
+        // A member reaches that preset's plugin tools through its bridge.
+        // Reject an id the host does not declare instead of failing at the
+        // member's first round.
+        const presets = probeAgentPresets(this.ctx)
+        if (presets !== undefined) {
+          try { await presets.resolve(request.preset) } catch {
+            const available = (await presets.list?.())?.map(row => row.id) ?? []
+            return { ok: false, error: { code: 'unknown-preset', preset: request.preset, available } }
+          }
         }
       }
-    }
-    if (probeLocalAgent(this.ctx) === undefined) {
-      return { ok: false, error: { code: 'local-agent-unavailable' } }
-    }
-    const roster = probeLocalAgentRoster(this.ctx)
-    if (roster !== undefined) {
-      // The same delegationProvider set listProviders serves: invite accepts
-      // exactly what dispatch can resolve, and the rejection carries the
-      // legal set so a model caller can self-correct (rename and retry).
-      const available: string[] = []
-      // The names a model reaches for first — the harness name (claude-code)
-      // and its display name (Claude Code) — resolve to the provider id.
-      const aliases = new Map<string, string>()
-      const key = (name: string): string => name.toLowerCase().replace(/[\s_-]+/g, '')
-      for (const row of roster.roster()) {
-        const status = await roster.statusOf(row.name)
-        if (status.delegationProvider === undefined) continue
-        available.push(status.delegationProvider)
-        for (const alias of [row.name, row.displayName, status.delegationProvider]) aliases.set(key(alias), status.delegationProvider)
+      if (probeLocalAgent(this.ctx) === undefined) {
+        return { ok: false, error: { code: 'local-agent-unavailable' } }
       }
-      const aliased = aliases.get(key(request.provider))
-      if (!available.includes(request.provider) && aliased !== undefined) request = { ...request, provider: aliased }
-      if (!available.includes(request.provider)) {
-        return { ok: false, error: { code: 'unknown-provider', provider: request.provider, available } }
+      const roster = probeLocalAgentRoster(this.ctx)
+      if (roster !== undefined) {
+        // The same delegationProvider set listProviders serves: invite accepts
+        // exactly what dispatch can resolve, and the rejection carries the
+        // legal set so a model caller can self-correct (rename and retry).
+        const available: string[] = []
+        // The names a model reaches for first — the harness name (claude-code)
+        // and its display name (Claude Code) — resolve to the provider id.
+        const aliases = new Map<string, string>()
+        const key = (name: string): string => name.toLowerCase().replace(/[\s_-]+/g, '')
+        for (const row of roster.roster()) {
+          const status = await roster.statusOf(row.name)
+          if (status.delegationProvider === undefined) continue
+          available.push(status.delegationProvider)
+          for (const alias of [row.name, row.displayName, status.delegationProvider]) aliases.set(key(alias), status.delegationProvider)
+        }
+        const aliased = aliases.get(key(request.provider))
+        if (!available.includes(request.provider) && aliased !== undefined) request = { ...request, provider: aliased }
+        if (!available.includes(request.provider)) {
+          return { ok: false, error: { code: 'unknown-provider', provider: request.provider, available } }
+        }
       }
     }
     if (this.handoffs.has(request.sessionId)) return { ok: false, error: { code: 'coordinator-busy' } }
     if (invitedBy === 'agent' && !this.isCurrentCoordinator(loaded.session, actorChildSessionId)) return { ok: false, error: { code: 'not-coordinator' } }
     if (replay(loaded.session.snapshotEvents()).members.some(member => member.name === request.name)) return { ok: false, error: { code: 'duplicate-name' } }
     loaded.session.append('room/member-added', {
-      id: randomUUID(),
+      id: memberKey,
+      ...machine ? { machine } : {},
       name: request.name,
       kind: 'cli',
       provider: request.provider,
@@ -1608,6 +1644,9 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     if (member === undefined) {
       return { ok: false, error: { code: 'member-not-found' } }
     }
+    if (member.machine && (request.model !== undefined || request.effort !== undefined || request.cwd !== undefined)) {
+      return { ok: false, error: { code: 'configuration-owned-by-core' } }
+    }
     if (request.cwd !== undefined && (member.childSessionId !== undefined || this.engine.hasPending(loaded.session, member.name))) return { ok: false, error: { code: 'member-cwd-bound' } }
     if (request.model !== undefined && member.childSessionId !== undefined) return { ok: false, error: { code: 'configuration-owned-by-core' } }
     if (request.effort !== undefined && member.childSessionId !== undefined) return { ok: false, error: { code: 'configuration-owned-by-core' } }
@@ -1668,6 +1707,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     if (!loaded.ok) return { ok: false, error: loaded.error }
     const member = loaded.state.members.find(member => member.name === request.name)
     if (member?.kind !== 'cli' || member.provider === undefined) return { ok: false, error: { code: 'member-not-found' } }
+    if (member.machine) return { ok: false, error: { code: 'coordinator-not-ready', message: '此成员在远端工作区执行问答。' } }
     const family = probeLocalAgent(this.ctx)
     const child = member.childSessionId ?? memberId(loaded.session.snapshotEvents(), member)
     if (family?.capabilitiesOf?.(child, undefined, member.provider).prepare !== true) return { ok: false, error: { code: 'coordinator-not-ready', message: 'Native preparation is unavailable in this family core' } }
@@ -2537,6 +2577,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       return JSON.stringify({
         room: false,
         note: 'This session is not a room yet. room_invite promotes it into one: no other setup is needed.',
+        ...(offered.machines?.length ? { machines: offered.machines } : {}),
         providers: offered.providers.map(entry => ({ provider: entry.provider, name: entry.displayName, ...entry.authenticated ? {} : { credentialUnavailable: true } })),
         ...offered.presets === undefined ? {} : { modes: offered.presets.map(entry => ({ id: entry.id, ...entry.name === undefined ? {} : { name: entry.name } })) },
         ...offered.sessionPreset === undefined ? {} : { sessionMode: offered.sessionPreset },
@@ -2864,7 +2905,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       if (sender === undefined) return { ok: false, error: 'The authenticated member is not in this room roster' }
       if (command === null || typeof command !== 'object' || command.arguments === null || typeof command.arguments !== 'object' || Array.isArray(command.arguments)) return { ok: false, error: 'Malformed room command' }
       const args = command.arguments
-      const allowed: Record<string, readonly string[]> = { room_plan: ['command'], room_read: [], room_invite: ['provider', 'name', 'role', 'instructions', 'cwd', 'model', 'effort', 'mode', 'firstTask', 'note'], room_message: ['member', 'text', 'kind', 'inReplyTo', 'note', 'task'], ask_user_question: ['questions'], room_help: ['session', 'member', 'help', 'text'] }
+      const allowed: Record<string, readonly string[]> = { room_plan: ['command'], room_read: [], room_invite: ['machineId', 'provider', 'name', 'role', 'instructions', 'cwd', 'model', 'effort', 'mode', 'firstTask', 'note'], room_message: ['member', 'text', 'kind', 'inReplyTo', 'note', 'task'], ask_user_question: ['questions'], room_help: ['session', 'member', 'help', 'text'] }
       const keys = allowed[command.name]
       if (keys === undefined || Object.keys(args).some(key => !keys.includes(key))) return { ok: false, error: 'Unknown room command or argument; room and actor identity are host-owned' }
       const required = (key: string): string => {
@@ -2903,6 +2944,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       }
       if (!this.isCurrentCoordinator(loaded.session, actor.childSessionId)) return { ok: false, error: 'Only the current coordinator may invite members' }
       const result = await this.inviteMember({ sessionId: loaded.session.id, provider: required('provider'), name: required('name'),
+          ...(optional('machineId') ? { machineId: optional('machineId')! } : {}),
           ...optional('role') === undefined ? {} : { role: optional('role')! },
           ...optional('instructions') === undefined ? {} : { instructions: optional('instructions')! },
           ...optional('cwd') === undefined ? {} : { cwd: optional('cwd')! },

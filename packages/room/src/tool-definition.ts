@@ -61,6 +61,7 @@ export function roomInviteTool(backend: RoomInviteToolBackend) {
       + 'tasks with no continuation. room_read lists the invitable providers and modes (it works before '
       + 'the session is a room too); the provider may be its id or the harness name (e.g. claude-code).',
     parameters: {
+      machineId: { type: 'string', description: 'Optional connected execution host ID from room_read machines. Omit for this Room host; the receiver chooses its workspace.' },
       provider: {
         type: 'string',
         required: true,
@@ -123,6 +124,7 @@ export function roomInviteTool(backend: RoomInviteToolBackend) {
       const result = await backend.inviteMember({
         sessionId: agent.session.id,
         provider: args.provider,
+        ...(args.machineId === undefined ? {} : { machineId: args.machineId }),
         name: args.name,
         instructions: args.instructions,
         ...args.role === undefined ? {} : { role: args.role },

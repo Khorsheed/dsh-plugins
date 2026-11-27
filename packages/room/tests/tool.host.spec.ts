@@ -58,7 +58,7 @@ describe('room_invite tool (real composition)', () => {
     expect(tool.name).toBe('room_invite')
     expect(tool.description).toContain('room')
     const parameters = tool.parameters as { properties: Record<string, unknown> }
-    expect(Object.keys(parameters.properties)).toEqual(['provider', 'name', 'role', 'instructions', 'firstTask', 'note', 'cwd', 'mode'])
+    expect(Object.keys(parameters.properties)).toEqual(['machineId', 'provider', 'name', 'role', 'instructions', 'firstTask', 'note', 'cwd', 'mode'])
   })
 
   it('maps mode: omitted keeps the room\'s own mode, "none" asks for none, an id is passed through', async () => {
@@ -129,6 +129,23 @@ describe('room_invite tool (real composition)', () => {
     const read = JSON.parse(await service.readRoomContext(plain.id)) as { room: boolean; providers: { provider: string }[] }
     expect(read.room).toBe(false)
     expect(read.providers.map(entry => entry.provider)).toEqual(expect.arrayContaining(['kimi-cli', 'codex-cli']))
+  })
+
+  it('discovers a connected host from a plain session and sends the invite to that host', async () => {
+    const { ctx, service } = await boot()
+    const machine = { id: 'peer', name: 'Desk', workspace: 'Project', workspaceId: 'project', providers: ['dsh-workspace-reader'] }
+    const requests: object[] = []
+    ctx.provide('collaborationMachineTasks', {
+      sources: () => [machine],
+      request: async (_: string, task: object) => { requests.push(task); return { sessionId: 'peer-session', reply: '' } },
+    })
+    const plain = ctx.sessions.create(SessionId('plain-machine'), { meta: {} })
+    expect(JSON.parse(await service.readRoomContext(plain.id)).machines).toEqual([machine])
+    const bad = await service.invite({sessionId:plain.id,provider:'kimi-cli',name:'reader',machineId:machine.id})
+    expect(bad).toMatchObject({ok:false,error:{code:'machine-unavailable'}})
+    expect(requests).toHaveLength(0)
+    expect(await service.invite({sessionId:plain.id,provider:machine.providers[0]!,name:'reader',machineId:machine.id})).toMatchObject({ok:true})
+    expect(requests).toMatchObject([{operation:'invite',sessionId:plain.id,workspaceId:'project',recipient:'reader'}])
   })
 
   it('returns a retryable error text on a name collision and an invalid name', async () => {

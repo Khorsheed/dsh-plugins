@@ -65,6 +65,7 @@ export function RoomTaskCapsule({
       </div>
       {inviteOpen && <InviteDialog
         mode="invite"
+        machines={providers?.machines}
         providers={providers?.providers}
         presets={providers?.presets}
         sessionPreset={providers?.sessionPreset}

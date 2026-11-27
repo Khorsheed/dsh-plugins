@@ -35,6 +35,7 @@ export interface RoomCreatedEvent {
  * instances of one provider can coexist (`ada (kimi-cli)`).
  */
 export interface RoomMemberAddedEvent {
+  readonly machine?: { readonly id: string; readonly name: string; readonly workspaceId: string; readonly workspace: string }
   /** Stable identity; older journals derive it from their original join event. */
   readonly id?: string
   readonly name: string
@@ -1057,6 +1058,7 @@ declare module '@deepseek-ai/dsh-session/types' {
 
 /** One roster member, as folded by the journal replay. */
 export interface RoomMember {
+  readonly machine?: { readonly id: string; readonly name: string; readonly workspaceId: string; readonly workspace: string }
   readonly id?: string
   readonly name: string
   readonly kind: 'main-agent' | 'cli'
@@ -1297,6 +1299,7 @@ export type RoomFailure =
   /** The preset is not one the host declares (carries the declared ids). */
   | { readonly code: 'unknown-preset'; readonly preset: string; readonly available: readonly string[] }
   | { readonly code: 'nothing-to-update' }
+  | { readonly code: 'machine-unavailable'; readonly message: string }
   | { readonly code: 'local-agent-unavailable' }
   /**
    * The provider is not any harness's delegation provider (the classic slip:
@@ -1367,6 +1370,7 @@ export type RoomGetStateResult =
 
 /** invite request: add a CLI member to the roster. */
 export interface RoomInviteRequest {
+  readonly machineId?: string
   /** Room session. */
   readonly sessionId: SessionId
   /**
@@ -1752,7 +1756,9 @@ export interface RoomProviderInfo {
 }
 
 /** listProviders result: the facade verdict plus the roster. */
+export interface RoomMachineSource { id: string; name: string; workspaceId: string; workspace: string; providers: string[] }
 export interface RoomProviderList {
+  readonly machines?: readonly RoomMachineSource[]
   /** False when the local-agent delegation facade is absent (CLI members undispatchable). */
   readonly localAgentAvailable: boolean
   readonly providers: readonly RoomProviderInfo[]

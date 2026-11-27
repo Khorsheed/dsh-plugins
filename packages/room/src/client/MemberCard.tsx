@@ -78,6 +78,7 @@ export function MemberCard({
           {coordinator && <span className={css.hint}>{t('coordinator.label')}</span>}
           <span className={css.hint}>
             {member.kind === 'main-agent' ? t('member.kind.main') : member.provider ?? ''}
+            {member.machine && <>{' · '}{member.machine.name}{' / '}{member.machine.workspace}</>}
             {modelHint !== undefined && modelHint !== '' && <>{' · '}{modelHint}</>}
           </span>
         </span>

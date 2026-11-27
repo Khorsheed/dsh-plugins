@@ -215,6 +215,7 @@ export function replay(events: readonly SessionEvent[]): RoomState {
           name: event.data.name,
           kind: event.data.kind,
           invitedBy: event.data.invitedBy,
+          ...event.data.machine === undefined ? {} : { machine: event.data.machine },
           ...event.data.provider === undefined ? {} : { provider: event.data.provider },
           ...event.data.instructions === undefined ? {} : { instructions: event.data.instructions },
           ...event.data.role === undefined ? {} : { role: event.data.role },

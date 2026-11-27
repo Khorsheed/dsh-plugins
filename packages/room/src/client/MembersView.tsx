@@ -169,6 +169,7 @@ export function MembersView({
     <InviteDialog
       mode={dialog.mode}
       member={dialog.mode === 'edit' ? dialog.member : undefined}
+      machines={providers?.machines}
       providers={providers?.providers}
       presets={providers?.presets}
           sessionPreset={providers?.sessionPreset}
@@ -232,7 +233,7 @@ export function MembersView({
             <MemberCard
               key={member.id ?? member.name}
               coordinator={coordinatorMember(state)?.name === member.name}
-              onPromote={setCoordinator === undefined || member.id === undefined ? undefined : () => {
+              onPromote={member.machine || setCoordinator === undefined || member.id === undefined ? undefined : () => {
                 void setCoordinator(member.id!, state.coordinator?.revision ?? 0).then(outcome => { if (!outcome.ok) setError(outcome.message) })
               }}
               member={member}

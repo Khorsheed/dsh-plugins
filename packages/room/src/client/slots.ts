@@ -345,6 +345,7 @@ export type MembersViewProps =
 
 /** The invite form's values (sessionId binds at inject time). */
 export interface RoomInviteValues {
+  readonly machineId?: string
   readonly provider: string
   readonly name: string
   /** Short public role (omitted = none). */

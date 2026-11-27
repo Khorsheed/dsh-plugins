@@ -52,6 +52,16 @@ export class TargetAccess {
     return value as Grant
   }
 
+  /** The pinned owner grant permits this entry to reconnect with its enrolled task key.
+   * A cookie expiring ends browser access. Explicit disconnect also stops the task link. */
+  async taskOrigin(machine: Machine): Promise<string | undefined> {
+    if (machine.kind) return
+    const record = await this.vault.readRecord(targetCredentialKey(machine.id))
+    const grant = record?.kind === 'grant' ? record.payload as Partial<Grant> | null : null
+    const origin = originOf(machine)
+    if (grant?.version === 1 && origin && grant.origin === origin) return origin
+  }
+
   /** Host-only carrier input. Never return this through a browser endpoint. */
   async carrier(id: string): Promise<{ origin: string; cookie: string; expiresAt: number }> {
     const machine = await this.machine(id), grant = await this.grant(machine)
