@@ -84,3 +84,17 @@ it('opens and removes persisted bookmarks while rejecting new bookmarks', async 
   await expect(restarted.update({ action: 'bookmark', revision: 0, address })).rejects.toThrow()
   expect((await restarted.update({ action: 'remove', id: 'saved', revision: 0 })).machines).toEqual([])
 })
+
+it('binds incoming tasks to a receiver-selected workspace until disabled or removed', async () => {
+  const { store, root } = await setup()
+  const handle = registryHandler(store, id => id === 'desk')
+  const { machines } = await store.update({ action: 'add', revision: 0, name: 'Cloud', address: 'https://cloud.example.test/' })
+  const id = machines[0]!.id
+  const set = (revision: number, workspaceId: unknown) => handle('update', { action: 'task-workspace', id, revision, workspaceId }, new AbortController().signal)
+  expect(await set(1, 'unknown')).toMatchObject({ ok: false })
+  expect(await set(1, 'desk')).toMatchObject({ ok: true })
+  expect(await set(1, null)).toMatchObject({ ok: false })
+  expect((await new MachineRegistry(root).read()).machines[0]?.taskWorkspaceId).toBe('desk')
+  expect(await set(2, null)).toMatchObject({ ok: true })
+  expect((await store.read()).machines[0]).not.toHaveProperty('taskWorkspaceId')
+})

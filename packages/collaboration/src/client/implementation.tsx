@@ -238,6 +238,18 @@ export function apply(ctx: any): void {
                       }
                       open(destination.id, true)
                     })} />}
+                  {!joining && !isCurrent && !destination.kind && connections.taskWorkspaces && <label className={css.taskWorkspace}>
+                    来自此开发机的任务
+                    <select aria-label={destination.name + '的本机任务工作区'} value={destination.taskWorkspaceId ?? ''} disabled={saving}
+                      onChange={e => { const id = e.currentTarget.value || null; setSaving(true)
+                        void attempt(() => connections.setTaskWorkspace(destination.id, id)).finally(() => setSaving(false))
+                      }}>
+                      <option value="">不接收</option>
+                      {destination.taskWorkspaceId && !connections.taskWorkspaces.some(w => w.id === destination.taskWorkspaceId)
+                        && <option value={destination.taskWorkspaceId} disabled>原工作区已移除</option>}
+                      {connections.taskWorkspaces.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
+                    </select>
+                  </label>}
                   {authorizing === destination.id && <form className={css.form} onSubmit={e => {
                     e.preventDefault()
                     if (saving) return

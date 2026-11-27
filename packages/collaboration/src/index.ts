@@ -13,12 +13,17 @@ import { MemberAccess } from './member-access.ts'
 
 export interface Config { stateRoot?: string }
 /** Exact Connection fetch routes admit only native owner Peers. */
-export function registryHandler(registry: MachineRegistry) {
+export function registryHandler(registry: MachineRegistry, workspaceExists?: (id: string) => boolean) {
   return async (method: string, payload: unknown, signal: AbortSignal) => {
     const failure = (code: string, message: string) => ({ ok: false as const, error: { code, message, details: {} } })
     if (signal.aborted) return failure('cancelled', '请求已取消。')
     try {
       if (method === 'state') return { ok: true as const, value: await registry.read() }
+      if (method === 'update' && (payload as { action?: string })?.action === 'task-workspace') {
+        const id = (payload as { workspaceId?: unknown }).workspaceId
+        if (id !== null && (typeof id !== 'string' || !workspaceExists?.(id))) return failure('invalid-workspace', '工作区不存在，请重新选择。')
+        return { ok: true as const, value: await registry.update(payload) }
+      }
       if (method === 'update' && ['add', 'rename', 'remove'].includes((payload as { action?: string })?.action ?? '')) return { ok: true as const, value: await registry.update(payload) }
       return failure('not-found', '不支持的操作。')
     } catch (error) {
@@ -86,12 +91,13 @@ export function apply(ctx: any, config: Config = {}): void {
         return Response.json({ ok: true, value: { ...result, participantInvitations: true } }, { headers })
       } catch (error) { return Response.json({ ok: false, error: { code: error instanceof RegistryError ? error.code : 'participant-unavailable', message: error instanceof RegistryError || error instanceof MemberError ? error.message : '无法接受邀请，请检查邀请链接和账号授权。' } }, { headers }) }
     } })
-    const handle = registryHandler(registry)
+    const handle = registryHandler(registry, id => !!scope.get('workspaceRegistry')?.get(id)?.path)
     scope.connection.fetch.register({ path: '/api/collaboration.registry', methods: ['POST'], requestBody: 'buffered', fetch: async (request: Request) => {
       try {
         const body = await request.json() as any
         const result = await serial(() => handle(body?.method, body?.payload, request.signal))
-        return Response.json(result.ok ? { ...result, value: { ...result.value, participantInvitations: true } } : result, { headers: { 'cache-control': 'no-store' } })
+        return Response.json(result.ok ? { ...result, value: { ...result.value, participantInvitations: true,
+          taskWorkspaces: (scope.get('workspaceRegistry')?.list() ?? []).filter((w: any) => w.path).map((w: any) => ({ id: w.id, name: w.title ?? w.name ?? w.path })) } } : result, { headers: { 'cache-control': 'no-store' } })
       } catch { return Response.json({ ok: false, error: { code: 'invalid-request', message: '无效的入口配置请求。' } }, { status: 400 }) }
     } })
     scope.connection.fetch.register({ path: '/api/collaboration.access', methods: ['POST'], requestBody: 'buffered', fetch: async (request: Request) => {

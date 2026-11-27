@@ -4,7 +4,7 @@ import { MACHINE_SETTINGS_HASH, type Connections } from './connections.ts'
 
 /** Talks through the native authenticated carrier, never an invented owner Peer. */
 export async function loadRegistry(connections: Connections, signal: AbortSignal): Promise<void> {
-  let state: RegistryState & { participantInvitations?: boolean }
+  let state: RegistryState & { participantInvitations?: boolean; taskWorkspaces?: { id: string; name: string }[] }
   const call = async (method: string, payload: unknown): Promise<RegistryState> => {
     const response = await fetch('/api/collaboration.registry', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ method, payload }), signal })
     if (!response.ok) throw Error(response.status === 401 || response.status === 403 ? '需要以入口宿主管理员身份登录。' : '入口配置暂不可用。')
@@ -25,6 +25,7 @@ export async function loadRegistry(connections: Connections, signal: AbortSignal
       entryId: state.entry.id,
       currentId: state.entry.id,
       open: (id, settings) => location.assign((id === state.entry.id ? '/' : '/api/collaboration.open?id=' + encodeURIComponent(id)) + (settings ? MACHINE_SETTINGS_HASH : '')),
+      ...(state.taskWorkspaces ? { taskWorkspaces: state.taskWorkspaces, setTaskWorkspace: (id: string, workspaceId: string | null) => update({ action: 'task-workspace', id, workspaceId }) } : {}),
       admission: (id, signal) => access(id, 'admission', signal),
       destinations: [{ ...state.entry, address: location.origin + '/' }, ...state.machines],
       add: (name, address) => update({ action: 'add', name, address }),
@@ -32,7 +33,7 @@ export async function loadRegistry(connections: Connections, signal: AbortSignal
         const response = await fetch('/api/collaboration.participant', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ method: 'join', name, address, revision: state.revision }), signal })
         const result = await response.json()
         if (!result.ok) { state = await call('state', {}); publish(); throw Error(result.error.message) }
-        state = result.value; publish()
+        state = await call('state', {}); publish()
         const url = new URL(address)
         if (oncePath.test(url.pathname)) url.pathname = url.pathname.replace('/once/', '/membership/')
         const joined = state.machines.find(m => m.address === url.href)

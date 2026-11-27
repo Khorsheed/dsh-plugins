@@ -1,5 +1,5 @@
 import { applicationPath, bookmarkLink, memberLink, oncePath, guestLink, membershipPath } from '../member-link.ts'
-export interface Destination { id: string; name: string; address: string; kind?: 'share' | 'member' | 'bookmark' }
+export interface Destination { id: string; name: string; address: string; taskWorkspaceId?: string; kind?: 'share' | 'member' | 'bookmark' }
 export type ConnectionState = 'saved' | 'pending' | 'checking' | 'ready' | 'authenticated' | 'sign-in-required' | 'unavailable' | 'unsupported'
 export interface ConnectionStatus { state: ConnectionState; detail?: string }
 /** Adapters own authentication. Credentials never belong to a saved Destination. */
@@ -24,6 +24,8 @@ export interface ManagedConnections {
   entryId: string
   currentId?: string
   open?(id: string, settings?: boolean): void
+  taskWorkspaces?: readonly { id: string; name: string }[]
+  setTaskWorkspace?(id: string, workspaceId: string | null): Promise<void>
   admission?(id: string, signal: AbortSignal): Promise<boolean | null>
   destinations: readonly Destination[]
   add(name: string, address: string): Promise<void>
@@ -124,6 +126,11 @@ export class Connections {
     if (this.managed) return this.managed.add(name, address)
     if (this.saved.length >= 100) throw Error('连接数量已达上限，请先移除不再使用的连接。')
     this.save([...this.saved, { id: address, name: name.trim().slice(0, 80), address }])
+  }
+  get taskWorkspaces() { return this.managed?.taskWorkspaces }
+  async setTaskWorkspace(id: string, workspaceId: string | null) {
+    if (!this.managed?.setTaskWorkspace || this.destination(id).kind || id === this.managed.entryId) throw Error('此开发机不支持任务接入设置。')
+    await this.managed.setTaskWorkspace(id, workspaceId)
   }
   canJoin(): boolean { return !!this.managed?.join }
   async join(name: string, invitation: string): Promise<void> {
