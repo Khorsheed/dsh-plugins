@@ -193,7 +193,7 @@ export function InviteDialog({
   const pickerChild = mode === 'edit' && member?.kind === 'cli' && renderMemberModelPicker !== undefined && readMemberSelection !== undefined
     ? member.childSessionId : undefined
   const [machineId, setMachineId] = useState('')
-  const remoteExecution = !!machineId || !!member?.machine
+  const remoteExecution = !!machineId
   const machine = machines?.find(m => m.id === machineId)
   const sourceWorkspaces = useMemo((): RoomWorkspaceSource | undefined => {
     if (!machineId) return workspaceList
@@ -555,9 +555,6 @@ export function InviteDialog({
         <div className={css.title}>{title}</div>
         <div className={css.body}>
           <div className={css.form}>
-            {mode === 'edit' && member?.machine && <div className={css.hint}>
-              {member.machine.name} · {t('invite.executionWorkspace', { name: member.machine.workspace })}
-            </div>}
             {mode === 'invite' && !!machines?.length && <label className={css.field}>
               <span className={css.label}>{t('invite.machine')}</span>
               <select className={css.select} value={machineId} onChange={e => { setMachineId(e.target.value); setCwd(machines.find(source => source.id === e.target.value)?.cwd ?? ''); setCliPreset(undefined); setProvider(''); setModel(''); setEffort('') }}>
@@ -711,7 +708,7 @@ export function InviteDialog({
               <span className={css.hint}>{t('invite.roleHint')}</span>
             </label>
             {/* The room's own agent works in the session's cwd: nothing to pick. */}
-            {!isMain && !member?.machine && <label className={css.field}>
+            {!isMain && <label className={css.field}>
               <span className={css.label}>{t('invite.cwd')}</span>
               <span className={css.cwdRow}>
                 <input

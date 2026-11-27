@@ -17,7 +17,7 @@ export interface RoomHelpTask extends TaskAddress {
   recipient?: string
 }
 export interface MemberTask extends TaskAddress {
-  roomOnly?: true
+  roomOnly: true
   memberId: string
   cwd?: string
   model?: string
@@ -27,7 +27,7 @@ export interface MemberTask extends TaskAddress {
   provider: string
   instructions?: string
   recipient: string
-  operation: 'invite' | 'message'
+  operation: 'invite'
 }
 interface PeerService {
   sources(): RoomMachineSource[]

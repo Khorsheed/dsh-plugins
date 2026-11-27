@@ -26,4 +26,6 @@ Each peer decides which local workspace accepts tasks. A pending request grants 
 
 Editable device names share one inline editor and the host edit icon. The address line shows the known host and port. Connection status follows peer contact independently of agent grants and Web login. The host menu groups opening a known Web entry and removing the local entry.
 
+Paired invitations return the target Room ID; follow-ups use Room help. Legacy proxy roster entries stay in the transcript and are skipped on replay. Workspace grants use the paired grant actions; existing native workspace assignments remain readable.
+
 Build Room, collaboration, local-agent and its Kimi provider and run `pnpm exec tsx packages/collaboration/dev/verify-machine-tasks.mts`. The fixture configures a CLI coordinator on each host. It checks two real file reads, their combined reply, and replay. Set `PROBE_KEEP=1` to leave both instances open after acceptance. `PROBE_A_PORT` and `PROBE_B_PORT` select the loopback ports.

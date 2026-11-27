@@ -26,4 +26,6 @@ Status: implemented
 
 可编辑的设备名称共用行内编辑器与宿主编辑图标。地址行展示已知域名或 IP 及端口，连接状态取自配对通信。Web 登录和双向 agent 授权分别维护。宿主菜单提供打开已知 Web 入口和移除本机入口两项操作。
 
+跨宿主邀请返回目标 Room ID，后续任务走 Room 求助。旧代理成员的历史事件保留，重放时跳过其成员资格。工作区授权统一走配对授权操作，已保存的原生工作区授权继续可读。
+
 构建 Room、协作插件、local-agent 和 Kimi Provider 后运行 `pnpm exec tsx packages/collaboration/dev/verify-machine-tasks.mts`。测试在两端分别配置 CLI 协调者，核对两次实际读文件、合并答复和重复投递。设置 `PROBE_KEEP=1` 可以在验收通过后继续体验两个实例，`PROBE_A_PORT` 和 `PROBE_B_PORT` 可指定本地端口。

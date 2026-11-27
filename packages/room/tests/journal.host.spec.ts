@@ -143,6 +143,13 @@ describe('replay (pure journal fold)', () => {
     expect(state.relays).toEqual([{ id: 'r1', from: 'ada', to: 'bill', content: '看下', state: 'pending' }])
   })
 
+  it('keeps a retired remote proxy out of the local roster when reopening its journal', () => {
+    const proxy = ev('room/member-added', { id: 'proxy', name: 'reader', kind: 'cli', provider: 'kimi', machine: { id: 'remote' } })
+    const local = ev('room/member-added', { id: 'local', name: 'reader', kind: 'cli', provider: 'kimi' })
+    expect(replay([proxy]).members).toHaveLength(0)
+    expect(replay([proxy, local]).members.map(member => member.id)).toEqual(['local'])
+  })
+
   it('duplicate member-added keeps the first record; updates/removals of unknown members are dropped', () => {
     resetSeq()
     const events = [

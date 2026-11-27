@@ -5,14 +5,14 @@ import { TaskMailbox, type MachineTask } from '../src/task-mailbox.ts'
 
 const task: MachineTask = {
   id: 'request-a',
-  memberId: 'member-a',
+  helpId: 'help-a',
   workspaceId: 'desk',
   sessionId: 'session-12345',
   sessionTitle: '核对插件版本',
   sender: '管理员',
   recipient: '项目助手',
-  provider: 'dsh-cli',
-  operation: 'message',
+  op: 'request',
+  operation: 'help',
   text: 'Which version?',
   sentAt: 100,
 }

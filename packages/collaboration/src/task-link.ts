@@ -17,7 +17,6 @@ interface Peer extends GrantRecord {
   id: string
   name: string
   workspaceId?: string
-  nativeMembers?: true
 }
 interface Presence {
   name: string
@@ -152,7 +151,7 @@ export function installTaskLink(
       cachedCatalog = { until: Date.now() + 30_000, value: load() }
     }
     const catalog = await cachedCatalog.value
-    return { ...(room.receiveMachineHelp && scope.get('sessionController') ? { roomHelp: true as const } : {}), ...(room.receiveMachineMember && scope.get('sessionController') ? { nativeMembers: true as const } : {}), workspaceId: ws.id, cwd: ws.path, workspace: ws.name ?? ws.title ?? ws.path, providers: [], ...(catalog ? { catalog } : {}) }
+    return { ...(room.receiveMachineMember && room.receiveMachineHelp && scope.get('sessionController') ? { roomHelp: true as const } : {}), workspaceId: ws.id, cwd: ws.path, workspace: ws.name ?? ws.title ?? ws.path, providers: [], ...(catalog ? { catalog } : {}) }
   }
   async function accept(id: string, name: string, body: Exchange) {
     if (!validOffer(body?.offer)) throw Error('无效的开发机能力。')

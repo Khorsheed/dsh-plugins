@@ -1626,40 +1626,23 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
 
   /** Called on the executing host after collaboration resolves the peer's local workspace. */
   async receiveMachineMember(sessionId: SessionId, task: MemberTask): Promise<{ sessionId: string; reply: string }> {
+    if (task.operation !== 'invite' || task.roomOnly !== true) throw Error('不支持旧版代理成员请求。')
     const loaded = await this.ensureRoom(sessionId)
     if (!loaded.ok) throw Error(loaded.error.code)
-    const room = loaded.session
     const id = createHash('sha256').update(JSON.stringify([sessionId, task.memberId])).digest('hex')
-    const member = loaded.state.members.find(entry => entry.id === id)
-    if (task.operation === 'invite') {
-      if (!member) {
-        const result = await this.inviteMember({
-          sessionId, name: task.recipient, provider: task.provider,
-          ...(task.preset ? { preset: task.preset } : {}),
-          ...(task.cwd ? { cwd: task.cwd } : {}),
-          ...(task.model ? { model: task.model } : {}),
-          ...(task.effort ? { effort: task.effort } : {}),
-          ...(task.instructions ? { instructions: task.instructions } : {}),
-          ...(task.role ? { role: task.role } : {}),
-        }, 'human', undefined, id)
-        if (!result.ok) throw Error(result.error.code)
-      }
-      return { sessionId: task.roomOnly ? sessionId : member?.childSessionId ?? id, reply: '' }
+    if (!loaded.state.members.some(entry => entry.id === id)) {
+      const result = await this.inviteMember({
+        sessionId, name: task.recipient, provider: task.provider,
+        ...(task.preset ? { preset: task.preset } : {}),
+        ...(task.cwd ? { cwd: task.cwd } : {}),
+        ...(task.model ? { model: task.model } : {}),
+        ...(task.effort ? { effort: task.effort } : {}),
+        ...(task.instructions ? { instructions: task.instructions } : {}),
+        ...(task.role ? { role: task.role } : {}),
+      }, 'human', undefined, id)
+      if (!result.ok) throw Error(result.error.code)
     }
-    if (!member || member.kind !== 'cli' || member.machine || member.provider !== task.provider) throw Error('执行成员不可用。')
-    const seq = room.append('room/dispatch', {
-      origin: 'human', id: task.id, task: task.id, targets: [member.name], targetIds: [id], text: task.text,
-    }).seq
-    await this.ctx.sessions.flush(room)
-    await this.engine.dispatch(room, member.name, task.text, { targetId: id, dispatchSeq: seq })
-    const events = room.snapshotEvents(), runId = `${seq}:${id}`
-    const outcome = events.findLast(event => event.type === 'room/run-state' && event.data.runId === runId)
-    if (outcome?.type !== 'room/run-state' || outcome.data.state !== 'done') {
-      throw Error(outcome?.type === 'room/run-state' && outcome.data.error || '成员未完成执行。')
-    }
-    const speech = events.findLast(event => event.type === 'room/speech' && event.data.runId === runId)
-    if (speech?.type !== 'room/speech' || !speech.data.childSessionId) throw Error('成员缺少执行回执。')
-    return { sessionId: speech.data.childSessionId, reply: speech.data.text }
+    return { sessionId, reply: '' }
   }
 
   /**
@@ -1698,9 +1681,6 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     const member = loaded.state.members.find(entry => entry.name === request.name)
     if (member === undefined) {
       return { ok: false, error: { code: 'member-not-found' } }
-    }
-    if (member.machine && (request.model !== undefined || request.effort !== undefined || request.cwd !== undefined)) {
-      return { ok: false, error: { code: 'configuration-owned-by-core' } }
     }
     if (request.cwd !== undefined && (member.childSessionId !== undefined || this.engine.hasPending(loaded.session, member.name))) return { ok: false, error: { code: 'member-cwd-bound' } }
     if (request.model !== undefined && member.childSessionId !== undefined) return { ok: false, error: { code: 'configuration-owned-by-core' } }
@@ -1762,7 +1742,6 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     if (!loaded.ok) return { ok: false, error: loaded.error }
     const member = loaded.state.members.find(member => member.name === request.name)
     if (member?.kind !== 'cli' || member.provider === undefined) return { ok: false, error: { code: 'member-not-found' } }
-    if (member.machine) return { ok: false, error: { code: 'coordinator-not-ready', message: '请在成员所在的开发机准备该成员。' } }
     const family = probeLocalAgent(this.ctx)
     const child = member.childSessionId ?? memberId(loaded.session.snapshotEvents(), member)
     if (family?.capabilitiesOf?.(child, undefined, member.provider).prepare !== true) return { ok: false, error: { code: 'coordinator-not-ready', message: 'Native preparation is unavailable in this family core' } }

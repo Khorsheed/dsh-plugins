@@ -1069,7 +1069,6 @@ declare module '@deepseek-ai/dsh-session/types' {
 
 /** One roster member, as folded by the journal replay. */
 export interface RoomMember {
-  readonly machine?: { readonly sessionId?: string; readonly id: string; readonly name: string; readonly workspaceId: string; readonly workspace: string }
   readonly id?: string
   readonly name: string
   readonly kind: 'main-agent' | 'cli'

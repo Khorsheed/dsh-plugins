@@ -18,7 +18,7 @@ export interface RoomHelpTask extends TaskAddress {
   recipient?: string
 }
 interface MemberTask extends TaskAddress {
-  roomOnly?: true
+  roomOnly: true
   memberId: string
   recipient: string
   provider: string
@@ -28,7 +28,7 @@ interface MemberTask extends TaskAddress {
   role?: string
   preset?: string
   instructions?: string
-  operation: 'invite' | 'message'
+  operation: 'invite'
 }
 export type MachineTask = MemberTask | RoomHelpTask
 export interface MachineReceipt {
@@ -45,7 +45,6 @@ export interface TaskRecord {
 }
 export interface MachineOffer {
   roomHelp?: true
-  nativeMembers?: true
   cwd?: string
   workspaceId: string
   workspace: string
@@ -76,8 +75,7 @@ export function validTask(t: MachineTask): boolean {
       (t.recipient === undefined || field(t.recipient, 100))
   }
   return (
-    ['invite', 'message'].includes(t.operation) &&
-    (t.roomOnly === undefined || t.roomOnly === true) &&
+    t.operation === 'invite' && t.roomOnly === true &&
     field(t.memberId, 180) &&
     field(t.recipient, 100) &&
     field(t.provider, 160) &&

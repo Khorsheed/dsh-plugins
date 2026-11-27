@@ -209,13 +209,13 @@ export function replay(events: readonly SessionEvent[]): RoomState {
         // A native DSH sub-member (retired 2026-10-29): its rows stay in the
         // transcript, but it is no longer on the roster — nothing dispatches
         // to it; a dsh command-line member is its successor.
-        if (event.data.kind === 'native') break
+        // Old remote proxies also remain transcript-only; never dispatch them as local CLI members.
+        if (event.data.kind === 'native' || event.data.machine) break
         const added: RoomMember = {
           id: event.data.id ?? `legacy:${event.seq}`,
           name: event.data.name,
           kind: event.data.kind,
           invitedBy: event.data.invitedBy,
-          ...event.data.machine === undefined ? {} : { machine: event.data.machine },
           ...event.data.provider === undefined ? {} : { provider: event.data.provider },
           ...event.data.instructions === undefined ? {} : { instructions: event.data.instructions },
           ...event.data.role === undefined ? {} : { role: event.data.role },

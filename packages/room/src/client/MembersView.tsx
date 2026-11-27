@@ -233,7 +233,7 @@ export function MembersView({
             <MemberCard
               key={member.id ?? member.name}
               coordinator={coordinatorMember(state)?.name === member.name}
-              onPromote={member.machine || setCoordinator === undefined || member.id === undefined ? undefined : () => {
+              onPromote={setCoordinator === undefined || member.id === undefined ? undefined : () => {
                 void setCoordinator(member.id!, state.coordinator?.revision ?? 0).then(outcome => { if (!outcome.ok) setError(outcome.message) })
               }}
               member={member}
