@@ -52,6 +52,13 @@ describe('cross-host task delivery', () => {
       await rm(root, { recursive: true, force: true })
     }
   })
+  it('keeps old requests pending until the receiver reports an outcome', () => {
+    const queued = { task }
+    const received = { task: { ...task, id: 'received' }, receipt: { receivedAt: 200 } }
+    const history = taskHistory([], [queued, received], { issues: true })
+    expect(history.issues).toBe(0)
+    expect(history.groups).toEqual([])
+  })
   it('keeps identical session IDs on opposite hosts distinct, supports short ID and sender filters', () => {
     const remote = { task, receipt: { receivedAt: 200, finishedAt: 210, reply: 'local' } }
     const local = {

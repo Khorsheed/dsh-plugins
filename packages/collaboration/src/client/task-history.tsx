@@ -171,13 +171,9 @@ export function MachineHistory({
                   ? '执行异常'
                   : receipt?.finishedAt
                     ? '已完成'
-                    : Date.now() - task.sentAt >= 120000
-                      ? receipt
-                        ? '回复超时'
-                        : '等待接收确认超时'
-                      : receipt
-                        ? '已接收'
-                        : '等待接收'}
+                    : receipt
+                      ? '已接收'
+                      : '等待接收'}
               </summary>
               <p>
                 {task.sender} → {task.recipient}

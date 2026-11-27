@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-11-27-room-machine-members.md
-.agents/notes/implemented/architecture/2026-11-27-room-machine-members.md: 3d554f8ce2d80275aa177fffc9f7d5ffe52f0ba9
-.agents/notes/implemented/architecture/2026-11-27-room-machine-members.zh.md: 924ede1ac4206321342123bd63ad8689c3d6656a
+.agents/notes/implemented/architecture/2026-11-27-room-machine-members.md: 148acb96f56cb47f10b9db0c15d2e57b90dfe8ab
+.agents/notes/implemented/architecture/2026-11-27-room-machine-members.zh.md: f727e0b886a7576f0f90e6477b91bb9cc787d31c

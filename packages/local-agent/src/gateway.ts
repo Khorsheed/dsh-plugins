@@ -8,6 +8,7 @@
  * @module @khorsheed/dsh-local-agent/gateway
  */
 
+import { scopeDirectoryToList } from './model-directory-scope.ts'
 import { executionAuthority } from './participant-authority.ts'
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
@@ -97,6 +98,13 @@ export default class LocalAgentGateway extends TypertRemoteService {
         for await (const value of this.followMemberDirectory(memberId, signal)) yield { memberId, channel: 'directory', value }
         break
     }
+  }
+
+  /** The same provider directory and configured shortlist the invitation picker displays. */
+  async inviteDirectory(name: string): Promise<LocalAgentModelDirectory | undefined> {
+    const directory = await this.modelDirectory(name, undefined, false)
+    if (!directory) return undefined
+    return scopeDirectoryToList(directory, await this.modelList(name))
   }
 
   private directoryBroker(name: string, childSessionId: string | undefined): LocalAgentModelBroker | undefined {

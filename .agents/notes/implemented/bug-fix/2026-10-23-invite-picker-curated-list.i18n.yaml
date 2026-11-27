@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-10-23-invite-picker-curated-list.md
-.agents/notes/implemented/bug-fix/2026-10-23-invite-picker-curated-list.md: f83c82ac2fb627299b239059f7bc870f69805b72
-.agents/notes/implemented/bug-fix/2026-10-23-invite-picker-curated-list.zh.md: 1119dae7642d4bf9d2bd96b31119b9b2563fff05
+.agents/notes/implemented/bug-fix/2026-10-23-invite-picker-curated-list.md: 702071823a1e7b745ec9f494d96333e6b64b79e9
+.agents/notes/implemented/bug-fix/2026-10-23-invite-picker-curated-list.zh.md: 301ac4de94a3f1323f7fe4fb6f56e02d69bcf799

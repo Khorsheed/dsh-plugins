@@ -12,6 +12,10 @@ export interface MachineTask {
   text: string
   provider: string
   workspaceId: string
+  cwd?: string
+  model?: string
+  effort?: string
+  role?: string
   preset?: string
   instructions?: string
   operation: 'invite' | 'message'
@@ -29,12 +33,13 @@ export interface TaskRecord {
   receipt?: MachineReceipt
 }
 export interface MachineOffer {
+  cwd?: string
   workspaceId: string
   workspace: string
   /** Legacy peers use this list to enable invites. Catalog-only hosts send an empty list. */
   providers: string[]
   catalog?: {
-    providers: { provider: string; displayName: string; authenticated: boolean }[]
+    providers: { provider: string; displayName: string; authenticated: boolean; harness?: string; directory?: unknown }[]
     presets?: { id: string; isDefault: boolean; name?: string; description?: string; broken?: string }[]
   }
 }
@@ -59,6 +64,10 @@ export function validTask(t: MachineTask): boolean {
     field(t.sender, 100) &&
     field(t.recipient, 100) &&
     field(t.provider, 160) &&
+    (t.cwd === undefined || field(t.cwd, 4096)) &&
+    (t.model === undefined || field(t.model, 1024)) &&
+    (t.effort === undefined || field(t.effort, 256)) &&
+    (t.role === undefined || field(t.role, 256)) &&
     (t.preset === undefined || field(t.preset, 256)) &&
     (t.instructions === undefined || field(t.instructions, 16000)) &&
     field(t.text, 64000, t.operation === 'invite') &&

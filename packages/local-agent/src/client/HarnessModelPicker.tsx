@@ -140,7 +140,7 @@ function FormSelect({ label, value, selectedValue = value, placeholder, options,
 }
 
 /** The form-field face: model and effort choices in anchored menus ('' = the model's default effort). */
-function ModelFormFields({ directory, error, value, onChange, effort, disabled, classes, t }: {
+export function ModelFormFields({ directory, error, value, onChange, effort, disabled, classes, t }: {
   directory: LocalAgentModelDirectory | undefined
   error: string | undefined
   value: string

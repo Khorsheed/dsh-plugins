@@ -118,6 +118,10 @@ type RoomColdLoad =
   | { readonly ok: true; readonly state: RoomState; readonly preset: string | undefined }
   | { readonly ok: false; readonly error: RoomFailure }
 
+function providerKey(name: string): string {
+  return name.toLowerCase().replace(/[\s_-]+/g, '')
+}
+
 /** Addressing/display names must stay parseable by the composer @-grammar. */
 function validName(name: string): boolean {
   return name !== '' && !/\s/.test(name) && !name.includes('@')
@@ -1492,6 +1496,9 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     if (request.effort !== undefined && request.effort.trim() === '') {
       return { ok: false, error: { code: 'empty-text' } }
     }
+    // The coordinator's default: the member works in the room's own mode.
+    const inherited = request.preset === undefined && request.inheritPreset === true ? roomSessionPreset(loaded.session) : undefined
+    if (inherited !== undefined) request = { ...request, preset: inherited }
     let machine: RoomMember['machine']
     let memberKey: string = randomUUID()
     if (request.machineId !== undefined) {
@@ -1505,18 +1512,23 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       const offered = service?.sources().find(source => source.id === request.machineId)
       if (offered && !offered.canInvite)
         return { ok: false, error: { code: 'machine-unavailable', message: '请在执行开发机的 Room 中邀请普通成员。' } }
-      if (!service || !offered?.canInvite || !offered.providers.some(row => row.provider === request.provider && row.authenticated)) {
+      const provider = offered?.providers.find(row => row.provider === request.provider)
+        ?? offered?.providers.find(row => [row.provider, row.harness, row.displayName].some(alias => alias && providerKey(alias) === providerKey(request.provider)))
+      if (!service || !offered?.canInvite || !provider?.authenticated) {
         return { ok: false, error: { code: 'machine-unavailable', message: '执行宿主离线或未提供此成员。' } }
       }
-      if (request.cwd || request.model || request.effort) {
-        return { ok: false, error: { code: 'machine-unavailable', message: '远端成员使用执行宿主配置的工作区和模型。' } }
-      }
+      request = { ...request, provider: provider.provider }
       if (request.preset && !offered.presets?.some(row => row.id === request.preset && !row.broken))
         return { ok: false, error: { code: 'unknown-preset', preset: request.preset, available: offered.presets?.map(row => row.id) ?? [] } }
       machine = { id: offered.id, name: offered.name, workspaceId: offered.workspaceId, workspace: offered.workspace }
       try {
         await service.request(offered.id, {
           id: memberKey, memberId: memberKey, sessionId: request.sessionId, sessionTitle: this.roomTitle(loaded.session),
+          ...(request.cwd ? { cwd: request.cwd } : {}),
+          ...(request.model ? { model: request.model } : {}),
+          ...(request.effort ? { effort: request.effort } : {}),
+          ...(request.role ? { role: request.role } : {}),
+          ...(request.instructions ? { instructions: request.instructions } : {}),
           workspaceId: offered.workspaceId, provider: request.provider, ...(request.preset ? { preset: request.preset } : {}), sender: invitedBy === 'human' ? '管理员' : '协调者',
           recipient: request.name, operation: 'invite', text: '', sentAt: Date.now(),
         })
@@ -1524,9 +1536,6 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
         return { ok: false, error: { code: 'machine-unavailable', message: error instanceof Error ? error.message : '邀请失败。' } }
       }
     } else {
-      // The coordinator's default: the member works in the room's own mode.
-      const inherited = request.preset === undefined && request.inheritPreset === true ? roomSessionPreset(loaded.session) : undefined
-      if (inherited !== undefined) request = { ...request, preset: inherited }
       if (request.preset !== undefined) {
         // A member reaches that preset's plugin tools through its bridge.
         // Reject an id the host does not declare instead of failing at the
@@ -1551,14 +1560,13 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
         // The names a model reaches for first — the harness name (claude-code)
         // and its display name (Claude Code) — resolve to the provider id.
         const aliases = new Map<string, string>()
-        const key = (name: string): string => name.toLowerCase().replace(/[\s_-]+/g, '')
         for (const row of roster.roster()) {
           const status = await roster.statusOf(row.name)
           if (status.delegationProvider === undefined) continue
           available.push(status.delegationProvider)
-          for (const alias of [row.name, row.displayName, status.delegationProvider]) aliases.set(key(alias), status.delegationProvider)
+          for (const alias of [row.name, row.displayName, status.delegationProvider]) aliases.set(providerKey(alias), status.delegationProvider)
         }
-        const aliased = aliases.get(key(request.provider))
+        const aliased = aliases.get(providerKey(request.provider))
         if (!available.includes(request.provider) && aliased !== undefined) request = { ...request, provider: aliased }
         if (!available.includes(request.provider)) {
           return { ok: false, error: { code: 'unknown-provider', provider: request.provider, available } }
@@ -1708,7 +1716,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     if (!loaded.ok) return { ok: false, error: loaded.error }
     const member = loaded.state.members.find(member => member.name === request.name)
     if (member?.kind !== 'cli' || member.provider === undefined) return { ok: false, error: { code: 'member-not-found' } }
-    if (member.machine) return { ok: false, error: { code: 'coordinator-not-ready', message: '此成员在远端工作区执行问答。' } }
+    if (member.machine) return { ok: false, error: { code: 'coordinator-not-ready', message: '请在成员所在的开发机准备该成员。' } }
     const family = probeLocalAgent(this.ctx)
     const child = member.childSessionId ?? memberId(loaded.session.snapshotEvents(), member)
     if (family?.capabilitiesOf?.(child, undefined, member.provider).prepare !== true) return { ok: false, error: { code: 'coordinator-not-ready', message: 'Native preparation is unavailable in this family core' } }

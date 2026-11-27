@@ -22,11 +22,23 @@ interface Presence {
   time: number
 }
 const isKey = (value: unknown): value is string => typeof value === 'string' && /^[\w-]{43}$/.test(value)
+// Catalogs cross the host boundary. Validate the fields rendered as labels or options.
+function validDirectory(value: unknown): boolean {
+  if (value === undefined) return true
+  if (!value || typeof value !== 'object' || !('entries' in value) || !Array.isArray(value.entries)) return false
+  return value.entries.every(entry => entry && typeof entry.value === 'string' && typeof entry.label === 'string'
+    && (entry.resolvedModel === undefined || typeof entry.resolvedModel === 'string')
+    && (entry.reasoning === undefined || (Array.isArray(entry.reasoning?.options)
+      && (entry.reasoning.default === undefined || typeof entry.reasoning.default === 'string')
+      && entry.reasoning.options.every((option: { value?: unknown; label?: unknown } | null) =>
+        typeof option?.value === 'string' && typeof option.label === 'string'))))
+}
 const validOffer = (offer: MachineOffer | null) =>
   offer === null ||
   (!!offer &&
     typeof offer.workspaceId === 'string' &&
     offer.workspaceId.length <= 256 &&
+    (offer.cwd === undefined || (typeof offer.cwd === 'string' && offer.cwd.length <= 4096)) &&
     typeof offer.workspace === 'string' &&
     offer.workspace.length <= 1024 &&
     Array.isArray(offer.providers) &&
@@ -34,7 +46,8 @@ const validOffer = (offer: MachineOffer | null) =>
     offer.providers.every((p) => typeof p === 'string' && p.length <= 160) &&
     (offer.catalog === undefined || (
       Array.isArray(offer.catalog?.providers) && offer.catalog.providers.length <= 100 &&
-      offer.catalog.providers.every(p => typeof p?.provider === 'string' && typeof p.displayName === 'string' && typeof p.authenticated === 'boolean') &&
+      offer.catalog.providers.every(p => typeof p?.provider === 'string' && typeof p.displayName === 'string' && typeof p.authenticated === 'boolean'
+        && (p.harness === undefined || typeof p.harness === 'string') && validDirectory(p.directory)) &&
       (offer.catalog.presets === undefined || (Array.isArray(offer.catalog.presets) && offer.catalog.presets.length <= 1000 &&
         offer.catalog.presets.every(p => typeof p?.id === 'string' && typeof p.isDefault === 'boolean' &&
           [p.name, p.description, p.broken].every(value => value === undefined || typeof value === 'string'))))
@@ -101,22 +114,36 @@ export function installTaskLink(
     const room = scope.get('room')
     if (!ws?.path || !room?.listProviders) return null
     if (!cachedCatalog || cachedCatalog.until <= Date.now()) {
-      cachedCatalog = { until: Date.now() + 30_000, value: room.listProviders({}).then(({ providers, presets }: NonNullable<MachineOffer['catalog']>) => ({ providers, presets })) }
+      const load = async () => {
+        const { providers, presets }: NonNullable<MachineOffer['catalog']> = await room.listProviders({})
+        const gateway = scope.get('localAgentGateway')
+        const rows = await Promise.all(providers.map(async row => {
+          if (!row.authenticated || !row.harness || !gateway?.inviteDirectory) return row
+          try {
+            const directory = await gateway.inviteDirectory(row.harness)
+            return directory ? { ...row, directory } : row
+          } catch {
+            return row
+          }
+        }))
+        return { providers: rows, ...(presets ? { presets } : {}) }
+      }
+      cachedCatalog = { until: Date.now() + 30_000, value: load() }
     }
     const catalog = await cachedCatalog.value
-    return { workspaceId: ws.id, workspace: ws.name ?? ws.title ?? ws.path, providers: [], ...(catalog ? { catalog } : {}) }
+    return { workspaceId: ws.id, cwd: ws.path, workspace: ws.name ?? ws.title ?? ws.path, providers: [], ...(catalog ? { catalog } : {}) }
   }
   async function accept(id: string, name: string, body: Exchange) {
     if (!validOffer(body?.offer)) throw Error('无效的开发机能力。')
     await recover(id)
     presence.set(id, { name, offer: body.offer, time: Date.now() })
     return mailbox.accept(id, body, async () => {
-      throw Error('此宿主已停用验收成员。请在执行开发机的 Room 中邀请普通成员。')
+      throw Error('此开发机尚未接入跨宿主成员执行。')
     })
   }
   const sources = () => [...presence].flatMap(([id, { name, offer, time }]) =>
     offer?.catalog && Date.now() - time < 60_000
-      ? [{ id, name, workspaceId: offer.workspaceId, workspace: offer.workspace, providers: offer.catalog.providers, presets: offer.catalog.presets, canInvite: false }]
+      ? [{ id, name, workspaceId: offer.workspaceId, workspace: offer.workspace, cwd: offer.cwd, providers: offer.catalog.providers, presets: offer.catalog.presets, canInvite: false }]
       : [],
   )
   const service = {
@@ -129,8 +156,7 @@ export function installTaskLink(
       )
         throw Error('开发机离线或已停止接收此类任务。')
       await mailbox.enqueue(id, prior ? { ...task, sentAt: prior.task.sentAt } : task)
-      const deadline = Date.now() + 120_000
-      while (!controller.signal.aborted && Date.now() < deadline) {
+      while (!controller.signal.aborted) {
         const receipt = (await mailbox.outgoing(id, task.id))?.receipt
         if (receipt?.finishedAt !== undefined) {
           if (receipt.error) throw Error(receipt.error)
@@ -138,7 +164,7 @@ export function installTaskLink(
         }
         await new Promise((r) => setTimeout(r, 400))
       }
-      throw Error('等待开发机回执超时，可在任务历史中核对。')
+      throw Error('开发机连接服务已停止。')
     },
   }
   scope.provide('collaborationMachineTasks', service)

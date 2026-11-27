@@ -18,6 +18,7 @@
     "src/tool-timing.ts",
     "src/model-stream.ts",
     "src/gateway.ts",
+    "src/model-directory-scope.ts",
     "src/member-channel.ts",
     "src/member-tools.ts",
     "src/preset-tool-host.ts",

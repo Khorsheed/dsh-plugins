@@ -244,7 +244,8 @@ try {
   const checkCatalog = async (receiver: typeof mac, offered: typeof source) => {
     const local = await receiver.rpc('room/listProviders', { request: {} })
     assert(local.providers.some((row: {provider: string}) => row.provider === 'codex-local'), 'missing real local-agent provider')
-    assert.deepEqual(offered.providers, local.providers)
+    assert.deepEqual(offered.providers.map(({ directory, ...row }: { directory?: unknown }) => row), local.providers)
+    assert.equal(offered.cwd, receiver.workspace)
     assert.deepEqual(offered.presets, local.presets)
     assert.equal(offered.canInvite, false)
   }

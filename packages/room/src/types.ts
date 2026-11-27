@@ -1742,6 +1742,7 @@ export interface RoomListProvidersRequest {
 
 /** One invitable CLI provider. */
 export interface RoomProviderInfo {
+  readonly directory?: import('@khorsheed/dsh-local-agent/types').LocalAgentModelDirectory
   /** The provider id invite/dispatch uses (the harness's delegationProvider). */
   readonly provider: string
   readonly displayName: string
@@ -1757,6 +1758,7 @@ export interface RoomProviderInfo {
 
 /** listProviders result: the facade verdict plus the roster. */
 export interface RoomMachineSource {
+  cwd?: string
   id: string
   name: string
   workspaceId: string

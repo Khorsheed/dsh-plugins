@@ -7,6 +7,10 @@ export interface PeerTask {
   sessionId: string
   sessionTitle: string
   workspaceId: string
+  cwd?: string
+  model?: string
+  effort?: string
+  role?: string
   preset?: string
   provider: string
   instructions?: string

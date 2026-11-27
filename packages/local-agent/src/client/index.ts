@@ -22,8 +22,8 @@ import { MemberFeeds } from './member-feed.ts'
  * no host data — every open pulls fresh.
  */
 import { createElement, type ReactNode } from 'react'
-import { HarnessModelPicker, type HarnessModelPickerProps, type ModelDirectoryFace } from './HarnessModelPicker.tsx'
-import { scopeDirectoryToList } from './model-directory-scope.ts'
+import { HarnessModelPicker, ModelFormFields, type HarnessModelPickerProps, type ModelDirectoryFace } from './HarnessModelPicker.tsx'
+import { scopeDirectoryToList } from '../model-directory-scope.ts'
 import { LocalAgentFamilyCard, type FamilyCardInjected } from './FamilyCard.tsx'
 import { HarnessCardRegistry, type HarnessCardRegistration } from './harness-cards.ts'
 import { MemberConfiguration } from './MemberConfiguration.tsx'
@@ -105,6 +105,7 @@ export interface LocalAgentUi {
    */
   renderMemberOutput(childSessionId: string, startedAt: number, options?: MemberOutputOptions): ReactNode
   renderMemberInbox(childSessionId: string): ReactNode
+  renderDirectoryFields?(directory: import('../types.ts').LocalAgentModelDirectory, props: HarnessModelPickerInput): ReactNode
   renderHarnessModelPicker(name: string, props: HarnessModelPickerInput): ReactNode
   renderMemberConfiguration(childSessionId: string): ReactNode
   /**
@@ -321,6 +322,10 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       t: ctx.locale.bind(NS),
     }),
     renderMemberInbox: id => createElement(MemberInboxView, { key: id, face: inboxFace(id), t: ctx.locale.bind(NS) }),
+    renderDirectoryFields: (directory, props) => createElement(ModelFormFields, {
+      ...props, directory, error: undefined, effort: props.effort, disabled: props.disabled,
+      classes: props.fields ?? {}, t: ctx.locale.bind(NS),
+    }),
     renderHarnessModelPicker: (name, props) => createElement(HarnessModelPicker, { ...props, key: name, face: directoryFace(name), t: ctx.locale.bind(NS) }),
     renderMemberConfiguration: id => createElement(MemberConfiguration, { key: id, store: configurations.get(id), diagnostics: outputs.diagnostics, t: ctx.locale.bind(NS) }),
     renderMemberModelPicker: (id, props) => createElement(HarnessModelPicker, { ...props, autoSelect: false, key: `member:${id}`, face: memberDirectoryFace(id), t: ctx.locale.bind(NS) }),

@@ -10,7 +10,7 @@ The member dialog's scoping lives in each provider's broker (`scopeServedDirecto
 
 ## Decision
 
-The picker's directory face scopes the served directory to the curated list (`scopeDirectoryToList`, `client/model-directory-scope.ts`), applied in the face's read/follow (`client/index.ts`): the list's order leads, a listed value the endpoint no longer serves stays as a bare row (the member dialog's convention), and no list (or an empty one) keeps the served catalog. The picker component itself is unchanged — the face is its only data source and `renderHarnessModelPicker`'s only consumer is the room's invite dialog.
+The picker's directory face scopes the served directory to the curated list (`scopeDirectoryToList`, `model-directory-scope.ts`), applied in the face's read/follow (`client/index.ts`): the list's order leads, a listed value the endpoint no longer serves stays as a bare row (the member dialog's convention), and no list (or an empty one) keeps the served catalog. The picker component itself is unchanged — the face is its only data source and `renderHarnessModelPicker`'s only consumer is the room's invite dialog.
 
 The settings card's add-model dialog keeps the full catalog (it reads the memberless broker directory through a different face) — you build the shortlist from everything, then everything else follows the shortlist.
 

@@ -30,7 +30,6 @@ export function taskHistory(
   incoming: TaskRecord[],
   outgoing: TaskRecord[],
   filter: HistoryFilter = {},
-  now = Date.now(),
 ): HistoryView {
   let latestReceived: number | null = null,
     issues = 0
@@ -45,7 +44,7 @@ export function taskHistory(
     for (const row of records) {
       const { task, receipt } = row
       if (isIncoming && receipt) latestReceived = Math.max(latestReceived ?? 0, receipt.receivedAt)
-      const issue = !!receipt?.error || (receipt?.finishedAt === undefined && now - task.sentAt >= 120000)
+      const issue = !!receipt?.error
       if (issue) issues++
       const from = (isIncoming ? 'peer' : 'self') + '/' + task.sender,
         to = (isIncoming ? 'self' : 'peer') + '/' + task.recipient

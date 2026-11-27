@@ -12,6 +12,8 @@ Collaboration handles pairing, the outgoing HTTPS exchange, per-peer workspace g
 
 The receiving host now shares the providers, authentication states and modes from its ordinary Room catalog. Local invitations use the existing local-agent member flow and preset tools. The prototype file reader and its custom provider have been removed. A workspace choice records a directory. Existing records carry no general CLI execution grant.
 
+The invitation uses the receiving machine’s configured workspace path as an editable default. The provider owns model and effort choices. Pending requests stay pending until a receipt reports an outcome. Only a recorded error counts as an issue.
+
 ## Alternatives considered
 
 The browser relay requires an open page and a callback needs a reachable receiver. The existing outgoing exchange works behind NAT.

@@ -144,8 +144,8 @@ describe('room_invite tool (real composition)', () => {
     const bad = await service.invite({sessionId:plain.id,provider:'kimi-cli',name:'reader',machineId:machine.id})
     expect(bad).toMatchObject({ok:false,error:{code:'machine-unavailable'}})
     expect(requests).toHaveLength(0)
-    expect(await service.invite({sessionId:plain.id,provider:'dsh-cli',preset:'writing',name:'reader',machineId:machine.id})).toMatchObject({ok:true})
-    expect(requests).toMatchObject([{operation:'invite',sessionId:plain.id,workspaceId:'project',recipient:'reader',preset:'writing'}])
+    expect(await service.invite({sessionId:plain.id,provider:'DSH',preset:'writing',cwd:'/home/user/project',model:'m',effort:'high',name:'reader',machineId:machine.id})).toMatchObject({ok:true})
+    expect(requests).toMatchObject([{operation:'invite',sessionId:plain.id,workspaceId:'project',recipient:'reader',provider:'dsh-cli',preset:'writing',cwd:'/home/user/project',model:'m',effort:'high'}])
   })
 
   it('returns a retryable error text on a name collision and an invalid name', async () => {

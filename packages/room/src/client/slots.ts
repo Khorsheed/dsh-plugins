@@ -3,7 +3,7 @@
  * the composed props of its slot entries.
  */
 import type { SubagentCardsFace } from './SubagentCards.tsx'
-import type { LocalAgentUi } from '@khorsheed/dsh-local-agent/client'
+import type { HarnessModelPickerInput, LocalAgentUi } from '@khorsheed/dsh-local-agent/client'
 import type { ReactNode } from 'react'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { SpeechWatch } from '@khorsheed/dsh-client-ui-voice-input/src/speech.ts'
@@ -71,7 +71,9 @@ export interface RoomWorkspaceSource {
 }
 
 export interface RoomInviteInjected {
-  readonly renderHarnessModelPicker?: LocalAgentUi['renderHarnessModelPicker'] | undefined
+  readonly renderHarnessModelPicker?: ((
+    name: string, props: HarnessModelPickerInput, directory?: import('@khorsheed/dsh-local-agent/types').LocalAgentModelDirectory
+  ) => ReactNode) | undefined
   /** The room session's own cwd (the invite dialog's empty-cwd placeholder). */
   readonly roomCwd?: string | undefined
   /** Host Workspaces offered as searchable working-directory choices. */

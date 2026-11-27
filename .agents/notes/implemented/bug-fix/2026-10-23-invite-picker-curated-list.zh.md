@@ -10,7 +10,7 @@ Status: implemented
 
 ## Decision
 
-选择器的目录 face 把可服务目录按短名单范围化（`scopeDirectoryToList`,`client/model-directory-scope.ts`)，在 face 的 read/follow 里应用（`client/index.ts`)：短名单顺序在前；名单里端点已不再供应的值保留为裸行（成员对话框的同一约定）；无短名单（或空名单）维持可服务目录原样。选择器组件本身不动——face 是它唯一的数据源，而 `renderHarnessModelPicker` 的唯一消费方就是房间的邀请对话框。
+选择器的目录 face 把可服务目录按短名单范围化（`scopeDirectoryToList`,`model-directory-scope.ts`)，在 face 的 read/follow 里应用（`client/index.ts`)：短名单顺序在前；名单里端点已不再供应的值保留为裸行（成员对话框的同一约定）；无短名单（或空名单）维持可服务目录原样。选择器组件本身不动——face 是它唯一的数据源，而 `renderHarnessModelPicker` 的唯一消费方就是房间的邀请对话框。
 
 设置卡的添加模型对话框保持全量目录（它走另一个 face 读无成员目录）——先在全量里挑出短名单，之后处处跟随短名单。
 

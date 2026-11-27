@@ -32,7 +32,7 @@ import type { LocalAgentUi } from '@khorsheed/dsh-local-agent/client'
  * inherits the room session's cwd (shown as the placeholder); edit mode diffs
  * name/cwd/instructions/model.
  */
-import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
 import { Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {
   MembersViewProps, RoomInviteOutcome, RoomInviteValues, RoomModelDirectory, RoomModelSelection, RoomMutationOutcome, RoomWorkspaceSource,
@@ -103,7 +103,7 @@ export function inviteRequest(values: InviteDialogSubmit): RoomInviteValues {
 
 export interface InviteDialogProps {
   readonly machines?: readonly RoomMachineSource[] | undefined
-  readonly renderHarnessModelPicker?: LocalAgentUi['renderHarnessModelPicker'] | undefined
+  readonly renderHarnessModelPicker?: MembersViewProps['renderHarnessModelPicker']
   readonly memberConfiguration?: ReactNode | undefined
   readonly mode: 'invite' | 'edit'
   /** The member being edited (edit mode). */
@@ -195,6 +195,13 @@ export function InviteDialog({
   const [machineId, setMachineId] = useState('')
   const remoteExecution = !!machineId || !!member?.machine
   const machine = machines?.find(m => m.id === machineId)
+  const sourceWorkspaces = useMemo((): RoomWorkspaceSource | undefined => {
+    if (!machineId) return workspaceList
+    if (!machine?.cwd) return undefined
+    const snapshot = { items: [{ workspaceId: machine.workspaceId, path: machine.cwd, title: machine.workspace }] }
+    return { subscribe: noSubscribe, getSnapshot: () => snapshot }
+  }, [machineId, machine, workspaceList])
+  const sourceListDirectory = machineId ? undefined : listDirectory
   const providers = machineId ? machine?.providers : localProviders
   const presets = machineId ? machine?.presets : localPresets
   const localAgentAvailable = machineId ? !!machine : localAvailable
@@ -315,6 +322,11 @@ export function InviteDialog({
   const cliPreset = cliPicked ?? roomMode ?? ''
   const someLoggedOut = (providers ?? []).some(entry => !entry.authenticated)
   /** The chosen provider's roster harness name (the harnessModel lookup key). */
+  const remoteProvider = machine?.providers.find(entry => entry.provider === chosen)
+  const remoteDirectory = remoteProvider?.directory
+  useEffect(() => {
+    if (remoteDirectory && !model) setModel(remoteDirectory.entries.find(entry => !entry.hidden)?.value ?? '')
+  }, [remoteDirectory, model])
   const chosenHarness = remoteExecution ? undefined : (providers ?? []).find(entry => entry.provider === chosen)?.harness
 
   // The model surface follows the chosen provider: a harness without a
@@ -472,6 +484,10 @@ export function InviteDialog({
 
   const browse = async (): Promise<void> => {
     if (browsing) return
+    if (machineId) {
+      setDirectoryOpen(true)
+      return
+    }
     setBrowsing(true)
     setError(null)
     try {
@@ -509,8 +525,8 @@ export function InviteDialog({
       const mainChanged = isMain && mainSelection != null && !sameSelection(mainSelection, mainBaseline)
       const outcome = await onSubmit({
         ...(machineId ? { machineId } : {}),
-        provider: chosen, preset: cliPreset, name, role: role.trim(), instructions: instructions.trim(), cwd: machineId ? '' : cwd.trim(), firstTask: firstTask.trim(),
-        model: machineId ? '' : model.trim(), modelBaseline, effort: machineId ? '' : effort.trim(), effortBaseline,
+        provider: chosen, preset: cliPreset, name, role: role.trim(), instructions: instructions.trim(), cwd: cwd.trim(), firstTask: firstTask.trim(),
+        model: model.trim(), modelBaseline, effort: effort.trim(), effortBaseline,
         ...pickerChild !== undefined && draftReady ? { memberPicker: true as const } : {},
         ...mainChanged && mainSelection != null ? { mainSelection } : {},
       })
@@ -544,11 +560,10 @@ export function InviteDialog({
             </div>}
             {mode === 'invite' && !!machines?.length && <label className={css.field}>
               <span className={css.label}>{t('invite.machine')}</span>
-              <select className={css.select} value={machineId} onChange={e => { setMachineId(e.target.value); setCliPreset(undefined); setProvider(''); setModel(''); setEffort('') }}>
+              <select className={css.select} value={machineId} onChange={e => { setMachineId(e.target.value); setCwd(machines.find(source => source.id === e.target.value)?.cwd ?? ''); setCliPreset(undefined); setProvider(''); setModel(''); setEffort('') }}>
                 <option value="">{t('invite.thisHost')}</option>
                 {machines.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
               </select>
-              {machine && <span className={css.hint}>{t('invite.executionWorkspace', { name:machine.workspace })}</span>}
             </label>}
             {machine && !machine.canInvite && <div className={css.hint} role="status">{t('invite.remoteCatalogOnly')}</div>}
             {mode === 'invite' && (
@@ -568,7 +583,7 @@ export function InviteDialog({
                       </option>
                     ))}
                   </select>
-                  {someLoggedOut && <span className={css.hint}>{t('invite.loginHint')}</span>}
+                  {someLoggedOut && <span className={css.hint}>{t('invite.loginHint', { machine: machine?.name ?? t('invite.thisHost') })}</span>}
                 </label>
               )
             )}
@@ -641,7 +656,12 @@ export function InviteDialog({
                 />
               )}
             </div>}
-            {remoteExecution ? null : isMain
+            {remoteExecution ? (mode === 'invite' && remoteDirectory
+              ? renderHarnessModelPicker?.(remoteProvider?.harness ?? chosen, {
+                  value: model, onChange: setModel, effort: { value: effort, onChange: setEffort }, disabled: busy,
+                  fields: { row: css.fieldPair, field: css.field, label: css.label, select: css.select },
+                }, remoteDirectory) ?? modelField
+              : mode === 'invite' ? modelField : null) : isMain
               ? (mainModelDirectory !== undefined && mainSnapshot !== undefined && (
                 <MainModelFields snapshot={mainSnapshot} value={mainSelection ?? null} onChange={setMainSelection} disabled={busy}
                   classes={{ row: css.fieldPair, field: css.field, label: css.label, select: css.select }} t={t} />
@@ -691,13 +711,13 @@ export function InviteDialog({
               <span className={css.hint}>{t('invite.roleHint')}</span>
             </label>
             {/* The room's own agent works in the session's cwd: nothing to pick. */}
-            {!isMain && !remoteExecution && <label className={css.field}>
+            {!isMain && !member?.machine && <label className={css.field}>
               <span className={css.label}>{t('invite.cwd')}</span>
               <span className={css.cwdRow}>
                 <input
                   className={css.input}
                   value={cwd}
-                  placeholder={inheritedCwd ?? ''}
+                  placeholder={(machineId ? machine?.cwd : inheritedCwd) ?? ''}
                   aria-label={t('invite.cwd')}
                   autoCapitalize="none"
                   autoCorrect="off"
@@ -707,7 +727,7 @@ export function InviteDialog({
                 <button
                   type="button"
                   className={css.browse}
-                  disabled={browsing}
+                  disabled={browsing || (!!machineId && !sourceWorkspaces)}
                   onClick={() => { void browse() }}
                 >
                   {t('invite.browse')}
@@ -723,7 +743,7 @@ export function InviteDialog({
                   </button>
                 )}
               </span>
-              <span className={css.hint}>{t('invite.cwdHint')}</span>
+              <span className={css.hint}>{t(machineId ? 'invite.machineCwdHint' : 'invite.cwdHint')}</span>
             </label>}
             {mode === 'invite' && (
               <label className={css.field}>
@@ -796,10 +816,10 @@ export function InviteDialog({
           </button>
         </div>
       </div>
-      {directoryOpen && (listDirectory !== undefined || workspaceList !== undefined) && (
+      {directoryOpen && (sourceListDirectory !== undefined || sourceWorkspaces !== undefined) && (
         <RoomDirectoryBrowser
-          listDirectory={listDirectory}
-          workspaces={workspaceList}
+          listDirectory={sourceListDirectory}
+          workspaces={sourceWorkspaces}
           onPicked={(picked) => { setCwd(picked); setDirectoryOpen(false) }}
           onClose={() => { setDirectoryOpen(false) }}
           t={t}

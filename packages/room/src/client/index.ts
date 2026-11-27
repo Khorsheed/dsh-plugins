@@ -402,7 +402,10 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
 
   /** The invite dialog's share; sessionId binds separately for every entry. */
   const inviteFace = (sessionId: SessionId): RoomInviteInjected => ({
-    renderHarnessModelPicker: (ctx.get('localAgentUi') as LocalAgentUi | undefined)?.renderHarnessModelPicker,
+    renderHarnessModelPicker: (name, props, directory) => {
+      const ui = ctx.get('localAgentUi') as LocalAgentUi | undefined
+      return directory ? ui?.renderDirectoryFields?.(directory, props) : ui?.renderHarnessModelPicker(name, props)
+    },
     // The room session's own cwd: the invite dialog's cwd field placeholder
     // (empty = inherit). Read at inject time; a later cwd change refreshes
     // with the next view mount.

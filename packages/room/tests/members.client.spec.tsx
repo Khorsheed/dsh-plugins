@@ -379,7 +379,7 @@ describe('MembersView', () => {
 
   it('shows the receiving machine modes and provider auth without offering an unsupported invitation', async () => {
     const providers = { localAgentAvailable: false, providers: [],
-      machines: [{ id: 'peer', name: 'Desk Mac', workspaceId: 'docs', workspace: 'Notes', canInvite: false, providers: [{provider:'dsh-cli',displayName:'Remote DSH',authenticated:true}, {provider:'codex-local',displayName:'Codex',authenticated:false}], presets:[{id:'writing',name:'远端写作',isDefault:false}] }] }
+      machines: [{ id: 'peer', name: 'Desk Mac', cwd:'/home/user/docs', workspaceId: 'docs', workspace: 'Notes', canInvite: false, providers: [{provider:'dsh-cli',displayName:'Remote DSH',authenticated:true}, {provider:'codex-local',displayName:'Codex',authenticated:false}], presets:[{id:'writing',name:'远端写作',isDefault:false}] }] }
     const { face } = await bench({ providers })
     fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     const source = await screen.findByLabelText('成员来源')
@@ -388,11 +388,44 @@ describe('MembersView', () => {
     await screen.findByText('Remote DSH', { selector: 'option' })
     expect((screen.getByRole('option', { name: /Codex/ }) as HTMLOptionElement).disabled).toBe(true)
     fireEvent.change(screen.getByRole('option', { name: '远端写作' }).closest('select')!, {target:{value:'writing'}})
-    expect(screen.queryByText('工作目录（可选）')).toBeNull()
+    const cwd = screen.getByRole('textbox', {name:'工作目录（可选）'}) as HTMLInputElement
+    expect(cwd.value).toBe('/home/user/docs')
+    fireEvent.change(cwd, { target: { value: '/home/user/other' } })
+    expect(cwd.value).toBe('/home/user/other')
+    fireEvent.click(screen.getByRole('button', { name: '浏览…' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Notes.*docs/ }))
+    expect(cwd.value).toBe('/home/user/docs')
+    expect(face.browseDirectory).not.toHaveBeenCalled()
     fireEvent.change(screen.getByPlaceholderText('ada'), { target: { value: 'reader' } })
     fireEvent.click(screen.getByRole('button', { name: '邀请入队' }))
     expect((screen.getByRole('button', {name:'邀请入队'}) as HTMLButtonElement).disabled).toBe(true)
     expect(face.invite).not.toHaveBeenCalled()
+  })
+
+  it('uses the selected host’s model fields and carries the editable directory with the invitation', async () => {
+    const directory = {
+      entries: [{ value: 'target-model', label: 'Target model', source: 'native' as const }],
+      status: 'ready' as const, complete: true, customInput: false, refreshing: false, revision: 1,
+    }
+    const { face } = await bench({
+      providers: { ...PROVIDERS, machines: [{ id: 'peer', name: 'Desk', workspace: 'Notes',
+        workspaceId: 'notes', cwd: '/home/user/notes', canInvite: true, providers: [
+          { provider: 'kimi', displayName: 'Remote Kimi', harness: 'kimi', authenticated: true, directory },
+        ] }] },
+      renderHarnessModelPicker: (_name, props, source) => source && <button onClick={() => {
+        props.onChange(source.entries[0]!.value)
+        props.effort?.onChange('high')
+      }}>Target picker</button>,
+    })
+    fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
+    fireEvent.change(await screen.findByLabelText('成员来源'), { target: { value: 'peer' } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Target picker' }))
+    fireEvent.change(screen.getByRole('textbox', { name: '工作目录（可选）' }), { target: { value: '/home/user/project' } })
+    fireEvent.change(screen.getByPlaceholderText('ada'), { target: { value: 'dora' } })
+    fireEvent.click(screen.getByRole('button', { name: '邀请入队' }))
+    await waitFor(() => expect(face.invite).toHaveBeenCalledWith({
+      name: 'dora', machineId: 'peer', provider: 'kimi', model: 'target-model', effort: 'high', cwd: '/home/user/project',
+    }))
   })
 
   it('omits cwd from the invite when the field is left empty (inherit)', async () => {

@@ -1,4 +1,4 @@
-import type { LocalAgentModelDirectory } from '../types.ts'
+import type { LocalAgentModelDirectory } from './types.ts'
 
 /**
  * Scope a harness's served directory to its curated model list (models.json):

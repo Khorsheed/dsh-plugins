@@ -1,7 +1,7 @@
 /** The curated-list scoping behind the invite picker's model vocabulary. */
 import { describe, expect, it } from 'vitest'
 import type { LocalAgentModelDirectory } from '../src/types.ts'
-import { scopeDirectoryToList } from '../src/client/model-directory-scope.ts'
+import { scopeDirectoryToList } from '../src/model-directory-scope.ts'
 
 const directory = (entries: LocalAgentModelDirectory['entries']): LocalAgentModelDirectory => ({
   entries, complete: true, customInput: true, status: 'ready', refreshing: false, revision: 1,
