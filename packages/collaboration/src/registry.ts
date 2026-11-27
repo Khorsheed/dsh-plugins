@@ -1,6 +1,6 @@
 import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
-import { grantAction, type GrantRecord } from './task-grants.ts'
+import type { GrantRecord } from './task-grants.ts'
 import { randomUUID } from 'node:crypto'
 import { applicationPath, bookmarkLink, membershipPath, guestLink } from './member-link.ts'
 import { destinationAddress, invitationAddress } from './client/connections.ts'
@@ -114,12 +114,6 @@ export class MachineRegistry {
             if (state.machines.some(m => shared ? !!m.kind && m.kind !== 'bookmark' && m.address === url : !m.kind && new URL(m.address).origin === new URL(url).origin)) throw new RegistryError('duplicate', '此站点已有开发机入口。')
             state.machines.push({ id: randomUUID(), name: label(patch.name), address: url, ...(shared ? { kind: memberAddress(url) ? 'member' as const : 'share' as const } : {}) })
           }
-        } else if (patch.action === 'task-workspace') {
-          const machine = state.machines.find(m => m.id === patch.id && !m.kind)
-          if (!machine) throw new RegistryError('not-found', '只能为已保存的自有开发机设置任务目录。')
-          if (patch.workspaceId === null) grantAction(machine, 'revoke')
-          else if (typeof patch.workspaceId === 'string' && patch.workspaceId.trim()) grantAction(machine, 'allow', patch.workspaceId)
-          else throw new RegistryError('invalid-workspace', '请选择本机的工作区。')
         } else if (patch.action === 'remove') {
           if (!state.machines.some(m => m.id === patch.id)) throw new RegistryError('not-found', '开发机不存在，且不能移除入口自身。')
           if (state.machines.find(m => m.id === patch.id)?.kind !== 'bookmark') await this.onRemove?.(patch.id)

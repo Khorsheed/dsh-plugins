@@ -1,5 +1,5 @@
 import { applicationPath, bookmarkLink, memberLink, oncePath, guestLink, membershipPath } from '../member-link.ts'
-export interface Destination { id: string; name: string; address: string; taskWorkspaceId?: string; kind?: 'share' | 'member' | 'bookmark' }
+export interface Destination { id: string; name: string; address: string; kind?: 'share' | 'member' | 'bookmark' }
 export type ConnectionState = 'saved' | 'pending' | 'checking' | 'ready' | 'authenticated' | 'sign-in-required' | 'unavailable' | 'unsupported'
 export interface ConnectionStatus { state: ConnectionState; detail?: string }
 /** Adapters own authentication. Credentials never belong to a saved Destination. */

@@ -417,14 +417,13 @@ export function installTaskLink(
             return true
           })
         } else {
-          const action = method === 'set-workspace' ? workspaceId === null ? 'revoke' : 'allow' : method
-          if (!['request', 'release', 'allow', 'deny', 'revoke'].includes(action)) throw Error('不支持的操作。')
-          if (action === 'allow' && (typeof workspaceId !== 'string' || !scope.get('workspaceRegistry')?.get(workspaceId)?.path)) throw Error('请选择有效的本机工作区。')
+          if (!['request', 'release', 'allow', 'deny', 'revoke'].includes(method)) throw Error('不支持的操作。')
+          if (method === 'allow' && (typeof workspaceId !== 'string' || !scope.get('workspaceRegistry')?.get(workspaceId)?.path)) throw Error('请选择有效的本机工作区。')
           await change(id, row => {
-            if (action === 'release' && remoteTerm !== undefined && remoteTerm !== row.grants?.remote?.term) throw Error('对端授权已变化，请刷新。')
+            if (method === 'release' && remoteTerm !== undefined && remoteTerm !== row.grants?.remote?.term) throw Error('对端授权已变化，请刷新。')
             if (term !== undefined && term !== (row.grants?.term ?? 0)) throw Error('授权已变化，请刷新。')
-            grantAction(row, action, workspaceId)
-            if (action === 'release') { const p = presence.get(id); if (p) p.offer = null }
+            grantAction(row, method, workspaceId)
+            if (method === 'release') { const p = presence.get(id); if (p) p.offer = null }
             return true
           })
         }

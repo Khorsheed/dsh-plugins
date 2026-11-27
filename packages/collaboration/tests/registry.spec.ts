@@ -85,19 +85,11 @@ it('opens and removes persisted bookmarks while rejecting new bookmarks', async 
   expect((await restarted.update({ action: 'remove', id: 'saved', revision: 0 })).machines).toEqual([])
 })
 
-it('binds incoming tasks to a receiver-selected workspace until disabled or removed', async () => {
+it('retains native workspace grants across restarts and ignores obsolete workspace settings', async () => {
   const { store, root } = await setup()
-  const handle = registryHandler(store, id => id === 'desk')
-  const { machines } = await store.update({ action: 'add', revision: 0, name: 'Cloud', address: 'https://cloud.example.test/' })
-  const id = machines[0]!.id
-  const set = (revision: number, workspaceId: unknown) => handle('update', { action: 'task-workspace', id, revision, workspaceId }, new AbortController().signal)
-  const old = await store.read()
-  await writeFile(join(root, 'registry.json'), JSON.stringify({ ...old, machines: [{ ...machines[0], taskWorkspaceId: 'desk' }] }))
-  expect((await store.read()).machines[0]).not.toHaveProperty('taskWorkspaceId')
-  expect(await set(1, 'unknown')).toMatchObject({ ok: false })
-  expect(await set(1, 'desk')).toMatchObject({ ok: true })
-  expect(await set(1, null)).toMatchObject({ ok: false })
-  expect((await new MachineRegistry(root).read()).machines[0]?.taskWorkspaceId).toBe('desk')
-  expect(await set(2, null)).toMatchObject({ ok: true })
-  expect((await store.read()).machines[0]).not.toHaveProperty('taskWorkspaceId')
+  const state = await store.update({ action: 'add', revision: 0, name: 'Cloud', address: 'https://cloud.example.test/' })
+  for (const nativeMembers of [undefined, true]) {
+    await writeFile(join(root, 'registry.json'), JSON.stringify({ ...state, machines: [{ ...state.machines[0], taskWorkspaceId: 'desk', nativeMembers }] }))
+    expect((await new MachineRegistry(root).read()).machines[0]?.taskWorkspaceId).toBe(nativeMembers ? 'desk' : undefined)
+  }
 })
