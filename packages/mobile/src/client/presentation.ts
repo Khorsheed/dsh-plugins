@@ -67,6 +67,24 @@ export class MobilePresentation {
     this.listeners.add(listener)
     return () => { this.listeners.delete(listener) }
   }
+
+  /** Keep a contribution mounted across drawer and other in-layout changes. */
+  whileActive(mount: () => () => void): () => void {
+    let release: (() => void) | undefined
+    const stop = () => {
+      const cleanup = release
+      release = undefined
+      cleanup?.()
+    }
+    const sync = () => {
+      if (this.snapshot.active) release ??= mount()
+      else stop()
+    }
+    sync()
+    const unsubscribe = this.subscribe(sync)
+    return () => { unsubscribe(); stop() }
+  }
+
   readonly setMode = (mode: DisplayMode): void => {
     this.snapshot = { ...this.snapshot, mode }
     try { this.win.localStorage.setItem(STORAGE_KEY, mode) } catch { /* Private storage denial does not block the UI. */ }

@@ -53,3 +53,19 @@ it('allows a later foreground request to retry a failed refresh', async () => {
   await recover()
   expect(f.sessions.refresh).toHaveBeenCalledTimes(2)
 })
+
+it('does not reopen a follow from a session scope replaced during refresh', async () => {
+  const old = fixture()
+  const latest = fixture()
+  let sessions = old.sessions
+  const pending = Promise.withResolvers<void>()
+  old.sessions.refresh = vi.fn(() => pending.promise)
+  const recover = createMobileSessionRecovery(() => sessions)
+  const first = recover()
+  sessions = latest.sessions
+  const next = recover()
+  pending.resolve()
+  await Promise.all([first, next])
+  expect(old.sessions.retain).not.toHaveBeenCalled()
+  expect(latest.sessions.retain).toHaveBeenCalledExactlyOnceWith('s1', { source: 'mobileRecovery' })
+})

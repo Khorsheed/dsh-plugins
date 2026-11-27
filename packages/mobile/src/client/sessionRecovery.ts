@@ -16,6 +16,7 @@ export function createMobileSessionRecovery(read: () => MobileRecoverySessions |
       const sessions = read()
       if (!sessions) return
       await sessions.refresh()
+      if (read() !== sessions) continue
       const current = mainSessionId(sessions.list.getSnapshot())
       if (current !== undefined && sessions.binding(current)?.session.getSnapshot().openState === 'error') {
         const reference = sessions.retain(current, { source: 'mobileRecovery' })

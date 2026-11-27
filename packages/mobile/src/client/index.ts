@@ -66,11 +66,10 @@ export function apply(ctx: Context): void {
   })
   const directory = new MobileDirectory()
   const presentation = new MobilePresentation(window, window.__DSH_MOBILE_SHELL__?.bridgeVersion === BRIDGE_VERSION)
-  ctx.effect(() => {
-    const sync = () => panels.setActive(presentation.getSnapshot().active)
-    sync()
-    return presentation.subscribe(sync)
-  }, 'mobile: panel presentation')
+  ctx.effect(() => presentation.whileActive(() => {
+    panels.setActive(true)
+    return () => panels.setActive(false)
+  }), 'mobile: panel presentation')
   const presetNames = new MobilePresetNames(key => ctx.locale.bind('settings.agentPreset')(key))
   ctx.effect(() => {
     let active = true
@@ -92,43 +91,30 @@ export function apply(ctx: Context): void {
     scoped.effect(() => () => { navigation.set(undefined) }, 'mobile: optional navigation')
   })
 
-  const recoverSessions = createMobileSessionRecovery(() => navigation.getSnapshot()?.sessions)
-  const requestSessionRecovery = () => {
-    if (!presentation.getSnapshot().active || connection.generation.getSnapshot() === undefined) return
-    void recoverSessions().catch(() => {})
+  const sessionsForRecovery = () => {
+    if (presentation.getSnapshot().active && connection.generation.getSnapshot() !== undefined) {
+      return navigation.getSnapshot()?.sessions
+    }
   }
-  ctx.effect(() => {
+  const recoverSessions = createMobileSessionRecovery(sessionsForRecovery)
+  const requestSessionRecovery = () => {
+    if (sessionsForRecovery()) void recoverSessions().catch(() => {})
+  }
+  ctx.effect(() => presentation.whileActive(() => {
     requestSessionRecovery()
     const offGeneration = connection.generation.subscribe(requestSessionRecovery)
     const offNavigation = navigation.subscribe(requestSessionRecovery)
-    const offPresentation = presentation.subscribe(requestSessionRecovery)
-    return () => { offGeneration(); offNavigation(); offPresentation() }
-  }, 'mobile: session recovery')
+    return () => { offGeneration(); offNavigation() }
+  }), 'mobile: session recovery')
   ctx.effect(() => { const off = presentation.subscribe(() => { if (!presentation.getSnapshot().active) directory.finish(null) }); return () => { off(); directory.finish(null) } }, 'mobile: pending directory')
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({ name: 'shell.overlay', id: 'mobile-directory', locale: NS, inject: () => ({ directory, navigation }) }, MobileDirectoryOverlay))
   ctx.effect(() => installSheetGestures(document), 'mobile: sheet dismissal')
   ctx.effect(() => () => { presentation.dispose() }, 'mobile: presentation')
   const originRecovery = new MobileOriginRecovery()
-  ctx.effect(() => {
-    let remove: (() => void) | undefined
-    const sync = () => {
-      if (presentation.getSnapshot().active) remove ??= installOriginRecovery(window, originRecovery)
-      else { remove?.(); remove = undefined }
-    }
-    sync()
-    const unsubscribe = presentation.subscribe(sync)
-    return () => { unsubscribe(); remove?.() }
-  }, 'mobile: origin recovery')
-  ctx.effect(() => {
-    let remove: (() => void) | undefined
-    const sync = () => {
-      if (presentation.getSnapshot().active) remove ??= installForegroundRecovery(window, () => connection.reconnect(), () => connection.state.getSnapshot(), requestSessionRecovery)
-      else { remove?.(); remove = undefined }
-    }
-    sync()
-    const unsubscribe = presentation.subscribe(sync)
-    return () => { unsubscribe(); remove?.() }
-  }, 'mobile: foreground reconnect')
+  ctx.effect(() => presentation.whileActive(() => installOriginRecovery(window, originRecovery)), 'mobile: origin recovery')
+  ctx.effect(() => presentation.whileActive(() => installForegroundRecovery(
+    window, () => connection.reconnect(), () => connection.state.getSnapshot(), requestSessionRecovery,
+  )), 'mobile: foreground reconnect')
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay', id: 'mobile-navigation', locale: NS,
     inject: (): MobileChromeInjected => ({ presentation, presetNames, connection, navigation, rooms, panels, originRecovery, toggleSidebar: () => { ctx.layout.toggleSidebar() } }),
@@ -167,41 +153,22 @@ export function apply(ctx: Context): void {
     },
   }, MobileQueue))
   // Contribute through existing seats; no foreign child-slot ownership is claimed.
-  ctx.slots.inject('conversation.hero.brand.mark', () => {
-    let remove: (() => void) | undefined
-    const sync = () => {
-      if (presentation.getSnapshot().active) remove ??= ctx.slots.register({ name: 'conversation.hero.brand.mark', priority: -100, locale: NS }, MobileWelcome)
-      else { remove?.(); remove = undefined }
-    }
-    sync(); const unsubscribe = presentation.subscribe(sync)
-    return () => { unsubscribe(); remove?.() }
-  })
-  ctx.slots.inject('conversation.input.left', () => {
-    let remove: (() => void) | undefined
-    const sync = () => {
-      if (presentation.getSnapshot().active) remove ??= ctx.slots.register({ name: 'conversation.input.left', id: 'mobile-input-tools', order: -100, locale: NS, inject: (): MobileToolsInjected => ({ rooms, openCommands: (id, draft, span) => {
+  ctx.slots.inject('conversation.hero.brand.mark', () => presentation.whileActive(() =>
+    ctx.slots.register({ name: 'conversation.hero.brand.mark', priority: -100, locale: NS }, MobileWelcome)))
+  ctx.slots.inject('conversation.input.left', () => presentation.whileActive(() =>
+    ctx.slots.register({ name: 'conversation.input.left', id: 'mobile-input-tools', order: -100, locale: NS, inject: (): MobileToolsInjected => ({
+      rooms, openCommands: (id, draft, span) => {
         const actx = ctx.get('sessions')?.scope(id)
         const service = ctx.get('inputTriggers' as never) as MobileCommandService | undefined
         return actx !== undefined && typeof service?.sessionOf === 'function' && openMobileCommands(service.sessionOf(actx), draft, span)
-      } }) }, MobileTools)
-      else { remove?.(); remove = undefined }
-    }
-    sync(); const unsubscribe = presentation.subscribe(sync)
-    return () => { unsubscribe(); remove?.() }
-  })
+      },
+    }) }, MobileTools)))
   // Shadow only these public flow slots while this client is in mobile mode.
   for (const name of MOBILE_DIRECTORY_FLOW_SLOTS) {
-    ctx.effect(() => injectMobileDirectoryFlow(ctx, name, name => {
-      let remove: (() => void) | undefined
-      const sync = () => {
-        if (presentation.getSnapshot().active) {
-          remove ??= ctx.slots.register({ name, priority: -100, locale: NS, inject: () => ({ directory, navigation }) }, DirectoryFlow)
-        } else { remove?.(); remove = undefined }
-      }
-      sync()
-      const unsubscribe = presentation.subscribe(sync)
-      return () => { unsubscribe(); remove?.() }
-    }), `mobile: directory flow ${name}`)
+    ctx.effect(() => injectMobileDirectoryFlow(ctx, name, declared =>
+      presentation.whileActive(() => ctx.slots.register({
+        name: declared, priority: -100, locale: NS, inject: () => ({ directory, navigation }),
+      }, DirectoryFlow))), `mobile: directory flow ${name}`)
   }
   const post = (type: 'ready' | 'unloaded') => {
     if (window.__DSH_MOBILE_SHELL__?.bridgeVersion !== BRIDGE_VERSION) return
