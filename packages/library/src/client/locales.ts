@@ -532,6 +532,8 @@ export const zh = {
   'bind.empty': '还没有学习项目：在右栏图书馆里新建',
   'bind.unbind': '解除绑定',
   'bind.failed': '绑定没成功，再试一次',
+  'bind.readFailed': '读取失败 · 重试',
+  'bind.missing': '绑定对象不可用',
 
   'card.kind': '图书馆',
   'card.running': '写入中…',
@@ -1169,6 +1171,8 @@ export const en: Record<LibraryKey, string> = {
   'bind.empty': 'No learning project yet — create one in the library tab',
   'bind.unbind': 'Unbind',
   'bind.failed': 'Binding failed — try again',
+  'bind.readFailed': 'Couldn’t load · Retry',
+  'bind.missing': 'Bound item unavailable',
 
   'card.kind': 'Library',
   'card.running': 'Writing…',

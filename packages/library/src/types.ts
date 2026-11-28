@@ -866,6 +866,12 @@ export type LibraryReviewRating = 'forgot' | 'fuzzy' | 'recalled'
 
 /* ------------------------------------------------------------- bindings */
 
+/** The header only needs the current binding and its display title. */
+export interface LibraryBindingLabel {
+  binding: LibraryBinding
+  title?: string
+}
+
 /** Which project (and optionally which resource) one session works on. */
 export interface LibraryBinding {
   readonly projectId: string

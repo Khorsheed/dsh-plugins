@@ -9,6 +9,7 @@
 import {
   isThickResource,
   type LibraryBinding,
+  type LibraryBindingLabel,
   type LibraryCard,
   type LibraryEvent,
   type LibraryEventType,
@@ -28,6 +29,16 @@ export class LibraryService extends LibraryServiceAssess {
   getBinding(sessionId: string): LibraryBinding | undefined {
     this.assertAlive('getBinding')
     return this.store.readBindings().get(sessionId)
+  }
+
+  /** Resolve one stored target without reading catalog progress or history. */
+  getBindingLabel(sessionId: string): LibraryBindingLabel | null {
+    const binding = this.getBinding(sessionId)
+    if (binding === undefined) return null
+    const title = (binding.resourceId === undefined
+      ? this.store.readProject(binding.projectId)?.name
+      : this.store.readResource(binding.projectId, binding.resourceId)?.title)
+    return { binding, ...(title === undefined ? {} : { title }) }
   }
 
   /** Bind a session (null unbinds). The project and resource must exist. */

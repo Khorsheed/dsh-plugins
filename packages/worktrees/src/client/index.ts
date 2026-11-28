@@ -253,8 +253,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     locale: NS,
     inject: (): WorktreesBadgeInjected => ({
       summary: (sid: SessionId) => remote.summary(sid),
-      fetchBadgeConfig: () => remote.badgeConfig(),
-      ...(pluginInventory === undefined ? {} : { fetchComposition: () => pluginInventory.list() }),
+      visibility: tabVisibility,
       open: (mode) => { controller.open(mode) },
       subscribeVersion: (listener) => controller.subscribeVersion(listener),
       subscribeSessionEvents,

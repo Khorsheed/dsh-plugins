@@ -978,6 +978,10 @@ describe('bindings', () => {
     const { projectId, bookId } = await seed()
     expect((await service.setBinding('s1', { projectId, resourceId: bookId })).ok).toBe(true)
     expect(service.getBinding('s1')).toEqual({ projectId, resourceId: bookId })
+    expect(service.getBindingLabel('s1')).toEqual({
+      binding: { projectId, resourceId: bookId }, title: 'Principles of Neural Science',
+    })
+    expect(service.getBindingLabel('other')).toBeNull()
     expect((await service.setBinding('s1', { projectId, resourceId: 'b_none' })).ok).toBe(false)
     await service.setBinding('s1', null)
     expect(service.getBinding('s1')).toBeUndefined()

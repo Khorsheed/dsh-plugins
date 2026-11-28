@@ -1,9 +1,7 @@
 /**
  * The preset-composition visibility of the worktrees right-Sidebar tab — the
- * REGISTRATION-level sibling of the badge's component-level gate (Badge.tsx
- * returns null on the same criterion, while the tab TYPE must unregister:
- * the guide enumerates the registry, so hidden means not registered, and a
- * component returning null would leave a guide entry that opens nothing).
+ * Shares the visibility decision with the header badge. The tab type itself
+ * unregisters because the guide enumerates the registry.
  * Host semantics make the toggle safe (ui-sidebar-right, 0.1.5): opened tabs
  * are stored per session, so an ungranted session's layout never held one,
  * and a kind with no registrant renders the designed `tab.unavailable`
@@ -15,8 +13,8 @@
  * preset composition names the `@khorsheed/dsh-worktrees/tool` row (the
  * mode-switcher proposal's "组合里有我的行": the preset composition file is
  * the single source of truth, no registry to maintain). Every unreadable
- * path fails OPEN (visible): no pluginInventory namespace, a pending/failed
- * RPC (config or inventory), a missing or `broken` preset group, a session
+ * path fails OPEN (visible) after reads settle: no pluginInventory namespace,
+ * a failed RPC, a missing or `broken` preset group, a session
  * with no preset, and the no-session home state (a frame-level surface has
  * no preset input until a session exists — showing there is the neutral
  * state, not a leak).
@@ -54,9 +52,9 @@ function presetOf(row: unknown): string | undefined {
  */
 export class WorktreesTabVisibility {
   /** The hand-configured override; null = no override, the composition decides. */
-  private gate: readonly string[] | null = null
-  /** The inventory answer; null while pending/failed and on namespace-less hosts. */
-  private composition: PluginInventorySnapshot | null = null
+  private gate: readonly string[] | null | undefined
+  /** Undefined while pending; null when the answer is unavailable. */
+  private composition: PluginInventorySnapshot | null | undefined
   private readonly listeners = new Set<() => void>()
 
   /**
@@ -73,19 +71,16 @@ export class WorktreesTabVisibility {
     pluginInventory: { list: () => Promise<RemoteResult<PluginInventorySnapshot>> } | undefined,
     fetchBadgeConfig: () => Promise<RemoteResult<BadgeConfig>>,
   ) {
-    void fetchBadgeConfig().then(result => {
-      if (!result.ok) return
-      const list = result.value?.visiblePresets ?? []
+    void fetchBadgeConfig().catch(() => null).then(result => {
+      const list = (result?.ok ? result.value?.visiblePresets : undefined) ?? []
       this.gate = list.length > 0 ? list : null
       this.notify()
-    }).catch(() => { /* an unreachable Remote reads as no gate (fail-open) */ })
-    if (pluginInventory !== undefined) {
-      void pluginInventory.list().then(result => {
-        if (!result.ok) return
-        this.composition = result.value
-        this.notify()
-      }).catch(() => { /* an unreachable inventory reads as no data (fail-open) */ })
-    }
+    })
+    if (pluginInventory === undefined) this.composition = null
+    else void pluginInventory.list().catch(() => null).then(result => {
+      this.composition = (result?.ok ? result.value : undefined) ?? null
+      this.notify()
+    })
     // Session switches re-decide the tab type's registration (the guide
     // enumerates registrations, not components).
     ctx.effect(
@@ -98,7 +93,9 @@ export class WorktreesTabVisibility {
     if (sessionId === undefined) return true
     const preset = presetOf(this.ctx.sessions.list.getSnapshot().byId[sessionId])
     if (preset === undefined) return true
+    if (this.gate === undefined) return false
     if (this.gate !== null) return this.gate.includes(preset)
+    if (this.composition === undefined) return false
     if (this.composition === null) return true
     const group = this.composition.agentPresets?.find(candidate => candidate.id === preset)
     if (group === undefined || group.broken !== undefined) return true
@@ -106,7 +103,7 @@ export class WorktreesTabVisibility {
   }
 
   /** Subscribe to criterion-input changes (session switches, the RPC answers). */
-  subscribe(listener: () => void): () => void {
+  readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
     return () => { this.listeners.delete(listener) }
   }

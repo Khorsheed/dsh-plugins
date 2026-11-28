@@ -10,11 +10,11 @@
  *
  * @module @khorsheed/dsh-library/client/bind
  */
-import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Menu, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
-import type { LibraryBinding, LibraryOutcome, LibraryProjectSummary } from '../../types.ts'
+import type { LibraryBinding, LibraryBindingLabel, LibraryOutcome, LibraryProjectSummary } from '../../types.ts'
 import type {} from '../locales.ts'
 import { IconChevronDownOutlineMedium } from '../icons.tsx'
 import css from './BindChip.module.css'
@@ -25,7 +25,8 @@ import { LIBRARY_KIND } from '../definition.tsx'
 export interface LibraryBindInjected {
   offered: () => boolean
   subscribe: (listener: () => void) => () => void
-  boundTarget: () => Promise<RemoteResult<LibraryBinding | null>>
+  sessionId: string
+  bindingLabel: () => Promise<RemoteResult<LibraryBindingLabel | null>>
   bindTarget: (binding: LibraryBinding | null) => Promise<RemoteResult<LibraryOutcome<{ binding: LibraryBinding | null }>>>
   listProjects: () => Promise<RemoteResult<{ projects: LibraryProjectSummary[] }>>
 }
@@ -44,56 +45,55 @@ function idOf(binding: LibraryBinding): string {
 
 export function LibraryBindChip(props: LibraryBindChipProps): ReactNode {
   const shown = useSyncExternalStore(props.subscribe, props.offered)
-  return shown ? <BindMenu {...props} /> : null
+  return shown ? <BindMenu key={props.sessionId} {...props} /> : null
 }
 
-function BindMenu({ t, boundTarget, bindTarget, listProjects }: LibraryBindChipProps): ReactNode {
+function BindMenu({ t, bindingLabel, bindTarget, listProjects }: LibraryBindChipProps): ReactNode {
   const [open, setOpen] = useState(false)
-  const [bound, setBound] = useState<LibraryBinding | null>(null)
+  const [target, setTarget] = useState<LibraryBindingLabel | null>()
   const [projects, setProjects] = useState<readonly LibraryProjectSummary[]>()
+  const [readFailed, setReadFailed] = useState(false)
   const [failed, setFailed] = useState(false)
+  const generation = useRef(0)
+  const writing = useRef(false)
 
   const read = useCallback(async () => {
-    const current = await boundTarget()
-    if (current.ok) setBound(current.value)
-  }, [boundTarget])
-  const loadRows = useCallback(async () => {
-    const list = await listProjects()
-    setProjects(previous => list.ok ? list.value.projects : previous ?? [])
-  }, [listProjects])
-  const reload = () => { void Promise.all([read(), loadRows()]).catch(() => { setProjects(previous => previous ?? []) }) }
+    if (writing.current) return
+    const request = ++generation.current
+    const current = await bindingLabel().catch(() => null)
+    if (request !== generation.current) return
+    setReadFailed(current?.ok !== true)
+    if (current?.ok) setTarget(current.value)
+  }, [bindingLabel])
 
-  // A closed chip only reads its binding. The catalog is loaded to resolve a
-  // bound title or when the user opens the menu.
   useEffect(() => {
-    const refresh = (): void => { void read().catch(() => {}) }
+    const refresh = (): void => { void read() }
     refresh()
     const stop = subscribeWrites(LIBRARY_KIND, refresh)
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') refresh()
     }, BIND_FALLBACK_MS)
-    return () => { stop(); clearInterval(timer) }
+    return () => { generation.current++; stop(); clearInterval(timer) }
   }, [read])
-  // A binding to something the chip has not listed yet (the coach just made it): list again.
-  const unseen = bound !== null && !projects?.some(project => project.id === bound.projectId
-    && (bound.resourceId === undefined || project.resources.some(resource => resource.id === bound.resourceId)))
-  useEffect(() => {
-    if (unseen && !open) void loadRows().catch(() => {})
-  }, [unseen, open, loadRows])
 
   const pick = async (binding: LibraryBinding | null): Promise<void> => {
-    const result = await bindTarget(binding)
-    if (result.ok && result.value.ok) {
-      setBound(result.value.binding)
-      setFailed(false)
-    } else {
-      setFailed(true)
-    }
+    if (writing.current) return
+    writing.current = true
+    const request = ++generation.current
+    const result = await bindTarget(binding).catch(() => null)
+    writing.current = false
+    if (request !== generation.current) return
+    const accepted = result?.ok && result.value.ok
+    setFailed(!accepted)
+    if (accepted) setTarget(binding === null ? null : undefined)
+    await read()
   }
 
-  const project = bound === null ? undefined : projects?.find(candidate => candidate.id === bound.projectId)
-  const resource = bound?.resourceId === undefined ? undefined : project?.resources.find(candidate => candidate.id === bound.resourceId)
-  const title = resource?.title ?? project?.name
+  const bound = target?.binding ?? null
+  const label = target === undefined
+    ? t(readFailed ? 'bind.readFailed' : 'state.loading')
+    : target === null ? t('bind.unbound')
+    : target.title === undefined ? t('bind.missing') : t('bind.bound', { title: target.title })
   const items: MenuEntry[] = [
     { type: 'label', id: 'heading', text: t('bind.heading') },
     ...projects === undefined
@@ -138,12 +138,21 @@ function BindMenu({ t, boundTarget, bindTarget, listProjects }: LibraryBindChipP
           aria-expanded={open}
           title={failed ? t('bind.failed') : undefined}
           onClick={() => {
-            if (!open) reload()
+            if (target === undefined && readFailed) {
+              setReadFailed(false)
+              void read()
+              return
+            }
+            if (!open) {
+              void listProjects().then(result => {
+                setProjects(previous => result.ok ? result.value.projects : previous ?? [])
+              }).catch(() => { setProjects(previous => previous ?? []) })
+            }
             setOpen(value => !value)
           }}
         >
           <span className={css.label}>
-            {failed ? t('bind.failed') : title === undefined ? t('bind.unbound') : t('bind.bound', { title })}
+            {failed ? t('bind.failed') : label}
           </span>
           <IconChevronDownOutlineMedium size={12} />
         </button>

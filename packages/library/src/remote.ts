@@ -24,6 +24,7 @@ import type {
   LibraryAttachmentRef,
   LibraryAttempt,
   LibraryBinding,
+  LibraryBindingLabel,
   LibraryBookKind,
   LibraryCapabilities,
   LibraryCard,
@@ -333,6 +334,11 @@ export class LibraryRemoteService extends TypertRemoteService<LibraryRemoteConfi
   @Remote('boundTarget')
   async boundTarget(sessionId: SessionId): Promise<LibraryBinding | null> {
     return this.core.getBinding(String(sessionId)) ?? null
+  }
+
+  @Remote('bindingLabel')
+  async bindingLabel(sessionId: SessionId): Promise<LibraryBindingLabel | null> {
+    return this.core.getBindingLabel(String(sessionId))
   }
 
   /** Bind the calling session to a project / resource (null unbinds). */

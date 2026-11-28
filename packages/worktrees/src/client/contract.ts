@@ -23,32 +23,18 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 // Type-only: pulls this plugin's LocaleNamespaceMap merge.
 import type {} from './locales.ts'
 import type {
-  BadgeConfig, ChangesResult, CommitFilesResult, CommitInfo, FileDiffRequest, FileDiffResult,
+  ChangesResult, CommitFilesResult, CommitInfo, FileDiffRequest, FileDiffResult,
   LocalImageResult, ReadFileAtCommitRequest, ReadFileRequest, ReadFileResult, ReadRepoImageRequest,
-  PluginInventorySnapshot, SessionSummary, WorktreeInfo, WriteFileRequest, WriteFileResult,
+  SessionSummary, WorktreeInfo, WriteFileRequest, WriteFileResult,
 } from '../types.ts'
+import type { WorktreesTabVisibility } from './preset-visibility.ts'
 import type { createWorktreesStore, DrawerMode } from './store.ts'
 
 /** Business face injected into the session-header badge entry. */
 export interface WorktreesBadgeInjected {
   /** Fetch one session's worktree summary (one RPC). */
   summary: (sessionId: SessionId) => Promise<RemoteResult<SessionSummary>>
-  /**
-   * Fetch the badge's display gate (the composition's `visiblePresets` over
-   * the Remote — the web boot hands client entries no config, so the gate
-   * arrives through the data face). An empty list keeps the badge visible.
-   */
-  fetchBadgeConfig: () => Promise<RemoteResult<BadgeConfig>>
-  /**
-   * Fetch the OFFICIAL plugin inventory — the preset-composition data the
-   * badge's DEFAULT visibility criterion reads ("the current session's
-   * preset composition names the `@khorsheed/dsh-worktrees/tool` row").
-   * Undefined on a host without the pluginInventory namespace (the read is
-   * probed, never injected): the badge then has no composition data and
-   * fails open. A configured `visiblePresets` overrides this criterion, so
-   * the fetch is skipped whenever the list is non-empty anyway.
-   */
-  fetchComposition?: () => Promise<RemoteResult<PluginInventorySnapshot>>
+  visibility: Pick<WorktreesTabVisibility, 'show' | 'subscribe'>
   /** Open the worktrees right-Sidebar tab in one mode. */
   open: (mode: DrawerMode) => void
   /** Subscribe to active-worktree changes (a tab switch bumps it). */

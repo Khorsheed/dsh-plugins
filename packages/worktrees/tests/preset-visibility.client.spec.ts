@@ -108,19 +108,20 @@ describe('WorktreesTabVisibility.show', () => {
     expect(visibility.show('s1' as SessionId)).toBe(true)
   })
 
-  it('fails open without a pluginInventory namespace', () => {
+  it('fails open without a pluginInventory namespace', async () => {
     const { visibility } = bench({
       rows: { s1: { projectionValues: { agentPreset: 'standard' } } },
     })
+    await settled()
     expect(visibility.show('s1' as SessionId)).toBe(true)
   })
 
-  it('fails open while the inventory RPC is pending or failed', async () => {
+  it('waits for pending inventory and fails open after an error', async () => {
     const pending = bench({
       rows: { s1: { projectionValues: { agentPreset: 'standard' } } },
       composition: DEV,
     })
-    expect(pending.visibility.show('s1' as SessionId)).toBe(true)
+    expect(pending.visibility.show('s1' as SessionId)).toBe(false)
     const failed = bench({
       rows: { s1: { projectionValues: { agentPreset: 'standard' } } },
       compositionFails: true,

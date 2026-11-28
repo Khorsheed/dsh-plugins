@@ -313,9 +313,10 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     register: (options: Record<string, unknown>, component: unknown) => () => void
   }
   const bindFace = (sessionId: SessionId): LibraryBindInjected => ({
+    sessionId,
     offered: () => tabVisibility.grants(sessionId),
     subscribe: listener => tabVisibility.subscribe(listener),
-    boundTarget: () => remote.boundTarget(sessionId),
+    bindingLabel: () => remote.bindingLabel(sessionId),
     bindTarget: binding => remote.bindTarget(sessionId, { binding }),
     listProjects: () => remote.listProjects(),
   })

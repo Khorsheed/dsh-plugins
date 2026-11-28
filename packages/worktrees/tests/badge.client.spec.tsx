@@ -7,15 +7,13 @@
  * exactly when the session's preset composition names the
  * `@khorsheed/dsh-worktrees/tool` row. Sessions with no preset, a missing
  * namespace, a failed RPC, and a missing/broken preset group all fail open
- * (visible). The badge reads the current session's preset through
- * `useSessions` (the ui-agent-preset header-label read, dual key per host
- * line); the config arrives over the Remote (`fetchBadgeConfig`) because the
- * web boot hands client entries no config.
+ * (visible). The badge consumes the same visibility controller as the tab.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { WorktreesBadgeProps } from '../src/client/contract.ts'
 import { WorktreesBadge } from '../src/client/Badge.tsx'
+import { WorktreesTabVisibility } from '../src/client/preset-visibility.ts'
 import type { BadgeConfig, PluginInventorySnapshot, SessionSummary } from '../src/types.ts'
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: { code: string; message: string } }
@@ -54,6 +52,7 @@ interface HarnessOptions {
   composition?: PluginInventorySnapshot
   /** Make the inventory RPC fail outright (still the fail-open path). */
   compositionFails?: boolean
+  compositionRequest?: Promise<Result<PluginInventorySnapshot>>
 }
 
 function makeHarness(over: HarnessOptions = {}) {
@@ -79,24 +78,27 @@ function makeHarness(over: HarnessOptions = {}) {
     ...(over.projectionValues === undefined ? {} : { projectionValues: over.projectionValues }),
     ...(over.legacyAgentPreset === undefined ? {} : { agentPreset: over.legacyAgentPreset }),
   }
+  if (over.compositionRequest) fetchComposition.mockReturnValue(over.compositionRequest)
+  const ctx = {
+    sessions: { list: {
+      getSnapshot: () => ({ byId: { [SESSION]: sessionRow } }),
+      subscribe: () => () => {},
+    } },
+    effect: vi.fn(),
+  } as unknown as ConstructorParameters<typeof WorktreesTabVisibility>[0]
+  const inventory = over.composition || over.compositionFails || over.compositionRequest
+    ? { list: fetchComposition } : undefined
+  const visibility = new WorktreesTabVisibility(ctx, inventory as never, fetchBadgeConfig as never)
   const props = {
     sessionId: SESSION,
     summary,
-    fetchBadgeConfig,
-    // The client wiring leaves the prop undefined on a namespace-less host;
-    // the harness mirrors that (only the presence cases pass a fetcher).
-    ...(over.composition === undefined && over.compositionFails !== true
-      ? {}
-      : { fetchComposition }),
+    visibility,
     open: vi.fn(),
     subscribeVersion: vi.fn(() => () => {}),
     subscribeSessionEvents: (listener: (id: string) => void) => {
       sessionListeners.add(listener)
       return () => { sessionListeners.delete(listener) }
     },
-    useSessions: ((sel: (s: { byId: Record<string, unknown> }) => unknown) => sel({
-      byId: { [SESSION]: sessionRow },
-    })) as never,
     t: (key: string, params?: Record<string, unknown>) => (
       params === undefined ? key : `${key} ${JSON.stringify(params)}`
     ),
@@ -183,6 +185,18 @@ describe('WorktreesBadge composition criterion (the default, no visiblePresets)'
     await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
   })
 
+  it('waits for the current preset verdict before fetching a summary', async () => {
+    let answer!: (value: Result<PluginInventorySnapshot>) => void
+    const compositionRequest = new Promise<Result<PluginInventorySnapshot>>(resolve => { answer = resolve })
+    const { props, summary } = makeHarness({ projectionValues: { agentPreset: 'standard' }, compositionRequest })
+    render(<WorktreesBadge {...props} />)
+    await act(async () => {})
+    expect(summary).not.toHaveBeenCalled()
+    await act(async () => { answer({ ok: true, value: WITH_ROW }) })
+    expect(summary).not.toHaveBeenCalled()
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
   it('fails open when the host answers no inventory (no namespace)', async () => {
     const { props } = makeHarness({ projectionValues: { agentPreset: 'standard' } })
     render(<WorktreesBadge {...props} />)
@@ -234,6 +248,20 @@ describe('WorktreesBadge invalidation channels', () => {
     // Give the (absent) refetch a chance to land before asserting it did not.
     await new Promise(resolve => { setTimeout(resolve, 10) })
     expect(summary).toHaveBeenCalledTimes(1)
+  })
+
+  it('clears the previous session immediately and ignores its late refresh', async () => {
+    const { props, summary, emitSession } = makeHarness()
+    const { rerender } = render(<WorktreesBadge {...props} />)
+    expect(await screen.findByText('room')).toBeTruthy()
+    let resolveOld!: (value: Result<SessionSummary>) => void
+    summary.mockReturnValueOnce(new Promise(resolve => { resolveOld = resolve }))
+    emitSession(SESSION)
+    summary.mockReturnValueOnce(new Promise(() => {}))
+    rerender(<WorktreesBadge {...props} sessionId={'different' as WorktreesBadgeProps['sessionId']} />)
+    expect(screen.queryByRole('status')).toBeNull()
+    await act(async () => { resolveOld({ ok: true, value: SUMMARY }) })
+    expect(screen.queryByRole('status')).toBeNull()
   })
 
   it('re-reads when the window regains focus (out-of-band changes)', async () => {
