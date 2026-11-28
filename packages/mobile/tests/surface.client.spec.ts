@@ -36,7 +36,7 @@ it('projects the real preset, folds unsupported chrome and restores the original
   expect(surface.getSnapshot()).toBe('Standard')
   expect(listener).toHaveBeenCalledOnce()
   expect(document.querySelector('[data-test-row]')!.hasAttribute('data-mobile-header-hidden')).toBe(true)
-  expect(document.querySelector('[data-test-views]')!.hasAttribute('data-mobile-hidden-tab')).toBe(true)
+  expect(document.querySelector('[data-test-views]')!.hasAttribute('data-mobile-collapsed-tab-row')).toBe(true)
   expect(document.querySelector('[data-context-menu-trigger]')!.hasAttribute('data-mobile-header-hidden')).toBe(true)
   surface.sync(frame); expect(listener).toHaveBeenCalledOnce()
   surface.dispose(); expect(frame.innerHTML).toBe(original)
@@ -121,23 +121,19 @@ it('folds the selected chat independently of tab count and restores it for anoth
   tabs.lastElementChild!.setAttribute('aria-selected', 'true')
   surface.sync(frame)
   expect(chat.hasAttribute('data-mobile-hidden-tab')).toBe(false)
-  expect(document.querySelector('[data-test-views]')!.hasAttribute('data-mobile-hidden-tab')).toBe(false)
+  expect(document.querySelector('[data-test-views]')!.hasAttribute('data-mobile-collapsed-tab-row')).toBe(false)
 })
-it.each(['Members', '成员'])('folds the %s tab only while the mobile member editor is available', label => {
+it.each(['Members', '成员'])('folds the %s tab without waiting for a Room roster', label => {
   const { frame, surface } = fixture()
   const tabs = frame.querySelector('[role="tablist"]')!
   tabs.insertAdjacentHTML('beforeend', `<button role="tab" aria-selected="false">${label}</button>`)
   const members = tabs.lastElementChild!
   surface.sync(frame)
-  expect(members.hasAttribute('data-mobile-hidden-tab')).toBe(false)
-
-  frame.insertAdjacentHTML('beforeend', '<button data-mobile-member-editor>Manage members</button>')
-  surface.sync(frame)
-  expect(members.hasAttribute('data-mobile-hidden-tab')).toBe(true)
-  expect(frame.querySelector('[data-test-views]')!.hasAttribute('data-mobile-hidden-tab')).toBe(true)
+  expect(members.hasAttribute('data-mobile-members-tab')).toBe(true)
+  expect(frame.querySelector('[data-test-views]')!.hasAttribute('data-mobile-collapsed-tab-row')).toBe(true)
 
   surface.sync(undefined)
-  expect(members.hasAttribute('data-mobile-hidden-tab')).toBe(false)
+  expect(members.hasAttribute('data-mobile-members-tab')).toBe(false)
 })
 
 it('restyles only the checked Room form and restores its original nodes on desktop', () => {

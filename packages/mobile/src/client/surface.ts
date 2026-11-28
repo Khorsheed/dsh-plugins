@@ -86,18 +86,15 @@ export class MobileSurface {
         }
         const chat = tabs.querySelector<HTMLElement>('[role="tab"]')
         if (chat?.getAttribute('aria-selected') === 'true') this.mark(chat, 'data-mobile-hidden-tab')
-        // The host does not expose view IDs on tabs. Keep Room's registration
-        // (including its people slot) and fold the duplicate only when the
-        // mobile shortcut offers Room's independent editor.
-        if (frame?.querySelector('[data-mobile-member-editor]')) {
-          const members = roomMembersTab(tabs)
-          if (members) this.mark(members, 'data-mobile-hidden-tab')
-        }
+        // Room and Collaboration can each provide the member view.
+        const members = roomMembersTab(tabs)
+        if (members) this.mark(members, 'data-mobile-members-tab')
         const trajectory = Array.from(tabs.querySelectorAll<HTMLElement>('[role="tab"]')).find(el => /^(轨迹|Trajectory)$/i.test(el.textContent?.trim() ?? ''))
         if (trajectory && trajectory.getAttribute('aria-selected') !== 'true') this.mark(trajectory, 'data-mobile-hidden-tab')
         const content = views.cloneNode(true) as HTMLElement
-        content.querySelectorAll('[data-mobile-header-hidden], [data-mobile-hidden-tab], svg').forEach(el => el.remove())
-        if (!content.textContent?.trim() && !content.querySelector('button, input, a, [role="button"]')) this.mark(views, 'data-mobile-hidden-tab')
+        content.querySelectorAll('[data-mobile-header-hidden], [data-mobile-hidden-tab], [data-mobile-members-tab], svg').forEach(el => el.remove())
+        // Keep the row's width measurable for the host's tab overflow calculation.
+        if (!content.textContent?.trim() && !content.querySelector('button, input, a, [role="button"]')) this.mark(views, 'data-mobile-collapsed-tab-row')
       }
       const header = row?.parentElement
       if (header && Array.from(header.children).every(child => child.hasAttribute('data-mobile-header-hidden') || child.hasAttribute('data-mobile-hidden-tab'))) this.mark(header, 'data-mobile-header-hidden')

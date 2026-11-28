@@ -211,7 +211,10 @@ html[data-dsh-mobile] [data-phase=hero] div:has(> [data-slot="conversation.hero.
 [data-mobile-subtitle] { display:flex; justify-content:center; align-items:center; gap:5px; margin-top:3px; font-size:11px; line-height:16px; color:var(--dsw-alias-label-secondary,#61666b); }
 [data-mobile-subtitle] > span:first-child { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 [data-mobile-subtitle] > span:last-child:not(:first-child) { flex-shrink:0; max-width:60%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-html[data-dsh-mobile]:has([data-mobile-session-title]) [data-mobile-header-hidden], [data-mobile-hidden-tab] { display:none!important; }
+html[data-dsh-mobile]:has([data-mobile-session-title]) [data-mobile-header-hidden], [data-mobile-hidden-tab], [data-mobile-members-tab] { display:none!important; }
+html[data-dsh-mobile]:not(:has([data-mobile-members-tab])) [data-mobile-tools-members] { display:none!important; }
+html[data-dsh-mobile] header:has(> [data-mobile-collapsed-tab-row]) { min-block-size:0; padding-block:0; }
+html[data-dsh-mobile] [data-mobile-collapsed-tab-row] { block-size:0; min-block-size:0; margin-block:0; overflow:hidden; }
 /* Fold only the identified official trigger buttons, not their menus or owners. */
 [data-mobile-folded-action] { display:none!important; }
 [data-mobile-tools-seat] { display:contents; }

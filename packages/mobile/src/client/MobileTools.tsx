@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { PropsRuntime, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import { ComposerActions, type ComposerAction } from './composerActions.ts'
 import { openMobileMembers } from './MobileRooms.tsx'
-import { roomInviteButton } from './roomActions.ts'
+import { roomInviteButton, roomMembersTab } from './roomActions.ts'
 import type { MobileRooms } from './rooms.ts'
 import type { SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { TokenSpan } from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -42,6 +42,10 @@ export function Tools({ actions, t, invite, openCommands }: { actions: ComposerA
         <button disabled={targets.commands.disabled} onClick={() => invoke('commands')}><MobileIcon name="commands"/>{t('commands')}</button>
       </div>
       {targets.permissions && <button data-mobile-tools-permission disabled={targets.permissions.disabled} onClick={() => invoke('permissions')}><MobileIcon name="shield"/><span>{t('permissions')}</span><small>{targets.permissions.label}</small><MobileIcon name="right" size={16}/></button>}
+      <button data-mobile-tools-permission data-mobile-tools-members onClick={() => {
+        close()
+        roomMembersTab(document.querySelector('[data-slot="main.conversation"] header [role="tablist"]'))?.click()
+      }}><MobileIcon name="members"/><span>{t('members')}</span><small/><MobileIcon name="right" size={16}/></button>
       {invite && <button data-mobile-tools-permission onClick={() => { close(); invite() }}><MobileIcon name="members"/><span>{t('inviteMember')}</span><small/><MobileIcon name="right" size={16}/></button>}
     </dialog>
   </>

@@ -68,7 +68,6 @@ it('opens and closes the Room editor without a conversation tab', async () => {
     <button onClick={onClose}>Close Room editor</button>)
   const { getState } = fixture({ membersUi: { edit } })
   const shortcut = await screen.findByRole('button', { name: en.members })
-  expect(shortcut.hasAttribute('data-mobile-member-editor')).toBe(true)
   fireEvent.click(shortcut)
   fireEvent.click(screen.getByRole('button', { name: new RegExp(en.memberSettings + ' ada') }))
   fireEvent.click(await screen.findByRole('button', { name: 'Close Room editor' }))

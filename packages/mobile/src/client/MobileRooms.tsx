@@ -108,7 +108,7 @@ export function MobileRoomNavigation({ rooms, navigation, prepareNavigation, t }
   }
   return <>
     {editor?.sessionId === current && editor?.node}
-    {room && <button data-mobile-members-open data-mobile-member-editor={membersUi ? '' : undefined} aria-label={t('members')} onClick={() => { setOpen(true); setError(false) }}><MobileIcon name="members"/><small>{room.members.length}</small></button>}
+    {room && <button data-mobile-members-open aria-label={t('members')} onClick={() => { setOpen(true); setError(false) }}><MobileIcon name="members"/><small>{room.members.length}</small></button>}
     {createPortal(<dialog ref={dialog} data-mobile-room-dialog data-mobile-tools-dialog aria-label={t('members')} onClose={() => setOpen(false)}>
       <div data-mobile-tools-handle/>
       <header><strong>{t('members')}</strong><button aria-label={t('done')} onClick={close}><MobileIcon name="close"/></button></header>
