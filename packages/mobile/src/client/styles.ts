@@ -138,9 +138,10 @@ html[data-dsh-mobile] :is([data-composer-seat],[data-slot="conversation.hero.age
 html[data-dsh-mobile] :is([data-composer-seat],[data-slot="conversation.hero.agentPreset"],[data-slot="conversation.hero.workspace"]) [role="menuitem"] { min-height:48px; }
 html[data-dsh-mobile] [data-composer-seat] [data-mobile-coordinator-menu]:not([role="menu"] [role="menu"]) {
   --dsw-menu-surface-fill:var(--mobile-face); --dsw-menu-backdrop-filter:none;
-  position:absolute; inset:auto auto calc(100% + 6px) 0; z-index:1100;
+  /* Room's coordinator button is inset 8px inside the host Menu anchor. */
+  position:absolute; inset:auto auto calc(100% + 6px); inset-inline-start:8px; z-index:1100;
   display:flex; flex-direction:column; width:min(360px,calc(100vw - 36px)); min-width:0; margin:0;
-  max-height:min(360px,calc(var(--mobile-height,100dvh) - var(--mobile-composer-height,180px) - var(--mobile-bar,64px) - 18px));
+  max-height:min(40dvh,360px,calc(var(--mobile-height,100dvh) - var(--mobile-composer-height,180px) - var(--mobile-bar,64px) - 18px));
   overflow:hidden; border:1px solid var(--mobile-edge); border-radius:16px;
   padding:8px; background:var(--mobile-face); box-shadow:var(--mobile-shadow);
 }

@@ -68,21 +68,17 @@ describe.skipIf(harness === undefined)('Mobile composer menu surfaces', () => {
     const menu = page.locator('[data-mobile-coordinator-menu]')
     await menu.waitFor()
     expect(await menu.evaluate(element => element.closest('[data-composer-card]') !== null)).toBe(false)
-    const seat = page.locator('[data-composer-seat]')
-    const expectAboveComposer = async () => {
-      const menuBox = await menu.boundingBox(), seatBox = await seat.boundingBox()
-      expect(menuBox).not.toBeNull(); expect(seatBox).not.toBeNull()
-      expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(seatBox!.y + 1)
+    const expectAnchored = async () => {
+      const menuBox = await menu.boundingBox(), triggerBox = await trigger.boundingBox()
+      expect(menuBox).not.toBeNull(); expect(triggerBox).not.toBeNull()
+      expect(triggerBox!.y - menuBox!.y - menuBox!.height).toBeCloseTo(6, 0)
+      expect(menuBox!.x).toBeCloseTo(triggerBox!.x, 0)
+      expect(menuBox!.x).toBeGreaterThanOrEqual(0)
+      expect(menuBox!.x + menuBox!.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+      expect(menuBox!.y).toBeGreaterThanOrEqual(0)
+      return menuBox!
     }
-    await expectAboveComposer()
-    let menuBox = await menu.boundingBox()
-    const phoneContainer = await menu.evaluate(element => {
-      const rect = element.offsetParent?.getBoundingClientRect()
-      return { left: rect?.left ?? 0, right: rect?.right ?? innerWidth }
-    })
-    expect(Math.abs(menuBox!.x - phoneContainer.left - 16)).toBeLessThanOrEqual(1)
-    expect(Math.abs(menuBox!.x + menuBox!.width - phoneContainer.right + 16)).toBeLessThanOrEqual(1)
-    expect(menuBox!.height).toBeLessThanOrEqual(338)
+    expect((await expectAnchored()).height).toBeLessThanOrEqual(360)
 
     const list = menu.locator(':scope > [role=presentation]')
     const label = list.locator('[role=presentation]').first()
@@ -111,7 +107,7 @@ describe.skipIf(harness === undefined)('Mobile composer menu surfaces', () => {
       }, dark))
     }
     for (const reading of readings) {
-      expect(reading.position).toBe('fixed')
+      expect(reading.position).toBe('absolute')
       expect(reading.menuBackground).toMatch(/^rgb\(/)
       expect(reading.materialBackground).toBe(reading.menuBackground)
       expect(reading.filter).toBe('none')
@@ -132,19 +128,12 @@ describe.skipIf(harness === undefined)('Mobile composer menu surfaces', () => {
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('dsh-mobile-display', { detail: { mode: 'mobile' } })))
     await page.locator('html[data-dsh-mobile]').waitFor()
     await reopen()
-    await expectAboveComposer()
-    await expect.poll(async () => {
-      const menuLeft = (await menu.boundingBox())!.x, triggerLeft = (await trigger.boundingBox())!.x
-      return Math.abs(menuLeft - triggerLeft)
-    }).toBeLessThanOrEqual(1)
-    expect((await menu.boundingBox())!.width).toBe(480)
+    expect((await expectAnchored()).width).toBe(360)
 
     await page.setViewportSize({ width: 844, height: 390 })
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('dsh-mobile-display', { detail: { mode: 'mobile' } })))
     await reopen()
-    await expectAboveComposer()
-    menuBox = await menu.boundingBox()
-    expect(menuBox!.height).toBeLessThanOrEqual(156)
+    expect((await expectAnchored()).height).toBeLessThanOrEqual(156)
     await expect.poll(() => list.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true)
 
     await page.setViewportSize({ width: 1280, height: 900 })

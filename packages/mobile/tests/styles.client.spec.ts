@@ -220,7 +220,8 @@ describe('mobile coordinator popover', () => {
     const viewport = document.querySelector<HTMLElement>('[role=menu] > [role=presentation]')!
     const label = document.querySelector<HTMLElement>('[role=menu] > [role=presentation] > [role=presentation]')!
     expect(getComputedStyle(menu).position).toBe('absolute')
-    expect(getComputedStyle(menu).inset).toBe('auto auto calc(100% + 6px) 0')
+    expect(getComputedStyle(menu).inset).toBe('auto auto calc(100% + 6px)')
+    expect(getComputedStyle(menu).insetInlineStart).toBe('8px')
     expect(getComputedStyle(menu).overflow).toBe('hidden')
     expect(getComputedStyle(viewport).overflowY).toBe('auto')
     expect(getComputedStyle(label).position).toBe('sticky')

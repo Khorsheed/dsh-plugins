@@ -20,4 +20,4 @@ The optional Room UI opens its existing invitation form with the current session
 
 ## Consequences
 
-Supported ordinary sessions open the same invitation as the Room header. Mobile retains one geometry rule for its modal layers, with separate anchored menus and notices. Tests cover the tabless invitation, the portaled form, and the wide and narrow layout rules.
+Supported ordinary sessions open the same invitation as the Room header. Mobile retains one geometry rule for its modal layers, with separate anchored menus and notices. Tests cover the tabless invitation, the portaled form, and the wide and narrow layout rules. A real host browser test checks the coordinator menu against the button’s inset and gap, through viewport changes and a return to desktop mode.
