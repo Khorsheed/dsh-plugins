@@ -58,16 +58,16 @@ export function TodayView({ p }: ViewProps): ReactNode {
   const { t, actions, useStore } = p
   const rev = useStore(s => s.rev)
   const projects = useLoad(() => value(p.listProjects()), [rev])
-  const due = useLoad(() => value(p.dueCards()), [rev])
-  const records = useLoad(() => value(p.recentRecords()), [rev])
-  const changes = useLoad(() => value(p.recentChanges()), [rev])
+  const projectsSettled = !projects.loading || projects.data !== undefined
+  const records = useLoad(() => value(p.recentRecords()), [rev], projectsSettled)
+  const changes = useLoad(() => value(p.recentChanges()), [rev], projectsSettled)
   // 「最近的变化」: knowledge points that moved, and (language projects) the words the coach noted — newest first.
   const feed = [
     ...(changes.data?.changes ?? []).map(change => ({ kind: 'point' as const, at: change.at, change })),
     ...(records.data?.records ?? []).filter(record => record.source === 'chat').map(record => ({ kind: 'card' as const, at: record.at, record })),
   ].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 5)
   const list = projects.data?.projects ?? []
-  const dueCards = due.data?.cards ?? []
+  const dueCount = list.reduce((count, project) => count + project.dueCount, 0)
   // 今日复习: every project's open misses (one retake paper across its stations), then the due cards.
   const retakeRows = list.filter(project => (project.openMisses ?? 0) > 0)
   const [retaking, setRetaking] = useState<string | undefined>()
@@ -112,7 +112,7 @@ export function TodayView({ p }: ViewProps): ReactNode {
             </div>
           </section>
         )}
-        {(retakeRows.length > 0 || dueCards.length > 0) && (
+        {(retakeRows.length > 0 || dueCount > 0) && (
           <section className={css.section}>
             <h3 className={css.sectionTitle}>{t('today.dueTitle')}</h3>
             {retakeRows.map(project => (
@@ -125,12 +125,12 @@ export function TodayView({ p }: ViewProps): ReactNode {
                 <button type="button" className={leadId === undefined && project === retakeRows[0] ? css.primary : css.secondary} disabled={retaking !== undefined} onClick={() => { startRetake(project.id) }}>{t('node.retakeStart')}</button>
               </div>
             ))}
-            {dueCards.length > 0 && (
+            {dueCount > 0 && (
               <div className={css.reviewRow}>
-                <span className={css.big}>{dueCards.length}</span>
+                <span className={css.big}>{dueCount}</span>
                 <span className={css.reviewText}>
                   <span>{t('today.cardsDue')}</span>
-                  <span className={css.muted}>{t('today.dueMinutes', { minutes: String(Math.max(1, Math.round(dueCards.length / 4))) })}</span>
+                  <span className={css.muted}>{t('today.dueMinutes', { minutes: String(Math.max(1, Math.round(dueCount / 4))) })}</span>
                 </span>
                 <button type="button" className={leadId === undefined && retakeRows.length === 0 ? css.primary : css.secondary} onClick={() => { actions.push({ view: 'review' }) }}>{t('today.startReview')}</button>
               </div>

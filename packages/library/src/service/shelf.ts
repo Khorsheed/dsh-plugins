@@ -24,6 +24,7 @@ import {
   type LibraryResourceKind,
   type LibraryResourceOrigin,
   type LibraryResourceProgress,
+  type LibraryRoadmap,
   type LibraryTemplate,
   type LibraryTocSource,
 } from '../types.ts'
@@ -36,8 +37,7 @@ export class LibraryServiceShelf extends LibraryServiceCore {
   /* ------------------------------------------------------------ projects */
 
   /** One resource's progress row (a thick resource's roadmap; a thin link's bare row). */
-  protected resourceProgress(projectId: string, resource: LibraryResource): LibraryResourceProgress {
-    const roadmap = isThickResource(resource) ? this.store.readRoadmap(projectId, resource.id) : undefined
+  protected resourceProgress(projectId: string, resource: LibraryResource, roadmap: LibraryRoadmap | undefined): LibraryResourceProgress {
     const current = roadmap?.nodes.find(node => node.state === 'current')
     const draft = isThickResource(resource) ? this.store.readRoadmap(projectId, resource.id, 'draft') : undefined
     return {
@@ -58,9 +58,11 @@ export class LibraryServiceShelf extends LibraryServiceCore {
   protected summarize(project: LibraryProject): LibraryProjectSummary {
     const now = new Date().toISOString()
     const cards = this.store.readCards(project.id).filter(live)
+    const resources = this.store.listResources(project.id)
+    const roadmaps = resources.map(resource => this.store.readRoadmap(project.id, resource.id))
     return {
       ...project,
-      resources: this.store.listResources(project.id).map(resource => this.resourceProgress(project.id, resource)),
+      resources: resources.map((resource, index) => this.resourceProgress(project.id, resource, isThickResource(resource) ? roadmaps[index] : undefined)),
       cardCount: cards.length,
       dueCount: cards.filter(card => card.status === 'active' && card.mastery.dueAt <= now).length,
       lastActiveAt: this.store.readEvents(project.id).at(-1)?.at ?? project.createdAt,
@@ -68,8 +70,8 @@ export class LibraryServiceShelf extends LibraryServiceCore {
         const assessments = this.store.listAssessments(project.id)
         const attempts = this.store.readAttempts(project.id)
         let count = 0
-        for (const resource of this.store.listResources(project.id)) {
-          for (const node of this.store.readRoadmap(project.id, resource.id)?.nodes ?? []) {
+        for (const roadmap of roadmaps) {
+          for (const node of roadmap?.nodes ?? []) {
             if (node.gate === 'quiz') count += stationMastery(node, assessments, attempts).open.length
           }
         }

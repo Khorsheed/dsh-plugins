@@ -50,36 +50,36 @@ export function LibraryBindChip(props: LibraryBindChipProps): ReactNode {
 function BindMenu({ t, boundTarget, bindTarget, listProjects }: LibraryBindChipProps): ReactNode {
   const [open, setOpen] = useState(false)
   const [bound, setBound] = useState<LibraryBinding | null>(null)
-  const [projects, setProjects] = useState<readonly LibraryProjectSummary[]>([])
+  const [projects, setProjects] = useState<readonly LibraryProjectSummary[]>()
   const [failed, setFailed] = useState(false)
 
-  const reload = useCallback(async () => {
-    const [current, list] = await Promise.all([boundTarget(), listProjects()])
+  const read = useCallback(async () => {
+    const current = await boundTarget()
     if (current.ok) setBound(current.value)
-    if (list.ok) setProjects(list.value.projects)
-  }, [boundTarget, listProjects])
+  }, [boundTarget])
+  const loadRows = useCallback(async () => {
+    const list = await listProjects()
+    setProjects(previous => list.ok ? list.value.projects : previous ?? [])
+  }, [listProjects])
+  const reload = () => { void Promise.all([read(), loadRows()]).catch(() => { setProjects(previous => previous ?? []) }) }
 
-  useEffect(() => { void reload().catch(() => {}) }, [reload])
-  // The coach binds too (its writes bind an unbound session): a library write
-  // in the conversation re-reads the binding at once (the follower's write
-  // signal), a slow re-read while the page is in view catches the rest.
+  // A closed chip only reads its binding. The catalog is loaded to resolve a
+  // bound title or when the user opens the menu.
   useEffect(() => {
-    const read = (): void => {
-      void boundTarget().then(current => { if (current.ok) setBound(current.value) }).catch(() => {})
-    }
-    const stop = subscribeWrites(LIBRARY_KIND, read)
+    const refresh = (): void => { void read().catch(() => {}) }
+    refresh()
+    const stop = subscribeWrites(LIBRARY_KIND, refresh)
     const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') read()
+      if (document.visibilityState === 'visible') refresh()
     }, BIND_FALLBACK_MS)
     return () => { stop(); clearInterval(timer) }
-  }, [boundTarget])
+  }, [read])
   // A binding to something the chip has not listed yet (the coach just made it): list again.
-  const unseen = bound !== null && !projects.some(project => project.id === bound.projectId
+  const unseen = bound !== null && !projects?.some(project => project.id === bound.projectId
     && (bound.resourceId === undefined || project.resources.some(resource => resource.id === bound.resourceId)))
   useEffect(() => {
-    if (!unseen) return
-    void listProjects().then(list => { if (list.ok) setProjects(list.value.projects) }).catch(() => {})
-  }, [unseen, listProjects])
+    if (unseen && !open) void loadRows().catch(() => {})
+  }, [unseen, open, loadRows])
 
   const pick = async (binding: LibraryBinding | null): Promise<void> => {
     const result = await bindTarget(binding)
@@ -91,12 +91,14 @@ function BindMenu({ t, boundTarget, bindTarget, listProjects }: LibraryBindChipP
     }
   }
 
-  const project = bound === null ? undefined : projects.find(candidate => candidate.id === bound.projectId)
+  const project = bound === null ? undefined : projects?.find(candidate => candidate.id === bound.projectId)
   const resource = bound?.resourceId === undefined ? undefined : project?.resources.find(candidate => candidate.id === bound.resourceId)
   const title = resource?.title ?? project?.name
   const items: MenuEntry[] = [
     { type: 'label', id: 'heading', text: t('bind.heading') },
-    ...projects.length === 0
+    ...projects === undefined
+      ? [{ id: 'loading', label: t('state.loading'), disabled: true }]
+      : projects.length === 0
       ? [{ id: 'empty', label: t('bind.empty'), disabled: true }]
       : projects.flatMap((entry): MenuEntry[] => [
         { id: `project:${entry.id}`, label: t('bind.wholeProject', { project: entry.name }) },
@@ -136,7 +138,7 @@ function BindMenu({ t, boundTarget, bindTarget, listProjects }: LibraryBindChipP
           aria-expanded={open}
           title={failed ? t('bind.failed') : undefined}
           onClick={() => {
-            if (!open) void reload().catch(() => {})
+            if (!open) reload()
             setOpen(value => !value)
           }}
         >

@@ -30,9 +30,10 @@ export interface Loaded<T> {
  * Read the host once per `deps` change (the store's `rev` is always one of
  * them, so every mutation re-reads). A stale answer never lands.
  */
-export function useLoad<T>(load: () => Promise<T>, deps: readonly unknown[]): Loaded<T> {
+export function useLoad<T>(load: () => Promise<T>, deps: readonly unknown[], enabled = true): Loaded<T> {
   const [state, setState] = useState<Loaded<T>>({ data: undefined, error: undefined, loading: true })
   useEffect(() => {
+    if (!enabled) return
     let cancelled = false
     setState(previous => ({ ...previous, loading: true }))
     load().then(
@@ -40,7 +41,7 @@ export function useLoad<T>(load: () => Promise<T>, deps: readonly unknown[]): Lo
       (error: unknown) => { if (!cancelled) setState({ data: undefined, error: error instanceof Error ? error.message : String(error), loading: false }) },
     )
     return () => { cancelled = true }
-  }, deps)
+  }, [enabled, ...deps])
   return state
 }
 

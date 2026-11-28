@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
 import { splitBareMath, splitMath } from '../src/math.ts'
 import { MathText, Tex } from '../src/client/math.tsx'
@@ -51,18 +51,18 @@ describe('library math delimiters', () => {
     expect(splitBareMath('\\begin{aligned}一&=1\\\\二&=2\\end{aligned}')).toEqual([{ tex: '\\begin{aligned}一&=1\\\\二&=2\\end{aligned}' }])
   })
 
-  it('renders every supported delimiter, including block math', () => {
+  it('renders every supported delimiter, including block math', async () => {
     const { container } = render(<MathText text={String.raw`$x$、\(y\)、$$z$$、\[w\]`} />)
-    expect(container.querySelectorAll('math')).toHaveLength(4)
+    await waitFor(() => { expect(container.querySelectorAll('math')).toHaveLength(4) })
     expect(container.querySelectorAll('math[display="block"]')).toHaveLength(2)
     expect(container.querySelector('.katex-error')).toBeNull()
   })
 })
 
 describe('library math typesetting', () => {
-  it('uses display style for answer operators and fractions without turning them into block paragraphs', () => {
+  it('uses display style for answer operators and fractions without turning them into block paragraphs', async () => {
     const { container } = render(<Tex tex={String.raw`\lim_{x\to 0^-}f(x)=\sum_{i=1}^{n}\frac{1}{i}`} displayStyle />)
-    expect(container.querySelector('munder')).not.toBeNull()
+    await waitFor(() => { expect(container.querySelector('munder')).not.toBeNull() })
     expect(container.querySelector('munderover')).not.toBeNull()
     expect(container.querySelector('mfrac')).not.toBeNull()
     expect(container.querySelector('mstyle[displaystyle="true"]')).not.toBeNull()

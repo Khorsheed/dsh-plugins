@@ -87,7 +87,7 @@ export class LibraryService extends LibraryServiceAssess {
     }
     if (project === undefined) return { binding, textbooks: [], weakCards: [] }
     const resource = binding.resourceId === undefined ? undefined : this.store.readResource(project.id, binding.resourceId)
-    const textbooks = this.store.listResources(project.id).filter(isThickResource).map(textbook => this.resourceProgress(project.id, textbook))
+    const textbooks = this.store.listResources(project.id).filter(isThickResource).map(textbook => this.resourceProgress(project.id, textbook, this.store.readRoadmap(project.id, textbook.id)))
     const weakCards = cardLimit === 0 ? [] : this.store.readCards(project.id)
       .filter(card => card.status === 'active' && card.weakness > 0 && (resource === undefined || card.resourceId === resource.id))
       .sort((a, b) => b.weakness - a.weakness || b.updatedAt.localeCompare(a.updatedAt))
@@ -129,10 +129,12 @@ export class LibraryService extends LibraryServiceAssess {
     this.assertAlive('recentChanges')
     const changes: (LibraryEvent & { projectId: string; projectName: string })[] = []
     for (const project of this.store.readIndex().projects) {
+      const roadmaps = new Map<string, ReturnType<typeof this.store.readRoadmap>>()
       for (const event of this.store.readEvents(project.id)) {
         if (event.type !== 'point.changed' || event.nodeId === undefined || event.resourceId === undefined || event.id === undefined) continue
         // A change about a textbook, station or point that is gone (removed, re-planned away) is not shown.
-        const node = this.store.readRoadmap(project.id, event.resourceId)?.nodes.find(candidate => candidate.id === event.nodeId)
+        if (!roadmaps.has(event.resourceId)) roadmaps.set(event.resourceId, this.store.readRoadmap(project.id, event.resourceId))
+        const node = roadmaps.get(event.resourceId)?.nodes.find(candidate => candidate.id === event.nodeId)
         if (node?.points?.some(point => point.id === event.id) !== true) continue
         changes.push({ ...event, projectId: project.id, projectName: project.name })
       }

@@ -5,23 +5,34 @@
  *
  * @module @khorsheed/dsh-library/client/math
  */
-import { Fragment, useMemo, type ReactNode } from 'react'
-import katex from 'katex'
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { splitMath } from '../math.ts'
 import css from './LibraryPane.module.css'
 
 export { splitBareMath, splitMath } from '../math.ts'
 
-/** One TeX segment, rendered to MathML; falls back to the source text. */
+type Renderer = typeof import('./math-renderer.ts')['renderMath']
+let renderer: Renderer | undefined
+let loadingRenderer: Promise<Renderer> | undefined
+
+function loadRenderer(): Promise<Renderer> {
+  loadingRenderer ??= import('./math-renderer.ts').then(module => {
+    renderer = module.renderMath
+    return renderer
+  }).finally(() => { loadingRenderer = undefined })
+  return loadingRenderer
+}
+
+/** One TeX segment, rendered to MathML as soon as the renderer is available. */
 export function Tex({ tex, block, displayStyle }: { tex: string; block?: boolean; displayStyle?: boolean }): ReactNode {
-  const html = useMemo(() => {
-    try {
-      const source = displayStyle === true && block !== true ? `\\displaystyle ${tex}` : tex
-      return katex.renderToString(source, { output: 'mathml', throwOnError: false, displayMode: block === true })
-    } catch {
-      return undefined
-    }
-  }, [tex, block, displayStyle])
+  const [renderMath, setRenderMath] = useState(() => renderer)
+  useEffect(() => {
+    if (renderMath !== undefined) return
+    let current = true
+    void loadRenderer().then(render => { if (current) setRenderMath(() => render) }, () => {})
+    return () => { current = false }
+  }, [renderMath])
+  const html = useMemo(() => renderMath?.(tex, block, displayStyle), [renderMath, tex, block, displayStyle])
   if (html === undefined) return <code>{tex}</code>
   return <span className={block === true ? css.mathBlock : undefined} dangerouslySetInnerHTML={{ __html: html }} />
 }

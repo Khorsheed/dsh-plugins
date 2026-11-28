@@ -35,6 +35,7 @@
     "src/client/judge.ts",
     "src/client/look.tsx",
     "src/client/math.tsx",
+    "src/client/math-renderer.ts",
     "src/client/mistakes.ts",
     "src/client/ui.tsx",
     "src/client/views/home.tsx",
