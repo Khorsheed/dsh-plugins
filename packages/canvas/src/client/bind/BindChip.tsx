@@ -54,40 +54,35 @@ export function CanvasBindChip(props: CanvasBindChipProps): ReactNode {
 function BindMenu({ t, subscribe, boundCanvas, bindCanvas, listCanvases, openCanvas, revision }: CanvasBindChipProps): ReactNode {
   const [open, setOpen] = useState(false)
   const [bound, setBound] = useState<string | null>(null)
-  const [rows, setRows] = useState<readonly CanvasSummary[]>([])
+  const [rows, setRows] = useState<readonly CanvasSummary[]>()
   const [failed, setFailed] = useState(false)
   const rev = useSyncExternalStore(subscribe, revision ?? (() => 0))
 
-  const reload = useCallback(async () => {
-    const [current, list] = await Promise.all([boundCanvas(), listCanvases()])
+  const read = useCallback(async () => {
+    const current = await boundCanvas()
     if (current.ok) setBound(current.value)
-    if (list.ok) setRows(bindable(list.value.items))
-  }, [boundCanvas, listCanvases])
+  }, [boundCanvas])
+  const loadRows = useCallback(async () => {
+    const list = await listCanvases()
+    setRows(previous => list.ok ? bindable(list.value.items) : previous ?? [])
+  }, [listCanvases])
+  const reload = () => { void Promise.all([read(), loadRows()]).catch(() => { setRows(previous => previous ?? []) }) }
 
-  // Read on mount and after every local binding, so a work created through the
-  // sidebar appears at once; opening the menu also refreshes the list below.
-  useEffect(() => { void reload().catch(() => {}) }, [reload, rev])
-
-  // The model binds too (canvas_open, a genre's bind tool): a canvas write in
-  // the conversation re-reads the binding at once (the destination follower's
-  // write signal), a slow re-read while the page is in view catches the rest,
-  // and the list is re-read once when the binding names a canvas the chip has
-  // not seen (a canvas created since).
+  // A closed chip only reads its binding. The catalog is loaded to resolve a
+  // bound title or when the user opens the menu.
   useEffect(() => {
-    const read = (): void => {
-      void boundCanvas().then((current) => { if (current.ok) setBound(current.value) }).catch(() => {})
-    }
-    const stop = subscribeWrites(CANVAS_KIND, read)
+    const refresh = (): void => { void read().catch(() => {}) }
+    refresh()
+    const stop = subscribeWrites(CANVAS_KIND, refresh)
     const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') read()
+      if (document.visibilityState === 'visible') refresh()
     }, BIND_FALLBACK_MS)
     return () => { stop(); clearInterval(timer) }
-  }, [boundCanvas])
-  const unseen = bound !== null && !rows.some(row => row.id === bound)
+  }, [read, rev])
+  const unseen = bound !== null && !rows?.some(row => row.id === bound)
   useEffect(() => {
-    if (!unseen) return
-    void listCanvases().then((list) => { if (list.ok) setRows(bindable(list.value.items)) }).catch(() => {})
-  }, [unseen, listCanvases])
+    if (unseen && !open) void loadRows().catch(() => {})
+  }, [unseen, open, loadRows])
 
   const pick = async (canvasId: string | null): Promise<void> => {
     const result = await bindCanvas(canvasId)
@@ -99,10 +94,12 @@ function BindMenu({ t, subscribe, boundCanvas, bindCanvas, listCanvases, openCan
     }
   }
 
-  const title = bound === null ? undefined : rows.find(row => row.id === bound)?.title
+  const title = bound === null ? undefined : rows?.find(row => row.id === bound)?.title
   const items: MenuEntry[] = [
     { type: 'label', id: 'heading', text: t('bind.heading') },
-    ...rows.length === 0
+    ...rows === undefined
+      ? [{ id: 'loading', label: t('state.loading'), disabled: true }]
+      : rows.length === 0
       ? [{ id: 'empty', label: t('bind.empty'), disabled: true }]
       : rows.map(row => ({ id: `canvas:${row.id}`, label: row.title })),
     ...bound === null ? [] : [
@@ -136,7 +133,7 @@ function BindMenu({ t, subscribe, boundCanvas, bindCanvas, listCanvases, openCan
           aria-expanded={open}
           title={failed ? t('bind.failed') : undefined}
           onClick={() => {
-            if (!open) void reload().catch(() => {})
+            if (!open) reload()
             setOpen(value => !value)
           }}
         >

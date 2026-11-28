@@ -446,6 +446,17 @@ export function CanvasTab(props: CanvasTabProps): ReactNode {
     return () => { stop(); clearInterval(timer) }
   }, [openId, refreshBoards, sharedId])
 
+  const boundCanvas = props.boundCanvas
+  const [binding, setBinding] = useState<{ sessionId: NonNullable<typeof sessionId>; canvasId: string | null }>()
+  useEffect(() => {
+    if (sharedId !== undefined || sessionId === undefined || boundCanvas === undefined ||
+      autoOpenedRef.current || selection.tabs.length > 0) return
+    let active = true
+    const settled = (canvasId: string | null) => { if (active) setBinding({ sessionId, canvasId }) }
+    void boundCanvas(sessionId).then(result => settled(result.ok ? result.value : null), () => settled(null))
+    return () => { active = false }
+  }, [boundCanvas, sessionId, sharedId, selection.tabs.length])
+
   // A fresh session opens its bound work; without one it falls back to recent
   // activity. This happens once per mounted session, so closing every row by
   // hand does not re-open one on the next render.
@@ -455,20 +466,14 @@ export function CanvasTab(props: CanvasTabProps): ReactNode {
       return
     }
     if (autoOpenedRef.current || canvases === null || canvases.length === 0) return
+    if (selection.tabs.length > 0) { autoOpenedRef.current = true; return }
+    if (sessionId !== undefined && boundCanvas !== undefined && binding?.sessionId !== sessionId) return
     autoOpenedRef.current = true
-    if (selection.tabs.length > 0) return
-    let cancelled = false
-    void (async () => {
-      const bound = sessionId === undefined || props.boundCanvas === undefined
-        ? null
-        : await props.boundCanvas(sessionId).then(result => result.ok ? result.value : null).catch(() => null)
-      if (cancelled) return
-      const first = (bound === null ? undefined : canvases.find(canvas => canvas.id === bound && canvas.archivedAt === null))
-        ?? canvases.find(canvas => canvas.archivedAt === null) ?? canvases[0]
-      if (first !== undefined) showCanvas(first.id)
-    })()
-    return () => { cancelled = true }
-  }, [canvases, selection.tabs.length, showCanvas, sessionId, props.boundCanvas, sharedId, openId, activeRow?.at.kind, backToBoard])
+    const bound = binding?.sessionId === sessionId ? binding?.canvasId : null
+    const first = canvases.find(canvas => canvas.id === bound && canvas.archivedAt === null)
+      ?? canvases.find(canvas => canvas.archivedAt === null) ?? canvases[0]
+    if (first !== undefined) showCanvas(first.id)
+  }, [canvases, selection.tabs.length, showCanvas, sessionId, boundCanvas, binding, sharedId, openId, activeRow?.at.kind, backToBoard])
 
   // Report the open canvas to the host (the main-session tools' target). The
   // store derives it from the SHOWING row, so a card tab points the tools at

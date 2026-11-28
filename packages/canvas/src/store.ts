@@ -406,14 +406,17 @@ export class CanvasBoardService {
   async listCanvases(): Promise<BoardListResult> {
     const root = await this.fs.resolve(this.stateRoot)
     const entries = await this.fs.listDir(root).catch(() => [])
+    const ids = entries.flatMap(entry => {
+      const id = entry.type === 'directory' ? normalizeCanvasId(entry.name) : undefined
+      return id === undefined ? [] : [id]
+    })
     const items: CanvasSummary[] = []
-    for (const entry of entries) {
-      if (entry.type !== 'directory') continue
-      const id = normalizeCanvasId(entry.name)
-      if (id === undefined) continue
-      const raw = await this.readRaw(id)
-      if (typeof raw !== 'object') continue
-      items.push(summarizeBoard(raw.board))
+    const batchSize = 8
+    for (let offset = 0; offset < ids.length; offset += batchSize) {
+      const batch = await Promise.all(ids.slice(offset, offset + batchSize).map(id => this.readRaw(id)))
+      for (const raw of batch) {
+        if (typeof raw === 'object') items.push(summarizeBoard(raw.board))
+      }
     }
     items.sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt))
     return { items }

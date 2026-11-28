@@ -359,7 +359,8 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     openCanvas: canvasId => { selection.openCanvas(canvasId) },
     backToBoard: canvasId => { selection.backToBoard(canvasId) },
     boundCanvas: sessionId => requireRemote().boundCanvas(sessionId),
-    focusCanvas: async (sessionId, request) => touchOnSuccess(await requireRemote().focusCanvas(sessionId, request)),
+    // Focus reports the tool target and does not mutate the board or binding.
+    focusCanvas: (sessionId, request) => requireRemote().focusCanvas(sessionId, request),
     // The one-shot layout suggestion (M3.1): ONLY the session-list collapse
     // — the fullscreen suggestion is gone (the host's fullscreen hides the
     // right panel's resize handle, so it can never be a default suggestion;

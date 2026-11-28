@@ -303,9 +303,15 @@ describe('CanvasTab — list, switcher, board', () => {
 
   it('opens the bound work first in a fresh session instead of the most recent canvas', async () => {
     const other = board('canvas_second01abcdef', [card('c_x')], { title: '绑定作品' })
-    const { props, store } = makeHarness({ boards: [board(CANVAS_ID, [card('c_1')]), other] })
+    const { mocks, props, store } = makeHarness({ boards: [board(CANVAS_ID, [card('c_1')]), other] })
+    const list = await mocks.listCanvases()
+    let resolveList!: (value: typeof list) => void
+    mocks.listCanvases.mockReturnValue(new Promise(resolve => { resolveList = resolve }))
     const boundCanvas = vi.fn(async () => ({ ok: true as const, value: other.id }))
     render(<CanvasTab {...props} boundCanvas={boundCanvas as never} />)
+    await waitFor(() => { expect(boundCanvas).toHaveBeenCalledExactlyOnceWith('s1') })
+    expect(screen.queryByText('卡片 c_x')).toBeNull()
+    resolveList(list)
     await screen.findByText('卡片 c_x')
     expect(store.source.getSnapshot().canvasId).toBe(other.id)
     expect(screen.queryByText('卡片 c_1')).toBeNull()

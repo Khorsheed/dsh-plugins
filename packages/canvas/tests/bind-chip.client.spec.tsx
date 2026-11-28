@@ -115,6 +115,8 @@ describe('CanvasBindChip', () => {
   it('lists every live canvas, including a plain one, and binds the picked work', async () => {
     const mocks = face()
     render(<CanvasBindChip t={t} {...mocks} />)
+    await waitFor(() => { expect(mocks.boundCanvas).toHaveBeenCalledOnce() })
+    expect(mocks.listCanvases).not.toHaveBeenCalled()
     fireEvent.click(await screen.findByRole('button', { name: zh['bind.aria'] }))
     const plain = await screen.findByRole('menuitem', { name: '随手记' })
     expect(screen.getByRole('menuitem', { name: '雨夜' })).toBeTruthy()
