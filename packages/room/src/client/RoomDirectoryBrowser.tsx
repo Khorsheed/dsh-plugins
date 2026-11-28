@@ -79,7 +79,7 @@ export function RoomDirectoryBrowser({ listDirectory, workspaces, onPicked, onCl
 
   return (
     <Modal open headless title={title} onClose={onClose} className={`${css.card ?? ''} ${css.cardEdit ?? ''}`}>
-      <div className={css.sheet}>
+      <div className={css.sheet} data-room-dialog="directory">
         <div className={css.title}>{title}</div>
         {workspaces !== undefined && (
           <div className={css.directoryTabs} aria-label={t('directory.sources')}>
@@ -186,7 +186,7 @@ export function RoomDirectoryBrowser({ listDirectory, workspaces, onPicked, onCl
             {listing?.truncated === true && <span className={css.hint}>{t('directory.truncated')}</span>}
           </>
         )}
-        <div className={css.buttons}>
+        <div className={css.buttons} data-room-dialog-footer>
           <button type="button" className={css.button} onClick={onClose}>{t('invite.cancel')}</button>
           {tab === 'browse' && (
             <button type="button" className={css.primary} disabled={loading || listing === null} onClick={() => { if (listing !== null) onPicked(listing.path) }}>

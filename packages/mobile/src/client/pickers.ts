@@ -9,7 +9,7 @@ export class MobilePickers {
   private separators: HTMLElement[] = []
   private regions: { list: HTMLElement; footer: HTMLElement | undefined } | undefined
   private overflow: { list: HTMLElement; sync: () => void; observer: ResizeObserver | undefined } | undefined
-  private coordinator: { menu: HTMLElement; trigger: HTMLButtonElement } | undefined
+  private coordinator: HTMLElement | undefined
   constructor(private readonly doc: Document) { doc.addEventListener('click', this.click, true) }
   private readonly click = (event: Event) => {
     if (!this.doc.documentElement.hasAttribute('data-dsh-mobile')) return
@@ -21,7 +21,7 @@ export class MobilePickers {
     this.pending = { trigger, kind: preset ? 'preset' : 'workspace', before: new Set(this.doc.querySelectorAll('[role=menu]')), until: Date.now() + 1000 }
   }
   private syncCoordinator() {
-    if (this.coordinator && (!this.coordinator.menu.isConnected || !this.coordinator.menu.closest('[data-composer-seat]'))) this.clearCoordinator()
+    if (this.coordinator && (!this.coordinator.isConnected || !this.coordinator.closest('[data-composer-seat]'))) this.clearCoordinator()
     if (!this.coordinator) {
       const menu = Array.from(this.doc.querySelectorAll<HTMLElement>('[data-composer-seat] [role="menu"]')).find(candidate => {
         if (candidate.parentElement?.closest('[role="menu"]')) return false
@@ -31,19 +31,12 @@ export class MobilePickers {
       const trigger = menu?.parentElement?.querySelector<HTMLButtonElement>(':scope > button[aria-haspopup="menu"]')
       if (menu && trigger && /Coordinator|协调者/.test(trigger.textContent ?? '')) {
         menu.dataset.mobileCoordinatorMenu = ''
-        this.coordinator = { menu, trigger }
+        this.coordinator = menu
       }
-    }
-    const current = this.coordinator
-    if (current) {
-      const containerLeft = current.menu.offsetParent?.getBoundingClientRect().left ?? 0
-      const left = Math.max(0, Math.round(current.trigger.getBoundingClientRect().left - containerLeft))
-      current.menu.style.setProperty('--mobile-coordinator-anchor-left', `${left}px`)
     }
   }
   private clearCoordinator() {
-    this.coordinator?.menu.removeAttribute('data-mobile-coordinator-menu')
-    this.coordinator?.menu.style.removeProperty('--mobile-coordinator-anchor-left')
+    this.coordinator?.removeAttribute('data-mobile-coordinator-menu')
     this.coordinator = undefined
   }
   sync(active: boolean) {

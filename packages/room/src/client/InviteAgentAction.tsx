@@ -6,68 +6,56 @@
  * tab uses.
  * @module @khorsheed/dsh-room/client/InviteAgentAction
  */
-import { useEffect, useReducer, useState, type ReactNode } from 'react'
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { RoomProviderList } from '../types.ts'
 import { InviteDialog, inviteRequest, type InviteDialogSubmit } from './InviteDialog.tsx'
-import type { InviteAgentActionProps } from './slots.ts'
+import type { InviteAgentActionProps, RoomInviteInjected } from './slots.ts'
 import css from './InviteAgentAction.module.css'
 
-/** The header chip plus its dialog. */
-export function InviteAgentAction({
-  roomCwd, invite, listProviders, listNames, browseDirectory, listDirectory, workspaceList, modelSurface, renderHarnessModelPicker, roomChrome, sessionId, t,
-}: InviteAgentActionProps): ReactNode {
+/** The same invite form serves the room header and optional client shortcuts. */
+export function RoomInviteDialog({ face, sessionId, onClose, t }: {
+  face: RoomInviteInjected
+  sessionId: InviteAgentActionProps['sessionId']
+  onClose: () => void
+  t: InviteAgentActionProps['t']
+}): ReactNode {
+  const { roomCwd, invite, listProviders, listNames, browseDirectory, listDirectory, workspaceList, modelSurface, renderHarnessModelPicker } = face
+  const [providers, setProviders] = useState<RoomProviderList>()
+  useEffect(() => {
+    let active = true
+    void listProviders(sessionId).then(value => { if (active) setProviders(value) }).catch(() => {})
+    return () => { active = false }
+  }, [listProviders, sessionId])
+
+  return <InviteDialog
+    mode="invite"
+    machines={providers?.machines}
+    providers={providers?.providers}
+    presets={providers?.presets}
+    sessionPreset={providers?.sessionPreset}
+    localAgentAvailable={providers?.localAgentAvailable ?? true}
+    inheritedCwd={roomCwd}
+    existingNames={listNames()}
+    browseDirectory={browseDirectory}
+    listDirectory={listDirectory}
+    workspaceList={workspaceList}
+    modelSurface={modelSurface}
+    renderHarnessModelPicker={renderHarnessModelPicker}
+    onSubmit={(values: InviteDialogSubmit) => invite(inviteRequest(values))}
+    onClose={onClose}
+    t={t}
+  />
+}
+
+/** The host header action and its form. An open form survives a visibility update. */
+export function InviteAgentAction(props: InviteAgentActionProps): ReactNode {
+  const { roomChrome, sessionId, t } = props
   const [open, setOpen] = useState(false)
-  const [providers, setProviders] = useState<RoomProviderList | undefined>(undefined)
-  // Re-render when the criterion's inputs move (the inventory answer lands,
-  // or the current session flips the per-session verdict).
-  const [, bump] = useReducer((count: number): number => count + 1, 0)
-  useEffect(() => roomChrome.subscribe(bump), [roomChrome])
-
-  const openDialog = (): void => {
-    setProviders(undefined)
-    setOpen(true)
-    void listProviders(sessionId).then(setProviders)
-  }
-
-  const submit = (values: InviteDialogSubmit) => invite(inviteRequest(values))
-
-  // M3' self-hide applies to the entry, not to an invitation already in
-  // progress: an inventory answer landing after the click must not discard it.
-  const show = roomChrome.show(sessionId)
-  if (!open && !show) return null
-
-  return (
-    <>
-      {show && (
-        <button
-          type="button"
-          className={css.trigger}
-          aria-label={t('action.inviteAgent')}
-          onClick={openDialog}
-        >
-          {t('action.inviteAgent')}
-        </button>
-      )}
-      {open && (
-        <InviteDialog
-          mode="invite"
-          machines={providers?.machines}
-          providers={providers?.providers}
-          presets={providers?.presets}
-          sessionPreset={providers?.sessionPreset}
-          localAgentAvailable={providers?.localAgentAvailable ?? true}
-          inheritedCwd={roomCwd}
-          existingNames={listNames()}
-          browseDirectory={browseDirectory}
-          listDirectory={listDirectory}
-          workspaceList={workspaceList}
-          modelSurface={modelSurface}
-          renderHarnessModelPicker={renderHarnessModelPicker}
-          onSubmit={submit}
-          onClose={() => { setOpen(false) }}
-          t={t}
-        />
-      )}
-    </>
-  )
+  const show = useSyncExternalStore(listener => roomChrome.subscribe(listener), () => roomChrome.show(sessionId))
+  return <>
+    {show && <button type="button" className={css.trigger} aria-label={t('action.inviteAgent')} onClick={() => { setOpen(true) }}>
+      {t('action.inviteAgent')}
+    </button>}
+    {open && <RoomInviteDialog key={sessionId} face={props} sessionId={sessionId} onClose={() => { setOpen(false) }} t={t} />}
+  </>
 }

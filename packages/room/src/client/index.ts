@@ -43,7 +43,7 @@ import { activityCallsDefinition, MemberActivityTail, type MemberActivityTailInj
 import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
 import { en, zh } from './locales.ts'
 import { createElement } from 'react'
-import { InviteAgentAction } from './InviteAgentAction.tsx'
+import { InviteAgentAction, RoomInviteDialog } from './InviteAgentAction.tsx'
 import { MemberEditDialog } from './MemberEditDialog.tsx'
 import { MembersView } from './MembersView.tsx'
 import { RoomComposer, roomInteractionKey, selectRoomComposer } from './RoomComposer.tsx'
@@ -964,7 +964,17 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
     }, MembersView),
     () => roomChrome.show(mainSessionId(ctx.sessions.list.getSnapshot())),
   )
+  const canInvite = (sessionId: SessionId) => remote !== undefined && roomChrome.show(sessionId)
   ctx.provide('roomMembersUi', {
+    canInvite,
+    invite: (sessionId, onClose) => canInvite(sessionId)
+      ? createElement(RoomInviteDialog, { sessionId, face: inviteFace(sessionId), onClose, t })
+      : null,
+    subscribe(listener) {
+      const offVisibility = roomChrome.subscribe(listener)
+      const offRoom = roomStore.subscribe(listener)
+      return () => { offVisibility(); offRoom() }
+    },
     async edit(sessionId, memberName, onClose) {
       if (!roomStore.getCached(sessionId)?.members.some(member => member.name === memberName)) {
         await roomStore.refresh(sessionId)

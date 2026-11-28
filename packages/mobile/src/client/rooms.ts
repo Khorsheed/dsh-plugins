@@ -1,6 +1,9 @@
 import type { ReactNode } from 'react'
 
 export interface RoomMembersUi {
+  canInvite?: (sessionId: string) => boolean
+  invite?: (sessionId: string, onClose: () => void) => ReactNode
+  subscribe?: (listener: () => void) => () => void
   edit: (sessionId: string, member: string, onClose: () => void) => Promise<ReactNode>
 }
 
@@ -16,10 +19,13 @@ export class MobileRooms {
   private listeners = new Set<() => void>()
   private version = 0
   private alive = true
+  private unsubscribeMembersUi: (() => void) | undefined
   membersUi: RoomMembersUi | undefined
   setMembersUi(membersUi: RoomMembersUi | undefined) {
     if (this.membersUi === membersUi) return
+    this.unsubscribeMembersUi?.()
     this.membersUi = membersUi
+    this.unsubscribeMembersUi = membersUi?.subscribe?.(() => { this.notify() })
     this.notify()
   }
   constructor(private remote: () => RoomRemoteFace | undefined) {}
@@ -72,5 +78,5 @@ export class MobileRooms {
     if (!result?.ok || !result.value) throw new RoomFailure(result?.error?.code ?? 'unknown')
     return result.value
   }
-  dispose() { this.alive = false; this.listeners.clear(); this.cache.clear() }
+  dispose() { this.alive = false; this.unsubscribeMembersUi?.(); this.listeners.clear(); this.cache.clear() }
 }

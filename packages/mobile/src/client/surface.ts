@@ -108,15 +108,26 @@ export class MobileSurface {
       this.knownMenus.clear()
     }
     this.publish(preset)
-    if (frame) for (const dialog of frame.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"]')) {
-      // Room invite/edit signature: preview member, name dice, advanced cwd.
-      // Never style arbitrary host/plugin dialogs based on title text alone.
-      if (!dialog.querySelector('[data-member]') || !dialog.querySelector('details input') || !dialog.querySelector('button[aria-label]:not([disabled])')) continue
-      this.mark(dialog, 'data-mobile-room-form')
-      const overlay = dialog.parentElement
-      if (overlay?.getAttribute('role') === 'presentation') this.mark(overlay, 'data-mobile-room-overlay')
+    if (frame) {
+      for (const form of this.doc.querySelectorAll('[data-room-dialog]')) {
+        const dialog = form.closest<HTMLElement>('[role="dialog"][aria-modal="true"]')
+        if (dialog) this.markRoomForm(dialog, true)
+      }
+      for (const dialog of frame.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"]')) {
+        if (dialog.hasAttribute('data-mobile-room-form')) continue
+        // Older Room builds lack a marker. Match their checked form inside the frame.
+        if (!dialog.querySelector('[data-member]') || !dialog.querySelector('details input') || !dialog.querySelector('button[aria-label]:not([disabled])')) continue
+        this.markRoomForm(dialog, false)
+      }
     }
     this.syncBindingMenus()
+  }
+  private markRoomForm(dialog: HTMLElement, modern: boolean) {
+    this.mark(dialog, 'data-mobile-room-form')
+    const overlay = dialog.parentElement
+    if (overlay?.getAttribute('role') !== 'presentation') return
+    this.mark(overlay, 'data-mobile-room-overlay')
+    if (modern) this.mark(overlay, 'data-mobile-room-owner')
   }
   private syncBindingMenus() {
     for (const menu of this.bindingMenus) {

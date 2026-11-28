@@ -689,8 +689,11 @@ export interface RoomModesService {
   subscribe: (listener: () => void) => () => void
 }
 
-/** A client surface can supply member navigation and reuse Room's editor. */
+/** A client surface can supply member navigation and open Room's forms. */
 export interface RoomMembersUi {
+  canInvite: (sessionId: SessionId) => boolean
+  invite: (sessionId: SessionId, onClose: () => void) => ReactNode
+  subscribe: (listener: () => void) => () => void
   edit: (sessionId: SessionId, member: string, onClose: () => void) => Promise<ReactNode>
 }
 

@@ -1,11 +1,20 @@
 /** Mobile dismissal delegates to native dialog.close or the Room owner's close handler. */
 export function installSheetGestures(doc: Document): () => void {
-  type Drag = { sheet: HTMLElement; overlay: HTMLElement; x: number; y: number; outside: boolean; dragging: boolean; transform: string }
+  type Drag = { sheet: HTMLElement; overlay: HTMLElement; x: number; y: number; outside: boolean; dragging: boolean; offset: string }
   let drag: Drag | undefined
-  const reset = () => { if (drag) drag.sheet.style.transform = drag.transform; drag = undefined }
+  const dragOffset = '--mobile-sheet-drag'
+  const reset = () => {
+    if (drag?.offset) drag.sheet.style.setProperty(dragOffset, drag.offset)
+    else drag?.sheet.style.removeProperty(dragOffset)
+    drag = undefined
+  }
   const close = (overlay: HTMLElement) => {
     if (overlay.isConnected && doc.documentElement.hasAttribute('data-dsh-mobile')) {
       if (overlay instanceof HTMLDialogElement) { overlay.close(); return }
+      if (overlay.hasAttribute('data-mobile-room-owner')) {
+        overlay.querySelector<HTMLElement>(':scope > [aria-hidden=true]')?.click()
+        return
+      }
       overlay.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
     }
   }
@@ -18,11 +27,11 @@ export function installSheetGestures(doc: Document): () => void {
     const sheet = native ?? overlay?.querySelector<HTMLElement>('[data-mobile-room-form]')
     if (!sheet || !overlay || !native && doc.querySelector('dialog[open]') || doc.getSelection()?.toString()) return
     const point = event.touches[0]!, bounds = sheet.getBoundingClientRect()
-    const outside = native ? target === native && (point.clientY < bounds.top || point.clientY > bounds.bottom || point.clientX < bounds.left || point.clientX > bounds.right) : target === overlay
+    const outside = native ? target === native && (point.clientY < bounds.top || point.clientY > bounds.bottom || point.clientX < bounds.left || point.clientX > bounds.right) : target === overlay || !!target.closest('[data-mobile-room-owner] > [aria-hidden=true]')
     // Only the handle/title band claims drags; the form body keeps native scrolling.
-    if (!outside && (sheet.scrollTop > 0 || point.clientY > sheet.getBoundingClientRect().top + 96
+    if (!outside && (doc.defaultView?.matchMedia?.('(min-width:768px) and (min-height:600px)').matches || sheet.scrollTop > 0 || point.clientY > sheet.getBoundingClientRect().top + 96
       || target.closest('button,input,textarea,select,details,a,[contenteditable],[role=menu]'))) return
-    drag = { sheet, overlay, x: point.clientX, y: point.clientY, outside, dragging: false, transform: sheet.style.transform }
+    drag = { sheet, overlay, x: point.clientX, y: point.clientY, outside, dragging: false, offset: sheet.style.getPropertyValue(dragOffset) }
   }
   const move = (event: TouchEvent) => {
     if (!drag) return
@@ -32,7 +41,7 @@ export function installSheetGestures(doc: Document): () => void {
     if (!drag.dragging && (dy < -10 || Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy))) { reset(); return }
     if (!drag.dragging && (dy < 12 || dy < Math.abs(dx) * 1.5)) return
     drag.dragging = true
-    drag.sheet.style.transform = `translate3d(0,${Math.max(0, dy)}px,0)`
+    drag.sheet.style.setProperty(dragOffset, `${Math.max(0, dy)}px`)
     if (event.cancelable) event.preventDefault()
   }
   const up = (event: TouchEvent) => {

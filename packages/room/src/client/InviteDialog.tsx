@@ -551,7 +551,7 @@ export function InviteDialog({
   const title = mode === 'invite' ? t('invite.title') : t('invite.title.edit', { member: member?.name ?? '' })
   return (
     <Modal open headless title={title} onClose={onClose} className={mode === 'edit' ? `${css.card ?? ''} ${css.cardEdit ?? ''}` : css.card ?? ''} onKeyDownCapture={onLayerKeyDownCapture}>
-      <div className={css.sheet} data-mode={mode} onKeyDown={onCardKeyDown}>
+      <div className={css.sheet} data-mode={mode} data-room-dialog={mode} onKeyDown={onCardKeyDown}>
         <div className={css.title}>{title}</div>
         <div className={css.body}>
           <div className={css.form}>
@@ -801,7 +801,7 @@ export function InviteDialog({
             t={t}
           />
         )}
-        <div className={css.buttons}>
+        <div className={css.buttons} data-room-dialog-footer>
           <button type="button" className={css.button} onClick={onClose}>{t('invite.cancel')}</button>
           <button
             type="button"

@@ -19,7 +19,7 @@ function swipe(target: Element, y = 20, end = 120) {
 }
 it('dismisses from the header or an outside tap through the original owner', () => {
   const { overlay, sheet, close } = setup()
-  swipe(sheet.querySelector('h2')!); expect(close).toHaveBeenCalledOnce(); expect(sheet.style.transform).toBe('')
+  swipe(sheet.querySelector('h2')!); expect(close).toHaveBeenCalledOnce(); expect(sheet.style.getPropertyValue('--mobile-sheet-drag')).toBe('')
   swipe(overlay, 10, 10); expect(close).toHaveBeenCalledTimes(2)
 })
 it('leaves form scrolling, inputs, short drags and desktop behavior alone', () => {
@@ -34,8 +34,8 @@ it('restores drag styles on cancellation and removes handlers on disposal', () =
   const { sheet, close } = setup(), title = sheet.querySelector('h2')!
   fireEvent.touchStart(title, { touches: [{ clientX: 30, clientY: 20 }] })
   fireEvent.touchMove(title, { touches: [{ clientX: 30, clientY: 60 }] })
-  expect(sheet.style.transform).toContain('40px')
-  fireEvent.touchCancel(title); expect(sheet.style.transform).toBe('')
+  expect(sheet.style.getPropertyValue('--mobile-sheet-drag')).toContain('40px')
+  fireEvent.touchCancel(title); expect(sheet.style.getPropertyValue('--mobile-sheet-drag')).toBe('')
   dispose?.(); swipe(title); expect(close).not.toHaveBeenCalled()
 })
 it('closes the native tools sheet only from its header or backdrop, preserving body interactions', () => {

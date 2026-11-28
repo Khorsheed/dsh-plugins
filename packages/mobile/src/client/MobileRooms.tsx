@@ -5,7 +5,7 @@ import type { NavigationCapabilities } from './navigation.ts'
 import { mainSessionId } from './navigation.ts'
 import { MobileRooms } from './rooms.ts'
 import { MobileIcon } from './MobileIcon.tsx'
-import { openRoomInvite, openRoomMemberSettings } from './roomActions.ts'
+import { openRoomInvite, openRoomMemberSettings, roomInviteButton } from './roomActions.ts'
 
 export const openMobileMembers = (sessionId: string, invite = false) => window.dispatchEvent(new CustomEvent('dsh-mobile-members', { detail: { sessionId, invite } }))
 type Props = PropsLocale<'mobile'> & { rooms: MobileRooms; navigation: NavigationCapabilities; prepareNavigation: () => void }
@@ -54,7 +54,29 @@ export function MobileRoomNavigation({ rooms, navigation, prepareNavigation, t }
     }
   }, [rooms, current, roomState])
   const close = () => { dialog.current?.close(); setOpen(false) }
-  const invite = () => { close(); if (!openRoomInvite(document)) { setError(true); setOpen(true) } }
+  const canInvite = current !== undefined && (membersUi?.canInvite?.(current) ?? !!roomInviteButton(document))
+  const invite = useCallback(() => {
+    if (!current) return
+    const ui = rooms.membersUi
+    if (ui?.invite) {
+      const node = ui.invite(current, () => {
+        setEditor(undefined)
+        void rooms.refresh(current, true)
+      })
+      if (node != null) {
+        dialog.current?.close()
+        setOpen(false)
+        setEditor({ sessionId: current, node })
+        return
+      }
+    } else if (openRoomInvite(document)) {
+      dialog.current?.close()
+      setOpen(false)
+      return
+    }
+    setError(true)
+    setOpen(true)
+  }, [current, rooms])
   useEffect(() => {
     const show = (event: Event) => {
       const detail = (event as CustomEvent<{ sessionId: string; invite: boolean }>).detail
@@ -63,7 +85,7 @@ export function MobileRoomNavigation({ rooms, navigation, prepareNavigation, t }
     }
     window.addEventListener('dsh-mobile-members', show)
     return () => window.removeEventListener('dsh-mobile-members', show)
-  }, [current, rooms])
+  }, [current, rooms, invite])
   useEffect(() => { if (open) dialog.current?.showModal(); else dialog.current?.close() }, [open])
   const edit = async (name: string) => {
     if (!current) return
@@ -102,7 +124,7 @@ export function MobileRoomNavigation({ rooms, navigation, prepareNavigation, t }
           {m.kind !== 'main-agent' && <button aria-label={`${t('memberSettings')} ${m.name}`} onClick={() => void edit(m.name)}><MobileIcon name="settings" size={20}/></button>}
         </div>
       })}
-      <button data-mobile-room-primary onClick={invite}><MobileIcon name="plus" size={18}/>{t('inviteMember')}</button>
+      {canInvite && <button data-mobile-room-primary onClick={invite}><MobileIcon name="plus" size={18}/>{t('inviteMember')}</button>}
     </dialog>, document.body)}
   </>
 }

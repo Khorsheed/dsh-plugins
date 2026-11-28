@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { PropsRuntime, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import { ComposerActions, type ComposerAction } from './composerActions.ts'
 import { openMobileMembers } from './MobileRooms.tsx'
+import { roomInviteButton } from './roomActions.ts'
 import type { MobileRooms } from './rooms.ts'
 import type { SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { TokenSpan } from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -13,6 +14,8 @@ export interface MobileToolsInjected { rooms: MobileRooms; openCommands: (id: Se
 export function MobileTools({ t, useSession, useInput, inputActions, rooms, openCommands }: PropsLocale<'mobile'> & PropsRuntime<'conversation.input.left'> & MobileToolsInjected) {
   const sessionId = useSession(s => s.sessionId)
   const draft = useInput(s => s.draft)
+  useSyncExternalStore(rooms.subscribe, rooms.getSnapshot)
+  const canInvite = rooms.membersUi?.canInvite?.(sessionId) ?? !!roomInviteButton(document)
   const seat = useRef<HTMLSpanElement>(null)
   const [actions, setActions] = useState<ComposerActions>()
   useLayoutEffect(() => {
@@ -20,7 +23,7 @@ export function MobileTools({ t, useSession, useInput, inputActions, rooms, open
     const controller = new ComposerActions(seat.current); setActions(controller)
     return () => controller.dispose()
   }, [])
-  return <span ref={seat} data-mobile-tools-seat>{actions && <Tools actions={actions} t={t} openCommands={openCommands ? () => openCommands(sessionId, draft, inputActions.captureInsertion()) : undefined} invite={rooms.available() ? () => openMobileMembers(sessionId, true) : undefined}/>}</span>
+  return <span ref={seat} data-mobile-tools-seat>{actions && <Tools actions={actions} t={t} openCommands={openCommands ? () => openCommands(sessionId, draft, inputActions.captureInsertion()) : undefined} invite={canInvite ? () => openMobileMembers(sessionId, true) : undefined}/>}</span>
 }
 export function Tools({ actions, t, invite, openCommands }: { actions: ComposerActions; openCommands?: (() => boolean) | undefined; invite: (() => void) | undefined } & PropsLocale<'mobile'>) {
   const targets = useSyncExternalStore(actions.subscribe, actions.getSnapshot)

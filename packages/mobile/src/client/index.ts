@@ -57,7 +57,7 @@ export function apply(ctx: Context): void {
   ctx.effect(() => () => rooms.dispose(), 'mobile: room presentation')
   ctx.inject(['roomMembersUi' as never], scoped => {
     rooms.setMembersUi(scoped.get('roomMembersUi' as never) as RoomMembersUi | undefined)
-    scoped.effect(() => () => rooms.setMembersUi(undefined), 'mobile: optional Room member editor')
+    scoped.effect(() => () => rooms.setMembersUi(undefined), 'mobile: optional Room member forms')
   })
   const messages = new MessageMenu(document)
   ctx.effect(() => () => messages.dispose(), 'mobile: message actions')

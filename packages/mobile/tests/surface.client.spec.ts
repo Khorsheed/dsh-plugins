@@ -149,6 +149,17 @@ it('restyles only the checked Room form and restores its original nodes on deskt
   expect(frame.querySelectorAll('[data-mobile-room-overlay]')).toHaveLength(1)
   surface.dispose(); expect(frame.innerHTML).toBe(original)
 })
+it('styles Room forms portaled to the body without affecting other dialogs', () => {
+  const { frame, surface } = fixture()
+  document.body.insertAdjacentHTML('beforeend', '<div role="presentation"><div aria-hidden="true"></div><div role="dialog" aria-modal="true"><section data-room-dialog="invite"></section></div></div><div role="dialog" aria-modal="true"></div>')
+  surface.sync(frame)
+  expect(document.querySelectorAll('[data-mobile-room-form]')).toHaveLength(1)
+  expect(document.querySelectorAll('[data-mobile-room-owner]')).toHaveLength(1)
+  expect(frame.querySelector('[data-mobile-room-form]')).toBeNull()
+  surface.sync(undefined)
+  expect(document.querySelector('[data-mobile-room-form]')).toBeNull()
+})
+
 it('styles only menus opened by a binding chip and leaves their real rows and callbacks intact', () => {
   const { frame, surface } = fixture()
   const trigger = addBinding('作品 · Agent 手记（七）', 'true', '这次对话写的作品')

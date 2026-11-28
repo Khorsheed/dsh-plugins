@@ -39,14 +39,11 @@ describe('mobile hero geometry', () => {
     document.head.append(style)
     const media = Array.from(style.sheet!.cssRules).find((rule): rule is CSSMediaRule => rule.type === CSSRule.MEDIA_RULE
       && (rule as CSSMediaRule).conditionText.replaceAll(' ', '') === '(min-width:768px)and(min-height:600px)'
-      && Array.from((rule as CSSMediaRule).cssRules).some(inner => inner.cssText.includes('[data-mobile-picker]')))
-    expect(media).toBeDefined()
+      && Array.from((rule as CSSMediaRule).cssRules).some(inner => inner.cssText.includes('--mobile-modal-shift')))
     const centered = Array.from(media!.cssRules).find((rule): rule is CSSStyleRule => rule.type === CSSRule.STYLE_RULE
-      && (rule as CSSStyleRule).selectorText === 'html[data-dsh-mobile] [data-mobile-picker]')
-    expect(centered).toBeDefined()
-    expect(centered!.style.transform).toBe('translateY(-50%)')
-    expect(centered!.style.maxHeight).toBe('min(calc(var(--mobile-height,100dvh) - 48px),720px)')
-    expect(centered!.style.borderRadius).toBe('26px')
+      && (rule as CSSStyleRule).selectorText === 'html[data-dsh-mobile]')
+    expect(centered!.style.getPropertyValue('--mobile-modal-shift')).toBe('-50%')
+    expect(centered!.style.getPropertyValue('--mobile-modal-radius')).toBe('24px')
   })
 
   it('lets preset descriptions use the full menu item content width', () => {
@@ -120,8 +117,7 @@ describe('mobile workspace picker footer', () => {
     expect(trailing.style.scrollPaddingBottom).toBe('8px')
     const shared = Array.from(media!.cssRules).find((rule): rule is CSSStyleRule => rule.type === CSSRule.STYLE_RULE
       && (rule as CSSStyleRule).selectorText === 'html[data-dsh-mobile] :is([data-mobile-picker=workspace],[data-mobile-directory])')!
-    expect(shared.style.height).toBe('var(--mobile-workspace-sheet-height)')
-    expect(shared.style.borderBottom).toBe('0px')
+    expect(shared.style.height).toBe('var(--mobile-modal-limit)')
     expect(MOBILE_CSS).toContain('[data-mobile-picker-list][data-mobile-picker-list-overflow]')
     expect(MOBILE_CSS).toContain('-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 16px),transparent 100%)')
     expect(MOBILE_CSS).toContain('mask-image:linear-gradient(to bottom,#000 calc(100% - 16px),transparent 100%)')
@@ -158,10 +154,9 @@ describe('mobile binding menu surfaces', () => {
     const viewport = document.querySelector<HTMLElement>('[role=menu] > [role=presentation]')!
     const heading = document.querySelector<HTMLElement>('[role=menu] > [role=presentation] > [role=presentation]')!
     expect(getComputedStyle(menu).position).toBe('fixed')
-    expect(getComputedStyle(menu).bottom).toBe('0px')
-    expect(getComputedStyle(menu).width).toBe('100%')
-    expect(getComputedStyle(menu).maxHeight).toBe('66dvh')
-    expect(getComputedStyle(menu).overflowY).toBe('hidden')
+    expect(getComputedStyle(menu).inset).toBe('var(--mobile-modal-y) 0 auto')
+    expect(getComputedStyle(menu).maxHeight).toBe('var(--mobile-modal-limit)')
+    expect(getComputedStyle(menu).overflow).toBe('hidden')
     expect(getComputedStyle(viewport).overflowY).toBe('auto')
     expect(getComputedStyle(heading).position).toBe('sticky')
     expect(getComputedStyle(heading).fontSize).toBe('17px')
@@ -195,7 +190,7 @@ describe('mobile session context bar', () => {
     expect(getComputedStyle(request).width).toBe('36px')
     expect(getComputedStyle(request).height).toBe('36px')
     expect(getComputedStyle(request).backgroundColor).toBe('rgba(0, 0, 0, 0)')
-    expect(getComputedStyle(document.querySelector('[data-mobile-worktree-status]')!).borderTopWidth).toBe('0px')
+    expect(getComputedStyle(document.querySelector('[data-mobile-worktree-status]')!).borderTopWidth).not.toBe('0px')
   })
 
   it('left-aligns worktree when no binding is offered and keeps unbound bindings actionable', () => {
@@ -206,7 +201,7 @@ describe('mobile session context bar', () => {
     document.documentElement.setAttribute('data-dsh-mobile', '')
     document.body.innerHTML = '<div data-mobile-session-context><span role="status" data-mobile-worktree-status><button>main</button></span><button data-mobile-request-details></button></div><div data-mobile-session-context><button data-bound="false"><span>绑定作品</span></button></div>'
     const [worktreeRow, unboundRow] = document.querySelectorAll<HTMLElement>('[data-mobile-session-context]')
-    expect(getComputedStyle(worktreeRow!.querySelector('[data-mobile-worktree-status]')!).flexGrow).toBe('1')
+    expect(getComputedStyle(worktreeRow!.querySelector('[data-mobile-worktree-status]')!).flexGrow).toBe('0')
     expect(getComputedStyle(unboundRow!.querySelector('[data-bound]')!.querySelector('span')!).whiteSpace).toBe('nowrap')
     expect(getComputedStyle(unboundRow!.querySelector('[data-bound]')!).fontWeight).toBe('400')
   })
@@ -214,7 +209,7 @@ describe('mobile session context bar', () => {
 
 
 describe('mobile coordinator popover', () => {
-  it('stays above the composer with bounded internal scrolling and wide trigger alignment', () => {
+  it('stays above the composer with bounded internal scrolling anchored to the trigger', () => {
     const style = document.createElement('style')
     style.dataset.mobileTestStyle = ''
     style.textContent = MOBILE_CSS
@@ -224,19 +219,11 @@ describe('mobile coordinator popover', () => {
     const menu = document.querySelector<HTMLElement>('[data-mobile-coordinator-menu]')!
     const viewport = document.querySelector<HTMLElement>('[role=menu] > [role=presentation]')!
     const label = document.querySelector<HTMLElement>('[role=menu] > [role=presentation] > [role=presentation]')!
-    expect(getComputedStyle(menu).position).toBe('fixed')
-    expect(getComputedStyle(menu).bottom).toBe('calc(var(--mobile-composer-height,180px) + max(8px,env(safe-area-inset-bottom,0px)))')
-    expect(getComputedStyle(menu).maxWidth).toBe('480px')
-    expect(getComputedStyle(menu).overflowY).toBe('hidden')
+    expect(getComputedStyle(menu).position).toBe('absolute')
+    expect(getComputedStyle(menu).inset).toBe('auto auto calc(100% + 6px) 0')
+    expect(getComputedStyle(menu).overflow).toBe('hidden')
     expect(getComputedStyle(viewport).overflowY).toBe('auto')
     expect(getComputedStyle(label).position).toBe('sticky')
-    const wide = Array.from(style.sheet!.cssRules).find((rule): rule is CSSMediaRule => rule.type === CSSRule.MEDIA_RULE
-      && (rule as CSSMediaRule).conditionText.replaceAll(' ', '') === '(min-width:768px)and(min-height:600px)'
-      && Array.from((rule as CSSMediaRule).cssRules).some(inner => inner.cssText.includes('[data-mobile-coordinator-menu]')))
-    expect(wide).toBeDefined()
-    const aligned = Array.from(wide!.cssRules).find((rule): rule is CSSStyleRule => rule.type === CSSRule.STYLE_RULE
-      && (rule as CSSStyleRule).selectorText === 'html[data-dsh-mobile] [data-composer-seat] [data-mobile-coordinator-menu]:not([role="menu"] [role="menu"])')!
-    expect(aligned.style.left).toBe('var(--mobile-coordinator-anchor-left,16px)')
-    expect(aligned.style.width).toBe('min(480px,calc(100% - var(--mobile-coordinator-anchor-left,16px) - 16px))')
+
   })
 })

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { MobileRoomNavigation } from '../src/client/MobileRooms.tsx'
+import { MobileRoomNavigation, openMobileMembers } from '../src/client/MobileRooms.tsx'
 import { MobileRooms, type RoomMembersUi } from '../src/client/rooms.ts'
 import type { NavigationCapabilities } from '../src/client/navigation.ts'
 import { en } from '../src/client/locales.ts'
@@ -46,6 +46,21 @@ it('opens the installed Room invite action, never a second mutation implementati
   fireEvent.click(screen.getByRole('button', { name: en.inviteMember }))
   expect(action).toHaveBeenCalledOnce(); expect(invite).not.toHaveBeenCalled()
   anchor.remove(); document.documentElement.removeAttribute('data-dsh-mobile')
+})
+
+it('opens the Room invitation for an eligible ordinary session without a header button', async () => {
+  const invite = vi.fn((_sessionId: string, onClose: () => void) =>
+    <button onClick={onClose}>Close invitation</button>)
+  const { getState } = fixture({
+    ordinary: true,
+    membersUi: { canInvite: () => true, invite, edit: async () => null },
+  })
+  await act(async () => {})
+  act(() => { openMobileMembers('room-1', true) })
+  fireEvent.click(await screen.findByRole('button', { name: 'Close invitation' }))
+  expect(invite).toHaveBeenCalledExactlyOnceWith('room-1', expect.any(Function))
+  expect(screen.queryByRole('button', { name: 'Close invitation' })).toBeNull()
+  expect(getState).toHaveBeenCalledTimes(2)
 })
 
 it('opens and closes the Room editor without a conversation tab', async () => {
