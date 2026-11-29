@@ -1,0 +1,19 @@
+# Agent Note: Keep chapter quiz history readable on slow connections
+
+Status: implemented
+
+## Problem
+
+The chapter quiz header reads a station's persisted pass record from its roadmap. The points and retake sections also need the project's graded history. That response included every historical handwritten answer. An unfinished or failed history read rendered empty arrays, so a settled station could show all points as untested and call a graded paper new.
+
+## Decision
+
+The library client asks for verdicts and attempt metadata on project and station history reads. The host honors the opt-out from answer snapshots and preserves the existing response for callers that omit it. The chapter quiz keeps the pass record visible while the two history reads are pending. It reports read errors with a refresh action before rendering history-dependent states.
+
+## Alternatives considered
+
+**Filter out attempts from other stations.** The mastery algorithm credits retakes to the original questions, including a retake covering several stations. Keep the complete verdict ledger for the computation and omit the answer snapshots it never reads.
+
+## Consequences
+
+The same mastery and retake rules apply to the light history. Reading a specific paper keeps historical answers available. The overview can distinguish a genuinely untested point from a missing history response.

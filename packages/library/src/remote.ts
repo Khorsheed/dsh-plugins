@@ -322,9 +322,9 @@ export class LibraryRemoteService extends TypertRemoteService<LibraryRemoteConfi
     return this.core.putAttempt(request)
   }
 
-  /** A project's graded sittings, newest first; `nodeId` narrows to one station's history, `assessmentId` to one assessment's. */
+  /** Graded sittings, newest first. Aggregates can omit answer snapshots. */
   @Remote('listAttempts')
-  listAttempts(request: { projectId: string; nodeId?: string; assessmentId?: string }): Promise<{ attempts: LibraryAttempt[] }> {
+  listAttempts(request: { projectId: string; nodeId?: string; assessmentId?: string; includeAnswers?: boolean }): Promise<{ attempts: LibraryAttempt[] }> {
     return this.core.listAttempts(request)
   }
 

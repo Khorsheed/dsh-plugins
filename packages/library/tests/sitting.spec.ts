@@ -100,6 +100,12 @@ describe('persistent quiz sittings', () => {
     unwrap(await service.recordQuestionVerdict({ projectId, assessmentId: quizId, questionId: 'q1', revision: 1, verdict: verdict('q1'), feedback: '正确' }))
     const settled = unwrap(await service.finishSitting({ projectId, assessmentId: quizId, verdicts: [verdict('q2', 'self')] }))
     expect(settled.attempt.answers?.q1?.content).toEqual(handwriting)
+    const paper = await service.listAttempts({ projectId, assessmentId: quizId })
+    const overview = await service.listAttempts({ projectId, nodeId: 'n1', includeAnswers: false })
+    expect(paper.attempts).toEqual([settled.attempt])
+    const { answers: _answers, ...summary } = settled.attempt
+    expect(overview.attempts).toEqual([summary])
+    expect(overview.attempts[0]).not.toHaveProperty('answers')
     expect(settled.completed).toBe('n1')
     expect(service.store.readAttempts(projectId)).toHaveLength(1)
     expect(unwrap(await service.getSitting({ projectId, assessmentId: quizId })).sitting).toBeUndefined()

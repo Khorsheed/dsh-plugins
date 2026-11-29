@@ -937,9 +937,9 @@ export class LibraryServiceAssess extends LibraryServicePages {
    * A project's graded sittings, newest first. `nodeId` narrows to one node's
    * history: sittings keyed to an assessment scoped on it, plus legacy v4
    * acceptance sittings that named the node directly. `assessmentId` narrows
-   * to one assessment's sittings.
+   * to one assessment's sittings. History summaries can omit answer snapshots.
    */
-  async listAttempts(request: { projectId: string; nodeId?: string; assessmentId?: string }): Promise<{ attempts: LibraryAttempt[] }> {
+  async listAttempts(request: { projectId: string; nodeId?: string; assessmentId?: string; includeAnswers?: boolean }): Promise<{ attempts: LibraryAttempt[] }> {
     this.assertAlive('listAttempts')
     let attempts = this.store.readAttempts(request.projectId)
     if (request.assessmentId !== undefined) attempts = attempts.filter(attempt => attempt.assessmentId === request.assessmentId)
@@ -953,7 +953,8 @@ export class LibraryServiceAssess extends LibraryServicePages {
         attempt.nodeId === request.nodeId
         || (attempt.assessmentId !== undefined && nodeAssessmentIds.has(attempt.assessmentId)))
     }
-    return { attempts: attempts.reverse() }
+    attempts.reverse()
+    return { attempts: request.includeAnswers === false ? attempts.map(({ answers: _answers, ...attempt }) => attempt) : attempts }
   }
 
 }

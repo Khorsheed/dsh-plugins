@@ -7,6 +7,7 @@ import { zh } from '../src/client/locales.ts'
 import { createLibraryStore } from '../src/client/store.ts'
 import type { ViewProps } from '../src/client/ui.tsx'
 import { NodeView } from '../src/client/views/station.tsx'
+import { QuizTab } from '../src/client/views/station-quiz.tsx'
 import { Path } from '../src/client/views/path.tsx'
 import { LessonCard } from '../src/client/views/lesson.tsx'
 import type { LibraryCard, LibraryResource, LibraryRoadmap, RoadmapNode } from '../src/types.ts'
@@ -46,6 +47,30 @@ function roadmap(nodes: readonly RoadmapNode[]): LibraryRoadmap {
 afterEach(() => { cleanup() })
 
 describe('station learning and quiz actions', () => {
+  it('keeps the pass record and shows a read failure without marking points untested', async () => {
+    const { p: base } = face()
+    const station = node('limits', '极限', {
+      state: 'done',
+      points: [{ id: 'point', title: '极限的定义' }],
+      quizStats: { attempts: 3, bestRatio: 0.97, lastRatio: 0.92 },
+    })
+    const refresh = vi.fn()
+    const p = {
+      ...base,
+      actions: { ...base.actions, refresh },
+      listCards: () => ok({ cards: [], total: 0 }),
+      listAttempts: () => Promise.resolve({ ok: false, error: { message: '读取超时' } }),
+    } as unknown as ViewProps['p']
+    render(<QuizTab p={p} projectId="math" resourceId={RESOURCE.id} node={station} passRatio={0.8} onPrime={vi.fn()} onReplace={vi.fn()} />)
+
+    expect(screen.getByText(/最好 97%.*考过 3 次/)).toBeTruthy()
+    expect(screen.queryByText('未考')).toBeNull()
+    expect(await screen.findByText(/读取超时/)).toBeTruthy()
+    expect(screen.queryByText('还没考到过它')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '刷新' }))
+    expect(refresh).toHaveBeenCalledOnce()
+  })
+
   it('browses questions inline and reviews only the station', async () => {
     const { p: base, actions, primeConversation } = face()
     const next = node('limits', '极限')

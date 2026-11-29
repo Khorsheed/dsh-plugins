@@ -92,6 +92,16 @@ export function QuizTab({ p, projectId, resourceId, node, passRatio, onPrime, on
   const shown = all.filter(quiz => quiz.type === 'quiz'
     && (quiz.scope.nodeId === node.id || (quiz.scope.nodeId === undefined && (resourceId !== undefined ? quiz.scope.resourceId === resourceId : quiz.scope.resourceId === undefined))))
   const stats = node.quizStats
+  const overview = (
+    <>
+      {node.state === 'locked' && <div className={css.notice}>{t('node.locked')}</div>}
+      <div className={css.muted}>
+        {t('node.passRule', { percent: String(Math.round(passRatio * 100)) })}
+        {stats !== undefined && stats.attempts > 0 ? ` · ${t('node.best', { percent: String(Math.round((stats.bestRatio ?? 0) * 100)), attempts: String(stats.attempts) })}` : ` · ${t('node.neverSat')}`}
+        {node.state === 'done' ? ` · ${t('node.passedTag')}` : ''}
+      </div>
+    </>
+  )
   const mineCount = mine.data?.total ?? 0
   const papers = shown.filter(quiz => quiz.scope.nodeId === node.id)
   const live = papers.filter(quiz => quiz.supersededBy === undefined)
@@ -103,6 +113,14 @@ export function QuizTab({ p, projectId, resourceId, node, passRatio, onPrime, on
   }
   const awaiting = latest === undefined ? undefined : awaitingDraft(latest.id, latestByQuiz.get(latest.id))
   const sync = useSittingSync(p, projectId, latest?.id)
+  if (assessments.data === undefined || attempts.data === undefined) {
+    const history = assessments.data === undefined ? assessments : attempts
+    return <>
+      {overview}
+      <StateLine loaded={history} t={t} />
+      {history.error !== undefined && !history.loading && <button type="button" className={css.secondary} onClick={actions.refresh}>{t('action.refresh')}</button>}
+    </>
+  }
   const sitting = latest !== undefined && sync?.sitting?.assessmentId === latest.id ? sync.sitting : undefined
   const answeredCount = Object.keys(sitting?.answers ?? {}).length
   const inProgress = latest !== undefined && sitting !== undefined && answeredCount > 0 && !latestByQuiz.has(latest.id) && awaiting === undefined
@@ -154,13 +172,7 @@ export function QuizTab({ p, projectId, resourceId, node, passRatio, onPrime, on
 
   return (
     <>
-      {node.state === 'locked' && <div className={css.notice}>{t('node.locked')}</div>}
-      <div className={css.muted}>
-        {t('node.passRule', { percent: String(Math.round(passRatio * 100)) })}
-        {stats !== undefined && stats.attempts > 0 ? ` · ${t('node.best', { percent: String(Math.round((stats.bestRatio ?? 0) * 100)), attempts: String(stats.attempts) })}` : ` · ${t('node.neverSat')}`}
-        {node.state === 'done' ? ` · ${t('node.passedTag')}` : ''}
-      </div>
-      <StateLine loaded={assessments} t={t} />
+      {overview}
       {error !== undefined && <div className={css.error}>{error}</div>}
       {mastery.points.length > 0 && (
         <section className={css.section}>
