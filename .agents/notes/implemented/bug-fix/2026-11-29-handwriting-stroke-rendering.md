@@ -1,0 +1,19 @@
+# Agent Note: Reuse committed handwriting paths
+
+Status: implemented
+
+## Problem
+
+A pointer update recalculated every SVG path in a handwriting editor. Long answers made each new stroke compete with repeated rendering of the existing ink.
+
+## Decision
+
+The SVG keeps a memoized group of committed strokes and renders the live stroke separately. Each path takes an immutable stroke, so appending a stroke can reuse the previous paths. Pointer samples that add no new point leave the live display unchanged.
+
+## Alternatives considered
+
+**Cache paths by stroke ID.** Erasing and restoring documents can reuse IDs with different geometry. Memoizing immutable stroke objects follows the editor's existing replacement semantics.
+
+## Consequences
+
+The editor retains pressure sampling, SVG vector output and the existing save format. The component test checks that writing over committed ink recalculates only the active path. Physical Apple Pencil latency remains a device measurement.

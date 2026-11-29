@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { useState } from 'react'
 import { HandwritingEditor } from '../src/client/HandwritingEditor.tsx'
 import { createHandwritingDocument, type HandwritingDocument as Document } from '../src/model.ts'
+import * as handwritingRender from '../src/render.ts'
 import { PENCIL_DOUBLE_TAP_EVENT } from '../src/pencil.ts'
 import { DARK_PAPER_COLOR, loadHandwritingPreferences } from '../src/preferences.ts'
 
@@ -144,6 +145,32 @@ describe('HandwritingEditor', () => {
     fireEvent.click(screen.getByRole('button', { name: '钢笔' }))
     expect((screen.getByRole('slider', { name: '笔尖' }) as HTMLInputElement).value).toBe('13')
     expect((screen.getByRole('slider', { name: '压力敏感' }) as HTMLInputElement).value).toBe('0.5')
+  })
+
+  it('calculates only the active stroke as the pen moves over a populated page', () => {
+    const initial = createHandwritingDocument()
+    const committed = {
+      id: 's-existing', tool: 'pen' as const, color: '#252a33', size: 3, penStyle: 'pen' as const,
+      points: [{ x: 20, y: 20, pressure: 0.6 }, { x: 60, y: 80, pressure: 0.6 }],
+    }
+    const paths = vi.spyOn(handwritingRender, 'strokePathOf')
+    try {
+      render(<Harness initial={{ ...initial, strokes: [committed] }} />)
+      const svg = screen.getByRole('img', { name: '手写区域' }) as SVGSVGElement
+      Object.defineProperty(svg, 'getBoundingClientRect', { value: () => ({ left: 0, top: 0, width: 960, height: 600, right: 960, bottom: 600, x: 0, y: 0, toJSON: () => ({}) }) })
+      Object.defineProperty(svg, 'setPointerCapture', { value: () => undefined })
+      expect(paths).toHaveBeenCalledExactlyOnceWith(committed)
+      paths.mockClear()
+      fireEvent.pointerDown(svg, { button: 0, pointerId: 1, clientX: 10, clientY: 20 })
+      fireEvent.pointerMove(svg, { pointerId: 1, clientX: 80, clientY: 100 })
+      fireEvent.pointerMove(svg, { pointerId: 1, clientX: 80, clientY: 100 })
+      expect(paths).toHaveBeenCalledTimes(2)
+      fireEvent.pointerUp(svg, { pointerId: 1, clientX: 80, clientY: 100 })
+      expect(paths.mock.calls.every(([stroke]) => stroke !== committed)).toBe(true)
+      expect(svg.querySelectorAll('path')).toHaveLength(2)
+    } finally {
+      paths.mockRestore()
+    }
   })
 
   it('records a stroke from real pointer events', () => {

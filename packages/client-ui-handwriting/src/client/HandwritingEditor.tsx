@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { memo, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { appendHandwritingPage, createHandwritingDocument, nextHandwritingId, type HandwritingDocument, type HandwritingImage, type HandwritingPenStyle, type HandwritingPoint, type HandwritingStroke } from '../model.ts'
 import { distance, eraseHandwriting, pointInSvg, type EraserMode } from '../geometry.ts'
 import { strokePathOf } from '../render.ts'
@@ -64,6 +64,14 @@ function ToolIcon({ kind }: { kind: 'pen' | 'marker' | 'eraser' | 'undo' | 'redo
     </svg>
   )
 }
+
+const StrokePath = memo(function StrokePath({ stroke }: { stroke: HandwritingStroke }): ReactNode {
+  return <path d={strokePathOf(stroke)} fill={stroke.color} fillOpacity={stroke.tool === 'marker' ? 0.3 : stroke.penStyle === 'pencil' ? 0.68 : 0.94} />
+})
+
+const CommittedStrokes = memo(function CommittedStrokes({ strokes }: { strokes: readonly HandwritingStroke[] }): ReactNode {
+  return <>{strokes.map(stroke => <StrokePath key={stroke.id} stroke={stroke} />)}</>
+})
 
 export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
   const labels = { ...DEFAULT_LABELS, ...props.labels }
@@ -312,6 +320,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
       const point = pointOf(sample as PointerEvent)
       if (distance(point, points[points.length - 1]!) >= 2.2) points = [...points, point]
     }
+    if (points === current.points) return
     const next = { ...current, points }
     liveRef.current = next
     setLive(next)
@@ -421,7 +430,6 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     )
   }
 
-  const shown = live === undefined ? document.strokes : [...document.strokes, live]
   return (
     <div
       className={css.root}
@@ -453,7 +461,8 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
               const href = props.resolveImage?.(image.src)
               return href === undefined ? null : <image key={image.id} href={href} x={image.x} y={image.y} width={image.width} height={image.height} preserveAspectRatio="xMidYMid meet" />
             })}
-            {shown.map(stroke => <path key={stroke.id} d={strokePathOf(stroke)} fill={stroke.color} fillOpacity={stroke.tool === 'marker' ? 0.3 : stroke.penStyle === 'pencil' ? 0.68 : 0.94} />)}
+            <CommittedStrokes strokes={document.strokes} />
+            {live !== undefined && <StrokePath stroke={live} />}
           </svg>
         </div>
       </div>
