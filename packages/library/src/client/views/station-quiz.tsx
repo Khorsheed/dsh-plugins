@@ -84,7 +84,9 @@ export function QuizTab({ p, projectId, resourceId, node, passRatio, onPrime, on
   const countText = settings.countText
   const update = (patch: Partial<LibraryQuizSettings>): void => { actions.setQuizSettings(stationKey, { ...settings, ...patch }) }
   // Every assessment of the project (papers, retakes): mastery reads them all.
-  const assessments = useLoad(() => value(p.listAssessments(projectId)), [projectId, rev])
+  const assessments = useLoad(() => value(p.listAssessments(projectId, undefined, undefined, undefined, {
+    nodeId: node.id, ...(resourceId === undefined ? {} : { resourceId }),
+  })), [projectId, resourceId, node.id, rev])
   const attempts = useLoad(() => value(p.listAttempts(projectId)), [projectId, rev])
   const mine = useLoad(() => value(p.listCards({ projectId, ...(resourceId ? { resourceId } : {}), nodeId: node.id, limit: 5 })), [projectId, resourceId, node.id, rev])
   const all = assessments.data?.assessments ?? []
@@ -129,10 +131,13 @@ export function QuizTab({ p, projectId, resourceId, node, passRatio, onPrime, on
   const untaken = latest !== undefined && !latestByQuiz.has(latest.id) && awaiting === undefined && inProgress === undefined ? latest : undefined
   const mastery = stationMastery(node, all, allAttempts)
   const open = mastery.open
+  const progress = assessments.data.retake
+  const savedRetake = progress !== undefined && all.some(assessment => assessment.id === progress.assessmentId
+    && assessment.scope.nodeId === node.id && assessment.scope.resourceId === resourceId) ? progress : undefined
   const voided = collectVoided(allAttempts, latest === undefined ? [] : [latest])
   const weakTitles = mastery.points.filter(point => point.state === 'weak').map(point => point.title)
   const pickedTitles = mastery.points.filter(point => picked.includes(point.id)).map(point => point.title)
-  const primary: 'answer' | 'continue' | 'awaiting' | 'retake' | 'ask' = awaiting !== undefined ? 'awaiting' : inProgress !== undefined ? 'continue' : untaken !== undefined ? 'answer' : open.length > 0 ? 'retake' : 'ask'
+  const primary: 'answer' | 'continue' | 'awaiting' | 'retake' | 'ask' = awaiting !== undefined ? 'awaiting' : inProgress !== undefined ? 'continue' : untaken !== undefined ? 'answer' : savedRetake !== undefined || open.length > 0 ? 'retake' : 'ask'
 
   const openPaper = (quiz: LibraryAssessment): void => {
     actions.push({ view: 'quiz', projectId, ...(quiz.scope.resourceId === undefined ? (resourceId === undefined ? {} : { resourceId }) : { resourceId: quiz.scope.resourceId }), quizId: quiz.id })
@@ -232,7 +237,17 @@ export function QuizTab({ p, projectId, resourceId, node, passRatio, onPrime, on
           <button type="button" className={css.primary} onClick={() => { openPaper(untaken) }}>{t('quiz.startNow')}</button>
         </section>
       )}
-      {open.length > 0 && (
+      {savedRetake !== undefined ? (
+        <section className={css.stepBox}>
+          <span className={css.stepText}>
+            <strong>{t('node.retakeSaved', { done: String(savedRetake.answered), total: String(savedRetake.total) })}</strong>
+            <span className={css.muted}>{when(savedRetake.updatedAt, t)}</span>
+          </span>
+          <button type="button" className={primary === 'retake' ? css.primary : css.secondary} onClick={() => {
+            actions.push({ view: 'quiz', projectId, ...(resourceId === undefined ? {} : { resourceId }), quizId: savedRetake.assessmentId })
+          }}>{t('node.retakeResume')}</button>
+        </section>
+      ) : open.length > 0 && (
         <section className={css.stepBox}>
           <span className={css.stepText}>
             <strong>{t('node.retakeBox', { count: String(open.length) })}</strong>

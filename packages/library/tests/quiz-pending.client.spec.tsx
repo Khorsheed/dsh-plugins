@@ -13,7 +13,7 @@ import { loadQuizDraft, saveQuizDraft } from '../src/client/quiz-drafts.ts'
 import { QuizView } from '../src/client/views/quiz.tsx'
 import { QuizTab } from '../src/client/views/station-quiz.tsx'
 import type { ViewProps } from '../src/client/ui.tsx'
-import type { LibraryAnswer, LibraryAssessment, LibraryAttempt, LibraryQuizQuestion, LibrarySitting, RoadmapNode } from '../src/types.ts'
+import type { LibraryAnswer, LibraryAssessment, LibraryAttempt, LibraryQuizQuestion, LibraryRetakeProgress, LibrarySitting, RoadmapNode } from '../src/types.ts'
 import { normalizeHandwritingDocument } from '@khorsheed/dsh-client-ui-handwriting/src/model.ts'
 import { HANDWRITING_PREFERENCES_KEY, saveHandwritingPreferences } from '@khorsheed/dsh-client-ui-handwriting/src/preferences.ts'
 
@@ -74,19 +74,23 @@ function mount(questions: readonly LibraryQuizQuestion[] = QUESTIONS, options: {
 const PAPER: LibraryAssessment = { id: 'quiz-1', type: 'quiz', scope: { resourceId: 'r1', nodeId: 'n1' }, questions: QUESTIONS, createdAt: '2026-01-01T00:00:00.000Z' }
 const NODE: RoadmapNode = { id: 'n1', title: '一站', gate: 'quiz', state: 'current', goals: [], dependsOn: [], covers: [] }
 
-function mountTab(attempts: LibraryAttempt[] = [], sitting?: LibrarySitting): { push: ReturnType<typeof vi.fn> } {
+function mountTab(attempts: LibraryAttempt[] = [], sitting?: LibrarySitting, retake?: LibraryRetakeProgress) {
   const actions = { push: vi.fn(), replace: vi.fn(), setQuizSettings: vi.fn() }
+  const createRetake = vi.fn()
   const p = {
     t,
     actions,
-    listAssessments: () => Promise.resolve({ ok: true, value: { assessments: [PAPER] } }),
+    listAssessments: () => Promise.resolve({ ok: true, value: retake === undefined ? { assessments: [PAPER] } : {
+      assessments: [PAPER, { ...PAPER, id: retake.assessmentId, type: 'retake' }], retake,
+    } }),
     listAttempts: () => Promise.resolve({ ok: true, value: { attempts } }),
     listCards: () => Promise.resolve({ ok: true, value: { cards: [], total: 0 } }),
     getSitting: () => ok(sitting === undefined ? {} : { sitting }),
+    createRetake,
     useStore: (selector: (state: { rev: number; quiz: Record<string, never> }) => unknown) => selector({ rev: 0, quiz: {} }),
   } as unknown as ViewProps['p']
   render(<QuizTab p={p} projectId="p1" resourceId="r1" node={NODE} passRatio={0.8} onPrime={vi.fn()} onReplace={vi.fn()} />)
-  return actions
+  return { ...actions, createRetake }
 }
 
 beforeEach(() => {
@@ -192,6 +196,14 @@ describe('QuizView 改答案', () => {
 })
 
 describe('QuizTab handed-over paper', () => {
+  it('opens the existing station retake from its saved progress without creating a paper', async () => {
+    const actions = mountTab([], undefined, { assessmentId: 'retake-1', answered: 4, total: 4, updatedAt: PAPER.createdAt })
+    expect(await screen.findByText('订正 · 已保存 4/4 题')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '继续订正' }))
+    expect(actions.push).toHaveBeenCalledExactlyOnceWith({ view: 'quiz', projectId: 'p1', resourceId: 'r1', quizId: 'retake-1' })
+    expect(actions.createRetake).not.toHaveBeenCalled()
+  })
+
   it('shows durable in-progress answers instead of untaken and opens the same paper', async () => {
     const actions = mountTab([], reviewedSitting)
     expect((await screen.findAllByText('作答中 1/3')).length).toBeGreaterThan(0)

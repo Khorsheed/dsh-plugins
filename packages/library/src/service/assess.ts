@@ -30,6 +30,7 @@ import {
   type LibraryQuizQuestion,
   type LibraryPoint,
   type LibraryRoadmap,
+  type LibraryRetakeProgress,
   type LibrarySitting,
   type LibraryTemplate,
   type LibraryVerdict,
@@ -54,14 +55,38 @@ export class LibraryServiceAssess extends LibraryServicePages {
   /* ---------------------------------------------------------- assessments */
 
   /** A project's assessments, optionally one resource's / node's / one type's. */
-  async listAssessments(request: { projectId: string; resourceId?: string; nodeId?: string; type?: 'quiz' | 'practice' }): Promise<{ assessments: LibraryAssessment[] }> {
+  async listAssessments(request: { projectId: string; resourceId?: string; nodeId?: string; type?: 'quiz' | 'practice'; retakeFor?: { nodeId: string; resourceId?: string } }): Promise<{ assessments: LibraryAssessment[]; retake?: LibraryRetakeProgress }> {
     this.assertAlive('listAssessments')
+    const all = this.store.listAssessments(request.projectId)
+    const active = request.retakeFor === undefined ? undefined : this.findUnfinishedRetake(request.projectId, all, request.retakeFor)
     return {
-      assessments: this.store.listAssessments(request.projectId).filter(assessment =>
+      assessments: all.filter(assessment =>
         (request.resourceId === undefined || assessment.scope.resourceId === request.resourceId)
         && (request.nodeId === undefined || assessment.scope.nodeId === request.nodeId)
         && (request.type === undefined || assessment.type === request.type)),
+      ...(active === undefined ? {} : { retake: {
+        assessmentId: active.assessment.id,
+        answered: Object.keys(active.sitting.answers).length,
+        total: active.assessment.questions?.length ?? 0,
+        updatedAt: active.sitting.updatedAt,
+      } }),
     }
+  }
+
+  private findUnfinishedRetake(
+    projectId: string,
+    assessments: readonly LibraryAssessment[],
+    scope: LibraryAssessment['scope'],
+    matches: (assessment: LibraryAssessment) => boolean = () => true,
+  ): { assessment: LibraryAssessment; sitting: LibrarySitting } | undefined {
+    for (let index = assessments.length - 1; index >= 0; index -= 1) {
+      const assessment = assessments[index]!
+      if (assessment.type !== 'retake' || assessment.scope.nodeId !== scope.nodeId
+        || assessment.scope.resourceId !== scope.resourceId || !matches(assessment)) continue
+      const sitting = this.store.readSitting(projectId, assessment.id)
+      if (sitting !== undefined && Object.keys(sitting.answers).length > 0) return { assessment, sitting }
+    }
+    return undefined
   }
 
   /** One assessment, whole. */
@@ -848,10 +873,16 @@ export class LibraryServiceAssess extends LibraryServicePages {
       const misses = open.filter(miss => wanted === undefined || wanted.has(miss.key))
       if (misses.length === 0) return refuse('invalid', `nothing to retake here — ${request.nodeId === undefined ? 'the project' : 'this station'} has no open misses`)
       const roadmap = request.nodeId === undefined ? undefined : this.findNodeRoadmap(project.value.id, request.nodeId, request.resourceId)
+      const scope = request.nodeId === undefined ? {} : { nodeId: request.nodeId, ...(roadmap?.primaryResourceId === undefined ? {} : { resourceId: roadmap.primaryResourceId }) }
+      const missKeys = new Set(misses.map(miss => miss.key))
+      const active = this.findUnfinishedRetake(project.value.id, this.store.listAssessments(project.value.id), scope, ({ questions }) =>
+        questions?.length === missKeys.size && questions.every(question => question.origin !== undefined
+          && missKeys.has(`${question.origin.assessmentId}:${question.origin.questionId}`)))
+      if (active !== undefined) return { ok: true as const, assessment: active.assessment }
       const assessment: LibraryAssessment = {
         id: mintLibraryId('q'),
         type: 'retake',
-        scope: request.nodeId === undefined ? {} : { nodeId: request.nodeId, ...(roadmap?.primaryResourceId === undefined ? {} : { resourceId: roadmap.primaryResourceId }) },
+        scope,
         questions: misses.map((miss, index) => ({ ...miss.question, id: `r${index + 1}`, origin: { assessmentId: miss.assessmentId, questionId: miss.questionId } })),
         createdAt: new Date().toISOString(),
       }

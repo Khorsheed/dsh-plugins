@@ -46,6 +46,7 @@ import type {
   LibraryResourceOrigin,
   LibraryReviewRating,
   LibraryRoadmap,
+  LibraryRetakeProgress,
   LibrarySitting,
   LibraryTemplate,
   LibraryTocSource,
@@ -277,7 +278,7 @@ export class LibraryRemoteService extends TypertRemoteService<LibraryRemoteConfi
 
   /** A project's assessments, optionally one resource's / node's / one type's. */
   @Remote('listAssessments')
-  listAssessments(request: { projectId: string; resourceId?: string; nodeId?: string; type?: 'quiz' | 'practice' }): Promise<{ assessments: LibraryAssessment[] }> {
+  listAssessments(request: { projectId: string; resourceId?: string; nodeId?: string; type?: 'quiz' | 'practice'; retakeFor?: { nodeId: string; resourceId?: string } }): Promise<{ assessments: LibraryAssessment[]; retake?: LibraryRetakeProgress }> {
     return this.core.listAssessments(request)
   }
 

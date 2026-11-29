@@ -86,6 +86,31 @@ describe('persistent quiz sittings', () => {
     expect(service.store.readAttempts(projectId)).toHaveLength(0)
   })
 
+  it('finds a saved station retake, even if a newer empty paper was opened', async () => {
+    const scope = { nodeId: 'n1', resourceId }
+    unwrap(await service.putAttempt({ projectId, assessmentId: quizId, verdicts: [
+      { ...verdict('q1'), pass: false }, { ...verdict('q2', 'self'), pass: false },
+    ] }))
+    const request = { projectId, ...scope }
+    const original = unwrap(await service.createRetake(request)).assessment
+    const empty = unwrap(await service.createRetake(request)).assessment
+    const assessmentId = original.id
+    expect(empty.id).not.toBe(assessmentId)
+    unwrap(await service.putSittingAnswer({ projectId, assessmentId, questionId: 'r1', content: handwriting }))
+
+    const reopened = new LibraryService(ctx, { stateRoot: root })
+    const overview = await reopened.listAssessments({ projectId, retakeFor: scope })
+    expect(overview.retake).toMatchObject({ assessmentId, answered: 1, total: 2 })
+    expect((await reopened.listAssessments({ projectId, retakeFor: { ...scope, resourceId: 'other-book' } })).retake).toBeUndefined()
+    expect(unwrap(await reopened.createRetake(request)).assessment.id).toBe(assessmentId)
+    const focused = unwrap(await reopened.createRetake({ ...request, keys: [`${quizId}:q1`] })).assessment
+    expect(focused.id).not.toBe(assessmentId)
+    expect(focused.questions).toHaveLength(1)
+
+    unwrap(await reopened.finishSitting({ projectId, assessmentId, verdicts: [verdict('r1'), verdict('r2', 'self')] }))
+    expect((await reopened.listAssessments({ projectId, retakeFor: scope })).retake).toBeUndefined()
+  })
+
   it('does not complete a station or create an attempt for one reviewed question', async () => {
     unwrap(await service.putSittingAnswer({ projectId, assessmentId: quizId, questionId: 'q1', content: handwriting }))
     unwrap(await service.recordQuestionVerdict({ projectId, assessmentId: quizId, questionId: 'q1', revision: 1, verdict: verdict('q1'), feedback: '正确' }))

@@ -36,6 +36,7 @@ import type {
   LibraryResource,
   LibraryReviewRating,
   LibraryRoadmap,
+  LibraryRetakeProgress,
   LibrarySitting,
   LibraryTemplate,
   LibraryVerdict,
@@ -82,7 +83,7 @@ export interface LibraryPaneInjected {
   editCard: (projectId: string, cardId: string, patch: { status?: LibraryCard['status']; favorite?: boolean; gloss?: string }) => Answer<{ card: LibraryCard }>
   undoCards: (projectId: string, ids: readonly string[], at: string) => Answer<{ removed: number; reverted: number }>
   reviewCard: (projectId: string, cardId: string, rating: LibraryReviewRating) => Answer<{ card: LibraryCard }>
-  listAssessments: (projectId: string, resourceId?: string, nodeId?: string, type?: 'quiz' | 'practice') => Promise<RemoteResult<{ assessments: LibraryAssessment[] }>>
+  listAssessments: (projectId: string, resourceId?: string, nodeId?: string, type?: 'quiz' | 'practice', retakeFor?: { nodeId: string; resourceId?: string }) => Promise<RemoteResult<{ assessments: LibraryAssessment[]; retake?: LibraryRetakeProgress }>>
   getAssessment: (projectId: string, assessmentId: string) => Answer<{ assessment: LibraryAssessment }>
   getSitting: (projectId: string, assessmentId: string) => Answer<{ sitting?: LibrarySitting }>
   followAssessment: (projectId: string, assessmentId: string, signal: AbortSignal) => AsyncIterable<LibraryAssessmentSync>

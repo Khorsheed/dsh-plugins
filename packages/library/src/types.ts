@@ -623,6 +623,14 @@ export interface LibrarySitting {
   readonly updatedAt: string
 }
 
+/** Saved progress for the station's most recent unfinished correction paper. */
+export interface LibraryRetakeProgress {
+  readonly assessmentId: string
+  readonly answered: number
+  readonly total: number
+  readonly updatedAt: string
+}
+
 /** One assessment's change signal; full answers and history stay off the follow stream. */
 export interface LibraryAssessmentSync {
   readonly baseline: boolean
