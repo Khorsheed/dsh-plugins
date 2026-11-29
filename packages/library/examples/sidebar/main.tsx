@@ -277,7 +277,7 @@ const face = {
   }),
   getAssessment: (_project: string, assessmentId: string) => done({ assessment: quizzes.find(quiz => quiz.id === assessmentId) }),
   getSitting: (_project: string, assessmentId: string) => done(sittings[assessmentId] === undefined ? {} : { sitting: sittings[assessmentId] }),
-  putSittingAnswer: (_project: string, assessmentId: string, questionId: string, content: LibraryAnswer['content']) => {
+  saveSittingAnswer: (_project: string, assessmentId: string, questionId: string, content: LibraryAnswer['content']) => {
     const previous = sittings[assessmentId]?.answers[questionId]
     const answer = { revision: (previous?.revision ?? 0) + 1, submittedAt: iso(0), content }
     const sitting: LibrarySitting = {
@@ -286,7 +286,7 @@ const face = {
       updatedAt: answer.submittedAt,
     }
     sittings[assessmentId] = sitting
-    return done({ sitting, answer })
+    return done({ revision: answer.revision, submittedAt: answer.submittedAt })
   },
   finishSitting: () => done(resultFixture),
   savePhoto: () => done({ attachment: { attachmentId: 'preview-answer', mediaType: 'image/png', bytes: 3, width: 960, height: 600 } }),

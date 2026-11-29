@@ -346,7 +346,7 @@ export class LibraryServiceAssess extends LibraryServicePages {
     assessmentId: string
     questionId: string
     content: LibraryAnswer['content']
-  }): Promise<LibraryOutcome<{ sitting: LibrarySitting; answer: LibrarySitting['answers'][string] }>> {
+  }, signal?: AbortSignal): Promise<LibraryOutcome<{ sitting: LibrarySitting; answer: LibrarySitting['answers'][string] }>> {
     this.assertAlive('putSittingAnswer')
     const project = this.readProjectOrRefusal(request.projectId)
     if ('error' in project) return project
@@ -355,6 +355,7 @@ export class LibraryServiceAssess extends LibraryServicePages {
     if (question?.kind !== 'free' && !(question?.kind === 'fill' && request.content.kind === 'handwriting')) return refuse('invalid', 'only free-response answers and handwritten fill answers are revisable')
     if (request.content.kind === 'handwriting' && !['image/png', 'image/jpeg', 'image/webp'].includes(request.content.attachment.mediaType)) return refuse('invalid', 'a handwriting preview must be PNG, JPEG or WebP')
     return await this.mutate(project.value.id, () => {
+      signal?.throwIfAborted()
       const current = this.store.readSitting(project.value.id, request.assessmentId) ?? { assessmentId: request.assessmentId, answers: {}, updatedAt: '' }
       const previous = current.answers[request.questionId]
       const answer = normalizeSittingAnswer({ revision: (previous?.revision ?? 0) + 1, submittedAt: new Date().toISOString(), content: request.content })

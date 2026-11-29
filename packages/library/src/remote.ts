@@ -212,7 +212,8 @@ export class LibraryRemoteService extends TypertRemoteService<LibraryRemoteConfi
 
   /** Save a browser-uploaded photo into the attachment store. */
   @Remote('savePhoto')
-  savePhoto(request: { data: string; mediaType: string }): Promise<LibraryOutcome<{ attachment: LibraryAttachmentRef }>> {
+  savePhoto(request: { data: string; mediaType: string }, signal?: AbortSignal): Promise<LibraryOutcome<{ attachment: LibraryAttachmentRef }>> {
+    signal?.throwIfAborted()
     return this.core.savePhoto(request)
   }
 
@@ -299,6 +300,14 @@ export class LibraryRemoteService extends TypertRemoteService<LibraryRemoteConfi
   @Remote('putSittingAnswer')
   putSittingAnswer(request: { projectId: string; assessmentId: string; questionId: string; content: LibraryAnswer['content'] }): Promise<LibraryOutcome<{ sitting: LibrarySitting; answer: LibrarySitting['answers'][string] }>> {
     return this.core.putSittingAnswer(request)
+  }
+
+  /** The writer already has the submitted document, so only return its receipt. */
+  @Remote('saveSittingAnswer')
+  async saveSittingAnswer(request: { projectId: string; assessmentId: string; questionId: string; content: LibraryAnswer['content'] }, signal: AbortSignal): Promise<LibraryOutcome<{ revision: number; submittedAt: string }>> {
+    const outcome = await this.core.putSittingAnswer(request, signal)
+    if (!outcome.ok) return outcome
+    return { ok: true, revision: outcome.answer.revision, submittedAt: outcome.answer.submittedAt }
   }
 
   @Remote('recordQuestionVerdict')

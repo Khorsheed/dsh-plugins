@@ -106,7 +106,16 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
     setAnswers(previous => {
       const next = { ...previous }
       for (const [id, answer] of Object.entries(sitting.answers)) {
-        if (answer.content.kind === 'handwriting' && !editing.current.has(id)) next[id] = answeredFromSitting(answer)
+        if (answer.content.kind !== 'handwriting') continue
+        const entry = answeredFromSitting(answer)
+        if (editing.current.has(id)) {
+          const draft = handwritings[id]
+          // A restored draft can match an answer whose save reached the host before its reply was lost.
+          if (draft === undefined || draft !== initialDraft?.handwritings?.[id]
+            || JSON.stringify(draft) !== JSON.stringify(entry.handwriting)) continue
+          editing.current.delete(id)
+        }
+        next[id] = entry
       }
       saveQuizDraft(quizId, { answers: next, drafts, handwritings, handedOver, at: new Date().toISOString() })
       return next
@@ -175,12 +184,19 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
 
   const submitHandwriting = async (question: LibraryQuizQuestion): Promise<void> => {
     const document = handwritings[question.id] ?? createHandwritingDocument()
+    const controller = new AbortController()
+    const timeout = new Error(t('quiz.submitTimeout'))
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => { reject(timeout); controller.abort(timeout) }, 20_000)
+    })
     try {
-      const image = await handwritingImage(document)
-      const stored = await outcome(p.savePhoto(image.data, 'image/png'))
-      const saved = await outcome(p.putSittingAnswer(projectId, quizId, question.id, { kind: 'handwriting', document: image.document, attachment: stored.attachment }))
+      const image = await Promise.race([handwritingImage(document), deadline])
+      const stored = await Promise.race([outcome(p.savePhoto(image.data, 'image/png', controller.signal)), deadline])
+      const content = { kind: 'handwriting' as const, document: image.document, attachment: stored.attachment }
+      const saved = await Promise.race([outcome(p.saveSittingAnswer(projectId, quizId, question.id, content, controller.signal)), deadline])
       editing.current.delete(question.id)
-      const entry = answeredFromSitting(saved.answer)
+      const entry = answeredFromSitting({ ...saved, content })
       setAnswers(previous => {
         const next = { ...previous, [question.id]: entry }
         persist(next, drafts, handwritings)
@@ -190,6 +206,8 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
     } catch (error) {
       editing.current.add(question.id)
       throw error
+    } finally {
+      clearTimeout(timer)
     }
   }
 

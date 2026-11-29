@@ -6,7 +6,7 @@
  * to the coach, a judged one never does.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
 import { zh } from '../src/client/locales.ts'
 import { loadQuizDraft, saveQuizDraft } from '../src/client/quiz-drafts.ts'
@@ -43,10 +43,8 @@ function mount(questions: readonly LibraryQuizQuestion[] = QUESTIONS, options: {
   const actions = { pop: vi.fn(), replace: vi.fn() }
   const savePhoto = vi.fn(() => ok({ attachment: { attachmentId: 'att_answer', mediaType: 'image/png', bytes: 3, width: 960, height: 600 } }))
   const sendPhoto = vi.fn(() => true)
-  const putSittingAnswer = vi.fn((_projectId: string, _quizId: string, questionId: string, content: LibraryAnswer['content']) => {
-    const answer = { revision: (options.sitting?.answers[questionId]?.revision ?? 0) + 1, submittedAt: '2026-01-02T00:00:00.000Z', content }
-    return ok({ sitting: { assessmentId: quizId, answers: { [questionId]: answer }, updatedAt: answer.submittedAt }, answer })
-  })
+  const saveSittingAnswer = vi.fn((_projectId: string, _quizId: string, questionId: string, _content: LibraryAnswer['content'], _signal: AbortSignal) =>
+    ok({ revision: (options.sitting?.answers[questionId]?.revision ?? 0) + 1, submittedAt: '2026-01-02T00:00:00.000Z' }))
   const result = {
     attempt: { id: 'attempt-finished', assessmentId: quizId, verdicts: [], ratio: 1, at: '2026-01-03T00:00:00.000Z' },
     cardUpdates: [], unlocked: [], passRatio: 0.8,
@@ -65,12 +63,12 @@ function mount(questions: readonly LibraryQuizQuestion[] = QUESTIONS, options: {
     primeConversation,
     savePhoto,
     sendPhoto,
-    putSittingAnswer,
+    saveSittingAnswer,
     finishSitting,
     putAttempt,
   } as unknown as ViewProps['p']
   const view = render(<QuizView p={p} projectId="p1" resourceId={undefined} quizId={quizId} />)
-  return { primeConversation, actions, savePhoto, sendPhoto, putSittingAnswer, finishSitting, putAttempt, unmount: view.unmount }
+  return { primeConversation, actions, savePhoto, sendPhoto, saveSittingAnswer, finishSitting, putAttempt, unmount: view.unmount }
 }
 
 const PAPER: LibraryAssessment = { id: 'quiz-1', type: 'quiz', scope: { resourceId: 'r1', nodeId: 'n1' }, questions: QUESTIONS, createdAt: '2026-01-01T00:00:00.000Z' }
@@ -338,7 +336,7 @@ describe('QuizView handwriting answers', () => {
   })
 
   it('saves pressure-adjusted pen input without sending, then reviews one question only on demand', async () => {
-    const { savePhoto, sendPhoto, putSittingAnswer, finishSitting, putAttempt } = mount()
+    const { savePhoto, sendPhoto, saveSittingAnswer, finishSitting, putAttempt } = mount()
     await screen.findByText('q1 的题干')
     expect(screen.getAllByRole('textbox')).toHaveLength(2)
     const card = document.querySelector('[data-question="q2"]')!
@@ -346,9 +344,9 @@ describe('QuizView handwriting answers', () => {
     const svg = within(card).getByRole('img', { name: '手写区域' }) as SVGSVGElement
     draw(svg)
     fireEvent.click(within(card).getByRole('button', { name: '提交', exact: true }))
-    await waitFor(() => { expect(putSittingAnswer).toHaveBeenCalledOnce() })
-    expect(savePhoto).toHaveBeenCalledWith('cG5n', 'image/png')
-    const content = putSittingAnswer.mock.calls[0]![3]
+    await waitFor(() => { expect(saveSittingAnswer).toHaveBeenCalledOnce() })
+    expect(savePhoto).toHaveBeenCalledWith('cG5n', 'image/png', expect.any(AbortSignal))
+    const content = saveSittingAnswer.mock.calls[0]![3]
     if (content.kind !== 'handwriting') throw new Error('expected handwriting content')
     const submitted = normalizeHandwritingDocument(content.document)
     expect(submitted.strokes[0]?.size).toBe(3)
@@ -366,7 +364,7 @@ describe('QuizView handwriting answers', () => {
   })
 
   it('offers handwritten review on fill questions without changing choices', async () => {
-    const { putSittingAnswer, putAttempt } = mount([
+    const { saveSittingAnswer, putAttempt } = mount([
       question('q1', 'choice', { options: ['甲选项', '乙选项'] }),
       question('f1', 'fill'),
     ])
@@ -379,21 +377,21 @@ describe('QuizView handwriting answers', () => {
     expect(within(fill).queryByRole('textbox')).toBeNull()
     draw(within(fill).getByRole('img', { name: '手写区域' }) as SVGSVGElement)
     fireEvent.click(within(fill).getByRole('button', { name: '提交', exact: true }))
-    await waitFor(() => { expect(putSittingAnswer).toHaveBeenCalledOnce() })
-    expect(putSittingAnswer.mock.calls[0]?.[2]).toBe('f1')
+    await waitFor(() => { expect(saveSittingAnswer).toHaveBeenCalledOnce() })
+    expect(saveSittingAnswer.mock.calls[0]?.[2]).toBe('f1')
     expect(putAttempt).not.toHaveBeenCalled()
     expect(fill.querySelector('[data-handwriting-preview]')).not.toBeNull()
   })
 
   it('sends one contact sheet when the whole paper is handed over', async () => {
-    const { sendPhoto, putSittingAnswer, finishSitting, putAttempt } = mount([QUESTIONS[0]!, QUESTIONS[1]!])
+    const { sendPhoto, saveSittingAnswer, finishSitting, putAttempt } = mount([QUESTIONS[0]!, QUESTIONS[1]!])
     await screen.findByText('q1 的题干')
     fireEvent.click(screen.getByText('乙选项'))
     const card = document.querySelector('[data-question="q2"]')!
     fireEvent.click(within(card).getByRole('button', { name: '手写' }))
     draw(within(card).getByRole('img', { name: '手写区域' }) as SVGSVGElement)
     fireEvent.click(within(card).getByRole('button', { name: '提交', exact: true }))
-    await waitFor(() => { expect(putSittingAnswer).toHaveBeenCalledOnce() })
+    await waitFor(() => { expect(saveSittingAnswer).toHaveBeenCalledOnce() })
     expect(sendPhoto).not.toHaveBeenCalled()
     fireEvent.click(screen.getByText('交卷'))
     await waitFor(() => { expect(sendPhoto).toHaveBeenCalledOnce() })
@@ -404,6 +402,44 @@ describe('QuizView handwriting answers', () => {
     expect(finishSitting).not.toHaveBeenCalled()
     expect(putAttempt).not.toHaveBeenCalled()
     expect((screen.getByText('已交给教练判') as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('unlocks a submission without a receipt and keeps the handwritten draft', async () => {
+    const { saveSittingAnswer } = mount([QUESTIONS[1]!])
+    saveSittingAnswer.mockImplementation(() => new Promise(() => {}))
+    await screen.findByText('q2 的题干')
+    const card = within(document.querySelector('[data-question="q2"]')!)
+    fireEvent.click(card.getByRole('button', { name: '手写' }))
+    draw(card.getByRole('img', { name: '手写区域' }) as SVGSVGElement)
+
+    vi.useFakeTimers()
+    try {
+      fireEvent.click(card.getByRole('button', { name: '提交', exact: true }))
+      expect((card.getByRole('button', { name: '提交中…' }) as HTMLButtonElement).disabled).toBe(true)
+      await act(async () => { await vi.advanceTimersByTimeAsync(20_000) })
+      expect(card.getByRole('alert').textContent).toContain('未收到保存确认')
+      expect((card.getByRole('button', { name: '提交', exact: true }) as HTMLButtonElement).disabled).toBe(false)
+      expect(saveSittingAnswer.mock.calls[0]![4].aborted).toBe(true)
+      expect(loadQuizDraft('quiz-1')?.handwritings?.q2?.strokes).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('restores a matching host save after reopening the paper, without a second submission', async () => {
+    const { review: _review, ...answer } = reviewedSitting.answers.q2!
+    if (answer.content.kind !== 'handwriting') throw new Error('expected handwriting')
+    saveQuizDraft('quiz-1', {
+      answers: {}, drafts: {}, handwritings: {
+        q2: normalizeHandwritingDocument(answer.content.document),
+      }, at: answer.submittedAt,
+    })
+    const sitting = { ...reviewedSitting, answers: { q2: answer } }
+    const { saveSittingAnswer, sendPhoto } = mount([QUESTIONS[1]!], { sitting })
+    expect(await screen.findByRole('button', { name: '批阅本题' })).toBeTruthy()
+    expect(saveSittingAnswer).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '交卷' }))
+    await waitFor(() => { expect(sendPhoto).toHaveBeenCalledOnce() })
   })
 
   it('restores an unsubmitted handwriting document and its mode', async () => {
@@ -419,7 +455,7 @@ describe('QuizView handwriting answers', () => {
     const reopened = document.querySelector('[data-question="q2"]')!
     const svg = within(reopened).getByRole('img', { name: '手写区域' }) as SVGSVGElement
     expect(svg.querySelectorAll('path')).toHaveLength(1)
-    expect(second.putSittingAnswer).not.toHaveBeenCalled()
+    expect(second.saveSittingAnswer).not.toHaveBeenCalled()
   })
 
   it('refreshes a submitted answer and its review from another client', async () => {
@@ -444,13 +480,13 @@ describe('QuizView handwriting answers', () => {
   })
 
   it('invalidates old feedback when a reviewed answer is revised', async () => {
-    const { putSittingAnswer, sendPhoto } = mount([QUESTIONS[1]!], { sitting: reviewedSitting })
+    const { saveSittingAnswer, sendPhoto } = mount([QUESTIONS[1]!], { sitting: reviewedSitting })
     expect(await screen.findByText('步骤正确')).toBeTruthy()
     const card = document.querySelector('[data-question="q2"]')!
     fireEvent.click(within(card).getByRole('button', { name: '改答案' }))
     draw(within(card).getByRole('img', { name: '手写区域' }) as SVGSVGElement)
     fireEvent.click(within(card).getByRole('button', { name: '提交', exact: true }))
-    await waitFor(() => { expect(putSittingAnswer).toHaveBeenCalledOnce() })
+    await waitFor(() => { expect(saveSittingAnswer).toHaveBeenCalledOnce() })
     fireEvent.click(within(card).getByRole('button', { name: '批阅本题' }))
     await waitFor(() => { expect(sendPhoto.mock.calls[0]![1]).toContain('revision 为 2') })
     expect(screen.queryByText('步骤正确')).toBeNull()
