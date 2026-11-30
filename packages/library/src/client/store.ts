@@ -1,8 +1,9 @@
 /**
- * The library pane's transient store: where the learner is in the sidebar —
+ * The library pane's session store: where the learner is in the sidebar —
  * a stack of routes, so 「‹」 always returns to the screen they came from —
- * and a revision counter the views reload on. Everything durable lives in the
- * host's `state/dsh-library/`; each view re-reads it on mount and on `rev`.
+ * and a revision counter the views reload on. The stack and quiz settings are
+ * persisted per session; learning data stays in the host's `state/dsh-library/`
+ * and each view re-reads it on mount and on `rev`.
  *
  * @module @khorsheed/dsh-library/client/store
  */
@@ -111,6 +112,7 @@ export function stackOf(params: LibraryNavParams): LibraryRoute[] {
  */
 export function createLibraryStore(): EngineStoreHandle<LibraryState, LibraryActions> {
   return defineStore({
+    persist: 'dsh.library.pane',
     init: (): LibraryState => ({ stack: [TODAY], rev: 0, quiz: {} }),
     actions: {
       push: (d, route) => { d.stack.push(route) },
