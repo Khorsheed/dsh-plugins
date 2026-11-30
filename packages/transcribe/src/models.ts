@@ -2,8 +2,9 @@ import { createHash } from 'node:crypto'
 import { createReadStream, createWriteStream } from 'node:fs'
 import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { once } from 'node:events'
 import { Readable } from 'node:stream'
-import { pipeline } from 'node:stream/promises'
+import { finished } from 'node:stream/promises'
 import type { SpeechModelPaths } from './speech-protocol.ts'
 import type { TranscribeLanguage } from './types.ts'
 
@@ -200,12 +201,26 @@ export async function fetchWithResume(
     for await (const chunk of createReadStream(part)) hash.update(chunk as Buffer)
   }
   const body = Readable.fromWeb(res.body as never)
-  body.on('data', (chunk: Buffer) => {
-    hash.update(chunk)
-    got += chunk.length
-    onProgress(got)
-  })
-  await pipeline(body, createWriteStream(part, { flags: append ? 'a' : 'w' }), ...(signal === undefined ? [] : [{ signal }]))
+  const output = createWriteStream(part, { flags: append ? 'a' : 'w' })
+  const completion = finished(output)
+  try {
+    for await (const chunk of body) {
+      const bytes = chunk as Buffer
+      if (!output.write(bytes)) await once(output, 'drain')
+      hash.update(bytes)
+      got += bytes.length
+      onProgress(got)
+    }
+    signal?.throwIfAborted()
+    output.end()
+    await completion
+  } catch (error) {
+    output.end()
+    await completion.catch(() => {})
+    throw error
+  } finally {
+    output.destroy()
+  }
   // Short read: the prefix is still valid — keep it and let the retry resume.
   if (got !== expected.bytes) throw new Error(`文件大小不符（${got}/${expected.bytes}）`)
   const digest = hash.digest('hex')
