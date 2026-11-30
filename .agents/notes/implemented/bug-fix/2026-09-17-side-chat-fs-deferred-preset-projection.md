@@ -59,6 +59,8 @@ Content heuristics misfire on user text that legitimately contains those strings
 
 ## Related
 
+- [Package retirement](../simplification/2026-11-30-retire-sidechat.md): the unpublished package was removed on 2026-11-30; this note records a historical fix, not a currently installable capability.
+
 - [side-chat 0.2.2 — agentOptions route fix](2026-09-17-side-chat-agent-options.md) (the sibling 3080 fix; the two share the spawnAgent chain).
 - [side-chat M1](../feature/2026-09-16-side-chat-m1.md) (the store/fence decision this corrects one mechanism of).
 - [side-chat M2](../feature/2026-09-16-side-chat-m2.md) (the panel the projection feeds).

@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-09-17-side-chat-fs-deferred-preset-projection.md
-.agents/notes/implemented/bug-fix/2026-09-17-side-chat-fs-deferred-preset-projection.md: ec0d99f6ec5155c66c626413fa37c922ec2a499a
-.agents/notes/implemented/bug-fix/2026-09-17-side-chat-fs-deferred-preset-projection.zh.md: 6c3041589251be0401bd3b849d06cbb6f9315a3a
+.agents/notes/implemented/bug-fix/2026-09-17-side-chat-fs-deferred-preset-projection.md: 2014dde51a80dc3e341e6fc8adb79fd93cc20557
+.agents/notes/implemented/bug-fix/2026-09-17-side-chat-fs-deferred-preset-projection.zh.md: 447525106258ac34cde56e09d0a31791fa6128fe

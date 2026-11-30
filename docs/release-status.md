@@ -1,47 +1,51 @@
 # 发布状态
 
-> 由 `pnpm release:status` 生成(2026-11-14)，请勿手改。数据源：各包 package.json(version、dsh.compat)+ 基础体验套件 `packages/basic` 的成员 + npm registry。
+> 由 `pnpm release:status` 生成(2026-11-30)，请勿手改。数据源：各包 package.json(version、dsh.compat)+ 基础体验套件 `packages/basic` 的成员 + npm registry。
 
 | 包 | npm 已发布 | 仓内版本 | minHost | verifiedHost | basic 成员 |
 | --- | --- | --- | --- | --- | --- |
 | `@khorsheed/dsh-ankh-guard` | 0.4.5 | 0.4.5 | 0.1.5-rc.1 | 0.2.2-rc.2 |  |
+| `@khorsheed/dsh-asset-manager` | 未发布 | 0.1.0 | 0.1.7-rc.1 | 0.2.1-rc.5 |  |
+| `@khorsheed/dsh-asset-suite` | 未发布 | 0.1.0 | 0.1.7-rc.1 | 0.2.1-rc.5 |  |
 | `@khorsheed/dsh-basic` | 0.1.2 | 0.1.2 | 0.1.5-rc.1 | 0.2.1-rc.5 |  |
 | `@khorsheed/dsh-bundle-local-agent` | 0.3.3 | 0.3.3 | 0.2.0-rc.1 | 0.2.1-rc.5 |  |
-| `@khorsheed/dsh-canvas` | 未发布 | 0.6.0 | 0.1.5-rc.1 | 0.2.1-rc.5 |  |
+| `@khorsheed/dsh-canvas` | 未发布 | 0.6.0 | 0.1.5-rc.1 | 0.2.2-rc.5 |  |
 | `@khorsheed/dsh-canvas-novel` | 未发布 | 0.1.0 | 0.2.0-rc.2 | 0.2.1-rc.5 |  |
 | `@khorsheed/dsh-capability-catalog` | 0.2.1 | 0.2.1 | 0.1.5-rc.1 | 0.2.2-rc.2 | ✓ |
 | `@khorsheed/dsh-capture` | 0.1.4 | 0.1.4 | 0.1.5-rc.1 | 0.2.1-rc.5 |  |
-| `@khorsheed/dsh-client-message-tools` | 0.3.6 | 0.3.6 | 0.1.5-rc.1 | 0.2.1-rc.5 | ✓ |
+| `@khorsheed/dsh-client-message-tools` | 0.3.6 | 0.3.6 | 0.1.5-rc.1 | 0.2.2-rc.5 | ✓ |
 | `@khorsheed/dsh-client-session-title-edit` | 0.2.8 | 0.2.8 | 0.1.2-rc.1 | 0.2.2-rc.2 | ✓ |
 | `@khorsheed/dsh-client-ui-agent-nav` | (private) | 0.1.0 | 0.2.0-rc.1 | 0.2.1-rc.5 |  |
 | `@khorsheed/dsh-client-ui-content-preview` | (private) | 0.1.1 | 0.1.5-rc.1 | 0.2.1-rc.5 |  |
+| `@khorsheed/dsh-client-ui-handwriting` | (private) | 0.1.0 | 0.2.0-rc.1 | 0.2.1-rc.5 |  |
 | `@khorsheed/dsh-client-ui-panel-kit` | (private) | 0.1.0 | 0.1.5-rc.1 | 0.2.1-rc.5 |  |
+| `@khorsheed/dsh-client-ui-voice-input` | (private) | 0.1.0 | 0.2.2-rc.2 | 0.2.2-rc.2 |  |
+| `@khorsheed/dsh-collaboration` | 未发布 | 0.1.0 | 0.2.2-rc.3 | — |  |
 | `@khorsheed/dsh-context-guard` | 0.2.8 | 0.2.8 | 0.1.2-rc.1 | 0.2.1-rc.5 | ✓ |
 | `@khorsheed/dsh-context-lens` | 0.1.2 | 0.1.2 | 0.2.0-rc.1 | 0.2.2-rc.2 |  |
 | `@khorsheed/dsh-datasets` | 未发布 | 0.2.0 | 0.2.0-rc.2 | 0.2.1-rc.5 |  |
 | `@khorsheed/dsh-dev-suite` | 0.1.2 | 0.1.2 | 0.1.7-rc.1 | 0.2.1-rc.5 |  |
 | `@khorsheed/dsh-eval` | 未发布 | 0.2.0 | 0.2.2-rc.2 | 0.2.2-rc.2 |  |
-| `@khorsheed/dsh-eval-suite` | 未发布 | 0.1.0 | 0.2.2-rc.2 | 0.2.2-rc.2 |  |
+| `@khorsheed/dsh-eval-suite` | 未发布 | 0.1.0 | 0.2.2-rc.2 | 0.2.2-rc.5 |  |
 | `@khorsheed/dsh-file-preview` | 0.4.5 | 0.4.5 | 0.2.2-rc.2 | 0.2.2-rc.2 | ✓ |
 | `@khorsheed/dsh-game` | 0.1.2 | 0.1.2 | 0.2.0-rc.1 | 0.2.1-rc.5 |  |
 | `@khorsheed/dsh-gamedev-suite` | 0.1.3 | 0.1.3 | 0.2.0-rc.1 | 0.2.1-rc.5 |  |
 | `@khorsheed/dsh-inline-html-render` | 0.1.18 | 0.1.18 | 0.1.2-rc.1 | 0.2.2-rc.2 | ✓ |
 | `@khorsheed/dsh-lab` | 未发布 | 0.2.0 | 0.2.0-rc.2 | 0.2.1-rc.5 |  |
 | `@khorsheed/dsh-learning-suite` | 0.1.2 | 0.1.2 | 0.1.7-rc.1 | 0.2.1-rc.5 |  |
-| `@khorsheed/dsh-library` | 0.1.2 | 0.1.2 | 0.1.7-rc.1 | 0.2.1-rc.5 |  |
+| `@khorsheed/dsh-library` | 0.1.2 | 0.1.2 | 0.1.7-rc.1 | 0.2.2-rc.5 |  |
 | `@khorsheed/dsh-local-agent` | 0.2.3 | 0.2.3 | 0.2.0-rc.1 | 0.2.2-rc.2 |  |
 | `@khorsheed/dsh-local-agent-claude-code` | 0.2.3 | 0.2.3 | 0.2.0-rc.1 | 0.2.1-rc.5 |  |
 | `@khorsheed/dsh-local-agent-codex` | 0.2.3 | 0.2.3 | 0.2.0-rc.1 | 0.2.1-rc.5 |  |
-| `@khorsheed/dsh-local-agent-dsh` | 0.2.3 | 0.2.3 | 0.2.2-rc.1 | 0.2.1-rc.5 |  |
-| `@khorsheed/dsh-local-agent-dsh-headless` | 0.2.3 | 0.2.3 | 0.2.2-rc.1 | 0.2.1-rc.5 |  |
-| `@khorsheed/dsh-local-agent-kimi` | 0.2.3 | 0.2.3 | 0.2.0-rc.1 | 0.2.1-rc.5 |  |
+| `@khorsheed/dsh-local-agent-dsh` | 0.2.3 | 0.2.3 | 0.2.2-rc.1 | 0.2.2-rc.5 |  |
+| `@khorsheed/dsh-local-agent-dsh-headless` | 0.2.3 | 0.2.3 | 0.2.2-rc.1 | 0.2.2-rc.5 |  |
+| `@khorsheed/dsh-local-agent-kimi` | 0.2.3 | 0.2.3 | 0.2.0-rc.1 | 0.2.2-rc.5 |  |
 | `@khorsheed/dsh-local-files` | 0.1.5 | 0.1.5 | 0.1.5-rc.1 | 0.2.1-rc.5 | ✓ |
 | `@khorsheed/dsh-message-timeline` | 0.2.9 | 0.2.9 | 0.1.2-rc.1 | 0.2.1-rc.5 | ✓ |
 | `@khorsheed/dsh-mobile` | 0.2.2 | 0.2.2 | 0.2.0-rc.2 | — | ✓ |
 | `@khorsheed/dsh-quote` | 0.1.6 | 0.1.6 | 0.1.5-rc.1 | 0.2.1-rc.5 | ✓ |
 | `@khorsheed/dsh-reader` | 0.3.3 | 0.3.3 | 0.1.5-rc.1 | 0.2.1-rc.5 |  |
-| `@khorsheed/dsh-room` | 0.2.6 | 0.2.6 | 0.2.0-rc.1 | 0.2.2-rc.2 |  |
-| `@khorsheed/dsh-sidechat` | 未发布 | 0.2.3 | 0.1.5-rc.1 | 0.2.1-rc.5 |  |
+| `@khorsheed/dsh-room` | 0.2.6 | 0.2.6 | 0.2.0-rc.1 | 0.2.2-rc.5 |  |
 | `@khorsheed/dsh-taskpilot` | 0.3.7 | 0.3.7 | 0.1.5-rc.1 | 0.2.2-rc.2 | ✓ |
 | `@khorsheed/dsh-transcribe` | 0.1.1 | 0.1.1 | 0.1.5-rc.1 | 0.2.2-rc.2 |  |
 | `@khorsheed/dsh-typesafe` | 0.1.6 | 0.1.6 | 0.1.5-rc.1 | 0.2.1-rc.5 |  |

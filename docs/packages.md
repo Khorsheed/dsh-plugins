@@ -4,10 +4,10 @@
 
 ## 概览
 
-- 包总数:**51**
-- 自挂载 bundle(`dsh.bundle.patch`):**45**
+- 包总数:**50**
+- 自挂载 bundle(`dsh.bundle.patch`):**44**
 - 组合组件(不自挂载,`dsh.composition.component`):**6** — `source-plane-library` 5、`sub-profile-patch` 1
-- 带浏览器半边(`dsh.client`):**33**
+- 带浏览器半边(`dsh.client`):**32**
 - 整合 profile(默认安装单元):**1** — `eval`
 
 **安装单元是 profile,不是单包。** 单包安装是高级路径:自挂载包 `dsh plugin add <pkg>` 即可,
@@ -59,7 +59,6 @@
 | `@khorsheed/dsh-quote` | `packages/quote` | 0.1.6 | bundle | — | web | 0.1.5-rc.1 | — |
 | `@khorsheed/dsh-reader` | `packages/reader` | 0.3.3 | bundle | — | web | 0.1.5-rc.1 | — |
 | `@khorsheed/dsh-room` | `packages/room` | 0.2.6 | bundle | — | web | 0.2.0-rc.1 | — |
-| `@khorsheed/dsh-sidechat` | `packages/sidechat` | 0.2.3 | bundle | — | web | 0.1.5-rc.1 | — |
 | `@khorsheed/dsh-taskpilot` | `packages/taskpilot` | 0.3.7 | bundle | — | web | 0.1.5-rc.1 | eval |
 | `@khorsheed/dsh-transcribe` | `packages/transcribe` | 0.1.1 | bundle | — | — | 0.1.5-rc.1 | — |
 | `@khorsheed/dsh-typesafe` | `packages/typesafe` | 0.1.6 | bundle | — | — | 0.1.5-rc.1 | — |

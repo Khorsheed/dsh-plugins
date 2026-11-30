@@ -175,7 +175,6 @@
     },
     "references": [
       "@khorsheed/dsh-quote",
-      "@khorsheed/dsh-sidechat",
       "@khorsheed/dsh-transcribe"
     ]
   }

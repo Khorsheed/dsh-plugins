@@ -56,5 +56,7 @@ The durable inbox already IS the retry: with the route present, the loop's next 
 
 ## Related
 
+- [Package retirement](../simplification/2026-11-30-retire-sidechat.md): the unpublished package was removed on 2026-11-30; this note records a historical fix, not a currently installable capability.
+
 - [side-chat M1](../feature/2026-09-16-side-chat-m1.md) (the lazy create/resume lifecycle this fix threads the route through).
 - [side-chat M3](../feature/2026-09-16-side-chat-m3.md) (the surfacing milestone; the error bar reuses its panel).

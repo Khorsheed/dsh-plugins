@@ -59,6 +59,8 @@ once `loaded` 标记存在的理由是文档是单一写入者自己的镜像—
 
 ## Related
 
+- [包退役](../simplification/2026-11-30-retire-sidechat.zh.md)：未发布的包已于 2026-11-30 删除；本 note 记录历史修复，不代表当前可安装能力。
+
 - [side-chat 0.2.2——agentOptions 路由修复](2026-09-17-side-chat-agent-options.md)（姊妹 3080 修复；两者共享 spawnAgent 链）。
 - [side-chat M1](../feature/2026-09-16-side-chat-m1.md)（本 note 修正其 store/围栏决策的一个机制）。
 - [side-chat M2](../feature/2026-09-16-side-chat-m2.md)（投影所喂养的面板）。

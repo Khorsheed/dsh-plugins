@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-09-17-side-chat-agent-options.md
-.agents/notes/implemented/bug-fix/2026-09-17-side-chat-agent-options.md: 37d3016aefd4d4b43f177130ac814f1d5bb8a479
-.agents/notes/implemented/bug-fix/2026-09-17-side-chat-agent-options.zh.md: 93fedb6ff154b7aef99357a82730023bdbfd1f61
+.agents/notes/implemented/bug-fix/2026-09-17-side-chat-agent-options.md: cc908bf3d26fca73e2d7356acff4dd32b78a125c
+.agents/notes/implemented/bug-fix/2026-09-17-side-chat-agent-options.zh.md: 7656dd67d053e35d6521bfd24c9f833e170ac47f
