@@ -1,6 +1,0 @@
-# Bilingual-pair consistency record: the git blob hash of each side as of the
-# last confirmed-consistent state. Both languages carry equal authority; after
-# editing either side, bring the other along and re-record with:
-#   pnpm run verify-translation-pairing --write packages/sidechat/README.en.md
-packages/sidechat/README.en.md: 7602f59d29689405a6ca3a84276b30b6cfd6bc4a
-packages/sidechat/README.md: d3ee77d8a05ddc9591e8b8631b21538eae6484a0

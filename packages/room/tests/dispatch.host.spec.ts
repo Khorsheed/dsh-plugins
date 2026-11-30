@@ -1,3 +1,5 @@
+import { appendRoomEvent } from '../src/append.ts'
+import { roomEvents } from '../src/records.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
@@ -157,7 +159,7 @@ describe('DispatchEngine (real composition)', () => {
     // terminal edge also reports the child round reached (Context Lens's
     // room-turn correlation). A fresh member's first running edge predates
     // the child handle — the terminal edge and later rounds carry it.
-    const runStates = bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents().filter(event => event.type === 'room/run-state')
+    const runStates = roomEvents(bench.ctx.sessions.get(bench.sessionId)!).filter(event => event.type === 'room/run-state')
     expect(runStates.map(event => event.data.state)).toEqual(['running', 'done'])
     expect(runStates[0]!.data.childSessionId).toBeUndefined()
     expect(runStates.at(-1)?.data).toMatchObject({ childSessionId: 'child-1', childTurn: 1 })
@@ -166,7 +168,7 @@ describe('DispatchEngine (real composition)', () => {
     bench.facade.resume.mockImplementation(async () => settledRun('child-1', '搭好了'))
     await bench.service.postMessage({ sessionId: bench.sessionId, text: '@ada 再搭一块' })
     await bench.service.engine.idle()
-    const edges = bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents().filter(event => event.type === 'room/run-state')
+    const edges = roomEvents(bench.ctx.sessions.get(bench.sessionId)!).filter(event => event.type === 'room/run-state')
     expect(edges.map(event => event.data.state)).toEqual(['running', 'done', 'running', 'done'])
     expect(edges.slice(1).every(event => event.data.childSessionId === 'child-1')).toBe(true)
   })
@@ -175,7 +177,7 @@ describe('DispatchEngine (real composition)', () => {
     const bench = await bootRoom()
     const child = bench.ctx.sessions.create(SessionId('child-1'))
     bench.facade.start.mockImplementation(async () => {
-      child.append('turn/start', { turn: 1 })
+      appendRoomEvent(child, 'turn/start', { turn: 1 })
       return settledRun('child-1', '骨架已搭')
     })
     await bench.service.invite({ sessionId: bench.sessionId, provider: 'kimi', name: 'ada', firstTask: '搭骨架' })
@@ -187,12 +189,12 @@ describe('DispatchEngine (real composition)', () => {
     await bench.service.engine.idle()
     // The third run writes round 2 and claims it.
     bench.facade.resume.mockImplementationOnce(async () => {
-      child.append('turn/start', { turn: 2 })
+      appendRoomEvent(child, 'turn/start', { turn: 2 })
       return settledRun('child-1', '搭好了')
     })
     await bench.service.postMessage({ sessionId: bench.sessionId, text: '@ada 第三块' })
     await bench.service.engine.idle()
-    const edges = bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents().filter(event => event.type === 'room/run-state')
+    const edges = roomEvents(bench.ctx.sessions.get(bench.sessionId)!).filter(event => event.type === 'room/run-state')
     expect(edges.map(event => event.data.state)).toEqual(['running', 'done', 'running', 'failed', 'running', 'done'])
     // Each running edge records where its run's child events begin (the
     // core's admission says; its execution records sit in the child too) and
@@ -228,16 +230,16 @@ describe('DispatchEngine (real composition)', () => {
     await bench.service.invite({ sessionId: bench.sessionId, provider: 'kimi', name: 'ada', firstTask: 'Check output' })
     await bench.service.engine.idle()
     const session = bench.ctx.sessions.get(bench.sessionId)!
-    const lifecycleCount = session.snapshotEvents().filter(event => event.type === 'room/run-state').length
+    const lifecycleCount = roomEvents(session).filter(event => event.type === 'room/run-state').length
     const progress = bench.facade.start.mock.calls[0]![3].onProgress
     // Disjoint counts: the billed total includes the cached input buckets.
     progress({ kind: 'settled', observedModel: 'observed-model', observedEffort: 'high', usage: { inputTokens: 30, outputTokens: 12, cacheReadTokens: 1_000, cacheWriteTokens: 8 } })
-    expect(session.snapshotEvents().filter(event => event.type === 'room/run-state')).toHaveLength(lifecycleCount)
-    const metadata = session.snapshotEvents().findLast(event => event.type === 'room/execution-metadata')
+    expect(roomEvents(session).filter(event => event.type === 'room/run-state')).toHaveLength(lifecycleCount)
+    const metadata = roomEvents(session).findLast(event => event.type === 'room/execution-metadata')
     expect(metadata?.data).toEqual({ runId: expect.any(String), model: 'observed-model', effort: 'high' })
     // A settle report with usage only (no observation) writes nothing at all.
     progress({ kind: 'settled', usage: { inputTokens: 1, outputTokens: 1 } })
-    expect(session.snapshotEvents().filter(event => event.type === 'room/execution-metadata')).toHaveLength(1)
+    expect(roomEvents(session).filter(event => event.type === 'room/execution-metadata')).toHaveLength(1)
     // A core without readExecution: the run shows no reading and no usage, nothing breaks.
     const result = await bench.service.getState({ sessionId: bench.sessionId })
     expect(result).toMatchObject({ ok: true, value: { executions: [{ state: 'done', model: 'observed-model', effort: 'high', childSessionId: 'child-usage' }] } })
@@ -270,7 +272,7 @@ describe('DispatchEngine (real composition)', () => {
     bench.facade.resume.mockImplementation(async () => {
       // The member session records the compaction (local-agent's event).
       const child = bench.ctx.sessions.get(SessionId('child-1')) ?? bench.ctx.sessions.create(SessionId('child-1'), { meta: {} })
-      child.append('local-agent/compaction' as never, {
+      appendRoomEvent(child, 'local-agent/compaction' as never, {
         source: 'manual', outcome: 'completed', provider: 'kimi-cli', summary: '用户在写《潜梦者》', beforeTokens: 560_000, afterTokens: 41_000,
         usage: { inputTokens: 1_103, outputTokens: 154, cacheReadTokens: 19_712 }, startedAt: 1, endedAt: 2, boundarySeq: 0,
       } as never)
@@ -278,7 +280,7 @@ describe('DispatchEngine (real composition)', () => {
     })
     await bench.service.invite({ sessionId: bench.sessionId, provider: 'kimi', name: 'ada', firstTask: '出方案' })
     await bench.service.engine.idle()
-    const speeches = (): number => bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents().filter(event => event.type === 'room/speech').length
+    const speeches = (): number => roomEvents(bench.ctx.sessions.get(bench.sessionId)!).filter(event => event.type === 'room/speech').length
     const before = speeches()
     await bench.service.postMessage({ sessionId: bench.sessionId, text: '@ada /compact' })
     await bench.service.engine.idle()
@@ -290,11 +292,11 @@ describe('DispatchEngine (real composition)', () => {
     // Kimi answers /compact with its summary: that is the row's, not a reply.
     expect(speeches()).toBe(before)
     // Both run edges say it is a compaction, and the terminal one names no child turn (it wrote none).
-    const edges = bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents()
+    const edges = roomEvents(bench.ctx.sessions.get(bench.sessionId)!)
       .filter(event => event.type === 'room/run-state' && (event.data as { operation?: string }).operation === 'compact')
     expect(edges.map(event => (event.data as { state: string }).state)).toEqual(['running', 'done'])
     expect((edges[1]!.data as { childTurn?: number }).childTurn).toBeUndefined()
-    const row = bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents().findLast(event => event.type === 'room/member-compacted')
+    const row = roomEvents(bench.ctx.sessions.get(bench.sessionId)!).findLast(event => event.type === 'room/member-compacted')
     // The row keeps outcome and summary; the sizes and spend stay on the
     // member log's fact and are read at display time (S6), never copied.
     expect(row?.data).toMatchObject({ member: 'ada', outcome: 'completed', summary: '用户在写《潜梦者》' })
@@ -308,13 +310,13 @@ describe('DispatchEngine (real composition)', () => {
     await bench.service.invite({ sessionId: bench.sessionId, provider: 'claude-code', name: 'ada', firstTask: '出方案' })
     await bench.service.engine.idle()
     // An earlier run's compaction sits in the member log.
-    child.append('local-agent/compaction', {
+    appendRoomEvent(child, 'local-agent/compaction', {
       source: 'auto', outcome: 'completed', provider: 'claude-code', beforeTokens: 900_000, afterTokens: 50_000, startedAt: 1, endedAt: 2, boundarySeq: 0,
     })
     // The provider reports no compaction: the core writes the fact itself,
     // marked unrecorded, inside this execution (local-agent execution-records).
     bench.facade.resume.mockImplementation(async () => {
-      child.append('local-agent/compaction', {
+      appendRoomEvent(child, 'local-agent/compaction', {
         source: 'manual', outcome: 'completed', provider: 'claude-code', startedAt: 3, endedAt: 4, boundarySeq: 1,
         unrecorded: ['usage', 'before-after', 'summary'],
       })
@@ -322,11 +324,11 @@ describe('DispatchEngine (real composition)', () => {
     })
     await bench.service.postMessage({ sessionId: bench.sessionId, text: '@ada /compact' })
     await bench.service.engine.idle()
-    const row = bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents().findLast(event => event.type === 'room/member-compacted')
+    const row = roomEvents(bench.ctx.sessions.get(bench.sessionId)!).findLast(event => event.type === 'room/member-compacted')
     expect(row?.data).toMatchObject({ member: 'ada', outcome: 'completed', unreported: true })
     expect(row?.data).not.toHaveProperty('beforeTokens')
     // The delivery's outcome (what a waiting sender's report reads) says so too.
-    const settled = bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents().findLast(event => event.type === 'room/delivery-state')
+    const settled = roomEvents(bench.ctx.sessions.get(bench.sessionId)!).findLast(event => event.type === 'room/delivery-state')
     expect(settled?.data).toMatchObject({ state: 'done', text: COMPACT_UNREPORTED_TEXT })
   })
 
@@ -340,10 +342,10 @@ describe('DispatchEngine (real composition)', () => {
     bench.facade.resume.mockImplementation(async () => settledRun('child-1', ''))
     await bench.service.postMessage({ sessionId: bench.sessionId, text: '@ada /compact' })
     await bench.service.engine.idle()
-    const row = bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents().findLast(event => event.type === 'room/member-compacted')
+    const row = roomEvents(bench.ctx.sessions.get(bench.sessionId)!).findLast(event => event.type === 'room/member-compacted')
     expect(row?.data).toMatchObject({ member: 'ada', outcome: 'completed' })
     expect(row?.data).not.toHaveProperty('unreported')
-    const settled = bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents().findLast(event => event.type === 'room/delivery-state')
+    const settled = roomEvents(bench.ctx.sessions.get(bench.sessionId)!).findLast(event => event.type === 'room/delivery-state')
     expect(settled?.data).toMatchObject({ state: 'done', text: COMPACTED_TEXT })
   })
 
@@ -518,7 +520,7 @@ describe('DispatchEngine (real composition)', () => {
     expect(back![2]).toBe('child-ada')
     expect(textOf(back![3])).toContain(`【#${id} 的回报 · 来自 bill · 完成】`)
     expect(textOf(back![3])).toContain('6 个用例全部通过')
-    const speech = bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents()
+    const speech = roomEvents(bench.ctx.sessions.get(bench.sessionId)!)
       .filter(event => event.type === 'room/speech').at(-2)
     expect(speech).toMatchObject({ data: { member: 'bill', reportedTo: 'ada' } })
   })
@@ -535,7 +537,7 @@ describe('DispatchEngine (real composition)', () => {
     await bench.service.postMessage({ sessionId: bench.sessionId, text: '@ada 看一下' })
     await bench.service.engine.idle()
 
-    const events = bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents()
+    const events = roomEvents(bench.ctx.sessions.get(bench.sessionId)!)
     const state = await bench.service.getState({ sessionId: bench.sessionId })
     if (!state.ok) throw new Error('room unavailable')
     const ada = state.value.members.find(member => member.name === 'ada')!.id!
@@ -631,17 +633,17 @@ describe('DispatchEngine (real composition)', () => {
     await bench.service.engine.idle()
     expect(bench.facade.resume).toHaveBeenCalledOnce()
     const room = bench.ctx.sessions.get(bench.sessionId)!
-    expect(room.snapshotEvents().flatMap(event => event.type === 'room/delivery-state' ? [event.data.state] : [])).toEqual(['running', 'done'])
+    expect(roomEvents(room).flatMap(event => event.type === 'room/delivery-state' ? [event.data.state] : [])).toEqual(['running', 'done'])
   })
 
   it('a legacy 待对账 wait row (the core once refused the delivery) reads as its delivery, and recovery sends that delivery once', async () => {
     const bench = await bootRoom()
     const member = await preparedMemberOf(bench)
     const room = bench.ctx.sessions.get(bench.sessionId)!
-    room.append('room/settings', { autoContinueAfterRestart: false })
-    const dispatch = room.append('room/dispatch', { id: 'waited', targets: ['ada'], targetIds: [member.id!], origin: 'human', text: '等过对账的消息' })
+    appendRoomEvent(room, 'room/settings', { autoContinueAfterRestart: false })
+    const dispatch = appendRoomEvent(room, 'room/dispatch', { id: 'waited', targets: ['ada'], targetIds: [member.id!], origin: 'human', text: '等过对账的消息' })
     const id = `${dispatch.seq}:${member.id}`
-    room.append('room/run-state', { member: 'ada', runId: id, state: 'failed', startedAt: Date.now(), elapsedMs: 0, error: MEMBER_WAITING_TEXT })
+    appendRoomEvent(room, 'room/run-state', { member: 'ada', runId: id, state: 'failed', startedAt: Date.now(), elapsedMs: 0, error: MEMBER_WAITING_TEXT })
     bench.facade.resume.mockImplementation(async () => settledRun('child-ada', '收到'))
     // Queued: not an interrupted round, no banner entry.
     const before = await bench.service.getState({ sessionId: bench.sessionId })
@@ -652,7 +654,7 @@ describe('DispatchEngine (real composition)', () => {
     await bench.service.engine.recover(room)
     await bench.service.engine.idle()
     expect(bench.facade.resume).toHaveBeenCalledOnce()
-    expect(room.snapshotEvents().flatMap(event => event.type === 'room/delivery-state' && event.data.id === id ? [event.data.state] : [])).toEqual(['running', 'done'])
+    expect(roomEvents(room).flatMap(event => event.type === 'room/delivery-state' && event.data.id === id ? [event.data.state] : [])).toEqual(['running', 'done'])
     expect(await bench.service.getState({ sessionId: bench.sessionId })).toMatchObject({ ok: true, value: { runs: [{ member: 'ada', state: 'done' }] } })
   })
 
@@ -663,7 +665,7 @@ describe('DispatchEngine (real composition)', () => {
     const room = bench.ctx.sessions.get(bench.sessionId)!
     bench.service.engine.dispatch(room, 'ada', 'relay text', { relayIds: ['r1'] })
     await bench.service.engine.idle()
-    expect(room.snapshotEvents().filter(event => event.type === 'room/run-state').at(-1)?.data).toMatchObject({ state: 'failed', error: MEMBER_PAUSED_TEXT })
+    expect(roomEvents(room).filter(event => event.type === 'room/run-state').at(-1)?.data).toMatchObject({ state: 'failed', error: MEMBER_PAUSED_TEXT })
   })
 
   it('a delivery replayed while the core holds it is admitted once', async () => {
@@ -682,7 +684,7 @@ describe('DispatchEngine (real composition)', () => {
     // A second engine over the same room (a recovery pass that does not know
     // this process's in-flight work) submits the same, still queued delivery.
     const replayed = new DispatchEngine(bench.ctx)
-    const dispatch = room.snapshotEvents().find(event => event.type === 'room/dispatch')!
+    const dispatch = roomEvents(room).find(event => event.type === 'room/dispatch')!
     replayed.dispatch(room, 'ada', '只做一次', { dispatchSeq: dispatch.seq })
     await tick()
     admit.resolve()
@@ -692,7 +694,7 @@ describe('DispatchEngine (real composition)', () => {
     expect(run).toHaveBeenCalledTimes(2)
     expect(new Set(run.mock.calls.map(call => (call[0] as { key: string }).key)).size).toBe(1)
     expect(bench.facade.resume).toHaveBeenCalledOnce()
-    const edges = room.snapshotEvents().filter(event => event.type === 'room/delivery-state').map(event => event.data.state)
+    const edges = roomEvents(room).filter(event => event.type === 'room/delivery-state').map(event => event.data.state)
     expect(edges).toEqual(['running', 'done'])
   })
 
@@ -702,29 +704,29 @@ describe('DispatchEngine (real composition)', () => {
     const child = bench.ctx.sessions.create(SessionId('child-ada'))
     // The room's own agent continues ada with the host `subagent` tool: the
     // core records the execution in ada's session (user decision ④).
-    child.append('local-agent/execution', { phase: 'start', executionId: 'exec-tool', caller: 'tool', callerRef: 'call-1', operation: 'prompt',
+    appendRoomEvent(child, 'local-agent/execution', { phase: 'start', executionId: 'exec-tool', caller: 'tool', callerRef: 'call-1', operation: 'prompt',
       cause: { kind: 'tool-call', sessionId: bench.sessionId, callId: 'call-1' }, parentSessionId: bench.sessionId, admittedAt: Date.now() } as never)
     await tick()
     const room = bench.ctx.sessions.get(bench.sessionId)!
-    const running = room.snapshotEvents().filter(event => event.type === 'room/run-state')
+    const running = roomEvents(room).filter(event => event.type === 'room/run-state')
     expect(running.map(event => event.data)).toMatchObject([{ member: 'ada', state: 'running', runId: 'execution:exec-tool', executionId: 'exec-tool', childSessionId: 'child-ada' }])
     // Busy while it runs (the recovery projection keeps it running), and the stop button reaches it.
     expect(await bench.service.getState({ sessionId: bench.sessionId })).toMatchObject({ ok: true, value: { runs: [{ member: 'ada', state: 'running' }] } })
-    child.append('turn/start', { turn: 1 } as never)
-    child.append('assistant/message', { turn: 1, step: 1, message: { role: 'assistant', id: 'msg-1', content: [{ type: 'text', text: '按主 agent 说的改好了' }] } } as never, { surfaceOp: 'append' } as never)
-    child.append('local-agent/execution', { phase: 'end', executionId: 'exec-tool', outcome: 'done', turns: [1], endedAt: Date.now() } as never)
+    appendRoomEvent(child, 'turn/start', { turn: 1 } as never)
+    appendRoomEvent(child, 'assistant/message', { turn: 1, step: 1, message: { role: 'assistant', id: 'msg-1', content: [{ type: 'text', text: '按主 agent 说的改好了' }] } } as never, { surfaceOp: 'append' } as never)
+    appendRoomEvent(child, 'local-agent/execution', { phase: 'end', executionId: 'exec-tool', outcome: 'done', turns: [1], endedAt: Date.now() } as never)
     await tick()
-    const rows = room.snapshotEvents()
+    const rows = roomEvents(room)
     expect(rows.filter(event => event.type === 'room/speech').map(event => event.data)).toMatchObject([{ member: 'ada', text: '按主 agent 说的改好了', runId: 'execution:exec-tool', messageId: 'msg-1' }])
     expect(rows.filter(event => event.type === 'room/run-state').at(-1)?.data).toMatchObject({ state: 'done', childTurn: 1, executionId: 'exec-tool' })
     // It is that caller's work: no room delivery, and nothing went through the room's own entry.
     expect(rows.some(event => event.type === 'room/delivery-state' || event.type === 'room/dispatch')).toBe(false)
     expect(bench.localAgentStub['run']).not.toHaveBeenCalled()
     // The room's own rounds and replayed history are not outside rounds.
-    child.append('local-agent/execution', { phase: 'start', executionId: 'exec-room', caller: 'room', operation: 'prompt', parentSessionId: bench.sessionId, admittedAt: Date.now() } as never)
-    child.append('local-agent/execution', { phase: 'start', executionId: 'exec-old', caller: 'tool', operation: 'prompt', parentSessionId: bench.sessionId, admittedAt: Date.now() - 3_600_000 } as never)
+    appendRoomEvent(child, 'local-agent/execution', { phase: 'start', executionId: 'exec-room', caller: 'room', operation: 'prompt', parentSessionId: bench.sessionId, admittedAt: Date.now() } as never)
+    appendRoomEvent(child, 'local-agent/execution', { phase: 'start', executionId: 'exec-old', caller: 'tool', operation: 'prompt', parentSessionId: bench.sessionId, admittedAt: Date.now() - 3_600_000 } as never)
     await tick()
-    expect(room.snapshotEvents().filter(event => event.type === 'room/run-state')).toHaveLength(2)
+    expect(roomEvents(room).filter(event => event.type === 'room/run-state')).toHaveLength(2)
   })
 
   /**
@@ -734,19 +736,19 @@ describe('DispatchEngine (real composition)', () => {
    * reply, the end record.
    */
   function selfRound(child: ReturnType<Bench['ctx']['sessions']['create']>, parent: SessionId, executionId: string, startedBy: string | undefined, text: string, taskStatus = 'completed'): void {
-    child.append('local-agent/execution', { phase: 'start', executionId, caller: 'cli', operation: 'prompt',
+    appendRoomEvent(child, 'local-agent/execution', { phase: 'start', executionId, caller: 'cli', operation: 'prompt',
       cause: { kind: 'self', reason: 'background-task', taskId: 'bash-build', taskStatus, notificationId: `task:bash-build:${taskStatus}`, ...startedBy === undefined ? {} : { startedBy } },
       parentSessionId: parent, admittedAt: Date.now() } as never)
-    const turn = child.snapshotEvents().filter(event => event.type === 'turn/start').length + 1
-    child.append('turn/start', { turn } as never)
-    child.append('assistant/message', { turn, step: 1, message: { role: 'assistant', id: `msg-${executionId}`, content: [{ type: 'text', text }] } } as never, { surfaceOp: 'append' } as never)
-    child.append('local-agent/execution', { phase: 'end', executionId, outcome: 'done', turns: [turn], endedAt: Date.now() } as never)
+    const turn = roomEvents(child).filter(event => event.type === 'turn/start').length + 1
+    appendRoomEvent(child, 'turn/start', { turn } as never)
+    appendRoomEvent(child, 'assistant/message', { turn, step: 1, message: { role: 'assistant', id: `msg-${executionId}`, content: [{ type: 'text', text }] } } as never, { surfaceOp: 'append' } as never)
+    appendRoomEvent(child, 'local-agent/execution', { phase: 'end', executionId, outcome: 'done', turns: [turn], endedAt: Date.now() } as never)
   }
 
   /** bill's latest delivery run in the room: its run id and the core execution it was. */
   function billRun(bench: Bench): { runId: string; executionId: string } {
     const room = bench.ctx.sessions.get(bench.sessionId)!
-    const edge = room.snapshotEvents().findLast(event => event.type === 'room/run-state' && event.data.member === 'bill' && event.data.state === 'running' && event.data.executionId !== undefined)
+    const edge = roomEvents(room).findLast(event => event.type === 'room/run-state' && event.data.member === 'bill' && event.data.state === 'running' && event.data.executionId !== undefined)
     if (edge?.type !== 'room/run-state') throw new Error('bill never ran')
     return { runId: edge.data.runId!, executionId: edge.data.executionId! }
   }
@@ -769,21 +771,21 @@ describe('DispatchEngine (real composition)', () => {
     const room = bench.ctx.sessions.get(bench.sessionId)!
     const resumesBefore = bench.facade.resume.mock.calls.length
     const child = bench.ctx.sessions.get(SessionId('child-bill')) ?? bench.ctx.sessions.create(SessionId('child-bill'))
-    child.append('local-agent/execution', { phase: 'start', executionId: 'exec-self', caller: 'cli', operation: 'prompt',
+    appendRoomEvent(child, 'local-agent/execution', { phase: 'start', executionId: 'exec-self', caller: 'cli', operation: 'prompt',
       cause: { kind: 'self', reason: 'background-task', taskId: 'bash-build', taskStatus: 'completed', startedBy: started.executionId },
       parentSessionId: bench.sessionId, admittedAt: Date.now() } as never)
     await tick()
     // The running card says what the round is doing.
-    expect(room.snapshotEvents().findLast(event => event.type === 'room/run-state')?.data).toMatchObject({
+    expect(roomEvents(room).findLast(event => event.type === 'room/run-state')?.data).toMatchObject({
       member: 'bill', state: 'running', runId: 'execution:exec-self', continues: { taskId: 'bash-build', taskStatus: 'completed', runId: started.runId } })
-    child.append('turn/start', { turn: 9 } as never)
-    child.append('assistant/message', { turn: 9, step: 1, message: { role: 'assistant', id: 'msg-self', content: [{ type: 'text', text: '构建通过，测试 412/412' }] } } as never, { surfaceOp: 'append' } as never)
-    child.append('local-agent/execution', { phase: 'end', executionId: 'exec-self', outcome: 'done', turns: [9], endedAt: Date.now() } as never)
+    appendRoomEvent(child, 'turn/start', { turn: 9 } as never)
+    appendRoomEvent(child, 'assistant/message', { turn: 9, step: 1, message: { role: 'assistant', id: 'msg-self', content: [{ type: 'text', text: '构建通过，测试 412/412' }] } } as never, { surfaceOp: 'append' } as never)
+    appendRoomEvent(child, 'local-agent/execution', { phase: 'end', executionId: 'exec-self', outcome: 'done', turns: [9], endedAt: Date.now() } as never)
     await tick()
     await bench.service.engine.idle()
     await tick()
     await bench.service.engine.idle()
-    const rows = room.snapshotEvents()
+    const rows = roomEvents(room)
     // The reply carries the quiet line (with the task's description) and who it went to.
     expect(rows.findLast(event => event.type === 'room/speech' && event.data.member === 'bill')?.data).toMatchObject({
       text: '构建通过，测试 412/412', runId: 'execution:exec-self', reportedTo: 'ada',
@@ -816,12 +818,12 @@ describe('DispatchEngine (real composition)', () => {
     await bench.service.engine.idle()
     const started = billRun(bench)
     const resumesBefore = bench.facade.resume.mock.calls.length
-    const dispatchesBefore = bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents().filter(event => event.type === 'room/dispatch').length
+    const dispatchesBefore = roomEvents(bench.ctx.sessions.get(bench.sessionId)!).filter(event => event.type === 'room/dispatch').length
     const child = bench.ctx.sessions.get(SessionId('child-bill')) ?? bench.ctx.sessions.create(SessionId('child-bill'))
     selfRound(child, bench.sessionId, 'exec-self', started.executionId, '构建失败：缺依赖', 'failed')
     await tick()
     await bench.service.engine.idle()
-    const rows = bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents()
+    const rows = roomEvents(bench.ctx.sessions.get(bench.sessionId)!)
     const speech = rows.findLast(event => event.type === 'room/speech')
     expect(speech?.data).toMatchObject({ runId: 'execution:exec-self', continues: { taskStatus: 'failed', runId: started.runId } })
     expect(speech?.type === 'room/speech' ? speech.data.reportedTo : 'none').toBeUndefined()
@@ -834,14 +836,14 @@ describe('DispatchEngine (real composition)', () => {
     await preparedMemberOf(bench)
     const child = bench.ctx.sessions.create(SessionId('child-ada'))
     // The members-page composer's round started the task.
-    child.append('local-agent/execution', { phase: 'start', executionId: 'exec-page', caller: 'composer', operation: 'prompt',
+    appendRoomEvent(child, 'local-agent/execution', { phase: 'start', executionId: 'exec-page', caller: 'composer', operation: 'prompt',
       cause: { kind: 'human', sessionId: bench.sessionId, via: 'member-composer' }, parentSessionId: bench.sessionId, admittedAt: Date.now() } as never)
-    child.append('local-agent/execution', { phase: 'end', executionId: 'exec-page', outcome: 'done', turns: [], endedAt: Date.now() } as never)
+    appendRoomEvent(child, 'local-agent/execution', { phase: 'end', executionId: 'exec-page', outcome: 'done', turns: [], endedAt: Date.now() } as never)
     await tick()
     selfRound(child, bench.sessionId, 'exec-self', 'exec-page', '后台任务结果')
     await tick()
     await bench.service.engine.idle()
-    const rows = bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents()
+    const rows = roomEvents(bench.ctx.sessions.get(bench.sessionId)!)
     const speech = rows.findLast(event => event.type === 'room/speech')
     // The line points at the members-page round; no report anywhere.
     expect(speech?.data).toMatchObject({ runId: 'execution:exec-self', continues: { taskId: 'bash-build', runId: 'execution:exec-page' } })
@@ -881,9 +883,9 @@ describe('DispatchEngine (real composition)', () => {
     const state = await bench.service.getState({ sessionId: bench.sessionId })
     if (!state.ok) throw new Error('room unavailable')
     const billId = state.value.members.find(member => member.name === 'bill')!.id!
-    const facts = room.snapshotEvents().filter(event => event.type === 'room/background-task').map(event => event.data)
+    const facts = roomEvents(room).filter(event => event.type === 'room/background-task').map(event => event.data)
     expect(facts).toEqual([{ member: 'bill', memberId: billId, taskId: 'bash-deploy', label: '部署 canvas-novel 到 3080', state: 'lost', because: 'host-restart', startedByRunId: started.runId }])
-    const followUp = room.snapshotEvents().find(event => event.type === 'room/dispatch' && event.data.reportFor === `background-task:${billId}:bash-deploy`)
+    const followUp = roomEvents(room).find(event => event.type === 'room/dispatch' && event.data.reportFor === `background-task:${billId}:bash-deploy`)
     expect(followUp?.data).toMatchObject({ origin: 'report', followUpOf: started.runId, targets: ['ada'] })
     expect(bench.facade.resume.mock.calls.length).toBe(resumesBefore + 1)
     const back = bench.facade.resume.mock.calls.at(-1) as [string, string, string, ContentBlock[]]
@@ -894,8 +896,8 @@ describe('DispatchEngine (real composition)', () => {
     // Once per task: another pass (a second process, the startup load) writes nothing.
     await bench.service.recordLostBackgroundTasks(room, { force: true })
     await bench.service.engine.idle()
-    expect(room.snapshotEvents().filter(event => event.type === 'room/background-task')).toHaveLength(1)
-    expect(room.snapshotEvents().filter(event => event.type === 'room/dispatch' && event.data.reportFor?.startsWith('background-task:') === true)).toHaveLength(1)
+    expect(roomEvents(room).filter(event => event.type === 'room/background-task')).toHaveLength(1)
+    expect(roomEvents(room).filter(event => event.type === 'room/dispatch' && event.data.reportFor?.startsWith('background-task:') === true)).toHaveLength(1)
     expect(bench.facade.resume.mock.calls.length).toBe(resumesBefore + 1)
   })
 
@@ -924,11 +926,11 @@ describe('DispatchEngine (real composition)', () => {
     const room = bench.ctx.sessions.get(bench.sessionId)!
     const resumesBefore = bench.facade.resume.mock.calls.length
     reclaimedEvent(bench, ['bash-deploy'])
-    await vi.waitFor(() => expect(room.snapshotEvents().some(event => event.type === 'room/background-task')).toBe(true))
+    await vi.waitFor(() => expect(roomEvents(room).some(event => event.type === 'room/background-task')).toBe(true))
     await vi.waitFor(() => expect(bench.facade.resume.mock.calls.length).toBe(resumesBefore + 1))
     await bench.service.engine.idle()
-    const billId = room.snapshotEvents().flatMap(event => event.type === 'room/background-task' ? [event.data.memberId] : [])[0]!
-    expect(room.snapshotEvents().filter(event => event.type === 'room/background-task').map(event => event.data))
+    const billId = roomEvents(room).flatMap(event => event.type === 'room/background-task' ? [event.data.memberId] : [])[0]!
+    expect(roomEvents(room).filter(event => event.type === 'room/background-task').map(event => event.data))
       .toEqual([{ member: 'bill', memberId: billId, taskId: 'bash-deploy', label: '部署 canvas-novel 到 3080', state: 'lost', because: 'process-reclaimed', startedByRunId: started.runId }])
     const back = bench.facade.resume.mock.calls.at(-1) as [string, string, string, ContentBlock[]]
     expect(back[2]).toBe('child-ada')
@@ -944,8 +946,8 @@ describe('DispatchEngine (real composition)', () => {
     lostTasks(bench, startedBy => [{ id: 'bash-deploy', label: '部署 canvas-novel 到 3080', kind: 'shell', startedAt: now, state: 'lost', lostBecause: 'host-restart', startedBy }], started)
     await bench.service.recordLostBackgroundTasks(room, { force: true })
     await bench.service.engine.idle()
-    expect(room.snapshotEvents().filter(event => event.type === 'room/background-task')).toHaveLength(1)
-    expect(room.snapshotEvents().filter(event => event.type === 'room/dispatch' && event.data.reportFor?.startsWith('background-task:') === true)).toHaveLength(1)
+    expect(roomEvents(room).filter(event => event.type === 'room/background-task')).toHaveLength(1)
+    expect(roomEvents(room).filter(event => event.type === 'room/dispatch' && event.data.reportFor?.startsWith('background-task:') === true)).toHaveLength(1)
     expect(bench.facade.resume.mock.calls.length).toBe(resumesBefore + 1)
   })
 
@@ -960,17 +962,17 @@ describe('DispatchEngine (real composition)', () => {
     const started = billRun(bench)
     const read = lostTasks(bench, startedBy => [{ id: 'bash-deploy', label: '部署', kind: 'shell', startedAt: Date.now(), state: 'lost', lostBecause: 'process-reclaimed', startedBy }], started)
     const room = bench.ctx.sessions.get(bench.sessionId)!
-    const dispatchesBefore = room.snapshotEvents().filter(event => event.type === 'room/dispatch').length
+    const dispatchesBefore = roomEvents(room).filter(event => event.type === 'room/dispatch').length
     // Not a room: not loaded, not read.
     bench.ctx.sessions.create(SessionId('plain-session'), { meta: {} } as never)
     reclaimedEvent(bench, ['bash-deploy'], 'plain-session')
     await new Promise(resolve => setTimeout(resolve, 20))
     expect(read).not.toHaveBeenCalled()
     reclaimedEvent(bench, ['bash-deploy'])
-    await vi.waitFor(() => expect(room.snapshotEvents().some(event => event.type === 'room/background-task')).toBe(true))
+    await vi.waitFor(() => expect(roomEvents(room).some(event => event.type === 'room/background-task')).toBe(true))
     await bench.service.engine.idle()
-    expect(room.snapshotEvents().filter(event => event.type === 'room/background-task').map(event => event.data)).toMatchObject([{ member: 'bill', taskId: 'bash-deploy', because: 'process-reclaimed', startedByRunId: started.runId }])
-    expect(room.snapshotEvents().filter(event => event.type === 'room/dispatch')).toHaveLength(dispatchesBefore)
+    expect(roomEvents(room).filter(event => event.type === 'room/background-task').map(event => event.data)).toMatchObject([{ member: 'bill', taskId: 'bash-deploy', because: 'process-reclaimed', startedByRunId: started.runId }])
+    expect(roomEvents(room).filter(event => event.type === 'room/dispatch')).toHaveLength(dispatchesBefore)
   })
 
   it('a lost background task of human-dispatched work gets the timeline fact only', async () => {
@@ -984,11 +986,11 @@ describe('DispatchEngine (real composition)', () => {
     const started = billRun(bench)
     lostTasks(bench, startedBy => [{ id: 'bash-deploy', label: '部署', kind: 'shell', startedAt: Date.now(), state: 'lost', lostBecause: 'host-restart', startedBy }], started)
     const room = bench.ctx.sessions.get(bench.sessionId)!
-    const dispatchesBefore = room.snapshotEvents().filter(event => event.type === 'room/dispatch').length
+    const dispatchesBefore = roomEvents(room).filter(event => event.type === 'room/dispatch').length
     await bench.service.recordLostBackgroundTasks(room, { force: true })
     await bench.service.engine.idle()
-    expect(room.snapshotEvents().filter(event => event.type === 'room/background-task').map(event => event.data)).toMatchObject([{ member: 'bill', taskId: 'bash-deploy', startedByRunId: started.runId }])
-    expect(room.snapshotEvents().filter(event => event.type === 'room/dispatch')).toHaveLength(dispatchesBefore)
+    expect(roomEvents(room).filter(event => event.type === 'room/background-task').map(event => event.data)).toMatchObject([{ member: 'bill', taskId: 'bash-deploy', startedByRunId: started.runId }])
+    expect(roomEvents(room).filter(event => event.type === 'room/dispatch')).toHaveLength(dispatchesBefore)
   })
 
   it('the startup load brings in rooms whose members lost background tasks in this restart (read-only scan, since the lookback)', async () => {
@@ -1003,7 +1005,7 @@ describe('DispatchEngine (real composition)', () => {
     expect(await bench.service.loadInterruptedRooms()).toEqual([String(bench.sessionId)])
     expect(parents).toHaveBeenCalledWith(bench.service.engine.bootedAt - 24 * 3_600_000)
     const room = bench.ctx.sessions.get(bench.sessionId)!
-    expect(room.snapshotEvents().filter(event => event.type === 'room/background-task')).toHaveLength(1)
+    expect(roomEvents(room).filter(event => event.type === 'room/background-task')).toHaveLength(1)
   })
 
   it('a notify is delivered once and never reported back', async () => {
@@ -1186,7 +1188,7 @@ describe('DispatchEngine (real composition)', () => {
     await bench.service.postMessage({ sessionId: bench.sessionId, text: '@bill 快活' })
     await tick()
     await tick()
-    const events = () => bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents()
+    const events = () => roomEvents(bench.ctx.sessions.get(bench.sessionId)!)
     const speech = events().find(event => event.type === 'room/speech' && (event.data as { member: string }).member === 'bill')!
     const moves = events().filter(event => event.type === 'room/run-moved')
     // ada moved below bill's human message and again below bill's reply; bill never moves for its own reply.
@@ -1211,7 +1213,7 @@ describe('DispatchEngine (real composition)', () => {
     await bench.service.postMessage({ sessionId: bench.sessionId, text: '@ada 慢活' })
     await tick()
     await bench.service.postMessage({ sessionId: bench.sessionId, text: '@ada 另外一件' })
-    const events = bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents()
+    const events = roomEvents(bench.ctx.sessions.get(bench.sessionId)!)
     const message = events.findLast(event => event.type === 'user/message')!
     const dispatch = events.findLast(event => event.type === 'room/dispatch')!
     const move = events.findLast(event => event.type === 'room/run-moved')!
@@ -1231,7 +1233,7 @@ describe('DispatchEngine (real composition)', () => {
     bench.agent!.followup.mockImplementation((message: UserMessage) => {
       additions = bench.service.engine.directExtras.get(String(message.id))
       // The host's turn writes the human's message into the log, once.
-      room.append('user/message', message, { surfaceOp: 'append' })
+      appendRoomEvent(room, 'user/message', message, { surfaceOp: 'append' })
     })
     await bench.service.postMessage({ sessionId: bench.sessionId, text: '@dsh 总结一下进度' })
     await bench.service.engine.idle()
@@ -1243,7 +1245,7 @@ describe('DispatchEngine (real composition)', () => {
     expect(message.source).toEqual({ kind: 'user' })
     expect(textOf(message.content)).toBe('@dsh 总结一下进度')
     // The room wrote no copy: the only record of it is the turn's own.
-    expect(room.snapshotEvents().filter(event => event.type === 'user/message' && (event.data as { id?: string }).id === message.id)).toHaveLength(1)
+    expect(roomEvents(room).filter(event => event.type === 'user/message' && (event.data as { id?: string }).id === message.id)).toHaveLength(1)
     // The room's own agent sends with room_message, not the CLI bridge tool;
     // the briefing never repeats the human's words.
     expect(additions).toContain('【房间简报】')
@@ -1259,7 +1261,7 @@ describe('DispatchEngine (real composition)', () => {
         runs: [{ member: 'dsh', state: 'done' }],
       },
     })
-    expect(bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents().some(event => event.type === 'room/speech')).toBe(false)
+    expect(roomEvents(bench.ctx.sessions.get(bench.sessionId)!).some(event => event.type === 'room/speech')).toBe(false)
   })
 
   it('fails loud when the room agent is not live', async () => {
@@ -1323,7 +1325,7 @@ describe('DispatchEngine (real composition)', () => {
     bench.facade.start.mockImplementation(async () => settledRun('child-1', '搞定'))
     await bench.service.invite({ sessionId: bench.sessionId, provider: 'kimi', name: 'ada', firstTask: '干活' })
     await bench.service.engine.idle()
-    const edges = bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents()
+    const edges = roomEvents(bench.ctx.sessions.get(bench.sessionId)!)
       .filter(event => event.type === 'room/run-state')
       .map(event => event.data as { state: string; startedAt: number })
     expect(edges.map(edge => edge.state)).toEqual(['running', 'done'])
@@ -1335,7 +1337,7 @@ describe('DispatchEngine (real composition)', () => {
     bench.facade.start.mockResolvedValue(settledRun('child-partial', 'Partial answer\n@dsh do not relay', stopReason))
     await bench.service.invite({ sessionId: bench.sessionId, provider: 'kimi', name: 'ada', firstTask: 'Long task' })
     await bench.service.engine.idle()
-    const events = bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents()
+    const events = roomEvents(bench.ctx.sessions.get(bench.sessionId)!)
     expect(events.find(event => event.type === 'room/speech')?.data).toMatchObject({
       member: 'ada', text: 'Partial answer\n@dsh do not relay', childSessionId: 'child-partial',
       interrupted: stopReason === 'aborted' ? 'cancelled' : 'failed',
@@ -1366,10 +1368,10 @@ describe('DispatchEngine (real composition)', () => {
     flight.resolve({ output: [], stopReason: 'aborted' })
     await bench.service.engine.idle()
     const session = bench.ctx.sessions.get(bench.sessionId)!
-    const edges = session.snapshotEvents().filter(event => event.type === 'room/run-state')
+    const edges = roomEvents(session).filter(event => event.type === 'room/run-state')
     // Exactly running + cancelled: the engine's settle saw the cancel edge and no-oped.
     expect(edges.map(event => (event.data as { state: string }).state)).toEqual(['running', 'cancelled'])
-    expect(session.snapshotEvents().some(event => event.type === 'room/speech')).toBe(false)
+    expect(roomEvents(session).some(event => event.type === 'room/speech')).toBe(false)
     // The cancelled run settled its delivery as cancelled.
     const state = await bench.service.getState({ sessionId: bench.sessionId })
     expect(state).toMatchObject({ ok: true, value: { deliveries: [{ status: 'cancelled' }] } })
@@ -1381,7 +1383,7 @@ describe('coordinator routing and durable deliveries', () => {
   async function preparedMember(bench: Bench, name = 'ada') {
     await bench.service.invite({ sessionId: bench.sessionId, provider: 'kimi', name })
     const session = bench.ctx.sessions.get(bench.sessionId)!
-    session.append('room/member-updated', { name, childSessionId: SessionId(`child-${name}`) })
+    appendRoomEvent(session, 'room/member-updated', { name, childSessionId: SessionId(`child-${name}`) })
     bench.localAgentStub['memberConfiguration'] = () => ({ status: 'idle' })
     bench.localAgentStub['canCoordinateRoom'] = () => true
     const state = await bench.service.getState({ sessionId: bench.sessionId })
@@ -1399,7 +1401,7 @@ describe('coordinator routing and durable deliveries', () => {
     expect(bench.facade.resume).toHaveBeenCalledTimes(1)
     expect(textOf(bench.facade.resume.mock.calls[0]![3])).toBe('/compact')
     expect(bench.facade.resume.mock.calls[0]![4]).toMatchObject({ operation: 'compact' })
-    const events = bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents()
+    const events = roomEvents(bench.ctx.sessions.get(bench.sessionId)!)
     expect(events.some(event => event.type === 'room/speech' && (event.data as { member: string }).member === 'ada')).toBe(false)
     expect(events.some(event => event.type === 'room/member-compacted')).toBe(true)
     bench.facade.resume.mockImplementation(async () => settledRun('child-ada', 'answer'))
@@ -1550,9 +1552,9 @@ describe('coordinator routing and durable deliveries', () => {
     await bench.service.postMessage({ sessionId: bench.sessionId, text: '请让d s h' })
     await vi.waitFor(() => expect(bench.facade.resume).toHaveBeenCalledTimes(1))
     const session = bench.ctx.sessions.get(bench.sessionId)!
-    const original = session.snapshotEvents().findLast(event => event.type === 'user/message')!
+    const original = roomEvents(session).findLast(event => event.type === 'user/message')!
     // message-tools: the edited bubble replaces the original, then a trigger wakes the room agent.
-    session.append('user/message', createUserMessage({ content: [{ type: 'text', text: '请让dsh打声招呼' }], source: { kind: 'message-tools', op: 'edit' } as never }),
+    appendRoomEvent(session, 'user/message', createUserMessage({ content: [{ type: 'text', text: '请让dsh打声招呼' }], source: { kind: 'message-tools', op: 'edit' } as never }),
       { surfaceOp: { op: 'replace', startSeq: original.seq, endSeq: original.seq }, sourceEventSeqs: [original.seq] } as never)
     const trigger = createUserMessage({ content: [{ type: 'text', text: '(用户编辑了上一条消息，请按编辑后的内容重新回答)' }], source: { kind: 'message-tools', op: 'edit-trigger' } as never })
     bench.facade.resume.mockImplementation(async () => settledRun('child-ada', 'answer'))
@@ -1608,7 +1610,7 @@ describe('coordinator routing and durable deliveries', () => {
     await bench.service.engine.idle()
     expect(bench.agent!.followup).toHaveBeenCalledTimes(1)
     const session = bench.ctx.sessions.get(bench.sessionId)!
-    expect(session.snapshotEvents().filter(event => event.type === 'room/dispatch' && event.data.reportFor !== undefined)).toHaveLength(1)
+    expect(roomEvents(session).filter(event => event.type === 'room/dispatch' && event.data.reportFor !== undefined)).toHaveLength(1)
     await bench.service.engine.recover(session)
     await bench.service.engine.idle()
     expect(bench.agent!.followup).toHaveBeenCalledTimes(1)
@@ -1635,7 +1637,7 @@ describe('coordinator routing and durable deliveries', () => {
     expect(bench.facade.start).toHaveBeenCalledTimes(1)
     expect(bench.facade.resume).toHaveBeenCalledTimes(1)
     expect(await bench.service.getState({ sessionId: bench.sessionId })).toMatchObject({ ok: true, value: { runs: [{ member: 'renamed', state: 'done' }] } })
-    expect(bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents().filter(event => event.type === 'room/speech').map(event => event.data.member)).toEqual(['renamed', 'renamed'])
+    expect(roomEvents(bench.ctx.sessions.get(bench.sessionId)!).filter(event => event.type === 'room/speech').map(event => event.data.member)).toEqual(['renamed', 'renamed'])
   })
 
   it('keeps a queued native turn unstarted until durable provider admission and excludes queue time', async () => {
@@ -1670,7 +1672,7 @@ describe('coordinator routing and durable deliveries', () => {
       clock.mockReturnValue(4050)
       finish.resolve({ output: [{ type: 'text', text: 'actual reply' }], stopReason: 'completed' })
       await bench.service.engine.idle()
-      const speech = bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents().find(event => event.type === 'room/speech')
+      const speech = roomEvents(bench.ctx.sessions.get(bench.sessionId)!).find(event => event.type === 'room/speech')
       expect(speech?.data).toMatchObject({ durationMs: 50, text: 'actual reply' })
     } finally { clock.mockRestore() }
   })
@@ -1711,7 +1713,7 @@ describe('coordinator routing and durable deliveries', () => {
     const originalFlush = bench.ctx.sessions.flush.bind(bench.ctx.sessions)
     let delayed = false
     const flush = vi.spyOn(bench.ctx.sessions, 'flush').mockImplementation(async target => {
-      const last = target.snapshotEvents().at(-1)
+      const last = roomEvents(target).at(-1)
       if (!delayed && last?.type === 'room/speech' && last.data.text === 'first own output') {
         delayed = true
         olderFlushEntered.resolve()
@@ -1757,7 +1759,7 @@ describe('coordinator routing and durable deliveries', () => {
     expect(await bench.service.getState({ sessionId: bench.sessionId })).toMatchObject({ ok: true, value: {
       deliveries: [{ status: 'done' }, { status: 'cancelled' }],
     } })
-    const outcomes = session.snapshotEvents().filter(event => event.type === 'room/delivery-state' && event.data.state === 'done')
+    const outcomes = roomEvents(session).filter(event => event.type === 'room/delivery-state' && event.data.state === 'done')
     expect(outcomes[0]?.data).toMatchObject({ text: 'first own output' })
     expect(bench.service.engine.hasPending(session, 'ada')).toBe(false)
     flush.mockRestore()
@@ -1866,7 +1868,7 @@ describe('coordinator routing and durable deliveries', () => {
     await expect(call('alice', 'postMessage', request)).rejects.toMatchObject({ code: 'remote-access/denied' })
     await expect(call('bob', 'getState', { sessionId: bench.sessionId })).resolves.toMatchObject({ ok: true })
     await bench.service.engine.idle()
-    const sources = bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents()
+    const sources = roomEvents(bench.ctx.sessions.get(bench.sessionId)!)
       .filter(event => event.type === 'user/message').map(event => event.data.source)
     expect(sources).toEqual(['alice', 'bob'].map(subject => ({ kind: 'user', principal: { kind: 'room-test-participant', subject } })))
     expect(bench.facade.resume).toHaveBeenCalledTimes(2)
@@ -1896,7 +1898,7 @@ describe('coordinator routing and durable deliveries', () => {
     expect(results[2]).toEqual({ ok: false, error: { code: 'request-conflict' } })
     expect(await bob.postMessage({ ...request, requestId: 'bob-request', principal: { kind: 'owner' } } as typeof request)).toMatchObject({ ok: true })
     await bench.service.engine.idle()
-    const messages = bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents().filter(event => event.type === 'user/message')
+    const messages = roomEvents(bench.ctx.sessions.get(bench.sessionId)!).filter(event => event.type === 'user/message')
     expect(messages.map(event => event.data.source)).toEqual([
       { kind: 'user', principal: { kind: 'room-test-participant', subject: 'alice' } },
       { kind: 'user', principal: { kind: 'room-test-participant', subject: 'bob' } },
@@ -1913,7 +1915,7 @@ describe('coordinator routing and durable deliveries', () => {
     const receipts = await Promise.all(Array.from({ length: 5 }, () => bench.service.postMessage(request)))
     expect(receipts.every(receipt => JSON.stringify(receipt) === JSON.stringify(receipts[0]))).toBe(true)
     await bench.service.engine.idle()
-    const events = bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents()
+    const events = roomEvents(bench.ctx.sessions.get(bench.sessionId)!)
     expect(events.filter(event => event.type === 'user/message')).toHaveLength(1)
     expect(events.filter(event => event.type === 'room/dispatch')).toHaveLength(1)
     expect(bench.facade.resume).toHaveBeenCalledOnce()
@@ -1944,7 +1946,7 @@ describe('coordinator routing and durable deliveries', () => {
     expect(bench.facade.resume).not.toHaveBeenCalled()
     expect(await bench.service.postMessage(request)).toMatchObject({ ok: true })
     await bench.service.engine.idle()
-    const events = bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents()
+    const events = roomEvents(bench.ctx.sessions.get(bench.sessionId)!)
     expect(events.filter(event => event.type === 'room/dispatch' && event.data.id === request.requestId)).toHaveLength(1)
     expect(events.filter(event => event.type === 'user/message')).toHaveLength(1)
     expect(bench.facade.resume).toHaveBeenCalledOnce()
@@ -2087,24 +2089,24 @@ describe('coordinator routing and durable deliveries', () => {
     bench.facade.resume.mockImplementation(async () => settledRun('child-ada', 'done'))
     const session = bench.ctx.sessions.get(bench.sessionId)!
     // The manual path (M9's 重启后自动继续 off).
-    session.append('room/settings', { autoContinueAfterRestart: false })
-    const started = session.append('room/dispatch', { id: 'crashed', targets: ['ada'], targetIds: [member.id!], origin: 'human', text: 'side effect' })
+    appendRoomEvent(session, 'room/settings', { autoContinueAfterRestart: false })
+    const started = appendRoomEvent(session, 'room/dispatch', { id: 'crashed', targets: ['ada'], targetIds: [member.id!], origin: 'human', text: 'side effect' })
     const id = `${started.seq}:${member.id}`
-    session.append('room/delivery-state', { id, dispatchSeq: started.seq, memberId: member.id!, state: 'running' })
-    session.append('room/run-state', { member: 'ada', runId: id, state: 'running', startedAt: Date.now() })
-    session.append('room/dispatch', { id: 'queued', targets: ['ada'], targetIds: [member.id!], origin: 'human', text: 'next' })
-    const before = session.snapshotEvents().length
+    appendRoomEvent(session, 'room/delivery-state', { id, dispatchSeq: started.seq, memberId: member.id!, state: 'running' })
+    appendRoomEvent(session, 'room/run-state', { member: 'ada', runId: id, state: 'running', startedAt: Date.now() })
+    appendRoomEvent(session, 'room/dispatch', { id: 'queued', targets: ['ada'], targetIds: [member.id!], origin: 'human', text: 'next' })
+    const before = roomEvents(session).length
     expect(await bench.service.getState({ sessionId: bench.sessionId })).toMatchObject({ ok: true, value: {
       deliveries: [{ status: 'cancelled', endedBy: 'restart' }, { status: 'queued' }],
       runs: [{ member: 'ada', state: 'cancelled', endedBy: 'restart' }],
     } })
-    expect(session.snapshotEvents()).toHaveLength(before)
+    expect(roomEvents(session)).toHaveLength(before)
     await bench.service.engine.recover(session)
     await bench.service.engine.idle()
     await bench.service.engine.recover(session)
     await bench.service.engine.idle()
     expect(bench.facade.resume).not.toHaveBeenCalled()
-    expect(session.snapshotEvents().filter(event => event.type === 'room/delivery-state' && event.data.id === id).map(event => [event.data.state, event.data.endedBy])).toEqual([['running', undefined], ['cancelled', 'restart']])
+    expect(roomEvents(session).filter(event => event.type === 'room/delivery-state' && event.data.id === id).map(event => [event.data.state, event.data.endedBy])).toEqual([['running', undefined], ['cancelled', 'restart']])
     // The human's 全部继续: the continue message first, then what queued behind it.
     expect(await bench.service.continueInterrupted({ sessionId: bench.sessionId, runIds: [id] })).toEqual({ ok: true, value: { continued: 1 } })
     await bench.service.engine.idle()
@@ -2121,36 +2123,36 @@ describe('restart recovery through the core ledger (restart-recovery consolidati
     const member = await preparedMemberOf(bench)
     const stub = bench.localAgentStub as ReturnType<typeof withRunEntry>
     const room = bench.ctx.sessions.get(bench.sessionId)!
-    if (options.autoContinue !== true) room.append('room/settings', { autoContinueAfterRestart: false })
-    const first = room.append('room/dispatch', { id: 'crashed', targets: ['ada'], targetIds: [member.id!], origin: 'human', text: '有副作用的一轮' })
+    if (options.autoContinue !== true) appendRoomEvent(room, 'room/settings', { autoContinueAfterRestart: false })
+    const first = appendRoomEvent(room, 'room/dispatch', { id: 'crashed', targets: ['ada'], targetIds: [member.id!], origin: 'human', text: '有副作用的一轮' })
     const id = `${first.seq}:${member.id}`
-    room.append('room/delivery-state', { id, dispatchSeq: first.seq, memberId: member.id!, state: 'running' })
-    room.append('room/run-state', { member: 'ada', runId: id, state: 'running', startedAt: Date.now() - 5_000, childSessionId: SessionId('child-ada'), executionId: 'exec-1' })
-    const second = room.append('room/dispatch', { id: 'queued', targets: ['ada'], targetIds: [member.id!], origin: 'human', text: '下一条' })
+    appendRoomEvent(room, 'room/delivery-state', { id, dispatchSeq: first.seq, memberId: member.id!, state: 'running' })
+    appendRoomEvent(room, 'room/run-state', { member: 'ada', runId: id, state: 'running', startedAt: Date.now() - 5_000, childSessionId: SessionId('child-ada'), executionId: 'exec-1' })
+    const second = appendRoomEvent(room, 'room/dispatch', { id: 'queued', targets: ['ada'], targetIds: [member.id!], origin: 'human', text: '下一条' })
     bench.facade.resume.mockImplementation(async (_parent: string, _provider: string, child: string) => settledRun(child, '收到'))
     return { bench, member, stub, room, id, nextId: `${second.seq}:${member.id}` }
   }
   const deliveryEdges = (room: { snapshotEvents(): readonly SessionEvent[] }, id: string) =>
-    room.snapshotEvents().flatMap(event => event.type === 'room/delivery-state' && event.data.id === id ? [event.data.state] : [])
+    roomEvents(room).flatMap(event => event.type === 'room/delivery-state' && event.data.id === id ? [event.data.state] : [])
 
   it('an execution the core closed as interrupted reads 被重启打断; recovery journals it once, reports nothing, resubmits nothing while the round is open', async () => {
     const { bench, stub, room, id, nextId } = await crashed()
     stub.seedLedgerRow('child-ada', { id: 'exec-1', key: id, caller: 'room', status: 'cancelled', interrupted: 'restart' })
-    const before = room.snapshotEvents().length
-    expect(bench.service.engine.view(bench.sessionId, replay(room.snapshotEvents()))).toMatchObject({
+    const before = roomEvents(room).length
+    expect(bench.service.engine.view(bench.sessionId, replay(roomEvents(room)))).toMatchObject({
       deliveries: [{ id, status: 'cancelled', endedBy: 'restart' }, { id: nextId, status: 'queued' }],
       runs: [{ member: 'ada', state: 'cancelled', endedBy: 'restart' }],
     })
-    expect(room.snapshotEvents()).toHaveLength(before)
+    expect(roomEvents(room)).toHaveLength(before)
     await bench.service.engine.recover(room)
     await bench.service.engine.idle()
     await bench.service.engine.recover(room)
     await bench.service.engine.idle()
     expect(bench.facade.resume).not.toHaveBeenCalled()
     expect(deliveryEdges(room, id)).toEqual(['running', 'cancelled'])
-    expect(room.snapshotEvents().filter(event => event.type === 'room/delivery-state' && event.data.id === id).at(-1)?.data).toMatchObject({ endedBy: 'restart', text: RESTART_INTERRUPTED_TEXT })
-    expect(room.snapshotEvents().filter(event => event.type === 'room/run-state').at(-1)?.data).toMatchObject({ state: 'cancelled', endedBy: 'restart', executionId: 'exec-1' })
-    expect(room.snapshotEvents().some(event => event.type === 'room/dispatch' && event.data.origin === 'report')).toBe(false)
+    expect(roomEvents(room).filter(event => event.type === 'room/delivery-state' && event.data.id === id).at(-1)?.data).toMatchObject({ endedBy: 'restart', text: RESTART_INTERRUPTED_TEXT })
+    expect(roomEvents(room).filter(event => event.type === 'room/run-state').at(-1)?.data).toMatchObject({ state: 'cancelled', endedBy: 'restart', executionId: 'exec-1' })
+    expect(roomEvents(room).some(event => event.type === 'room/dispatch' && event.data.origin === 'report')).toBe(false)
     expect(deliveryEdges(room, nextId)).toEqual([])
   })
 
@@ -2166,8 +2168,8 @@ describe('restart recovery through the core ledger (restart-recovery consolidati
   it('a legacy journal (`uncertain` edge, restart-failed card) is rewritten once on recovery; an outcome a human once reconciled in the core stays that outcome', async () => {
     const { bench, stub, room, id, member } = await crashed()
     const dispatchSeq = Number(id.split(':', 1)[0])
-    room.append('room/delivery-state', { id, dispatchSeq, memberId: member.id!, state: 'uncertain', error: DELIVERY_UNKNOWN_TEXT })
-    room.append('room/run-state', { member: 'ada', runId: id, startedAt: Date.now() - 5_000, state: 'failed', error: RESTART_UNKNOWN_TEXT, childSessionId: SessionId('child-ada'), executionId: 'exec-1' })
+    appendRoomEvent(room, 'room/delivery-state', { id, dispatchSeq, memberId: member.id!, state: 'uncertain', error: DELIVERY_UNKNOWN_TEXT })
+    appendRoomEvent(room, 'room/run-state', { member: 'ada', runId: id, startedAt: Date.now() - 5_000, state: 'failed', error: RESTART_UNKNOWN_TEXT, childSessionId: SessionId('child-ada'), executionId: 'exec-1' })
     stub.seedLedgerRow('child-ada', { id: 'exec-1', key: id, caller: 'room', status: 'cancelled', interrupted: 'restart' })
     expect(await bench.service.getState({ sessionId: bench.sessionId })).toMatchObject({ ok: true, value: { runs: [{ state: 'cancelled', endedBy: 'restart' }] } })
     await bench.service.engine.recover(room)
@@ -2177,7 +2179,7 @@ describe('restart recovery through the core ledger (restart-recovery consolidati
 
     const other = await crashed()
     const otherSeq = Number(other.id.split(':', 1)[0])
-    other.room.append('room/delivery-state', { id: other.id, dispatchSeq: otherSeq, memberId: other.member.id!, state: 'uncertain', error: DELIVERY_UNKNOWN_TEXT })
+    appendRoomEvent(other.room, 'room/delivery-state', { id: other.id, dispatchSeq: otherSeq, memberId: other.member.id!, state: 'uncertain', error: DELIVERY_UNKNOWN_TEXT })
     other.stub.seedLedgerRow('child-ada', { id: 'exec-1', key: other.id, caller: 'room', status: 'done', error: '看过会话：做完了', reconciledAt: Date.now() })
     await other.bench.service.engine.recover(other.room)
     await other.bench.service.engine.idle()
@@ -2219,18 +2221,18 @@ describe('restart recovery through the core ledger (restart-recovery consolidati
     await preparedMemberOf(bench)
     const stub = bench.localAgentStub as ReturnType<typeof withRunEntry>
     const room = bench.ctx.sessions.get(bench.sessionId)!
-    room.append('room/run-state', { member: 'ada', runId: 'execution:exec-tool', state: 'running', startedAt: Date.now() - 5_000, childSessionId: SessionId('child-ada'), executionId: 'exec-tool' })
+    appendRoomEvent(room, 'room/run-state', { member: 'ada', runId: 'execution:exec-tool', state: 'running', startedAt: Date.now() - 5_000, childSessionId: SessionId('child-ada'), executionId: 'exec-tool' })
     stub.seedLedgerRow('child-ada', { id: 'exec-tool', key: 'input-7', caller: 'composer', status: 'cancelled', interrupted: 'restart', text: '页面输入' })
     expect(await bench.service.getState({ sessionId: bench.sessionId })).toMatchObject({ ok: true, value: {
       runs: [{ member: 'ada', state: 'cancelled', endedBy: 'restart' }],
       executions: [{ id: 'execution:exec-tool', state: 'cancelled', endedBy: 'restart' }],
     } })
     await bench.service.engine.recover(room)
-    const edges = () => room.snapshotEvents().flatMap(event => event.type === 'room/run-state' && event.data.runId === 'execution:exec-tool' ? [event.data.state] : [])
+    const edges = () => roomEvents(room).flatMap(event => event.type === 'room/run-state' && event.data.runId === 'execution:exec-tool' ? [event.data.state] : [])
     expect(edges()).toEqual(['running', 'cancelled'])
     await bench.service.engine.recover(room)
     expect(edges()).toEqual(['running', 'cancelled'])
-    expect(room.snapshotEvents().some(event => event.type === 'room/delivery-state')).toBe(false)
+    expect(roomEvents(room).some(event => event.type === 'room/delivery-state')).toBe(false)
     // Not the room's round: nothing for the banner either.
     const state = await bench.service.getState({ sessionId: bench.sessionId })
     if (!state.ok) throw new Error('room unavailable')
@@ -2243,7 +2245,7 @@ describe('restart recovery through the core ledger (restart-recovery consolidati
     await bench.service.engine.recover(room)
     await bench.service.postMessage({ sessionId: bench.sessionId, text: '@ada 换个思路' })
     await bench.service.engine.idle()
-    const human = room.snapshotEvents().findLast(event => event.type === 'room/dispatch')
+    const human = roomEvents(room).findLast(event => event.type === 'room/dispatch')
     expect(human?.data).toMatchObject({ origin: 'human', continues: [id] })
     expect(bench.facade.resume).toHaveBeenCalledTimes(2)
     const prompt = textOf(bench.facade.resume.mock.calls[0]![3])
@@ -2263,24 +2265,24 @@ describe('restart recovery through the core ledger (restart-recovery consolidati
     const member = await preparedMemberOf(bench)
     const stub = bench.localAgentStub as ReturnType<typeof withRunEntry>
     const room = bench.ctx.sessions.get(bench.sessionId)!
-    room.append('room/settings', { autoContinueAfterRestart: false })
+    appendRoomEvent(room, 'room/settings', { autoContinueAfterRestart: false })
     const state0 = await bench.service.getState({ sessionId: bench.sessionId })
     if (!state0.ok) throw new Error('room unavailable')
     const mainId = state0.value.members.find(entry => entry.kind === 'main-agent')!.id!
-    const first = room.append('room/dispatch', { id: 'from-coordinator', targets: ['ada'], targetIds: [member.id!], origin: 'coordinator', kind: 'task', from: mainId, replyTo: mainId, text: '有副作用的一轮' })
+    const first = appendRoomEvent(room, 'room/dispatch', { id: 'from-coordinator', targets: ['ada'], targetIds: [member.id!], origin: 'coordinator', kind: 'task', from: mainId, replyTo: mainId, text: '有副作用的一轮' })
     const id = `${first.seq}:${member.id}`
-    room.append('room/delivery-state', { id, dispatchSeq: first.seq, memberId: member.id!, state: 'running' })
-    room.append('room/run-state', { member: 'ada', runId: id, state: 'running', startedAt: Date.now() - 5_000, childSessionId: SessionId('child-ada'), executionId: 'exec-1' })
-    const second = room.append('room/dispatch', { id: 'queued', targets: ['ada'], targetIds: [member.id!], origin: 'human', text: '下一条' })
+    appendRoomEvent(room, 'room/delivery-state', { id, dispatchSeq: first.seq, memberId: member.id!, state: 'running' })
+    appendRoomEvent(room, 'room/run-state', { member: 'ada', runId: id, state: 'running', startedAt: Date.now() - 5_000, childSessionId: SessionId('child-ada'), executionId: 'exec-1' })
+    const second = appendRoomEvent(room, 'room/dispatch', { id: 'queued', targets: ['ada'], targetIds: [member.id!], origin: 'human', text: '下一条' })
     stub.seedLedgerRow('child-ada', { id: 'exec-1', key: id, caller: 'room', status: 'cancelled', interrupted: 'restart' })
     bench.facade.resume.mockImplementation(async (_parent: string, _provider: string, child: string) => settledRun(child, '收到'))
     await bench.service.engine.recover(room)
     await bench.service.engine.idle()
     // Nothing reached the coordinator while the round was interrupted.
-    expect(room.snapshotEvents().some(event => event.type === 'room/dispatch' && event.data.origin === 'report')).toBe(false)
+    expect(roomEvents(room).some(event => event.type === 'room/dispatch' && event.data.origin === 'report')).toBe(false)
     expect(await bench.service.stopInterrupted({ sessionId: bench.sessionId, runIds: [id] })).toEqual({ ok: true, value: { continued: 1 } })
     await bench.service.engine.idle()
-    const reports = room.snapshotEvents().filter(event => event.type === 'room/dispatch' && event.data.origin === 'report' && event.data.reportFor === id)
+    const reports = roomEvents(room).filter(event => event.type === 'room/dispatch' && event.data.origin === 'report' && event.data.reportFor === id)
     expect(reports.map(event => event.type === 'room/dispatch' ? event.data.text : '')).toEqual([RESTART_STOPPED_TEXT])
     expect(deliveryEdges(room, `${second.seq}:${member.id}`)).toEqual(['running', 'done'])
     const state = await bench.service.getState({ sessionId: bench.sessionId })
@@ -2299,12 +2301,12 @@ describe('restart: the room continues interrupted rounds itself (M9)', () => {
     const member = await preparedMemberOf(bench)
     const stub = bench.localAgentStub as ReturnType<typeof withRunEntry>
     const room = bench.ctx.sessions.get(bench.sessionId)!
-    const first = room.append('room/dispatch', { id: 'crashed', targets: ['ada'], targetIds: [member.id!], origin: 'human', text: '有副作用的一轮',
+    const first = appendRoomEvent(room, 'room/dispatch', { id: 'crashed', targets: ['ada'], targetIds: [member.id!], origin: 'human', text: '有副作用的一轮',
       ...options.via === undefined ? {} : { via: options.via, continues: ['0:earlier'] } })
     const id = `${first.seq}:${member.id}`
-    room.append('room/delivery-state', { id, dispatchSeq: first.seq, memberId: member.id!, state: 'running' })
-    room.append('room/run-state', { member: 'ada', runId: id, state: 'running', startedAt: Date.now() - 5_000, childSessionId: SessionId('child-ada'), executionId: 'exec-1' })
-    const second = room.append('room/dispatch', { id: 'queued', targets: ['ada'], targetIds: [member.id!], origin: 'human', text: '下一条' })
+    appendRoomEvent(room, 'room/delivery-state', { id, dispatchSeq: first.seq, memberId: member.id!, state: 'running' })
+    appendRoomEvent(room, 'room/run-state', { member: 'ada', runId: id, state: 'running', startedAt: Date.now() - 5_000, childSessionId: SessionId('child-ada'), executionId: 'exec-1' })
+    const second = appendRoomEvent(room, 'room/dispatch', { id: 'queued', targets: ['ada'], targetIds: [member.id!], origin: 'human', text: '下一条' })
     stub.seedLedgerRow('child-ada', { id: 'exec-1', key: id, caller: 'room', status: 'cancelled', interrupted: 'restart' })
     bench.facade.resume.mockImplementation(async (_parent: string, _provider: string, child: string) => settledRun(child, '核对过了，接着做完'))
     return { bench, member, stub, room, id, nextId: `${second.seq}:${member.id}` }
@@ -2312,7 +2314,7 @@ describe('restart: the room continues interrupted rounds itself (M9)', () => {
   /** The room's live access (every mutation, a cold room's load, getState when a round waits): recovery, then auto-continue. */
   const access = (bench: Bench) => (bench.service as unknown as { ensureLive(id: SessionId): Promise<unknown> }).ensureLive(bench.sessionId)
   const autoDispatches = (room: { snapshotEvents(): readonly SessionEvent[] }) =>
-    room.snapshotEvents().flatMap(event => event.type === 'room/dispatch' && event.data.via === 'auto-continue' ? [event] : [])
+    roomEvents(room).flatMap(event => event.type === 'room/dispatch' && event.data.via === 'auto-continue' ? [event] : [])
   const view = async (bench: Bench) => {
     const state = await bench.service.getState({ sessionId: bench.sessionId })
     if (!state.ok) throw new Error('room unavailable')
@@ -2321,7 +2323,7 @@ describe('restart: the room continues interrupted rounds itself (M9)', () => {
 
   it('on (the default): recovery twice, concurrent and repeated, sends the continue message once, from the room', async () => {
     const { bench, stub, room, id, nextId } = await crashed()
-    expect(replay(room.snapshotEvents()).settings?.autoContinueAfterRestart).toBe(true)
+    expect(replay(roomEvents(room)).settings?.autoContinueAfterRestart).toBe(true)
     await Promise.all([access(bench), access(bench)])
     await access(bench)
     await bench.service.engine.idle()
@@ -2337,16 +2339,16 @@ describe('restart: the room continues interrupted rounds itself (M9)', () => {
     expect(more).toEqual([])
     expect(dispatch!.data).toMatchObject({ origin: 'human', via: 'auto-continue', continues: [id], targets: ['ada'], text: RESTART_CONTINUE_TEXT })
     // The lost round closed as 被重启打断 (the core had closed it already).
-    expect(room.snapshotEvents().filter(event => event.type === 'room/delivery-state' && event.data.id === id).at(-1)?.data).toMatchObject({ state: 'cancelled', endedBy: 'restart' })
+    expect(roomEvents(room).filter(event => event.type === 'room/delivery-state' && event.data.id === id).at(-1)?.data).toMatchObject({ state: 'cancelled', endedBy: 'restart' })
     const ledger = (stub['readMemberInbox'] as (child: string) => { messages: Array<{ id: string; status: string }> })('child-ada').messages
     expect(ledger.find(row => row.id === 'exec-1')).toMatchObject({ status: 'cancelled' })
-    expect(room.snapshotEvents().filter(event => event.type === 'room/delivery-state' && event.data.id === nextId).at(-1)?.data).toMatchObject({ state: 'done' })
+    expect(roomEvents(room).filter(event => event.type === 'room/delivery-state' && event.data.id === nextId).at(-1)?.data).toMatchObject({ state: 'done' })
     // The round's cause is the restart hand-off.
     const run = stub['run'] as ReturnType<typeof vi.fn>
     // (A queued delivery resubmitted while in flight is the same execution: two keys, two rounds.)
     expect(new Set(run.mock.calls.map(call => (call[0] as { key: string }).key)).size).toBe(2)
     expect((run.mock.calls[0]![0] as { cause?: unknown }).cause).toEqual({ kind: 'restart', sessionId: String(bench.sessionId) })
-    expect(executionFacts(room.snapshotEvents(), bench.sessionId, dispatch!.seq).cause).toEqual({ kind: 'restart', sessionId: String(bench.sessionId) })
+    expect(executionFacts(roomEvents(room), bench.sessionId, dispatch!.seq).cause).toEqual({ kind: 'restart', sessionId: String(bench.sessionId) })
     // Nothing is left for the human.
     expect(interruptedRounds(await view(bench))).toEqual([])
     expect((await view(bench)).continued).toEqual([id])
@@ -2380,7 +2382,7 @@ describe('restart: the room continues interrupted rounds itself (M9)', () => {
     // The human's button: the same message, with `continues` (no `via`).
     await bench.service.postMessage({ sessionId: bench.sessionId, text: RESTART_CONTINUE_TEXT, targets: ['ada'], continues: [id, 'not-a-round'] })
     await bench.service.engine.idle()
-    const human = room.snapshotEvents().findLast(event => event.type === 'room/dispatch')
+    const human = roomEvents(room).findLast(event => event.type === 'room/dispatch')
     expect(human?.data).toMatchObject({ origin: 'human', continues: [id] })
     expect((human?.data as { via?: string }).via).toBeUndefined()
     // The continuation, then the message that waited behind the round.
@@ -2415,7 +2417,7 @@ describe('restart: the room continues interrupted rounds itself (M9)', () => {
 
   it('a round the human already continued is never continued again by the room', async () => {
     const { bench, room, id } = await crashed()
-    room.append('room/settings', { autoContinueAfterRestart: false })
+    appendRoomEvent(room, 'room/settings', { autoContinueAfterRestart: false })
     await bench.service.postMessage({ sessionId: bench.sessionId, text: RESTART_CONTINUE_TEXT, targets: ['ada'], continues: [id] })
     await bench.service.engine.idle()
     await bench.service.setSettings({ sessionId: bench.sessionId, autoContinueAfterRestart: true })
@@ -2465,9 +2467,9 @@ describe('restart: the room continues interrupted rounds itself (M9)', () => {
   async function journaledBeforeBoot(crash: Awaited<ReturnType<typeof crashed>>): Promise<void> {
     const { bench, room, id, member } = crash
     const dispatchSeq = Number(id.split(':', 1)[0])
-    room.append('room/delivery-state', { id, dispatchSeq, memberId: member.id!, state: 'uncertain', error: DELIVERY_UNKNOWN_TEXT })
-    const run = replay(room.snapshotEvents()).runs.find(entry => entry.runId === id)!
-    room.append('room/run-state', { member: 'ada', runId: id, startedAt: run.startedAt, state: 'failed', error: RESTART_UNKNOWN_TEXT, childSessionId: SessionId('child-ada'), executionId: 'exec-1' })
+    appendRoomEvent(room, 'room/delivery-state', { id, dispatchSeq, memberId: member.id!, state: 'uncertain', error: DELIVERY_UNKNOWN_TEXT })
+    const run = replay(roomEvents(room)).runs.find(entry => entry.runId === id)!
+    appendRoomEvent(room, 'room/run-state', { member: 'ada', runId: id, startedAt: run.startedAt, state: 'failed', error: RESTART_UNKNOWN_TEXT, childSessionId: SessionId('child-ada'), executionId: 'exec-1' })
     await new Promise(resolve => setTimeout(resolve, 5))
     bench.service.engine.bootedAt = Date.now()
   }
@@ -2489,7 +2491,7 @@ describe('restart: the room continues interrupted rounds itself (M9)', () => {
     // The human's 全部继续: the continue message, then what waited behind the round.
     expect(await bench.service.continueInterrupted({ sessionId: bench.sessionId, runIds: [id] })).toEqual({ ok: true, value: { continued: 1 } })
     await bench.service.engine.idle()
-    expect(room.snapshotEvents().findLast(event => event.type === 'room/dispatch')?.data).toMatchObject({ origin: 'human', continues: [id], text: RESTART_CONTINUE_TEXT })
+    expect(roomEvents(room).findLast(event => event.type === 'room/dispatch')?.data).toMatchObject({ origin: 'human', continues: [id], text: RESTART_CONTINUE_TEXT })
     expect(bench.facade.resume).toHaveBeenCalledTimes(2)
     expect(autoDispatches(room)).toEqual([])
   })
@@ -2500,7 +2502,7 @@ describe('restart: the room continues interrupted rounds itself (M9)', () => {
     await access(bench)
     await access(bench)
     await bench.service.engine.idle()
-    const edge = room.snapshotEvents().find(event => event.type === 'room/delivery-state' && event.data.id === id && event.data.endedBy === 'restart')
+    const edge = roomEvents(room).find(event => event.type === 'room/delivery-state' && event.data.id === id && event.data.endedBy === 'restart')
     expect(edge!.time).toBeGreaterThanOrEqual(bench.service.engine.bootedAt)
     expect(autoDispatches(room)).toHaveLength(1)
     expect(autoDispatches(room)[0]!.data).toMatchObject({ continues: [id] })
@@ -2513,12 +2515,12 @@ describe('restart: the room continues interrupted rounds itself (M9)', () => {
     await journaledBeforeBoot(crash)
     // bob's round was running when THIS restart cut it off: recovery journals it now.
     await bench.service.invite({ sessionId: bench.sessionId, provider: 'kimi', name: 'bob' })
-    room.append('room/member-updated', { name: 'bob', childSessionId: SessionId('child-bob') })
-    const bob = replay(room.snapshotEvents()).members.find(entry => entry.name === 'bob')!
-    const bobDispatch = room.append('room/dispatch', { id: 'bob-crashed', targets: ['bob'], targetIds: [bob.id!], origin: 'human', text: 'bob 的一轮' })
+    appendRoomEvent(room, 'room/member-updated', { name: 'bob', childSessionId: SessionId('child-bob') })
+    const bob = replay(roomEvents(room)).members.find(entry => entry.name === 'bob')!
+    const bobDispatch = appendRoomEvent(room, 'room/dispatch', { id: 'bob-crashed', targets: ['bob'], targetIds: [bob.id!], origin: 'human', text: 'bob 的一轮' })
     const bobId = `${bobDispatch.seq}:${bob.id}`
-    room.append('room/delivery-state', { id: bobId, dispatchSeq: bobDispatch.seq, memberId: bob.id!, state: 'running' })
-    room.append('room/run-state', { member: 'bob', runId: bobId, state: 'running', startedAt: Date.now() - 5_000, childSessionId: SessionId('child-bob'), executionId: 'exec-bob' })
+    appendRoomEvent(room, 'room/delivery-state', { id: bobId, dispatchSeq: bobDispatch.seq, memberId: bob.id!, state: 'running' })
+    appendRoomEvent(room, 'room/run-state', { member: 'bob', runId: bobId, state: 'running', startedAt: Date.now() - 5_000, childSessionId: SessionId('child-bob'), executionId: 'exec-bob' })
     stub.seedLedgerRow('child-bob', { id: 'exec-bob', key: bobId, caller: 'room', status: 'cancelled', interrupted: 'restart' })
     await access(bench)
     await access(bench)
@@ -2551,7 +2553,7 @@ describe('restart: the room continues interrupted rounds itself (M9)', () => {
     expect(interruptedRounds(await view(paused.bench))).toMatchObject([{ member: 'ada', blocked: 'queue-paused' }])
 
     const room = await crashed()
-    room.room.append('room/settings', { paused: true })
+    appendRoomEvent(room.room, 'room/settings', { paused: true })
     await access(room.bench)
     await room.bench.service.engine.idle()
     expect(room.bench.facade.resume).not.toHaveBeenCalled()
@@ -2567,10 +2569,10 @@ describe('restart: rooms nobody opens are loaded once at host start (M10)', () =
     const member = await preparedMemberOf(bench)
     const stub = bench.localAgentStub as ReturnType<typeof withRunEntry>
     const room = bench.ctx.sessions.get(bench.sessionId)!
-    const first = room.append('room/dispatch', { id: 'crashed', targets: ['ada'], targetIds: [member.id!], origin: 'human', text: '有副作用的一轮' })
+    const first = appendRoomEvent(room, 'room/dispatch', { id: 'crashed', targets: ['ada'], targetIds: [member.id!], origin: 'human', text: '有副作用的一轮' })
     const id = `${first.seq}:${member.id}`
-    room.append('room/delivery-state', { id, dispatchSeq: first.seq, memberId: member.id!, state: 'running' })
-    room.append('room/run-state', { member: 'ada', runId: id, state: 'running', startedAt: Date.now() - 5_000, childSessionId: SessionId('child-ada'), executionId: 'exec-1' })
+    appendRoomEvent(room, 'room/delivery-state', { id, dispatchSeq: first.seq, memberId: member.id!, state: 'running' })
+    appendRoomEvent(room, 'room/run-state', { member: 'ada', runId: id, state: 'running', startedAt: Date.now() - 5_000, childSessionId: SessionId('child-ada'), executionId: 'exec-1' })
     stub.seedLedgerRow('child-ada', { id: 'exec-1', key: id, caller: 'room', status: 'cancelled', interrupted: 'restart' })
     bench.facade.resume.mockImplementation(async (_parent: string, _provider: string, child: string) => settledRun(child, '核对过了'))
     const parents = vi.fn(() => [String(bench.sessionId), 'not-a-session', String(bench.sessionId)])
@@ -2579,7 +2581,7 @@ describe('restart: rooms nobody opens are loaded once at host start (M10)', () =
     return { bench, room, id, parents, ensureLive }
   }
   const autoDispatches = (room: { snapshotEvents(): readonly SessionEvent[] }) =>
-    room.snapshotEvents().flatMap(event => event.type === 'room/dispatch' && event.data.via === 'auto-continue' ? [event] : [])
+    roomEvents(room).flatMap(event => event.type === 'room/dispatch' && event.data.via === 'auto-continue' ? [event] : [])
 
   it('finds the room through the core, loads it once (duplicates and non-rooms skipped), and the room continues ada once', async () => {
     const { bench, room, id, parents, ensureLive } = await crashed()
@@ -2598,14 +2600,14 @@ describe('restart: rooms nobody opens are loaded once at host start (M10)', () =
 
   it('a room with 重启后自动继续 off, or a paused room, is not loaded; the human decides as before', async () => {
     const off = await crashed()
-    off.room.append('room/settings', { autoContinueAfterRestart: false })
+    appendRoomEvent(off.room, 'room/settings', { autoContinueAfterRestart: false })
     expect(await off.bench.service.loadInterruptedRooms()).toEqual([])
     expect(off.ensureLive).not.toHaveBeenCalled()
     expect(autoDispatches(off.room)).toEqual([])
     expect(off.bench.facade.resume).not.toHaveBeenCalled()
 
     const paused = await crashed()
-    paused.room.append('room/settings', { paused: true })
+    appendRoomEvent(paused.room, 'room/settings', { paused: true })
     expect(await paused.bench.service.loadInterruptedRooms()).toEqual([])
     expect(paused.ensureLive).not.toHaveBeenCalled()
   })
@@ -2697,17 +2699,17 @@ describe('held-report releases on room entry (restart-recovery R1)', () => {
       id: SessionId(child), localAgent: undefined, dispose: async () => {},
       result: long.promise,
     }))
-    room.append('room/dispatch', { id: 'long', targets: ['ada'], targetIds: [member.id!], origin: 'human', text: '长任务' })
+    appendRoomEvent(room, 'room/dispatch', { id: 'long', targets: ['ada'], targetIds: [member.id!], origin: 'human', text: '长任务' })
     await bench.service.engine.recover(room)
     await vi.waitFor(() => expect(bench.facade.resume).toHaveBeenCalledOnce())
-    const dsh = replay(room.snapshotEvents()).members.find(entry => entry.name === 'dsh')!
+    const dsh = replay(roomEvents(room)).members.find(entry => entry.name === 'dsh')!
     /** A report from dsh held for ada (the gate's hold, as the journal records it). */
     const hold = (text: string): number => {
-      const held = room.append('room/dispatch', { id: `held-${text}`, origin: 'report', targets: ['ada'], targetIds: [member.id!], text, held: true, reportFor: `1:${dsh.id!}`, hop: 2 })
-      room.append('room/report-gate', { dispatchSeq: held.seq, memberId: member.id!, member: 'ada', verdict: 'hold', reason: 'model' })
+      const held = appendRoomEvent(room, 'room/dispatch', { id: `held-${text}`, origin: 'report', targets: ['ada'], targetIds: [member.id!], text, held: true, reportFor: `1:${dsh.id!}`, hop: 2 })
+      appendRoomEvent(room, 'room/report-gate', { dispatchSeq: held.seq, memberId: member.id!, member: 'ada', verdict: 'hold', reason: 'model' })
       return held.seq
     }
-    const releases = () => room.snapshotEvents().flatMap(event => event.type === 'room/dispatch' && event.data.releases !== undefined ? [event] : [])
+    const releases = () => roomEvents(room).flatMap(event => event.type === 'room/dispatch' && event.data.releases !== undefined ? [event] : [])
     const finish = async () => {
       long.resolve({ output: [{ type: 'text', text: '好了' }], stopReason: 'completed' })
       await bench.service.engine.idle()
@@ -2735,13 +2737,13 @@ describe('held-report releases on room entry (restart-recovery R1)', () => {
     const { bench, member, stub, room, hold, releases, finish } = await busyAda()
     const first = hold('交付完成')
     for (let copy = 0; copy < 5; copy++) {
-      room.append('room/dispatch', { id: `old-${copy}`, origin: 'report', targets: ['ada'], targetIds: [member.id!], text: `（以上 1 条回报一直等着交给你：#m${first}。）`, releases: [first], releaseReason: 'restart', hop: 1 })
+      appendRoomEvent(room, 'room/dispatch', { id: `old-${copy}`, origin: 'report', targets: ['ada'], targetIds: [member.id!], text: `（以上 1 条回报一直等着交给你：#m${first}。）`, releases: [first], releaseReason: 'restart', hop: 1 })
     }
     const [kept, ...duplicates] = releases()
     await bench.service.engine.recover(room)
     await bench.service.engine.recover(room)
     expect(releases()).toHaveLength(5)
-    const last = (seq: number) => room.snapshotEvents().filter(event => event.type === 'room/delivery-state' && event.data.dispatchSeq === seq).at(-1)?.data
+    const last = (seq: number) => roomEvents(room).filter(event => event.type === 'room/delivery-state' && event.data.dispatchSeq === seq).at(-1)?.data
     for (const duplicate of duplicates) expect(last(duplicate.seq)).toMatchObject({ state: 'cancelled', text: '重复的提醒' })
     expect(last(kept!.seq)).toBeUndefined()
     // Only the kept one reached the core.
@@ -2779,27 +2781,27 @@ describe('queue editing and execution steering', () => {
     const { bench, room, finish } = await runningMember()
     try {
       await bench.service.postMessage({ sessionId: bench.sessionId, text: '@ada 排队改文本' })
-      const row = replay(room.snapshotEvents()).deliveries!.find(delivery => delivery.text === '排队改文本')!
+      const row = replay(roomEvents(room)).deliveries!.find(delivery => delivery.text === '排队改文本')!
       expect(row.preview).toBe('@ada 排队改文本')
       expect(await bench.service.updateDelivery({ sessionId: bench.sessionId, dispatchSeq: row.dispatchSeq, memberId: row.memberId, action: { kind: 'edit', text: '@ada 这条取消' } }))
         .toEqual({ ok: true, value: { outcome: 'updated' } })
-      expect(replay(room.snapshotEvents()).deliveries!.find(delivery => delivery.id === row.id)).toMatchObject({ status: 'queued', text: '@ada 这条取消', preview: '@ada 这条取消' })
+      expect(replay(roomEvents(room)).deliveries!.find(delivery => delivery.id === row.id)).toMatchObject({ status: 'queued', text: '@ada 这条取消', preview: '@ada 这条取消' })
       expect(await bench.service.updateDelivery({ sessionId: bench.sessionId, dispatchSeq: row.dispatchSeq, memberId: row.memberId, action: { kind: 'remove' } }))
         .toEqual({ ok: true, value: { outcome: 'updated' } })
-      expect(replay(room.snapshotEvents()).deliveries!.find(delivery => delivery.id === row.id)?.status).toBe('cancelled')
-      expect(room.snapshotEvents().find(event => event.seq === row.dispatchSeq)?.data).toMatchObject({ text: '排队改文本' })
+      expect(replay(roomEvents(room)).deliveries!.find(delivery => delivery.id === row.id)?.status).toBe('cancelled')
+      expect(roomEvents(room).find(event => event.seq === row.dispatchSeq)?.data).toMatchObject({ text: '排队改文本' })
     } finally {
       await finish()
     }
     expect(bench.facade.resume).toHaveBeenCalledOnce()
-    expect(room.snapshotEvents().filter(event => event.type === 'room/speech')).toHaveLength(1)
+    expect(roomEvents(room).filter(event => event.type === 'room/speech')).toHaveLength(1)
   })
 
   it('joins a queued delivery once, keeps the original run, and reconciles recovery by steerOf', async () => {
     const { bench, room, execution, active, finish } = await runningMember()
     try {
       await bench.service.postMessage({ sessionId: bench.sessionId, text: '@ada 排队改文本' })
-      const row = replay(room.snapshotEvents()).deliveries!.find(delivery => delivery.text === '排队改文本')!
+      const row = replay(roomEvents(room)).deliveries!.find(delivery => delivery.text === '排队改文本')!
       await bench.service.updateDelivery({ sessionId: bench.sessionId, dispatchSeq: row.dispatchSeq, memberId: row.memberId, action: { kind: 'edit', text: '@ada 现在插话' } })
       const steerExecution = vi.fn(async (request: { executionId: string }) => ({ kind: 'accepted' as const, executionId: request.executionId, settled: active.settled }))
       bench.localAgentStub['steerExecution'] = steerExecution
@@ -2808,23 +2810,23 @@ describe('queue editing and execution steering', () => {
         .toEqual([{ ok: true, value: { outcome: 'steered' } }, { ok: true, value: { outcome: 'steered' } }])
       expect(steerExecution).toHaveBeenCalledOnce()
       expect(steerExecution.mock.calls[0]![0]).toMatchObject({ executionId: execution.executionId, parentSessionId: bench.sessionId, childSessionId: 'child-ada', key: row.id })
-      const state = replay(room.snapshotEvents())
+      const state = replay(roomEvents(room))
       expect(state.deliveries!.find(delivery => delivery.id === row.id)).toMatchObject({ status: 'running', preview: '@ada 现在插话', steerOf: { runId: execution.id, executionId: execution.executionId } })
       expect(state.executions).toHaveLength(1)
-      expect(room.snapshotEvents().filter(event => event.type === 'room/speech')).toHaveLength(0)
+      expect(roomEvents(room).filter(event => event.type === 'room/speech')).toHaveLength(0)
 
       const restored = new DispatchEngine(bench.ctx)
-      const cold = restored.view(String(room.id), replay(room.snapshotEvents()))
+      const cold = restored.view(String(room.id), replay(roomEvents(room)))
       expect(cold.deliveries!.find(delivery => delivery.id === row.id)?.status).toBe('running')
       expect(restored.behindCore(String(room.id), cold)).toBe(false)
       await restored.recover(room)
-      expect(room.snapshotEvents().filter(event => event.type === 'room/run-state')).toHaveLength(1)
+      expect(roomEvents(room).filter(event => event.type === 'room/run-state')).toHaveLength(1)
     } finally {
       await finish()
     }
-    expect(replay(room.snapshotEvents()).deliveries!.find(delivery => delivery.id === replay(room.snapshotEvents()).deliveries!.at(-1)!.id)?.status).toBe('done')
-    expect(room.snapshotEvents().filter(event => event.type === 'room/run-state')).toHaveLength(2)
-    expect(room.snapshotEvents().filter(event => event.type === 'room/speech')).toHaveLength(1)
+    expect(replay(roomEvents(room)).deliveries!.find(delivery => delivery.id === replay(roomEvents(room)).deliveries!.at(-1)!.id)?.status).toBe('done')
+    expect(roomEvents(room).filter(event => event.type === 'room/run-state')).toHaveLength(2)
+    expect(roomEvents(room).filter(event => event.type === 'room/speech')).toHaveLength(1)
     expect(bench.facade.resume).toHaveBeenCalledOnce()
   })
 
@@ -2833,7 +2835,7 @@ describe('queue editing and execution steering', () => {
     try {
       bench.localAgentStub['steerExecution'] = vi.fn(async (request: { executionId: string }) => ({ kind: 'unsupported' as const, executionId: request.executionId }))
       await bench.service.postMessage({ sessionId: bench.sessionId, text: '@ada 只能排队', delivery: 'steer' })
-      const row = replay(room.snapshotEvents()).deliveries!.at(-1)!
+      const row = replay(roomEvents(room)).deliveries!.at(-1)!
       expect(row).toMatchObject({ status: 'queued', preview: '@ada 只能排队' })
       expect(row.steerOf).toBeUndefined()
       expect(bench.facade.resume).toHaveBeenCalledOnce()
@@ -2841,7 +2843,7 @@ describe('queue editing and execution steering', () => {
       await finish()
     }
     expect(bench.facade.resume).toHaveBeenCalledTimes(2)
-    expect(room.snapshotEvents().filter(event => event.type === 'room/speech')).toHaveLength(2)
+    expect(roomEvents(room).filter(event => event.type === 'room/speech')).toHaveLength(2)
   })
 
   it('uses the native agent steer for a running DSH coordinator instead of another followup', async () => {
@@ -2869,8 +2871,8 @@ describe('queue editing and execution steering', () => {
     const native = Object.assign(bench.agent!, { status: 'running', steer: vi.fn(), inject: vi.fn() })
     bench.ctx.provide('remoteAccess', { decide: () => ({ kind: 'deny' }) } as never)
     const room = bench.ctx.sessions.get(bench.sessionId)!
-    const member = replay(room.snapshotEvents()).members.find(entry => entry.name === 'dsh')!
-    const dispatch = room.append('room/dispatch', {
+    const member = replay(roomEvents(room)).members.find(entry => entry.name === 'dsh')!
+    const dispatch = appendRoomEvent(room, 'room/dispatch', {
       id: 'revoked-steer', targets: ['dsh'], targetIds: [member.id!], origin: 'human', text: '请改方向',
       authority: { principal: JSON.stringify({ kind: 'room-test-participant', subject: 'alice' }), action: 'room/postMessage', sessionId: bench.sessionId, args: '{}' },
     })

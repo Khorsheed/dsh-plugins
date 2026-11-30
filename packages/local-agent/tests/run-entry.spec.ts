@@ -8,6 +8,7 @@
  * test releases it — so queue order and the absence of concurrent rounds are
  * observable.
  */
+import { localAgentEventOf, localAgentEvents } from '../src/session-records.ts'
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -22,7 +23,7 @@ import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-j
 import type { SubagentActivationSpec, SubagentResult, SubagentRun, SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { ToolExecutionInput } from '@deepseek-ai/dsh-tools'
 import * as localAgent from '../src/index.ts'
@@ -38,7 +39,7 @@ const TYPE = 'local-agent/execution'
 
 type Record_ = LocalAgentExecutionStartEvent | LocalAgentExecutionEndEvent
 const records = (events: readonly SessionEvent[]): Record_[] =>
-  events.filter(event => event.type === TYPE).map(event => event.data as Record_)
+  events.map(localAgentEventOf).filter(event => event.type === TYPE).map(event => event.data as Record_)
 
 interface Round {
   readonly kind: 'fresh' | 'resume'
@@ -102,7 +103,7 @@ async function mount(homes = mkdtempSync(join(tmpdir(), 'run-entry-homes-')), st
       if (intent.kind === 'fresh') child.append('subagent/descriptor', { version: 1, mode: 'one-shot', provider: PROVIDER, label: 'Fake' } as never)
       running += 1
       maxRunning = Math.max(maxRunning, running)
-      const turn = child.snapshotEvents().filter(event => event.type === 'turn/start').length + 1
+      const turn = localAgentEvents(child).filter(event => event.type === 'turn/start').length + 1
       openMirrorTurn(child, turn, 'exec')
       let settle!: (result: SubagentResult) => void
       const result = new Promise<SubagentResult>((resolve) => { settle = resolve })
@@ -410,7 +411,7 @@ describe('admitSelf: a round the member\'s CLI opened itself (member-self-starte
   function heldFollow(h: Awaited<ReturnType<typeof mount>>, childSessionId: string) {
     let finish!: (stop?: SubagentResult['stopReason']) => void
     const follow = vi.fn(({ session }: { session: Session }) => {
-      const turn = session.snapshotEvents().filter(event => event.type === 'turn/start').length + 1
+      const turn = localAgentEvents(session).filter(event => event.type === 'turn/start').length + 1
       openMirrorTurn(session, turn, 'live')
       return new Promise<SubagentResult>((resolve) => {
         finish = (stop = 'completed') => {

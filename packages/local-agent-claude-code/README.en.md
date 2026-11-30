@@ -38,7 +38,7 @@ Handing work to Claude Code happens in a mode that grants delegation, such as "å
 
 ## Compatibility
 
-Needs DSH 0.2.0-rc.1 or later; verified on 0.2.1-rc.5. A live turn accepts mid-turn steering; one-shot exec rounds keep FIFO queueing.
+Needs DSH 0.2.3-alpha.3 or later; verified on 0.2.3-alpha.3. A live turn accepts mid-turn steering; one-shot exec rounds keep FIFO queueing.
 
 ## For developers
 

@@ -60,7 +60,7 @@ export function MobileSubmissionFocus({ useConversation, useSession, useProjecti
   const receipts = useConversation(s => JSON.stringify(acceptedMessages((s.views as { get(key: string): unknown }).get('chat'))))
   const inbox = useProjection('inbox') as unknown as MobileInboxState | undefined
   const queue = useMemo(() => queuedRows(inbox), [inbox])
-  const controller = useRef<SubmissionFocus>()
+  const controller = useRef<SubmissionFocus>(undefined)
   useEffect(() => { const focus = new SubmissionFocus(document); controller.current = focus; return () => focus.dispose() }, [])
   useEffect(() => { controller.current?.update([...JSON.parse(receipts) as Receipt[], ...queue.map(row => ({ id: `queue:${row.id}`, text: textOf(row.content) }))]) }, [receipts, queue])
   return null

@@ -130,10 +130,11 @@ describe('cancellable model downloads', () => {
     const address = server.address()
     expect(address).not.toBeNull()
     const abort = new AbortController()
-    setTimeout(() => { abort.abort(new Error('cancel download')) }, 50)
     const part = join(root, 'model.part')
     try {
-      await expect(fetchWithResume(`http://127.0.0.1:${String(address!.port)}/model`, part, { bytes: 2 }, () => {}, abort.signal)).rejects.toThrow()
+      await expect(fetchWithResume(`http://127.0.0.1:${String(address!.port)}/model`, part, { bytes: 2 }, got => {
+        if (got === 1) abort.abort(new Error('cancel download'))
+      }, abort.signal)).rejects.toThrow()
       expect(await readFile(part, 'utf8')).toBe('a')
     } finally {
       server.closeAllConnections()

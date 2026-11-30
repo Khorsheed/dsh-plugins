@@ -6,6 +6,7 @@ import type {} from '@khorsheed/dsh-asset-manager/remote'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { UiSessionStatus } from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import assetManagerRemote from '@khorsheed/dsh-asset-manager/remote'
 import { followerHostOf, registerDestinationCards, releaseInteraction, startNavFollower } from '@khorsheed/dsh-client-ui-agent-nav/src/client/index.ts'
@@ -35,12 +36,7 @@ interface ConversationDrafts {
   createDrafts?(sessionId: SessionId, files: readonly File[]): readonly { id: unknown }[]
   releaseDraftAttachments?(drafts: readonly { id: unknown }[]): void
 }
-interface SessionActivity {
-  sessionStatus?: {
-    getSnapshot(): import('@deepseek-ai/dsh-client-ui-session/client').SessionStatusSnapshot
-    subscribe(listener: () => void): () => void
-  }
-}
+type SessionActivity = Pick<UiSessionStatus, 'getSnapshot' | 'subscribe'>
 
 export async function apply(ctx: Context): Promise<() => Promise<void>> {
   const disposers: Array<() => Promise<void>> = []
@@ -61,6 +57,11 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   }
   const followerHost = followerHostOf(name => (ctx.get.bind(ctx) as (key: string) => unknown)(name))
   if (followerHost !== undefined) ctx.effect(() => startNavFollower(followerHost, { kinds: [ASSET_KIND], open: destination => { go(destination.params as unknown as AssetNavParams) } }), 'asset-manager: destination follower')
+  let sessionActivity: SessionActivity | undefined
+  ctx.inject(['uiSession.sessionStatus'], statusCtx => {
+    sessionActivity = statusCtx.get('uiSession.sessionStatus')
+    statusCtx.effect(() => () => { sessionActivity = undefined }, 'asset-manager: session status')
+  })
   const face = (sessionId: SessionId) => ({
     dashboard: (portfolioId?: string, institution?: string) => remote.dashboard({ ...(portfolioId === undefined ? {} : { portfolioId }), ...(institution === undefined ? {} : { institution }) }),
     performance: (portfolioId: string) => remote.performance({ portfolioId }),
@@ -97,10 +98,10 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     saveProfile: (profile: Omit<import('../types.ts').AssetProfile, 'updatedAt'>) => remote.saveProfile(profile),
     readAttachment: (ref: import('../types.ts').AssetAttachmentRef) => remote.readAttachment(ref),
     isSessionRunning: (): boolean => {
-      try { return (ctx.get('uiSession') as SessionActivity | undefined)?.sessionStatus?.getSnapshot().get(sessionId)?.running === true } catch { return false }
+      try { return sessionActivity?.getSnapshot().get(sessionId)?.running === true } catch { return false }
     },
     watchSessionRunning: (listener: () => void): (() => void) => {
-      try { return (ctx.get('uiSession') as SessionActivity | undefined)?.sessionStatus?.subscribe(listener) ?? (() => undefined) } catch { return () => undefined }
+      try { return sessionActivity?.subscribe(listener) ?? (() => undefined) } catch { return () => undefined }
     },
     sendPhotos: (files: readonly File[], text: string): boolean => {
       const input = inputFor(sessionId)

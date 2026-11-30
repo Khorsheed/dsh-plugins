@@ -3,15 +3,18 @@ import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { LocalFileSystem } from '@deepseek-ai/dsh-fs-local'
 import { applyHunks, parsePatch } from '@deepseek-ai/dsh-fs-patch'
-import { ToolCallId } from '@deepseek-ai/dsh-llm'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { ToolCallId } from '@deepseek-ai/dsh-llm/types'
 import { PtcRuntime } from '@deepseek-ai/dsh-ptc-runtime'
 import type { PtcRunRequest, PtcRunResult, PtcRunSpec } from '@deepseek-ai/dsh-ptc-runtime'
 import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
-import * as PtcToolExecutor from '@deepseek-ai/dsh-tool-executor-ptc'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
+import * as PtcToolRegistry from '@deepseek-ai/dsh-tool-registry-ptc'
 import * as ToolFs from '@deepseek-ai/dsh-tool-fs'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
+import { ToolStep } from '@deepseek-ai/dsh-tools/pipeline'
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -48,7 +51,7 @@ class ApplyPatchRuntime extends PtcRuntime {
     const applyPatch = request.bindings.find(binding => binding.global === 'tools')?.functions.apply_patch
     if (applyPatch === undefined) throw new Error('missing apply_patch binding')
     const value = await applyPatch({ input: PATCH })
-    return { logs: [], value }
+    return { output: [{ type: 'text', text: JSON.stringify(value) }], value }
   }
 }
 
@@ -61,21 +64,23 @@ describe.each(['native', 'ptc'] as const)('%s apply_patch integration', mode => 
     const ctx = new Context()
     try {
       provideWorkingDirectoryFixture(ctx, dir)
+      await ctx.plugin(SessionProjectionRegistry).await()
       await ctx.plugin(SystemPrompt)
       await ctx.plugin(ToolRuntime)
       await ctx.plugin(LocalFileSystem, { cwd: dir })
       await ctx.plugin(ToolFs, { applyPatch: true })
       if (mode === 'ptc') await ctx.plugin(ApplyPatchRuntime)
-      await ctx.plugin(mode === 'native' ? NativeToolExecutor : PtcToolExecutor)
+      await ctx.plugin(mode === 'native' ? NativeToolRegistry : PtcToolRegistry)
       const session = Session.create(SessionId(`file-preview-patch-${mode}`))
       const agent = { ctx, session } as Agent
       const name = mode === 'native' ? 'apply_patch' : 'run_code'
       const args = mode === 'native' ? { input: PATCH } : { code: 'apply the file patch', description: 'Exercise all patch operations' }
-      const callId = ToolCallId(`file-preview-patch-${mode}`)
+      const callId = brandString<ToolCallId>(`file-preview-patch-${mode}`)
       const batch = await ctx.tools.execute({
         calls: [{ type: 'tool-call', id: callId, name, arguments: JSON.stringify(args) }],
         signal: new AbortController().signal,
         agent,
+        toolStep: ToolStep.capture(ctx.tools, agent),
         log: { turn: 3, step: 2 },
       })
       expect(batch.results[0]?.result).toMatchObject({ isError: false })

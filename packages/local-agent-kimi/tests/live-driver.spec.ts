@@ -16,7 +16,7 @@ import { PassThrough, Readable } from 'node:stream'
 import { Context } from '@deepseek-ai/cordis'
 import { Session, SessionId } from '@deepseek-ai/dsh-session'
 import type { SubprocessHandle, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
-import { ExecutionRecorder, executionOutcome, LocalAgentStreams } from '@khorsheed/dsh-local-agent'
+import { localAgentEvents, ExecutionRecorder, executionOutcome, LocalAgentStreams } from '@khorsheed/dsh-local-agent'
 import type { LocalAgentExecutionCause } from '@khorsheed/dsh-local-agent/types'
 import type { SubagentResult } from '@deepseek-ai/dsh-subagent'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -376,7 +376,7 @@ function roundSpec(m: Mount, child: Session, over: { resume?: { cliSessionId: st
  * late result's second pair at the same coordinates also passes.
  */
 function expectStepBoundaries(child: Session): void {
-  const events = child.snapshotEvents()
+  const events = localAgentEvents(child)
   const boundaries = events.filter(event => event.type === 'step/start' || event.type === 'step/end')
   const content = events.filter(event =>
     event.type === 'assistant/message' || event.type === 'tool/call' || event.type === 'tool/result')
@@ -417,7 +417,7 @@ describe('kimi live driver rounds', () => {
     Object.assign(m.ctx.sessions, { get: () => child })
     Object.assign(m.ctx.localAgent, {
       syncChildSession: async () => {
-        const captured = structuredClone(child.snapshotEvents())
+        const captured = structuredClone(localAgentEvents(child))
         await new Promise(resolve => setTimeout(resolve, 5))
         durable = captured
       },
@@ -426,7 +426,7 @@ describe('kimi live driver rounds', () => {
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     expect((await run.result).stopReason).toBe('completed')
     expect(durable.at(-1)?.type).toBe('turn/end')
-    expect(durable).toEqual(child.snapshotEvents())
+    expect(durable).toEqual(localAgentEvents(child))
     await m.driver.disposeAll()
   })
 
@@ -504,7 +504,7 @@ describe('kimi live driver rounds', () => {
     ].map(row => JSON.stringify(row)).join('\n') + '\n')
     fake.resolvePrompt({ stopReason: 'end_turn' })
     expect((await run.result).stopReason).toBe('completed')
-    const events = child.snapshotEvents()
+    const events = localAgentEvents(child)
     // The text messages fold at their reserved steps; the tool's native
     // lifecycle (advertisement, call, result) folds between them at its own
     // reserved step.
@@ -538,7 +538,7 @@ describe('kimi live driver rounds', () => {
     } }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     expect((await run.result).stopReason).toBe('completed')
-    const answers = child.snapshotEvents().filter(event => event.type === 'assistant/message' && JSON.stringify(event.data.message.content).includes('hello'))
+    const answers = localAgentEvents(child).filter(event => event.type === 'assistant/message' && JSON.stringify(event.data.message.content).includes('hello'))
     expect(answers).toHaveLength(1)
     expect(answers[0]!.data).toMatchObject({ usage: { inputTokens: 10, outputTokens: 4 } })
     await m.driver.disposeAll()
@@ -571,7 +571,7 @@ describe('kimi live driver rounds', () => {
     } }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     expect((await run.result).stopReason).toBe('completed')
-    const answers = child.snapshotEvents().filter(event => event.type === 'assistant/message' && JSON.stringify(event.data.message.content).includes('hello'))
+    const answers = localAgentEvents(child).filter(event => event.type === 'assistant/message' && JSON.stringify(event.data.message.content).includes('hello'))
     expect(answers).toHaveLength(1)
     expect(answers[0]!.data).toMatchObject({ usage: { inputTokens: 3304, outputTokens: 1973, cacheReadTokens: 66048 } })
     await m.driver.disposeAll()
@@ -608,7 +608,7 @@ describe('kimi live driver rounds', () => {
     expect(settled).toBe(false)
     expect((await run.result).stopReason).toBe('completed')
     expect(prompts.join('')).toContain('/compact')
-    const events = child.snapshotEvents()
+    const events = localAgentEvents(child)
     expect(events.filter(event => event.type === 'turn/start')).toHaveLength(0)
     expect(events.filter(event => event.type === 'local-agent/compaction').map(event => event.data)).toEqual([expect.objectContaining({
       source: 'manual', outcome: 'completed', provider: 'kimi-cli', summary: '用户要求记住数字 4271。',
@@ -638,7 +638,7 @@ describe('kimi live driver rounds', () => {
     } }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     expect((await run.result).stopReason).toBe('completed')
-    const events = child.snapshotEvents()
+    const events = localAgentEvents(child)
     expect(events.filter(event => event.type === 'local-agent/compaction').map(event => event.data)).toEqual([expect.objectContaining({
       source: 'auto', outcome: 'completed', provider: 'kimi-cli', summary: '前情提要', afterTokens: 30_000, contextWindow: 262_144,
     })])
@@ -659,7 +659,7 @@ describe('kimi live driver rounds', () => {
     m.queueChild(new FakeAcpServer({ turn: () => { writeKimiWire(m.homeDir, 'acp-session-1', '建个文件', 'hello'); return { chunks: ['hello'] } } }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     expect((await run.result).stopReason).toBe('completed')
-    const events = child.snapshotEvents()
+    const events = localAgentEvents(child)
     // Live output rides the browser channel only: a reserved step is not open
     // in the log yet, and a checkpoint there would precede its step/start (a
     // replay then orders that step first and folds the final answer away).
@@ -700,7 +700,7 @@ describe('kimi live driver rounds', () => {
     expect(spawn.fake!.requests.map(r => r.method)).toEqual(['initialize', 'session/new', 'session/prompt'])
     expect(spawn.fake!.requests[1]?.params).toMatchObject({ cwd: '/tmp', mcpServers: [{ name: MEMBER_BRIDGE_SERVER_KEY }] })
     // Turn boundaries are the parent's own.
-    expect(child.snapshotEvents().find(e => e.type === 'turn/end')?.data).toMatchObject({ turn: 1, reason: { kind: 'completed' } })
+    expect(localAgentEvents(child).find(e => e.type === 'turn/end')?.data).toMatchObject({ turn: 1, reason: { kind: 'completed' } })
     // The settle mirror pass ran (no wire.jsonl yet → total 0) and reported.
     await vi.waitFor(() => { expect(m.reports.some(r => r.progress.kind === 'mirror')).toBe(true) })
     await m.driver.disposeAll()
@@ -749,10 +749,10 @@ describe('kimi live driver rounds', () => {
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     expect((await run.result).stopReason).toBe('completed')
     await vi.waitFor(() => {
-      expect(child.snapshotEvents().filter(e => e.type === 'user/message')).toHaveLength(1)
-      expect(child.snapshotEvents().filter(e => e.type === 'assistant/message')).toHaveLength(1)
+      expect(localAgentEvents(child).filter(e => e.type === 'user/message')).toHaveLength(1)
+      expect(localAgentEvents(child).filter(e => e.type === 'assistant/message')).toHaveLength(1)
     })
-    const assistant = child.snapshotEvents().find(e => e.type === 'assistant/message')
+    const assistant = localAgentEvents(child).find(e => e.type === 'assistant/message')
     expect(assistant?.data).toMatchObject({ usage: { inputTokens: 10, outputTokens: 4 } })
     expect(m.mirrorOffsets.get('child-kimi-2')).toBe(2)
     // Event granularity: the settle fold wraps each mirrored step in its
@@ -833,7 +833,7 @@ describe('kimi live driver rounds', () => {
     expect(m.spawns).toHaveLength(1)
     // The session stays loaded: no session/load on reuse.
     expect(m.spawns[0]!.fake!.requests.map(r => r.method)).toEqual(['initialize', 'session/new', 'session/prompt', 'session/prompt'])
-    expect(child.snapshotEvents().filter(e => e.type === 'turn/end').at(-1)?.data).toMatchObject({ turn: 2, reason: { kind: 'completed' } })
+    expect(localAgentEvents(child).filter(e => e.type === 'turn/end').at(-1)?.data).toMatchObject({ turn: 2, reason: { kind: 'completed' } })
     await m.driver.disposeAll()
   })
 
@@ -863,7 +863,7 @@ describe('kimi live driver rounds', () => {
     m.queueChild(new FakeAcpServer({ loadChunks: ['OLD ANSWER'], turn: () => ({ chunks: ['NEW ANSWER'] }) }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child, { resume: { cliSessionId: 'acp-session-1', turn: 2 } }))
     expect((await run.result).output).toEqual([{ type: 'text', text: 'NEW ANSWER' }])
-    expect(JSON.stringify(child.snapshotEvents())).not.toContain('OLD ANSWER')
+    expect(JSON.stringify(localAgentEvents(child))).not.toContain('OLD ANSWER')
     await m.driver.disposeAll()
   })
 
@@ -890,7 +890,7 @@ describe('kimi live driver rounds', () => {
     expect((await run.result).stopReason).toBe('aborted')
     expect(fake.notifications.some(n => n['method'] === 'session/cancel')).toBe(true)
     expect(fake.terminated).toBe(false)
-    expect(child.snapshotEvents().find(e => e.type === 'turn/end')?.data).toMatchObject({
+    expect(localAgentEvents(child).find(e => e.type === 'turn/end')?.data).toMatchObject({
       turn: 1,
       reason: { kind: 'aborted', reason: { kind: 'parent' } },
     })
@@ -956,7 +956,7 @@ describe('kimi live driver rounds', () => {
     // updates rode the stream channel, and the completion fold landed ONE
     // atomic step triple at the same (turn, step) — durable steps never hold
     // open across snapshots (the released-log reader rejects that).
-    const atStep = onChild.snapshotEvents().filter(e => (e.data as { turn?: number; step?: number }).turn === 1
+    const atStep = localAgentEvents(onChild).filter(e => (e.data as { turn?: number; step?: number }).turn === 1
       && (e.data as { turn?: number; step?: number }).step === 1)
     expect(atStep.filter(e => e.type !== 'local-agent/stream').map(e => e.type))
       .toEqual(['step/start', 'assistant/message', 'step/end'])
@@ -994,7 +994,7 @@ describe('kimi live driver rounds', () => {
     ].join('\n') + '\n')
     fake.resolvePrompt({ stopReason: 'end_turn' })
     expect((await run.result).stopReason).toBe('completed')
-    const events = child.snapshotEvents()
+    const events = localAgentEvents(child)
     const assistant = events.filter(e => e.type === 'assistant/message')
     // Each item's durable content is ONE atomic step triple at its reserved
     // step: the thought at step 1, the answer at step 2 (live updates rode
@@ -1046,7 +1046,7 @@ describe('kimi live driver rounds', () => {
     ].join('\n') + '\n')
     fake.resolvePrompt({ stopReason: 'end_turn' })
     expect((await run.result).stopReason).toBe('completed')
-    const events = child.snapshotEvents()
+    const events = localAgentEvents(child)
     const assistant = events.filter(e => e.type === 'assistant/message')
     // ONE durable step carries the whole wire step: the reasoning and the
     // answer in one message, with the round's usage — the host session's own
@@ -1084,8 +1084,8 @@ describe('kimi live driver rounds', () => {
     controller.abort()
     expect((await run.result).stopReason).toBe('aborted')
     fake.resolvePrompt({ stopReason: 'cancelled' })
-    await vi.waitFor(() => { expect(child.snapshotEvents().filter(e => e.type === 'assistant/message')).toHaveLength(1) }, { timeout: 5_000 })
-    const final = child.snapshotEvents().find(e => e.type === 'assistant/message')!
+    await vi.waitFor(() => { expect(localAgentEvents(child).filter(e => e.type === 'assistant/message')).toHaveLength(1) }, { timeout: 5_000 })
+    const final = localAgentEvents(child).find(e => e.type === 'assistant/message')!
     expect(final.data).toMatchObject({ turn: 1, step: 1, interrupted: true })
     expect((final.data as { message: { content: unknown[] } }).message.content).toEqual([{ type: 'text', text: '写到一半' }])
     expectValidReleasedLog(child)
@@ -1134,9 +1134,9 @@ describe('kimi live driver rounds', () => {
     // the wire, so the settle fold synthesized the interrupted one; the
     // answer's completion fold landed at the stream's reserved step 2,
     // carrying the round's usage.
-    expect((child.snapshotEvents().find(e => e.type === 'tool/call')!.data as { step: number }).step).toBe(1)
-    expect((child.snapshotEvents().find(e => e.type === 'tool/result')!.data as { message: { isError?: boolean } }).message.isError).toBe(true)
-    const final = child.snapshotEvents().filter(e => e.type === 'assistant/message')
+    expect((localAgentEvents(child).find(e => e.type === 'tool/call')!.data as { step: number }).step).toBe(1)
+    expect((localAgentEvents(child).find(e => e.type === 'tool/result')!.data as { message: { isError?: boolean } }).message.isError).toBe(true)
+    const final = localAgentEvents(child).filter(e => e.type === 'assistant/message')
       .find(e => JSON.stringify((e.data as { message: { content?: unknown[] } }).message.content).includes('文件建好了'))!
     expect(final.data).toMatchObject({ turn: 1, step: 2, usage: { inputTokens: 5, outputTokens: 2 } })
     // Both folds carry their boundary pairs, and the log passes cold reads.
@@ -1176,7 +1176,7 @@ describe('kimi live driver rounds', () => {
       loop({ type: 'content.part', part: { type: 'think', think: '先读一下' } }), call('t1'), result('t1'),
       JSON.stringify({ type: 'usage.record', usage: { inputOther: 5, output: 2 } }),
     ].join('\n') + '\n')
-    await vi.waitFor(() => { expect(child.snapshotEvents().some(e => e.type === 'tool/call')).toBe(true) })
+    await vi.waitFor(() => { expect(localAgentEvents(child).some(e => e.type === 'tool/call')).toBe(true) })
     fake.update(session, { sessionUpdate: 'tool_call', toolCallId: 't1', title: 'game_read', status: 'in_progress' })
     // Wire step 2: three tools at once, their notifications late as well.
     fake.update(session, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: '并行看三个' } })
@@ -1203,11 +1203,11 @@ describe('kimi live driver rounds', () => {
     fake.resolvePrompt({ stopReason: 'end_turn' })
     expect((await run.result).stopReason).toBe('completed')
 
-    const starts = child.snapshotEvents().filter(e => e.type === 'step/start').map(e => (e.data as { step: number }).step)
+    const starts = localAgentEvents(child).filter(e => e.type === 'step/start').map(e => (e.data as { step: number }).step)
     expect(starts).toEqual(starts.map((_, i) => i + 1))
     // Every tool is written once, and the answer comes last.
-    expect(child.snapshotEvents().filter(e => e.type === 'tool/call').map(e => (e.data as { callId: string }).callId).sort()).toEqual(['t1', 't2', 't3', 't4'])
-    const messages = child.snapshotEvents().filter(e => e.type === 'assistant/message')
+    expect(localAgentEvents(child).filter(e => e.type === 'tool/call').map(e => (e.data as { callId: string }).callId).sort()).toEqual(['t1', 't2', 't3', 't4'])
+    const messages = localAgentEvents(child).filter(e => e.type === 'assistant/message')
     expect(JSON.stringify((messages.at(-1)!.data as { message: unknown }).message)).toContain('看完了')
     expectStepBoundaries(child)
     expectValidReleasedLog(child)
@@ -1245,8 +1245,8 @@ describe('kimi live driver rounds', () => {
     fake.resolvePrompt({ stopReason: 'end_turn' })
     expect((await run.result).stopReason).toBe('completed')
 
-    expect(child.snapshotEvents().filter(e => e.type === 'tool/call').map(e => (e.data as { callId: string }).callId)).toEqual(['tool_x'])
-    const messages = child.snapshotEvents().filter(e => e.type === 'assistant/message')
+    expect(localAgentEvents(child).filter(e => e.type === 'tool/call').map(e => (e.data as { callId: string }).callId)).toEqual(['tool_x'])
+    const messages = localAgentEvents(child).filter(e => e.type === 'assistant/message')
     expect(JSON.stringify((messages.at(-1)!.data as { message: unknown }).message)).toContain('项目建好了')
     expectStepBoundaries(child)
     expectValidReleasedLog(child)
@@ -1303,7 +1303,7 @@ describe('kimi live driver rounds', () => {
     fake.resolvePrompt({ stopReason: 'end_turn' })
     expect((await run.result).stopReason).toBe('completed')
 
-    const events = child.snapshotEvents()
+    const events = localAgentEvents(child)
     expect(events.filter(e => e.type === 'tool/call' || e.type === 'tool/result')).toEqual([])
     const messages = events.filter(e => e.type === 'assistant/message').map(e => (e.data as { message: { content: unknown[] } }).message.content)
     expect(messages).toEqual([[{ type: 'reasoning', text: '新的想法' }, { type: 'text', text: '对完了' }]])
@@ -1338,7 +1338,7 @@ describe('kimi live driver rounds', () => {
     // one durable message per content item, nothing duplicated, in the
     // wire's order. The streamed answer is never written from its live text
     // ahead of the lines before it — its wire line carries it.
-    const events = child.snapshotEvents()
+    const events = localAgentEvents(child)
     const assistant = events.filter(e => e.type === 'assistant/message')
     expect(assistant.map(e => (e.data as { message: { content: { type: string }[] } }).message.content[0]?.type))
       .toEqual(['reasoning', 'tool-call', 'text'])
@@ -1356,7 +1356,7 @@ describe('kimi live driver rounds', () => {
     m.queueChild(new FakeAcpServer({ failSessionNew: 'Authentication required' }))
     await expect(m.driver.startRound(request() as never, roundSpec(m, child))).rejects.toThrow('Authentication required')
     await vi.waitFor(() => { expect(m.driver.liveCount).toBe(0) })
-    expect(child.snapshotEvents().filter(e => e.type === 'turn/start')).toHaveLength(0)
+    expect(localAgentEvents(child).filter(e => e.type === 'turn/start')).toHaveLength(0)
     // A round failure, not a broken channel.
     expect(m.driver.disabled).toBe(false)
   })
@@ -1413,7 +1413,7 @@ describe('kimi live driver final-step usage (room 75844e33 turn 12)', () => {
     setTimeout(burst, 50)
     fake.resolvePrompt({ stopReason: 'end_turn' })
     expect((await run.result).stopReason).toBe('completed')
-    const messages = child.snapshotEvents().filter(e => e.type === 'assistant/message')
+    const messages = localAgentEvents(child).filter(e => e.type === 'assistant/message')
     const final = messages.at(-1)!
     expect(JSON.stringify((final.data as { message: unknown }).message)).toContain('画布已建好')
     expect(messages.map(e => (e.data as { usage?: { inputTokens: number } }).usage?.inputTokens)).toEqual([1, 2, 3])
@@ -1461,7 +1461,7 @@ describe('kimi live driver final-step usage (room 75844e33 turn 12)', () => {
     flush(loop({ type: 'step.begin', step: 2 }), usage(2, 2), call('b', 'Edit', 2), result('b'), loop({ type: 'step.end', step: 2 }), loop({ type: 'step.begin', step: 3 }))
     fake.update(session, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: '测试' } })
     await pause(150)
-    const afterB = child.snapshotEvents().filter(e => e.type === 'assistant/message')
+    const afterB = localAgentEvents(child).filter(e => e.type === 'assistant/message')
     expect(afterB.map(e => (e.data as { message: { content: { type: string }[] } }).message.content.map(block => block.type)))
       .toEqual([['reasoning', 'tool-call'], ['tool-call']])
     // C's preview moved off the step the log gave B, and kept streaming.
@@ -1476,7 +1476,7 @@ describe('kimi live driver final-step usage (room 75844e33 turn 12)', () => {
     flush(loop({ type: 'step.begin', step: 4 }), usage(4, 4), loop({ type: 'content.part', step: 4, part: { type: 'text', text: '修好了' } }), loop({ type: 'step.end', step: 4 }))
     fake.resolvePrompt({ stopReason: 'end_turn' })
     expect((await run.result).stopReason).toBe('completed')
-    const messages = child.snapshotEvents().filter(e => e.type === 'assistant/message')
+    const messages = localAgentEvents(child).filter(e => e.type === 'assistant/message')
     expect(messages.map(e => (e.data as { message: { content: { type: string }[] } }).message.content.map(block => block.type)))
       .toEqual([['reasoning', 'tool-call'], ['tool-call'], ['reasoning', 'tool-call'], ['text']])
     expect(messages.map(e => (e.data as { usage?: { inputTokens: number } }).usage?.inputTokens)).toEqual([1, 2, 3, 4])
@@ -1527,7 +1527,7 @@ describe('kimi live driver lifecycle', () => {
     const run = await pending
     expect(Date.now() - start).toBeLessThan(5_000)
     expect((await run.result).stopReason).toBe('aborted')
-    expect(child.snapshotEvents()).toHaveLength(0)
+    expect(localAgentEvents(child)).toHaveLength(0)
     await vi.waitFor(() => { expect(m.driver.liveCount).toBe(0) })
     expect(m.driver.disabled).toBe(false)
   })
@@ -1637,7 +1637,7 @@ describe('kimi live driver review fixes', () => {
     const settled = await run.result
     expect(settled.stopReason).toBe('error')
     expect(settled.diagnostic).toContain('401 Unauthorized')
-    expect(child.snapshotEvents().find(e => e.type === 'turn/end')?.data).toMatchObject({
+    expect(localAgentEvents(child).find(e => e.type === 'turn/end')?.data).toMatchObject({
       reason: { kind: 'error', error: { message: expect.stringContaining('401 Unauthorized') } },
     })
     expect(authMarks).toEqual([['kimi', expect.stringContaining('401 Unauthorized'), 'eval-a']])
@@ -1650,7 +1650,7 @@ describe('kimi live driver review fixes', () => {
     m.queueChild(new FakeAcpServer({ turn: () => ({ chunks: [], stopReason: 'end_turn' }) }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     expect((await run.result).stopReason).toBe('error')
-    expect(child.snapshotEvents().find(e => e.type === 'turn/end')?.data).toMatchObject({ reason: { kind: 'error' } })
+    expect(localAgentEvents(child).find(e => e.type === 'turn/end')?.data).toMatchObject({ reason: { kind: 'error' } })
     await m.driver.disposeAll()
   })
 
@@ -1676,7 +1676,7 @@ describe('kimi live driver review fixes', () => {
     // The round-start user/message is already there (the driver appends it at
     // turn start); the wire's copy folds to a dedupe skip, so the offset has
     // nothing new to advance yet.
-    await vi.waitFor(() => { expect(child.snapshotEvents().filter(e => e.type === 'user/message')).toHaveLength(1) })
+    await vi.waitFor(() => { expect(localAgentEvents(child).filter(e => e.type === 'user/message')).toHaveLength(1) })
     expect(m.mirrorOffsets.get('child-kimi-livepersist')).toBeUndefined()
     // The full wire lands by turn end — in the real kimi order, where the
     // request's usage.record sits BEFORE the content parts it accounts for
@@ -1688,22 +1688,22 @@ describe('kimi live driver review fixes', () => {
     ].join('\n') + '\n')
     fake.resolvePrompt({ stopReason: 'end_turn' })
     expect((await run.result).stopReason).toBe('completed')
-    await vi.waitFor(() => { expect(child.snapshotEvents().filter(e => e.type === 'assistant/message')).toHaveLength(1) })
+    await vi.waitFor(() => { expect(localAgentEvents(child).filter(e => e.type === 'assistant/message')).toHaveLength(1) })
     // The offset advanced with persistence flowing only through the core sync
     // (the strict double never fired), so the settle pass did NOT re-fold the
     // user line; the usage record on the delta boundary still attached to the
     // answer it accounts for.
-    expect(child.snapshotEvents().filter(e => e.type === 'user/message')).toHaveLength(1)
-    expect(child.snapshotEvents().filter(e => e.type === 'assistant/message')[0]?.data).toMatchObject({
+    expect(localAgentEvents(child).filter(e => e.type === 'user/message')).toHaveLength(1)
+    expect(localAgentEvents(child).filter(e => e.type === 'assistant/message')[0]?.data).toMatchObject({
       usage: { inputTokens: 10, outputTokens: 4 },
     })
     expect(m.mirrorOffsets.get('child-kimi-livepersist')).toBe(2)
     // The question precedes everything else in the turn (round-start append),
     // so streamed chunks can never render above it.
-    const userSeq = child.snapshotEvents().find(e => e.type === 'user/message')!.seq
-    const turnStartSeq = child.snapshotEvents().find(e => e.type === 'turn/start')!.seq
+    const userSeq = localAgentEvents(child).find(e => e.type === 'user/message')!.seq
+    const turnStartSeq = localAgentEvents(child).find(e => e.type === 'turn/start')!.seq
     expect(userSeq).toBeGreaterThan(turnStartSeq)
-    expect(userSeq).toBeLessThan(child.snapshotEvents().filter(e => e.type === 'assistant/message')[0]!.seq)
+    expect(userSeq).toBeLessThan(localAgentEvents(child).filter(e => e.type === 'assistant/message')[0]!.seq)
     await m.driver.disposeAll()
   })
 
@@ -1725,8 +1725,8 @@ describe('kimi live driver review fixes', () => {
     // the quiescence window (3 stable reads at 300ms).
     setTimeout(() => { writeKimiWire(m.homeDir, 'acp-session-1', '建个文件', '文件建好了') }, 500)
     expect((await run.result).stopReason).toBe('completed')
-    await vi.waitFor(() => { expect(child.snapshotEvents().filter(e => e.type === 'assistant/message')).toHaveLength(1) }, { timeout: 5_000 })
-    expect(child.snapshotEvents().filter(e => e.type === 'user/message')).toHaveLength(1)
+    await vi.waitFor(() => { expect(localAgentEvents(child).filter(e => e.type === 'assistant/message')).toHaveLength(1) }, { timeout: 5_000 })
+    expect(localAgentEvents(child).filter(e => e.type === 'user/message')).toHaveLength(1)
     expect(m.mirrorOffsets.get('child-kimi-flushrace')).toBe(2)
     await m.driver.disposeAll()
   })
@@ -1795,15 +1795,15 @@ describe('kimi live driver drain (settings handoff)', () => {
     const first = await m.driver.startRound(request() as never, roundSpec(m, child))
     await first.result
     // Without a wire file the live stream still finalizes in the transcript.
-    expect(child.snapshotEvents().filter(e => e.type === 'assistant/message')).toHaveLength(1)
+    expect(localAgentEvents(child).filter(e => e.type === 'assistant/message')).toHaveLength(1)
     const second = await m.driver.startRound(request({ prompt: '继续' }) as never, roundSpec(m, child, { resume: { cliSessionId: 'acp-session-1', turn: 2 } }))
     await second.result
     // Token granularity: no wire lines folded, so the unfinished stream
     // finalizes at settle with one forced snapshot at its reserved step.
     await vi.waitFor(() => {
-      expect(child.snapshotEvents().filter(e => e.type === 'assistant/message')).toHaveLength(2)
+      expect(localAgentEvents(child).filter(e => e.type === 'assistant/message')).toHaveLength(2)
     }, { timeout: 5_000 })
-    const final = child.snapshotEvents().find(e => e.type === 'assistant/message' && (e.data as { turn: number }).turn === 2)!
+    const final = localAgentEvents(child).find(e => e.type === 'assistant/message' && (e.data as { turn: number }).turn === 2)!
     expect(final.data).toMatchObject({ turn: 2 })
     expect((final.data as { message: { content: unknown[] } }).message.content).toEqual([{ type: 'text', text: '一二' }])
     // Same runtime, same process: granularity rides the existing generation.
@@ -2108,7 +2108,7 @@ describe('kimi live driver member reload (the room\'s 重新载入)', () => {
 describe('kimi live driver transcript completeness', () => {
   /** Every reasoning block the child session carries. */
   function reasoningTexts(child: Session): string[] {
-    return child.snapshotEvents()
+    return localAgentEvents(child)
       .filter(e => e.type === 'assistant/message')
       .flatMap(e => ((e.data as { message?: { content?: { type: string; text?: string }[] } }).message?.content ?? []))
       .filter(block => block.type === 'reasoning')
@@ -2152,10 +2152,10 @@ describe('kimi live driver transcript completeness', () => {
     writeKimiWire(m.homeDir, 'acp-session-1', '建个文件', '建好了')
     fake.resolvePrompt({ stopReason: 'end_turn' })
     expect((await run.result).stopReason).toBe('completed')
-    const todos = child.snapshotEvents().filter(e => e.type === ('todo/write' as never)).map(e => e.data)
+    const todos = localAgentEvents(child).filter(e => e.type === ('todo/write' as never)).map(e => e.data)
     expect(todos.at(-1)).toEqual({ todos: [{ content: '第一步', status: 'completed' }, { content: '第二步', status: 'in_progress' }] })
     // The answer is the round's last step: the chat shows it, not the plan.
-    const messages = child.snapshotEvents().filter(e => e.type === 'assistant/message')
+    const messages = localAgentEvents(child).filter(e => e.type === 'assistant/message')
     expect(JSON.stringify((messages.at(-1)!.data as { message: unknown }).message)).toContain('建好了')
     expect(reasoningTexts(child).some(text => text.includes('第一步'))).toBe(false)
     expectValidReleasedLog(child)
@@ -2178,7 +2178,7 @@ describe('kimi live driver transcript completeness', () => {
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     expect((await run.result).stopReason).toBe('completed')
     await vi.waitFor(() => {
-      expect(child.snapshotEvents().filter(e => e.type === ('todo/write' as never)).map(e => e.data))
+      expect(localAgentEvents(child).filter(e => e.type === ('todo/write' as never)).map(e => e.data))
         .toEqual([{ todos: [{ content: '唯一步骤', status: 'in_progress' }] }])
     }, { timeout: 5_000 })
     await m.driver.disposeAll()
@@ -2194,7 +2194,7 @@ it('prepares native protocol without a prompt, then reuses it for the first real
   const spec = roundSpec(m, child)
   await m.driver.prepare(spec, new AbortController().signal)
   expect(fake.requests.some(request => request.method === 'session/prompt')).toBe(false)
-  expect(child.snapshotEvents().some(event => event.type === 'turn/start' || event.type === 'user/message')).toBe(false)
+  expect(localAgentEvents(child).some(event => event.type === 'turn/start' || event.type === 'user/message')).toBe(false)
   const run = await m.driver.startRound(request() as never, spec)
   await run.result
   expect(fake.requests.filter(request => request.method === 'session/prompt')).toHaveLength(1)
@@ -2222,7 +2222,7 @@ describe('kimi mirror snapshot (live)', () => {
       const result = await run.result
       expect(result.stopReason).toBe('aborted')
       fake.resolvePrompt({ stopReason: 'cancelled' })
-      await until(() => child.snapshotEvents().some(event => event.type === 'turn/end'))
+      await until(() => localAgentEvents(child).some(event => event.type === 'turn/end'))
       execution.settle(result)
       expectValidReleasedLog(child)
       expect(mirrorSnapshot(child)).toMatchSnapshot()
@@ -2250,7 +2250,7 @@ describe('kimi mirror snapshot (live)', () => {
       const run = await m.driver.startRound(request() as never, roundSpec(m, child))
       const fake = m.spawns[0]!.fake!
       const session = 'session_acp-session-1'
-      const logged = (id: string) => () => child.snapshotEvents().some(event => event.type === 'tool/call' && (event.data as { callId?: string }).callId === id)
+      const logged = (id: string) => () => localAgentEvents(child).some(event => event.type === 'tool/call' && (event.data as { callId?: string }).callId === id)
       // Call A: reasoning + Read.
       fake.update(session, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: '先读文件' } })
       flush(loop({ type: 'step.begin', step: 1 }), usage(1, 1), loop({ type: 'content.part', step: 1, part: { type: 'think', think: '先读文件' } }), call('a', 'Read', 1), result('a'), loop({ type: 'step.end', step: 1 }))
@@ -2554,7 +2554,7 @@ describe('kimi live driver: turns kimi opens on its own (background task complet
     const run = await m.driver.startRound(request({ prompt: '下一步' }) as never, roundSpec(m, child))
     await new Promise(resolve => setTimeout(resolve, 200))
     // The round is open (the member reads busy) but nothing went to kimi.
-    expect(child.snapshotEvents().some(e => e.type === 'turn/start')).toBe(true)
+    expect(localAgentEvents(child).some(e => e.type === 'turn/start')).toBe(true)
     expect(prompts(fake)).toHaveLength(0)
     writeFileSync(join(dir, 'wire.jsonl'), head + rows(ended(1)))
     const result = await run.result
@@ -2866,13 +2866,13 @@ describe('kimi live driver: a self-opened round becomes its own execution (membe
     expect(admitted[0]!.taskCallId).toBe('call-bg')
     // Still running on the wire: the turn is open, nothing settled.
     await new Promise(resolve => setTimeout(resolve, 80))
-    expect(child.snapshotEvents().filter(event => event.type === 'turn/start').map(event => (event.data as { turn: number }).turn)).toEqual([1, 2])
-    expect(child.snapshotEvents().some(event => event.type === 'turn/end' && (event.data as { turn: number }).turn === 2)).toBe(false)
+    expect(localAgentEvents(child).filter(event => event.type === 'turn/start').map(event => (event.data as { turn: number }).turn)).toEqual([1, 2])
+    expect(localAgentEvents(child).some(event => event.type === 'turn/end' && (event.data as { turn: number }).turn === 2)).toBe(false)
     writeFileSync(wireOf(m), head + rows(taskPrompt(), ...step(1, 1, '部署完成', { inputOther: 40, output: 6 }), ...step(1, 2, '已重启'), ended(1)))
     const result = await admitted[0]!.result
     expect(result).toEqual({ stopReason: 'completed', output: [{ type: 'text', text: '部署完成\n\n已重启' }] })
-    const turn2 = child.snapshotEvents().filter(event => (event.data as { turn?: number }).turn === 2)
-    expect(child.snapshotEvents().filter(event => event.type === 'user/message')).toHaveLength(1)
+    const turn2 = localAgentEvents(child).filter(event => (event.data as { turn?: number }).turn === 2)
+    expect(localAgentEvents(child).filter(event => event.type === 'user/message')).toHaveLength(1)
     const messages = turn2.filter(event => event.type === 'assistant/message').map(event => event.data as { usage?: { inputTokens: number }; message: { content: { type: string; text?: string }[] } })
     expect(messages.map(message => message.message.content.find(block => block.type === 'text')?.text)).toEqual(['部署完成', '已重启'])
     expect(messages[0]!.usage).toMatchObject({ inputTokens: 40, outputTokens: 6 })
@@ -2910,7 +2910,7 @@ describe('kimi live driver: a self-opened round becomes its own execution (membe
     expect(await run.result).toMatchObject({ stopReason: 'completed', output: [{ type: 'text', text: '好的' }] })
     expect(prompts(fake)).toHaveLength(2)
     expect(promptAt).toBeGreaterThanOrEqual(endedAt)
-    expect(child.snapshotEvents().filter(event => event.type === 'turn/start').map(event => (event.data as { turn: number }).turn)).toEqual([1, 2, 3])
+    expect(localAgentEvents(child).filter(event => event.type === 'turn/start').map(event => (event.data as { turn: number }).turn)).toEqual([1, 2, 3])
     expectValidReleasedLog(child)
     await m.driver.disposeAll()
   })
@@ -2933,7 +2933,7 @@ describe('kimi live driver: a self-opened round becomes its own execution (membe
     await new Promise(resolve => setTimeout(resolve, 80))
     // Refused: offered once, no turn opened.
     expect(admitSelf).toHaveBeenCalledOnce()
-    expect(child.snapshotEvents().filter(event => event.type === 'turn/start')).toHaveLength(1)
+    expect(localAgentEvents(child).filter(event => event.type === 'turn/start')).toHaveLength(1)
     await m.driver.disposeAll()
   })
 

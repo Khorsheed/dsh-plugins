@@ -70,12 +70,14 @@ async function bench(options: {
   ctx.provide('uiConversation', { events: conversationEvents } as never)
   const sessions = {
     open: vi.fn(),
+    binding: vi.fn(() => undefined),
     list: createSnapshotStore({
       ids: options.current === undefined ? [] as string[] : [options.current.id],
       byId: options.current === undefined
         ? {}
         : { [options.current.id]: { id: options.current.id, retainedBy: { mainView: 1 }, ...(options.current.cwd === undefined ? {} : { cwd: options.current.cwd }) } },
       phase: 'pending',
+      projectionsBySession: {},
       subagentsByParent: {}, jobsBySession: {}, currentAddress: undefined,
     }),
   }

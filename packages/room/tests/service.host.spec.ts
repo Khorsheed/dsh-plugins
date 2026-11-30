@@ -1,3 +1,5 @@
+import { appendRoomEvent } from '../src/append.ts'
+import { roomEvents } from '../src/records.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { preloadPresetDerivationHost } from '../src/agent-setup.ts'
 import { randomUUID } from 'node:crypto'
@@ -88,12 +90,12 @@ describe('RoomService Remote surface (real composition)', () => {
     const sessionId = SessionId(`session-${randomUUID()}`)
     await agents.create({ sessionId, meta: {} })
     const session = ctx.sessions.get(sessionId)!
-    expect(session.snapshotEvents().some(event => event.type === 'room/created')).toBe(false)
+    expect(roomEvents(session).some(event => event.type === 'room/created')).toBe(false)
 
     const promoted = await service.ensureRoom(sessionId)
     expect(promoted.ok).toBe(true)
     // The marker and the main-agent seat journal onto the SAME session.
-    expect(session.snapshotEvents().filter(event => event.type.startsWith('room/')).map(event => event.type))
+    expect(roomEvents(session).filter(event => event.type.startsWith('room/')).map(event => event.type))
       .toEqual(['room/created', 'room/member-added'])
     const state = await service.getState({ sessionId })
     expect(state).toEqual({ ok: true, value: { members: [MAIN_MEMBER], relays: [], tasks: [], runs: [], restartFacts: { bootedAt: expect.any(Number) }, settings: { memberMessages: 'free', hopLimit: 10, paused: false, reportTiming: 'judge', autoTaskFiling: true, reportThreshold: 0.5, reportWaitMinutes: 3, helpReminderMinutes: 30, autoContinueAfterRestart: true } } })
@@ -101,7 +103,7 @@ describe('RoomService Remote surface (real composition)', () => {
     // Idempotent: a second promotion journals nothing more.
     const again = await service.ensureRoom(sessionId)
     expect(again.ok).toBe(true)
-    expect(session.snapshotEvents().filter(event => event.type === 'room/created')).toHaveLength(1)
+    expect(roomEvents(session).filter(event => event.type === 'room/created')).toHaveLength(1)
   })
 
   it('invite into a PLAIN session promotes it and lands the member', async () => {
@@ -110,7 +112,7 @@ describe('RoomService Remote surface (real composition)', () => {
     await agents.create({ sessionId, meta: {} })
     const invited = await service.invite({ sessionId, provider: 'kimi', name: 'ada' })
     expect(invited).toEqual({ ok: true, value: { name: 'ada', pendingFirstTask: false } })
-    const events = ctx.sessions.get(sessionId)!.snapshotEvents()
+    const events = roomEvents(ctx.sessions.get(sessionId)!)
     expect(events.filter(event => event.type.startsWith('room/')).map(event => event.type))
       .toEqual(['room/created', 'room/member-added', 'room/member-added'])
     const state = await service.getState({ sessionId })
@@ -383,7 +385,7 @@ describe('RoomService Remote surface (real composition)', () => {
     const { ctx, service, sessionId } = await bootRoom()
     expect(await service.postMessage({ sessionId, text: '今天先讨论方向' }))
       .toMatchObject({ ok: true, value: { parsed: { targets: ['dsh'], text: '今天先讨论方向' } } })
-    const dispatch = ctx.sessions.get(sessionId)!.snapshotEvents().find(event => event.type === 'room/dispatch')
+    const dispatch = roomEvents(ctx.sessions.get(sessionId)!).find(event => event.type === 'room/dispatch')
     expect(dispatch?.data).toMatchObject({ origin: 'human', targetIds: ['legacy:1'] })
     expect(await service.postMessage({ sessionId, text: '   ' })).toEqual({ ok: false, error: { code: 'empty-text' } })
   })
@@ -403,7 +405,7 @@ describe('RoomService Remote surface (real composition)', () => {
     expect(await service.postMessage({ sessionId, text: '@ada' }))
       .toEqual({ ok: false, error: { code: 'empty-text' } })
 
-    const events = ctx.sessions.get(sessionId)!.snapshotEvents()
+    const events = roomEvents(ctx.sessions.get(sessionId)!)
     // The human's raw text (mentions included) lands as a human-sourced
     // append-surface user/message — the official user bubble claims it, and
     // the main agent's next turn reads it. The append wakes nothing.
@@ -451,7 +453,7 @@ describe('RoomService Remote surface (real composition)', () => {
     expect(await service.postMessage({ sessionId, text: '  ', targets: ['ada'] }))
       .toEqual({ ok: false, error: { code: 'empty-text' } })
 
-    const events = ctx.sessions.get(sessionId)!.snapshotEvents()
+    const events = roomEvents(ctx.sessions.get(sessionId)!)
     const dispatches = events.filter(event => event.type === 'room/dispatch')
     expect(dispatches.map(event => event.data)).toMatchObject([
       { targets: ['bill'], text: '接口找 @bill 对齐一下' },
@@ -537,7 +539,7 @@ describe('RoomService Remote surface (real composition)', () => {
     // settles, so he stays running) and the relay was marked sent once the
     // member's session received the prompt; the dismiss journaled nothing.
     const session = ctx.sessions.get(sessionId)!
-    const edges = session.snapshotEvents().filter(event => event.type === 'room/run-state')
+    const edges = roomEvents(session).filter(event => event.type === 'room/run-state')
     expect(edges.map(event => (event.data as { member: string }).member)).toEqual(['bill'])
     const after = await service.getState({ sessionId })
     expect(after).toMatchObject({
@@ -568,8 +570,8 @@ describe('RoomService Remote surface (real composition)', () => {
     expect(await service.invite({ sessionId, provider: 'codex', name: 'bill', preset: 'dsh-video' })).toMatchObject({ ok: true })
     await service.invite({ sessionId, provider: 'kimi', name: 'ada' })
     const session = ctx.sessions.get(sessionId)!
-    session.append('room/member-updated', { name: 'bill', childSessionId: SessionId('child-bill') })
-    session.append('room/member-updated', { name: 'ada', childSessionId: SessionId('child-ada') })
+    appendRoomEvent(session, 'room/member-updated', { name: 'bill', childSessionId: SessionId('child-bill') })
+    appendRoomEvent(session, 'room/member-updated', { name: 'ada', childSessionId: SessionId('child-ada') })
     expect(await service.memberMode({ childSessionId: 'child-bill', parentSessionId: sessionId, provider: 'codex' }))
       .toEqual({ preset: 'dsh-video', ...session.header.cwd === undefined ? {} : { cwd: session.header.cwd }, desk: { sessionId, role: 'member', member: 'bill' } })
     expect(await service.memberMode({ childSessionId: 'child-ada', parentSessionId: sessionId, provider: 'kimi' })).toBeUndefined()
@@ -581,11 +583,11 @@ describe('RoomService Remote surface (real composition)', () => {
     const { ctx, service, sessionId } = await bootRoom()
     await service.invite({ sessionId, provider: 'kimi', name: 'gm', preset: 'dsh-gamedev' })
     const session = ctx.sessions.get(sessionId)!
-    session.append('room/member-updated', { name: 'gm', childSessionId: SessionId('child-gm') })
+    appendRoomEvent(session, 'room/member-updated', { name: 'gm', childSessionId: SessionId('child-gm') })
     const actor = { childSessionId: 'child-gm', parentSessionId: sessionId, provider: 'kimi' }
     await service.noteMemberTools(actor, { kind: 'reloaded', preset: 'dsh-gamedev', during: 'round' })
     await service.noteMemberTools({ ...actor, childSessionId: 'child-nobody' }, { kind: 'unavailable', preset: 'dsh-gamedev', during: 'idle' })
-    const notices = session.snapshotEvents().filter(event => event.type === 'room/member-tools')
+    const notices = roomEvents(session).filter(event => event.type === 'room/member-tools')
     expect(notices.map(event => event.data)).toEqual([
       { member: 'gm', memberId: expect.any(String), kind: 'reloaded', preset: 'dsh-gamedev', during: 'round' },
     ])
@@ -595,13 +597,13 @@ describe('RoomService Remote surface (real composition)', () => {
     const { ctx, service, sessionId } = await bootRoom()
     await service.invite({ sessionId, provider: 'codex', name: 'bill', preset: 'dsh-writing' })
     const session = ctx.sessions.get(sessionId)!
-    session.append('room/member-updated', { name: 'bill', childSessionId: SessionId('child-bill') })
+    appendRoomEvent(session, 'room/member-updated', { name: 'bill', childSessionId: SessionId('child-bill') })
     const actor = { childSessionId: 'child-bill', parentSessionId: sessionId, provider: 'codex' }
     expect((await service.memberMode(actor))?.desk).toEqual({ sessionId, role: 'member', member: 'bill' })
     const state = await service.getState({ sessionId })
     if (!state.ok) throw new Error('narrowing')
     const bill = state.value.members.find(member => member.name === 'bill')!
-    session.append('room/coordinator', { version: 1, memberId: bill.id!, revision: 1, previousMemberId: 'main', handoff: '' })
+    appendRoomEvent(session, 'room/coordinator', { version: 1, memberId: bill.id!, revision: 1, previousMemberId: 'main', handoff: '' })
     expect((await service.memberMode(actor))?.desk).toEqual({ sessionId, role: 'coordinator', member: 'bill' })
   })
 
@@ -609,7 +611,7 @@ describe('RoomService Remote surface (real composition)', () => {
     const { ctx, service, sessionId } = await bootRoom()
     await preloadPresetDerivationHost()
     const session = ctx.sessions.get(sessionId)!
-    session.append('agent-preset/selected', { agentPreset: 'dsh-gamedev' })
+    appendRoomEvent(session, 'agent-preset/selected', { agentPreset: 'dsh-gamedev' })
     expect(await service.inviteMember({ sessionId, provider: 'codex', name: 'gm', instructions: 'x', inheritPreset: true }, 'human'))
       .toMatchObject({ ok: true, value: { preset: 'dsh-gamedev' } })
     // An explicit choice wins; no inheritance asked = no mode.

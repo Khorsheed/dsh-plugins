@@ -74,7 +74,7 @@ if (registry !== undefined) {
 - **座位探测降级**：可见表面走 `ctx.slots.inject` 注册——宿主不声明 overlay 座位时浮层整体静默缺席，不影响启动；headless profile 没有浏览器消费者，本插件在那里不贡献任何东西（宿主半边照常提供 Remote，verb 按探测结果拒绝或受理）。
 - **Chat 只保留社区引用入口**：0.2.2-rc.1 的官方 `conversation.chat.text-interaction` keyed 槽位支持公开 `priority` 覆盖。本包以 `key: 'quote'`、`priority: -1` 注册空渲染，让社区选区菜单和 chip 成为唯一交互，不依赖插件加载顺序，也不禁用官方包或替换官方输入机。官方的用户文本规则仍保留；旧宿主没有该槽位时适配器不挂载，行为与之前一致。引用块的独立删除按钮留待后续单独立项。
 - **选区读取是 last-resort DOM anchor**：读取 `window.getSelection()` 的文本、矩形及标准公式 annotation；读取本身抛错时按「安静消失」兜底，绝不拖垮启动。
-- **side-chat 是声明式可选协作**：`dsh.references` 声明 `@khorsheed/dsh-sidechat`（数据引用，非依赖）；side-chat 缺席时对应菜单项隐藏，其余照常。
+- **侧边对话按能力探测降级**：未发布过的社区 `@khorsheed/dsh-sidechat` 已退役；现有可选调用路径保留给后续重新规划，组合没有兼容的 `sideChat` 服务时对应菜单项隐藏，其余照常，不建立依赖。
 - **引用 chip 是探测降级**：`ctx.inputTriggers` 服务缺席（codec 无载体）或插入被宿主拒绝（旧宿主无监听、草稿修订号竞争、相位锁定）→ 自动回退纯文本 `> 引用块`，行为与旧版一致；`minHost` 不动。
 - **发出后的引用卡片**：`uiConversation.userText` 注册表与 `conversation.user.text.node` keyed 槽位同在 0.2.x 线；缺缝的旧宿主上消息保持原始 wire 文本（纯 `> ` 引用块），不影响发送。
 - **房间会话**：房间插件的作曲器草稿即官方输入机草稿（2026-10 起），引用直接落在房间输入框——chip 在房间 textarea 投影为其文本形态，编辑即摊平（刻意降级）；旧版房间插件下引用写进不可见的官方草稿（看似没反应），升级房间插件即修复。

@@ -38,7 +38,7 @@ Message Timeline comes with the Basic Essentials suite. Once installed, open any
 
 ## Compatibility
 
-Needs DSH 0.1.2-rc.1 or later; verified on 0.2.1-rc.5.
+Needs DSH 0.2.3-alpha.3 or later; verified on 0.2.3-alpha.3.
 
 ## For developers
 

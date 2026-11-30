@@ -1,3 +1,4 @@
+import { localAgentEvents } from '../src/session-records.ts'
 import { Session, SessionId } from '@deepseek-ai/dsh-session'
 import { describe, expect, it } from 'vitest'
 import {
@@ -31,7 +32,7 @@ describe('appendMirrorStep', () => {
       ],
       usage: { inputTokens: 3, outputTokens: 4 },
     }, source)
-    const events = session.snapshotEvents().slice(1)
+    const events = localAgentEvents(session).slice(1)
     expect(events.map(event => event.type)).toEqual([
       'step/start', 'assistant/message',
       'tool/call', 'tool/result', 'tool/call', 'tool/result', 'tool/call', 'tool/result',
@@ -72,7 +73,7 @@ describe('appendMirrorStep', () => {
       stream: [],
       interrupted: true,
     }, source)
-    const message = session.snapshotEvents().at(-1)!
+    const message = localAgentEvents(session).at(-1)!
     expect(message.type).toBe('assistant/message')
     expect(message.data).toMatchObject({ turn: 1, step: 1, stream: [], interrupted: true })
     expect((message.data as { usage?: unknown }).usage).toBeUndefined()
@@ -95,7 +96,7 @@ describe('appendRequestHeaderIfChanged', () => {
     appendRequestHeaderIfChanged(session, { provider: 'p', model: 'a' })
     appendRequestHeaderIfChanged(session, { provider: 'p', model: 'a' })
     appendRequestHeaderIfChanged(session, { provider: 'p', model: 'b', reasoningEffort: 'high' })
-    expect(session.snapshotEvents().filter(event => event.type === 'request/header').map(event => event.data)).toEqual([
+    expect(localAgentEvents(session).filter(event => event.type === 'request/header').map(event => event.data)).toEqual([
       { header: { config: { provider: 'p', model: 'a' } }, reason: 'initial' },
       { header: { config: { provider: 'p', model: 'b', reasoningEffort: 'high' } }, reason: 'change' },
     ])
@@ -107,7 +108,7 @@ describe('closeMirrorTurn', () => {
     const reasons = (['completed', 'aborted', 'error', 'refusal'] as const).map((stop) => {
       const session = child()
       closeMirrorTurn(session, 1, stop, 'boom')
-      return session.snapshotEvents().at(-1)!.data
+      return localAgentEvents(session).at(-1)!.data
     })
     expect(reasons).toEqual([
       { turn: 1, reason: { kind: 'completed' } },
@@ -125,7 +126,7 @@ describe('recordContextOccupancy', () => {
     recordContextOccupancy(session, { provider: 'p', usedTokens: 10, contextWindow: 100 })
     recordContextOccupancy(session, { provider: 'p', usedTokens: 10, contextWindow: 100 }, { force: true })
     recordContextOccupancy(session, { provider: 'p', usedTokens: 12 })
-    expect(session.snapshotEvents().filter(event => event.type === 'local-agent/context').map(event => event.data)).toEqual([
+    expect(localAgentEvents(session).filter(event => event.type === 'local-agent/context').map(event => event.data)).toEqual([
       { provider: 'p', usedTokens: 10, contextWindow: 100 },
       { provider: 'p', usedTokens: 10, contextWindow: 100 },
       { provider: 'p', usedTokens: 12 },

@@ -17,7 +17,7 @@ import type { TokenUsage } from '@deepseek-ai/dsh-llm'
 import SessionStore, { Session, SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
 import type { SubprocessHandle } from '@deepseek-ai/dsh-subprocess'
 import type { SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
-import { addUsage, cliSubagentSessionId, executionReadingsOf, openMirrorTurn } from '@khorsheed/dsh-local-agent'
+import { localAgentEvents, addUsage, cliSubagentSessionId, executionReadingsOf, openMirrorTurn } from '@khorsheed/dsh-local-agent'
 import type { LocalAgentExecutionEndEvent, LocalAgentExecutionStartEvent } from '@khorsheed/dsh-local-agent'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readKimiBackgroundTasks } from '../src/background-tasks.ts'
@@ -83,12 +83,12 @@ async function stage(): Promise<Stage> {
 }
 
 const executions = (session: Session): Array<LocalAgentExecutionStartEvent | LocalAgentExecutionEndEvent> =>
-  session.snapshotEvents().filter(event => event.type === 'local-agent/execution').map(event => event.data as LocalAgentExecutionStartEvent | LocalAgentExecutionEndEvent)
+  localAgentEvents(session).filter(event => event.type === 'local-agent/execution').map(event => event.data as LocalAgentExecutionStartEvent | LocalAgentExecutionEndEvent)
 
 const ends = (session: Session): LocalAgentExecutionEndEvent[] =>
   executions(session).filter((record): record is LocalAgentExecutionEndEvent => record.phase === 'end')
 
-const ofType = (session: Session, type: string): SessionEvent[] => session.snapshotEvents().filter(event => event.type === type)
+const ofType = (session: Session, type: string): SessionEvent[] => localAgentEvents(session).filter(event => event.type === type)
 
 /** The grandchild's steps, as `[kinds of the message's blocks]` per step. */
 function steps(session: Session): string[][] {
@@ -403,7 +403,7 @@ describe('kimi exec round mirrors the member\'s subagents', () => {
       })).result
       expect(result.stopReason).toBe('completed')
       const deadline = Date.now() + 5_000
-      while (member.snapshotEvents().at(-1)?.type !== 'turn/end') {
+      while (localAgentEvents(member).at(-1)?.type !== 'turn/end') {
         if (Date.now() > deadline) throw new Error('the member turn never closed')
         await new Promise(resolve => setTimeout(resolve, 5))
       }
@@ -411,12 +411,12 @@ describe('kimi exec round mirrors the member\'s subagents', () => {
     }
     const without = await run(false)
     const withSubagents = await run(true)
-    const content = (member: Session): unknown[] => member.snapshotEvents()
+    const content = (member: Session): unknown[] => localAgentEvents(member)
       .filter(event => event.type !== 'subagent/catalog')
       .map(event => ({ type: event.type, data: event.data }))
     const normalize = (value: unknown[]): unknown => JSON.parse(JSON.stringify(value).replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<uuid>').replace(/"(at|startedAt|endedAt|createdAt|timestamp)":\d+/g, '"$1":0'))
     expect(normalize(content(withSubagents.member))).toEqual(normalize(content(without.member)))
-    const types = withSubagents.member.snapshotEvents().map(event => event.type)
+    const types = localAgentEvents(withSubagents.member).map(event => event.type)
     expect(types.filter(type => type === 'subagent/catalog')).toHaveLength(1)
     expect(types.indexOf('subagent/catalog')).toBeLessThan(types.lastIndexOf('turn/end'))
     const grandchild = withSubagents.ctx.sessions.get(SessionId(cliSubagentSessionId(MEMBER, 'agent-0')))!

@@ -15,6 +15,7 @@
  * paused with task-a's attempt `uncertain` and task-b's `queued` (#1613).
  * @module
  */
+import { appendRoomEvent } from '../../src/append.ts'
 import type { Session } from '@deepseek-ai/dsh-session'
 import type { RoomPlan } from '../../src/plan.ts'
 import { DELIVERY_UNKNOWN_TEXT, MEMBER_WAITING_TEXT, MOVED_ON_TEXT, RESTART_UNKNOWN_TEXT, SUPERSEDED_BACKLOG_TEXT } from '../../src/dispatch.ts'
@@ -94,32 +95,32 @@ function basePlan(cast: IncidentCast, now: number): RoomPlan {
 export function seedRestartIncident(room: Session, cast: IncidentCast, now = Date.now()): SeededIncident {
   const { coordinator, mapper, writer } = cast
   const id = (seq: number, member: string): string => `${seq}:${member}`
-  room.append('room/coordinator', { version: 1, memberId: coordinator.id, revision: 1, previousMemberId: '', handoff: '你是协调者。' })
+  appendRoomEvent(room, 'room/coordinator', { version: 1, memberId: coordinator.id, revision: 1, previousMemberId: '', handoff: '你是协调者。' })
   // Before the restart: the goal runs; task-a's attempt is admitted, task-b's queued.
   const plan = basePlan(cast, now)
   const a = plan.tasks[0]!; const b = plan.tasks[1]!
   // #1530 — the coordinator's dispatch to 地图匠, admitted.
-  const s1530 = room.append('room/dispatch', { id: 'inc-1530', origin: 'coordinator', kind: 'task', from: coordinator.id, replyTo: coordinator.id,
+  const s1530 = appendRoomEvent(room, 'room/dispatch', { id: 'inc-1530', origin: 'coordinator', kind: 'task', from: coordinator.id, replyTo: coordinator.id,
     targets: [mapper.name], targetIds: [mapper.id], text: '把北岭的地形格子补完。' }).seq
-  room.append('room/delivery-state', { id: id(s1530, mapper.id), dispatchSeq: s1530, memberId: mapper.id, state: 'running' })
-  room.append('room/run-state', { member: mapper.name, runId: id(s1530, mapper.id), state: 'running', startedAt: now, executionId: 'exec-1530' })
+  appendRoomEvent(room, 'room/delivery-state', { id: id(s1530, mapper.id), dispatchSeq: s1530, memberId: mapper.id, state: 'running' })
+  appendRoomEvent(room, 'room/run-state', { member: mapper.name, runId: id(s1530, mapper.id), state: 'running', startedAt: now, executionId: 'exec-1530' })
   // #1539 — task-b's attempt, queued behind #1530 in 地图匠's core queue.
-  const s1539 = room.append('room/dispatch', { id: 'inc-1539', origin: 'coordinator', targets: [mapper.name], targetIds: [mapper.id], replyTo: coordinator.id,
+  const s1539 = appendRoomEvent(room, 'room/dispatch', { id: 'inc-1539', origin: 'coordinator', targets: [mapper.name], targetIds: [mapper.id], replyTo: coordinator.id,
     text: `Goal ${GOAL}, task task-b, attempt attempt-b1.`, plan: { goalId: GOAL, taskId: 'task-b', attemptId: 'attempt-b1' } }).seq
   b.status = 'running'; b.attempts.push({ id: 'attempt-b1', deliveryId: 'inc-1539', number: 1, status: 'queued', createdAt: now })
   // #1541 — task-a's attempt to the coordinator itself, admitted.
-  const s1541 = room.append('room/dispatch', { id: 'inc-1541', origin: 'coordinator', targets: [coordinator.name], targetIds: [coordinator.id],
+  const s1541 = appendRoomEvent(room, 'room/dispatch', { id: 'inc-1541', origin: 'coordinator', targets: [coordinator.name], targetIds: [coordinator.id],
     text: `Goal ${GOAL}, task task-a, attempt attempt-a1.`, plan: { goalId: GOAL, taskId: 'task-a', attemptId: 'attempt-a1' } }).seq
   a.status = 'running'; a.attempts.push({ id: 'attempt-a1', deliveryId: 'inc-1541', number: 1, status: 'running', createdAt: now, startedAt: now })
-  room.append('room/delivery-state', { id: id(s1541, coordinator.id), dispatchSeq: s1541, memberId: coordinator.id, state: 'running' })
-  room.append('room/run-state', { member: coordinator.name, runId: id(s1541, coordinator.id), state: 'running', startedAt: now, executionId: 'exec-1541' })
-  room.append('room/plan-state', structuredClone(plan))
+  appendRoomEvent(room, 'room/delivery-state', { id: id(s1541, coordinator.id), dispatchSeq: s1541, memberId: coordinator.id, state: 'running' })
+  appendRoomEvent(room, 'room/run-state', { member: coordinator.name, runId: id(s1541, coordinator.id), state: 'running', startedAt: now, executionId: 'exec-1541' })
+  appendRoomEvent(room, 'room/plan-state', structuredClone(plan))
   // #1562/#1563 — 剧情师's report held for the busy coordinator.
-  const s1562 = room.append('room/dispatch', { id: 'inc-1562', origin: 'report', targets: [coordinator.name], targetIds: [coordinator.id], held: true, hop: 2,
+  const s1562 = appendRoomEvent(room, 'room/dispatch', { id: 'inc-1562', origin: 'report', targets: [coordinator.name], targetIds: [coordinator.id], held: true, hop: 2,
     reportFor: `0:${writer.id}`, text: '北岭三段对话写好了。' }).seq
-  room.append('room/report-gate', { dispatchSeq: s1562, memberId: coordinator.id, member: coordinator.name, verdict: 'hold', reason: 'model' })
+  appendRoomEvent(room, 'room/report-gate', { dispatchSeq: s1562, memberId: coordinator.id, member: coordinator.name, verdict: 'hold', reason: 'model' })
   // #1574 — the timeout release (queued behind the coordinator's round).
-  const release = (reason: 'timeout' | 'restart', key: string): number => room.append('room/dispatch', { id: key, origin: 'report', targets: [coordinator.name], targetIds: [coordinator.id], hop: 1,
+  const release = (reason: 'timeout' | 'restart', key: string): number => appendRoomEvent(room, 'room/dispatch', { id: key, origin: 'report', targets: [coordinator.name], targetIds: [coordinator.id], hop: 1,
     releases: [s1562], releaseReason: reason, text: '（以上 1 条回报一直等着交给你：#m1562。用户也已在房间里看到，不要复述。）' }).seq
   const s1574 = release('timeout', 'inc-1574')
   // #1576 — the OLD-version restart: the plan pauses, task-a's attempt turns uncertain.
@@ -127,59 +128,59 @@ export function seedRestartIncident(room: Session, cast: IncidentCast, now = Dat
   paused.status = 'paused'; paused.reason = 'Reconcile uncertain attempts before continuing'; delete paused.resumedAt; paused.revision++
   paused.tasks[0]!.status = 'failed'
   Object.assign(paused.tasks[0]!.attempts[0]!, { status: 'uncertain', error: 'Execution outcome is unknown after restart' })
-  room.append('room/plan-state', structuredClone(paused))
+  appendRoomEvent(room, 'room/plan-state', structuredClone(paused))
   // #1577/#1578 — #1530 uncertain, its card failed with the English reason.
-  room.append('room/delivery-state', { id: id(s1530, mapper.id), dispatchSeq: s1530, memberId: mapper.id, state: 'uncertain', error: DELIVERY_UNKNOWN_TEXT })
-  room.append('room/run-state', { member: mapper.name, runId: id(s1530, mapper.id), startedAt: now, state: 'failed', error: RESTART_UNKNOWN_TEXT, executionId: 'exec-1530' })
+  appendRoomEvent(room, 'room/delivery-state', { id: id(s1530, mapper.id), dispatchSeq: s1530, memberId: mapper.id, state: 'uncertain', error: DELIVERY_UNKNOWN_TEXT })
+  appendRoomEvent(room, 'room/run-state', { member: mapper.name, runId: id(s1530, mapper.id), startedAt: now, state: 'failed', error: RESTART_UNKNOWN_TEXT, executionId: 'exec-1530' })
   // #1579–#1581 — the 「结果不确定」 report on #1530, delivered at once (rule `failure`).
-  const s1580 = room.append('room/dispatch', { id: 'inc-1580', origin: 'report', targets: [coordinator.name], targetIds: [coordinator.id], hop: 2,
+  const s1580 = appendRoomEvent(room, 'room/dispatch', { id: 'inc-1580', origin: 'report', targets: [coordinator.name], targetIds: [coordinator.id], hop: 2,
     reportFor: id(s1530, mapper.id), text: RESTART_UNKNOWN_TEXT }).seq
-  room.append('room/report-gate', { dispatchSeq: s1580, memberId: coordinator.id, member: coordinator.name, verdict: 'deliver', reason: 'failure' })
+  appendRoomEvent(room, 'room/report-gate', { dispatchSeq: s1580, memberId: coordinator.id, member: coordinator.name, verdict: 'deliver', reason: 'failure' })
   // #1582 — the core refused it: 等待对账.
-  room.append('room/run-state', { member: coordinator.name, runId: id(s1580, coordinator.id), state: 'failed', startedAt: now, elapsedMs: 0, error: MEMBER_WAITING_TEXT })
+  appendRoomEvent(room, 'room/run-state', { member: coordinator.name, runId: id(s1580, coordinator.id), state: 'failed', startedAt: now, elapsedMs: 0, error: MEMBER_WAITING_TEXT })
   // #1583/#1584 — the coordinator's own attempt uncertain.
-  room.append('room/delivery-state', { id: id(s1541, coordinator.id), dispatchSeq: s1541, memberId: coordinator.id, state: 'uncertain', error: DELIVERY_UNKNOWN_TEXT })
-  room.append('room/run-state', { member: coordinator.name, runId: id(s1541, coordinator.id), startedAt: now, state: 'failed', error: RESTART_UNKNOWN_TEXT, executionId: 'exec-1541' })
+  appendRoomEvent(room, 'room/delivery-state', { id: id(s1541, coordinator.id), dispatchSeq: s1541, memberId: coordinator.id, state: 'uncertain', error: DELIVERY_UNKNOWN_TEXT })
+  appendRoomEvent(room, 'room/run-state', { member: coordinator.name, runId: id(s1541, coordinator.id), startedAt: now, state: 'failed', error: RESTART_UNKNOWN_TEXT, executionId: 'exec-1541' })
   // #1585/#1586 — two identical restart releases.
   const s1585 = release('restart', 'inc-1585')
   const s1586 = release('restart', 'inc-1586')
   // #1587/#1592 — the human's 全部继续 to both (the coordinator's part waits behind its goal attempt).
-  const s1592 = room.append('room/dispatch', { id: 'inc-1592', origin: 'human', targets: [mapper.name, coordinator.name], targetIds: [mapper.id, coordinator.id],
+  const s1592 = appendRoomEvent(room, 'room/dispatch', { id: 'inc-1592', origin: 'human', targets: [mapper.name, coordinator.name], targetIds: [mapper.id, coordinator.id],
     continues: [id(s1530, mapper.id), id(s1541, coordinator.id)], text: '刚才实例重启，打断了你上一轮的工作。继续之前请先核对已经做完的部分。' }).seq
   // #1590/#1591 — #1530 closed as 「按没做完处理」.
-  room.append('room/delivery-state', { id: id(s1530, mapper.id), dispatchSeq: s1530, memberId: mapper.id, state: 'cancelled', text: MOVED_ON_TEXT })
-  room.append('room/run-state', { member: mapper.name, runId: id(s1530, mapper.id), startedAt: now, state: 'cancelled', executionId: 'exec-1530' })
+  appendRoomEvent(room, 'room/delivery-state', { id: id(s1530, mapper.id), dispatchSeq: s1530, memberId: mapper.id, state: 'cancelled', text: MOVED_ON_TEXT })
+  appendRoomEvent(room, 'room/run-state', { member: mapper.name, runId: id(s1530, mapper.id), startedAt: now, state: 'cancelled', executionId: 'exec-1530' })
   // #1595 — task-b's attempt superseded: written by recovery, never through the plan.
-  room.append('room/delivery-state', { id: id(s1539, mapper.id), dispatchSeq: s1539, memberId: mapper.id, state: 'cancelled', text: SUPERSEDED_BACKLOG_TEXT })
+  appendRoomEvent(room, 'room/delivery-state', { id: id(s1539, mapper.id), dispatchSeq: s1539, memberId: mapper.id, state: 'cancelled', text: SUPERSEDED_BACKLOG_TEXT })
   const s1596 = release('restart', 'inc-1596')
   // #1597–#1600 — 地图匠 checks and finishes the work in the 全部继续 round (reported to nobody).
   const later = now + 300_000
-  room.append('room/delivery-state', { id: id(s1592, mapper.id), dispatchSeq: s1592, memberId: mapper.id, state: 'running' })
-  room.append('room/run-state', { member: mapper.name, runId: id(s1592, mapper.id), state: 'running', startedAt: later, executionId: 'exec-1592m' })
-  room.append('room/speech', { member: mapper.name, text: '核对过：格子补完了，测试通过。', runId: id(s1592, mapper.id), durationMs: 60_000 })
-  room.append('room/run-state', { member: mapper.name, runId: id(s1592, mapper.id), state: 'done', startedAt: later, elapsedMs: 60_000, executionId: 'exec-1592m' })
-  room.append('room/delivery-state', { id: id(s1592, mapper.id), dispatchSeq: s1592, memberId: mapper.id, state: 'done', text: '核对过：格子补完了，测试通过。' })
+  appendRoomEvent(room, 'room/delivery-state', { id: id(s1592, mapper.id), dispatchSeq: s1592, memberId: mapper.id, state: 'running' })
+  appendRoomEvent(room, 'room/run-state', { member: mapper.name, runId: id(s1592, mapper.id), state: 'running', startedAt: later, executionId: 'exec-1592m' })
+  appendRoomEvent(room, 'room/speech', { member: mapper.name, text: '核对过：格子补完了，测试通过。', runId: id(s1592, mapper.id), durationMs: 60_000 })
+  appendRoomEvent(room, 'room/run-state', { member: mapper.name, runId: id(s1592, mapper.id), state: 'done', startedAt: later, elapsedMs: 60_000, executionId: 'exec-1592m' })
+  appendRoomEvent(room, 'room/delivery-state', { id: id(s1592, mapper.id), dispatchSeq: s1592, memberId: mapper.id, state: 'done', text: '核对过：格子补完了，测试通过。' })
   // #1601 — the 「被取代」 cancellation reported to the coordinator as a report.
-  const s1601 = room.append('room/dispatch', { id: 'inc-1601', origin: 'report', targets: [coordinator.name], targetIds: [coordinator.id], hop: 2,
+  const s1601 = appendRoomEvent(room, 'room/dispatch', { id: 'inc-1601', origin: 'report', targets: [coordinator.name], targetIds: [coordinator.id], hop: 2,
     reportFor: id(s1539, mapper.id), plan: { goalId: GOAL }, text: SUPERSEDED_BACKLOG_TEXT }).seq
   // #1603/#1604 — a human 「确认已完成」 on the members page: the room follows the core.
-  room.append('room/delivery-state', { id: id(s1541, coordinator.id), dispatchSeq: s1541, memberId: coordinator.id, state: 'done', text: '不确认是否做完' })
-  room.append('room/run-state', { member: coordinator.name, runId: id(s1541, coordinator.id), startedAt: now, state: 'done', executionId: 'exec-1541' })
+  appendRoomEvent(room, 'room/delivery-state', { id: id(s1541, coordinator.id), dispatchSeq: s1541, memberId: coordinator.id, state: 'done', text: '不确认是否做完' })
+  appendRoomEvent(room, 'room/run-state', { member: coordinator.name, runId: id(s1541, coordinator.id), startedAt: now, state: 'done', executionId: 'exec-1541' })
   const s1605 = release('restart', 'inc-1605')
   // #1606–#1610 — the coordinator finally runs #1574; #1562 is carried.
-  room.append('room/delivery-state', { id: id(s1574, coordinator.id), dispatchSeq: s1574, memberId: coordinator.id, state: 'running' })
-  room.append('room/run-state', { member: coordinator.name, runId: id(s1574, coordinator.id), state: 'running', startedAt: later, executionId: 'exec-1574' })
-  room.append('room/delivery-state', { id: id(s1562, coordinator.id), dispatchSeq: s1562, memberId: coordinator.id, state: 'done', text: 'carried' })
-  room.append('room/report-gate', { dispatchSeq: s1562, memberId: coordinator.id, member: coordinator.name, verdict: 'release', reason: 'carried' })
+  appendRoomEvent(room, 'room/delivery-state', { id: id(s1574, coordinator.id), dispatchSeq: s1574, memberId: coordinator.id, state: 'running' })
+  appendRoomEvent(room, 'room/run-state', { member: coordinator.name, runId: id(s1574, coordinator.id), state: 'running', startedAt: later, executionId: 'exec-1574' })
+  appendRoomEvent(room, 'room/delivery-state', { id: id(s1562, coordinator.id), dispatchSeq: s1562, memberId: coordinator.id, state: 'done', text: 'carried' })
+  appendRoomEvent(room, 'room/report-gate', { dispatchSeq: s1562, memberId: coordinator.id, member: coordinator.name, verdict: 'release', reason: 'carried' })
   const s1608 = release('restart', 'inc-1608')
-  room.append('room/run-state', { member: coordinator.name, runId: id(s1574, coordinator.id), state: 'done', startedAt: later, elapsedMs: 30_000, executionId: 'exec-1574' })
-  room.append('room/delivery-state', { id: id(s1574, coordinator.id), dispatchSeq: s1574, memberId: coordinator.id, state: 'done' })
+  appendRoomEvent(room, 'room/run-state', { member: coordinator.name, runId: id(s1574, coordinator.id), state: 'done', startedAt: later, elapsedMs: 30_000, executionId: 'exec-1574' })
+  appendRoomEvent(room, 'room/delivery-state', { id: id(s1574, coordinator.id), dispatchSeq: s1574, memberId: coordinator.id, state: 'done' })
   // #1613 — the coordinator retried task-a: pending again, its uncertain attempt still there; task-b's attempt still `queued`.
   const last = structuredClone(paused)
   last.revision++
   last.tasks[0]!.status = 'pending'
   last.tasks[0]!.attempts[0]!.retry = { by: coordinator.id, reason: '重新来', time: later }
-  room.append('room/plan-state', structuredClone(last))
+  appendRoomEvent(room, 'room/plan-state', structuredClone(last))
   const releases = [s1585, s1586, s1596, s1605, s1608].map(seq => id(seq, coordinator.id))
   const reconciledAt = later
   return {

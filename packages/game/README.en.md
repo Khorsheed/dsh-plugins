@@ -46,7 +46,7 @@ Workspace members can play published games from the Game tab and adjust the slid
 
 ## Compatibility
 
-Needs DSH 0.2.0 or later; verified on 0.2.1.
+Needs DSH 0.2.3-alpha.3 or later; verified on 0.2.3-alpha.3..
 
 ## For developers
 

@@ -217,3 +217,20 @@
 - **现状绕行**：尚未上线。插件已补普通 Room 作者/并发重试、成员 Session 资源声明，以及[持久执行权限与准入复查](../.agents/notes/implemented/feature/2026-11-15-participant-execution-ledger.md)。本地独立身份、原生 Gateway/UI 和真实 Kimi 已跑通两人同项目、子会话续聊、撤销后排队拒绝；另有真实 Gateway 与官方分享策略资源隔离测试。0.2.2-rc.3 的 `view/write` 是原生工具档位，均可驱动受限会话；write 工具集不含 CLI 委派。开放插件 Remote 并不会把原生执行上限应用于它启动的 CLI。现有演示权限及 owner 凭据不升级为正式参与权限，完整多人验收保持未完成。源码证据、已验证范围和可复现测试见[执行权限提案](../.agents/notes/proposed/architecture/2026-11-15-shared-cli-execution-authority.md)。
 - **官方落地后的退役条件**：接通官方身份及授权刷新生命周期，完成真实身份下的两人同项目、活动访问撤销和排队恢复拒绝后关闭此缺口；旁观和额外进程隔离另行验收，不阻塞当前参与者阶段。无需另造登录系统或维护宿主分叉。
 - **状态**：插件执行账本部分已实现并通过本地双宿主验证；真实认证/授权刷新和项目范围集成待完成。未向上游提交，未修改上游源码。
+
+### S25. Preset Session projection 缺少可独立加载的公开运行时入口
+
+- **需求**：Room 与 ankh-guard 冷恢复必须只读会话 header 和日志，恢复实际 preset，不能为了读一个纯 projection 加载完整 registry、Loader 和 Settings，更不能在导入失败后静默退回 `default`。
+- **现状**：registry 根导出包含 `agentPresetProjectionDefinition`，但 alpha.1 根导入会经 `dsh-app-boot` 碰到 Loader 未导出的 `EntryValidationError`；旧 `dsh-agent-presets` 又碰到 `settingsNamespace` 导出缺失。`src/session.ts` 虽在 exports 中，Node 不会对 `node_modules` 下的 TypeScript 做类型剥离，旧 typert 也拒绝该非相对 `.ts` 导入。已验证同一 npm 包的 `lib/types/session.js` 可独立正确折叠。
+- **现状绕行**：先试官方根导出；仅在它的传递依赖图损坏时，通过公开的 `package.json` 定位并加载包内已编译的纯 projection，缺失模块仍走原降级路径。此内部文件路径不是新的稳定契约，不能扩展为其他深层导入。
+- **建议的官方改动**：在 `dsh-agent-preset-registry` 暴露 `./session`，types 指向 `lib/types/session.d.ts`、default 指向 `lib/types/session.js`，并修复或隔离根入口的 Loader/Settings 传递依赖。不能让恢复业务 preset 依赖无关的 Loader 类名。
+- **退役条件**：公开、无额外运行时副作用的 Session projection 入口发布，并由真实冷恢复证明原 preset 恢复后，删除编译文件回退，只保留公开调用。
+- **状态**：绕行中（@khorsheed/dsh-room 与 @khorsheed/dsh-ankh-guard）；上游未修改。
+
+### S26. Zstandard 帧工具缺少可独立加载的公开运行时入口
+
+- **需求**：local-agent-dsh 要读取宿主持久化的多帧压缩日志。每个完整帧只能解压一次；Node 24.22 已能解压拼接帧，从每个 magic 位置截断再拼接会重复历史事件。
+- **现状绕行**：按帧头、块大小和校验尾部扫描真实帧区间，再逐帧解压，保留断裂尾帧之前的内容。JSONL 包根只导出组合服务，未导出 `scanZstdFrames` / `decompressZstdFrame`；`src/zstd.ts` 虽被 exports 暴露，Node 不会对 `node_modules` 下的 TypeScript 做类型剥离，不能作为生产运行时捷径。离线迁移脚本可以使用宿主检出的编译实现，但插件不能把该内部路径当作公开 npm 接口。
+- **建议的官方改动**：为 `dsh-session-persistence-jsonl` 增加公开 `./zstd` 导出（types 指向 `lib/types/zstd.d.ts`、default 指向 `lib/types/zstd.js`），或从包根导出扫描与逐帧解压函数；发布物要包含对应实现，不能只导出源码文件。
+- **退役条件**：公开、可独立加载的帧接口发布，并由多帧日志、旧文件名和断裂尾部测试证明后，删除本地帧扫描，只保留官方调用。
+- **状态**：绕行中（@khorsheed/dsh-local-agent-dsh）；上游未修改。

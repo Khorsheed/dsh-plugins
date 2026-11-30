@@ -2,7 +2,7 @@
 
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 // Type-only: pulls the SessionEventMap merge for 'tool/ptc-dispatch'.
-import type {} from '@deepseek-ai/dsh-tool-executor-ptc/types'
+import type {} from '@deepseek-ai/dsh-tool-registry-ptc/types'
 import type { FilePreviewDiff, FilePreviewEntry, FilePreviewList, FilePreviewOp } from './types.ts'
 import { mergePatchDiffs, patchOperationsFromArguments, patchOperationsFromToolCall, patchStopped, type FilePreviewPatchParser } from './patch.ts'
 

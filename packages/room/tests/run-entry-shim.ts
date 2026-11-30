@@ -18,6 +18,7 @@
  * mock's own `onAdmitted` (a provider's admission point); otherwise the double
  * admits just before calling the mock.
  */
+import { roomEvents } from '../src/records.ts'
 import { randomUUID } from 'node:crypto'
 import { vi } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
@@ -85,10 +86,10 @@ export function withRunEntry<T extends ScriptedStub>(stub: T, ctx?: Context): T 
     stub.readMemberInbox = (child: string) => ({ memberId: child, paused: false, messages: rowsOf(child).map(row => ({ ...row })) })
   }
   const seqOf = (child: string): number => {
-    const last = ctx?.sessions.get(SessionId(child))?.snapshotEvents().at(-1)
+    const last = roomEvents(ctx?.sessions.get(SessionId(child))).at(-1)
     return last === undefined ? 0 : Number(last.seq) + 1
   }
-  const turnsOf = (child: string, from: number): number[] => (ctx?.sessions.get(SessionId(child))?.snapshotEvents() ?? [])
+  const turnsOf = (child: string, from: number): number[] => (roomEvents(ctx?.sessions.get(SessionId(child))) ?? [])
     .flatMap(event => event.type === 'turn/start' && event.seq >= from ? [event.data.turn] : [])
   const run = vi.fn(async (request: LocalAgentExecutionRequest): Promise<LocalAgentExecutionHandle> => {
     const requested = request.member.childSessionId

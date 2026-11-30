@@ -14,7 +14,7 @@ export function ConnectPhone({ t }: PropsLocale<'mobile'>) {
   const [qr, setQR] = useState<{ origin: string; size: number; path: string }>()
   const [tunnel, setTunnel] = useState<MobileTunnelStatus>()
   const [busy, setBusy] = useState(false), [failed, setFailed] = useState(false)
-  const request = useRef<AbortController>(), timer = useRef<ReturnType<typeof setTimeout>>(), settling = useRef(false)
+  const request = useRef<AbortController>(undefined), timer = useRef<ReturnType<typeof setTimeout>>(undefined), settling = useRef(false)
   const hide = () => { request.current?.abort(); clearTimeout(timer.current); setQR(undefined); setBusy(false) }
   const loadTunnel = async (signal?: AbortSignal) => {
     try {

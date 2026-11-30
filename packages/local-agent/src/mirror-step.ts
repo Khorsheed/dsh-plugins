@@ -8,6 +8,8 @@
  * @module @khorsheed/dsh-local-agent/mirror-step
  */
 
+import { appendLocalAgentEvent } from './append-record.ts'
+import { localAgentEvents } from './session-records.ts'
 import { createAssistantMessage, createToolResultMessage } from '@deepseek-ai/dsh-llm'
 import type { AssistantStreamRecord, ContentBlock, ReasoningEffortId, TokenUsage } from '@deepseek-ai/dsh-llm'
 import type { Session, SessionEventMap } from '@deepseek-ai/dsh-session'
@@ -157,7 +159,7 @@ export function appendMirrorStep(session: Session, turn: number, step: number, u
 export function appendRequestHeaderIfChanged(session: Session, config: MirrorRequestConfig): void {
   const serialized = JSON.stringify(config)
   let last: string | undefined
-  for (const event of session.snapshotEvents()) {
+  for (const event of localAgentEvents(session)) {
     if (event.type === 'request/header') {
       last = JSON.stringify((event.data as { header?: { config?: unknown } }).header?.config)
     }
@@ -214,9 +216,9 @@ export function recordContextOccupancy(
   reading: { provider: string; usedTokens: number; contextWindow?: number | undefined },
   options: { force?: boolean } = {},
 ): void {
-  const last = session.snapshotEvents().findLast(event => event.type === 'local-agent/context')?.data as SessionEventMap['local-agent/context'] | undefined
+  const last = localAgentEvents(session).findLast(event => event.type === 'local-agent/context')?.data as SessionEventMap['local-agent/context'] | undefined
   if (options.force !== true && last?.usedTokens === reading.usedTokens && last.contextWindow === reading.contextWindow) return
-  session.append('local-agent/context', {
+  appendLocalAgentEvent(session, 'local-agent/context', {
     provider: reading.provider,
     usedTokens: reading.usedTokens,
     ...reading.contextWindow === undefined ? {} : { contextWindow: reading.contextWindow },

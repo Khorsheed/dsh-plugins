@@ -15,7 +15,7 @@ import { Session, SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import type { SubprocessHandle, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
 import { describe, expect, it, vi } from 'vitest'
-import { LocalAgentStreams } from '@khorsheed/dsh-local-agent'
+import { localAgentEvents, LocalAgentStreams } from '@khorsheed/dsh-local-agent'
 import type { LocalAgentSteerHandler } from '@khorsheed/dsh-local-agent/types'
 import { DshCliProvider } from '../src/dsh-cli-provider.ts'
 import { DshLiveDriver } from '../src/live-driver.ts'
@@ -221,7 +221,7 @@ function answerEvents(turn: number, task: string, answer: string): Partial<Sessi
  * copy the sub-dsh's pairs verbatim, or the live view drops the message.
  */
 function expectStepBoundaries(child: Session): void {
-  const events = child.snapshotEvents()
+  const events = localAgentEvents(child)
   const boundaries = events.filter(event => event.type === 'step/start' || event.type === 'step/end')
   const content = events.filter(event =>
     event.type === 'assistant/message' || event.type === 'tool/call' || event.type === 'tool/result')
@@ -391,7 +391,7 @@ describe('dsh live driver rounds', () => {
     Object.assign(m.ctx.sessions, { get: () => child })
     Object.assign(m.ctx.localAgent, {
       syncChildSession: async () => {
-        const captured = structuredClone(child.snapshotEvents())
+        const captured = structuredClone(localAgentEvents(child))
         await new Promise(resolve => setTimeout(resolve, 5))
         durable = captured
       },
@@ -400,7 +400,7 @@ describe('dsh live driver rounds', () => {
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     expect((await run.result).stopReason).toBe('completed')
     expect(durable.at(-1)?.type).toBe('turn/end')
-    expect(durable).toEqual(child.snapshotEvents())
+    expect(durable).toEqual(localAgentEvents(child))
     // The settled round's stored log passes the released-log reader's cold read.
     expectValidReleasedLog(child)
     await m.driver.disposeAll()
@@ -423,11 +423,11 @@ describe('dsh live driver rounds', () => {
     sendFrame(0, { type: 'chunk', attemptId: 'dsh-attempt', revision: 1, index: 0, time: 1, chunk: { type: 'text-delta', index: 0, text: 'stale' } })
     sendFrame(1, { type: 'chunk', attemptId: 'dsh-attempt', revision: 1, index: 0, time: 2, chunk: { type: 'reasoning-delta', index: 0, text: '推理片段' } })
     sendFrame(1, { type: 'chunk', attemptId: 'dsh-attempt', revision: 1, index: 1, time: 3, chunk: { type: 'text-delta', index: 1, text: '部分内容' } })
-    await vi.waitFor(() => { expect(child.snapshotEvents().filter(event => event.type === 'local-agent/stream').map(event => event.data)).toMatchObject([{ kind: 'think', text: '推理片段' }, { kind: 'text', text: '部分内容' }]) })
-    expect(child.snapshotEvents().some(event => event.type === 'assistant/message')).toBe(false)
+    await vi.waitFor(() => { expect(localAgentEvents(child).filter(event => event.type === 'local-agent/stream').map(event => event.data)).toMatchObject([{ kind: 'think', text: '推理片段' }, { kind: 'text', text: '部分内容' }]) })
+    expect(localAgentEvents(child).some(event => event.type === 'assistant/message')).toBe(false)
     controller.abort()
     expect((await run.result).stopReason).toBe('aborted')
-    const final = child.snapshotEvents().find(event => event.type === 'assistant/message')
+    const final = localAgentEvents(child).find(event => event.type === 'assistant/message')
     expect(final?.data).toMatchObject({ interrupted: true, message: { content: [{ type: 'reasoning', text: '推理片段' }, { type: 'text', text: '部分内容' }] } })
     expect(final?.data.stream).toEqual([
       { type: 'chunk', time: 2, chunk: { type: 'reasoning-delta', index: 0, text: '推理片段' } },
@@ -435,8 +435,8 @@ describe('dsh live driver rounds', () => {
     ])
     // The fold landed inside the still-open copied step; the settle closure
     // ended the step and the turn — the stored log passes the cold read.
-    expect(child.snapshotEvents().filter(event => event.type === 'step/end')).toHaveLength(1)
-    expect(child.snapshotEvents().at(-1)?.type).toBe('turn/end')
+    expect(localAgentEvents(child).filter(event => event.type === 'step/end')).toHaveLength(1)
+    expect(localAgentEvents(child).at(-1)?.type).toBe('turn/end')
     expectValidReleasedLog(child)
     await m.driver.disposeAll()
     liveStreams.dispose()
@@ -469,7 +469,7 @@ describe('dsh live driver rounds', () => {
     fake.pushEvent(String(child.id), 1, { type: 'tool/call', data: { turn: 1, step: 1, callId: 'call_1', name: 'Bash', arguments: '{"command":"ls"}' } })
     controller.abort()
     expect((await run.result).stopReason).toBe('aborted')
-    const events = child.snapshotEvents()
+    const events = localAgentEvents(child)
     const results = events.filter(event => event.type === 'tool/result')
     expect(results).toHaveLength(2)
     expect(JSON.stringify(results[0]?.data)).toContain(DSH_INTERRUPTED_TOOL_RESULT)
@@ -496,14 +496,14 @@ describe('dsh live driver rounds', () => {
     expect(spawn.fake!.requests.map(r => r.method)).toEqual(['initialize', 'turn/start'])
     expect(spawn.fake!.requests[1]?.params).toMatchObject({ sessionId: 'child-live-1', text: '建个文件', resume: false })
     // Push mirror: the exchange landed in the child session event-by-event.
-    expect(child.snapshotEvents().filter(e => e.type === 'user/message')).toHaveLength(1)
-    expect(child.snapshotEvents().filter(e => e.type === 'assistant/message')).toHaveLength(1)
+    expect(localAgentEvents(child).filter(e => e.type === 'user/message')).toHaveLength(1)
+    expect(localAgentEvents(child).filter(e => e.type === 'assistant/message')).toHaveLength(1)
     // The sub-dsh's step boundary pair crossed verbatim around the reply —
     // without it the real-time subsession view would not render the message.
     expectStepBoundaries(child)
     // Turn boundaries are the parent's own (opened after the accept ack, closed at settle).
-    expect(child.snapshotEvents().filter(e => e.type === 'turn/start')).toHaveLength(1)
-    expect(child.snapshotEvents().find(e => e.type === 'turn/end')?.data).toMatchObject({ turn: 1, reason: { kind: 'completed' } })
+    expect(localAgentEvents(child).filter(e => e.type === 'turn/start')).toHaveLength(1)
+    expect(localAgentEvents(child).find(e => e.type === 'turn/end')?.data).toMatchObject({ turn: 1, reason: { kind: 'completed' } })
     // Progress: deltas for each mirrored event, then the authoritative mirror report.
     expect(m.reports.some(r => r.progress.kind === 'delta' && r.progress.text === '第一条回复')).toBe(true)
     await vi.waitFor(() => {
@@ -527,7 +527,7 @@ describe('dsh live driver rounds', () => {
     m.queueChild(new FakeServeChild({ turn: () => ({ events }) }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     expect((await run.result).output).toEqual([{ type: 'text', text: 'Visible answer' }])
-    expect(child.snapshotEvents().find(event => event.type === 'assistant/message')?.data).toMatchObject({ message: { content: [{ type: 'reasoning', text: 'Native reasoning' }, { type: 'text', text: 'Visible answer' }] } })
+    expect(localAgentEvents(child).find(event => event.type === 'assistant/message')?.data).toMatchObject({ message: { content: [{ type: 'reasoning', text: 'Native reasoning' }, { type: 'text', text: 'Visible answer' }] } })
     await m.driver.disposeAll()
   })
 
@@ -576,7 +576,7 @@ describe('dsh live driver rounds', () => {
       observedModel: 'deepseek-official/deepseek-v4-flash',
       usage: { inputTokens: 100, outputTokens: 10 },
     })
-    expect(child.snapshotEvents().find(event => event.type === 'local-agent/context')?.data).toMatchObject({
+    expect(localAgentEvents(child).find(event => event.type === 'local-agent/context')?.data).toMatchObject({
       provider: 'dsh-cli', usedTokens: 100, contextWindow: 1000,
     })
     await m.driver.disposeAll()
@@ -603,7 +603,7 @@ describe('dsh live driver rounds', () => {
     }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     expect((await run.result).stopReason).toBe('completed')
-    const types = child.snapshotEvents().map(e => e.type)
+    const types = localAgentEvents(child).map(e => e.type)
     // The parent's own boundary opens the round; mirrored events follow it.
     expect(types[0]).toBe('turn/start')
     expect(types.indexOf('user/message')).toBeGreaterThan(types.indexOf('turn/start'))
@@ -626,8 +626,8 @@ describe('dsh live driver rounds', () => {
     expect(m.spawns).toHaveLength(1)
     const starts = m.spawns[0]!.fake!.requests.filter(r => r.method === 'turn/start')
     expect(starts[1]?.params).toMatchObject({ sessionId: 'child-live-2', text: '继续', resume: true })
-    expect(child.snapshotEvents().filter(e => e.type === 'assistant/message')).toHaveLength(2)
-    expect(child.snapshotEvents().filter(e => e.type === 'turn/end').at(-1)?.data).toMatchObject({ turn: 2, reason: { kind: 'completed' } })
+    expect(localAgentEvents(child).filter(e => e.type === 'assistant/message')).toHaveLength(2)
+    expect(localAgentEvents(child).filter(e => e.type === 'turn/end').at(-1)?.data).toMatchObject({ turn: 2, reason: { kind: 'completed' } })
     // The resumed two-round log passes the released-log reader end to end.
     expectValidReleasedLog(child)
     await m.driver.disposeAll()
@@ -649,7 +649,7 @@ describe('dsh live driver rounds', () => {
     await run.dispose()
     expect(fake.terminated).toBe(false)
     // Turn/end mirrors the exec path's parent-abort shape.
-    expect(child.snapshotEvents().find(e => e.type === 'turn/end')?.data).toMatchObject({
+    expect(localAgentEvents(child).find(e => e.type === 'turn/end')?.data).toMatchObject({
       turn: 1,
       reason: { kind: 'aborted', reason: { kind: 'parent' } },
     })
@@ -666,7 +666,7 @@ describe('dsh live driver rounds', () => {
     }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     expect((await run.result).stopReason).toBe('error')
-    expect(child.snapshotEvents().filter(e => e.type === 'turn/end').at(-1)?.data).toMatchObject({ reason: { kind: 'error', error } })
+    expect(localAgentEvents(child).filter(e => e.type === 'turn/end').at(-1)?.data).toMatchObject({ reason: { kind: 'error', error } })
     expectValidReleasedLog(child)
     await m.driver.disposeAll()
   })
@@ -680,7 +680,7 @@ describe('dsh live driver rounds', () => {
     }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     expect(await run.result).toEqual({ output: [], stopReason: 'refusal', diagnostic: error.message })
-    expect(child.snapshotEvents().filter(e => e.type === 'turn/end').at(-1)?.data).toMatchObject({ reason: { kind: 'error', error } })
+    expect(localAgentEvents(child).filter(e => e.type === 'turn/end').at(-1)?.data).toMatchObject({ reason: { kind: 'error', error } })
     expectValidReleasedLog(child)
     await m.driver.disposeAll()
   })
@@ -698,7 +698,7 @@ describe('dsh live driver rounds', () => {
     off.queueChild(new FakeServeChild({ turn: () => ({ events }) }))
     const offRun = await off.driver.startRound(request() as never, roundSpec(off, offChild))
     await offRun.result
-    expect(offChild.snapshotEvents().filter(e => e.type === 'assistant/message')).toHaveLength(1)
+    expect(localAgentEvents(offChild).filter(e => e.type === 'assistant/message')).toHaveLength(1)
     await off.driver.disposeAll()
 
     const on = mount({ config: { liveMirrorGranularity: 'token' } })
@@ -706,9 +706,9 @@ describe('dsh live driver rounds', () => {
     on.queueChild(new FakeServeChild({ turn: () => ({ events }) }))
     const onRun = await on.driver.startRound(request() as never, roundSpec(on, onChild))
     await onRun.result
-    expect(onChild.snapshotEvents().filter(e => e.type === 'assistant/message')).toHaveLength(1)
+    expect(localAgentEvents(onChild).filter(e => e.type === 'assistant/message')).toHaveLength(1)
     // Identical logs: granularity no longer changes what crosses.
-    expect(onChild.snapshotEvents().map(e => e.type)).toEqual(offChild.snapshotEvents().map(e => e.type))
+    expect(localAgentEvents(onChild).map(e => e.type)).toEqual(localAgentEvents(offChild).map(e => e.type))
     await on.driver.disposeAll()
   })
 })
@@ -853,7 +853,7 @@ describe('B1: cancel in the slow spawn/handshake/accept windows', () => {
     expect((await run.result).stopReason).toBe('aborted')
     // No turn ever existed: no boundary, no interrupt, and the half-spawned
     // runtime was reclaimed.
-    expect(child.snapshotEvents()).toHaveLength(0)
+    expect(localAgentEvents(child)).toHaveLength(0)
     expect(fake.requests.map(r => r.method)).not.toContain('turn/interrupt')
     await vi.waitFor(() => { expect(m.driver.liveCount).toBe(0) })
     expect(fake.requests.map(r => r.method)).toContain('shutdown')
@@ -877,7 +877,7 @@ describe('B1: cancel in the slow spawn/handshake/accept windows', () => {
     // The interrupt went out (the accept was in flight), the process survived
     // to unwind gracefully, and no parent-side turn boundary was opened.
     expect(fake.requests.map(r => r.method)).toContain('turn/interrupt')
-    expect(child.snapshotEvents().filter(e => e.type === 'turn/start')).toHaveLength(0)
+    expect(localAgentEvents(child).filter(e => e.type === 'turn/start')).toHaveLength(0)
     await driver.disposeAll()
   })
 })
@@ -908,9 +908,9 @@ describe('B2: stop-then-rephrase never mis-settles the next round', () => {
     expect((await second.result).stopReason).toBe('completed')
     expect((await second.result).output).toEqual([{ type: 'text', text: '第二条回复' }])
     // The stale round-1 event never entered the child session.
-    expect(child.snapshotEvents().filter(e => e.type === 'assistant/message')
+    expect(localAgentEvents(child).filter(e => e.type === 'assistant/message')
       .map(e => JSON.stringify(e.data))).toEqual([expect.stringContaining('第二条回复')] as unknown as string[])
-    expect(child.snapshotEvents().filter(e => e.type === 'assistant/message')).toHaveLength(1)
+    expect(localAgentEvents(child).filter(e => e.type === 'assistant/message')).toHaveLength(1)
     await m.driver.disposeAll()
   })
 })
@@ -958,7 +958,7 @@ describe('follow-up hardening (S1–S6)', () => {
     fake.pushIdle('child-s4', 1, { kind: 'completed' })
     const run = await pending
     expect((await run.result).stopReason).toBe('error') // no assistant answer — but the event survived
-    const mirrored = child.snapshotEvents().find(e => e.type === 'user/message')
+    const mirrored = localAgentEvents(child).find(e => e.type === 'user/message')
     expect(JSON.stringify(mirrored?.data)).toContain('建个文件')
     await m.driver.disposeAll()
   })
@@ -1024,7 +1024,7 @@ describe('follow-up hardening (S1–S6)', () => {
     m.queueChild(fake)
     const driver = new DshLiveDriver(m.ctx, {}, { initializeMs: 1_000, requestMs: 40, convergeMs: 40, channelRetryMs: 1_000 })
     await expect(driver.startRound(request() as never, roundSpec(m, child))).rejects.toThrow('timed out')
-    expect(child.snapshotEvents().filter(e => e.type === 'turn/start')).toHaveLength(0)
+    expect(localAgentEvents(child).filter(e => e.type === 'turn/start')).toHaveLength(0)
     await vi.waitFor(() => { expect(driver.liveCount).toBe(0) })
     expect(fake.requests.map(r => r.method)).toContain('shutdown')
     // An accept failure is a round failure, not a broken channel.
@@ -1047,8 +1047,8 @@ describe('dsh live driver persistence (live sessions sync through the core)', ()
     await vi.waitFor(() => {
       expect(m.reports.some(r => r.progress.kind === 'mirror')).toBe(true)
     })
-    expect(child.snapshotEvents().filter(e => e.type === 'user/message')).toHaveLength(1)
-    expect(child.snapshotEvents().filter(e => e.type === 'assistant/message')).toHaveLength(1)
+    expect(localAgentEvents(child).filter(e => e.type === 'user/message')).toHaveLength(1)
+    expect(localAgentEvents(child).filter(e => e.type === 'assistant/message')).toHaveLength(1)
     await m.driver.disposeAll()
   })
 })
@@ -1130,11 +1130,11 @@ describe('dsh live driver drain (settings handoff)', () => {
     await first.result
     // Retired chunk-shaped rows stay behind in BOTH granularities (host 0.1.5
     // has no per-chunk event); the message rows cross.
-    expect(child.snapshotEvents().filter(e => e.type === 'assistant/message')).toHaveLength(1)
+    expect(localAgentEvents(child).filter(e => e.type === 'assistant/message')).toHaveLength(1)
     m.driver.setLiveMirrorGranularity('event')
     const second = await m.driver.startRound(request({ prompt: '继续' }) as never, roundSpec(m, child, { resume: { turn: 2 } }))
     await second.result
-    expect(child.snapshotEvents().filter(e => e.type === 'assistant/message')).toHaveLength(2)
+    expect(localAgentEvents(child).filter(e => e.type === 'assistant/message')).toHaveLength(2)
     // Same runtime, same process: granularity rides the existing generation.
     expect(m.spawns).toHaveLength(1)
     await m.driver.disposeAll()
@@ -1309,7 +1309,7 @@ it('prepares native protocol without a prompt, then reuses it for the first real
   const spec = roundSpec(m, child)
   await m.driver.prepare(spec, new AbortController().signal)
   expect(fake.requests.some(request => request.method === 'turn/start')).toBe(false)
-  expect(child.snapshotEvents().some(event => event.type === 'turn/start' || event.type === 'user/message')).toBe(false)
+  expect(localAgentEvents(child).some(event => event.type === 'turn/start' || event.type === 'user/message')).toBe(false)
   const run = await m.driver.startRound(request() as never, spec)
   await run.result
   expect(fake.requests.filter(request => request.method === 'turn/start')).toHaveLength(1)

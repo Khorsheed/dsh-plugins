@@ -14,22 +14,32 @@ declare module '@deepseek-ai/dsh-client-ui-chat/client' {
   }
 }
 
+function eventType(type: string): string {
+  return type.startsWith('plugin:local-agent/') ? type.slice('plugin:'.length) : type
+}
+
 export const memberLiveDefinition: ConversationNodeDefinition<MemberLiveNodeData> = {
   kind: 'local-agent-stream',
   target: 'chat',
   match(event) {
-    if (event.type === 'local-agent/stream') return { id: event.data.id, role: event.data.opening ? 'start' : 'update' }
-    if (event.type === 'assistant/message') return { id: `${event.data.turn}:${event.data.step}`, role: 'update' }
+    const type = eventType(event.type)
+    if (type === 'local-agent/stream') {
+      const data = event.data as LocalAgentStreamCheckpoint
+      return { id: data.id, role: data.opening ? 'start' : 'update' }
+    }
+    if (type === 'assistant/message') return { id: `${(event.data as { turn: number }).turn}:${(event.data as { step: number }).step}`, role: 'update' }
     return null
   },
   start(_context, match) {
-    if (match.event.type !== 'local-agent/stream') throw new Error('stream anchor required')
-    return { ...match.event.data, seq: match.event.seq, settled: match.event.data.closed === true }
+    if (eventType(match.event.type) !== 'local-agent/stream') throw new Error('stream anchor required')
+    const checkpoint = match.event.data as LocalAgentStreamCheckpoint
+    return { ...checkpoint, seq: match.event.seq, settled: checkpoint.closed === true }
   },
   update(context, match) {
-    if (match.event.type === 'assistant/message') return { ...context.state, settled: true }
-    if (match.event.type !== 'local-agent/stream') return context.state
-    const checkpoint = match.event.data
+    const type = eventType(match.event.type)
+    if (type === 'assistant/message') return { ...context.state, settled: true }
+    if (type !== 'local-agent/stream') return context.state
+    const checkpoint = match.event.data as LocalAgentStreamCheckpoint
     return { ...context.state, ...checkpoint, settled: context.state.settled || checkpoint.closed === true, text: checkpoint.append ? context.state.text + checkpoint.text : checkpoint.text }
   },
   buildViewNode(context) {

@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/worktrees/README.en.md
-packages/worktrees/README.en.md: 68257e708e849f12a199a47601d3b772f5e75354
-packages/worktrees/README.md: f738bb27a0af0e7651b3a78df0eb4a90bfbae9da
+packages/worktrees/README.en.md: ca4972292bcbb8e530e81fa56ca9e9d9f81b53bf
+packages/worktrees/README.md: 999819e6ac0e7fbfa34f79e6210ad38053fbc303

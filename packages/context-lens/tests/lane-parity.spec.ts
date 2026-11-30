@@ -93,4 +93,33 @@ describe('capture-lane message parity', () => {
     expect(view.prefix?.changes).toEqual([])
     expect(view.prefix?.tail).toEqual({ count: 2, sources: ['model', 'user'] })
   })
+
+  it('preserves incremental system sections and their notices in log backfill', () => {
+    const system = (seq: number, content: readonly string[], sections: readonly Record<string, unknown>[]): SessionLogRow => ({
+      type: 'system/message', seq, time: seq, surfaceOp: 'append',
+      data: { turn: 1, step: 1, message: {
+        id: `system-${seq}`, role: 'system', source: { kind: 'system-prompt', sections },
+        content: content.map(text => ({ type: 'text', text })),
+      } },
+    })
+    const [turn] = reconstructSession([
+      system(0, ['persona rules'], [{ name: 'persona', state: 'active', contentIndex: 0 }]),
+      { type: 'user/message', seq: 1, time: 1, surfaceOp: 'append', data: rawImageUser },
+      assistant(2, 'first'),
+      system(3, ['directory changed', 'current project'], [{ name: 'directory', state: 'active', contentIndex: 1, noticeIndex: [0] }]),
+      { type: 'user/message', seq: 4, time: 4, surfaceOp: 'append', data: rawImageUser },
+      assistant(5, 'second'),
+      system(6, ['persona retired'], [{ name: 'persona', state: 'retired', noticeIndex: [0] }]),
+      { type: 'user/message', seq: 7, time: 7, surfaceOp: 'append', data: rawImageUser },
+      assistant(8, 'third'),
+    ])
+    expect(turn?.requests).toHaveLength(3)
+    expect(turn!.requests.map(request => request.segments.system.map(item => item.source))).toEqual([
+      ['persona'], ['persona', 'directory', 'directory'], ['persona', 'directory', 'directory', 'persona'],
+    ])
+    expect(turn!.requests.flatMap(request => request.segments.system.map(item => item.full))).toEqual([
+      'persona rules', 'persona rules', 'directory changed', 'current project',
+      'persona rules', 'directory changed', 'current project', 'persona retired',
+    ])
+  })
 })

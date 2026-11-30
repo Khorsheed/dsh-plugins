@@ -62,30 +62,47 @@ import type { LocalAgentToolCalls } from '@khorsheed/dsh-local-agent/types'
 import { MIRROR_INTERRUPTED_TOOL_RESULT, persistChildSession } from '@khorsheed/dsh-local-agent'
 import { contextPressureProjectionDefinition } from '@deepseek-ai/dsh-token-meter/src/usage-projection.ts'
 
-/** Decompress one zstd session log (Node ≥22.15 built-in; engines require ^22.19). */
-const decompressZstd = promisify(zstdDecompress)
-
-/** Every zstd frame's little-endian magic number, marking a frame start in the stream. */
-const ZSTD_FRAME_MAGIC = 0xfd2fb528
-
 /**
- * Decompress a multi-frame zstd session log. The persistence layer appends
- * one frame per flush batch, and Node's single-shot `zstdDecompress` stops at
- * the first frame's end (a streaming decoder does the same), so each frame
- * start is scanned and decompressed independently. A magic-looking byte
- * sequence inside compressed data fails decompression and is skipped.
+ * Decompress complete frames in file order, without assuming how the running
+ * Node handles concatenated frames or mistaking payload bytes for a new frame.
  * @param content - the raw `.zstd` file bytes.
- * @returns the concatenated plaintext of every frame.
+ * @returns the concatenated plaintext of every complete frame.
  */
 async function decompressZstdFrames(content: Buffer): Promise<string> {
-  const parts: string[] = []
-  for (let offset = 0; offset + 4 <= content.length; offset += 1) {
-    if (content.readUInt32LE(offset) !== ZSTD_FRAME_MAGIC) continue
-    try {
-      parts.push((await decompressZstd(content.subarray(offset))).toString('utf8'))
-    } catch {
-      // Not a real frame start; keep scanning.
+  const frames: Array<{ start: number; end: number }> = []
+  let offset = 0
+  frames: while (offset + 4 <= content.length) {
+    const start = offset
+    if (content.readUInt32LE(offset) !== 0xfd2fb528) break
+    const descriptor = content[offset + 4]!
+    if ((descriptor & 0x18) !== 0) break
+    offset += 5
+    const singleSegment = (descriptor & 0x20) !== 0
+    const sizeFlag = descriptor >>> 6
+    const contentBytes = sizeFlag === 0 ? (singleSegment ? 1 : 0) : 1 << sizeFlag
+    const headerBytes = (singleSegment ? 0 : 1) + (descriptor & 0x03) + contentBytes
+    if (offset + headerBytes > content.length) break
+    offset += headerBytes
+    for (;;) {
+      if (offset + 3 > content.length) break frames
+      const block = content.readUIntLE(offset, 3)
+      offset += 3
+      const last = (block & 1) !== 0
+      const type = (block >>> 1) & 0x03
+      const size = block >>> 3
+      if (type === 0x03) break frames
+      const payloadBytes = type === 0x01 ? 1 : size
+      if (offset + payloadBytes > content.length) break frames
+      offset += payloadBytes
+      if (last) break
     }
+    if ((descriptor & 0x04) !== 0) offset += 4
+    if (offset > content.length) break
+    frames.push({ start, end: offset })
+  }
+  const parts: string[] = []
+  for (const { start, end } of frames) {
+    parts.push((await promisify(zstdDecompress)(content.subarray(start, end))).toString('utf8'))
   }
   return parts.join('')
 }

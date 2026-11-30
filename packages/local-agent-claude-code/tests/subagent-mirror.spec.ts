@@ -15,7 +15,7 @@ import { Context } from '@deepseek-ai/cordis'
 import SessionStore, { Session, SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
 import type { SubprocessHandle } from '@deepseek-ai/dsh-subprocess'
 import type { SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
-import { cliSubagentSessionId, MIRROR_INTERRUPTED_TOOL_RESULT, openMirrorTurn } from '@khorsheed/dsh-local-agent'
+import { localAgentEvents, cliSubagentSessionId, MIRROR_INTERRUPTED_TOOL_RESULT, openMirrorTurn } from '@khorsheed/dsh-local-agent'
 import type { LocalAgentExecutionEndEvent, LocalAgentExecutionStartEvent } from '@khorsheed/dsh-local-agent'
 import { afterEach, describe, expect, it } from 'vitest'
 import { startClaudeCliRun } from '../src/claude-cli-provider.ts'
@@ -71,9 +71,9 @@ async function stage(): Promise<Stage> {
 }
 
 const executions = (session: Session): Array<LocalAgentExecutionStartEvent | LocalAgentExecutionEndEvent> =>
-  session.snapshotEvents().filter(event => event.type === 'local-agent/execution').map(event => event.data as LocalAgentExecutionStartEvent | LocalAgentExecutionEndEvent)
+  localAgentEvents(session).filter(event => event.type === 'local-agent/execution').map(event => event.data as LocalAgentExecutionStartEvent | LocalAgentExecutionEndEvent)
 
-const ofType = (session: Session, type: string): SessionEvent[] => session.snapshotEvents().filter(event => event.type === type)
+const ofType = (session: Session, type: string): SessionEvent[] => localAgentEvents(session).filter(event => event.type === type)
 
 /** The grandchild's steps, as `[kinds of the message's blocks]` per step. */
 function steps(session: Session): string[][] {
@@ -123,7 +123,7 @@ describe('claude subagent mirror: foreground', () => {
     expect(catalog.map(event => event.data)).toEqual([{
       version: 0, childId: grandchild.header.id, childCreatedAt: grandchild.header.createdAt, mode: 'one-shot', label: 'Explore: 看目录',
     }])
-    expect(s.member.snapshotEvents().map(event => event.type)).toEqual(['turn/start', 'subagent/catalog'])
+    expect(localAgentEvents(s.member).map(event => event.type)).toEqual(['turn/start', 'subagent/catalog'])
     expectValidReleasedLog(grandchild)
 
     // A repeated pass writes nothing more.
@@ -293,14 +293,14 @@ describe('claude subagent mirror: degrade', () => {
     mirror.observe(memberAgentCall([{ id: 'tu-none', description: '无记录' }]))
     await mirror.tail()
     const dir = join(s.homeDir, 'projects')
-    expect(s.member.snapshotEvents().map(event => event.type)).toEqual(['turn/start'])
+    expect(localAgentEvents(s.member).map(event => event.type)).toEqual(['turn/start'])
     // A meta for a call this member never made is not paired.
     writeMeta(s.homeDir, 'aother', { toolUseId: 'tu-someone-else' })
     appendTranscript(s.homeDir, 'aother', headLines('aother', '别人的'))
     await mirror.tail()
     expect(s.grandchild('aother')).toBeUndefined()
     await mirror.settleRound({ processExited: false })
-    expect(s.member.snapshotEvents().map(event => event.type)).toEqual(['turn/start'])
+    expect(localAgentEvents(s.member).map(event => event.type)).toEqual(['turn/start'])
     expect(dir).toBeTruthy()
   })
 })
@@ -343,7 +343,7 @@ describe('claude exec round mirrors the member\'s subagents at settle', () => {
       })).result
       expect(result.stopReason).toBe('completed')
       const deadline = Date.now() + 5_000
-      while (member.snapshotEvents().at(-1)?.type !== 'turn/end') {
+      while (localAgentEvents(member).at(-1)?.type !== 'turn/end') {
         if (Date.now() > deadline) throw new Error('the member turn never closed')
         await new Promise(resolve => setTimeout(resolve, 5))
       }
@@ -352,7 +352,7 @@ describe('claude exec round mirrors the member\'s subagents at settle', () => {
 
     const without = await run(false)
     const withSubagents = await run(true)
-    const content = (member: Session): unknown[] => member.snapshotEvents()
+    const content = (member: Session): unknown[] => localAgentEvents(member)
       .filter(event => event.type !== 'subagent/catalog')
       .map(event => ({ type: event.type, data: event.data }))
     const normalize = (value: unknown[]): unknown => JSON.parse(JSON.stringify(value).replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<uuid>').replace(/"(at|startedAt|endedAt|createdAt|timestamp)":\d+/g, '"$1":0'))
@@ -360,7 +360,7 @@ describe('claude exec round mirrors the member\'s subagents at settle', () => {
     expect(ofType(without.member, 'subagent/catalog')).toHaveLength(0)
     expect(ofType(withSubagents.member, 'subagent/catalog')).toHaveLength(1)
     // The catalog row lands inside the member's round, before its turn closes.
-    const types = withSubagents.member.snapshotEvents().map(event => event.type)
+    const types = localAgentEvents(withSubagents.member).map(event => event.type)
     expect(types.indexOf('subagent/catalog')).toBeLessThan(types.lastIndexOf('turn/end'))
 
     const grandchild = withSubagents.ctx.sessions.get(SessionId(cliSubagentSessionId(MEMBER, 'aexec')))!

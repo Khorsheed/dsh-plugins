@@ -15,6 +15,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import type { Agent } from '@deepseek-ai/dsh-agent/types'
+import type {} from '@deepseek-ai/dsh-working-directory'
 import { createInOfficialPool, type OfficialWorktreeCreator } from './official-create.ts'
 import { chmod, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, sep } from 'node:path'
@@ -982,17 +983,18 @@ export class WorktreesService {
    * @throws when `path` is not a worktree of the repository, or when the
    *   binding could not be persisted.
    */
-  async switchWorktree(sessionId: string, cwd: string, path: string): Promise<WorktreeInfo> {
+  async switchWorktree(sessionId: string, cwd: string, path: string, agent?: Agent): Promise<WorktreeInfo> {
     await this.ready
     const repo = await this.repoOf(cwd)
     if (repo === null) throw new Error('worktrees: not a git repository')
     const entries = parseWorktreeList(await git(repo, ['worktree', 'list', '--porcelain']))
     const entry = entryAt(entries, await this.canonicalPath(path))
     if (entry === undefined) throw new Error(`worktrees: no worktree at ${path}`)
-    await this.setBinding(sessionId, entry.path)
     const infos = await this.worktreeInfos(repo)
     const info = infos.find(candidate => WorktreesService.normPath(candidate.path) === WorktreesService.normPath(entry.path))
     if (info === undefined) throw new Error(`worktrees: no worktree at ${path}`)
+    await agent?.ctx?.get('workingDirectory')?.set?.(agent, entry.path)
+    await this.setBinding(sessionId, entry.path)
     return info
   }
 
@@ -1082,9 +1084,10 @@ export class WorktreesService {
     if (repo === null) throw new Error('worktrees: not a git repository')
     const official = await createInOfficialPool({ repo, path, branch, agent, signal, official: this.official?.() })
     if (official !== undefined) {
-      await this.setBinding(sessionId, official.path)
       const info = (await this.worktreeInfos(official.repositoryRoot)).find(candidate => WorktreesService.normPath(candidate.path) === WorktreesService.normPath(official.path))
       if (info === undefined) throw new Error(`worktrees: could not resolve worktree at ${official.path}`)
+      await agent?.ctx?.get('workingDirectory')?.set?.(agent, official.path)
+      await this.setBinding(sessionId, official.path)
       return { ...info, baseCommit: official.baseCommit, repositoryRoot: official.repositoryRoot }
     }
     const entries = parseWorktreeList(await git(repo, ['worktree', 'list', '--porcelain']))
@@ -1097,10 +1100,11 @@ export class WorktreesService {
     }
     // After the add the directory exists, so canonicalPath resolves it fully.
     const created = await this.canonicalPath(path)
-    await this.setBinding(sessionId, created)
     const infos = await this.worktreeInfos(repo)
     const info = infos.find(candidate => WorktreesService.normPath(candidate.path) === WorktreesService.normPath(created))
     if (info === undefined) throw new Error(`worktrees: could not resolve worktree at ${path}`)
+    await agent?.ctx?.get('workingDirectory')?.set?.(agent, created)
+    await this.setBinding(sessionId, created)
     return info
   }
 
@@ -1112,10 +1116,11 @@ export class WorktreesService {
    * @param cwd - session working directory (the base repo).
    * @param path - the worktree to remove.
    * @param confirm - explicit human/caller confirmation.
+   * @param agent - optional live agent whose committed directory follows the removal fallback.
    * @returns the main worktree path to switch back to.
    * @throws on any guard failure.
    */
-  async removeWorktree(sessionId: string, cwd: string, path: string, confirm: boolean): Promise<{ switchedTo: string }> {
+  async removeWorktree(sessionId: string, cwd: string, path: string, confirm: boolean, agent?: Agent): Promise<{ switchedTo: string }> {
     if (confirm !== true) throw new Error('worktrees: confirm must be true to remove a worktree')
     await this.ready
     const repo = await this.repoOf(cwd)
@@ -1131,6 +1136,7 @@ export class WorktreesService {
     if (dirty > 0) throw new Error(`worktrees: worktree at ${path} has ${dirty} uncommitted change(s)`)
     await git(repo, ['worktree', 'remove', entry.path])
     if (WorktreesService.normPath(this.activeWorktrees.get(sessionId) ?? '') === WorktreesService.normPath(entry.path)) {
+      await agent?.ctx?.get('workingDirectory')?.set?.(agent, repo)
       await this.clearBinding(sessionId)
     }
     return { switchedTo: repo }

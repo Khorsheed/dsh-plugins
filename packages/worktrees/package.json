@@ -56,26 +56,26 @@
   ],
   "license": "MIT",
   "engines": {
-    "dsh": ">=0.1.5-rc.1 <0.3.0-0"
+    "dsh": ">=0.2.3-alpha.3 <0.3.0-0"
   },
   "dependencies": {
     "zod": "^4.4.3"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.1",
-    "@deepseek-ai/dsh-agent": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-locale": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-ui-conversation": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-ui-layout": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-ui-primitives": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-ui-sidebar-right": "^0.1.7-rc.1 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-ui-slots": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1",
-    "@deepseek-ai/dsh-llm": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1",
-    "@deepseek-ai/dsh-tools": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1",
-    "@deepseek-ai/dsh-typert-protocol": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1",
-    "@deepseek-ai/dsh-experimental-worktree": "^0.2.2-rc.2",
+    "@deepseek-ai/dsh-agent": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1",
+    "@deepseek-ai/dsh-client-locale": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1",
+    "@deepseek-ai/dsh-client-ui-conversation": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1",
+    "@deepseek-ai/dsh-client-ui-layout": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1",
+    "@deepseek-ai/dsh-client-ui-primitives": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1",
+    "@deepseek-ai/dsh-client-ui-sidebar-right": "^0.1.7-rc.1 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1",
+    "@deepseek-ai/dsh-client-ui-slots": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1",
+    "@deepseek-ai/dsh-llm": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1",
+    "@deepseek-ai/dsh-tools": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1",
+    "@deepseek-ai/dsh-typert-protocol": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1",
+    "@deepseek-ai/dsh-experimental-worktree": "^0.2.2-rc.2 || ^0.2.3-alpha.1",
     "@deepseek-ai/schemastery": "^3.18.1",
-    "react": "^18.2.0"
+    "react": "^19.3.1"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/dsh-experimental-worktree": {
@@ -124,12 +124,13 @@
     "@khorsheed/dsh-client-ui-panel-kit": "workspace:*",
     "@testing-library/react": "^16.1.0",
     "@types/node": "^22.0.0",
-    "@types/react": "~18.3.1",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0",
+    "@types/react": "~19.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "tsdown": "^0.22.2",
     "typescript": "^5.9.0",
-    "vitest": "^3.0.0"
+    "vitest": "^3.0.0",
+    "@deepseek-ai/dsh-working-directory": "^0.2.0-rc.1"
   },
   "scripts": {
     "build": "tsx ../../scripts/gen-typert.mts && tsc -b tsconfig.json && tsdown",
@@ -160,9 +161,9 @@
       "platform": "web"
     },
     "compat": {
-      "minHost": "0.1.5-rc.1",
-      "notes": "The badge mounts the session header utilities slot (the 0.1.5 header corner is a single slot the shipped web composition already occupies with ui-sidebar-right's ExpandButton, and single-slot semantics are shadowing — same priority throws at registration, a different priority replaces the occupant — so the badge stays in the list slot). The changes/commits/repository view is a page-type right-Sidebar tab (kind `worktrees`, opened from the badge through `ctx.sidebarRight.openTab`); the local-files browser stays on the frame-wide shell.overlay slot. Both are web surfaces — headless profiles have no browser consumer and the plugin contributes nothing there. The external-open gestures (show in folder) ride the official open-in-app host routes: a once-per-page GET /open-in-app/apps probe decides visibility (a host without the routes reads as no apps and the gestures stay hidden), and the gesture POSTs /open-in-app/open with a directory path. The `visiblePresets` badge+tab gate reads the session's agent preset from the `agentPreset` session projection — sessions the projection cannot read keep the badge (fail-open); the config itself reaches the browser through the worktrees Remote (`badgeConfig`) because the web boot composes client entries without config. The right-sidebar tab TYPE self-hides on the same criterion at the registration level (the guide enumerates registrations; opened tabs are stored per session and an unregistered kind renders the host's tab.unavailable fallback). Since host 0.2.1 the core cordis key is `worktreesCore` (renamed from `worktrees`): the official experimental `worktree` package provides `ctx.worktrees`, and a same-key duplicate provide would fail the boot when both are mounted — the Remote's cordis key (`worktreesRemote`) and wire namespace (`worktrees`) are unchanged. On 0.2.2-rc.2, named branches in the official pool use `ctx.worktrees.create`; arbitrary paths and older hosts retain the legacy creator. The optional Forge panel opens through the public tab registry, never a second PR binding.",
-      "verifiedHost": "0.2.2-rc.2"
+      "minHost": "0.2.3-alpha.3",
+      "notes": "React 19 and this member set require host 0.2.3-alpha.3. The badge mounts the session header utilities slot (the 0.1.5 header corner is a single slot the shipped web composition already occupies with ui-sidebar-right's ExpandButton, and single-slot semantics are shadowing — same priority throws at registration, a different priority replaces the occupant — so the badge stays in the list slot). The changes/commits/repository view is a page-type right-Sidebar tab (kind `worktrees`, opened from the badge through `ctx.sidebarRight.openTab`); the local-files browser stays on the frame-wide shell.overlay slot. Both are web surfaces — headless profiles have no browser consumer and the plugin contributes nothing there. The external-open gestures (show in folder) ride the official open-in-app host routes: a once-per-page GET /open-in-app/apps probe decides visibility (a host without the routes reads as no apps and the gestures stay hidden), and the gesture POSTs /open-in-app/open with a directory path. The `visiblePresets` badge+tab gate reads the session's agent preset from the `agentPreset` session projection — sessions the projection cannot read keep the badge (fail-open); the config itself reaches the browser through the worktrees Remote (`badgeConfig`) because the web boot composes client entries without config. The right-sidebar tab TYPE self-hides on the same criterion at the registration level (the guide enumerates registrations; opened tabs are stored per session and an unregistered kind renders the host's tab.unavailable fallback). Since host 0.2.1 the core cordis key is `worktreesCore` (renamed from `worktrees`): the official experimental `worktree` package provides `ctx.worktrees`, and a same-key duplicate provide would fail the boot when both are mounted — the Remote's cordis key (`worktreesRemote`) and wire namespace (`worktrees`) are unchanged. On 0.2.2-rc.2, named branches in the official pool use `ctx.worktrees.create`; arbitrary paths and older hosts retain the legacy creator. The optional Forge panel opens through the public tab registry, never a second PR binding.",
+      "verifiedHost": "0.2.3-alpha.3"
     }
   }
 }

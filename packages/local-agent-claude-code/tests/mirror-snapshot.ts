@@ -7,7 +7,7 @@
  */
 import type { Session } from '@deepseek-ai/dsh-session'
 import type { SubagentResult } from '@deepseek-ai/dsh-subagent'
-import { ExecutionRecorder, executionOutcome, type LocalAgentUnrecordedDeclaration } from '@khorsheed/dsh-local-agent'
+import { localAgentEvents, ExecutionRecorder, executionOutcome, type LocalAgentUnrecordedDeclaration } from '@khorsheed/dsh-local-agent'
 
 /** A fixed wall clock for the snapshot specs (2026-01-01T00:00:00Z). */
 export const SNAPSHOT_NOW = 1_767_225_600_000
@@ -16,7 +16,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /** The child session's events; seq stays (sourceEventSeqs reference it), random message ids read `<uuid>`. */
 export function mirrorSnapshot(session: Session): unknown[] {
-  return JSON.parse(JSON.stringify(session.snapshotEvents()), (_key, value: unknown) =>
+  return JSON.parse(JSON.stringify(localAgentEvents(session)), (_key, value: unknown) =>
     typeof value === 'string' && UUID.test(value) ? '<uuid>' : value) as unknown[]
 }
 

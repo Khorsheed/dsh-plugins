@@ -56,5 +56,7 @@ durable inbox 本身就是重试：路由就位后，loop 下一次 turn 自己�
 
 ## Related
 
+- [包退役](../simplification/2026-11-30-retire-sidechat.zh.md)：未发布的包已于 2026-11-30 删除；本 note 记录历史修复，不代表当前可安装能力。
+
 - [side-chat M1](../feature/2026-09-16-side-chat-m1.md)（本修复穿线路由的懒创建/恢复生命周期）。
 - [side-chat M3](../feature/2026-09-16-side-chat-m3.md)（浮出里程碑；错误条复用其面板）。

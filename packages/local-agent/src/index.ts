@@ -17,7 +17,10 @@
  * @module @khorsheed/dsh-local-agent
  */
 
+import { localAgentEventOf, localAgentEvents } from './session-records.ts'
 import { attachMemberWorkspace } from './member-workspace.ts'
+import { sessionWorkingDirectory } from './session-directory.ts'
+export { sessionWorkingDirectory } from './session-directory.ts'
 import { memberCapabilities, type LocalAgentMemberCapabilities } from './member-capabilities.ts'
 import { assertExecutionAuthority } from './participant-authority.ts'
 export { participantMessageSource } from './participant-authority.ts'
@@ -37,24 +40,8 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { ContentBlock, TokenUsage } from '@deepseek-ai/dsh-llm'
 import * as sessionModule from '@deepseek-ai/dsh-session'
 import { SessionId } from '@deepseek-ai/dsh-session'
-// The durable reader validates plugin vocabulary before replay. Register in
-// both resolution planes: source-based host toolchains and installed bundles
-// can otherwise hold separate catalog instances (the Room journal uses the
-// same host seam). Keep registration after uninstall until process exit so
-// existing member histories remain readable.
-const streamCatalogSpecifier = ['@deepseek-ai/dsh-session', 'src', 'known-event-types'].join('/')
-const streamCatalogs = await Promise.all([
-  import('@deepseek-ai/dsh-session'),
-  import(streamCatalogSpecifier).catch(() => undefined),
-])
-for (const catalog of streamCatalogs) {
-  (catalog?.KNOWN_SESSION_EVENT_TYPES as Set<string> | undefined)?.add('local-agent/stream')
-  ;(catalog?.KNOWN_SESSION_EVENT_TYPES as Set<string> | undefined)?.add('local-agent/compaction')
-  ;(catalog?.KNOWN_SESSION_EVENT_TYPES as Set<string> | undefined)?.add('local-agent/context')
-  // Registered before any build writes it (batch 5 S0); never remove it.
-  ;(catalog?.KNOWN_SESSION_EVENT_TYPES as Set<string> | undefined)?.add('local-agent/execution')
-}
-
+export { localAgentEventOf, localAgentEvents } from './session-records.ts'
+export { appendLocalAgentEvent } from './append-record.ts'
 // The host's released-log check, the exact relationship rules every stored
 // read enforces: the member write guard verifies each corrected event with it.
 // Probed, never required — a host that does not expose it keeps the guard's
@@ -335,7 +322,7 @@ export function establishSubagentCatalogChild(
   child: SessionHeader,
   label: string | undefined,
 ): void {
-  if (parent.snapshotEvents().some(event => event.type === 'subagent/catalog' && event.data.childId === child.id)) return
+  if (localAgentEvents(parent).some(event => event.type === 'subagent/catalog' && event.data.childId === child.id)) return
   parent.append('subagent/catalog', {
     version: 0,
     childId: child.id,
@@ -1225,6 +1212,7 @@ export function parseScopeFlag(input: string): { input: string; scope?: string; 
  * @returns the reading, or undefined when the CLI never reported one.
  */
 export function memberContextOf(events: readonly SessionEvent[]): Omit<LocalAgentMemberContext, 'state'> | undefined {
+  events = events.map(localAgentEventOf)
   let reading: Omit<LocalAgentMemberContext, 'state'> | undefined
   for (const event of events) {
     if (event.type === 'local-agent/context') {
@@ -2761,7 +2749,7 @@ export class LocalAgentRegistry {
       await this.reattachChildSession(childSessionId)
       const childSession = this.ctx.get('sessions')?.get(SessionId(childSessionId))
       if (childSession === undefined) return 'no-process'
-      const turn = childSession.snapshotEvents().filter(event => event.type === 'turn/start').length + 1
+      const turn = localAgentEvents(childSession).filter(event => event.type === 'turn/start').length + 1
       return await this.asMemberProcess(binding, () => start({ binding, childSession, resume: { cliSessionId: record.cliSessionId, turn }, ...configuration === undefined ? {} : { configuration } }))
     }
     const done = this.supportsMemberConfiguration(binding.provider)
@@ -2855,7 +2843,7 @@ export class LocalAgentRegistry {
     this.requireProvider(this.requireSubagents(), provider)
     const harness = this.harnessForProvider(provider)
     if (harness?.prepareMember === undefined) throw new Error('Harness has no native member preparation capability')
-    const cwd = resolveChildCwd(parent.session.header.cwd, options.cwd)
+    const cwd = resolveChildCwd(sessionWorkingDirectory(this.ctx, parent.session), options.cwd)
     if (cwd === undefined || !statSync(cwd).isDirectory()) throw new Error('Member working directory is unavailable')
     const binding: LocalAgentMemberBinding = { childSessionId, parentSessionId, provider, cwd,
       ...options.scope === undefined ? {} : { scope: options.scope },
@@ -3089,7 +3077,7 @@ export class LocalAgentRegistry {
     let reading: Omit<LocalAgentMemberContext, 'state'> | undefined
     if (live !== undefined) {
       this.coldContexts.delete(childSessionId)
-      reading = memberContextOf(live.snapshotEvents())
+      reading = memberContextOf(localAgentEvents(live))
     } else {
       let cold = this.coldContexts.get(childSessionId)
       if (cold === undefined) {
@@ -3151,7 +3139,7 @@ export class LocalAgentRegistry {
     let read: MemberExecutionRead | undefined
     if (live !== undefined) {
       this.coldExecutionReadings.delete(childSessionId)
-      const events = live.snapshotEvents()
+      const events = localAgentEvents(live)
       const last = events.at(-1)
       const seq = last === undefined ? -1 : Number(last.seq)
       let cached = this.executionReadings.get(childSessionId)
@@ -3201,7 +3189,7 @@ export class LocalAgentRegistry {
     const live = this.ctx.get('sessions')?.get(SessionId(sessionId))
     if (live !== undefined) {
       this.coldSubagentEvents.delete(sessionId)
-      return live.snapshotEvents()
+      return localAgentEvents(live)
     }
     let cold = this.coldSubagentEvents.get(sessionId)
     if (cold === undefined) {
@@ -3308,7 +3296,7 @@ export class LocalAgentRegistry {
   /** A member's child-log events: the live session's snapshot, else one read from storage; undefined when unreadable. */
   private async readMemberEvents(childSessionId: string): Promise<readonly SessionEvent[] | undefined> {
     const live = this.ctx.get('sessions')?.get(SessionId(childSessionId))
-    if (live !== undefined) return live.snapshotEvents()
+    if (live !== undefined) return localAgentEvents(live)
     const persistence = this.ctx.get('sessionPersistence')
     if (persistence === undefined) return undefined
     try {
@@ -3530,7 +3518,7 @@ export class LocalAgentRegistry {
       await this.reattachChildSession(childSessionId)
       const session = this.ctx.get('sessions')?.get(SessionId(childSessionId))
       if (session === undefined) throw new Error(`localAgent: member ${childSessionId}'s child session is not live`)
-      const events = session.snapshotEvents()
+      const events = localAgentEvents(session)
       const startedBy = request.taskCallId === undefined ? undefined : executionOfToolCall(events, request.taskCallId)
       const task = startedBy === undefined ? undefined : executionTaskOf(events, startedBy)
       const cause: LocalAgentSelfCause = { ...structuredClone(request.cause), ...startedBy === undefined ? {} : { startedBy } }
@@ -4690,20 +4678,6 @@ function stopDelegation(registry: LocalAgentRegistry, childSessionId: string): C
  * @param config - shared scoped-homes root and login prompt wait.
  */
 export async function apply(ctx: Context, config: Config): Promise<void> {
-  // A linked development plugin can have its own installed host peers. Resolve
-  // through the mounted loader too, so the running backend sees the same set.
-  const loader = ctx.get('loader') as { import?: (name: string) => Promise<{ KNOWN_SESSION_EVENT_TYPES?: ReadonlySet<string> }> } | undefined
-  if (loader?.import !== undefined) {
-    for (const specifier of ['@deepseek-ai/dsh-session', streamCatalogSpecifier]) {
-      try {
-        const catalog = await loader.import(specifier)
-        ;(catalog.KNOWN_SESSION_EVENT_TYPES as Set<string> | undefined)?.add('local-agent/stream')
-        ;(catalog.KNOWN_SESSION_EVENT_TYPES as Set<string> | undefined)?.add('local-agent/compaction')
-        ;(catalog.KNOWN_SESSION_EVENT_TYPES as Set<string> | undefined)?.add('local-agent/context')
-        ;(catalog.KNOWN_SESSION_EVENT_TYPES as Set<string> | undefined)?.add('local-agent/execution')
-      } catch { /* Optional source export or loader capability; root registration remains. */ }
-    }
-  }
   const registry = new LocalAgentRegistry(ctx, config.homesRoot, config.loginPromptTimeoutMs ?? 10_000)
   ctx.provide(LOCAL_AGENT_SERVICE, registry)
   // The read-only Remote channel the web client polls through; it depends on

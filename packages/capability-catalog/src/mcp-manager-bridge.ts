@@ -1,4 +1,4 @@
-import type { ToolSchemaLike } from './tool-face.ts'
+import { toolSchemasFacing, type CatalogToolsSlice } from './tool-face.ts'
 import type { McpStore } from './mcpStore.ts'
 import type { CatalogMcpServerConfig, CatalogMcpTool } from './types.ts'
 import {
@@ -36,9 +36,7 @@ export interface McpOfficialCredentials {
   resolve(ref: string): Promise<{ value: string } | undefined>
 }
 
-export interface McpOfficialTools {
-  schemas(): readonly ToolSchemaLike[]
-}
+export type McpOfficialTools = CatalogToolsSlice
 
 interface CredentialMove {
   kind: McpCredentialKind
@@ -219,7 +217,7 @@ export class McpManagerBridge {
     const previous = new Map((this.store.toolsByServer()[serverName] ?? []).map(tool => [tool.name, tool]))
     return rawNames.map(name => {
       const publicName = officialPublicToolName(serverName, name)
-      const definition = this.tools.schemas().find(tool => tool.name === publicName)
+      const definition = toolSchemasFacing(this.tools, undefined).find(tool => tool.name === publicName)
       const known = previous.get(name)
       return {
         name,

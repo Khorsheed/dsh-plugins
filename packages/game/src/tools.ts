@@ -16,6 +16,7 @@
 import { isAbsolute, join } from 'node:path'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { Session } from '@deepseek-ai/dsh-session'
+import type {} from '@deepseek-ai/dsh-working-directory'
 import { defineTool, type ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { actingSession, announceDeskOpen, announceDeskWrite, deskOf, type GameDesk } from './desk.ts'
 import { withGameDestination } from './nav-line.ts'
@@ -188,7 +189,7 @@ export function gameToolDefinitions(store: GameService): ToolDefinition[] {
       }
 
       if (path !== '') {
-        const cwd = session.header?.cwd ?? ''
+        const cwd = exec.agent?.ctx?.get?.('workingDirectory')?.get?.(session) ?? session.header?.cwd ?? ''
         const root = isAbsolute(path) ? path : join(cwd, path)
         const adopted = await store.adopt(root)
         if (!adopted.ok) return adopted.error === 'not-found' ? `失败：${root} 下没有 game.json。` : `失败：${root} 的 game.json 读不了。`

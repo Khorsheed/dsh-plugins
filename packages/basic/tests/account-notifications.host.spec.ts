@@ -13,10 +13,24 @@ afterEach(async () => {
   resources.scaffold = undefined
 })
 
+interface NotificationInventory {
+  readonly entries: readonly {
+    readonly moduleName: string
+    readonly enabled: boolean
+    readonly fiberPhase: string | null
+    readonly meta?: { readonly title?: string | { readonly en: string } }
+  }[]
+}
+
 describe.skipIf(harness === undefined)('account notifications on the plain Web client', () => {
   it('keeps the signed-out sign-in entry and notifications active with complete client metadata', async () => {
     const { launchWebScaffold } = await import(pathToFileURL(join(harness!, 'apps/web/tests/scaffold.ts')).href) as {
-      launchWebScaffold(options: object): Promise<{ authenticatedUrl: string; workspaceCwd: string; close(): Promise<void> }>
+      launchWebScaffold(options: object): Promise<{
+        ctx: { pluginInventory: { list(): Promise<NotificationInventory> } }
+        authenticatedUrl: string
+        workspaceCwd: string
+        close(): Promise<void>
+      }>
     }
     const { chromium } = createRequire(pathToFileURL(join(harness!, 'apps/web/tests/scaffold.ts')))('playwright') as typeof import('playwright')
     const { newEnglishPage, connectFreshWorkspace, openSettings } = await import(pathToFileURL(join(harness!, 'apps/web/tests/support.ts')).href) as {
@@ -44,11 +58,15 @@ describe.skipIf(harness === undefined)('account notifications on the plain Web c
     const currentVersion = dialog.getByText(`Current version: ${version}`, { exact: true })
     await currentVersion.scrollIntoViewIfNeeded()
     await currentVersion.waitFor()
-    await dialog.getByRole('button').filter({ hasText: 'Built-in plugins' }).click()
-    const globalToggle = dialog.getByRole('button').filter({ hasText: /^Global/ })
-    if (await globalToggle.getAttribute('aria-expanded') === 'false') await globalToggle.click()
-    await dialog.locator('[data-plugin-scope="global"] [data-plugin-entry]').first().waitFor()
-    await dialog.getByText('Account notifications', { exact: true }).first().waitFor()
+    await dialog.getByRole('button', { name: 'Plugins', exact: true }).click()
+    const plugins = page.locator('[data-plugin-panel]')
+    await plugins.locator('[data-plugin-scope="global"] [data-plugin-package]').first().waitFor()
+    const { entries } = await scaffold.ctx.pluginInventory.list()
+    expect(entries.find(entry => entry.moduleName === '@deepseek-ai/dsh-client-ui-account-notifications')).toMatchObject({
+      enabled: true,
+      fiberPhase: 'active',
+      meta: { title: { en: 'Account notifications' } },
+    })
     expect(await page.getByText(/waiting for activation/).count()).toBe(0)
     expect(errors).toEqual([])
   }, 90_000)

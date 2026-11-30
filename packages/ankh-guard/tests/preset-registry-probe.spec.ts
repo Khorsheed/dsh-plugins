@@ -1,9 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-// Dual-name probe against a host that installs NEITHER name (a preset-less
-// host, and the shape a broken install tree takes): both dynamic imports
-// reject, and the loader must settle null instead of throwing — the
-// derivation then receives `{}`, the established no-preset degrade.
+// A preset-less host installs neither registry name: both dynamic imports
+// reject, and the loader settles null instead of throwing.
 const attempts = vi.hoisted(() => ({ registry: 0, presets: 0 }))
 vi.mock('@deepseek-ai/dsh-agent-preset-registry', () => {
   attempts.registry += 1

@@ -1,4 +1,5 @@
 import type { SessionTrend } from './types.ts'
+import { communityEvent } from './plugin-events.ts'
 /**
  * The context-lens service core: wires the three read-only capture lanes
  * into the host and answers the Remote face's queries from the store.
@@ -215,6 +216,7 @@ export class InspectorService {
   }
 
   private dispatchSessionEvent(session: Session, event: SessionEvent): void {
+    event = communityEvent(event)
     const sessionId: string = session.id
     const at = event.time
     const eventType: string = event.type
@@ -535,7 +537,8 @@ export class InspectorService {
         this.store.insertLogTurns(sessionId, reconstructSession(events, host => !external && (host === undefined || keep.has(host)), fact => this.store.noteReplacement(sessionId, fact), timing))
         for (const fact of replacementFactsOf(events)) this.store.noteReplacement(sessionId, fact)
         for (const row of events) {
-          if (row.type.startsWith('room/')) this.store.noteRoomEvent(sessionId, row.type, row.data, row.seq, row.time)
+          const normalized = communityEvent(row)
+          if (normalized.type.startsWith('room/')) this.store.noteRoomEvent(sessionId, normalized.type, normalized.data, normalized.seq, normalized.time)
         }
         await this.resolveParent(sessionId, events, reader)
       } finally {

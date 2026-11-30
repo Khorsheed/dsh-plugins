@@ -2,14 +2,17 @@ import { provideWorkingDirectoryFixture } from '@deepseek-ai/dsh-agent-loop-test
 import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { LocalFileSystem } from '@deepseek-ai/dsh-fs-local'
-import { ToolCallId } from '@deepseek-ai/dsh-llm'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { ToolCallId } from '@deepseek-ai/dsh-llm/types'
 import { PtcRuntime } from '@deepseek-ai/dsh-ptc-runtime'
 import type { PtcRunRequest, PtcRunResult, PtcRunSpec } from '@deepseek-ai/dsh-ptc-runtime'
 import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import * as ToolFs from '@deepseek-ai/dsh-tool-fs'
-import * as PtcToolExecutor from '@deepseek-ai/dsh-tool-executor-ptc'
+import * as PtcToolExecutor from '@deepseek-ai/dsh-tool-registry-ptc'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
+import { ToolStep } from '@deepseek-ai/dsh-tools/pipeline'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -31,7 +34,7 @@ class WriteEditRuntime extends PtcRuntime {
     if (write === undefined || edit === undefined) throw new Error('missing file tool bindings')
     await write({ file_path: 'new.md', content: 'a\nb\n' })
     const value = await edit({ file_path: 'new.md', old_string: 'b', new_string: 'b\nc' })
-    return { logs: [], value }
+    return { output: [{ type: 'text', text: JSON.stringify(value) }], value }
   }
 }
 
@@ -41,6 +44,7 @@ describe('official PTC dispatch integration', () => {
     const ctx = new Context()
     try {
       provideWorkingDirectoryFixture(ctx, dir)
+      await ctx.plugin(SessionProjectionRegistry).await()
       await ctx.plugin(SystemPrompt)
       await ctx.plugin(ToolRuntime)
       await ctx.plugin(LocalFileSystem, { cwd: dir })
@@ -49,13 +53,14 @@ describe('official PTC dispatch integration', () => {
       await ctx.plugin(PtcToolExecutor)
       const session = Session.create(SessionId('file-preview-ptc'))
       const agent = { ctx, session } as Agent
-      const callId = ToolCallId('file-preview-ptc-run')
+      const callId = brandString<ToolCallId>('file-preview-ptc-run')
       const args = { code: 'create then edit new.md', description: 'Exercise real PTC file tools' }
       session.append('tool/call', { turn: 3, step: 2, callId, name: 'run_code', arguments: JSON.stringify(args) })
       const batch = await ctx.tools.execute({
         calls: [{ type: 'tool-call', id: callId, name: 'run_code', arguments: JSON.stringify(args) }],
         signal: new AbortController().signal,
         agent,
+        toolStep: ToolStep.capture(ctx.tools, agent),
       })
       expect(batch.results[0]?.result.isError).toBe(false)
       expect(await readFile(join(dir, 'new.md'), 'utf8')).toBe('a\nb\nc\n')

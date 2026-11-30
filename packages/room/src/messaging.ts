@@ -14,6 +14,8 @@
  * concurrent requests apart and the report names the message it answers.
  * @module @khorsheed/dsh-room/messaging
  */
+import { appendRoomEvent } from './append.ts'
+import { roomEvents } from './records.ts'
 import { randomUUID } from 'node:crypto'
 import type { Session } from '@deepseek-ai/dsh-session'
 import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
@@ -89,12 +91,12 @@ export type SendOutcome =
  * @returns the dispatch seq, or the hold.
  */
 export function sendOrHold(session: Session, message: OutgoingMessage, skipHold = false): SendOutcome {
-  const events = session.snapshotEvents()
+  const events = roomEvents(session)
   const state = replay(events)
   const reason = skipHold ? undefined : holdReason(state, message.intent.hop, message.intent.origin)
   if (reason !== undefined) {
     const relayId = randomUUID()
-    session.append('room/relay', {
+    appendRoomEvent(session, 'room/relay', {
       id: relayId, from: message.fromName, to: message.to.name, content: message.text, reason, intent: message.intent,
     })
     return { delivered: false, reason, relayId }
@@ -104,7 +106,7 @@ export function sendOrHold(session: Session, message: OutgoingMessage, skipHold 
   const id = randomUUID()
   // A send that starts a task of its own (no human message behind it) roots the task at itself.
   const task = intent.task === SELF_TASK ? id : intent.task
-  const dispatch = session.append('room/dispatch', {
+  const dispatch = appendRoomEvent(session, 'room/dispatch', {
     id, origin: intent.origin,
     ...task === undefined ? {} : { task },
     ...intent.parent === undefined ? {} : { parent: intent.parent }, targets: [message.to.name], targetIds: [targetId], text: message.text, hop: intent.hop,

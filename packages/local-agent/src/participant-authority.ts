@@ -4,6 +4,7 @@ import { principalOf, type Principal, type RemoteInvocation } from '@deepseek-ai
 import { SessionId } from '@deepseek-ai/dsh-session'
 import type { Session } from '@deepseek-ai/dsh-session'
 import type { LocalAgentExecutionAuthority } from './types.ts'
+import { localAgentEvents } from './session-records.ts'
 
 /** Preserve open-ended host principal vocabulary without putting provider-specific types on plugin wires. */
 export function executionAuthority(invocation: RemoteInvocation | undefined, sessionId: string, action: string, args: object): LocalAgentExecutionAuthority | undefined {
@@ -24,7 +25,7 @@ export function assertExecutionAuthority(ctx: Context, authority: LocalAgentExec
 
 /** Attribute a provider's prompt mirror to the currently admitted execution, when there is one. */
 export function participantMessageSource(session: Session): { kind: 'user'; principal?: Principal } {
-  const events = session.snapshotEvents()
+  const events = localAgentEvents(session)
   const ended = new Set<string>()
   for (let i = events.length - 1; i >= 0; i--) {
     const event = events[i]!

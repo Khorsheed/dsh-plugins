@@ -910,7 +910,7 @@ export function ReviewView({ p, projectId, station, practice: practiceQuery }: V
   const cards = queue ?? loaded.data?.cards ?? []
   const card = cards[at]
 
-  const settling = useRef<number | undefined>()
+  const settling = useRef<number | undefined>(undefined)
   const advance = (result: Outcome): void => {
     if (result.mastered !== true) {
       const nextCombo = result.rating === 'forgot' ? 0 : combo + 1

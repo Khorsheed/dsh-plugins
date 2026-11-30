@@ -10,9 +10,10 @@
  */
 import { Context } from '@deepseek-ai/cordis'
 import { bindScopeParent, createScope, scopeTarget } from '@deepseek-ai/dsh-scope'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import { afterEach, describe, expect, it } from 'vitest'
 import { apply as agentApply } from '../src/agent.ts'
 import { apply as coreApply } from '../src/index.ts'
@@ -41,7 +42,8 @@ function fakeSkills() {
 /** Boot the real composition: prompt + tools registries, the skills stub, the novel core (root row only). */
 async function bootRoot(): Promise<{ root: Context; skills: ReturnType<typeof fakeSkills>; fs: FakeFs; canvas: FakeCanvas }> {
   const root = new Context()
-  await root.plugin(SystemPrompt)
+  await root.plugin(SessionProjectionRegistry).await()
+  await root.plugin(SystemPrompt).await()
   await root.plugin(ToolRuntime)
   await root.plugin(NativeToolExecutor)
   const skills = fakeSkills()

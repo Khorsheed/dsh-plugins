@@ -6,7 +6,9 @@
  * Extracted from the service so the Remote verbs and the pure-data evidence
  * producer (`evidence.ts`) read the tools registry through ONE
  * implementation — the digest parity between them is by construction, not by
- * two copies agreeing today. Nothing here catches a `schemas()` failure:
+ * two copies agreeing today. Root enumeration uses `getAll()` on the new host,
+ * with the legacy `schemas()` retained for older test/runtime compositions.
+ * Nothing here catches a schema-read failure:
  * whether a failed read rejects the call (the Remote verbs' choice) or is
  * recorded as an unavailable section (the evidence producer's choice) is the
  * caller's policy.
@@ -19,7 +21,8 @@ import type { CatalogJsonValue } from './types.ts'
 
 /** The slice of the tools registry the catalog reads (optional). */
 export interface CatalogToolsSlice {
-  schemas: (scope?: unknown) => readonly ToolSchemaLike[]
+  getAll?: (scope?: unknown) => readonly ToolSchemaLike[]
+  schemas?: (scope?: unknown) => readonly ToolSchemaLike[]
   get?: (name: string, scope?: unknown) => object | undefined
 }
 
@@ -52,6 +55,7 @@ export interface ToolFaceCollection {
  * given; an empty list when the registry is absent.
  */
 export function toolSchemasFacing(tools: CatalogToolsSlice | undefined, scope: unknown): readonly ToolSchemaLike[] {
+  if (tools?.getAll !== undefined) return scope === undefined ? tools.getAll() : tools.getAll(scope)
   if (tools?.schemas === undefined) return []
   return scope === undefined ? tools.schemas() : tools.schemas(scope)
 }
@@ -108,8 +112,8 @@ export function mcpServerNamesFacing(schemas: readonly ToolSchemaLike[]): readon
 }
 
 /**
- * Collect the whole tools side of one reading position with ONE `schemas()`
- * call, so the rows, the origin tags and the MCP names cannot disagree about
+ * Collect the whole tools side of one reading position with ONE root
+ * enumeration, so the rows, the origin tags and the MCP names cannot disagree about
  * which registry state they read.
  */
 export function collectToolFace(

@@ -8,7 +8,9 @@
  * first round's child, mirrors one turn with the shared writer) and holds each
  * round open until the test releases it. No CLI, no model call.
  */
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendRoomEvent } from '../src/append.ts'
+import { roomEvents } from '../src/records.ts'
+import { existsSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -16,6 +18,7 @@ import { Context } from '@deepseek-ai/cordis'
 import CommandRuntime from '@deepseek-ai/dsh-commands'
 import type { TokenUsage } from '@deepseek-ai/dsh-llm'
 import SessionStore, { KNOWN_SESSION_EVENT_TYPES, SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
+import * as sessionModule from '@deepseek-ai/dsh-session'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import { assertReleasedV4Relationships } from '@deepseek-ai/dsh-session-format-v3-to-v4'
 import type { SubagentActivationSpec, SubagentResult, SubagentRun, SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
@@ -34,7 +37,7 @@ const EXEC = 'local-agent/execution'
 
 type ExecutionRecord = LocalAgentExecutionStartEvent | LocalAgentExecutionEndEvent
 const records = (events: readonly SessionEvent[]): ExecutionRecord[] =>
-  events.filter(event => event.type === EXEC).map(event => event.data as ExecutionRecord)
+  events.map(localAgent.localAgentEventOf).filter(event => event.type === EXEC).map(event => event.data as ExecutionRecord)
 
 interface Round {
   readonly kind: 'fresh' | 'resume'
@@ -107,8 +110,8 @@ async function providerStart(registry: LocalAgentRegistry, ctx: Context, request
   return registry.withMemberConfigurationRound({ childSessionId, provider: PROVIDER, parentSessionId, cwd: current.cwd }, async () => {
     const child = ctx.sessions.get(SessionId(childSessionId))
       ?? ctx.sessions.create(SessionId(childSessionId), { meta: { cwd: current.cwd, parentSession: SessionId(parentSessionId), origin: 'subagent', delegationDepth: 1 } } as never)
-    if (intent.kind === 'fresh') child.append('subagent/descriptor', { version: 1, mode: 'one-shot', provider: PROVIDER, label: 'Fake' } as never)
-    const turn = child.snapshotEvents().filter(event => event.type === 'turn/start').length + 1
+    if (intent.kind === 'fresh') appendRoomEvent(child, 'subagent/descriptor', { version: 1, mode: 'one-shot', provider: PROVIDER, label: 'Fake' } as never)
+    const turn = roomEvents(child).filter(event => event.type === 'turn/start').length + 1
     openMirrorTurn(child, turn, 'exec')
     let settle!: (result: SubagentResult) => void
     const result = new Promise<SubagentResult>((resolve) => { settle = resolve })
@@ -151,7 +154,7 @@ async function mount(options: { prepareMember?: () => Promise<void>; cwd?: strin
     const reader = await ctx.sessionPersistence.open(SessionId(id), 'read')
     try { return (await reader.read(0)).events } finally { await reader.close() }
   }
-  return { ctx, homes, rounds, core, service, roomFiber, sessionId, room, stored }
+  return { ctx, homes, rounds, core, service, roomFiber, sessionId, room, stored, store, persistence }
 }
 
 type Bench = Awaited<ReturnType<typeof mount>>
@@ -164,38 +167,60 @@ type Bench = Awaited<ReturnType<typeof mount>>
  * fresh room service recovers from the journal and the core.
  */
 async function crashAndRestart(bench: Bench, childSessionId: string): Promise<{ registry: LocalAgentRegistry; rounds: Round[]; service: RoomService }> {
-  const dir = join(bench.homes, '.member-inbox')
-  const file = join(dir, readdirSync(dir).find(name => name.endsWith('.json'))!)
-  const crashed = readFileSync(file, 'utf8')
   current.suppressSettlement = true
-  // A dead process journals nothing: drop the old room's writes until it is gone.
-  const room = bench.room()
-  const append = room.append.bind(room)
-  let dead = true
-  room.append = ((type: never, data: never, ...rest: never[]) => dead ? ({ type, data, seq: -1, time: Date.now() } as never) : append(type, data, ...rest)) as typeof room.append
+  const child = bench.ctx.sessions.get(SessionId(childSessionId))
+  if (child !== undefined) await bench.core.registry.syncChildSession(child, true)
   await bench.roomFiber.dispose()
   await bench.core.dispose()
-  await new Promise(resolve => setTimeout(resolve, 20))
-  writeFileSync(file, crashed)
-  dead = false
-  room.append = append
+  await bench.persistence.dispose()
   newHostProcess()
-  await new Promise(resolve => setTimeout(resolve, 5))
+
+  const ctx = new Context()
+  await ctx.plugin(SessionStore)
+  await ctx.plugin(CommandRuntime)
+  const persistence = ctx.plugin(JsonlSessionPersistence, { root: bench.store, compression: 'none' })
+  await persistence.await()
+  const handle = await ctx.sessionPersistence.open(bench.sessionId, 'write')
+  const cold = await handle.read(0)
+  const room = ctx.sessions.prepare(bench.sessionId, {
+    seed: [...cold.events], meta: structuredClone(handle.header),
+    inheritedEventCount: handle.inheritedEventCount, eventState: cold.eventState,
+  })
+  const unstored = room.snapshotEvents().slice(cold.events.length)
+  if (unstored.length > 0) await handle.append(unstored)
+  ctx.sessions.enter(room)
+  ctx.sessions.announce(room)
+  const parent = { id: bench.sessionId, session: room }
+  ctx.provide('agents', { get: (id: SessionId) => id === bench.sessionId ? parent : undefined } as never)
   const rounds: Round[] = []
-  const after = await mountCore(bench.ctx, bench.homes, rounds)
-  after.registry.recordDelegation({ childSessionId, provider: PROVIDER, parentSessionId: bench.sessionId, cliSessionId: 'native', cwd: '/home/user/work' })
-  // A new process: a fresh copy of the room module (no in-process state survives).
+  const core = await mountCore(ctx, bench.homes, rounds)
+  core.registry.recordDelegation({ childSessionId, provider: PROVIDER, parentSessionId: bench.sessionId, cliSessionId: 'native', cwd: '/home/user/work' })
+  const sessionSource = join(process.env.DSH_HARNESS!, 'packages/core/session/src/index.ts')
+  expect(room).toBeInstanceOf(sessionModule.Session)
   vi.resetModules()
-  const { default: FreshRoomService } = await import('../src/index.ts')
-  const fiber = bench.ctx.plugin(FreshRoomService)
+  vi.doMock(sessionSource, () => sessionModule)
+  vi.doMock('@deepseek-ai/dsh-session', () => sessionModule)
+  expect((await import(sessionSource)).Session).toBe(sessionModule.Session)
+  const { default: RestartedRoomService } = await import('../src/index.ts')
+  vi.doUnmock(sessionSource)
+  vi.doUnmock('@deepseek-ai/dsh-session')
+  const fiber = ctx.plugin(RestartedRoomService)
   await fiber.await()
-  mounted.push(async () => { await fiber.dispose() })
-  // The new process is what the next crash kills (a test may crash twice).
-  Object.assign(bench, { core: after, roomFiber: fiber })
-  return { registry: after.registry, rounds, service: bench.ctx.get('room') as RoomService }
+  mounted.push(async () => {
+    await fiber.dispose()
+    await core.dispose()
+    await handle.close()
+    await persistence.dispose()
+  })
+  const stored = async (id: string): Promise<readonly SessionEvent[]> => {
+    const reader = await ctx.sessionPersistence.open(SessionId(id), 'read')
+    try { return (await reader.read(0)).events } finally { await reader.close() }
+  }
+  Object.assign(bench, { ctx, core, roomFiber: fiber, persistence, room: () => ctx.sessions.get(bench.sessionId)!, stored })
+  return { registry: core.registry, rounds, service: ctx.get('room') as RoomService }
 }
 
-const deliveryStates = (bench: Bench, id: string) => bench.room().snapshotEvents().flatMap(event => event.type === 'room/delivery-state' && event.data.id === id ? [event.data.state] : [])
+const deliveryStates = (bench: Bench, id: string) => roomEvents(bench.room()).flatMap(event => event.type === 'room/delivery-state' && event.data.id === id ? [event.data.state] : [])
 
 async function roundsReach(bench: Bench, count: number): Promise<void> {
   await vi.waitFor(() => expect(bench.rounds).toHaveLength(count))
@@ -210,7 +235,7 @@ async function invite(bench: Bench): Promise<string> {
   return state.value.members.find(member => member.name === 'ada')!.id!
 }
 
-const runStates = (bench: Bench) => bench.room().snapshotEvents().flatMap(event => event.type === 'room/run-state' ? [event.data] : [])
+const runStates = (bench: Bench) => roomEvents(bench.room()).flatMap(event => event.type === 'room/run-state' ? [event.data] : [])
 
 /** The child's stored log: released-valid against the host's V4 rules, nothing quarantined. */
 async function releasedLog(bench: Bench, childSessionId: string, ends: number): Promise<readonly SessionEvent[]> {
@@ -253,7 +278,7 @@ describe('room on the real local-agent core', () => {
     // The first round creates the child under the member's own id.
     expect(bench.rounds[0]).toMatchObject({ kind: 'fresh', childSessionId: ada })
     expect(bench.rounds[0]!.prompt).toContain('【房间简报】')
-    const dispatch = bench.room().snapshotEvents().find(event => event.type === 'room/dispatch')!
+    const dispatch = roomEvents(bench.room()).find(event => event.type === 'room/dispatch')!
     await vi.waitFor(() => expect(runStates(bench).map(edge => edge.state)).toEqual(['running']))
     bench.rounds[0]!.release()
     await bench.service.engine.idle()
@@ -263,7 +288,7 @@ describe('room on the real local-agent core', () => {
     const executionId = edges[0]!.executionId!
     expect(executionId).toEqual(expect.any(String))
     expect(edges[1]).toMatchObject({ executionId, childTurn: 1, childSessionId: ada, runId: `${dispatch.seq}:${ada}` })
-    const child = bench.ctx.sessions.get(SessionId(ada))!.snapshotEvents()
+    const child = roomEvents(bench.ctx.sessions.get(SessionId(ada))!)
     const [start, end] = records(child) as [LocalAgentExecutionStartEvent, LocalAgentExecutionEndEvent]
     expect(start).toMatchObject({ phase: 'start', executionId, caller: 'room', callerRef: `${dispatch.seq}:${ada}`, parentSessionId: bench.sessionId,
       cause: { kind: 'human', sessionId: bench.sessionId, via: 'room', dispatchSeq: dispatch.seq }, task: { sessionId: bench.sessionId } })
@@ -283,7 +308,7 @@ describe('room on the real local-agent core', () => {
     await roundsReach(bench, 1)
     await bench.service.postMessage({ sessionId: bench.sessionId, text: '@ada 第二件' })
     await bench.service.postMessage({ sessionId: bench.sessionId, text: '@ada 第三件' })
-    const dispatches = bench.room().snapshotEvents().filter(event => event.type === 'room/dispatch')
+    const dispatches = roomEvents(bench.room()).filter(event => event.type === 'room/dispatch')
     const [first, second, third] = dispatches.map(event => event.seq) as [number, number, number]
     // Both wait in the core's queue behind the first round.
     await new Promise(resolve => setTimeout(resolve, 20))
@@ -291,7 +316,7 @@ describe('room on the real local-agent core', () => {
     expect(await bench.service.withdrawDelivery({ sessionId: bench.sessionId, dispatchSeq: first, memberId: ada })).toEqual({ ok: false, error: { code: 'not-queued' } })
     expect(await bench.service.withdrawDelivery({ sessionId: bench.sessionId, dispatchSeq: second, memberId: ada })).toEqual({ ok: true, value: { withdrawn: true } })
     const { WITHDRAWN_TEXT } = await import('../src/delivery-notes.ts')
-    expect(bench.room().snapshotEvents().filter(event => event.type === 'room/delivery-state' && event.data.id === `${second}:${ada}`).map(event => [event.data.state, event.data.text]))
+    expect(roomEvents(bench.room()).filter(event => event.type === 'room/delivery-state' && event.data.id === `${second}:${ada}`).map(event => [event.data.state, event.data.text]))
       .toEqual([['cancelled', WITHDRAWN_TEXT]])
 
     bench.rounds[0]!.release()
@@ -312,7 +337,7 @@ describe('room on the real local-agent core', () => {
     const ada = await invite(bench)
     await bench.service.postMessage({ sessionId: bench.sessionId, text: '@ada 只做一次' })
     await roundsReach(bench, 1)
-    const dispatch = bench.room().snapshotEvents().find(event => event.type === 'room/dispatch')!
+    const dispatch = roomEvents(bench.room()).find(event => event.type === 'room/dispatch')!
     // A second engine (a recovery pass that does not know this process's work) submits it again.
     const { DispatchEngine } = await import('../src/dispatch.ts')
     const replayed = new DispatchEngine(bench.ctx)
@@ -323,7 +348,7 @@ describe('room on the real local-agent core', () => {
     await replayed.idle()
     expect(bench.rounds).toHaveLength(1)
     expect(bench.core.registry.readMemberInbox(ada).messages).toHaveLength(1)
-    expect(bench.room().snapshotEvents().filter(event => event.type === 'room/delivery-state').map(event => event.data.state)).toEqual(['running', 'done'])
+    expect(roomEvents(bench.room()).filter(event => event.type === 'room/delivery-state').map(event => event.data.state)).toEqual(['running', 'done'])
     await releasedLog(bench, ada, 1)
   })
 
@@ -360,10 +385,10 @@ describe('room on the real local-agent core', () => {
     ]))
     const toolEdge = runStates(bench).find(edge => edge.runId === `execution:${tool.executionId}` && edge.state === 'done')
     expect(toolEdge).toMatchObject({ childTurn: 2, executionId: tool.executionId })
-    const speech = bench.room().snapshotEvents().flatMap(event => event.type === 'room/speech' ? [event.data] : [])
+    const speech = roomEvents(bench.room()).flatMap(event => event.type === 'room/speech' ? [event.data] : [])
     expect(speech.map(row => row.runId)).toContain(`execution:${tool.executionId}`)
     // The room wrote no delivery for the tool's round.
-    expect(bench.room().snapshotEvents().filter(event => event.type === 'room/delivery-state').map(event => event.data.state)).toEqual(['running', 'done', 'running', 'done'])
+    expect(roomEvents(bench.room()).filter(event => event.type === 'room/delivery-state').map(event => event.data.state)).toEqual(['running', 'done', 'running', 'done'])
     await releasedLog(bench, ada, 3)
   })
 
@@ -396,7 +421,7 @@ describe('room on the real local-agent core', () => {
     expect(rounds[0]!.prompt).toContain('继续')
     rounds[0]!.release()
     await service.engine.idle()
-    const dispatch = bench.room().snapshotEvents().filter(event => event.type === 'room/dispatch').at(-1)!
+    const dispatch = roomEvents(bench.room()).filter(event => event.type === 'room/dispatch').at(-1)!
     expect(deliveryStates(bench, `${dispatch.seq}:${ada}`)).toEqual(['running', 'done'])
     expect(runStates(bench).filter(edge => edge.runId === `execution:${tool.executionId}`).map(edge => edge.state)).toEqual(['running', 'cancelled'])
     // The child log closes the interrupted execution as unknown (Context Lens: 停了), never as reconciled.
@@ -421,12 +446,13 @@ describe('room on the real local-agent core', () => {
     // A third message waits in the core's ledger behind the second.
     await bench.service.postMessage({ sessionId: bench.sessionId, text: '@ada 第三轮' })
     await vi.waitFor(() => expect(bench.core.registry.readMemberInbox(ada).messages.map(row => row.status)).toEqual(['done', 'running', 'queued']))
-    const [second, third] = bench.room().snapshotEvents().filter(event => event.type === 'room/dispatch').slice(-2).map(event => `${event.seq}:${ada}`) as [string, string]
+    const [second, third] = roomEvents(bench.room()).filter(event => event.type === 'room/dispatch').slice(-2).map(event => `${event.seq}:${ada}`) as [string, string]
     const interrupted = runStates(bench).find(edge => edge.runId === second && edge.state === 'running')!.executionId!
 
     const { registry, rounds, service } = await crashAndRestart(bench, ada)
     // The queued room row carried no input: dropped, for the room to resubmit under its key.
     expect(registry.readMemberInbox(ada).messages.map(row => [row.key, row.status])).toEqual([[expect.any(String), 'done'], [second, 'cancelled']])
+    await service.engine.recover(bench.room())
     const state = await service.getState({ sessionId: bench.sessionId })
     if (!state.ok) throw new Error('room unavailable')
     expect(state.value.deliveries?.find(row => row.id === second)).toMatchObject({ status: 'cancelled', endedBy: 'restart' })
@@ -438,7 +464,7 @@ describe('room on the real local-agent core', () => {
     expect(rounds).toHaveLength(0)
     expect(deliveryStates(bench, second)).toEqual(['running', 'cancelled'])
     expect(deliveryStates(bench, third)).toEqual([])
-    expect(bench.room().snapshotEvents().some(event => event.type === 'room/dispatch' && event.data.origin === 'report')).toBe(false)
+    expect(roomEvents(bench.room()).some(event => event.type === 'room/dispatch' && event.data.origin === 'report')).toBe(false)
 
     // The human's 全部继续: the continuation heads the queue, the third message follows it.
     expect(await service.continueInterrupted({ sessionId: bench.sessionId, runIds: [second] })).toEqual({ ok: true, value: { continued: 1 } })
@@ -466,7 +492,7 @@ describe('room on the real local-agent core', () => {
     await bench.service.postMessage({ sessionId: bench.sessionId, text: '@ada 第一轮' })
     await roundsReach(bench, 1)
     await vi.waitFor(() => expect(runStates(bench).at(-1)).toMatchObject({ state: 'running' }))
-    const [first] = bench.room().snapshotEvents().filter(event => event.type === 'room/dispatch').slice(-1).map(event => `${event.seq}:${ada}`) as [string]
+    const [first] = roomEvents(bench.room()).filter(event => event.type === 'room/dispatch').slice(-1).map(event => `${event.seq}:${ada}`) as [string]
 
     const { registry, rounds, service } = await crashAndRestart(bench, ada)
     // The startup load finds the room through the core's ledger and brings it live.
@@ -503,7 +529,7 @@ describe('room on the real local-agent core', () => {
     expect(await first.service.loadInterruptedRooms()).toEqual([])
     expect(first.registry.readMemberInbox(ada).messages).toMatchObject([{ status: 'cancelled', interrupted: 'restart' }])
     // The setting is turned back on (journaled, no pass), then restart 2 happens with nothing running.
-    bench.room().append('room/settings', { autoContinueAfterRestart: true })
+    appendRoomEvent(bench.room(), 'room/settings', { autoContinueAfterRestart: true })
     const second = await crashAndRestart(bench, ada)
     // Only an older restart's leftover: the core names no room, nothing is loaded or continued.
     expect(second.registry.interruptedMemberParents()).toEqual([])
@@ -525,7 +551,7 @@ describe('room on the real local-agent core', () => {
     await bench.service.postMessage({ sessionId: bench.sessionId, text: '@ada 第一轮' })
     await roundsReach(bench, 1)
     await vi.waitFor(() => expect(runStates(bench).at(-1)).toMatchObject({ state: 'running' }))
-    const [first] = bench.room().snapshotEvents().filter(event => event.type === 'room/dispatch').slice(-1).map(event => `${event.seq}:${ada}`) as [string]
+    const [first] = roomEvents(bench.room()).filter(event => event.type === 'room/dispatch').slice(-1).map(event => `${event.seq}:${ada}`) as [string]
     // Restart 1: the setting is off, so the startup load leaves the room cold;
     // its cold read still loads ada's ledger (running → closed as interrupted in the core).
     const one = await crashAndRestart(bench, ada)
@@ -533,7 +559,7 @@ describe('room on the real local-agent core', () => {
     expect(one.registry.readMemberInbox(ada).messages).toMatchObject([{ status: 'cancelled', interrupted: 'restart' }])
     // The room's journal never heard: no process recovered the room.
     expect(deliveryStates(bench, first)).toEqual(['running'])
-    bench.room().append('room/settings', { autoContinueAfterRestart: true })
+    appendRoomEvent(bench.room(), 'room/settings', { autoContinueAfterRestart: true })
     // Restart 2, nothing running. Someone opens the room in the new process.
     const two = await crashAndRestart(bench, ada)
     expect(await two.service.loadInterruptedRooms()).toEqual([])
@@ -543,7 +569,7 @@ describe('room on the real local-agent core', () => {
     await two.service.engine.idle()
     await new Promise(resolve => setTimeout(resolve, 20))
     expect(two.rounds).toHaveLength(0)
-    expect(bench.room().snapshotEvents().filter(event => event.type === 'room/dispatch' && event.data.via === 'auto-continue')).toHaveLength(0)
+    expect(roomEvents(bench.room()).filter(event => event.type === 'room/dispatch' && event.data.via === 'auto-continue')).toHaveLength(0)
     // The human still sees it (「全部继续」 unchanged), as an earlier restart's round.
     expect(interruptedRounds(opened.value)).toMatchObject([{ member: 'ada', runId: first, stale: true }])
   })
@@ -554,7 +580,7 @@ describe('room on the real local-agent core', () => {
     await bench.service.postMessage({ sessionId: bench.sessionId, text: '@ada 第一轮' })
     await roundsReach(bench, 1)
     await vi.waitFor(() => expect(runStates(bench).at(-1)).toMatchObject({ state: 'running' }))
-    const [first] = bench.room().snapshotEvents().filter(event => event.type === 'room/dispatch').slice(-1).map(event => `${event.seq}:${ada}`) as [string]
+    const [first] = roomEvents(bench.room()).filter(event => event.type === 'room/dispatch').slice(-1).map(event => `${event.seq}:${ada}`) as [string]
     // Restart 1: the process goes down again before anything reads ada's
     // ledger or the room (a short-lived process, a build without the startup load).
     await crashAndRestart(bench, ada)
@@ -568,7 +594,7 @@ describe('room on the real local-agent core', () => {
     await two.service.engine.idle()
     await new Promise(resolve => setTimeout(resolve, 20))
     expect(two.rounds).toHaveLength(0)
-    expect(bench.room().snapshotEvents().filter(event => event.type === 'room/dispatch' && event.data.via === 'auto-continue')).toHaveLength(0)
+    expect(roomEvents(bench.room()).filter(event => event.type === 'room/dispatch' && event.data.via === 'auto-continue')).toHaveLength(0)
     expect(interruptedRounds(opened.value)).toMatchObject([{ member: 'ada', runId: first, stale: true }])
   })
 
@@ -582,10 +608,10 @@ describe('room on the real local-agent core', () => {
     await bench.service.engine.idle()
     await releasedLog(bench, ada, 1)
     // No usage copy in any room event: metadata carries the observed model only.
-    const roomEvents = bench.room().snapshotEvents()
-    const metadata = roomEvents.filter(event => event.type === 'room/execution-metadata').map(event => event.data)
+    const roomRows = roomEvents(bench.room())
+    const metadata = roomRows.filter(event => event.type === 'room/execution-metadata').map(event => event.data)
     expect(metadata).toEqual([{ runId: expect.any(String), model: 'm' }])
-    expect(roomEvents.some(event => typeof event.data === 'object' && event.data !== null && ('tokens' in event.data || 'usage' in event.data))).toBe(false)
+    expect(roomRows.some(event => typeof event.data === 'object' && event.data !== null && ('tokens' in event.data || 'usage' in event.data))).toBe(false)
     const state = await bench.service.getState({ sessionId: bench.sessionId })
     if (!state.ok) throw new Error('room unavailable')
     const run = state.value.executions?.find(row => row.memberId === ada)

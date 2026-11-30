@@ -1,0 +1,61 @@
+# Agent Note: 宿主 0.2.3 alpha 适配与持久化插件记录
+
+Status: implemented
+
+[English](2026-11-30-host-023-alpha-adaptation.md) | 中文
+
+## Problem
+
+三个 0.2.3 alpha 宿主线有部分共同 API，但运行时界面并不相同。alpha.1、alpha.2 使用 React 18 和 tool-executor 包，alpha.3 使用 React 19 和 tool-registry 包，Cordis 版本也不同。任一标签通过的浏览器产物或依赖锁，都不能作为其他标签的验收证据。
+
+宿主冷读取还拒绝社区原先使用的自定义 Session 事件词汇。Room、Local Agent 和 Canvas 必须保留业务历史，同时不能修改官方核心日志格式，也不能把仅供记录的内容放进模型上下文。
+
+## Decision
+
+保留三套独立安装、精确对齐的基线。alpha.1 使用 Cordis 4.1.0 与 Loader/Include/Group 1.1.0；alpha.2 使用 Cordis 4.2.0-alpha.1 与三者 1.2.0-alpha.1；alpha.3 使用 Cordis 4.2.0-alpha.2 与三者 1.2.0-alpha.2。Node 下限为 ^24.22.3 || >=26.13.1。三条浏览器构建线都通过 `meta.stylesheets` 提供 CSS，只有 alpha.3 使用 React 19 和 Native/PTC 工具注册表。每个标签有自己的锁文件、构建和验收结果。
+
+当前工作目录优先读取 `workingDirectory`；官方目录选择器本身保留原始 header cwd 回退。DeepSeek 请求凭据交给官方账号与鉴权服务处理。移动端准入使用 Connection 服务和官方入口地址。恢复 preset 时导入官方 registry 根导出并折叠 `agentPresetProjectionDefinition`。alpha.1 根入口被无关传递依赖破坏时，回退到该包已经发布的纯 projection 编译文件，绝不静默退回 `default`；seam 台账请求的官方 `./session` 导出落地后移除这条回退。alpha.1/2 保留 executor 解析，alpha.3 使用 `ToolStep.capture()`。工具枚举先探测 `getAll()`，再回退到旧的 `schemas()`。headless Agent 只在 registry 配置了默认 preset 时加入组合，并把这个 ID 显式传给 `mount()`；registry 已启用但没有默认值时保持全局组合不变。Collaboration 测试区分请求首次接纳与之后的 `returnClaims()` 重放，每个请求 ID 都保留首次接纳时的作者身份。
+
+持久化 Zstandard 日志按真实帧区间读取，而不是从每个看似 magic 的后缀解压：Node 24.22 已支持拼接帧，把每次结果再拼接会重复事件。JSONL 包根没有独立的帧接口，剩余公开入口需求记入 S26。测试区分官方快照与业务读取还原，SystemPrompt 使用真实 projection registry 组合，工具 ID 使用品牌构造函数，PTC 返回 `output`。
+
+### 持久化插件记录
+
+新的 Room、Local Agent、Canvas 事实通过 `appendPluginRecord()` 写入 `plugin:room/*`、`plugin:local-agent/*` 和 `plugin:canvas/*`，并标记 `ignorable: true`，不进入模型上下文。业务读取器只把拥有的记录还原成原来的内存事件名；磁盘记录和关系修复仍保留原始插件记录外壳。浏览器 Room Definition 对实时和冷记录使用同一还原入口。
+
+`scripts/migrate-plugin-session-records.ts` 是显式的离线迁移工具，只处理已知的 v4 纯日志事件。它读取离线存储并写入一个全新目录，保留核心事件、载荷、序号、时间、压缩帧和 header。工具拒绝原地迁移、已存在的输出目录、混用压缩格式、破损帧和不透明的模型上下文元数据。每个输出都用真实宿主读取器重新打开验收。没有启动时自动改写，也从未对真实用户数据运行过。
+
+### 产品边界
+
+Context Lens 保留现有分析和展示，只增加新插件记录识别以及系统段、通知输入保留；本次不切换到官方 Trajectory，也不删减能力。
+
+SideChat 从未发布，直接删包而不是迁到官方 `/side`；之后在复核官方能力的基础上重新规划。删包与宿主日志迁移无关。
+
+Capability Catalog 将符合条件的 MCP 服务器迁到官方管理器，同时迁移凭据引用。单工具禁用仍是硬要求：存在这种策略的服务器回退到原连接器，绝不重复注册。管理界面要等保留过滤策略的用户流程明确后再退役。
+
+## Alternatives considered
+
+**三个 alpha 共用一份产物和锁文件。** 否决：React、工具注册表身份不同，Cordis 依赖组合也是实际运行时的一部分，不是无关的实现细节。
+
+**为避开依赖而导入 registry 的 `src/session.ts` 子路径。** 经运行时和生成器验证后否决：Node 不会对 `node_modules` 下的 TypeScript 做类型剥离，alpha.2 分析器也拒绝非相对的 `.ts` 导入。匹配官方 Loader 后，受支持的根导出可以正常工作。
+
+**扩展 `KNOWN_SESSION_EVENT_TYPES`，或把旧自定义事件名继续写入磁盘。** 否决：正式日志读取器拥有词汇表，事件名还原只能存在于业务读取边界。
+
+**启动时自动改写已有 Session 存储。** 否决：历史迁移必须显式、离线、非破坏，并由宿主读取器验收。
+
+**把 Context Lens 缩减到 Trajectory，或因为 SideChat 替代不完整而保留。** 按产品决定不采用：Lens 保留用于比较，未发布的 SideChat 则退役并重新规划。
+
+## Consequences
+
+安装和发布必须选择与宿主精确标签对应的产物。alpha.1 或 alpha.2 通过不能证明 alpha.3，反向也不成立。旧的自定义日志需要显式迁移后才能被严格读取器重新打开，核心日志不需要转换。
+
+MCP 在单工具策略可以无损迁移之前保留两条执行路径。本次兼容工作不意味着其他整包退役。
+
+## Deferred
+
+后续独立评审的能力包括：基于官方消息核心、保留 Room 通知策略的 IM 适配器；基于 `ctx.environments` 的低权限 SSH 实验与证据采集；保留 Web 预览回退的 Office/文档工具接入；明确隐私选择的可选云端语音识别；用 Schedule 观测投递传递 eval/lab 证据。这些都不属于已交付内容。SSH 不继承 Session 沙箱和远端进程监督，SDK 迁移也没有获得 wire 级取消能力。
+
+先与真实 Trajectory 比较，再决定 Context Lens 是否缩减；SideChat 另行重新规划。TaskPilot 可评估官方 Jobs/Subagents 界面，但不能丢掉外部 CLI 中断和模型级轨迹。
+
+## Testing
+
+每个标签都必须独立完成干净构建、全仓测试、脚本与规范检查、真实宿主组合和打包产物检查。测试夹具覆盖真实 JSONL 与 Zstandard 日志、冷恢复、preset 恢复、MCP stdio 执行与凭据轮换，以及浏览器模块和样式加载。不能由其他标签的结果或仅通过 TypeScript 编译来推断通过。

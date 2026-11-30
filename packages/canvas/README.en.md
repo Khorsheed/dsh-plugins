@@ -42,7 +42,7 @@ So that the canvas tools never affect other modes, the canvas only appears in se
 
 ## Compatibility
 
-Needs DSH 0.1.5-rc.1 or later; verified on 0.2.2-rc.5. Shared boards follow live changes when available and fall back to timed refresh on older hosts or after a sync failure.
+Needs DSH 0.2.3-alpha.3 or later; verified on 0.2.3-alpha.3. Shared boards follow live changes when available and fall back to timed refresh on older hosts or after a sync failure.
 
 ## For developers
 

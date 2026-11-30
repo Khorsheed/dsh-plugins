@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import SessionStore, { appendPluginRecord, SessionId } from '@deepseek-ai/dsh-session'
 import type { FileSystem } from '@deepseek-ai/dsh-fs'
-import { ToolCallId } from '@deepseek-ai/dsh-llm/brand'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { ToolCallId } from '@deepseek-ai/dsh-llm/types'
 import { createAssistantMessage, createToolResultMessage } from '@deepseek-ai/dsh-llm'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import { BashWriteCollector, BASH_WRITE_RECORD, readBashWrites } from '../src/bash-writes.ts'
@@ -26,7 +27,7 @@ function fs(existing: readonly string[]): FileSystem {
 }
 
 function appendWrite(session: ReturnType<Context['sessions']['create']>, id: string, command: string, error = false): void {
-  const callId = ToolCallId(id)
+  const callId = brandString<ToolCallId>(id)
   const args = JSON.stringify({ command })
   session.append('assistant/message', {
     turn: 1,

@@ -90,8 +90,8 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
   const svgRef = useRef<SVGSVGElement>(null)
   const toolbarRef = useRef<HTMLDivElement>(null)
   const popoverRef = useRef<HTMLDivElement>(null)
-  const liveRef = useRef<HandwritingStroke>()
-  const pointerRef = useRef<number>()
+  const liveRef = useRef<HandwritingStroke>(undefined)
+  const pointerRef = useRef<number>(undefined)
   const past = useRef<HandwritingDocument[]>([])
   const future = useRef<HandwritingDocument[]>([])
   const erased = useRef(false)
@@ -205,7 +205,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     positionPopover(kind, anchor)
   }
 
-  const longPressState = useRef<{ timer: number | undefined; x: number; y: number; fired: boolean }>()
+  const longPressState = useRef<{ timer: number | undefined; x: number; y: number; fired: boolean }>(undefined)
   const cancelLongPress = (reset: boolean): void => {
     const current = longPressState.current
     if (current?.timer !== undefined) window.clearTimeout(current.timer)

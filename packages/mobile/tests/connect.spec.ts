@@ -5,9 +5,9 @@ import { connectInfo, connectResponse } from '../src/connect.ts'
 const origin = 'https://phone.example.test'
 function fixture(rejection: number | undefined = 401) {
   const issue = vi.fn((base: string) => `${base}/?token=official-launch`)
-  const check = vi.fn(() => rejection)
-  const connection = { authenticatedUrl: issue, requestRejection: check } as unknown as HostConnectionHandle
-  return { issue, check, connection, response: connectResponse(connection, () => origin, async () => true) }
+  const check = vi.fn(() => ({ rejection }))
+  const connection = { admit: check } as unknown as HostConnectionHandle
+  return { issue, check, connection, response: connectResponse(connection, () => origin, issue, async () => true) }
 }
 const post = (originHeader = 'http://localhost:3080', contentType = 'application/json') => new Request('http://dsh.internal/api/mobile/connect', { method: 'POST', headers: { host: 'localhost:3080', origin: originHeader, 'content-type': contentType }, body: '{}' })
 
@@ -64,7 +64,7 @@ describe('official mobile login link', () => {
 
 it('refuses to issue a QR when the configured public origin is unreachable', async () => {
   const f = fixture(), reachable = vi.fn(async () => false)
-  const response = connectResponse(f.connection, () => origin, reachable)
+  const response = connectResponse(f.connection, () => origin, f.issue, reachable)
   expect(await (await response(new Request('http://localhost/api/mobile/connect'))).json()).toEqual({ state: 'unreachable', origin })
   expect((await response(post())).status).toBe(503)
   expect(f.issue).not.toHaveBeenCalled()
@@ -75,7 +75,7 @@ it('refuses to issue a QR when the configured public origin is unreachable', asy
 it('re-reads the origin getter on every request so a managed rotation is picked up live', async () => {
   const f = fixture()
   let current: string | undefined
-  const response = connectResponse(f.connection, () => current, async () => true)
+  const response = connectResponse(f.connection, () => current, f.issue, async () => true)
   expect(await (await response(new Request('http://localhost/api/mobile/connect'))).json()).toEqual({ state: 'not-configured', origin: null })
   current = origin
   expect(await (await response(new Request('http://localhost/api/mobile/connect'))).json()).toEqual({ state: 'ready', origin })

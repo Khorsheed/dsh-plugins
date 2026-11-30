@@ -37,7 +37,7 @@ Local Transcription comes with the Learning Suite and the Video Editing Suite. T
 
 ## Compatibility
 
-Needs DSH 0.1.5-rc.1 or later; verified on 0.2.2-rc.2. The official voice-input entry starts on 0.2.2-rc.2; older hosts retain the original service.
+Needs DSH 0.1.5-rc.1 or later; verified on 0.2.3-alpha.3. The official voice-input entry starts on 0.2.2-rc.2; older hosts retain the original service.
 
 ## For developers
 

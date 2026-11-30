@@ -29,6 +29,8 @@
  * round that resumes the first subagent. It holds the member log and every
  * grandchild log; lens's `cli-subagents.spec.ts` replays them.
  */
+import { appendLocalAgentEvent } from '../src/append-record.ts'
+import { localAgentEventOf, localAgentEvents } from '../src/session-records.ts'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -120,7 +122,7 @@ async function mount() {
       const child = ctx.sessions.get(SessionId(childSessionId))
         ?? ctx.sessions.create(SessionId(childSessionId), { meta: { cwd: '/home/user/work', parentSession: SessionId(PARENT), origin: 'subagent', delegationDepth: 1 } } as never)
       if (intent.kind === 'fresh') child.append('subagent/descriptor', { version: 1, mode: 'one-shot', provider: PROVIDER, label: 'Fake' } as never)
-      const turn = child.snapshotEvents().filter(event => event.type === 'turn/start').length + 1
+      const turn = localAgentEvents(child).filter(event => event.type === 'turn/start').length + 1
       const settled = await script.round(child, turn)
       await registry.syncChildSession(child)
       // Only a CLI-reported whole-round total is a providerReportedUsage (S1).
@@ -134,7 +136,7 @@ async function mount() {
     next: (script: Script) => { scripts.push(script) },
     stored: async (childSessionId: string): Promise<readonly SessionEvent[]> => {
       const reader = await ctx.sessionPersistence.open(SessionId(childSessionId), 'read')
-      try { return (await reader.read(0)).events } finally { await reader.close() }
+      try { return (await reader.read(0)).events.map(localAgentEventOf) } finally { await reader.close() }
     },
   }
 }
@@ -148,8 +150,8 @@ const liveRound: Round = (child, turn) => {
   appendMirrorStep(child, turn, 1, { blocks: [{ kind: 'text', text: '先看一下文件' }], usage: usage(1000, 40) }, source)
   appendMirrorStep(child, turn, 2, { blocks: [{ kind: 'text', text: '看完了' }], usage: usage(1200, 60) }, source)
   // d. The CLI's own automatic compaction inside the round, its usage unstated (as codex live writes it).
-  child.append('local-agent/compaction', { source: 'auto', outcome: 'completed', provider: PROVIDER, beforeTokens: 180_000,
-    startedAt: Date.now(), endedAt: Date.now(), boundarySeq: child.snapshotEvents().length, unrecorded: ['usage'] } as never)
+  appendLocalAgentEvent(child, 'local-agent/compaction', { source: 'auto', outcome: 'completed', provider: PROVIDER, beforeTokens: 180_000,
+    startedAt: Date.now(), endedAt: Date.now(), boundarySeq: localAgentEvents(child).length, unrecorded: ['usage'] } as never)
   closeMirrorTurn(child, turn, 'completed', '')
   return { stopReason: 'completed', output: [{ type: 'text', text: '看完了' }] }
 }
@@ -187,7 +189,7 @@ const released = (events: readonly SessionEvent[]): string | undefined => {
 }
 
 const records = (events: readonly SessionEvent[]): Array<LocalAgentExecutionStartEvent | LocalAgentExecutionEndEvent> =>
-  events.filter(event => event.type === TYPE).map(event => event.data as LocalAgentExecutionStartEvent | LocalAgentExecutionEndEvent)
+  events.map(localAgentEventOf).filter(event => event.type === TYPE).map(event => event.data as LocalAgentExecutionStartEvent | LocalAgentExecutionEndEvent)
 
 /** UUIDs (execution ids, session ids) → stable placeholders by first appearance. */
 function normalize(value: unknown): unknown {
@@ -237,7 +239,7 @@ async function produce(): Promise<{ readonly childSessionId: string; readonly ro
     childSessionId: child, provider: PROVIDER, taskCallId: 'call-bg',
     cause: { kind: 'self', reason: 'background-task', taskId: 'bash-1', taskStatus: 'completed', notificationId: 'task:bash-1:completed' },
     follow: async ({ session }) => {
-      const turn = session.snapshotEvents().filter(event => event.type === 'turn/start').length + 1
+      const turn = localAgentEvents(session).filter(event => event.type === 'turn/start').length + 1
       openMirrorTurn(session, turn, 'live')
       appendMirrorStep(session, turn, 1, { blocks: [{ kind: 'text', text: '后台任务完成了' }], usage: usage(1500, 40) }, source)
       closeMirrorTurn(session, turn, 'completed', '')

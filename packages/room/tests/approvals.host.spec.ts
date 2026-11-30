@@ -2,6 +2,8 @@
  * Members' tool approvals: a CLI member's mode tool that needs the human
  * asks in the room; the human's answer (or the call ending) resolves it.
  */
+import { appendRoomEvent } from '../src/append.ts'
+import { roomEvents } from '../src/records.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
@@ -53,14 +55,14 @@ describe('member tool approvals', () => {
   it('the human\'s answer moves the asking member\'s running card below the approval row', async () => {
     const bench = await boot()
     const room = bench.ctx.sessions.get(bench.sessionId)!
-    room.append('room/run-state', { member: 'coco', state: 'running', startedAt: 5, runId: 'run-coco' })
+    appendRoomEvent(room, 'room/run-state', { member: 'coco', state: 'running', startedAt: 5, runId: 'run-coco' })
     const asked = bench.service.askMemberApproval(bench.run, { toolName: 'video_render' })
     await vi.waitFor(async () => expect((await bench.state()).approvals).toHaveLength(1))
     const [approval] = (await bench.state()).approvals!
-    expect(room.snapshotEvents().some(event => event.type === 'room/run-moved')).toBe(false)
+    expect(roomEvents(room).some(event => event.type === 'room/run-moved')).toBe(false)
     await bench.service.answerApproval({ sessionId: bench.sessionId, id: approval!.id, outcome: 'allowed-once' })
     await asked
-    const events = room.snapshotEvents()
+    const events = roomEvents(room)
     const resolved = events.find(event => event.type === 'room/approval-resolved')!
     const moved = events.find(event => event.type === 'room/run-moved')!
     expect(moved.data).toEqual({ member: 'coco', startedAt: 5 })
@@ -74,7 +76,7 @@ describe('member tool approvals', () => {
     await vi.waitFor(async () => expect((await bench.state()).approvals).toHaveLength(1))
     controller.abort()
     expect(await asked).toBe('cancelled')
-    const events = bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents()
+    const events = roomEvents(bench.ctx.sessions.get(bench.sessionId)!)
     expect(events.filter(event => event.type === 'room/approval-resolved').map(event => event.data)).toMatchObject([{ outcome: 'cancelled' }])
     expect(await bench.service.askMemberApproval({ ...bench.run, childSessionId: 'child-ghost' }, { toolName: 'video_render' })).toBe('unavailable')
   })

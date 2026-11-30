@@ -283,7 +283,7 @@ function attributeSystem(
     index,
     ...message.id === undefined ? {} : { messageId: message.id },
     category: 'system',
-    source: message.sourceKind,
+    source: message.sourceSection ?? message.sourceKind,
     preview: previewLine(full),
     full,
     chars: full.length,

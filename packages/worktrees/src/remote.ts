@@ -23,6 +23,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type {} from '@deepseek-ai/dsh-working-directory'
 import { boundContextSummary, createUserMessage, type ContextFormed } from '@deepseek-ai/dsh-llm'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { panelSession } from './panel-session.ts'
@@ -107,12 +108,13 @@ export class WorktreesRemoteService extends TypertRemoteService<WorktreesRemoteC
   }
 
   /** The calling session's workspace; '' when the session has none. Prefers
-   * the session's active-worktree override (set by the model-facing tool) and
-   * falls back to the session's static `header.cwd`. Awaits the bindings load
-   * first, so a persisted override survives a host restart for this path too. */
+   * the session's active-worktree override (set by the model-facing tool), then
+   * the official committed working directory, with the original project only as
+   * a minimal-composition fallback. Awaits the bindings load first. */
   private async cwd(sessionId: SessionId): Promise<string> {
     await this.worktrees.bindingsReady()
-    return this.worktrees.activeWorktreeOf(sessionId) ?? ((await panelSession(this.ctx, sessionId)).header.cwd ?? '')
+    const session = await panelSession(this.ctx, sessionId)
+    return this.worktrees.activeWorktreeOf(sessionId) ?? this.ctx.get('workingDirectory')?.get?.(session) ?? session.header.cwd ?? ''
   }
 
   /**
@@ -153,12 +155,15 @@ export class WorktreesRemoteService extends TypertRemoteService<WorktreesRemoteC
   /** Point the session's active worktree at another worktree. */
   @Remote('switchWorktree')
   async switchWorktree(agent: Agent, request: { path: string }): Promise<WorktreeInfo> {
-    return this.worktrees.switchWorktree(agent.id, await this.cwd(agent.session.id), request.path)
+    return this.worktrees.switchWorktree(agent.id, await this.cwd(agent.session.id), request.path, agent)
   }
 
   /**
-   * Direct the calling agent to work in a specific worktree by appending a
-   * context message to the session WITHOUT waking it. The message is appended
+   * Direct the calling agent to work in a specific worktree. The official
+   * working-directory service commits the actual directory change; the durable
+   * context message below preserves this package's existing no-wake handoff.
+   * A composition without that service retains the legacy message-only degrade.
+   * The message is appended
    * as a durable `user/message` (`surfaceOp: 'append'`), which the transcript
    * renders immediately as a 上下文注入 row (the renderer classifies by
    * `source.kind`, and any non-`user` producer kind is a non-user context,
@@ -170,10 +175,12 @@ export class WorktreesRemoteService extends TypertRemoteService<WorktreesRemoteC
    * is next woken.
    */
   @Remote('directAgent')
-  directAgent(agent: Agent, request: { path: string; branch: string | null }): Promise<{ ok: true }> {
-    const label = request.branch ?? request.path
+  async directAgent(agent: Agent, request: { path: string; branch: string | null }): Promise<{ ok: true }> {
+    const directory = await agent.ctx.get('workingDirectory')?.set?.(agent, request.path)
+    const path = directory ?? request.path
+    const label = request.branch ?? path
     agent.session.append('user/message', createUserMessage({
-      content: [{ type: 'text', text: `本会话已切换到 worktree「${label}」(${request.path})。后续文件/命令行工具请用 workdir=${request.path} 干活。` }],
+      content: [{ type: 'text', text: `本会话已切换到 worktree「${label}」(${path})。后续文件/命令行工具请用 workdir=${path} 干活。` }],
       source: {
         kind: WORKTREES_KIND,
         form: 'notice',

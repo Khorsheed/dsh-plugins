@@ -15,7 +15,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { Session, SessionId } from '@deepseek-ai/dsh-session'
 import type { SubprocessHandle, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
 import { describe, expect, it, vi } from 'vitest'
-import { LocalAgentStreams } from '@khorsheed/dsh-local-agent'
+import { localAgentEvents, LocalAgentStreams } from '@khorsheed/dsh-local-agent'
 import type { LocalAgentSteerHandler } from '@khorsheed/dsh-local-agent/types'
 import { CodexCliProvider } from '../src/codex-cli-provider.ts'
 import { CodexLiveDriver, codexAppServerItemToLine } from '../src/live-driver.ts'
@@ -399,7 +399,7 @@ describe('codex live driver rounds', () => {
     const steers = fake.requests.filter(row => row.method === 'turn/steer')
     expect(steers).toHaveLength(1)
     expect(steers[0]!.params).toMatchObject({ threadId: 'thread-1', expectedTurnId: 'turn-1' })
-    expect(child.snapshotEvents().filter(event => event.type === 'user/message')).toHaveLength(2)
+    expect(localAgentEvents(child).filter(event => event.type === 'user/message')).toHaveLength(2)
 
     fake.runTurn('thread-1', 'turn-1', { items: answerItems('完成') })
     await run.result
@@ -414,7 +414,7 @@ describe('codex live driver rounds', () => {
     Object.assign(m.ctx.sessions, { get: () => child })
     Object.assign(m.ctx.localAgent, {
       syncChildSession: async () => {
-        const captured = structuredClone(child.snapshotEvents())
+        const captured = structuredClone(localAgentEvents(child))
         await new Promise(resolve => setTimeout(resolve, 5))
         durable = captured
       },
@@ -423,7 +423,7 @@ describe('codex live driver rounds', () => {
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     expect((await run.result).stopReason).toBe('completed')
     expect(durable.at(-1)?.type).toBe('turn/end')
-    expect(durable).toEqual(child.snapshotEvents())
+    expect(durable).toEqual(localAgentEvents(child))
     // …and the whole log passes the released-log read path.
     expectValidReleasedLog(child)
     await m.driver.disposeAll()
@@ -454,23 +454,23 @@ describe('codex live driver rounds', () => {
     // one usage boundary — one model call — so they land as ONE step: one
     // assistant/message advertising every block with the call's usage once,
     // then the commandExecution item's tool/call + tool/result pair.
-    expect(child.snapshotEvents().filter(e => e.type === 'user/message')).toHaveLength(1)
-    const assistant = child.snapshotEvents().filter(e => e.type === 'assistant/message')
+    expect(localAgentEvents(child).filter(e => e.type === 'user/message')).toHaveLength(1)
+    const assistant = localAgentEvents(child).filter(e => e.type === 'assistant/message')
     expect(assistant).toHaveLength(1)
     expect(assistant[0]?.data).toMatchObject({
       message: { content: [{ type: 'reasoning' }, { type: 'tool-call', name: 'Bash', arguments: 'ls' }, { type: 'text', text: '第一条回复' }] },
       usage: { inputTokens: 4, outputTokens: 4, cacheReadTokens: 6 },
     })
-    const calls = child.snapshotEvents().filter(e => e.type === 'tool/call')
+    const calls = localAgentEvents(child).filter(e => e.type === 'tool/call')
     expect(calls).toHaveLength(1)
     expect(calls[0]?.data).toMatchObject({ name: 'Bash', arguments: 'ls' })
-    const toolResults = child.snapshotEvents().filter(e => e.type === 'tool/result')
+    const toolResults = localAgentEvents(child).filter(e => e.type === 'tool/result')
     expect(toolResults).toHaveLength(1)
     // rc.1's tool-result message is the native tool role: the content holds
     // the raw result blocks at the top level (the pre-V4 shape wrapped them
     // in one tool-result content block).
     expect(toolResults[0]?.data.message).toMatchObject({ role: 'tool', content: [{ type: 'text', text: 'a.txt' }] })
-    expect(child.snapshotEvents().find(e => e.type === 'turn/end')?.data).toMatchObject({ turn: 1, reason: { kind: 'completed' } })
+    expect(localAgentEvents(child).find(e => e.type === 'turn/end')?.data).toMatchObject({ turn: 1, reason: { kind: 'completed' } })
     expect(m.reports.some(r => r.progress.kind === 'delta' && r.progress.text === '第一条回复')).toBe(true)
     await vi.waitFor(() => { expect(m.reports.some(r => r.progress.kind === 'mirror')).toBe(true) })
     // The whole round's log passes the released-log read path.
@@ -499,12 +499,12 @@ describe('codex live driver rounds', () => {
     fake.notify('item/completed', { threadId: 'thread-1', turnId: 'turn-1', item: { id: 'm1', type: 'agentMessage', text: 'done', phase: 'final_answer' } })
     fake.notify('turn/completed', { threadId: 'thread-1', turn: { id: 'turn-1', status: 'completed' } })
     expect((await run.result).stopReason).toBe('completed')
-    await vi.waitFor(() => { expect(child.snapshotEvents().filter(e => e.type === 'tool/result')).toHaveLength(1) })
-    const result = child.snapshotEvents().find(e => e.type === 'tool/result')
+    await vi.waitFor(() => { expect(localAgentEvents(child).filter(e => e.type === 'tool/result')).toHaveLength(1) })
+    const result = localAgentEvents(child).find(e => e.type === 'tool/result')
     expect(result?.data.meta).toEqual({
       localAgentTiming: { version: 1, provider: 'codex-local', startedAt, endedAt, source: 'observed' },
     })
-    expect(child.snapshotEvents().find(e => e.type === 'assistant/message')?.data.stream).toEqual([
+    expect(localAgentEvents(child).find(e => e.type === 'assistant/message')?.data.stream).toEqual([
       { type: 'chunk', time: startedAt, chunk: { type: 'block-start', index: 0, blockType: 'tool-call' } },
       { type: 'chunk', time: startedAt, chunk: { type: 'block-end', index: 0, block: { type: 'tool-call', id: 't1', name: 'Bash', arguments: 'ls' } } },
     ])
@@ -539,8 +539,8 @@ describe('codex live driver rounds', () => {
     })
     fake.notify('turn/completed', { threadId: 'thread-1', turn: { id: 'turn-1', status: 'completed' } })
     expect((await run.result).stopReason).toBe('completed')
-    await vi.waitFor(() => { expect(child.snapshotEvents().filter(e => e.type === 'assistant/message')).toHaveLength(2) }, { timeout: 5_000 })
-    const assistant = child.snapshotEvents().filter(e => e.type === 'assistant/message')
+    await vi.waitFor(() => { expect(localAgentEvents(child).filter(e => e.type === 'assistant/message')).toHaveLength(2) }, { timeout: 5_000 })
+    const assistant = localAgentEvents(child).filter(e => e.type === 'assistant/message')
     // Call 1 is one step: the intermediate text and the tool call in one
     // message with the call's usage once (no double counting); call 2 is the
     // next step with its own.
@@ -550,7 +550,7 @@ describe('codex live driver rounds', () => {
       usage: { inputTokens: 4, outputTokens: 3, cacheReadTokens: 6 },
     })
     expect(assistant[1]!.data).toMatchObject({ step: 2, usage: { inputTokens: 10, outputTokens: 4, cacheReadTokens: 10 } })
-    expect(child.snapshotEvents().find(e => e.type === 'tool/call')?.data).toMatchObject({ step: 1 })
+    expect(localAgentEvents(child).find(e => e.type === 'tool/call')?.data).toMatchObject({ step: 1 })
     await vi.waitFor(() => { expect(m.settles).toHaveLength(1) })
     // The settled report carries the round total (30 - 16 uncached input).
     expect(m.settles[0]?.round).toMatchObject({ usage: { inputTokens: 14, outputTokens: 7, cacheReadTokens: 16 } })
@@ -584,7 +584,7 @@ describe('codex live driver rounds', () => {
     reading('turn-2', breakdown(10, 1), breakdown(40, 6))
     fake.notify('turn/completed', { threadId: 'thread-1', turn: { id: 'turn-2', status: 'completed' } })
     expect((await second.result).stopReason).toBe('completed')
-    const round2 = child.snapshotEvents().filter(e => e.type === 'assistant/message' && (e.data as { turn: number }).turn === 2)
+    const round2 = localAgentEvents(child).filter(e => e.type === 'assistant/message' && (e.data as { turn: number }).turn === 2)
     expect(round2).toHaveLength(2)
     expect(round2[1]?.data).toMatchObject({ step: 2, usage: { inputTokens: 10, outputTokens: 1 } })
     expect(round2[0]?.data).toMatchObject({
@@ -653,7 +653,7 @@ describe('codex live driver rounds', () => {
     fake.notify('item/completed', { threadId: 'thread-9', turnId: 'turn-c', item: { id: 'cc-1', type: 'contextCompaction' } })
     fake.notify('turn/completed', { threadId: 'thread-9', turn: { id: 'turn-c', status: 'completed', items: [] } })
     expect((await run.result).stopReason).toBe('completed')
-    const events = child.snapshotEvents()
+    const events = localAgentEvents(child)
     expect(events.filter(event => event.type === 'turn/start')).toHaveLength(0)
     expect(events.filter(event => event.type === 'local-agent/compaction').map(event => event.data)).toEqual([expect.objectContaining({
       source: 'manual', outcome: 'completed', provider: 'codex-local', contextWindow: 400000,
@@ -674,7 +674,7 @@ describe('codex live driver rounds', () => {
     expect((await run.result).stopReason).toBe('completed')
     // Written before the round's result settles, so inside the core's
     // execution range; codex states no spend for it, marked at write time.
-    const events = child.snapshotEvents()
+    const events = localAgentEvents(child)
     expect(events.filter(event => event.type === 'local-agent/compaction').map(event => event.data)).toEqual([expect.objectContaining({
       source: 'auto', outcome: 'completed', provider: 'codex-local', unrecorded: ['usage'],
     })])
@@ -756,8 +756,8 @@ describe('codex live driver rounds', () => {
     const methods = m.spawns[0]!.fake!.requests.map(r => r.method)
     // thread is already loaded: no second thread/start, no thread/resume.
     expect(methods).toEqual(['initialize', 'thread/start', 'turn/start', 'turn/start'])
-    expect(child.snapshotEvents().filter(e => e.type === 'assistant/message')).toHaveLength(2)
-    expect(child.snapshotEvents().filter(e => e.type === 'turn/end').at(-1)?.data).toMatchObject({ turn: 2, reason: { kind: 'completed' } })
+    expect(localAgentEvents(child).filter(e => e.type === 'assistant/message')).toHaveLength(2)
+    expect(localAgentEvents(child).filter(e => e.type === 'turn/end').at(-1)?.data).toMatchObject({ turn: 2, reason: { kind: 'completed' } })
     // Both turns' logs pass the released-log read path.
     expectValidReleasedLog(child)
     await m.driver.disposeAll()
@@ -787,11 +787,11 @@ describe('codex live driver rounds', () => {
     }, { timeout: 5_000 })
     fake.notify('item/agentMessage/delta', { threadId: 'thread-1', turnId: 'turn-2', itemId: 'item-x', delta: '半截答案' })
     await vi.waitFor(() => {
-      expect(child.snapshotEvents().some(e => e.type === 'local-agent/stream' && (e.data as { turn?: number }).turn === 2)).toBe(true)
+      expect(localAgentEvents(child).some(e => e.type === 'local-agent/stream' && (e.data as { turn?: number }).turn === 2)).toBe(true)
     }, { timeout: 5_000 })
     controller.abort()
     expect((await second.result).stopReason).toBe('aborted')
-    const round2 = child.snapshotEvents().filter(e => e.type === 'assistant/message' && (e.data as { turn?: number }).turn === 2)
+    const round2 = localAgentEvents(child).filter(e => e.type === 'assistant/message' && (e.data as { turn?: number }).turn === 2)
     expect(round2.some(e => (e.data as { interrupted?: boolean }).interrupted === true
       && JSON.stringify((e.data as { message: { content: unknown } }).message.content).includes('半截答案'))).toBe(true)
     expectValidReleasedLog(child)
@@ -831,7 +831,7 @@ describe('codex live driver rounds', () => {
     const interrupt = fake.requests.find(r => r.method === 'turn/interrupt')
     expect(interrupt?.params).toEqual({ threadId: 'thread-1', turnId: 'turn-1' })
     expect(fake.terminated).toBe(false)
-    expect(child.snapshotEvents().find(e => e.type === 'turn/end')?.data).toMatchObject({
+    expect(localAgentEvents(child).find(e => e.type === 'turn/end')?.data).toMatchObject({
       turn: 1,
       reason: { kind: 'aborted', reason: { kind: 'parent' } },
     })
@@ -876,7 +876,7 @@ describe('codex live driver rounds', () => {
     fake.notify('turn/completed', { threadId: 'thread-1', turn: { id: 'turn-2', status: 'completed' } })
     expect((await second.result).stopReason).toBe('completed')
     expect((await second.result).output).toEqual([{ type: 'text', text: '第二条' }])
-    expect(child.snapshotEvents().filter(e => e.type === 'assistant/message')).toHaveLength(1)
+    expect(localAgentEvents(child).filter(e => e.type === 'assistant/message')).toHaveLength(1)
     // The aborted first turn plus the rephrased second turn read as a valid log.
     expectValidReleasedLog(child)
     await m.driver.disposeAll()
@@ -911,18 +911,18 @@ describe('codex live driver rounds', () => {
     await vi.waitFor(() => { expect(fake.requests.some(r => r.method === 'turn/start')).toBe(true) })
     fake.notify('item/agentMessage/delta', { threadId: 'thread-1', turnId: 'turn-1', itemId: 'sparse', delta: 'hi' })
     await vi.waitFor(() => {
-      expect(child.snapshotEvents().filter(e => e.type === 'local-agent/stream')).toHaveLength(1)
-      expect(child.snapshotEvents().filter(e => e.type === 'assistant/message')).toHaveLength(0)
+      expect(localAgentEvents(child).filter(e => e.type === 'local-agent/stream')).toHaveLength(1)
+      expect(localAgentEvents(child).filter(e => e.type === 'assistant/message')).toHaveLength(0)
     }, { timeout: 1_000, interval: 10 })
-    expect(child.snapshotEvents().some(e => e.type === 'turn/end')).toBe(false)
+    expect(localAgentEvents(child).some(e => e.type === 'turn/end')).toBe(false)
     fake.notify('item/agentMessage/delta', { threadId: 'thread-1', turnId: 'turn-1', itemId: 'sparse', delta: '!' })
     fake.notify('item/completed', { threadId: 'thread-1', turnId: 'turn-1', item: { type: 'agentMessage', id: 'sparse', text: 'hi!', phase: 'final_answer' } })
     fake.notify('turn/completed', { threadId: 'thread-1', turn: { id: 'turn-1', status: 'completed' } })
     expect((await run.result).stopReason).toBe('completed')
-    expect(child.snapshotEvents().filter(e => e.type === 'assistant/message')).toHaveLength(1)
-    const count = child.snapshotEvents().length
+    expect(localAgentEvents(child).filter(e => e.type === 'assistant/message')).toHaveLength(1)
+    const count = localAgentEvents(child).length
     await new Promise(resolve => setTimeout(resolve, 80))
-    expect(child.snapshotEvents()).toHaveLength(count)
+    expect(localAgentEvents(child)).toHaveLength(count)
     // The durable log (snapshots ride the constraint-free local-agent/stream
     // channel; the final fold closes the step) passes the released-log reader.
     expectValidReleasedLog(child)
@@ -951,13 +951,13 @@ describe('codex live driver rounds', () => {
     // snapshots grew the message live, and the call's fold landed last at
     // the same (turn, step) with every block of the call — the host's
     // repeated-settle merge keeps the newest.
-    const atStep = onChild.snapshotEvents().filter(e => (e.data as { turn?: number; step?: number }).turn === 1
+    const atStep = localAgentEvents(onChild).filter(e => (e.data as { turn?: number; step?: number }).turn === 1
       && (e.data as { turn?: number; step?: number }).step === 1)
     expect(atStep.map(e => e.type)).toEqual(['step/start', 'assistant/message', 'assistant/message', 'assistant/message', 'tool/call', 'tool/result', 'step/end'])
     const texts = atStep.filter(e => e.type === 'assistant/message')
       .map(e => (e.data as { message: { content: { text: string }[] } }).message.content[0]?.text)
     expect(texts).toEqual(['hel', 'hello', 'hello'])
-    expect(onChild.snapshotEvents().filter(e => e.type === 'step/start')).toHaveLength(1)
+    expect(localAgentEvents(onChild).filter(e => e.type === 'step/start')).toHaveLength(1)
     // The delta still rides the run-progress channel.
     const progress = on.reports.filter(r => r.progress.kind === 'delta').map(r => r.progress.text)
     expect(progress).toContain('hel')
@@ -982,8 +982,8 @@ describe('codex live driver rounds', () => {
     }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     expect((await run.result).stopReason).toBe('completed')
-    await vi.waitFor(() => { expect(child.snapshotEvents().filter(e => e.type === 'assistant/message').length).toBeGreaterThanOrEqual(2) }, { timeout: 5_000 })
-    const events = child.snapshotEvents()
+    await vi.waitFor(() => { expect(localAgentEvents(child).filter(e => e.type === 'assistant/message').length).toBeGreaterThanOrEqual(2) }, { timeout: 5_000 })
+    const events = localAgentEvents(child)
     const assistant = events.filter(e => e.type === 'assistant/message')
     // One call, one step: the reasoning stream opened step 1, the answer
     // stream joined it, and each durable snapshot carried every opened block
@@ -1021,8 +1021,8 @@ describe('codex live driver rounds', () => {
     fake.notify('item/agentMessage/delta', { threadId: 'thread-1', turnId: 'turn-1', itemId: 'item-m', delta: '写到一半' })
     controller.abort()
     expect((await run.result).stopReason).toBe('aborted')
-    await vi.waitFor(() => { expect(child.snapshotEvents().filter(e => e.type === 'assistant/message')).toHaveLength(1) }, { timeout: 5_000 })
-    const final = child.snapshotEvents().find(e => e.type === 'assistant/message')!
+    await vi.waitFor(() => { expect(localAgentEvents(child).filter(e => e.type === 'assistant/message')).toHaveLength(1) }, { timeout: 5_000 })
+    const final = localAgentEvents(child).find(e => e.type === 'assistant/message')!
     expect(final.data).toMatchObject({ turn: 1, step: 1, interrupted: true })
     expect((final.data as { message: { content: unknown[] } }).message.content).toEqual([{ type: 'text', text: '写到一半' }])
     // The interrupted stream's step still opened and closed exactly once,
@@ -1054,11 +1054,11 @@ describe('codex live driver rounds', () => {
     // Everything before the one usage boundary is one call: one step whose
     // message lists the blocks in arrival order (t1, t2, the answer that
     // began streaming before t3 completed, t3) with the call's usage.
-    const toolSteps = child.snapshotEvents().filter(e => e.type === 'tool/call').map(e => (e.data as { step: number }).step)
+    const toolSteps = localAgentEvents(child).filter(e => e.type === 'tool/call').map(e => (e.data as { step: number }).step)
     expect(toolSteps).toEqual([1, 1, 1])
-    expect(child.snapshotEvents().filter(e => e.type === 'step/start')).toHaveLength(1)
+    expect(localAgentEvents(child).filter(e => e.type === 'step/start')).toHaveLength(1)
     expectValidReleasedLog(child)
-    const final = child.snapshotEvents().findLast(e => e.type === 'assistant/message')!
+    const final = localAgentEvents(child).findLast(e => e.type === 'assistant/message')!
     expect(final.data).toMatchObject({ turn: 1, step: 1, usage: { inputTokens: 5, outputTokens: 2 } })
     expect((final.data as { message: { content: { type: string; id?: string; text?: string }[] } }).message.content
       .map(block => block.type === 'tool-call' ? block.id : block.text)).toEqual(['t1', 't2', '结论', 't3'])
@@ -1088,19 +1088,19 @@ describe('codex live driver rounds', () => {
       expect(published.mock.calls.some(([, item]) => item.text.includes('当前可调用的工具'))).toBe(true)
     }, { timeout: 1_000, interval: 10 })
     // Shown live, but no step of it in the log while call 1's step is open.
-    expect(child.snapshotEvents().some(e => e.type === 'step/start' && (e.data as { step: number }).step === 2)).toBe(false)
+    expect(localAgentEvents(child).some(e => e.type === 'step/start' && (e.data as { step: number }).step === 2)).toBe(false)
     fake.notify('item/completed', { threadId: 'thread-1', turnId: 'turn-1', item: { id: 't1', type: 'commandExecution', command: 'ls', aggregatedOutput: 'a', status: 'completed' } })
     fake.notify('item/completed', { threadId: 'thread-1', turnId: 'turn-1', item: { id: 'm2', type: 'agentMessage', text: '当前可调用的工具：video_read', phase: 'final_answer' } })
     fake.notify('thread/tokenUsage/updated', { threadId: 'thread-1', turnId: 'turn-1', tokenUsage: { last: usage(20, 3), total: usage(30, 5) } })
     fake.notify('turn/completed', { threadId: 'thread-1', turn: { id: 'turn-1', status: 'completed' } })
     expect((await run.result).stopReason).toBe('completed')
     expectValidReleasedLog(child)
-    const steps = child.snapshotEvents().filter(e => e.type === 'step/start').map(e => (e.data as { step: number }).step)
+    const steps = localAgentEvents(child).filter(e => e.type === 'step/start').map(e => (e.data as { step: number }).step)
     expect(steps).toEqual([1, 2])
-    const assistant = child.snapshotEvents().filter(e => e.type === 'assistant/message')
+    const assistant = localAgentEvents(child).filter(e => e.type === 'assistant/message')
     expect(assistant.map(e => (e.data as { message: { content: { type: string }[] } }).message.content.map(block => block.type)))
       .toEqual([['text', 'tool-call'], ['text']])
-    expect(child.snapshotEvents().find(e => e.type === 'tool/call')?.data).toMatchObject({ step: 1 })
+    expect(localAgentEvents(child).find(e => e.type === 'tool/call')?.data).toMatchObject({ step: 1 })
     await m.driver.disposeAll()
     liveStreams.dispose()
   })
@@ -1114,10 +1114,10 @@ describe('codex live driver rounds', () => {
     expect((await run.result).stopReason).toBe('completed')
     // No usage boundary ever arrived: the turn's items are one call, written
     // at turn/completed as one step (reasoning, tool card, answer).
-    await vi.waitFor(() => { expect(child.snapshotEvents().filter(e => e.type === 'assistant/message')).toHaveLength(1) }, { timeout: 5_000 })
-    const toolSteps = child.snapshotEvents().filter(e => e.type === 'tool/call').map(e => (e.data as { step: number }).step)
+    await vi.waitFor(() => { expect(localAgentEvents(child).filter(e => e.type === 'assistant/message')).toHaveLength(1) }, { timeout: 5_000 })
+    const toolSteps = localAgentEvents(child).filter(e => e.type === 'tool/call').map(e => (e.data as { step: number }).step)
     expect(toolSteps).toEqual([1])
-    const assistant = child.snapshotEvents().filter(e => e.type === 'assistant/message')
+    const assistant = localAgentEvents(child).filter(e => e.type === 'assistant/message')
     expect((assistant[0]!.data as { message: { content: { type: string }[] } }).message.content.map(block => block.type))
       .toEqual(['reasoning', 'tool-call', 'text'])
     expectValidReleasedLog(child)
@@ -1150,7 +1150,7 @@ describe('codex live driver lifecycle', () => {
     const run = await pending
     expect(Date.now() - start).toBeLessThan(5_000)
     expect((await run.result).stopReason).toBe('aborted')
-    expect(child.snapshotEvents()).toHaveLength(0)
+    expect(localAgentEvents(child)).toHaveLength(0)
     await vi.waitFor(() => { expect(m.driver.liveCount).toBe(0) })
     expect(m.driver.disabled).toBe(false)
   })
@@ -1242,7 +1242,7 @@ describe('codex live driver review fixes', () => {
     expect((await run.result).stopReason).toBe('aborted')
     // The ended call landed with its observed usage; the unwritten call
     // survived settlement as its own step (no usage was ever named for it).
-    const assistant = child.snapshotEvents().filter(e => e.type === 'assistant/message')
+    const assistant = localAgentEvents(child).filter(e => e.type === 'assistant/message')
     expect(assistant).toHaveLength(2)
     expect(assistant[0]?.data).toMatchObject({
       step: 1,
@@ -1294,7 +1294,7 @@ describe('codex live driver review fixes', () => {
     const settled = await run.result
     expect(settled.stopReason).toBe('error')
     expect(settled.diagnostic).toContain('401 Unauthorized')
-    expect(child.snapshotEvents().find(e => e.type === 'turn/end')?.data).toMatchObject({
+    expect(localAgentEvents(child).find(e => e.type === 'turn/end')?.data).toMatchObject({
       reason: { kind: 'error', error: { message: expect.stringContaining('401 Unauthorized') } },
     })
     expect(authMarks).toHaveLength(1)
@@ -1384,15 +1384,15 @@ describe('codex live driver drain (settings handoff)', () => {
     const first = await m.driver.startRound(request() as never, roundSpec(m, child))
     await first.result
     // Event granularity folds the completed items into messages.
-    expect(child.snapshotEvents().filter(e => e.type === 'assistant/message').length).toBeGreaterThan(0)
+    expect(localAgentEvents(child).filter(e => e.type === 'assistant/message').length).toBeGreaterThan(0)
     const second = await m.driver.startRound(request({ prompt: '继续' }) as never, roundSpec(m, child, { resume: { cliSessionId: 'thread-1', turn: 2 } }))
     await second.result
     // The resumed round streams the in-flight item too and writes its call —
     // every completed item plus the stream — inside turn 2.
     await vi.waitFor(() => {
-      expect(child.snapshotEvents().filter(e => e.type === 'assistant/message' && (e.data as { turn?: number }).turn === 2).length).toBeGreaterThanOrEqual(1)
+      expect(localAgentEvents(child).filter(e => e.type === 'assistant/message' && (e.data as { turn?: number }).turn === 2).length).toBeGreaterThanOrEqual(1)
     }, { timeout: 5_000 })
-    const round2 = child.snapshotEvents().filter(e => e.type === 'assistant/message' && (e.data as { turn?: number }).turn === 2)
+    const round2 = localAgentEvents(child).filter(e => e.type === 'assistant/message' && (e.data as { turn?: number }).turn === 2)
     expect(round2.some(e => JSON.stringify((e.data as { message: { content: unknown } }).message.content).includes('想一下'))).toBe(true)
     expect(round2.some(e => JSON.stringify((e.data as { message: { content: unknown } }).message.content).includes('hello'))).toBe(true)
     // Same runtime, same process: granularity rides the existing generation.
@@ -1624,7 +1624,7 @@ it('prepares native protocol without a prompt, then reuses it for the first real
   const spec = roundSpec(m, child)
   await m.driver.prepare(spec, new AbortController().signal)
   expect(fake.requests.some(request => request.method === 'turn/start')).toBe(false)
-  expect(child.snapshotEvents().some(event => event.type === 'turn/start' || event.type === 'user/message')).toBe(false)
+  expect(localAgentEvents(child).some(event => event.type === 'turn/start' || event.type === 'user/message')).toBe(false)
   const run = await m.driver.startRound(request() as never, spec)
   await run.result
   expect(fake.requests.filter(request => request.method === 'turn/start')).toHaveLength(1)

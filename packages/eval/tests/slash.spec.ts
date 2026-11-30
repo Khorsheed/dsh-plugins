@@ -135,7 +135,7 @@ describe('/eval run as a background job', () => {
   it('starts a job and answers with the ids — without waiting for the run', async () => {
     const { jobs, host } = jobsHost()
     const result = await handleEvalCommand(new EvalService(host), invocation(`run ${T1_PLAN}`))
-    expect(result.kind).toBe('success')
+    expect(result.kind, result.text).toBe('success')
     expect(result.text).toMatch(/eval run started — job eval-run-1 · run run-\d{14}-[a-z0-9]{4}/)
     // The reply names the one cancel path and nothing else that stops a run.
     expect(result.text).toContain('job_kill eval-run-1')
@@ -282,7 +282,7 @@ describe('/eval run <experimentId> (T73)', () => {
       .mockResolvedValue({ jobId: 'eval-run-2', runId: 'run-20260924000001-abcd' })
 
     const started = await handleEvalCommand(service, invocation('run harness-comparison-20260924-1a2b --keep-units'))
-    expect(started.kind).toBe('success')
+    expect(started.kind, started.text).toBe('success')
     expect(byExperiment).toHaveBeenCalledWith('harness-comparison-20260924-1a2b', expect.objectContaining({ keepUnits: true }))
     expect(byPath).not.toHaveBeenCalled()
 

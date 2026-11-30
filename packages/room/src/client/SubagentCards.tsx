@@ -217,7 +217,7 @@ function useTicker(running: boolean): number {
 }
 
 /** Scroll the card into view when the run row (「看子智能体」) asked for it. */
-function useReveal(reveals: ActivityReveals | undefined, callId: string): RefObject<HTMLDivElement> {
+function useReveal(reveals: ActivityReveals | undefined, callId: string): RefObject<HTMLDivElement | null> {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (reveals?.take(callId) === undefined) return

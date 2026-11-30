@@ -319,17 +319,17 @@ export class BashWriteCollector {
     this.#maxFiles = options.maxFiles ?? 500
   }
 
-  attach(ctx: Context): () => void {
+  attach(ctx: Context, directory: (session: Session) => string | undefined = session => session.header.cwd): () => void {
     return ctx.on('session/event', (session: Session, event: SessionEvent) => {
-      void this.#onEvent(session, event)
+      void this.#onEvent(session, event, directory(session))
     })
   }
 
   /** Read the durable captures, with a read-only replay for logs written before this channel. */
-  async captured(session: Session): Promise<ReadonlyMap<string, CapturedWrite> | undefined> {
+  async captured(session: Session, cwd = session.header?.cwd): Promise<ReadonlyMap<string, CapturedWrite> | undefined> {
     const durable = readBashWrites(session.snapshotEvents(), this.#maxFiles)
     if (durable !== undefined) return durable
-    return this.replaySnapshot(session.header?.cwd, session.snapshotEvents())
+    return this.replaySnapshot(cwd, session.snapshotEvents())
   }
 
   /** Recompute a legacy log's captures without retaining a second in-memory registry. */
@@ -364,13 +364,13 @@ export class BashWriteCollector {
     return captured.size === 0 ? undefined : captured
   }
 
-  #onEvent(session: Session, event: SessionEvent): Promise<void> | void {
+  #onEvent(session: Session, event: SessionEvent, cwd = session.header.cwd): Promise<void> | void {
     if (event.type === 'tool/call') {
       if (event.data.name !== 'bash') return
       const command = parseArguments(event.data.arguments).command
       if (typeof command !== 'string' || command.length === 0) return
       const candidates = extractWriteTargets(command)
-        .map(token => expandShellPath(token, this.#env, this.#home, session.header.cwd))
+        .map(token => expandShellPath(token, this.#env, this.#home, cwd))
         .filter((path): path is string => path !== null)
       if (candidates.length === 0) return
       const calls = this.#pending.get(session.id) ?? new Map<string, PendingWrite>()

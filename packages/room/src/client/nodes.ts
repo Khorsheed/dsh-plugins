@@ -12,6 +12,7 @@
  * as standard `user/message` events (see RoomService.postMessage).
  * @module @khorsheed/dsh-room/client/nodes
  */
+import { roomDefinition } from './record-definition.ts'
 import type { RoomAsk, RoomDecisionEvent, RoomHelp, RoomQuestionAnswer, RoomQuestionItem, RoomRoundContinues } from '../types.ts'
 import { isAppendSurfaceEvent } from '@deepseek-ai/dsh-session/surface'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -303,7 +304,7 @@ function viewNode<State extends { readonly seq: number }>(
  * The member-speech Definition: one single-event Context per room/speech
  * event (a CLI member's reply mirrored onto the blackboard).
  */
-export const roomSpeechDefinition: ConversationNodeDefinition<RoomSpeechData> = {
+export const roomSpeechDefinition: ConversationNodeDefinition<RoomSpeechData> = roomDefinition({
   kind: 'room-speech',
   target: 'chat',
   match: event => event.type === 'room/speech'
@@ -329,7 +330,7 @@ export const roomSpeechDefinition: ConversationNodeDefinition<RoomSpeechData> = 
   },
   update: context => context.state,
   buildViewNode: context => viewNode(context, 'room-speech'),
-}
+})
 
 /**
  * The member-run Definition: one Context per run (matched on
@@ -343,7 +344,7 @@ export const roomSpeechDefinition: ConversationNodeDefinition<RoomSpeechData> = 
  * there throws and freezes the session's whole chat pipeline), while the
  * speech row or the cancel's own affordances carry the outcome.
  */
-export const roomRunDefinition: ConversationNodeDefinition<RoomRunData> = {
+export const roomRunDefinition: ConversationNodeDefinition<RoomRunData> = roomDefinition({
   kind: 'room-run',
   target: 'chat',
   match: event => event.type === 'room/run-state'
@@ -387,7 +388,7 @@ export const roomRunDefinition: ConversationNodeDefinition<RoomRunData> = {
     context.state !== undefined && (context.state.state === 'done' || (context.state.state === 'cancelled' && context.state.endedBy !== 'restart'))
       ? 'hidden'
       : 'visible'),
-}
+})
 
 /**
  * The boundary Definition: one single-event Context per member-added (cli
@@ -395,7 +396,7 @@ export const roomRunDefinition: ConversationNodeDefinition<RoomRunData> = {
  * member-tools (a member's mode tools reloaded or still missing) event. The human's `room/dispatch` stays unclaimed: the @-message renders
  * through the official user node (it is also appended as `user/message`).
  */
-export const roomEventDefinition: ConversationNodeDefinition<RoomEventData> = {
+export const roomEventDefinition: ConversationNodeDefinition<RoomEventData> = roomDefinition({
   kind: 'room-event',
   target: 'chat',
   match: (event) => {
@@ -440,10 +441,10 @@ export const roomEventDefinition: ConversationNodeDefinition<RoomEventData> = {
   },
   update: context => context.state,
   buildViewNode: context => viewNode(context, 'room-event'),
-}
+})
 
 /** A room decision: one single-event Context per `room/decision`. */
-export const roomDecisionDefinition: ConversationNodeDefinition<RoomDecisionData> = {
+export const roomDecisionDefinition: ConversationNodeDefinition<RoomDecisionData> = roomDefinition({
   kind: 'room-decision',
   target: 'chat',
   match: event => event.type === 'room/decision' ? { id: event.data.id, role: 'start' } : null,
@@ -454,13 +455,13 @@ export const roomDecisionDefinition: ConversationNodeDefinition<RoomDecisionData
   },
   update: context => context.state,
   buildViewNode: context => viewNode(context, 'room-decision'),
-}
+})
 
 /**
  * A member's tool approval: one Context per approval, started by
  * `room/approval` and settled in place by `room/approval-resolved`.
  */
-export const roomApprovalDefinition: ConversationNodeDefinition<RoomApprovalData> = {
+export const roomApprovalDefinition: ConversationNodeDefinition<RoomApprovalData> = roomDefinition({
   kind: 'room-approval',
   target: 'chat',
   match: (event) => {
@@ -488,13 +489,13 @@ export const roomApprovalDefinition: ConversationNodeDefinition<RoomApprovalData
     return { ...context.state, state: event.data.outcome }
   },
   buildViewNode: context => viewNode(context, 'room-approval'),
-}
+})
 
 /**
  * A member's question card: one Context per card, started by `room/question`
  * and settled in place (with the answers) by `room/question-resolved`.
  */
-export const roomQuestionDefinition: ConversationNodeDefinition<RoomQuestionData> = {
+export const roomQuestionDefinition: ConversationNodeDefinition<RoomQuestionData> = roomDefinition({
   kind: 'room-question',
   target: 'chat',
   match: (event) => {
@@ -521,14 +522,14 @@ export const roomQuestionDefinition: ConversationNodeDefinition<RoomQuestionData
   // (RoomSegmentView, E1); it renders nothing when the landed reply carries
   // its questions itself (an offset not found).
   buildViewNode: context => viewNode(context, 'room-question'),
-}
+})
 
 /**
  * The relay Definition: one Context per relay (matched on the relay id),
  * started by the `room/relay` event (pending) and updated by each
  * `room/relay-resolved` edge — the gate row's state folds in place.
  */
-export const roomRelayDefinition: ConversationNodeDefinition<RoomRelayData> = {
+export const roomRelayDefinition: ConversationNodeDefinition<RoomRelayData> = roomDefinition({
   kind: 'room-relay',
   target: 'chat',
   match: (event) => {
@@ -561,7 +562,7 @@ export const roomRelayDefinition: ConversationNodeDefinition<RoomRelayData> = {
     return { ...context.state, seq: event.seq, state: event.data.state }
   },
   buildViewNode: context => viewNode(context, 'room-relay'),
-}
+})
 
 /**
  * The member-to-member message row: one single-event Context per
@@ -575,7 +576,7 @@ export const roomRelayDefinition: ConversationNodeDefinition<RoomRelayData> = {
  * sends are told apart. Delivery state (排队中…) is read from the room
  * state at render time, so no update edge is claimed.
  */
-export const roomDispatchDefinition: ConversationNodeDefinition<RoomDispatchData> = {
+export const roomDispatchDefinition: ConversationNodeDefinition<RoomDispatchData> = roomDefinition({
   kind: 'room-dispatch',
   target: 'chat',
   match: (event) => {
@@ -595,7 +596,7 @@ export const roomDispatchDefinition: ConversationNodeDefinition<RoomDispatchData
   },
   update: context => context.state,
   buildViewNode: context => viewNode(context, 'room-dispatch'),
-}
+})
 
 /**
  * The room's automatic continuation and a manual continuation that was
@@ -603,7 +604,7 @@ export const roomDispatchDefinition: ConversationNodeDefinition<RoomDispatchData
  * Ordinary human messages keep their official bubble. The established kind
  * and engine-owned key cover both forms; `manual` distinguishes the label.
  */
-export const roomAutoContinueDefinition: ConversationNodeDefinition<RoomAutoContinueData> = {
+export const roomAutoContinueDefinition: ConversationNodeDefinition<RoomAutoContinueData> = roomDefinition({
   kind: 'room-auto-continue',
   target: 'chat',
   match: event => event.type === 'room/dispatch' && event.data.origin === 'human'
@@ -617,10 +618,10 @@ export const roomAutoContinueDefinition: ConversationNodeDefinition<RoomAutoCont
   },
   update: context => context.state,
   buildViewNode: context => viewNode(context, 'room-auto-continue'),
-}
+})
 
 /** One row per member compaction (`room/member-compacted`). */
-export const roomCompactionDefinition: ConversationNodeDefinition<RoomCompactionData> = {
+export const roomCompactionDefinition: ConversationNodeDefinition<RoomCompactionData> = roomDefinition({
   kind: 'room-compaction',
   target: 'chat',
   match: event => event.type === 'room/member-compacted' ? { id: String(event.seq), role: 'start' } : null,
@@ -641,7 +642,7 @@ export const roomCompactionDefinition: ConversationNodeDefinition<RoomCompaction
   },
   update: context => context.state,
   buildViewNode: context => viewNode(context, 'room-compaction'),
-}
+})
 
 /**
  * The held-reports line: one Context per member (its gate verdicts), visible
@@ -649,7 +650,7 @@ export const roomCompactionDefinition: ConversationNodeDefinition<RoomCompaction
  * with a 现在交给 button — and hidden once they are released. It moves to the
  * latest hold, so it always sits after the reply that was held.
  */
-export const roomInboxDefinition: ConversationNodeDefinition<RoomInboxData> = {
+export const roomInboxDefinition: ConversationNodeDefinition<RoomInboxData> = roomDefinition({
   kind: 'room-inbox',
   target: 'chat',
   match: (event) => {
@@ -676,14 +677,14 @@ export const roomInboxDefinition: ConversationNodeDefinition<RoomInboxData> = {
     return { ...context.state, held: context.state.held.filter(seq => seq !== event.data.dispatchSeq) }
   },
   buildViewNode: context => viewNode(context, 'room-inbox', context.state !== undefined && context.state.held.length > 0 ? 'visible' : 'hidden'),
-}
+})
 
 /**
  * A help thread in the asking room: one Context per thread, started by
  * `room/help` and folded in place by its `room/help-message` and
  * `room/help-state` events (one row whose state and messages update).
  */
-export const roomHelpDefinition: ConversationNodeDefinition<RoomHelpData> = {
+export const roomHelpDefinition: ConversationNodeDefinition<RoomHelpData> = roomDefinition({
   kind: 'room-help',
   target: 'chat',
   match: (event) => {
@@ -715,7 +716,7 @@ export const roomHelpDefinition: ConversationNodeDefinition<RoomHelpData> = {
     return context.state
   },
   buildViewNode: context => viewNode(context, 'room-help'),
-}
+})
 
 /** A message source's help fields, when it is a room help source. */
 function helpSourceOf(source: unknown): Omit<RoomHelpRequestData, 'seq' | 'time'> | undefined {
@@ -730,7 +731,7 @@ function helpSourceOf(source: unknown): Omit<RoomHelpRequestData, 'seq' | 'time'
  * there (its `room-help` source) renders as a card naming the asking room
  * instead of a plain injected-context row.
  */
-export const roomHelpRequestDefinition: ConversationNodeDefinition<RoomHelpRequestData> = {
+export const roomHelpRequestDefinition: ConversationNodeDefinition<RoomHelpRequestData> = roomDefinition({
   kind: 'room-help-request',
   target: 'chat',
   match: (event) => {
@@ -745,7 +746,7 @@ export const roomHelpRequestDefinition: ConversationNodeDefinition<RoomHelpReque
   },
   update: context => context.state,
   buildViewNode: context => viewNode(context, 'room-help-request'),
-}
+})
 
 /**
  * The helper's answer reaching the asker: one row per report dispatch that
@@ -754,7 +755,7 @@ export const roomHelpRequestDefinition: ConversationNodeDefinition<RoomHelpReque
  * only sign, and the member's next reply does not seem to come from nowhere.
  * The message itself is read from the room's help state at render.
  */
-export const roomHelpReplyDefinition: ConversationNodeDefinition<RoomHelpReplyData> = {
+export const roomHelpReplyDefinition: ConversationNodeDefinition<RoomHelpReplyData> = roomDefinition({
   kind: 'room-help-reply',
   target: 'chat',
   match: (event) => {
@@ -768,14 +769,14 @@ export const roomHelpReplyDefinition: ConversationNodeDefinition<RoomHelpReplyDa
   },
   update: context => context.state,
   buildViewNode: context => viewNode(context, 'room-help-reply'),
-}
+})
 
 /**
  * Another room asked this room for help (`room/help-in`): the same request
  * card, naming the member it went to (and that it waits while this room is
  * paused), with a jump back to the asking room.
  */
-export const roomHelpInDefinition: ConversationNodeDefinition<RoomHelpRequestData> = {
+export const roomHelpInDefinition: ConversationNodeDefinition<RoomHelpRequestData> = roomDefinition({
   kind: 'room-help-in',
   target: 'chat',
   match: event => event.type === 'room/help-in' ? { id: String(event.seq), role: 'start' } : null,
@@ -790,4 +791,4 @@ export const roomHelpInDefinition: ConversationNodeDefinition<RoomHelpRequestDat
   },
   update: context => context.state,
   buildViewNode: context => viewNode(context, 'room-help-request'),
-}
+})

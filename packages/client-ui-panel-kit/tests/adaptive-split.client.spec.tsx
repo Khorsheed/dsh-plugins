@@ -26,8 +26,8 @@ function Fixture() {
     detail={<textarea aria-label="Draft" defaultValue="Unsaved draft"/>}/>
 }
 
-it('retains selection, draft, filter and element identity across navigation and container changes', () => {
-  const { container, unmount } = render(<Fixture />)
+it('retains selection, draft, filter and element identity across navigation and container changes', async () => {
+  const { container, unmount } = await act(async () => render(<Fixture />))
   resize(390)
   const file = screen.getByRole('button', { name: 'README.md' })
   const filter = screen.getByRole('textbox', { name: 'Filter' })
@@ -54,9 +54,9 @@ it('retains selection, draft, filter and element identity across navigation and 
   expect(disconnect).toHaveBeenCalledOnce()
 })
 
-it('keeps both surfaces available when ResizeObserver is unavailable', () => {
+it('keeps both surfaces available when ResizeObserver is unavailable', async () => {
   vi.stubGlobal('ResizeObserver', undefined)
-  render(<Fixture />)
+  await act(async () => render(<Fixture />))
   expect(screen.getByRole('button', { name: 'README.md' })).toBeTruthy()
   expect(screen.getByRole('textbox', { name: 'Draft' })).toBeTruthy()
 })
@@ -75,8 +75,8 @@ function OwnHeaderFixture() {
     detail={<OwnHeaderDetail />}/>
 }
 
-it('lets a backInDetail detail draw the one back control, narrow only, and focuses it on open', () => {
-  render(<OwnHeaderFixture />)
+it('lets a backInDetail detail draw the one back control, narrow only, and focuses it on open', async () => {
+  await act(async () => render(<OwnHeaderFixture />))
   resize(560)
   fireEvent.click(screen.getByRole('button', { name: 'README.md' }))
   // Exactly one back control, and it is the detail's own header button.

@@ -28,6 +28,17 @@
 | Desktop/浏览器二进制缺失 | Electron worker 或 Playwright 报 executable 不存在，功能代码无关 | 单独跑 Electron `install.js`（可用官方 `ELECTRON_MIRROR`，保留 SHA-256 校验），并按 CI 安装匹配版本 Playwright Chromium；缺二进制不得记为跳过或通过 |
 | 客户端构建记录缺失 | 分别跑 `build:lib` / `build:web` 后代码正常，但设置页没有 Current version 行 | 与 CI 一样跑宿主根 `pnpm run build`，让 `writeClientBuildRecord` 生成完整构建记录；不能用跳过版本断言掩盖 |
 
+### 0.2.3 三个 alpha 的专项清单
+
+- **逐标签锁定整套底层组合**：alpha.1 = Cordis 4.1.0 + Loader/Include/Group 1.1.0；alpha.2 = Cordis 4.2.0-alpha.1 + 三者 1.2.0-alpha.1；alpha.3 = Cordis 4.2.0-alpha.2 + 三者 1.2.0-alpha.2。除 dsh 包外还要审计这些 vendor 包和所有新增传递依赖。锁到旧 Loader 时，registry 根导入会出现 `EntryValidationError` 导出缺失；不要把它误判为官方类被删除。
+- **使用可运行的公开入口**：preset projection 优先从 registry 根导出读取。`src/session.ts` 虽被 exports 暴露，Node 不会剥离 `node_modules` 下的 TypeScript，旧 typert 也拒绝非相对 `.ts` 导入，不能拿它当运行时捷径。alpha.1 根入口的传递依赖损坏时，只回退到同包已编译的 `lib/types/session.js` 以保留真实 preset；seam 台账要求官方提供 `./session` 后删除这条内部路径回退。
+- **分线构建浏览器产物**：alpha.1/2 使用 React 18、tool-executor 和结构性 store 的内联副本；alpha.3 使用 React 19、tool-registry 和共享 store 平台模块。三版都使用 `meta.stylesheets`，它不是 alpha.3 独有接口。每版分别清理 `tsbuildinfo`、安装、构建、测试、打包，不能用另一个版本外推。
+- **会话扩展事件改为插件记录**：新写入使用 `appendPluginRecord()` 和 `plugin:` 前缀，并设 `ignorable: true`；只在业务读取边界还原旧内存事件名，不再扩展 `KNOWN_SESSION_EVENT_TYPES`。`snapshotEvents()` 不是插件业务历史的同义词：官方日志校验读取它，业务断言使用自己的记录还原函数。挂载 SystemPrompt 的测试组合先注册真实 projection registry；会话列表夹具补 `projectionsBySession` 与 `binding`，PTC 结果使用 `output`，工具 ID 用 `brandString` 构造。
+- **Zstandard 按真实帧边界解压**：Node 24.22 能解压拼接帧，从每个 magic 位置截断再拼接会重复历史。应扫描帧头、块大小和校验尾部，逐帧解压。JSONL 包根没有公开这些函数，S26 请求独立 `./zstd` 入口，不能导入 TypeScript 源码或把内部编译路径当稳定接口。
+- **历史数据只离线迁移**：先停机并复制存储，再运行 `DSH_HARNESS=<对应版本检出> pnpm exec tsx scripts/migrate-plugin-session-records.ts <离线副本目录> <全新输出目录>`。工具只处理已知的 v4 纯日志扩展事件，保留序号、载荷和 Zstandard 帧；它拒绝原地覆盖、已有输出和破损帧，并逐个用真实宿主读取器验收。未经用户明确选择，不对真实数据运行，不做启动时自动迁移。
+- **产品能力不与升版捆绑删减**：Context Lens 保留全部现有能力，只读新记录格式，等待与真实 Trajectory 比较；SideChat 未发布，已独立删包，后续重新规划；MCP 单工具禁用未迁移前继续走原连接器，不能为了换官方管理器丢掉策略。
+- **后续独立接入**：官方 IM core + Room 通知策略、低权限 SSH 执行与证据采集、Office/文档工具、显式隐私选择的云端语音、eval/lab 的 Schedule 观测投递。SSH 不等于沙箱或远端进程监督，SDK 也不等于已有 wire 级取消；这些都不能借“官方已有”直接关闭原有保证。完整决定见 [0.2.3 迁移笔记](../.agents/notes/implemented/architecture/2026-11-30-host-023-alpha-adaptation.md)。
+
 ## 阶段 2：集成验证实例（link: 全量挂载）
 
 1. mktemp HOME + 官方 npm 工具链（`npm i -g` 风格的临时目录）+ 手写 profile 骨架（三件套：package.json 空 deps + bundles 清单、cordis.patch.yml、pnpm-workspace.yaml 带全量 `@khorsheed/*` → link: overrides）。

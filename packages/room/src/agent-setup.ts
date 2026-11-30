@@ -12,6 +12,10 @@
  * inspection instead.
  * @module @khorsheed/dsh-room/agent-setup
  */
+import { roomEvents } from './records.ts'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import type { Context } from '@deepseek-ai/cordis'
 import type { AgentSetup } from '@deepseek-ai/dsh-agent'
 import type AgentPresets from '@deepseek-ai/dsh-agent-preset-registry'
@@ -58,18 +62,36 @@ export function deriveSessionPreset(host: PresetDerivationSurface, session: Pers
 let presetRegistryProbe: Promise<unknown> | undefined
 let probedHost: PresetDerivationSurface = {}
 
+const presetRegistryRequire = createRequire(import.meta.url)
+
+function missingPresetModule(error: unknown): boolean {
+  const seen = new Set<unknown>()
+  let current = error
+  while (current !== null && current !== undefined && !seen.has(current)) {
+    seen.add(current)
+    const message = (current as { message?: unknown }).message
+    if ((current as { code?: string }).code === 'ERR_MODULE_NOT_FOUND'
+      || (typeof message === 'string' && message.includes('Cannot find package'))) return true
+    current = (current as { cause?: unknown }).cause
+  }
+  return false
+}
+
+function loadCompiledPresetProjection(): Promise<unknown> {
+  const manifest = presetRegistryRequire.resolve('@deepseek-ai/dsh-agent-preset-registry/package.json')
+  return import(pathToFileURL(join(dirname(manifest), 'lib/types/session.js')).href)
+}
+
 /**
- * Resolve the preset-registry module. A host without preset composition does
- * not install it — `null`, and the derivation host stays `{}`, the
- * established no-preset degrade (the resume falls back to the deployment's
- * default preset). A STATIC import would be a module-resolution failure at
- * load on such a host — pack-dist strips `dependencies`, so the specifier
- * resolves against the host's install tree. The specifier stays a static
- * string literal so tsdown externalizes it and tsc type-checks it.
+ * Resolve the registry root first. If its transitive Loader/Settings imports
+ * are incompatible, use the compiled pure projection shipped in that package;
+ * never import its TypeScript source through Node. A missing registry degrades
+ * to the established empty host without changing preset resolution semantics.
  * @returns the module namespace, or null when it does not resolve.
  */
 export function loadPresetRegistry(): Promise<unknown> {
   presetRegistryProbe ??= import('@deepseek-ai/dsh-agent-preset-registry')
+    .catch((error: unknown) => missingPresetModule(error) ? null : loadCompiledPresetProjection())
     .catch((): null => null)
   return presetRegistryProbe
 }
@@ -146,7 +168,7 @@ export async function composeRoomAgent(ctx: Context, presetId: string | undefine
  * @returns the preset id, or undefined when none was recorded.
  */
 export function roomSessionPreset(session: Session): string | undefined {
-  return deriveSessionPreset(presetDerivationHost(), { header: session.header, events: session.snapshotEvents() })
+  return deriveSessionPreset(presetDerivationHost(), { header: session.header, events: roomEvents(session) })
 }
 
 /** The sessionPersistence face this package consumes (probed, never injected). */

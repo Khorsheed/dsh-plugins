@@ -1,4 +1,7 @@
-import { presetDisplayText, type BuiltInPresetCopyKey, type PresetDisplaySource } from '@deepseek-ai/dsh-agent-preset-registry/display'
+import { presetDisplayText } from '@deepseek-ai/dsh-agent-preset-registry/display'
+
+type PresetDisplaySource = Parameters<typeof presetDisplayText>[0]
+type PresetTranslate = Parameters<typeof presetDisplayText>[1]
 
 const EMPTY_NAMES: Readonly<Record<string, string>> = {}
 
@@ -6,7 +9,7 @@ export class MobilePresetNames {
   private rows: readonly PresetDisplaySource[] = []
   private snapshot: Readonly<Record<string, string>> = EMPTY_NAMES
   private readonly listeners = new Set<() => void>()
-  constructor(private readonly translate: (key: BuiltInPresetCopyKey) => string) {}
+  constructor(private readonly translate: PresetTranslate) {}
   readonly getSnapshot = () => this.snapshot
   readonly subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener) } }
   setRows(rows: readonly PresetDisplaySource[]) { this.rows = rows; this.refresh() }

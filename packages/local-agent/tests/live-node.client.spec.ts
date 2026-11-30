@@ -1,3 +1,4 @@
+import { appendLocalAgentEvent } from '../src/append-record.ts'
 import { describe, expect, it } from 'vitest'
 import { Session, SessionId } from '@deepseek-ai/dsh-session'
 import { createAssistantMessage } from '@deepseek-ai/dsh-llm'
@@ -12,7 +13,7 @@ describe('member live Conversation definition', () => {
     session.append('turn/start', { turn: 1 })
     session.append('step/start', { turn: 1, step: 1 })
     const data = { id: itemId === undefined ? '1:1' : `1:1:${itemId}`, sessionId: 'member-live-node', turn: 1, step: 1, kind: 'text' as const, text: 'hello', receivedAt: 0 }
-    session.append('local-agent/stream', { ...data, opening: true, append: false })
+    appendLocalAgentEvent(session, 'local-agent/stream', { ...data, opening: true, append: false })
     const nodes = new Map<string, ConversationViewNode>()
     const assembler = new ConversationNodeAssembler({ entries: () => [memberLiveDefinition], fallbackEntry: () => undefined }, {
       entries: () => [{ target: 'chat', create: () => ({
@@ -26,7 +27,7 @@ describe('member live Conversation definition', () => {
     const first = [...nodes.values()][0] as ChatConversationViewNode
     expect(first.visibility).toBe('visible')
     expect(first.location).toMatchObject({ kind: 'step' })
-    session.append('local-agent/stream', { ...data, text: ' world', append: true })
+    appendLocalAgentEvent(session, 'local-agent/stream', { ...data, text: ' world', append: true })
     assembler.append({ type: 'event', event: session.snapshotEvents().at(-1)! })
     assembler.flush()
     expect([...nodes.values()][0]?.data).toMatchObject({ text: 'hello world' })
@@ -36,7 +37,7 @@ describe('member live Conversation definition', () => {
     }, { surfaceOp: 'append' })
     assembler.append({ type: 'event', event: session.snapshotEvents().at(-1)! })
     if (itemId !== undefined) {
-      session.append('local-agent/stream', { ...data, text: '', append: true, closed: true })
+      appendLocalAgentEvent(session, 'local-agent/stream', { ...data, text: '', append: true, closed: true })
       assembler.append({ type: 'event', event: session.snapshotEvents().at(-1)! })
     }
     expect(() => assembler.flush()).not.toThrow()

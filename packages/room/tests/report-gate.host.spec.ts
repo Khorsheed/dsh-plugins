@@ -3,6 +3,7 @@
  * report reaches the member waiting on it; held reports sit in its inbox and
  * are released by the last result, a later round, a human, or a restart.
  */
+import { roomEvents } from '../src/records.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
@@ -106,7 +107,7 @@ describe('report gate in the room', () => {
     expect(asked.coordinatorNotes).toEqual(['两位都打完招呼再一起跟用户说'])
     expect(asked.progress).toMatchObject({ done: 1, total: 2 })
     const session = bench.ctx.sessions.get(bench.sessionId)!
-    expect(session.snapshotEvents().filter(event => event.type === 'room/report-gate').map(event => event.type === 'room/report-gate' ? [event.data.verdict, event.data.reason] : []))
+    expect(roomEvents(session).filter(event => event.type === 'room/report-gate').map(event => event.type === 'room/report-gate' ? [event.data.verdict, event.data.reason] : []))
       .toEqual([['hold', 'model']])
 
     // The last result needs no model: ONE round carries both reports.
@@ -121,9 +122,9 @@ describe('report gate in the room', () => {
     expect(merged.indexOf('我是 ada')).toBeLessThan(merged.indexOf('我是 bill'))
     const state = await bench.service.getState({ sessionId: bench.sessionId })
     if (!state.ok) throw new Error('room unavailable')
-    expect(pendingHolds(session.snapshotEvents(), state.value.members.find(member => member.name === 'dsh')!.id!)).toEqual([])
+    expect(pendingHolds(roomEvents(session), state.value.members.find(member => member.name === 'dsh')!.id!)).toEqual([])
     // Both timing decisions are recorded: the model's hold (with its call), then the last-result rule.
-    const decisions = session.snapshotEvents().flatMap(event => event.type === 'room/decision' ? [event.data] : [])
+    const decisions = roomEvents(session).flatMap(event => event.type === 'room/decision' ? [event.data] : [])
     expect(decisions).toMatchObject([
       { scenario: 'report-timing', outcome: 'later', probability: 0.1, about: { from: 'ada', to: 'dsh' }, call: { request: { questions: [{ id: 'deliver_now' }] } } },
       { scenario: 'report-timing', outcome: 'now', rule: 'last', about: { from: 'bill', to: 'dsh' } },
@@ -161,7 +162,7 @@ describe('report gate in the room', () => {
     const session = bench.ctx.sessions.get(bench.sessionId)!
     const state = await bench.service.getState({ sessionId: bench.sessionId })
     if (!state.ok) throw new Error('room unavailable')
-    expect(pendingHolds(session.snapshotEvents(), state.value.members.find(member => member.name === 'dsh')!.id!)).toEqual([])
+    expect(pendingHolds(roomEvents(session), state.value.members.find(member => member.name === 'dsh')!.id!)).toEqual([])
   })
 
   it('a human can hand held reports over at once', async () => {
@@ -181,7 +182,7 @@ describe('report gate in the room', () => {
     expect(released).toMatch(/以上 1 条回报一直等着交给你：#m\d+/)
     expect(await bench.service.releaseReports({ sessionId: bench.sessionId, name: 'dsh' })).toEqual({ ok: true, value: { released: false } })
     // S9: the hold decision names the gated run and its task; the release round cites it.
-    const events = bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents()
+    const events = roomEvents(bench.ctx.sessions.get(bench.sessionId)!)
     const held = events.find(event => event.type === 'room/dispatch' && event.data.held === true)
     const decision = events.find(event => event.type === 'room/decision' && event.data.outcome === 'later')
     const release = events.find(event => event.type === 'room/dispatch' && event.data.releases !== undefined)

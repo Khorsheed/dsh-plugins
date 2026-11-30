@@ -16,6 +16,7 @@
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 // Type-only: pulls the ctx.sessions service merge (ISessions).
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
+import { sessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
 // Type-only: pulls the ctx.locale service merge.
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 // Type-only: pulls the generated Remote API merge for the room namespace.
@@ -221,7 +222,7 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
    * against the room session's workspace).
    */
   const openPath = ctx.get('sidebarRight') === undefined ? undefined : (sessionId: SessionId, path: string): void => {
-    const cwd = ctx.sessions.list.getSnapshot().byId[sessionId]?.cwd
+    const cwd = sessionDirectory(ctx.sessions, sessionId)
     try {
       (ctx.get('sidebarRight') as { openResource(url: string): void }).openResource(fileAddressFor(sessionId, cwd, path))
     } catch { /* no viewer claims file addresses: the link stays inert */ }
@@ -285,7 +286,7 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
     if (!carried.value.ok) return carried.value.error.code === 'not-queued' ? t('receipt.notQueued') : t('composer.error.generic')
     return undefined
   }
-  const updateNativeQueueFor = (sessionId: SessionId) => async (itemId: import('@deepseek-ai/dsh-llm/brand').MessageId, action: import('./RoomQueueStrip.tsx').RoomQueueAction): Promise<string | undefined> => {
+  const updateNativeQueueFor = (sessionId: SessionId) => async (itemId: import('@deepseek-ai/dsh-llm/types').MessageId, action: import('./RoomQueueStrip.tsx').RoomQueueAction): Promise<string | undefined> => {
     const conversation = ctx.sessions.scope(sessionId)?.get('conversation') as {
       updateQueue?: (id: typeof itemId, action: import('@deepseek-ai/dsh-api-session-controller/types').QueueAction) => Promise<void>
     } | undefined
@@ -411,7 +412,7 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
     // The room session's own cwd: the invite dialog's cwd field placeholder
     // (empty = inherit). Read at inject time; a later cwd change refreshes
     // with the next view mount.
-    roomCwd: ctx.sessions.list.getSnapshot().byId[sessionId]?.cwd,
+    roomCwd: sessionDirectory(ctx.sessions, sessionId),
     workspaceList: (ctx.get('workspaces') as { readonly list?: RoomInviteInjected['workspaceList'] } | undefined)?.list,
     invite: async (values) => {
       if (remote === undefined) return { ok: false, message: t('invite.error.generic') }

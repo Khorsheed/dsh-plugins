@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
+import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
 
 import { IconFolderOpenOutlineMedium, IconProjectAddOutlineMedium, IconRefreshOutlineMedium, IconSearchOutlineMedium, type IconProps } from './icons.tsx'
 import type { ListLocalDirectoryResult, SearchLocalDirectoryResult } from '../types.ts'
@@ -100,7 +101,7 @@ export function WorkspaceView({
   // The session's workspace root, reactively (the same read the official
   // sidebar files tree makes); undefined until the session row loads.
   const workspaceRoot = useSessions(sessions =>
-    sessionId === undefined ? undefined : sessions.byId[sessionId]?.cwd)
+    sessionId === undefined ? undefined : selectSessionDirectory(sessions, sessionId))
   // The open-in-app probe publishes null until the host answered; both
   // gestures hide until their catalog id resolved (and on hosts without
   // open-in-app, forever).

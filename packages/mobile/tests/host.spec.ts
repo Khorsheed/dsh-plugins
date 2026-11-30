@@ -2,14 +2,17 @@ import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it } from 'vitest'
 // Source-plane integration with the real official registry; no Host source is changed.
 import { HostConnectionService } from '@deepseek-ai/dsh-client-connection/src/rpc-host'
-import type { BrowserAuth } from '@deepseek-ai/dsh-client-connection/src/browser-auth'
+import { ConnectionAuthentication } from '@deepseek-ai/dsh-client-connection/src/authentication'
 import * as mobile from '../src/index.ts'
 import { CONNECT_PATH, DIRECTORY_PATH, HANDSHAKE_PATH, TUNNEL_PATH } from '../src/protocol.ts'
 
 describe('mobile plugin on the official Connection registry', () => {
   it('unloads only its route and can reinstall without a duplicate registration', async () => {
     const ctx = new Context()
-    const connectionFiber = ctx.plugin(c => { new HostConnectionService(c, [], {} as BrowserAuth) })
+    const connectionFiber = ctx.plugin(c => {
+      new ConnectionAuthentication(c)
+      new HostConnectionService(c, [])
+    })
     await connectionFiber.await()
     const connection = ctx.get('connection') as HostConnectionService
     const carrier = connection.createSharedFetchHandler('/api')
@@ -48,7 +51,10 @@ describe('mobile plugin on the official Connection registry', () => {
   })
   it('exposes the tunnel endpoint behind the same registry, guards its actions and drops it on unload', async () => {
     const ctx = new Context()
-    const connectionFiber = ctx.plugin(c => { new HostConnectionService(c, [], {} as BrowserAuth) })
+    const connectionFiber = ctx.plugin(c => {
+      new ConnectionAuthentication(c)
+      new HostConnectionService(c, [])
+    })
     await connectionFiber.await()
     const connection = ctx.get('connection') as HostConnectionService
     const carrier = connection.createSharedFetchHandler('/api')

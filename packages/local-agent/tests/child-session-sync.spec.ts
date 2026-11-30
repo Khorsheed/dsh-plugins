@@ -372,18 +372,13 @@ describe('persistChildSession', () => {
 
 
 describe('linked-plugin stream vocabulary', () => {
-  it('registers through the mounted loader before publishing the registry', async () => {
+  it('does not depend on a private source event catalog', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
     await ctx.plugin(CommandRuntime)
-    const runtimeCatalog = new Set<string>()
-    ctx.provide('loader', { import: async (name: string) => {
-      if (name !== '@deepseek-ai/dsh-session') throw new Error('source exports unavailable')
-      expect(ctx.get(LOCAL_AGENT_SERVICE)).toBeUndefined()
-      return { KNOWN_SESSION_EVENT_TYPES: runtimeCatalog }
-    } } as never)
+    ctx.provide('loader', { import: async () => { throw new Error('private source catalogs are not a public capability') } } as never)
     const fiber = await ctx.plugin(localAgent, { homesRoot: mkdtempSync(join(tmpdir(), 'stream-catalog-')) })
-    try { expect(runtimeCatalog.has('local-agent/stream')).toBe(true) }
+    try { expect(ctx.get(LOCAL_AGENT_SERVICE)).toBeDefined() }
     finally { await fiber.dispose() }
   })
 })

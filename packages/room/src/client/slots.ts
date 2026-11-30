@@ -276,7 +276,7 @@ export interface RoomComposerInjected extends RoomGoalInjected, RoomInviteInject
   /** Edit, remove, or steer one queued room delivery; resolves to an inline failure or undefined. */
   readonly updateDelivery?: ((dispatchSeq: number, memberId: string, action: import('./RoomQueueStrip.tsx').RoomQueueAction) => Promise<string | undefined>) | undefined
   /** Apply the same actions to the host's native inbox through its public conversation service. */
-  readonly updateNativeQueue?: ((itemId: import('@deepseek-ai/dsh-llm/brand').MessageId, action: import('./RoomQueueStrip.tsx').RoomQueueAction) => Promise<string | undefined>) | undefined
+  readonly updateNativeQueue?: ((itemId: import('@deepseek-ai/dsh-llm/types').MessageId, action: import('./RoomQueueStrip.tsx').RoomQueueAction) => Promise<string | undefined>) | undefined
   readonly renderMemberConfiguration?: LocalAgentUi['renderMemberConfiguration'] | undefined
   /** A CLI member's occupancy ring and the tools registered beside it (the compaction reminder); renders nothing without them. */
   readonly renderMemberTools?: NonNullable<LocalAgentUi['renderMemberTools']> | undefined

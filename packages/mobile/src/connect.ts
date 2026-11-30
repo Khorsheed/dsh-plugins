@@ -1,3 +1,4 @@
+import type { Context } from '@deepseek-ai/cordis'
 import type { HostConnectionHandle } from '@deepseek-ai/dsh-client-connection'
 import type { MobileConnectInfo } from './protocol.ts'
 import { publicOriginReachable } from './reachability.ts'
@@ -13,12 +14,11 @@ export function connectInfo(connection: HostConnectionHandle, configured?: strin
     if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || url.pathname !== '/'
       || ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) throw new Error('invalid')
   } catch { return { state: 'invalid-origin', origin: null } }
-  if (typeof connection.authenticatedUrl !== 'function' || typeof connection.requestRejection !== 'function') {
-    return { state: 'unsupported', origin: url.origin }
-  }
+  if (typeof connection.admit !== 'function') return { state: 'unsupported', origin: url.origin }
   // Probe the public Host/Origin fence without credentials. 401 is expected;
   // accepting the destination does not authenticate this synthetic request.
-  if (connection.requestRejection({ headers: { host: url.host, origin: url.origin } }) === 403) {
+  const admission = connection.admit({ headers: { host: url.host, origin: url.origin } })
+  if ('rejection' in admission && admission.rejection === 403) {
     return { state: 'untrusted-origin', origin: url.origin }
   }
   return { state: 'ready', origin: url.origin }
@@ -40,7 +40,7 @@ export function sameOriginAction(request: Request): boolean {
 /** Called only behind the official authenticated Fetch registry. The origin
  * getter is re-read on every request: a managed tunnel can rotate the
  * advertised origin without re-applying this plugin. */
-export function connectResponse(connection: HostConnectionHandle, configured: () => string | undefined, reachable: (origin: string) => Promise<boolean> = publicOriginReachable) {
+export function connectResponse(connection: HostConnectionHandle, configured: () => string | undefined, loginUrl: (origin: string) => string | undefined | Promise<string | undefined>, reachable: (origin: string) => Promise<boolean> = publicOriginReachable) {
   return async (request: Request): Promise<Response> => {
     const info = connectInfo(connection, configured())
     const checked = async (): Promise<MobileConnectInfo> => info.state === 'ready' && info.origin && !await reachable(info.origin)
@@ -53,7 +53,9 @@ export function connectResponse(connection: HostConnectionHandle, configured: ()
     const live = await checked()
     if (live.state !== 'ready') return Response.json(live, { status: 503, headers })
     try {
-      const login = new URL(connection.authenticatedUrl(info.origin))
+      const href = await loginUrl(info.origin)
+      if (href === undefined) throw new Error('unavailable')
+      const login = new URL(href)
       if (login.origin !== info.origin || login.pathname !== '/' || login.username || login.password || login.hash
         || !login.searchParams.get('token') || [...login.searchParams].length !== 1) throw new Error('unsupported')
       return Response.json({ origin: info.origin, loginUrl: login.href }, { headers })
@@ -62,4 +64,15 @@ export function connectResponse(connection: HostConnectionHandle, configured: ()
       return Response.json({ error: 'unavailable' }, { status: 503, headers })
     }
   }
+}
+
+/** Read the token-bearing browser entry contributed by the host's authentication provider. */
+export function officialLoginUrl(ctx: Context, origin: string): string | undefined {
+  const server = ctx.get('webServer')
+  if (server === undefined) return undefined
+  const entries: { url: string }[] = []
+  ctx.emit(server, 'webserver/entry-url', origin, entries)
+  return entries.find(entry => {
+    try { return new URL(entry.url).searchParams.has('token') } catch { return false }
+  })?.url
 }

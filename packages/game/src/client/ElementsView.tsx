@@ -119,7 +119,7 @@ function ElementDetail({ t, sessionId, api, project, element, onBack, insertDraf
   const [recolorFrom, setRecolorFrom] = useState<number | null>(null)
   const [ask, setAsk] = useState('')
   const [saving, setSaving] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle')
-  const saveTimer = useRef<ReturnType<typeof setTimeout>>()
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   useEffect(() => { setLook(element.look) }, [element.id, element.look])
   const [look3d, setLook3d] = useState<Look3D | null>(element.look3d)

@@ -10,6 +10,7 @@
     "src/changes.ts",
     "src/log-lane.ts",
     "src/messages.ts",
+    "src/plugin-events.ts",
     "src/remote.ts",
     "src/segmenter.ts",
     "src/service.ts",

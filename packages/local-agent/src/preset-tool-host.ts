@@ -99,12 +99,22 @@ interface BatchedToolExecution {
   agent: AgentLike
   signal: AbortSignal
 }
+interface ToolSchemaList {
+  readonly name: string
+  readonly description?: string
+  readonly parameters?: unknown
+}
 interface ToolsLike {
-  schemas(scope?: object): readonly { readonly name: string; readonly description?: string; readonly parameters?: unknown }[]
+  getAll?(scope?: object): readonly ToolSchemaList[]
+  schemas?(scope?: object): readonly ToolSchemaList[]
   get(name: string, scope?: object): object | undefined
   executable?: unknown
   execute(exec: LegacyToolExecution | BatchedToolExecution): Promise<ToolOutcome | { results: { result: ToolOutcome }[] }>
 }
+function toolSchemas(tools: ToolsLike, agent: AgentLike): readonly ToolSchemaList[] {
+  return tools.getAll?.(agent) ?? tools.schemas?.(agent) ?? []
+}
+
 interface PresetsLike {
   resolve(id?: string): Promise<{ readonly id: string }>
   mount(ctx: Context, id?: string): Promise<unknown>
@@ -292,21 +302,21 @@ export class PresetToolHost {
    * scope stops growing, and every concurrent or later reader (a list, the
    * dialog's names) shares that one wait.
    */
-  private async settledSchemas(childSessionId: string, agent: AgentLike, tools: ToolsLike): Promise<ReturnType<ToolsLike['schemas']>> {
+  private async settledSchemas(childSessionId: string, agent: AgentLike, tools: ToolsLike): Promise<readonly ToolSchemaList[]> {
     const entry = this.hosts.get(childSessionId)
     if (entry !== undefined && (await entry.agent).agent === agent) {
       entry.settled ??= (async () => {
-        let count = tools.schemas(agent).length
+        let count = toolSchemas(tools, agent).length
         for (let waited = 0; waited < SETTLE_MS; waited += SETTLE_STEP_MS) {
           await new Promise(resolve => setTimeout(resolve, SETTLE_STEP_MS))
-          const next = tools.schemas(agent).length
+          const next = toolSchemas(tools, agent).length
           if (next === count && waited >= SETTLE_STEP_MS * 3) break
           count = next
         }
       })()
       await entry.settled
     }
-    return tools.schemas(agent)
+    return toolSchemas(tools, agent)
   }
 
   /**

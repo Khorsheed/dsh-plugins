@@ -4,7 +4,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
+import * as ToolRegistryNative from '@deepseek-ai/dsh-tool-registry-native'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import CredentialsLocal from '@deepseek-ai/dsh-credentials-local'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
@@ -27,15 +29,17 @@ afterEach(async () => {
 async function registry(): Promise<Context> {
   const ctx = new Context()
   contexts.push(ctx)
+  await ctx.plugin(SessionProjectionRegistry).await()
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
+  await ctx.plugin(ToolRegistryNative)
   return ctx
 }
 
 function mountBridge(ctx: Context, store: McpStore): McpManagerBridge {
   const disposers = new Map<string, () => void>()
   const bridge = new McpManagerBridge(store, ctx.mcpManager, ctx.settings, {
-    schemas: () => ctx.tools.schemas() as ToolSchemaLike[],
+    getAll: () => ctx.tools.getAll() as ToolSchemaLike[],
   }, {
     resolve: ref => ctx.credentials.resolve(credentialRef(ref)),
     set: (ref, value) => ctx.credentials.set(credentialRef(ref), value),
@@ -81,7 +85,7 @@ describe('official MCP manager over a real stdio server', () => {
     await bridge.refresh('fixture')
     expect(store.toolsByServer().fixture?.find(tool => tool.name === 'add')?.description).toBe('Add two numbers')
     expect(ctx.tools.get(officialPublicToolName('fixture', 'admin.reset'))).toBeDefined()
-    expect(ctx.tools.schemas().filter(tool => tool.name === 'mcp__fixture__add')).toHaveLength(1)
+    expect(ctx.tools.getAll().filter(tool => tool.name === 'mcp__fixture__add')).toHaveLength(1)
     expect(JSON.stringify(await call(ctx, 'mcp__fixture__add', { a: 1, b: 2 }))).toContain('3')
     expect(JSON.stringify(await call(ctx, 'mcp__fixture__credential', {}))).toContain('fixture-token-value')
     expect(await readFile(profile.patchPath, 'utf8')).not.toContain('fixture-token-value')
@@ -97,7 +101,7 @@ describe('official MCP manager over a real stdio server', () => {
     await reopenedBridge.reconcile()
     await vi.waitFor(() => { expect(reopened.tools.get('mcp__fixture__add'), JSON.stringify(reopened.mcpManager.list())).toBeDefined() }, { timeout: 5_000 })
     expect(JSON.stringify(await call(reopened, 'mcp__fixture__credential', {}))).toContain('fixture-token-value')
-    expect(reopened.tools.schemas().filter(tool => tool.name === 'mcp__fixture__add')).toHaveLength(1)
+    expect(reopened.tools.getAll().filter(tool => tool.name === 'mcp__fixture__add')).toHaveLength(1)
 
     const official = reopened.tools.get('mcp__fixture__add')
     restored.setToolEnabled('fixture', 'credential', false)
@@ -112,7 +116,7 @@ describe('official MCP manager over a real stdio server', () => {
     await reopenedBridge.reconcile()
     await vi.waitFor(() => { expect(reopened.tools.get('mcp__fixture__credential'), JSON.stringify(reopened.mcpManager.list())).toBeDefined() }, { timeout: 10_000 })
     expect(restored.isOfficial('fixture')).toBe(true)
-    expect(reopened.tools.schemas().filter(tool => tool.name === 'mcp__fixture__add')).toHaveLength(1)
+    expect(reopened.tools.getAll().filter(tool => tool.name === 'mcp__fixture__add')).toHaveLength(1)
     expect(JSON.stringify(await call(reopened, 'mcp__fixture__credential', {}))).toContain('fixture-token-value')
     await reopenedBridge.discover('fixture')
     expect(reopened.mcpManager.config.servers.get().fixture?.enabled).toBe(true)

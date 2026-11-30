@@ -25,6 +25,8 @@
  * the package's entries are bundled.
  * @module @khorsheed/dsh-local-agent/execution-records
  */
+import { appendLocalAgentEvent } from './append-record.ts'
+import { localAgentEvents } from './session-records.ts'
 import { randomUUID } from 'node:crypto'
 import type { TokenUsage } from '@deepseek-ai/dsh-llm'
 import type { Session } from '@deepseek-ai/dsh-session'
@@ -106,7 +108,7 @@ export interface ExecutionRecorderOptions {
 }
 
 function lastSeq(session: Session): number {
-  const last = session.snapshotEvents().at(-1)
+  const last = localAgentEvents(session).at(-1)
   return last === undefined ? -1 : Number(last.seq)
 }
 
@@ -119,7 +121,7 @@ const COMPACTION_OUTCOME: Partial<Record<LocalAgentExecutionOutcome, LocalAgentC
 }
 
 function hasStart(session: Session, executionId: string): boolean {
-  return session.snapshotEvents().some(event => event.type === 'local-agent/execution'
+  return localAgentEvents(session).some(event => event.type === 'local-agent/execution'
     && (event.data as LocalAgentExecutionStartEvent).phase === 'start'
     && (event.data as LocalAgentExecutionStartEvent).executionId === executionId)
 }
@@ -188,12 +190,12 @@ export class OpenExecution {
   /** Write the start record once (idempotent by executionId). */
   private writeStart(session: Session): void {
     try {
-      if (!hasStart(session, this.executionId)) session.append('local-agent/execution', this.start)
+      if (!hasStart(session, this.executionId)) appendLocalAgentEvent(session, 'local-agent/execution', this.start)
     } catch (error) { this.recorder.onError(error) }
   }
 
   private turnsOf(session: Session): number[] {
-    return session.snapshotEvents()
+    return localAgentEvents(session)
       .filter(event => event.type === 'turn/start' && Number(event.seq) > this.watermark)
       .map(event => Number((event.data as { turn?: unknown }).turn))
       .filter(turn => Number.isFinite(turn))
@@ -300,7 +302,7 @@ export class OpenExecution {
     if (this.admission.operation !== 'compact') return
     const compactionOutcome = COMPACTION_OUTCOME[outcome]
     if (compactionOutcome === undefined) return
-    const events = session.snapshotEvents()
+    const events = localAgentEvents(session)
     if (events.some(event => event.type === 'local-agent/compaction' && Number(event.seq) > this.watermark)) return
     const fact: LocalAgentCompactionEvent = {
       source: 'manual',
@@ -312,7 +314,7 @@ export class OpenExecution {
       unrecorded: [...UNREPORTED_COMPACTION],
     }
     try {
-      session.append('local-agent/compaction', fact)
+      appendLocalAgentEvent(session, 'local-agent/compaction', fact)
     } catch (error) { this.recorder.onError(error) }
   }
 
@@ -337,7 +339,7 @@ export class OpenExecution {
       ...this.observed?.taskResults === undefined || this.observed.taskResults.length === 0 ? {} : { taskResults: structuredClone([...this.observed.taskResults]) },
     }
     try {
-      session.append('local-agent/execution', end)
+      appendLocalAgentEvent(session, 'local-agent/execution', end)
     } catch (error) {
       this.recorder.onError(error)
       return
@@ -404,7 +406,7 @@ export class ExecutionRecorder {
   closeReconciled(session: Session): void {
     const reconciled = this.options.reconciled
     if (reconciled === undefined) return
-    const events = session.snapshotEvents()
+    const events = localAgentEvents(session)
     const ended = new Set<string>()
     for (const event of events) {
       if (event.type !== 'local-agent/execution') continue
@@ -428,7 +430,7 @@ export class ExecutionRecorder {
       }
       const end: LocalAgentExecutionEndEvent = { phase: 'end', executionId: data.executionId, outcome: finding.outcome, turns, endedAt: finding.at, ...finding.reconciled === false ? {} : { reconciled: true } }
       try {
-        session.append('local-agent/execution', end)
+        appendLocalAgentEvent(session, 'local-agent/execution', end)
         ended.add(data.executionId)
         wrote = true
       } catch (error) { this.onError(error) }

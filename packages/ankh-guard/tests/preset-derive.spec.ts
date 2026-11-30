@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import * as agentPresetsHost from '@deepseek-ai/dsh-agent-preset-registry'
-import { deriveSessionPreset, type PresetDerivationSurface } from '../src/index.ts'
+import { deriveSessionPreset, loadPresetRegistry, type PresetDerivationSurface } from '../src/index.ts'
+
+const agentPresetsHost = await loadPresetRegistry() as PresetDerivationSurface
 
 describe('deriveSessionPreset', () => {
   const header = { agentPreset: 'from-header' }

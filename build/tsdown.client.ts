@@ -1,16 +1,17 @@
 /**
  * Shared tsdown preset for UI plugin client bundles. Emits a closure-factory
- * artifact: the bundle calls window.__ModuleLoader__.load({id, factory})
+ * artifact: the bundle calls window.__ModuleLoader__.load({id, factory, meta})
  * and resolves externals through the injected require (loader module table —
  * cordis DI entities, no globals, no import map). CSS Modules are compiled by
- * lightningcss inside the bundle: importing `x.module.css` yields the
- * hashed class map, and the css text auto-injects a <style data-plugin="<id>">
- * tag at factory execution (the loader removes plugin-owned tags on unload).
+ * lightningcss inside the bundle: importing `x.module.css` yields the hashed
+ * class map, while each output chunk exposes its stylesheets through deferred
+ * metadata. The host owns insertion, isolation and removal of those styles.
  * The virtual loader registers each real stylesheet as a watch dependency.
  */
+import { randomBytes } from 'node:crypto'
 import { readFile, stat, utimes } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
-import { basename, dirname, relative, resolve as resolvePath, sep } from 'node:path'
+import { dirname, relative, resolve as resolvePath, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Rolldown, type TsdownPlugin, type UserConfig } from 'tsdown'
 import { transform } from 'lightningcss'
@@ -25,22 +26,13 @@ const CSS_VIRTUAL_PREFIX = '\0dsh-css:'
 const CSS_VIRTUAL_SUFFIX = '.mjs'
 
 /**
- * Wire/type layers a client bundle may inline: browser-safe contracts
- * with no runtime identity to share (no Symbol/instanceof/singleton state).
+ * Contract layers and pure folds a client bundle may inline: browser-safe
+ * values with no runtime identity to share (no Symbol/instanceof/singleton state).
  * Everything else under @deepseek-ai/* is either a module-table entry
- * (external) or a leak the purity gate rejects.
- *
- * dsh-client-store (the snapshot-store engine) and dsh-util-workspace-path
- * inline by deliberate exception: hosts ≤0.1.1 answer the engine through the
- * removed dsh-client-runtime row, hosts ≥0.1.2-alpha.1 seed dsh-client-store —
- * inlining a private copy is the one artifact shape that boots on both lines.
- * Safety premise (verified against the 0.1.2-alpha.1 sources): store handles
- * cross the plugin/host boundary only as structural objects (create/subscribe/
- * getSnapshot; ui-renderer's bindSnapshotSelector is the single uSES bridge),
- * never through instanceof/brand identity, so a per-bundle engine copy is
- * behavior-identical to the shared one.
+ * (external) or a leak the purity gate rejects. Matches the host builder's
+ * list, including its pure working-directory selector.
  */
-export const INLINE_SAFE = /^@deepseek-ai\/dsh-(host-apiproxy|session|llm|tools|brand|client-store|util-workspace-path)(\/|$)/
+export const INLINE_SAFE = /^(?:@deepseek-ai\/dsh-(?:file-reference|fs-patch|session|llm|tools|brand|error|official-bundles|deque|output-retention|typert-protocol|util-code-language|util-crypto|util-text-search|util-time|util-values|util-workspace-path)(?:\/|$)|@deepseek-ai\/dsh-util-file-drag$|@deepseek-ai\/dsh-token-meter\/client$|@deepseek-ai\/dsh-commands\/builtin$|@deepseek-ai\/dsh-native-command\/types$|@deepseek-ai\/dsh-host-open-in-app\/shared$|@deepseek-ai\/dsh-plugin-manager\/(?:grammar|registry)$|@deepseek-ai\/dsh-plugin-market-index\/source$|@deepseek-ai\/dsh-agent-preset-registry\/display$|@deepseek-ai\/dsh-api-workspace-controller\/default-workspace$|@deepseek-ai\/dsh-api-session-controller\/client\/directories$|@deepseek-ai\/dsh-spill-policy\/notice$)/
 
 /**
  * Vendored framework libraries: rescoped into @deepseek-ai, so the gate below
@@ -227,6 +219,8 @@ function clientConfig(id: string, entry: string, splitChunks = false): UserConfi
   // not carry the builder's absolute path (repo hygiene forbids it in
   // published artifacts); the Map keeps the real path for load()/watch.
   const cssVirtualPaths = new Map<string, string>()
+  const styles = new Map<string, { readonly path: string; readonly text: string }>()
+  const styleMarker = `/*__dshPluginStyles_${randomBytes(16).toString('hex')}__*/`
   return {
     name: `${id}/client`,
     entry: { client: entry },
@@ -285,6 +279,26 @@ function clientConfig(id: string, entry: string, splitChunks = false): UserConfi
         )
       },
     }, {
+      name: 'dsh-client-style-factory',
+      renderChunk(code, chunk) {
+        const marker = styleMarker
+        const index = code.indexOf(marker)
+        if (index < 0 || code.indexOf(marker, index + marker.length) !== -1) {
+          throw new Error(`tsdown: ${id}: missing or repeated style factory marker in ${chunk.fileName}`)
+        }
+        const resources = new Map<string, string>()
+        for (const moduleId of Object.keys(chunk.modules)) {
+          const style = styles.get(moduleId)
+          if (style !== undefined) resources.set(style.path, style.text)
+        }
+        const expression = [...resources].map(([path, text]) =>
+          `${JSON.stringify(path)}: { text: (context) => ${JSON.stringify(text)} }`).join(',')
+        const output = new Rolldown.RolldownMagicString(code)
+        output.overwrite(index, index + marker.length,
+          resources.size === 0 ? '' : `, meta: () => ({ stylesheets: {${expression}} })`)
+        return output
+      },
+    }, {
       name: 'dsh-css-modules-inline',
       resolveId(source: string, importer: string | undefined) {
         if (!source.endsWith('.module.css')) return null
@@ -311,19 +325,8 @@ function clientConfig(id: string, entry: string, splitChunks = false): UserConfi
         })
         const classMap: Record<string, string> = {}
         for (const [local, exp] of Object.entries(cssExports ?? {})) classMap[local] = exp.name
-        // One <style data-plugin> per module file; idempotent under re-evaluation.
-        return [
-          `const css = ${JSON.stringify(code.toString())};`,
-          `const tagId = ${JSON.stringify(`${id}/${basename(fileId)}`)};`,
-          'if (typeof document !== \'undefined\' && document.querySelector(\'style[data-plugin-css=\' + JSON.stringify(tagId) + \']\') === null) {',
-          '  const tag = document.createElement(\'style\');',
-          `  tag.dataset.plugin = ${JSON.stringify(id)};`,
-          '  tag.dataset.pluginCss = tagId;',
-          '  tag.textContent = css;',
-          '  document.head.appendChild(tag);',
-          '}',
-          `export default ${JSON.stringify(classMap)};`,
-        ].join('\n')
+        styles.set(virtualId, { path: relative(process.cwd(), fileId).split(sep).join('/'), text: code.toString() })
+        return { code: `export default ${JSON.stringify(classMap)};`, moduleSideEffects: 'no-treeshake' }
       },
     }],
     outputOptions: {
@@ -338,7 +341,7 @@ function clientConfig(id: string, entry: string, splitChunks = false): UserConfi
         const registration = chunk.isEntry || !splitChunks ? '' : `chunk: ${JSON.stringify(chunk.fileName)}, `
         return `window.__ModuleLoader__.load({ id: ${JSON.stringify(id)}, ${registration}factory: (require) => {`
       },
-      footer: 'return module.exports; } });',
+      footer: `return module.exports; }${styleMarker} });`,
       intro: 'var module = { exports: {} }; var exports = module.exports;',
     },
   }

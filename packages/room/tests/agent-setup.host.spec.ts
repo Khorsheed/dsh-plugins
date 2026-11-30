@@ -1,9 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-// Preset-registry probe against a host that does not install the module (a
-// preset-less host): the dynamic import rejects, the loader settles null, and
-// the derivation host stays `{}` — the established no-preset degrade (the
-// resume falls back to the deployment's default preset).
+// Preset-registry probe against a host that does not install the module: the
+// dynamic import rejects and the derivation host stays empty.
 const attempts = vi.hoisted(() => ({ registry: 0 }))
 vi.mock('@deepseek-ai/dsh-agent-preset-registry', () => {
   attempts.registry += 1

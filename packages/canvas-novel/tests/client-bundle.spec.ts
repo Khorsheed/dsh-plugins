@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createContext, runInContext } from 'node:vm'
 import { describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 
 type Factory = (require: (id: string) => unknown) => { readonly apply?: unknown }
 
@@ -45,6 +46,7 @@ describe('canvas-novel browser artifact', () => {
     const stub = new Proxy({}, { get: (_target, key) => key === '__esModule' ? true : vi.fn() })
     const exported = factory((id) => {
       requested.push(id)
+      if (id === 'zod') return { z }
       if (id === 'react' || id === 'react-dom' || id.startsWith('react/') || id.startsWith('react-dom/') || id.startsWith('@deepseek-ai/') || id.startsWith('@khorsheed/')) return stub
       throw new Error(`Unexpected external browser module: ${id}`)
     })

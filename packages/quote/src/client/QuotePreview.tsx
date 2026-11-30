@@ -67,7 +67,7 @@ export function QuotePreview({ preview, t }: QuotePreviewProps): ReactNode {
   }, [state, preview])
 
   // A fresh show re-measures: the previous placement never leaks across opens.
-  useEffect(() => { setPlacement(null) }, [state])
+  useLayoutEffect(() => { setPlacement(null) }, [state])
 
   // Two-pass placement beside the click: render hidden, measure, then clamp
   // — above the click, flipping below near the viewport top (the selection

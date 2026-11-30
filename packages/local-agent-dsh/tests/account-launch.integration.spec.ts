@@ -131,8 +131,8 @@ describe('account delegation through the real sub-dsh CLI', () => {
         serverInfo: { name: '@khorsheed/dsh-local-agent-dsh-headless/serve' }, protocolVersion: 1,
       })
       expect((await request(2, 'session/prepare')).result).toEqual({ prepared: true })
-      expect((await request(3, 'turn/start', { sessionId: 'account-member', text: 'Reply with OK', resume: false, turn: 1 })).result)
-        .toEqual({ accepted: true })
+      const started = await request(3, 'turn/start', { sessionId: 'account-member', text: 'Reply with OK', resume: false, turn: 1 })
+      expect(started.result, JSON.stringify({ started, diagnostics })).toEqual({ accepted: true })
       expect((await bounded(idleMessage, `turn: ${diagnostics}`)).params?.reason?.kind).toBe('completed')
       expect(answer, JSON.stringify({ headers, messages: messages.filter(message => message.method === 'session/idle' || message.params?.event?.type === 'assistant/message') })).toBe('OK')
       await request(4, 'shutdown')

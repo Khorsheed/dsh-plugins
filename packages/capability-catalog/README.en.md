@@ -41,7 +41,7 @@ The capability catalog comes with the Basic Essentials suite. Once installed, op
 
 ## Compatibility
 
-Needs DSH 0.1.5-rc.1 or later; verified on 0.2.2-rc.2. Official MCP management starts on 0.2.2-rc.2; older hosts keep the compatibility connection.
+Needs DSH 0.2.3-alpha.3 or later; verified on 0.2.3-alpha.3. Official MCP management starts on 0.2.2-rc.2; older hosts keep the compatibility connection.
 
 ## For developers
 

@@ -50,6 +50,7 @@ import {
   openMirrorTurn,
   type MirrorSource,
   resolveChildCwd,
+  sessionWorkingDirectory,
   subagentDelegationLabel,
 } from '@khorsheed/dsh-local-agent'
 import { MEMBER_BRIDGE_SOCKET_ENV, MEMBER_BRIDGE_TOKEN_ENV } from '@khorsheed/dsh-local-agent/types'
@@ -314,7 +315,7 @@ export class CodexCliProvider implements SubagentProvider {
     // The effective cwd: the caller's override (the staged intent's `cwd`,
     // riding member.create.cwd) when present, else the parent
     // session's workspace — the behavior before overrides existed.
-    const cwd = resolveChildCwd(request.parent.session.header.cwd, intent?.cwd)
+    const cwd = resolveChildCwd(sessionWorkingDirectory(this.ctx, request.parent.session), intent?.cwd)
     if (cwd === undefined) {
       throw new Error('subagent-codex: the parent session has no working directory to run the CLI in')
     }

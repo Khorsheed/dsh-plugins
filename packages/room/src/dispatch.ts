@@ -26,6 +26,8 @@
  * no member ever receives another member's private instructions.
  * @module @khorsheed/dsh-room/dispatch
  */
+import { appendRoomEvent } from './append.ts'
+import { roomEvents as readRoomEvents } from './records.ts'
 import { replayDeliveries } from './deliveries.ts'
 import { DUPLICATE_RELEASE_TEXT, WITHDRAWN_TEXT } from './delivery-notes.ts'
 import { releasePreview } from './release-preview.ts'
@@ -218,10 +220,10 @@ export function previewOf(events: readonly SessionEvent[], dispatchSeq: number |
 }
 
 export function floatRunningCards(room: Session, except?: string): void {
-  const running = replay(room.snapshotEvents()).runs
+  const running = replay(readRoomEvents(room)).runs
     .filter(run => run.state === 'running' && run.member !== except)
     .sort((left, right) => left.startedAt - right.startedAt)
-  for (const run of running) room.append('room/run-moved', { member: run.member, startedAt: run.startedAt })
+  for (const run of running) appendRoomEvent(room, 'room/run-moved', { member: run.member, startedAt: run.startedAt })
 }
 
 export function runChildSessionId(roomId: SessionId, member: RoomMember | undefined): SessionId | undefined {
@@ -242,7 +244,7 @@ export function runChildSessionId(roomId: SessionId, member: RoomMember | undefi
  * @returns the message id, or undefined when the round produced none.
  */
 export function lastAssistantMessageId(session: Session | undefined, afterSeq = -1): string | undefined {
-  const event = session?.snapshotEvents().findLast(entry => entry.type === 'assistant/message' && entry.seq > afterSeq)
+  const event = readRoomEvents(session).findLast(entry => entry.type === 'assistant/message' && entry.seq > afterSeq)
   const id = (event?.data as { message?: { id?: unknown } } | undefined)?.message?.id
   return typeof id === 'string' ? id : undefined
 }
@@ -372,7 +374,7 @@ export function followUpRecipient(roomEvents: readonly SessionEvent[], deliveryI
  * @returns the turns, or undefined when the session is not loaded or holds no record of it.
  */
 export function executionTurns(child: Session | undefined, executionId: string): readonly number[] | undefined {
-  const events = child?.snapshotEvents() ?? []
+  const events = readRoomEvents(child) ?? []
   const end = events.find(event => event.type === 'local-agent/execution' && event.data.phase === 'end' && event.data.executionId === executionId)
   if (end?.type === 'local-agent/execution' && end.data.phase === 'end') return end.data.turns
   const start = events.findIndex(event => event.type === 'local-agent/execution' && event.data.phase === 'start' && event.data.executionId === executionId)
@@ -492,7 +494,7 @@ export function executionFacts(events: readonly SessionEvent[], roomId: string, 
 export function childFromSeq(childSessionId: SessionId | undefined, child: Session | undefined): number | undefined {
   if (childSessionId === undefined) return 0
   if (child === undefined) return undefined
-  return (child.snapshotEvents().at(-1)?.seq ?? -1) + 1
+  return (readRoomEvents(child).at(-1)?.seq ?? -1) + 1
 }
 
 /**
@@ -520,7 +522,7 @@ export function compactionUnreported(data: Partial<LocalAgentCompactionEvent>): 
  */
 export function runChildEvents(roomEvents: readonly SessionEvent[], runId: string | undefined, child: Session | undefined): readonly SessionEvent[] {
   if (child === undefined) return []
-  const events = child.snapshotEvents()
+  const events = readRoomEvents(child)
   if (runId === undefined) return events
   const running = roomEvents.find(event => event.type === 'room/run-state' && event.data.runId === runId && event.data.state === 'running')
   if (running?.type !== 'room/run-state') return []
@@ -817,13 +819,13 @@ export class DispatchEngine {
    * @param options - dispatch-event seq and/or the relays this run delivers.
    */
   hasPending(room: Session, memberName: string): boolean {
-    const member = replay(room.snapshotEvents()).members.find(member => member.name === memberName)
-    return member !== undefined && ([...this.inFlight.values()].includes(`${room.id} ${memberId(room.snapshotEvents(), member)}`)
-      || replayDeliveries(room.snapshotEvents()).some(delivery => delivery.memberId === member.id && ['queued', 'running'].includes(delivery.status)))
+    const member = replay(readRoomEvents(room)).members.find(member => member.name === memberName)
+    return member !== undefined && ([...this.inFlight.values()].includes(`${room.id} ${memberId(readRoomEvents(room), member)}`)
+      || replayDeliveries(readRoomEvents(room)).some(delivery => delivery.memberId === member.id && ['queued', 'running'].includes(delivery.status)))
   }
 
   dispatch(room: Session, memberName: string, text: string, options: DispatchOptions = {}): void | Promise<void> {
-    const events = room.snapshotEvents()
+    const events = readRoomEvents(room)
     const member = replay(events).members.find(entry => entry.name === memberName)
     if (member === undefined) return
     const targetId = options.targetId ?? memberId(events, member)
@@ -889,7 +891,7 @@ export class DispatchEngine {
 
   /** Join one dispatch into the target's active execution, or queue it when that is unavailable. */
   private async steerOnce(room: Session, memberName: string, text: string, options: DispatchOptions): Promise<'steered' | 'queued'> {
-    const events = room.snapshotEvents()
+    const events = readRoomEvents(room)
     const member = replay(events).members.find(entry => entry.name === memberName)
     if (member === undefined) return 'queued'
     const targetId = options.targetId ?? memberId(events, member)
@@ -929,21 +931,21 @@ export class DispatchEngine {
       this.dispatch(room, memberName, text, { ...options, targetId, delivery: undefined })
       return 'queued'
     }
-    room.append('room/delivery-state', {
+    appendRoomEvent(room, 'room/delivery-state', {
       id: deliveryId ?? runId, dispatchSeq: options.dispatchSeq ?? -1, memberId: identity, state: 'running',
       steerOf: { runId: active.id, executionId: active.executionId },
     })
     await this.markHeldReleased(room, member, heldCarried)
     await this.markSent(room, [
       ...carried,
-      ...replay(room.snapshotEvents()).relays.filter(relay => (options.relayIds ?? []).includes(relay.id)),
+      ...replay(readRoomEvents(room)).relays.filter(relay => (options.relayIds ?? []).includes(relay.id)),
     ])
     await this.ctx.sessions.flush(room)
     if (result.settled === undefined) throw new Error('the accepted steer has no original execution settlement')
     const follow = result.settled.then(async (settlement) => {
       const output = settlement.run === undefined ? '' : runOutputText((await settlement.run.result).output)
       if (deliveryId !== undefined) {
-        room.append('room/delivery-state', {
+        appendRoomEvent(room, 'room/delivery-state', {
           id: deliveryId, dispatchSeq: options.dispatchSeq!, memberId: identity, state: settlement.outcome,
           ...output === '' ? {} : { text: output },
           ...settlement.error === undefined ? {} : { error: settlement.error },
@@ -959,24 +961,24 @@ export class DispatchEngine {
 
   /** Edit, remove, or steer one still-queued human delivery. */
   async updateDelivery(room: Session, request: RoomUpdateDeliveryRequest): Promise<'updated' | 'steered' | 'queued'> {
-    const row = replayDeliveries(room.snapshotEvents()).find(delivery => delivery.id === `${request.dispatchSeq}:${request.memberId}`)
+    const row = replayDeliveries(readRoomEvents(room)).find(delivery => delivery.id === `${request.dispatchSeq}:${request.memberId}`)
     if (row === undefined || row.origin !== 'human') throw new Error('member-not-found')
     if (request.action.kind === 'steer' && row.steerOf !== undefined) return 'steered'
     if (row.status !== 'queued') throw new Error('not-queued')
     if (request.action.kind === 'edit') {
       const text = request.action.text.trim()
       if (text === '') throw new Error('empty-text')
-      room.append('room/delivery-state', { id: row.id, dispatchSeq: row.dispatchSeq, memberId: row.memberId, state: 'queued', edit: text })
+      appendRoomEvent(room, 'room/delivery-state', { id: row.id, dispatchSeq: row.dispatchSeq, memberId: row.memberId, state: 'queued', edit: text })
       await this.ctx.sessions.flush(room)
       return 'updated'
     }
     if (request.action.kind === 'remove') {
-      room.append('room/delivery-state', { id: row.id, dispatchSeq: row.dispatchSeq, memberId: row.memberId, state: 'cancelled', text: WITHDRAWN_TEXT })
+      appendRoomEvent(room, 'room/delivery-state', { id: row.id, dispatchSeq: row.dispatchSeq, memberId: row.memberId, state: 'cancelled', text: WITHDRAWN_TEXT })
       await this.ctx.sessions.flush(room)
       this.withdraw(String(room.id), row.id)
       return 'updated'
     }
-    const member = replay(room.snapshotEvents()).members.find(entry => memberId(room.snapshotEvents(), entry) === row.memberId)
+    const member = replay(readRoomEvents(room)).members.find(entry => memberId(readRoomEvents(room), entry) === row.memberId)
     if (member === undefined) throw new Error('member-not-found')
     return await this.steer(room, member.name, row.text, { dispatchSeq: row.dispatchSeq, targetId: row.memberId, delivery: 'steer' })
   }
@@ -1155,7 +1157,7 @@ export class DispatchEngine {
    * @returns whether the dispatch must wait.
    */
   waitsForContinuation(room: Session, targetId: string, dispatchSeq: number | undefined): boolean {
-    const events = room.snapshotEvents()
+    const events = readRoomEvents(room)
     const open = openInterruptedRounds(this.view(room.id, replay(events))).get(targetId)
     if (open === undefined) return false
     const source = dispatchSeq === undefined ? undefined : events.find(event => event.seq === dispatchSeq)
@@ -1183,8 +1185,8 @@ export class DispatchEngine {
    */
   private async recoverOnce(room: Session): Promise<void> {
     // Release rounds that would hand over nothing close before anything is resubmitted.
-    for (const member of replay(room.snapshotEvents()).members) await this.dropRedundantReleases(room, memberId(room.snapshotEvents(), member))
-    const events = room.snapshotEvents()
+    for (const member of replay(readRoomEvents(room)).members) await this.dropRedundantReleases(room, memberId(readRoomEvents(room), member))
+    const events = readRoomEvents(room)
     const state = replay(events)
     const ledgers = new CoreLedgers(probeLocalAgent(this.ctx))
     await this.recoverOutsideRuns(room, state, ledgers)
@@ -1199,7 +1201,7 @@ export class DispatchEngine {
         const edges = events.filter(event => event.type === 'room/delivery-state' && event.data.id === id)
         const last = edges.at(-1)
         if (last === undefined && closedGoal(state, dispatch.data.plan?.goalId)) {
-          room.append('room/delivery-state', { id, dispatchSeq: dispatch.seq, memberId: targetId, state: 'cancelled', error: 'Goal closed before delivery admission' })
+          appendRoomEvent(room, 'room/delivery-state', { id, dispatchSeq: dispatch.seq, memberId: targetId, state: 'cancelled', error: 'Goal closed before delivery admission' })
           await this.ctx.sessions.flush(room)
           await this.hooks.settled?.(room, dispatch.seq, { state: 'cancelled', error: 'Goal closed before delivery admission' })
           continue
@@ -1234,7 +1236,7 @@ export class DispatchEngine {
         // An obsolete restart report (the legacy 「结果不确定」, 「被取代」,
         // 「Human reconciled …」) never reaches its recipient.
         if (dispatch.data.origin === 'report' && obsoleteRestartReport(dispatch.data.text)) {
-          room.append('room/delivery-state', { id, dispatchSeq: dispatch.seq, memberId: targetId, state: 'cancelled', text: OBSOLETE_RESTART_REPORT_TEXT, endedBy: 'restart' })
+          appendRoomEvent(room, 'room/delivery-state', { id, dispatchSeq: dispatch.seq, memberId: targetId, state: 'cancelled', text: OBSOLETE_RESTART_REPORT_TEXT, endedBy: 'restart' })
           await this.ctx.sessions.flush(room)
           continue
         }
@@ -1246,7 +1248,7 @@ export class DispatchEngine {
       // Waits for its member's continuation (or 停止).
       if (this.waitsForContinuation(room, targetId, seq)) continue
       // The room's own agent: one round at a time, in its room queue.
-      if (!cli && replay(room.snapshotEvents()).deliveries?.some(row => row.memberId === targetId && row.status === 'running')) continue
+      if (!cli && replay(readRoomEvents(room)).deliveries?.some(row => row.memberId === targetId && row.status === 'running')) continue
       // A CLI member: resubmitted under its key. The core runs it once (a
       // key it holds comes back as that execution or its settlement) and
       // orders it in the member's ledger.
@@ -1268,16 +1270,16 @@ export class DispatchEngine {
    * attempt learns it through the settled hook.
    */
   private async closeInterrupted(room: Session, dispatchSeq: number, id: string, targetId: string, target: RoomMember | undefined): Promise<void> {
-    const events = room.snapshotEvents()
+    const events = readRoomEvents(room)
     const last = events.filter(event => event.type === 'room/delivery-state' && event.data.id === id).at(-1)
     if (last?.type !== 'room/delivery-state' || last.data.endedBy !== 'restart') {
-      room.append('room/delivery-state', { id, dispatchSeq, memberId: targetId, state: 'cancelled', text: RESTART_INTERRUPTED_TEXT, endedBy: 'restart' })
+      appendRoomEvent(room, 'room/delivery-state', { id, dispatchSeq, memberId: targetId, state: 'cancelled', text: RESTART_INTERRUPTED_TEXT, endedBy: 'restart' })
     }
     const run = replay(events).executions?.find(row => row.id === id)
     if (run !== undefined && target !== undefined && (run.state === 'running' || (run.state === 'failed' && interruptedByRestart(run)))) {
       const childSessionId = runChildSessionId(room.id, target) ?? (target.kind === 'main-agent' ? undefined : SessionId(cliChildId(events, target)))
       const executionId = runExecutionId(events, id)
-      room.append('room/run-state', { member: run.member, runId: id, startedAt: run.startedAt, state: 'cancelled', endedBy: 'restart',
+      appendRoomEvent(room, 'room/run-state', { member: run.member, runId: id, startedAt: run.startedAt, state: 'cancelled', endedBy: 'restart',
         ...childSessionId === undefined ? {} : { childSessionId },
         ...executionId === undefined ? {} : { executionId } })
     }
@@ -1292,18 +1294,18 @@ export class DispatchEngine {
    */
   private async journalCore(room: Session, dispatchSeq: number, id: string, targetId: string, target: RoomMember, core: CoreRow): Promise<void> {
     if (!isCoreOutcome(core.status)) return
-    const events = room.snapshotEvents()
+    const events = readRoomEvents(room)
     const run = replay(events).executions?.find(row => row.id === id)
     const lastEdge = events.findLast(event => event.type === 'room/delivery-state' && event.data.id === id)
     const joined = lastEdge?.type === 'room/delivery-state' ? lastEdge.data.steerOf : undefined
     const childSessionId = runChildSessionId(room.id, target) ?? SessionId(cliChildId(events, target))
     const executionId = runExecutionId(events, id) ?? core.id
     const said = core.error === undefined || core.error.trim() === '' ? undefined : core.error
-    room.append('room/delivery-state', { id, dispatchSeq, memberId: targetId, state: core.status,
+    appendRoomEvent(room, 'room/delivery-state', { id, dispatchSeq, memberId: targetId, state: core.status,
       ...core.status === 'failed' ? { error: said ?? 'the member round failed' } : said === undefined ? {} : { text: said } })
     if (joined === undefined && run !== undefined && run.state !== core.status) {
       const childTurn = executionTurns(this.ctx.sessions.get(childSessionId), executionId)?.at(-1)
-      room.append('room/run-state', { member: run.member, runId: id, startedAt: run.startedAt, state: core.status, childSessionId,
+      appendRoomEvent(room, 'room/run-state', { member: run.member, runId: id, startedAt: run.startedAt, state: core.status, childSessionId,
         ...childTurn === undefined ? {} : { childTurn },
         executionId,
         ...core.status === 'failed' ? { error: said ?? 'the member round failed' } : {} })
@@ -1331,10 +1333,10 @@ export class DispatchEngine {
       if (core === undefined || core.status === 'queued' || core.status === 'running') continue
       if (coreInterrupted(core) || !isCoreOutcome(core.status)) {
         if (restartLost) continue
-        room.append('room/run-state', { member: run.member, runId: run.id, startedAt: run.startedAt, state: 'cancelled', endedBy: 'restart', childSessionId, executionId: run.executionId })
+        appendRoomEvent(room, 'room/run-state', { member: run.member, runId: run.id, startedAt: run.startedAt, state: 'cancelled', endedBy: 'restart', childSessionId, executionId: run.executionId })
       } else {
         const childTurn = executionTurns(this.ctx.sessions.get(childSessionId), run.executionId)?.at(-1)
-        room.append('room/run-state', { member: run.member, runId: run.id, startedAt: run.startedAt, state: core.status, childSessionId,
+        appendRoomEvent(room, 'room/run-state', { member: run.member, runId: run.id, startedAt: run.startedAt, state: core.status, childSessionId,
           ...childTurn === undefined ? {} : { childTurn }, executionId: run.executionId,
           ...core.status === 'failed' ? { error: core.error ?? 'the member round failed' } : {} })
       }
@@ -1346,15 +1348,15 @@ export class DispatchEngine {
   /** Execute one dispatch: run-state running → member turn → settle edges. */
   private async run(room: Session, memberName: string, text: string, options: DispatchOptions): Promise<void> {
     if (this.hooks.allows?.(room, options.dispatchSeq) === false) return
-    const state = replay(room.snapshotEvents())
-    const member = state.members.find(entry => options.targetId === undefined ? entry.name === memberName : memberId(room.snapshotEvents(), entry) === options.targetId)
+    const state = replay(readRoomEvents(room))
+    const member = state.members.find(entry => options.targetId === undefined ? entry.name === memberName : memberId(readRoomEvents(room), entry) === options.targetId)
     // Removed between the dispatch and its execution: nothing to run, and the
     // removal event is already the journal's answer.
     if (member === undefined) return
     memberName = member.name
-    const identity = memberId(room.snapshotEvents(), member)
+    const identity = memberId(readRoomEvents(room), member)
     const deliveryId = options.dispatchSeq === undefined ? undefined : `${options.dispatchSeq}:${identity}`
-    if (deliveryId !== undefined && options.direct === undefined) text = replayDeliveries(room.snapshotEvents()).find(delivery => delivery.id === deliveryId)?.text ?? text
+    if (deliveryId !== undefined && options.direct === undefined) text = replayDeliveries(readRoomEvents(room)).find(delivery => delivery.id === deliveryId)?.text ?? text
     // The member has a round a restart cut off that nothing continued yet:
     // this delivery waits (queued) for its continuation or the human's 停止;
     // a recovery pass sends it then.
@@ -1366,24 +1368,24 @@ export class DispatchEngine {
     // A human's `/compact` to a CLI member runs as a compaction round: its
     // run-state edges say so (the card reads 「正在压缩」, and no child turn is
     // recorded — compaction writes none, so the last one would be another run's).
-    const compactRun = member.kind !== 'main-agent' && isCompactDispatch(room.snapshotEvents(), options.dispatchSeq)
-    const cursor = previousCursor(room.snapshotEvents(), memberName, options.dispatchSeq ?? Number.MAX_SAFE_INTEGER)
+    const compactRun = member.kind !== 'main-agent' && isCompactDispatch(readRoomEvents(room), options.dispatchSeq)
+    const cursor = previousCursor(readRoomEvents(room), memberName, options.dispatchSeq ?? Number.MAX_SAFE_INTEGER)
     let startedAt: number | undefined
     let executionId: string | undefined
     const admitted = async (execution?: LocalAgentExecutionAdmitted): Promise<number> => {
       if (startedAt !== undefined) throw new Error('Room delivery was admitted twice')
       startedAt = execution?.admittedAt ?? Date.now()
       executionId = execution?.executionId
-      if (deliveryId !== undefined) room.append('room/delivery-state', { id: deliveryId, dispatchSeq: options.dispatchSeq!, memberId: identity, state: 'running' })
+      if (deliveryId !== undefined) appendRoomEvent(room, 'room/delivery-state', { id: deliveryId, dispatchSeq: options.dispatchSeq!, memberId: identity, state: 'running' })
       // Re-read the roster: the captured member snapshot predates the child
       // handle's publication (member-updated lands between admission and settle).
-      const current = replay(room.snapshotEvents()).members.find(entry => memberId(room.snapshotEvents(), entry) === identity)
+      const current = replay(readRoomEvents(room)).members.find(entry => memberId(readRoomEvents(room), entry) === identity)
       memberName = current?.name ?? memberName
       const childSessionId = runChildSessionId(room.id, current ?? member)
       // Where this run's child events begin (the core's admission says, for
       // an execution): kept for readers of runs without an execution id.
       const fromSeq = execution?.childFromSeq ?? childFromSeq(childSessionId, childSessionId === undefined ? undefined : this.ctx.sessions.get(childSessionId))
-      room.append('room/run-state', { member: memberName, state: 'running', startedAt, runId,
+      appendRoomEvent(room, 'room/run-state', { member: memberName, state: 'running', startedAt, runId,
         ...childSessionId === undefined ? {} : { childSessionId },
         ...fromSeq === undefined ? {} : { childFromSeq: fromSeq },
         ...execution === undefined ? {} : { executionId: execution.executionId },
@@ -1413,11 +1415,11 @@ export class DispatchEngine {
       // Withdrawn (or otherwise settled) before its member ever took it in:
       // the journal already holds its outcome — nothing ran, nothing to add.
       if (startedAt === undefined && deliveryId !== undefined
-        && replay(room.snapshotEvents()).deliveries?.some(row => row.id === deliveryId && row.status !== 'queued' && row.status !== 'running') === true) return
+        && replay(readRoomEvents(room)).deliveries?.some(row => row.id === deliveryId && row.status !== 'queued' && row.status !== 'running') === true) return
       outcome = await this.settle(room, member, runId, startedAt ?? Date.now(), outcome, executionId)
       await this.hooks.settled?.(room, options.dispatchSeq, outcome)
       if (deliveryId !== undefined) {
-        room.append('room/delivery-state', { id: deliveryId, dispatchSeq: options.dispatchSeq!, memberId: identity, state: outcome.state,
+        appendRoomEvent(room, 'room/delivery-state', { id: deliveryId, dispatchSeq: options.dispatchSeq!, memberId: identity, state: outcome.state,
           ...outcome.text === undefined ? {} : { text: outcome.text }, ...outcome.error === undefined ? {} : { error: outcome.error } })
         await this.ctx.sessions.flush(room)
       }
@@ -1438,7 +1440,7 @@ export class DispatchEngine {
    * when the continuing dispatch already reports to that same recipient.
    */
   private async reportContinued(room: Session, dispatchSeq: number, deliveryId: string, identity: string, outcome: RunOutcome): Promise<void> {
-    const events = room.snapshotEvents()
+    const events = readRoomEvents(room)
     const source = events.find(event => event.seq === dispatchSeq)
     if (source?.type !== 'room/dispatch') return
     const own = reportRecipient(events, dispatchSeq)?.name
@@ -1466,7 +1468,7 @@ export class DispatchEngine {
    * which then got held behind a round that had already answered.
    */
   async reportOutcome(room: Session, dispatchSeq: number, deliveryId: string, fromId: string, outcome: string, text: string, followUp?: FollowUpReport): Promise<void> {
-    const source = room.snapshotEvents().find(event => event.seq === dispatchSeq)
+    const source = readRoomEvents(room).find(event => event.seq === dispatchSeq)
     const key = `${room.id} ${source?.type === 'room/dispatch' ? source.data.replyTo ?? '' : ''}`
     const next = (this.gateQueues.get(key) ?? Promise.resolve())
       .catch(() => {})
@@ -1490,14 +1492,14 @@ export class DispatchEngine {
    * @param text - what is reported.
    */
   async reportFollowUp(room: Session, deliveryId: string, followUp: FollowUpReport, outcome: string, text: string): Promise<void> {
-    const events = room.snapshotEvents()
+    const events = readRoomEvents(room)
     const row = (replay(events).deliveries ?? []).find(entry => entry.id === deliveryId)
     if (row === undefined) return
     await this.reportOutcome(room, row.dispatchSeq, deliveryId, row.memberId, outcome, text, followUp)
   }
 
   private async gateReport(room: Session, dispatchSeq: number, deliveryId: string, fromId: string, outcome: string, text: string, followUp?: FollowUpReport): Promise<void> {
-    const events = room.snapshotEvents()
+    const events = readRoomEvents(room)
     const source = events.find(event => event.seq === dispatchSeq)
     if (source?.type !== 'room/dispatch' || (source.data.origin !== 'coordinator' && source.data.origin !== 'member') || source.data.replyTo === undefined) return
     // The dedupe key: the delivery itself, or a follow-up's own key.
@@ -1529,19 +1531,19 @@ export class DispatchEngine {
         threshold: state.settings?.reportThreshold ?? 0.5,
         outcome,
         outstanding: outstandingFor(deliveries, recipientId, deliveryId).length,
-        state: () => gateState(room.snapshotEvents(), recipient, [
+        state: () => gateState(readRoomEvents(room), recipient, [
           ...deliveries.filter(row => row.memberId === recipientId && row.origin === 'report' && pendingHolds(events, recipientId).includes(row.dispatchSeq))
             .map(row => ({ from: '', outcome: '', text: row.text })),
           { from: senderName ?? fromId, outcome, text: reportText },
         ], Date.now()),
       })
     // The judgement awaited: a concurrent path may have reported meanwhile.
-    if (room.snapshotEvents().some(event => event.type === 'room/dispatch' && event.data.reportFor === key)) return
+    if (readRoomEvents(room).some(event => event.type === 'room/dispatch' && event.data.reportFor === key)) return
     // Every timing decision the room weighed is recorded (the timeline row,
     // Context Lens); the each-setting and plan cadence decide nothing.
     if (verdict.reason !== 'setting' && verdict.reason !== 'plan') {
       const gatedExecution = runExecutionId(events, key)
-      room.append('room/decision', decisionRecord('report-timing', {
+      appendRoomEvent(room, 'room/decision', decisionRecord('report-timing', {
         outcome: verdict.hold ? 'later' : 'now',
         ...verdict.reason === 'model' ? {} : { rule: verdict.reason },
         ...verdict.probability === undefined ? {} : { probability: verdict.probability },
@@ -1559,7 +1561,7 @@ export class DispatchEngine {
     }
     const sent = sendOrHold(room, { to: recipient, text: reportText, fromName: senderName ?? fromId, intent })
     if (sent.delivered) {
-      room.append('room/report-gate', { dispatchSeq: sent.seq, memberId: recipientId, member: recipient.name, verdict: 'deliver', reason: verdict.reason,
+      appendRoomEvent(room, 'room/report-gate', { dispatchSeq: sent.seq, memberId: recipientId, member: recipient.name, verdict: 'deliver', reason: verdict.reason,
         ...verdict.probability === undefined ? {} : { probability: verdict.probability } })
     }
     await this.ctx.sessions.flush(room)
@@ -1579,11 +1581,11 @@ export class DispatchEngine {
    * close those holds and drop the member's wake timer.
    */
   async markHeldReleased(room: Session, member: RoomMember, seqs: readonly number[]): Promise<void> {
-    const events = room.snapshotEvents()
+    const events = readRoomEvents(room)
     const id = memberId(events, member)
-    for (const seq of seqs) room.append('room/delivery-state', { id: `${seq}:${id}`, dispatchSeq: seq, memberId: id, state: 'done', text: 'carried' })
+    for (const seq of seqs) appendRoomEvent(room, 'room/delivery-state', { id: `${seq}:${id}`, dispatchSeq: seq, memberId: id, state: 'done', text: 'carried' })
     const open = pendingHolds(events, id)
-    for (const seq of new Set([...seqs, ...open])) room.append('room/report-gate', { dispatchSeq: seq, memberId: id, member: member.name, verdict: 'release', reason: 'carried' })
+    for (const seq of new Set([...seqs, ...open])) appendRoomEvent(room, 'room/report-gate', { dispatchSeq: seq, memberId: id, member: member.name, verdict: 'release', reason: 'carried' })
     this.clearHoldTimer(room.id, id)
     if (seqs.length > 0 || open.length > 0) await this.ctx.sessions.flush(room)
   }
@@ -1606,15 +1608,15 @@ export class DispatchEngine {
    * through {@link heldReportsMessage}.
    */
   private async holdReport(room: Session, recipient: RoomMember, text: string, intent: RoomHeldDispatch, verdict: GateVerdict): Promise<void> {
-    const events = room.snapshotEvents()
+    const events = readRoomEvents(room)
     const recipientId = memberId(events, recipient)
-    const dispatch = room.append('room/dispatch', {
+    const dispatch = appendRoomEvent(room, 'room/dispatch', {
       id: randomUUID(), origin: 'report', targets: [recipient.name], targetIds: [recipientId], text, held: true,
       hop: intent.hop, ...intent.task === undefined ? {} : { task: intent.task }, ...intent.reportFor === undefined ? {} : { reportFor: intent.reportFor },
       ...intent.followUpOf === undefined ? {} : { followUpOf: intent.followUpOf },
       ...intent.plan === undefined ? {} : { plan: intent.plan },
     })
-    room.append('room/report-gate', { dispatchSeq: dispatch.seq, memberId: recipientId, member: recipient.name, verdict: 'hold', reason: verdict.reason,
+    appendRoomEvent(room, 'room/report-gate', { dispatchSeq: dispatch.seq, memberId: recipientId, member: recipient.name, verdict: 'hold', reason: verdict.reason,
       ...verdict.probability === undefined ? {} : { probability: verdict.probability } })
     // Armed before the flush yields: a concurrent recover() must see this
     // process owns the hold.
@@ -1641,7 +1643,7 @@ export class DispatchEngine {
    */
   async releaseHeld(room: Session, recipientId: string, reason: 'timeout' | 'manual' | 'restart'): Promise<boolean> {
     this.clearHoldTimer(room.id, recipientId)
-    const events = room.snapshotEvents()
+    const events = readRoomEvents(room)
     // Only the holds no pending release already hands over: each room entry
     // (and each timeout) would otherwise queue the same release again.
     const covered = pendingReleaseSeqs(events, recipientId)
@@ -1652,7 +1654,7 @@ export class DispatchEngine {
     const text = `（以上 ${open.length} 条回报一直等着交给你：${ids}${reason === 'timeout' ? '，已经等了一段时间' : ''}。用户也已在房间里看到，不要复述。）`
     const releaseTask = replay(events).deliveries?.find(row => row.dispatchSeq === open[0] && row.memberId === recipientId)?.task
     const releaseDecision = holdDecision(events, open[0]!)
-    const release = room.append('room/dispatch', { id: randomUUID(), origin: 'report', targets: [recipient.name], targetIds: [recipientId], text, releases: open, releaseReason: reason, hop: 1,
+    const release = appendRoomEvent(room, 'room/dispatch', { id: randomUUID(), origin: 'report', targets: [recipient.name], targetIds: [recipientId], text, releases: open, releaseReason: reason, hop: 1,
       ...releaseTask === undefined ? {} : { task: releaseTask }, ...releaseDecision === undefined ? {} : { releaseDecision } })
     await this.ctx.sessions.flush(room)
     this.dispatch(room, recipient.name, text, { dispatchSeq: release.seq, targetId: recipientId })
@@ -1666,16 +1668,16 @@ export class DispatchEngine {
    * the core's queue too when this process submitted them.
    */
   private async dropRedundantReleases(room: Session, recipientId: string): Promise<void> {
-    const redundant = redundantReleases(room.snapshotEvents(), recipientId)
+    const redundant = redundantReleases(readRoomEvents(room), recipientId)
     if (redundant.length === 0) return
-    for (const row of redundant) room.append('room/delivery-state', { id: row.id, dispatchSeq: row.dispatchSeq, memberId: row.memberId, state: 'cancelled', text: DUPLICATE_RELEASE_TEXT })
+    for (const row of redundant) appendRoomEvent(room, 'room/delivery-state', { id: row.id, dispatchSeq: row.dispatchSeq, memberId: row.memberId, state: 'cancelled', text: DUPLICATE_RELEASE_TEXT })
     await this.ctx.sessions.flush(room)
     for (const row of redundant) this.withdraw(String(room.id), row.id)
   }
 
   private async markSent(room: Session, relays: readonly RoomRelay[]): Promise<void> {
     if (relays.length === 0) return
-    for (const relay of relays) room.append('room/relay-resolved', { id: relay.id, state: 'sent' })
+    for (const relay of relays) appendRoomEvent(room, 'room/relay-resolved', { id: relay.id, state: 'sent' })
     await this.ctx.sessions.flush(room)
   }
 
@@ -1694,8 +1696,8 @@ export class DispatchEngine {
     // (briefing, room changes, notifications, held reports — never the
     // human's words again) wait for that turn's first step.
     const { prompt, carried, heldCarried } = assembleMemberPrompt(room, member, cursor, text, relayIds, dispatchSeq)
-    const before = room.snapshotEvents().at(-1)?.seq ?? -1
-    const entry = dispatchSeq === undefined ? undefined : room.snapshotEvents().find(event => event.seq === dispatchSeq)
+    const before = readRoomEvents(room).at(-1)?.seq ?? -1
+    const entry = dispatchSeq === undefined ? undefined : readRoomEvents(room).find(event => event.seq === dispatchSeq)
     const authority = entry?.type === 'room/dispatch' ? entry.data.authority : undefined
     if (authority !== undefined) {
       const access = this.ctx.get('remoteAccess') as { decide(request: object): { kind: string } } | undefined
@@ -1714,14 +1716,14 @@ export class DispatchEngine {
       } else this.directExtras.set(String(direct.id), prompt.trim())
     }
     // Reports and explicit steer requests join a running turn at its next step.
-    const source = dispatchSeq === undefined ? undefined : room.snapshotEvents().find(event => event.seq === dispatchSeq)
+    const source = dispatchSeq === undefined ? undefined : readRoomEvents(room).find(event => event.seq === dispatchSeq)
     const report = source?.type === 'room/dispatch' && source.data.origin === 'report'
     if ((report || delivery === 'steer') && running) steerable.steer!(message)
     else agent.followup(message)
     await this.markHeldReleased(room, member, heldCarried)
     await this.markSent(room, [
       ...carried,
-      ...replay(room.snapshotEvents()).relays.filter(relay => relayIds.includes(relay.id)),
+      ...replay(readRoomEvents(room)).relays.filter(relay => relayIds.includes(relay.id)),
     ])
     // The followup's own turn converging to idle IS the run; the main agent's
     // reply is its ordinary assistant speech (no room/speech projection —
@@ -1732,7 +1734,7 @@ export class DispatchEngine {
       this.directMessages.delete(String(direct.id))
       this.directExtras.delete(String(direct.id))
     }
-    const output = lastAssistantText(room.snapshotEvents(), before)
+    const output = lastAssistantText(readRoomEvents(room), before)
     return { state: 'done', ...output === '' ? {} : { text: output } }
   }
 
@@ -1757,7 +1759,7 @@ export class DispatchEngine {
     }
     // Roster invariant: cli members always carry a provider (invite enforces).
     const provider = member.provider ?? ''
-    const identity = memberId(room.snapshotEvents(), member)
+    const identity = memberId(readRoomEvents(room), member)
     // The member's stable child identity: the roster's, else its room id —
     // the same id a prepared member is reserved under, so the first round
     // creates the child there and every later round names it before its
@@ -1767,13 +1769,13 @@ export class DispatchEngine {
     // The human's `/compact` (alone, to this member) compacts its context
     // instead of prompting it: a compaction round (local-agent queues it like
     // any round), one transcript row, no reply.
-    const compacting = isCompactDispatch(room.snapshotEvents(), dispatchSeq)
+    const compacting = isCompactDispatch(readRoomEvents(room), dispatchSeq)
     const prepared = member.childSessionId !== undefined && facade.isPreparedMember?.(member.childSessionId) === true
     if (compacting && (member.childSessionId === undefined || prepared)) {
       startedAt = await admitted()
       return { state: 'done', text: NOTHING_TO_COMPACT_TEXT }
     }
-    const current = (): RoomMember | undefined => replay(room.snapshotEvents()).members.find(entry => memberId(room.snapshotEvents(), entry) === identity)
+    const current = (): RoomMember | undefined => replay(readRoomEvents(room)).members.find(entry => memberId(readRoomEvents(room), entry) === identity)
     let carried: readonly RoomRelay[] = []
     let heldCarried: readonly number[] = []
     let dropped = false
@@ -1787,23 +1789,23 @@ export class DispatchEngine {
     // removal, a move-on) or a removed member never reaches the member.
     const input = async (): Promise<readonly ContentBlock[]> => {
       const now = current()
-      const settledMeanwhile = deliveryId !== undefined && replay(room.snapshotEvents()).deliveries?.some(row => row.id === deliveryId && row.status !== 'queued') === true
+      const settledMeanwhile = deliveryId !== undefined && replay(readRoomEvents(room)).deliveries?.some(row => row.id === deliveryId && row.status !== 'queued') === true
       if (now === undefined || settledMeanwhile) {
         dropped = true
         stop.abort()
         throw new Error('room delivery settled before the member reached it')
       }
       if (compacting) return [{ type: 'text', text: COMPACT_COMMAND }]
-      const cursor = previousCursor(room.snapshotEvents(), now.name, dispatchSeq ?? Number.MAX_SAFE_INTEGER)
+      const cursor = previousCursor(readRoomEvents(room), now.name, dispatchSeq ?? Number.MAX_SAFE_INTEGER)
       const assembled = assembleMemberPrompt(room, now, cursor, text, relayIds, dispatchSeq)
       carried = assembled.carried
       heldCarried = assembled.heldCarried
       return [{ type: 'text', text: assembled.prompt }]
     }
-    const origin = room.snapshotEvents().find(event => event.seq === dispatchSeq)
+    const origin = readRoomEvents(room).find(event => event.seq === dispatchSeq)
     const authority = origin?.type === 'room/dispatch' ? origin.data.authority : undefined
     if (authority !== undefined && facade.participantExecutionVersion !== 1) throw new Error('This local-agent core cannot authorize participant execution')
-    const { cause, task } = executionFacts(room.snapshotEvents(), room.id, dispatchSeq, relayIds)
+    const { cause, task } = executionFacts(readRoomEvents(room), room.id, dispatchSeq, relayIds)
     // The creation identity matters to a first round only; the core ignores it
     // for a continuation. A prepared member keeps its prepared identity and
     // takes only the label.
@@ -1812,7 +1814,7 @@ export class DispatchEngine {
       : prepared ? { label: member.name } : undefined
     const progress = (event: LocalAgentRunProgress): void => {
       if (event.kind !== 'settled') return
-      const previous = room.snapshotEvents().filter(row => row.type === 'room/run-state' && row.data.runId === runId).at(-1)
+      const previous = readRoomEvents(room).filter(row => row.type === 'room/run-state' && row.data.runId === runId).at(-1)
       if (previous?.type !== 'room/run-state') return
       // Usage in one place (batch 5 S6): the round's spend is never copied
       // here. Calls carry theirs on the member log's assistant messages, the
@@ -1820,7 +1822,7 @@ export class DispatchEngine {
       // timeline reads both through the core's readExecution. Only the
       // observed model and effort are the room's to note.
       if (event.observedModel === undefined && event.observedEffort === undefined) return
-      room.append('room/execution-metadata', { runId,
+      appendRoomEvent(room, 'room/execution-metadata', { runId,
         ...event.observedModel === undefined ? {} : { model: event.observedModel },
         ...event.observedEffort === undefined ? {} : { effort: event.observedEffort },
       })
@@ -1843,7 +1845,7 @@ export class DispatchEngine {
         key: deliveryId ?? (relayIds.length > 0 ? `relay:${relayIds.join(',')}` : runId),
         callerRef: runId,
         // The members page's queue row reads 「来自协作间：…」 (display only; an older core ignores it).
-        ...compacting ? {} : { preview: previewOf(room.snapshotEvents(), dispatchSeq, text) },
+        ...compacting ? {} : { preview: previewOf(readRoomEvents(room), dispatchSeq, text) },
         signal: stop.signal,
         on: { admitted: async (execution) => { admittedNow(); startedAt = await admitted(execution) }, progress },
       })
@@ -1904,11 +1906,11 @@ export class DispatchEngine {
     try {
       if (member.childSessionId === undefined) {
         // The journal learns the member's child identity once it exists.
-        room.append('room/member-updated', { name: replay(room.snapshotEvents()).members.find(entry => entry.id === member.id)?.name ?? member.name, childSessionId: run.id })
+        appendRoomEvent(room, 'room/member-updated', { name: replay(readRoomEvents(room)).members.find(entry => entry.id === member.id)?.name ?? member.name, childSessionId: run.id })
       }
       await this.markSent(room, [
         ...carried,
-        ...replay(room.snapshotEvents()).relays.filter(relay => relayIds.includes(relay.id)),
+        ...replay(readRoomEvents(room)).relays.filter(relay => relayIds.includes(relay.id)),
       ])
       await this.markHeldReleased(room, member, heldCarried)
       await this.ctx.sessions.flush(room)
@@ -1931,12 +1933,12 @@ export class DispatchEngine {
     // Who hears this round's reply: its own dispatch's recipient, else — a
     // round that continues one a restart cut off — the original's (D-3).
     const reportedTo = dispatchSeq === undefined ? undefined
-      : reportRecipient(room.snapshotEvents(), dispatchSeq)?.name ?? continuedRecipient(room.snapshotEvents(), dispatchSeq, memberId(room.snapshotEvents(), member))
+      : reportRecipient(readRoomEvents(room), dispatchSeq)?.name ?? continuedRecipient(readRoomEvents(room), dispatchSeq, memberId(readRoomEvents(room), member))
     // The member's own closing message: per-message tools address it in its session.
     const closingMessageId = lastAssistantMessageId(this.ctx.sessions.get(run.id))
-    const asks = askOffsets(room.snapshotEvents(), runId, output)
-    const speech = output !== '' || interrupted === undefined ? room.append('room/speech', {
-      member: replay(room.snapshotEvents()).members.find(entry => entry.id === member.id)?.name ?? member.name,
+    const asks = askOffsets(readRoomEvents(room), runId, output)
+    const speech = output !== '' || interrupted === undefined ? appendRoomEvent(room, 'room/speech', {
+      member: replay(readRoomEvents(room)).members.find(entry => entry.id === member.id)?.name ?? member.name,
       text: output,
       ...asks.length === 0 ? {} : { asks },
       childSessionId: run.id,
@@ -1981,12 +1983,12 @@ export class DispatchEngine {
     room: Session, member: RoomMember, runId: string, childSessionId: string, result: { readonly stopReason: string; readonly diagnostic?: string },
     startedAt: number | undefined,
   ): Promise<RunOutcome> {
-    const events = room.snapshotEvents()
+    const events = readRoomEvents(room)
     const compaction = runChildEvents(events, runId, this.ctx.sessions.get(SessionId(childSessionId))).findLast(event => event.type === 'local-agent/compaction')
     const data: Partial<LocalAgentCompactionEvent> = compaction?.type === 'local-agent/compaction' ? compaction.data : {}
     const outcome = data.outcome ?? (result.stopReason === 'completed' ? 'completed' : 'failed')
     const unreported = outcome === 'completed' && compactionUnreported(data)
-    room.append('room/member-compacted', {
+    appendRoomEvent(room, 'room/member-compacted', {
       member: replay(events).members.find(entry => entry.id === member.id)?.name ?? member.name,
       // The fact's sizes and spend stay on the member log's compaction fact
       // (batch 5 S6): the row reads them through readExecution, never a copy.
@@ -2006,7 +2008,7 @@ export class DispatchEngine {
   private async settle(
     room: Session, member: RoomMember, runId: string, startedAt: number, outcome: RunOutcome, executionId: string | undefined,
   ): Promise<RunOutcome> {
-    const events = room.snapshotEvents()
+    const events = readRoomEvents(room)
     const currentMember = replay(events).members.find(entry => memberId(events, entry) === memberId(events, member))
     const memberName = currentMember?.name ?? member.name
     // A terminal edge since this run's running edge (a cancel, a stop) wins;
@@ -2023,7 +2025,7 @@ export class DispatchEngine {
     const childTurn = compactRun ? undefined
       : executionId !== undefined ? outcome.turns?.at(-1)
       : runChildTurn(events, runId, childSessionId === undefined ? undefined : this.ctx.sessions.get(childSessionId))
-    room.append('room/run-state', {
+    appendRoomEvent(room, 'room/run-state', {
       member: memberName, runId, state: outcome.state, startedAt, elapsedMs: Date.now() - startedAt,
       ...childSessionId === undefined ? {} : { childSessionId },
       ...childTurn === undefined ? {} : { childTurn },

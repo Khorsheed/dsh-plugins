@@ -12,7 +12,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { createAssistantMessage } from '@deepseek-ai/dsh-llm'
 import { Session, SESSION_FORMAT_VERSION, SessionId } from '@deepseek-ai/dsh-session'
 import type { SubprocessHandle } from '@deepseek-ai/dsh-subprocess'
-import type { LocalAgentDelegationIntent } from '@khorsheed/dsh-local-agent'
+import { localAgentEvents, type LocalAgentDelegationIntent } from '@khorsheed/dsh-local-agent'
 import { describe, expect, it, vi } from 'vitest'
 import { DshCliProvider, dshLaunchArgv, startDshCliRun } from '../src/dsh-cli-provider.ts'
 import { DSH_INTERRUPTED_TOOL_RESULT } from '../src/session-mirror.ts'
@@ -278,7 +278,7 @@ describe('dsh-cli-provider fresh run', () => {
 
     // A live poll mirrors it while the process is STILL running.
     await vi.waitFor(() => {
-      expect(child.snapshotEvents().filter(event => event.type === 'assistant/message')).toHaveLength(1)
+      expect(localAgentEvents(child).filter(event => event.type === 'assistant/message')).toHaveLength(1)
       // Mirroring persists before reporting the progress derived from it.
       expect(reports.some(report => report.progress.kind === 'delta' && report.progress.text === '第一条回复'), warnings.join('\n')).toBe(true)
     })
@@ -291,16 +291,16 @@ describe('dsh-cli-provider fresh run', () => {
     await vi.waitFor(() => {
       expect(reports.some(report => report.progress.kind === 'mirror')).toBe(true)
     })
-    expect(child.snapshotEvents().filter(event => event.type === 'assistant/message')).toHaveLength(1)
-    expect(child.snapshotEvents().filter(event => event.type === 'user/message')).toHaveLength(1)
+    expect(localAgentEvents(child).filter(event => event.type === 'assistant/message')).toHaveLength(1)
+    expect(localAgentEvents(child).filter(event => event.type === 'user/message')).toHaveLength(1)
     // The boundary pair crossed exactly once — the prefix skip counted it on
     // both sides, so the settle pass did not re-append it.
-    expect(child.snapshotEvents().filter(event => event.type === 'step/start')).toHaveLength(1)
-    expect(child.snapshotEvents().filter(event => event.type === 'step/end')).toHaveLength(1)
+    expect(localAgentEvents(child).filter(event => event.type === 'step/start')).toHaveLength(1)
+    expect(localAgentEvents(child).filter(event => event.type === 'step/end')).toHaveLength(1)
     // turn/end lands last, after the settle mirror, and the stored log passes
     // the released-log reader's cold read.
     await vi.waitFor(() => {
-      expect(child.snapshotEvents().at(-1)?.type).toBe('turn/end')
+      expect(localAgentEvents(child).at(-1)?.type).toBe('turn/end')
     })
     expectValidReleasedLog(child)
     await done
@@ -349,9 +349,9 @@ describe('dsh-cli-provider fresh run', () => {
     // turn/end lands last: the settle mirror copied the open tail, then the
     // closure resolved every advertised call and ended the step.
     await vi.waitFor(() => {
-      expect(child.snapshotEvents().at(-1)?.type).toBe('turn/end')
+      expect(localAgentEvents(child).at(-1)?.type).toBe('turn/end')
     })
-    const events = child.snapshotEvents()
+    const events = localAgentEvents(child)
     const results = events.filter(event => event.type === 'tool/result')
     expect(results).toHaveLength(2)
     expect(JSON.stringify(results[0]?.data)).toContain(DSH_INTERRUPTED_TOOL_RESULT)
@@ -440,9 +440,9 @@ describe('dsh-cli-provider fresh run', () => {
       cwd: '/tmp', homeDir, childSession: child, sessionId: 'sub-refused-1', config: {}, ctx,
     })
     expect(await run.result).toEqual({ output: [], stopReason: 'refusal', diagnostic: error.message })
-    await vi.waitFor(() => { expect(child.snapshotEvents().at(-1)?.type).toBe('turn/end') })
-    expect(child.snapshotEvents().at(-1)?.data).toMatchObject({ reason: { kind: 'error', error } })
-    expect(child.snapshotEvents().some(event => event.type === 'assistant/message')).toBe(true)
+    await vi.waitFor(() => { expect(localAgentEvents(child).at(-1)?.type).toBe('turn/end') })
+    expect(localAgentEvents(child).at(-1)?.data).toMatchObject({ reason: { kind: 'error', error } })
+    expect(localAgentEvents(child).some(event => event.type === 'assistant/message')).toBe(true)
     expectValidReleasedLog(child)
   })
 
@@ -669,7 +669,7 @@ describe('dsh-cli-provider observed model and cwd', () => {
       observedModel: 'deepseek-official/deepseek-v4-flash',
       usage: { inputTokens: 100, outputTokens: 10 },
     })
-    expect(child.snapshotEvents().find(event => event.type === 'local-agent/context')?.data).toMatchObject({
+    expect(localAgentEvents(child).find(event => event.type === 'local-agent/context')?.data).toMatchObject({
       provider: 'dsh-cli', usedTokens: 100, contextWindow: 1000,
     })
   })

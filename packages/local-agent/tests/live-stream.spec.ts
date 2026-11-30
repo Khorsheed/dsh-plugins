@@ -1,3 +1,4 @@
+import { localAgentEvents } from '../src/session-records.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Session, SessionId } from '@deepseek-ai/dsh-session'
 import { LocalAgentStreams, LiveStreamPublisher } from '../src/live-stream.ts'
@@ -65,16 +66,16 @@ describe('transient member stream', () => {
       writer.update(1, 'text', 'a'.repeat(i))
       await vi.advanceTimersByTimeAsync(10)
     }
-    expect(session.snapshotEvents()).toHaveLength(1)
+    expect(localAgentEvents(session)).toHaveLength(1)
     await vi.advanceTimersByTimeAsync(10)
-    const checkpoints = session.snapshotEvents().filter(e => e.type === 'local-agent/stream')
+    const checkpoints = localAgentEvents(session).filter(e => e.type === 'local-agent/stream')
     expect(checkpoints).toHaveLength(2)
     expect(checkpoints[1]!.data).toMatchObject({ text: 'a'.repeat(99), append: true })
     expect(checkpoints.map(e => e.data.text).join('')).toHaveLength(100)
     writer.update(1, 'text', 'a'.repeat(101))
     writer.finish(1)
     await vi.advanceTimersByTimeAsync(2_000)
-    expect(session.snapshotEvents()).toHaveLength(2)
+    expect(localAgentEvents(session)).toHaveLength(2)
     expect(persist).toHaveBeenCalledTimes(2)
     writer.dispose()
     bus.dispose()
@@ -95,7 +96,7 @@ describe('transient member stream', () => {
     ])
     writer.finish(1)
     expect((await follower.next()).value.removed).toEqual(['1:1:block-0', '1:1:block-1'])
-    expect(session.snapshotEvents().filter(event => event.type === 'local-agent/stream' && event.data.closed)).toHaveLength(2)
+    expect(localAgentEvents(session).filter(event => event.type === 'local-agent/stream' && event.data.closed)).toHaveLength(2)
     abort.abort(); writer.dispose(); bus.dispose()
   })
 
@@ -106,8 +107,8 @@ describe('transient member stream', () => {
     writer.update(1, 'text', 'Partial', { itemId: 'block' })
     writer.update(1, 'text', 'Partial answer', { itemId: 'block' })
     writer.dispose()
-    expect(session.snapshotEvents().at(-1)?.data).toMatchObject({ text: ' answer', append: true })
-    expect(session.snapshotEvents().some(event => event.type === 'local-agent/stream' && event.data.closed)).toBe(false)
+    expect(localAgentEvents(session).at(-1)?.data).toMatchObject({ text: ' answer', append: true })
+    expect(localAgentEvents(session).some(event => event.type === 'local-agent/stream' && event.data.closed)).toBe(false)
     bus.dispose()
   })
 
@@ -118,8 +119,8 @@ describe('transient member stream', () => {
     writer.update(2, 'think', '开头')
     writer.update(2, 'think', '开头之后')
     writer.dispose()
-    expect(session.snapshotEvents().map(e => e.type)).toEqual(['local-agent/stream', 'local-agent/stream'])
-    expect(session.snapshotEvents().at(-1)!.data).toMatchObject({ text: '之后', append: true })
+    expect(localAgentEvents(session).map(e => e.type)).toEqual(['local-agent/stream', 'local-agent/stream'])
+    expect(localAgentEvents(session).at(-1)!.data).toMatchObject({ text: '之后', append: true })
     bus.dispose()
   })
 })

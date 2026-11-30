@@ -209,6 +209,7 @@ describe('sessionStatusFromLegacyPending', () => {
       running: undefined,
       pendingInteraction: { key: 'a:approval', kind: 'approval', sessionId: 'a' },
       completionUnread: false,
+      completionFailed: false,
     })
   })
 

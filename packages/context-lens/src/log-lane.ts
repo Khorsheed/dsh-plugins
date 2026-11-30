@@ -15,9 +15,9 @@
  * `request/header` events means `config` stays `{}` until a header says
  * otherwise, and a missing system prompt never lands in the log, so the system
  * segment stays empty. Main-session logs carry both (`request/header` →
- * config + tools; `system/message` → the rendered prompt as ONE block — the
- * assemble-section attribution is the live lane's upgrade, the log keeps no
- * section names). The lane never invents either.
+ * config + tools; `system/message` → rendered prompt blocks. New hosts carry
+ * `contentIndex` / `noticeIndex` section attribution, preserved as named
+ * fragments; legacy whole-prompt blocks remain unnamed. The lane never invents either.
  *
  * Each `assistant/message` (a settled, usage-carrying response) or
  * `assistant/attempt` (a settled failure) completes one request row.
@@ -25,6 +25,7 @@
  * @module @khorsheed/dsh-context-lens/log-lane
  */
 import { countToolCalls } from './tool-summary.ts'
+import { communityEvent } from './plugin-events.ts'
 import type { MessagesSearchRequest, RequestConfig, RequestUsage, ResponseSummary } from './types.ts'
 import type { CapturedResponse } from './types.ts'
 import type { AssistantStreamRecord } from '@deepseek-ai/dsh-llm'
@@ -323,7 +324,8 @@ export function foldLogRows(
   sink: FoldSink = {},
 ): BuiltLogRequest[] {
   const built: BuiltLogRequest[] = []
-  for (const row of rows) {
+  for (const stored of rows) {
+    const row = communityEvent(stored)
     if (cursor.consumed === 0) cursor.numberedFromStart = row.type === 'session' || row.seq === 0
     cursor.consumed += 1
     if (row.ignorable) continue
@@ -387,9 +389,10 @@ export function foldLogRows(
       }
       case 'system/message':
       case 'developer/message': {
-        const message = fromLogMessage(data['message'])
-        if (message !== undefined) message.sourceTurn = typeof data['turn'] === 'number' ? data['turn'] : cursor.turnHost
-        if (message !== undefined) placeMessage(cursor, row, message)
+        for (const message of systemMessages(data['message'])) {
+          message.sourceTurn = typeof data['turn'] === 'number' ? data['turn'] : cursor.turnHost
+          placeMessage(cursor, row, message)
+        }
         break
       }
       case 'user/message': {
@@ -597,6 +600,58 @@ export function foldLogRows(
     if (row.time !== undefined && row.type !== 'local-agent/stream') cursor.lastEventAt = row.time
   }
   return built
+}
+
+/** One attributed block index in the incremental system-prompt log. */
+interface SystemSectionBlock {
+  name: string
+  state: 'active' | 'retired' | 'notice'
+  index: number
+}
+
+function blockIndex(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : undefined
+}
+
+/** Split incremental system messages by section attribution without losing notice blocks. */
+function systemMessages(raw: unknown): CapturedMessage[] {
+  const whole = fromLogMessage(raw)
+  if (whole === undefined || typeof raw !== 'object' || raw === null) return []
+  const source = (raw as Record<string, unknown>)['source']
+  if (typeof source !== 'object' || source === null) return [whole]
+  const sections = (source as Record<string, unknown>)['sections']
+  if (!Array.isArray(sections) || sections.length === 0) return [whole]
+  const attributed = new Map<number, SystemSectionBlock>()
+  for (const value of sections) {
+    if (typeof value !== 'object' || value === null) continue
+    const section = value as Record<string, unknown>
+    if (typeof section['name'] !== 'string' || section['name'] === '') continue
+    const state = section['state'] === 'active' ? 'active' : section['state'] === 'retired' ? 'retired' : undefined
+    if (state === undefined) continue
+    const notices = Array.isArray(section['noticeIndex']) ? section['noticeIndex'] : []
+    const entries: SystemSectionBlock[] = []
+    if (state === 'active') {
+      const index = blockIndex(section['contentIndex'])
+      if (index !== undefined) entries.push({ name: section['name'], state, index })
+    }
+    for (const value of notices) {
+      const index = blockIndex(value)
+      if (index !== undefined) entries.push({ name: section['name'], state: state === 'retired' ? 'retired' : 'notice', index })
+    }
+    for (const entry of entries) {
+      if (entry.index >= whole.content.length || attributed.has(entry.index)) return [whole]
+      attributed.set(entry.index, entry)
+    }
+  }
+  if (attributed.size === 0) return [whole]
+  return whole.content.map((block, index) => {
+    const section = attributed.get(index)
+    return {
+      ...whole,
+      content: [block],
+      ...section === undefined ? {} : { sourceSection: section.name, sourceState: section.state },
+    }
+  })
 }
 
 /** Apply inclusive endpoints in CURRENT surface order (seq order may differ). */

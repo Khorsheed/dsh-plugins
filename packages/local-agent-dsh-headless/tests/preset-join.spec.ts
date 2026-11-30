@@ -20,9 +20,7 @@ describe('joinSubDshPreset', () => {
   it('joins the roster and reports the preset id', async () => {
     const mount = vi.fn(async () => ({ id: 'eval-lean' }))
     expect(await joinSubDshPreset(ctxWith({ agentPresets: { mount, defaultId: 'eval-lean' } }), agentCtx)).toBe('eval-lean')
-    // No id is passed: the sub-profile's roster declares its own `default`,
-    // which is the one place the scope's preset is written down.
-    expect(mount).toHaveBeenCalledWith(agentCtx)
+    expect(mount).toHaveBeenCalledWith(agentCtx, 'eval-lean')
   })
 
   it('is a no-op without a roster — a rosterless sub-dsh reads the global layer', async () => {
@@ -33,8 +31,14 @@ describe('joinSubDshPreset', () => {
     expect(await joinSubDshPreset(ctxWith({ agentPresets: { defaultId: 'eval-lean' } }), agentCtx)).toBeUndefined()
   })
 
+  it('is a no-op when the registry has no default preset', async () => {
+    const mount = vi.fn(async () => ({ id: 'eval-lean' }))
+    expect(await joinSubDshPreset(ctxWith({ agentPresets: { mount } }), agentCtx)).toBeUndefined()
+    expect(mount).not.toHaveBeenCalled()
+  })
+
   it('propagates a refusal — a sub-dsh told to run a preset never silently runs the global layer', async () => {
-    const roster = { mount: async (): Promise<{ id: string }> => { throw new Error('agent-presets: preset "ghost" not found') } }
+    const roster = { defaultId: 'ghost', mount: async (): Promise<{ id: string }> => { throw new Error('agent-presets: preset "ghost" not found') } }
     await expect(joinSubDshPreset(ctxWith({ agentPresets: roster }), agentCtx)).rejects.toThrow(/not found/)
   })
 })

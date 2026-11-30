@@ -12,6 +12,8 @@
     ]
   },
   "files": [
+    "src/records.ts",
+    "src/client/record-definition.ts",
     "src/client/InviteAgentAction.tsx",
     "src/client/InviteDialog.tsx",
     "src/client/RoomDirectoryBrowser.tsx",

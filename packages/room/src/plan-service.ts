@@ -1,3 +1,5 @@
+import { appendRoomEvent } from './append.ts'
+import { roomEvents } from './records.ts'
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import type { Session } from '@deepseek-ai/dsh-session'
@@ -11,7 +13,7 @@ import { deliveryEnding, interruptedByRestart } from './restart-interrupted.ts'
 import { autoContinueOn } from './restart-continue.ts'
 
 export function readPlan(room: Session): RoomPlan | undefined {
-  const event = room.snapshotEvents().filter(event => event.type === 'room/plan-state').at(-1)
+  const event = roomEvents(room).filter(event => event.type === 'room/plan-state').at(-1)
   return event?.type === 'room/plan-state' ? structuredClone(event.data) : undefined
 }
 
@@ -41,7 +43,7 @@ export class PlanService {
    * restart (the guard's record), and the previous host process's start.
    */
   private restartGuards(room: Session): PlanRestartGuards {
-    const events = room.snapshotEvents()
+    const events = roomEvents(room)
     const state = replay(events)
     const initiator = restartInitiatorMember(this.ctx)
     const member = initiator === undefined ? undefined : state.members.find(entry => entry.childSessionId !== undefined && String(entry.childSessionId) === initiator)
@@ -62,7 +64,7 @@ export class PlanService {
    * @returns the plan with those attempts settled (the same plan when none).
    */
   private syncAttempts(room: Session, plan: RoomPlan): RoomPlan {
-    const events = room.snapshotEvents()
+    const events = roomEvents(room)
     const deliveries = replayDeliveries(events)
     let next = plan
     for (const task of plan.tasks) {
@@ -94,7 +96,7 @@ export class PlanService {
     if (this.recovered.has(room.id)) return
     const current = readPlan(room)
     if (current !== undefined && current.status !== 'completed') {
-      const events = room.snapshotEvents()
+      const events = roomEvents(room)
       const deliveries = replayDeliveries(events)
       // An attempt still `queued` whose delivery was running when the host
       // went away: the restart cut it off after admission.
@@ -107,7 +109,7 @@ export class PlanService {
         if (row?.status === 'running' || row?.status === 'uncertain') { attempt.status = 'running'; attempt.startedAt ??= row.startedAt ?? Date.now() }
       }
       const recovered = this.syncAttempts(room, recoverPlan(admitted, Date.now(), this.restartGuards(room)))
-      room.append('room/plan-state', recovered)
+      appendRoomEvent(room, 'room/plan-state', recovered)
       await this.ctx.sessions.flush(room)
       this.armDeadline(room, recovered)
     }
@@ -115,7 +117,7 @@ export class PlanService {
     if (current !== undefined && current.status !== 'completed') await this.pump(room)
   }
   private async write(room: Session, plan: RoomPlan): Promise<void> {
-    room.append('room/plan-state', plan)
+    appendRoomEvent(room, 'room/plan-state', plan)
     await this.ctx.sessions.flush(room)
     this.armDeadline(room, plan)
   }
@@ -139,7 +141,7 @@ export class PlanService {
     const command = parsePlanCommand(json)
     return this.locked(room, async () => {
       await this.recoverUnlocked(room)
-      const events = room.snapshotEvents()
+      const events = roomEvents(room)
       const state = replay(events)
       const members = new Set(state.members.map(member => memberId(events, member)))
       if (actor.kind !== 'human' && !members.has(actor.memberId)) throw new Error('Calling member left the room')
@@ -161,7 +163,7 @@ export class PlanService {
       const next = changePlan(current, command, { actor, memberIds: members, now: Date.now() })
       const wake = actor.kind === 'human' && coordinator !== undefined && next.status === 'running'
         && ((command.action === 'create' && command.mode === 'execute') || (command.action === 'resume' && (current?.status === 'draft' || next.tasks.length === 0)))
-        ? room.append('room/dispatch', { id: randomUUID(), origin: 'report', reportFor: `goal-start:${next.id}:${command.requestId}`,
+        ? appendRoomEvent(room, 'room/dispatch', { id: randomUUID(), origin: 'report', reportFor: `goal-start:${next.id}:${command.requestId}`,
           targets: [coordinator.name], targetIds: [memberId(events, coordinator)], plan: { goalId: next.id },
           text: `The human authorized execution of goal ${next.id}: ${next.objective}. Read room_read, organize appropriate stages and tasks with room_plan, invite members when useful, and dispatch within the recorded budget. Small work can remain direct. Review submitted evidence before accepting tasks; wait for correlated reports instead of polling.`,
         }) : undefined
@@ -175,14 +177,14 @@ export class PlanService {
   }
   allows(room: Session, dispatchSeq?: number): boolean {
     if (dispatchSeq === undefined) return true
-    const event = room.snapshotEvents().find(event => event.seq === dispatchSeq)
+    const event = roomEvents(room).find(event => event.seq === dispatchSeq)
     if (event?.type !== 'room/dispatch' || event.data.plan === undefined) return true
     const plan = readPlan(room)
     return this.recovered.has(room.id) && plan?.id === event.data.plan.goalId && plan.status === 'running'
   }
   async admitted(room: Session, dispatchSeq?: number): Promise<void> {
     if (dispatchSeq === undefined) return
-    const event = room.snapshotEvents().find(event => event.seq === dispatchSeq)
+    const event = roomEvents(room).find(event => event.seq === dispatchSeq)
     if (event?.type !== 'room/dispatch' || event.data.plan === undefined) return
     const link = event.data.plan
     await this.locked(room, async () => {
@@ -194,7 +196,7 @@ export class PlanService {
   }
   async settled(room: Session, dispatchSeq: number | undefined, outcome: { state: 'done' | 'failed' | 'cancelled'; interrupted?: 'restart'; text?: string; error?: string }): Promise<void> {
     if (dispatchSeq === undefined) return
-    const event = room.snapshotEvents().find(event => event.seq === dispatchSeq)
+    const event = roomEvents(room).find(event => event.seq === dispatchSeq)
     if (event?.type !== 'room/dispatch' || event.data.plan?.taskId === undefined || event.data.plan.attemptId === undefined) return
     const { goalId, taskId, attemptId } = event.data.plan
     await this.locked(room, async () => {
@@ -248,7 +250,7 @@ export class PlanService {
     let plan = readPlan(room)
     if (plan?.status !== 'running') return
     for (const task of readyPlanTasks(plan)) {
-      const events = room.snapshotEvents()
+      const events = roomEvents(room)
       const state = replay(events)
       const owner = state.members.find(member => memberId(events, member) === task.ownerMemberId)
       const coordinator = coordinatorMember(state, events)
@@ -282,7 +284,7 @@ export class PlanService {
         `Accepted dependency results: ${JSON.stringify(dependencyEvidence)}`,
         'Submit your result and evidence with room_plan action submit (taskId, attemptId, evidence: {summary,references,artifacts}, requestId, expectedRevision from room_read). Only the coordinator or human accepts results; do not claim acceptance yourself.',
       ].join('\n')
-      const dispatch = room.append('room/dispatch', { id: dispatchId, origin: 'coordinator', targets: [owner.name], targetIds: [task.ownerMemberId!], text,
+      const dispatch = appendRoomEvent(room, 'room/dispatch', { id: dispatchId, origin: 'coordinator', targets: [owner.name], targetIds: [task.ownerMemberId!], text,
         plan: { goalId: plan.id, taskId: task.id, attemptId },
         ...memberId(events, coordinator) === task.ownerMemberId ? {} : { replyTo: memberId(events, coordinator) },
         ...continues.length === 0 ? {} : { continues },

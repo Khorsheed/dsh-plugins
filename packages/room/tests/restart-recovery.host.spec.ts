@@ -6,6 +6,8 @@
  * and the design's scenarios against the real room service and the core
  * double (run-entry-shim).
  */
+import { appendRoomEvent } from '../src/append.ts'
+import { roomEvents } from '../src/records.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
@@ -57,9 +59,9 @@ function settledRun(id: string, text: string, stopReason: SubagentResult['stopRe
 async function seatCast(bench: Bench): Promise<IncidentCast> {
   const room = bench.ctx.sessions.get(bench.sessionId)!
   for (const name of ['总编排', '地图匠', '剧情师']) await bench.service.invite({ sessionId: bench.sessionId, provider: 'kimi', name })
-  room.append('room/member-updated', { name: '总编排', childSessionId: SessionId('child-coord') })
-  room.append('room/member-updated', { name: '地图匠', childSessionId: SessionId('child-map') })
-  const members = replay(room.snapshotEvents()).members
+  appendRoomEvent(room, 'room/member-updated', { name: '总编排', childSessionId: SessionId('child-coord') })
+  appendRoomEvent(room, 'room/member-updated', { name: '地图匠', childSessionId: SessionId('child-map') })
+  const members = replay(roomEvents(room)).members
   const idOf = (name: string): string => members.find(member => member.name === name)!.id!
   return {
     coordinator: { id: idOf('总编排'), name: '总编排', child: 'child-coord' },
@@ -83,7 +85,7 @@ export async function incidentRoom() {
 }
 
 export const edges = (room: { snapshotEvents(): readonly SessionEvent[] }, id: string): string[] =>
-  room.snapshotEvents().flatMap(event => event.type === 'room/delivery-state' && event.data.id === id ? [event.data.state] : [])
+  roomEvents(room).flatMap(event => event.type === 'room/delivery-state' && event.data.id === id ? [event.data.state] : [])
 
 describe('the incident fixture (R0)', () => {
   it('replays to the shape the incident left behind: the goal stuck paused, task-a\'s attempt uncertain, task-b\'s still queued', async () => {
@@ -94,7 +96,7 @@ describe('the incident fixture (R0)', () => {
       ['task-a', 'pending', ['uncertain']],
       ['task-b', 'running', ['queued']],
     ])
-    const deliveries = replay(room.snapshotEvents()).deliveries!
+    const deliveries = replay(roomEvents(room)).deliveries!
     const status = (id: string) => deliveries.find(row => row.id === id)?.status
     expect(status(seeded.d1530)).toBe('cancelled')
     expect(status(seeded.d1539)).toBe('cancelled')
@@ -111,14 +113,14 @@ describe('the dispatcher hears only the continued round\'s normal report (R3)', 
     const bench = await bootRoom()
     const cast = await seatCast(bench)
     const room = bench.ctx.sessions.get(bench.sessionId)!
-    room.append('room/settings', { reportTiming: 'each', autoContinueAfterRestart: options.autoContinue })
-    const main = replay(room.snapshotEvents()).members.find(member => member.kind === 'main-agent')!
-    const first = room.append('room/dispatch', { id: 'work', origin: 'coordinator', kind: 'task', from: main.id!, replyTo: main.id!,
+    appendRoomEvent(room, 'room/settings', { reportTiming: 'each', autoContinueAfterRestart: options.autoContinue })
+    const main = replay(roomEvents(room)).members.find(member => member.kind === 'main-agent')!
+    const first = appendRoomEvent(room, 'room/dispatch', { id: 'work', origin: 'coordinator', kind: 'task', from: main.id!, replyTo: main.id!,
       targets: [cast.mapper.name], targetIds: [cast.mapper.id], text: '把北岭的地形格子补完' })
     const id = `${first.seq}:${cast.mapper.id}`
-    room.append('room/delivery-state', { id, dispatchSeq: first.seq, memberId: cast.mapper.id, state: 'running' })
-    room.append('room/run-state', { member: cast.mapper.name, runId: id, state: 'running', startedAt: Date.now() - 5_000, executionId: 'exec-1' })
-    const queued = room.append('room/dispatch', { id: 'later', origin: 'human', targets: [cast.mapper.name], targetIds: [cast.mapper.id], text: '顺便把出生点挪到桥头' })
+    appendRoomEvent(room, 'room/delivery-state', { id, dispatchSeq: first.seq, memberId: cast.mapper.id, state: 'running' })
+    appendRoomEvent(room, 'room/run-state', { member: cast.mapper.name, runId: id, state: 'running', startedAt: Date.now() - 5_000, executionId: 'exec-1' })
+    const queued = appendRoomEvent(room, 'room/dispatch', { id: 'later', origin: 'human', targets: [cast.mapper.name], targetIds: [cast.mapper.id], text: '顺便把出生点挪到桥头' })
     bench.stub.seedLedgerRow(cast.mapper.child, { id: 'exec-1', key: id, caller: 'room', status: 'cancelled', interrupted: 'restart' })
     bench.facade.resume.mockImplementation(async (_parent: string, _provider: string, child: string, prompt: readonly { text?: string }[]) =>
       settledRun(child, prompt.some(block => block.text?.includes('先核对') === true) ? '核对过：格子补完了，测试通过' : '出生点挪好了'))
@@ -126,19 +128,19 @@ describe('the dispatcher hears only the continued round\'s normal report (R3)', 
   }
   const access = (bench: Bench) => (bench.service as unknown as { ensureLive(id: SessionId): Promise<unknown> }).ensureLive(bench.sessionId)
   const reports = (room: { snapshotEvents(): readonly SessionEvent[] }) =>
-    room.snapshotEvents().flatMap(event => event.type === 'room/dispatch' && event.data.origin === 'report' ? [event.data] : [])
+    roomEvents(room).flatMap(event => event.type === 'room/dispatch' && event.data.origin === 'report' ? [event.data] : [])
 
   it('auto-continue: nothing reaches the coordinator while the round is cut off; the continuation\'s result arrives once, as the original delivery\'s report', async () => {
     const { bench, room, id, laterId } = await cutOff({ autoContinue: true })
     await access(bench)
     await access(bench)
     await bench.service.engine.idle()
-    const continuation = room.snapshotEvents().find(event => event.type === 'room/dispatch' && event.data.via === 'auto-continue')
+    const continuation = roomEvents(room).find(event => event.type === 'room/dispatch' && event.data.via === 'auto-continue')
     expect(continuation?.data).toMatchObject({ continues: [id] })
     const continuationId = `${continuation!.seq}:${continuation!.type === 'room/dispatch' ? continuation!.data.targetIds![0] : ''}`
     expect(reports(room)).toEqual([expect.objectContaining({ reportFor: continuationId, followUpOf: id, text: '核对过：格子补完了，测试通过' })])
     // The continued round's reply says where it went, as any reported reply does.
-    expect(room.snapshotEvents().find(event => event.type === 'room/speech' && event.data.runId === continuationId)?.data).toMatchObject({ reportedTo: 'dsh' })
+    expect(roomEvents(room).find(event => event.type === 'room/speech' && event.data.runId === continuationId)?.data).toMatchObject({ reportedTo: 'dsh' })
     // The queued message ran after the continuation, on its own (no merge).
     expect(edges(room, laterId)).toEqual(['running', 'done'])
     expect(bench.facade.resume).toHaveBeenCalledTimes(2)
@@ -176,7 +178,7 @@ describe('the incident room after the upgrade (R3, design section G)', () => {
     await access(bench.sessionId)
     await access(bench.sessionId)
     await bench.service.engine.idle()
-    const last = (id: string) => room.snapshotEvents().filter(event => event.type === 'room/delivery-state' && event.data.id === id).at(-1)?.data
+    const last = (id: string) => roomEvents(room).filter(event => event.type === 'room/delivery-state' && event.data.id === id).at(-1)?.data
     // #1580 the human had cancelled in the core: journaled from the core. #1601 never reached the core: retired.
     expect(last(seeded.d1580)).toMatchObject({ state: 'cancelled' })
     expect(last(seeded.d1601)).toMatchObject({ state: 'cancelled', text: OBSOLETE_RESTART_REPORT_TEXT })
@@ -185,7 +187,7 @@ describe('the incident room after the upgrade (R3, design section G)', () => {
     expect(coordinatorKeys).not.toContain(seeded.d1580)
     expect(coordinatorKeys).not.toContain(seeded.d1601)
     // No report written after the seed mentions a restart's unknown outcome or a supersession.
-    const texts = room.snapshotEvents().flatMap(event => event.type === 'room/dispatch' && event.data.origin === 'report' && event.data.releases === undefined ? [event.data.text] : [])
+    const texts = roomEvents(room).flatMap(event => event.type === 'room/dispatch' && event.data.origin === 'report' && event.data.releases === undefined ? [event.data.text] : [])
     expect(texts.filter(text => text === RESTART_UNKNOWN_TEXT || text === SUPERSEDED_BACKLOG_TEXT)).toHaveLength(2) // the two seeded ones, retired
     // 地图匠's legacy 「按没做完处理」 round was continued by the human's 全部继续: no banner entry for it.
     const state = await bench.service.getState({ sessionId: bench.sessionId })
@@ -215,7 +217,7 @@ describe('formal goals after a restart (R4)', () => {
     expect(plan.tasks.map(task => countedAttempts(task).length)).toEqual([0, 0])
     expect(activePlanAttempts(plan)).toEqual([])
     // Nothing opened on its own (an earlier restart's goal), nothing sent to the coordinator.
-    expect(room.snapshotEvents().filter(event => event.type === 'room/dispatch' && event.data.plan?.attemptId !== undefined)).toHaveLength(2)
+    expect(roomEvents(room).filter(event => event.type === 'room/dispatch' && event.data.plan?.attemptId !== undefined)).toHaveLength(2)
   })
 
   it('全部继续 resumes it: a second attempt per task, the started one\'s brief says it was interrupted, and 地图匠 can submit the new attempt (the 5c561cf7 case)', async () => {
@@ -234,7 +236,7 @@ describe('formal goals after a restart (R4)', () => {
     await vi.waitFor(() => expect(readPlan(room)!.tasks.find(task => task.id === 'task-b')!.attempts.at(-1)!.status).toBe('running'))
     const plan = readPlan(room)!
     expect(plan.status).toBe('running')
-    const briefs = room.snapshotEvents().flatMap(event => event.type === 'room/dispatch' && event.data.plan?.attemptId !== undefined && !['attempt-a1', 'attempt-b1'].includes(event.data.plan.attemptId) ? [event.data] : [])
+    const briefs = roomEvents(room).flatMap(event => event.type === 'room/dispatch' && event.data.plan?.attemptId !== undefined && !['attempt-a1', 'attempt-b1'].includes(event.data.plan.attemptId) ? [event.data] : [])
     const forA = briefs.find(entry => entry.plan?.taskId === 'task-a')!
     const forB = briefs.find(entry => entry.plan?.taskId === 'task-b')!
     expect(forA.text).toContain('上一次尝试（attempt-a1）被实例重启打断')
@@ -257,7 +259,7 @@ describe('formal goals after a restart (R4)', () => {
     const bench = await bootRoom()
     const cast = await seatCast(bench)
     const room = bench.ctx.sessions.get(bench.sessionId)!
-    room.append('room/coordinator', { version: 1, memberId: cast.coordinator.id, revision: 1, previousMemberId: '', handoff: '你是协调者。' })
+    appendRoomEvent(room, 'room/coordinator', { version: 1, memberId: cast.coordinator.id, revision: 1, previousMemberId: '', handoff: '你是协调者。' })
     const now = Date.now()
     const plan: RoomPlan = {
       version: 1, id: 'g', revision: 1, objective: '北岭', status: 'running', activeMs: 0, resumedAt: now - 10_000,
@@ -266,12 +268,12 @@ describe('formal goals after a restart (R4)', () => {
         attempts: [{ id: 'att-1', deliveryId: 'att-1-dispatch', number: 1, status: 'running', createdAt: now - 9_000, startedAt: now - 9_000 }] }],
       requests: [],
     }
-    const dispatch = room.append('room/dispatch', { id: 'att-1-dispatch', origin: 'coordinator', targets: [cast.mapper.name], targetIds: [cast.mapper.id], replyTo: cast.coordinator.id,
+    const dispatch = appendRoomEvent(room, 'room/dispatch', { id: 'att-1-dispatch', origin: 'coordinator', targets: [cast.mapper.name], targetIds: [cast.mapper.id], replyTo: cast.coordinator.id,
       text: 'Goal g, task t, attempt att-1.', plan: { goalId: 'g', taskId: 't', attemptId: 'att-1' } })
     const id = `${dispatch.seq}:${cast.mapper.id}`
-    room.append('room/delivery-state', { id, dispatchSeq: dispatch.seq, memberId: cast.mapper.id, state: 'running' })
-    room.append('room/run-state', { member: cast.mapper.name, runId: id, state: 'running', startedAt: now - 9_000, executionId: 'exec-att-1' })
-    room.append('room/plan-state', plan)
+    appendRoomEvent(room, 'room/delivery-state', { id, dispatchSeq: dispatch.seq, memberId: cast.mapper.id, state: 'running' })
+    appendRoomEvent(room, 'room/run-state', { member: cast.mapper.name, runId: id, state: 'running', startedAt: now - 9_000, executionId: 'exec-att-1' })
+    appendRoomEvent(room, 'room/plan-state', plan)
     bench.stub.seedLedgerRow(cast.mapper.child, { id: 'exec-att-1', key: id, caller: 'room', status: 'cancelled', interrupted: 'restart' })
     let release!: () => void
     const open = new Promise<void>(resolve => { release = resolve })
@@ -284,11 +286,11 @@ describe('formal goals after a restart (R4)', () => {
     expect(recovered.status).toBe('running')
     // maxAttemptsPerTask 1, and still a second attempt: the interrupted one does not count.
     expect(recovered.tasks[0]!.attempts.map(attempt => [attempt.number, attempt.status, attempt.interrupted])).toEqual([[1, 'cancelled', 'restart'], [2, 'running', undefined]])
-    const brief = room.snapshotEvents().findLast(event => event.type === 'room/dispatch' && event.data.plan?.taskId === 't')
+    const brief = roomEvents(room).findLast(event => event.type === 'room/dispatch' && event.data.plan?.taskId === 't')
     expect(brief?.type === 'room/dispatch' ? brief.data : undefined).toMatchObject({ continues: [id] })
     expect(brief?.type === 'room/dispatch' ? brief.data.text : '').toContain('上一次尝试（att-1）被实例重启打断')
     // No message reached the coordinator in between.
-    expect(room.snapshotEvents().some(event => event.type === 'room/dispatch' && event.data.origin === 'report')).toBe(false)
+    expect(roomEvents(room).some(event => event.type === 'room/dispatch' && event.data.origin === 'report')).toBe(false)
     // The banner offers nothing: the goal continued the round.
     const state = await bench.service.getState({ sessionId: bench.sessionId })
     if (!state.ok) throw new Error('room unavailable')
@@ -296,7 +298,7 @@ describe('formal goals after a restart (R4)', () => {
 
     // The host dies again during the second attempt: not opened a third time on its own.
     const second = recovered.tasks[0]!.attempts.at(-1)!
-    const secondDispatch = room.snapshotEvents().find(event => event.type === 'room/dispatch' && event.data.id === second.deliveryId)!
+    const secondDispatch = roomEvents(room).find(event => event.type === 'room/dispatch' && event.data.id === second.deliveryId)!
     bench.stub.seedLedgerRow(cast.mapper.child, { id: 'exec-att-2', key: `${secondDispatch.seq}:${cast.mapper.id}`, caller: 'room', status: 'cancelled', interrupted: 'restart' })
     newPlanProcess(bench)
     ;(bench.service.plans as unknown as { recovered: Set<string> }).recovered.clear()

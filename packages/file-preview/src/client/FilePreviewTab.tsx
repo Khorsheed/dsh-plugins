@@ -27,6 +27,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { parseFileAddress, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
+import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
 import { FileTypeIcon } from '@deepseek-ai/dsh-client-ui-primitives'
 import { IconGlobeOutlineMedium, IconRefreshOutlineMedium } from './icons.tsx'
 import {
@@ -168,7 +169,7 @@ export function FilePreviewTab(props: FilePreviewTabProps): ReactNode {
   const { useOpenInApps } = props
   const { tab } = useTabInfo()
   const { signal, navigation } = tab
-  const cwd = useSessions(s => s.byId[sessionId]?.cwd)
+  const cwd = useSessions(s => selectSessionDirectory(s, sessionId))
   const apps = useOpenInApps(value => value)
   const list = useStore(s => s.list)
   const listLoading = useStore(s => s.listLoading)

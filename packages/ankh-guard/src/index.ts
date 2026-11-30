@@ -19,6 +19,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { connect } from 'node:net'
+import { createRequire } from 'node:module'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { ContextFormed } from '@deepseek-ai/dsh-llm'
 // The producer-owned message source (V4): each producer declares its own
@@ -35,7 +36,7 @@ import type {} from '@deepseek-ai/dsh-agent'
 import type { Agent, AgentOptions, AgentRegistry, ResumeAgentOptions } from '@deepseek-ai/dsh-agent'
 import { existsSync, readFileSync, unlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { resolveRepoDir, resolveStateDir, SRC_ARTIFACT_PATTERN } from './defaults.ts'
 import { commitCheckpoint, currentHead, isWorkingTreeClean, resetToCheckpoint } from './git.ts'
 import { listeningPortsForPid } from './processes.ts'
@@ -88,23 +89,38 @@ export interface PresetDerivationSurface {
 
 let presetRegistryProbe: Promise<unknown> | undefined
 
+const presetRegistryRequire = createRequire(import.meta.url)
+
+function missingPresetModule(error: unknown): boolean {
+  const seen = new Set<unknown>()
+  let current = error
+  while (current !== null && current !== undefined && !seen.has(current)) {
+    seen.add(current)
+    const message = (current as { message?: unknown }).message
+    if ((current as { code?: string }).code === 'ERR_MODULE_NOT_FOUND'
+      || (typeof message === 'string' && message.includes('Cannot find package'))) return true
+    current = (current as { cause?: unknown }).cause
+  }
+  return false
+}
+
+function loadCompiledPresetProjection(): Promise<unknown> {
+  const manifest = presetRegistryRequire.resolve('@deepseek-ai/dsh-agent-preset-registry/package.json')
+  return import(pathToFileURL(join(dirname(manifest), 'lib/types/session.js')).href)
+}
+
 /**
- * Resolve the preset-registry module by name. The 0.1.7-rc.1 host renamed
- * `@deepseek-ai/dsh-agent-presets` to `@deepseek-ai/dsh-agent-preset-registry`
- * (the resolve/mount/livePresetMounts/agentPresetProjectionDefinition API
- * carried over); 0.1.5/0.1.6 hosts install only the old name, and a host
- * without preset composition installs neither — `null`, and the derivation
- * then receives `{}`, the established no-preset degrade (the resume falls
- * back to the deployment's default preset). A STATIC import of either name is
- * a module-resolution failure at load on hosts installing only the other —
- * pack-dist strips `dependencies`, so the specifier resolves against the
- * host's install tree. Both specifiers stay static string literals so tsdown
- * externalizes them and tsc type-checks them.
+ * Resolve the registry root first, then the legacy name when it is absent.
+ * If the root's transitive Loader/Settings imports are incompatible, use the
+ * compiled pure projection shipped in that package; never import its TypeScript
+ * source through Node. Missing modules retain the no-preset degrade.
  * @returns the module namespace, or null when neither name resolves.
  */
 export function loadPresetRegistry(): Promise<unknown> {
   presetRegistryProbe ??= import('@deepseek-ai/dsh-agent-preset-registry')
-    .catch((): unknown => import('@deepseek-ai/dsh-agent-presets'))
+    .catch((error: unknown) => missingPresetModule(error)
+      ? import('@deepseek-ai/dsh-agent-presets')
+      : loadCompiledPresetProjection())
     .catch((): null => null)
   return presetRegistryProbe
 }
