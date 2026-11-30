@@ -377,7 +377,8 @@ export class LibraryServiceAssess extends LibraryServicePages {
     if ('error' in project) return project
     const assessment = this.store.readAssessment(project.value.id, request.assessmentId)
     const question = assessment?.questions?.find(candidate => candidate.id === request.questionId)
-    if (question?.kind !== 'free' && !(question?.kind === 'fill' && request.content.kind === 'handwriting')) return refuse('invalid', 'only free-response answers and handwritten fill answers are revisable')
+    if (question === undefined || (question.kind === 'choice' && request.content.kind !== 'text')) return refuse('invalid', 'choice answers are text; fill and free answers are text or handwriting')
+    if (question.kind === 'choice' && (request.content.kind !== 'text' || !(question.options ?? []).includes(request.content.text))) return refuse('invalid', 'a choice answer must be one of the stored options')
     if (request.content.kind === 'handwriting' && !['image/png', 'image/jpeg', 'image/webp'].includes(request.content.attachment.mediaType)) return refuse('invalid', 'a handwriting preview must be PNG, JPEG or WebP')
     return await this.mutate(project.value.id, () => {
       signal?.throwIfAborted()

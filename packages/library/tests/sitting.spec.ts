@@ -160,6 +160,8 @@ describe('persistent quiz sittings', () => {
       },
     })).quiz.id
     unwrap(await service.putSittingAnswer({ projectId, assessmentId: fillQuizId, questionId: 'f1', content: handwriting }))
+    unwrap(await service.putSittingAnswer({ projectId, assessmentId: fillQuizId, questionId: 'f2', content: { kind: 'text', text: '4' } }))
+    unwrap(await service.putSittingAnswer({ projectId, assessmentId: fillQuizId, questionId: 'f3', content: { kind: 'text', text: 'B' } }))
     const local = [verdict('f2', 'self'), verdict('f3', 'self')]
     const pending = await service.finishSitting({ projectId, assessmentId: fillQuizId, verdicts: local })
     expect(!pending.ok && pending.error).toBe('review-required')
@@ -169,7 +171,8 @@ describe('persistent quiz sittings', () => {
     const settled = unwrap(await service.finishSitting({ projectId, assessmentId: fillQuizId, verdicts: local }))
     expect(settled.attempt.verdicts.find(item => item.task === 'f1')?.by).toBe('llm')
     expect(settled.attempt.answers?.f1?.content).toEqual(handwriting)
-    expect(settled.attempt.answers?.f2).toBeUndefined()
+    expect(settled.attempt.answers?.f2?.content).toEqual({ kind: 'text', text: '4' })
+    expect(settled.attempt.answers?.f3?.content).toEqual({ kind: 'text', text: 'B' })
     expect(service.store.readAttempts(projectId)).toHaveLength(1)
   })
 
@@ -203,8 +206,8 @@ describe('persistent quiz sittings', () => {
     expect(saved.answer.content).toMatchObject({ attachment: { mediaType: 'image/webp' } })
   })
 
-  it('refuses choice answers and incomplete handwriting documents', async () => {
-    const choice = await service.putSittingAnswer({ projectId, assessmentId: quizId, questionId: 'q2', content: { kind: 'text', text: 'B' } })
+  it('refuses handwritten choice answers and incomplete handwriting documents', async () => {
+    const choice = await service.putSittingAnswer({ projectId, assessmentId: quizId, questionId: 'q2', content: handwriting })
     expect(!choice.ok && choice.error).toBe('invalid')
     const broken = await service.putSittingAnswer({ projectId, assessmentId: quizId, questionId: 'q1', content: { ...handwriting, document: { version: 1 } } })
     expect(!broken.ok && broken.error).toBe('invalid')

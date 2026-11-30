@@ -104,6 +104,7 @@ describe('QuizView 交卷 with questions still unsubmitted', () => {
     const { primeConversation } = mount()
     await screen.findByText('q1 的题干')
     fireEvent.click(screen.getByText('乙选项'))
+    await screen.findByText('章节考 1/3')
     const [box2] = screen.getAllByRole('textbox')
     fireEvent.change(box2!, { target: { value: '写好了还没交' } })
     expect(screen.queryByText('还有 2 题没提交：')).toBeNull()
@@ -139,7 +140,7 @@ describe('QuizView 交卷 with questions still unsubmitted', () => {
     fireEvent.change(box2!, { target: { value: '甲' } })
     fireEvent.change(box3!, { target: { value: '乙' } })
     for (const button of screen.getAllByText('提交')) fireEvent.click(button)
-    expect(screen.queryByRole('status')).toBeNull()
+    await waitFor(() => { expect(screen.queryByRole('status')).toBeNull() })
     expect(document.querySelectorAll('[data-pending="true"]')).toHaveLength(0)
   })
 })
@@ -153,7 +154,7 @@ describe('QuizView 改答案', () => {
     fireEvent.change(box2!, { target: { value: '第一版' } })
     fireEvent.click(screen.getAllByText('提交')[0]!)
     // Only q2 (open, submitted) carries the edit — not the judged choice.
-    expect(screen.getAllByText('改答案')).toHaveLength(1)
+    expect(await screen.findAllByText('改答案')).toHaveLength(1)
     fireEvent.click(screen.getByText('改答案'))
     const reopened = screen.getAllByRole('textbox')[0] as HTMLTextAreaElement
     expect(reopened.disabled).toBe(false)
@@ -169,7 +170,7 @@ describe('QuizView 改答案', () => {
     fireEvent.change(box2!, { target: { value: '甲' } })
     fireEvent.change(box3!, { target: { value: '乙' } })
     for (const button of screen.getAllByText('提交')) fireEvent.click(button)
-    expect(screen.getAllByText('改答案')).toHaveLength(2)
+    expect(await screen.findAllByText('改答案')).toHaveLength(2)
     fireEvent.click(screen.getByText('交卷'))
     expect(primeConversation).toHaveBeenCalledOnce()
     expect(screen.queryByText('改答案')).toBeNull()
@@ -183,6 +184,7 @@ describe('QuizView 改答案', () => {
     fireEvent.change(box2!, { target: { value: '甲' } })
     fireEvent.change(box3!, { target: { value: '乙' } })
     for (const button of screen.getAllByText('提交')) fireEvent.click(button)
+    expect(await screen.findAllByText('改答案')).toHaveLength(2)
     fireEvent.click(screen.getByText('交卷'))
     first.unmount()
 
@@ -275,6 +277,55 @@ describe('QuizView reconciliation with a graded sitting', () => {
   })
 })
 
+
+describe('QuizView cross-device typed answers', () => {
+  const typedQuestions = [
+    question('q1', 'choice', { options: ['甲选项', '乙选项'] }),
+    question('q2', 'fill'),
+    question('q3', 'free'),
+  ]
+  const answer = (text: string): LibrarySitting['answers'][string] => ({
+    revision: 1, submittedAt: '2026-01-02T00:00:00.000Z', content: { kind: 'text', text },
+  })
+
+  it('saves choice, fill and free answers to the host when they are submitted', async () => {
+    const { saveSittingAnswer } = mount(typedQuestions)
+    await screen.findByText('q1 的题干')
+    fireEvent.click(screen.getByText('乙选项'))
+    await waitFor(() => { expect(saveSittingAnswer).toHaveBeenCalledWith('p1', 'quiz-1', 'q1', { kind: 'text', text: '乙选项' }, expect.any(AbortSignal)) })
+
+    const fill = within(document.querySelector('[data-question="q2"]')!)
+    fireEvent.change(fill.getByRole('textbox'), { target: { value: '乙选项' } })
+    fireEvent.click(fill.getByRole('button', { name: '提交', exact: true }))
+    await waitFor(() => { expect(saveSittingAnswer).toHaveBeenCalledWith('p1', 'quiz-1', 'q2', { kind: 'text', text: '乙选项' }, expect.any(AbortSignal)) })
+
+    const free = within(document.querySelector('[data-question="q3"]')!)
+    fireEvent.change(free.getByRole('textbox'), { target: { value: '推导过程' } })
+    fireEvent.click(free.getByRole('button', { name: '提交', exact: true }))
+    await waitFor(() => { expect(saveSittingAnswer).toHaveBeenCalledWith('p1', 'quiz-1', 'q3', { kind: 'text', text: '推导过程' }, expect.any(AbortSignal)) })
+  })
+
+  it('restores another device\'s choice and fill answers with their local judgments', async () => {
+    const options: { sitting?: LibrarySitting } = {}
+    const { finishSitting, putAttempt, primeConversation } = mount(typedQuestions.slice(0, 2), options)
+    await screen.findByText('章节考 0/2')
+    options.sitting = {
+      assessmentId: 'quiz-1', updatedAt: '2026-01-02T00:00:00.000Z',
+      answers: { q1: answer('乙选项'), q2: answer('乙选项') },
+    }
+
+    expect(await screen.findByText('章节考 2/2', undefined, { timeout: 5000 })).toBeTruthy()
+    const choice = within(document.querySelector('[data-question="q1"]')!)
+    expect((choice.getByRole('button', { name: /乙选项/ }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('乙选项')
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).disabled).toBe(true)
+    expect(screen.getAllByText('答对了')).toHaveLength(2)
+    fireEvent.click(screen.getByText('交卷'))
+    await waitFor(() => { expect(finishSitting).toHaveBeenCalledOnce() })
+    expect(putAttempt).not.toHaveBeenCalled()
+    expect(primeConversation).not.toHaveBeenCalled()
+  })
+})
 
 function draw(svg: SVGSVGElement): void {
   Object.defineProperty(svg, 'getBoundingClientRect', { value: () => ({ left: 0, top: 0, width: 960, height: 600, right: 960, bottom: 600, x: 0, y: 0, toJSON: () => ({}) }) })

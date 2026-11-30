@@ -1,8 +1,8 @@
 /**
  * Quiz drafts: the learner's in-progress answers survive leaving the paper
  * (back to the station, a closed sidebar, a reload). Stored in localStorage
- * per quiz id — a draft is local by definition (never ledgered until 交卷),
- * so no host write is involved; the entry clears when the sitting lands.
+ * per quiz id as the local cache of the host Sitting plus unsubmitted edits;
+ * the entry clears when the sitting settles.
  *
  * @module @khorsheed/dsh-library/client/quiz-drafts
  */
