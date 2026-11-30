@@ -1327,7 +1327,8 @@ function ReaderPaneBody(props: ReaderPaneProps): ReactNode {
         if (!extracted.ok) continue
         await props.storeEntryBody({
           entryId: entry.id,
-          url,
+          url: stored.value.entryUrl ?? entry.link ?? url,
+          fetchedUrl: url,
           html: extracted.html,
           // The map rides the body's identity: a re-extraction of the same
           // payload keeps it, a changed body retires it in the same commit.
@@ -2368,7 +2369,8 @@ function ReaderPaneBody(props: ReaderPaneProps): ReactNode {
       }
       const stored = await props.storeEntryBody({
         entryId,
-        url: finalUrl,
+        url: link,
+        fetchedUrl: finalUrl,
         html: extracted.html,
         bodyHash: translationHash(extracted.html),
         // The article's own title/excerpt: a link saved behind a wall has only

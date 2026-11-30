@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { classifyFetchFailure, classifyPayload, crossOriginRetarget, inspectPreview, MIN_PREVIEW_TEXT_CHARS, normalizeUrl } from '../src/service.ts'
-import { arxivHtmlUrl, arxivLink } from '../src/arxiv.ts'
+import { arxivAbsUrl, arxivHtmlUrl, arxivLink } from '../src/arxiv.ts'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -151,18 +151,50 @@ describe('state document', () => {
       + '<p>Both individuals and organizations that work with arXivLabs have embraced and accepted our values of openness, community, excellence, and user data privacy. arXiv is committed to these values and only works with partners that adhere to them.</p> '
       + '<p>Have an idea for a project that will add value for arXiv\'s community? <a href="https://info.arxiv.org/labs/index.html"><strong>Learn more about arXivLabs</strong></a>.</p>'
     const future = '2027-01-01T00:00:00.000Z'
-    const body = (html: string, url: string) => ({ html, fetchedAt: '2026-11-30T08:00:00.000Z', expiresAt: future, url })
+    const body = (html: string, url: string, fetchedUrl?: string) => ({ html, fetchedAt: '2026-11-30T08:00:00.000Z', expiresAt: future, url, ...(fetchedUrl === undefined ? {} : { fetchedUrl }) })
     const doc = normalizeStateDoc({
       sources: [],
       annotations: {
         bad: { body: body(labs, 'https://arxiv.org/abs/2611.35539') },
-        paper: { body: body(`<p>The paper's actual abstract, which is long enough to be a cached body and deliberately mentions arXivLabs.</p>${labs}`, 'https://arxiv.org/abs/2611.35539') },
+        paper: { body: { ...body(`<p>The paper's actual abstract, which is long enough to be a cached body and deliberately mentions arXivLabs.</p>${labs}`, 'https://arxiv.org/abs/2611.35539', 'https://arxiv.org/abs/2611.35539'), cacheVersion: 2 } },
         otherSite: { body: body(labs, 'https://example.com/abs/2611.35539') },
       },
     })
     expect(doc.annotations?.bad?.body?.expiresAt).toBe('1970-01-01T00:00:00.000Z')
     expect(doc.annotations?.paper?.body?.expiresAt).toBe(future)
     expect(doc.annotations?.otherSite?.body?.expiresAt).toBe(future)
+  })
+
+  it('keeps a legacy arxiv abstract stale until a current body is written', () => {
+    const future = '2027-01-01T00:00:00.000Z'
+    const abs = 'https://arxiv.org/abs/2611.35423'
+    const html = 'https://arxiv.org/html/2611.35423v1'
+    const body = (cacheVersion?: number, fetchedUrl?: string) => ({
+      html: '<p>A real paper body that is long enough to cache.</p>',
+      fetchedAt: '2026-11-30T08:00:00.000Z',
+      expiresAt: future,
+      url: abs,
+      ...(cacheVersion === undefined ? {} : { cacheVersion }),
+      ...(fetchedUrl === undefined ? {} : { fetchedUrl }),
+    })
+    const input = {
+      sources: [],
+      annotations: {
+        legacy: { body: body() },
+        upgraded: { body: body(2, html) },
+        fallback: { body: body(2, abs) },
+        feedProvided: { body: body(2) },
+      },
+    }
+    const once = normalizeStateDoc(input)
+    const twice = normalizeStateDoc(once)
+    expect(twice.annotations?.legacy?.body?.expiresAt).toBe('1970-01-01T00:00:00.000Z')
+    expect(twice.annotations?.upgraded?.body?.expiresAt).toBe(future)
+    expect(twice.annotations?.upgraded?.body?.fetchedUrl).toBe(html)
+    expect(twice.annotations?.upgraded?.body?.cacheVersion).toBe(2)
+    expect(twice.annotations?.fallback?.body?.expiresAt).toBe(future)
+    expect(twice.annotations?.feedProvided?.body?.expiresAt).toBe(future)
+    expect(twice.annotations?.feedProvided?.body?.fetchedUrl).toBeUndefined()
   })
 
   it('drops sources that are not identifiable, keeps the rest', () => {
@@ -608,6 +640,18 @@ describe('arxiv links', () => {
     // Already the HTML version: no rewrite, no loop.
     expect(arxivHtmlUrl('https://arxiv.org/html/2604.03147v1')).toBeUndefined()
     expect(arxivHtmlUrl('https://example.com/abs/2604.03147')).toBeUndefined()
+  })
+
+  it('uses the feed guid version only when it names the same paper', () => {
+    const abs = 'https://arxiv.org/abs/2611.35423'
+    expect(arxivHtmlUrl(abs, 'oai:arXiv.org:2611.35423v1')).toBe('https://arxiv.org/html/2611.35423v1')
+    expect(arxivHtmlUrl(abs, 'https://arxiv.org/abs/2611.35423v3')).toBe('https://arxiv.org/html/2611.35423v3')
+    // A malformed or different-paper guid must not redirect the fetch.
+    expect(arxivHtmlUrl(abs, 'oai:arXiv.org:2611.99999v2')).toBe('https://arxiv.org/html/2611.35423')
+    expect(arxivHtmlUrl(abs, 'not-a-guid')).toBe('https://arxiv.org/html/2611.35423')
+    expect(arxivAbsUrl(abs, 'oai:arXiv.org:2611.35423v1')).toBe('https://arxiv.org/abs/2611.35423v1')
+    expect(arxivAbsUrl('https://arxiv.org/pdf/2611.35423v1.pdf', 'oai:arXiv.org:2611.35423v1')).toBe('https://arxiv.org/abs/2611.35423v1')
+    expect(arxivAbsUrl(abs, 'oai:arXiv.org:2611.99999v2')).toBe(abs)
   })
 })
 

@@ -125,6 +125,7 @@ export class ReaderRemoteService extends TypertRemoteService<ReaderRemoteConfig>
     url?: string
     raw?: string
     rawFile?: string
+    entryUrl?: string
     truncated?: boolean
     error?: string
   }> {
@@ -146,6 +147,7 @@ export class ReaderRemoteService extends TypertRemoteService<ReaderRemoteConfig>
   storeEntryBody(request: {
     entryId: string
     url: string
+    fetchedUrl?: string
     html: string
     truncated?: boolean
     scriptFigures?: number
@@ -166,7 +168,7 @@ export class ReaderRemoteService extends TypertRemoteService<ReaderRemoteConfig>
 
   /** A stored raw payload, so the browser can extract it later. */
   @Remote('getRawBody')
-  getRawBody(request: { entryId: string }): Promise<{ entryId: string; raw?: string; url?: string; truncated?: boolean; error?: string }> {
+  getRawBody(request: { entryId: string }): Promise<{ entryId: string; raw?: string; url?: string; entryUrl?: string; truncated?: boolean; error?: string }> {
     return this.core.getRawBody(request)
   }
 

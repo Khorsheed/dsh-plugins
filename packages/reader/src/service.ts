@@ -56,6 +56,7 @@ import {
   DEFAULT_CACHE_POLICY,
   DEFAULT_TRANSLATION_BUDGET_CHARS,
   INLINE_BODY_MAX_CHARS,
+  READER_BODY_CACHE_VERSION,
   TRANSLATION_STORAGE_VERSION,
   type ReaderAddFailure,
   type ReaderAddOutcome,
@@ -88,7 +89,7 @@ import {
   type MediaCardStatus,
 } from './types.ts'
 import { delayUntilNext, isCatchUpDue } from './schedule.ts'
-import { arxivHtmlUrl } from './arxiv.ts'
+import { arxivAbsUrl, arxivHtmlUrl } from './arxiv.ts'
 import { DocumentFetch, type DocumentFetchLimits } from './document-fetch.ts'
 import { fetchImageBytes, ImageFetchCache } from './image-fetch.ts'
 import { resolveLink, type LinkResolution, type ResolverFetch } from './link-resolvers.ts'
@@ -741,7 +742,7 @@ export class ReaderService {
   async fetchEntryBody(request: {
     entryId: string
     url: string
-  }): Promise<{ entryId: string; url?: string; raw?: string; truncated?: boolean; error?: string }> {
+  }): Promise<{ entryId: string; url?: string; entryUrl?: string; raw?: string; truncated?: boolean; error?: string }> {
     const url = normalizeUrl(request.url)
     if (url === undefined) {
       await this.recordFetchFailure(request.entryId, 'invalid-url')
@@ -749,12 +750,29 @@ export class ReaderService {
     }
     await this.markFetching(request.entryId)
     try {
-      const fetched = await this.fetchFollowing(url)
+      // RSS links carry no version, while arXiv's OAI guid carries the exact
+      // one. Prefer that HTML version; only a bare 404 means "no HTML version"
+      // and permits the abstract-page fallback (the same rule as addSource).
+      const guid = request.entryId.startsWith('g:') ? request.entryId.slice(2) : undefined
+      const upgrade = arxivHtmlUrl(url, guid)
+      // HTML and its 404 fallback name the SAME version; an input already at
+      // /html/ is fetched as itself. entryUrl stays the publisher's cache key.
+      const fallback = upgrade === undefined ? url : (arxivAbsUrl(url, guid) ?? url)
+      let target = upgrade ?? fallback
+      let fetched: FetchOutcome
+      try {
+        fetched = await this.fetchFollowing(target)
+      } catch (error) {
+        if (upgrade !== undefined && isNoHtmlVersion(error)) {
+          target = fallback
+          fetched = await this.fetchFollowing(target)
+        } else throw error
+      }
       // A bot challenge answers 200 with its own little page (mp.weixin.qq.com's
       // 「环境异常」, for one): extracted, it would be stored as the article.
       // Record it as the refusal it is, so the browser half can escalate to a
       // rendered fetch instead of showing the challenge text as the body.
-      const wall = inspectPreview(fetched.raw, fetched.url, url)
+      const wall = inspectPreview(fetched.raw, fetched.url, target)
       if (wall?.code === 'blocked') {
         await this.recordFetchFailure(request.entryId, wall.message, wall.code)
         return { entryId: request.entryId, error: wall.message }
@@ -762,10 +780,11 @@ export class ReaderService {
       // The raw payload is written to disk BEFORE the caller gets it, so a
       // browser that goes away mid-request does not cost the reader the
       // download: the next visit finds the stored payload and extracts it.
-      const rawFile = await this.storeRaw(request.entryId, fetched.raw, fetched.url, fetched.truncated)
+      const rawFile = await this.storeRaw(request.entryId, fetched.raw, fetched.url, fetched.truncated, url)
       return {
         entryId: request.entryId,
         url: fetched.url,
+        entryUrl: url,
         raw: fetched.raw,
         ...(rawFile === undefined ? {} : { rawFile }),
         ...(fetched.truncated ? { truncated: true } : {}),
@@ -861,7 +880,7 @@ export class ReaderService {
    * @param request - the entry whose payload is wanted.
    * @returns the payload, or why there is none.
    */
-  async getRawBody(request: { entryId: string }): Promise<{ entryId: string; raw?: string; url?: string; truncated?: boolean; error?: string }> {
+  async getRawBody(request: { entryId: string }): Promise<{ entryId: string; raw?: string; url?: string; entryUrl?: string; truncated?: boolean; error?: string }> {
     const doc = await this.currentDoc()
     const annotation = doc.annotations?.[request.entryId]
     const file = annotation?.fetch?.state === 'raw' ? annotation.fetch.rawFile : undefined
@@ -872,6 +891,7 @@ export class ReaderService {
       entryId: request.entryId,
       raw,
       ...(annotation?.fetch?.url === undefined ? {} : { url: annotation.fetch.url }),
+      ...(annotation?.fetch?.entryUrl === undefined ? {} : { entryUrl: annotation.fetch.entryUrl }),
       ...(annotation?.fetch?.truncated === true ? { truncated: true } : {}),
     }
   }
@@ -891,7 +911,7 @@ export class ReaderService {
    * @param raw - the payload.
    * @returns the file name, or `undefined` when the deployment has no fs.
    */
-  private async storeRaw(entryId: string, raw: string, url: string, truncated: boolean): Promise<string | undefined> {
+  private async storeRaw(entryId: string, raw: string, url: string, truncated: boolean, entryUrl: string): Promise<string | undefined> {
     if (!this.store.available) return undefined
     const file = this.store.writeBody(`${entryId}#raw`, raw)
     await this.commit(current => ({
@@ -905,9 +925,10 @@ export class ReaderService {
             at: new Date().toISOString(),
             rawFile: file,
             chars: raw.length,
-            // The URL and the cap flag travel with the payload: the extraction
-            // pass needs both, and it runs in a browser that never saw the fetch.
+            // The document URL drives extraction; the entry URL is the cache
+            // identity after an /abs/ → /html/ upgrade. Both survive the page.
             url,
+            entryUrl,
             ...(truncated ? { truncated: true } : {}),
           },
         },
@@ -929,6 +950,8 @@ export class ReaderService {
   async storeEntryBody(request: {
     entryId: string
     url: string
+    /** Actual document URL after an optional HTML upgrade; absent on legacy/feed bodies. */
+    fetchedUrl?: string
     html: string
     truncated?: boolean
     scriptFigures?: number
@@ -964,6 +987,8 @@ export class ReaderService {
         ? new Date(now.getTime() + 100 * 365 * 24 * 60 * 60 * 1000).toISOString()
         : new Date(now.getTime() + ttlHours * 60 * 60 * 1000).toISOString(),
       url: request.url,
+      cacheVersion: READER_BODY_CACHE_VERSION,
+      ...(request.fetchedUrl === undefined ? {} : { fetchedUrl: request.fetchedUrl }),
       ...(request.truncated === true ? { truncated: true } : {}),
       // An explicit zero is stored (it says "counted, none" — the remount
       // would otherwise fall back to the entry's stale load-time count and

@@ -174,7 +174,10 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     onPhase?.('storing')
     const stored = await remote.storeEntryBody({
       entryId,
-      url: value.url,
+      // The RSS/saved-link URL is the cache identity; the upgraded document URL
+      // stays separate so relative resources still resolve against the HTML page.
+      url: value.entryUrl ?? value.url,
+      fetchedUrl: value.url,
       html: extracted.html,
       // The entry's translation map is keyed to the body's hash: a refetch that
       // changes the body retires the map in the same commit.

@@ -346,6 +346,92 @@ describe('an arxiv link is upgraded to the official HTML version', () => {
   })
 })
 
+describe('an arxiv feed entry is upgraded to its guid-versioned HTML', () => {
+  const PAGE = `<article><p>${'正文。'.repeat(200)}</p></article>`
+  const entryId = 'g:oai:arXiv.org:2611.35423v1'
+  const abs = 'https://arxiv.org/abs/2611.35423'
+  const versionedAbs = 'https://arxiv.org/abs/2611.35423v1'
+  const html = 'https://arxiv.org/html/2611.35423v1'
+
+  it('fetches the guid version and keeps the entry URL as the cache identity', async () => {
+    const requested: string[] = []
+    const ctx = await bootWithWeb(async ({ url }: { url: string }) => {
+      requested.push(url)
+      return { url, statusCode: 200, body: { kind: 'html' as const, content: PAGE }, truncated: false }
+    })
+    const service = ctx.get('reader') as ReaderService
+    const fetched = await service.fetchEntryBody({ entryId, url: abs })
+    expect(fetched).toMatchObject({ url: html, entryUrl: abs })
+    expect(requested).toEqual([html])
+    expect(await service.getRawBody({ entryId })).toMatchObject({ url: html, entryUrl: abs })
+    const fullText = `<p>${'full paper text '.repeat(20_000)}</p>`
+    await service.storeEntryBody({ entryId, url: abs, fetchedUrl: html, html: fullText })
+    // >256 KiB: the file-backed path must ALSO match by the RSS URL.
+    expect(await service.getEntryBody({ entryId, url: abs })).toMatchObject({ fresh: true, html: fullText })
+    expect(await service.getEntryBody({ entryId, url: abs })).toMatchObject({ fresh: true, html: fullText })
+    expect(await service.getRawBody({ entryId })).toMatchObject({ error: 'no stored payload' })
+  })
+
+  it('falls back to the abstract only when the versioned HTML is absent (404)', async () => {
+    const requested: string[] = []
+    const ctx = await bootWithWeb(async ({ url }: { url: string }) => {
+      requested.push(url)
+      if (url.includes('/html/')) return { url, statusCode: 404, body: { kind: 'html' as const, content: 'no html' }, truncated: false }
+      return { url, statusCode: 200, body: { kind: 'html' as const, content: PAGE }, truncated: false }
+    })
+    const service = ctx.get('reader') as ReaderService
+    const fetched = await service.fetchEntryBody({ entryId, url: abs })
+    expect(fetched).toMatchObject({ url: versionedAbs, entryUrl: abs })
+    expect(requested).toEqual([html, versionedAbs])
+  })
+
+  it('fetches an existing HTML entry directly, never downgraded to the abstract', async () => {
+    const requested: string[] = []
+    const ctx = await bootWithWeb(async ({ url }: { url: string }) => {
+      requested.push(url)
+      return { url, statusCode: 200, body: { kind: 'html' as const, content: PAGE }, truncated: false }
+    })
+    const service = ctx.get('reader') as ReaderService
+    const fetched = await service.fetchEntryBody({ entryId, url: html })
+    expect(fetched).toMatchObject({ url: html, entryUrl: html })
+    expect(requested).toEqual([html])
+  })
+
+  it('does not fall back to the abstract when an existing HTML entry is 404', async () => {
+    const requested: string[] = []
+    const ctx = await bootWithWeb(async ({ url }: { url: string }) => {
+      requested.push(url)
+      return { url, statusCode: 404, body: { kind: 'html' as const, content: 'no html' }, truncated: false }
+    })
+    const service = ctx.get('reader') as ReaderService
+    const fetched = await service.fetchEntryBody({ entryId, url: html })
+    expect(fetched.error).toContain('404')
+    expect(requested).toEqual([html])
+  })
+
+  it('keeps a feed-provided body current without inventing a fetched URL', async () => {
+    const ctx = await bootWithWeb(async ({ url }: { url: string }) => ({
+      url, statusCode: 200, body: { kind: 'html' as const, content: PAGE }, truncated: false,
+    }))
+    const service = ctx.get('reader') as ReaderService
+    await service.storeEntryBody({ entryId, url: abs, html: '<p>the feed published this body</p>' })
+    expect(await service.getEntryBody({ entryId, url: abs })).toMatchObject({ fresh: true, html: '<p>the feed published this body</p>' })
+    expect(await service.getEntryBody({ entryId, url: abs })).toMatchObject({ fresh: true, html: '<p>the feed published this body</p>' })
+  })
+
+  it('does not hide an HTML refusal behind the abstract page', async () => {
+    const requested: string[] = []
+    const ctx = await bootWithWeb(async ({ url }: { url: string }) => {
+      requested.push(url)
+      return { url, statusCode: 403, body: { kind: 'html' as const, content: 'refused' }, truncated: false }
+    })
+    const service = ctx.get('reader') as ReaderService
+    const fetched = await service.fetchEntryBody({ entryId, url: abs })
+    expect(fetched.error).toContain('403')
+    expect(requested).toEqual([html])
+  })
+})
+
 describe('a DOI link is resolved to its arXiv version', () => {const PAGE = `<article><p>${'正文。'.repeat(200)}</p></article>`
   const CROSSREF_GO = JSON.stringify({
     status: 'ok',

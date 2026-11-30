@@ -73,10 +73,28 @@ export function arxivLink(url: string): ArxivLink | undefined {
  * a 404 as "no upgrade", not as a failure of the link.
  *
  * @param url - the pasted arXiv URL.
+ * @param guid - optional feed guid, used to preserve the entry's declared version.
  * @returns the HTML version's URL, or `undefined`.
  */
-export function arxivHtmlUrl(url: string): string | undefined {
+export function arxivHtmlUrl(url: string, guid?: string): string | undefined {
   const link = arxivLink(url)
   if (link === undefined || link.kind === 'html') return undefined
-  return `https://arxiv.org/html/${link.id}`
+  return `https://arxiv.org/html/${arxivGuidVersion(guid, link.id) ?? link.id}`
+}
+
+/** The abstract page for the SAME selected version used by {@link arxivHtmlUrl}. */
+export function arxivAbsUrl(url: string, guid?: string): string | undefined {
+  const link = arxivLink(url)
+  if (link === undefined) return undefined
+  return `https://arxiv.org/abs/${arxivGuidVersion(guid, link.id) ?? link.id}`
+}
+
+/** A guid's version, only when it names the SAME paper as the entry link. */
+function arxivGuidVersion(guid: string | undefined, linkId: string): string | undefined {
+  if (guid === undefined) return undefined
+  const value = guid.trim()
+  const oai = /^oai:arxiv\.org:(.+)$/i.exec(value)?.[1]
+  const candidate = oai ?? arxivLink(value)?.id
+  if (candidate === undefined || !isArxivId(candidate)) return undefined
+  return candidate.replace(/v\d+$/, '') === linkId.replace(/v\d+$/, '') ? candidate : undefined
 }

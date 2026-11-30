@@ -221,6 +221,8 @@ export interface ReaderEntryFetchRecord {
   readonly chars?: number
   /** Where the payload came from, so an edited URL is detectable. */
   readonly url?: string
+  /** The entry's own URL (its cache identity), when an upgrade fetched a different document URL. */
+  readonly entryUrl?: string
   /** True when the seam capped the payload. */
   readonly truncated?: boolean
 }
@@ -803,6 +805,9 @@ function hash32(input: string): number {
  * refresh; keying by "position in the feed" would mix entries up on the next
  * fetch.
  */
+/** Current body-cache schema. Absence is the pre-HTML-upgrade legacy marker. */
+export const READER_BODY_CACHE_VERSION = 2
+
 export interface ReaderEntryBody {
   /** Whitelist-normalized article markup, when it is small enough to inline. */
   readonly html?: string
@@ -833,8 +838,12 @@ export interface ReaderEntryBody {
    * silently serving yesterday's copy.
    */
   readonly expiresAt: string
-  /** The URL it was fetched from, so a source edit is detectable. */
+  /** The entry's own URL and cache identity, so a source edit is detectable. */
   readonly url: string
+  /** Host-owned cache schema, present on every newly stored body regardless of source. */
+  readonly cacheVersion?: number
+  /** The actual document URL after an optional HTML upgrade; feed-provided bodies need not carry it. */
+  readonly fetchedUrl?: string
   /** True when the fetch hit the seam's cap (the note then says so honestly). */
   readonly truncated?: boolean
   /** Figures the page draws with its own scripts (dropped; the note counts them). */

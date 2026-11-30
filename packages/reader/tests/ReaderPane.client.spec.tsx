@@ -2601,6 +2601,61 @@ describe('the card says what the plugin holds, and fetches on demand', () => {
     const stored = ui.mocks.storeEntryBody.mock.calls[0]?.[0] as { html: string }
     expect(stored.html).toContain('prose')
   })
+
+  it('falls back to the entry link for a legacy raw record without entryUrl', async () => {
+    const arxivFeed = '<rss version="2.0"><channel><title>arxiv</title><item>'
+      + '<title>Beyond Reconstruction</title><link>https://arxiv.org/abs/2611.35423</link>'
+      + '<guid>oai:arXiv.org:2611.35423v1</guid><description>paper summary</description>'
+      + '</item></channel></rss>'
+    const ui = bench({ sources: [rssSource('arxiv')], payloads: { arxiv: arxivFeed } })
+    const entryId = 'g:oai:arXiv.org:2611.35423v1'
+    ui.mocks.entryFetchStates.mockImplementation(async () => ({
+      ok: true as const,
+      value: { states: { [entryId]: { state: 'raw' as const, at: '2026-11-30T00:00:00.000Z' } } },
+    }))
+    ui.mocks.getRawBody.mockImplementation(async () => ({
+      ok: true as const,
+      value: {
+        entryId,
+        raw: `<article><p>${'full paper prose '.repeat(60)}</p></article>`,
+        url: 'https://arxiv.org/html/2611.35423v1',
+      },
+    }))
+    await ui.settle()
+    await waitFor(() => { expect(ui.mocks.storeEntryBody).toHaveBeenCalled() })
+    expect(ui.mocks.storeEntryBody.mock.calls[0]?.[0]).toMatchObject({
+      url: 'https://arxiv.org/abs/2611.35423',
+      fetchedUrl: 'https://arxiv.org/html/2611.35423v1',
+    })
+  })
+
+  it('keeps the feed URL and the upgraded document URL when sweeping raw HTML', async () => {
+    const arxivFeed = '<rss version="2.0"><channel><title>arxiv</title><item>'
+      + '<title>Beyond Reconstruction</title><link>https://arxiv.org/abs/2611.35423</link>'
+      + '<guid>oai:arXiv.org:2611.35423v1</guid><description>paper summary</description>'
+      + '</item></channel></rss>'
+    const ui = bench({ sources: [rssSource('arxiv')], payloads: { arxiv: arxivFeed } })
+    const entryId = 'g:oai:arXiv.org:2611.35423v1'
+    ui.mocks.entryFetchStates.mockImplementation(async () => ({
+      ok: true as const,
+      value: { states: { [entryId]: { state: 'raw' as const, at: '2026-11-30T00:00:00.000Z' } } },
+    }))
+    ui.mocks.getRawBody.mockImplementation(async () => ({
+      ok: true as const,
+      value: {
+        entryId,
+        raw: `<article><p>${'full paper prose '.repeat(60)}</p></article>`,
+        url: 'https://arxiv.org/html/2611.35423v1',
+        entryUrl: 'https://arxiv.org/abs/2611.35423',
+      },
+    }))
+    await ui.settle()
+    await waitFor(() => { expect(ui.mocks.storeEntryBody).toHaveBeenCalled() })
+    expect(ui.mocks.storeEntryBody.mock.calls[0]?.[0]).toMatchObject({
+      url: 'https://arxiv.org/abs/2611.35423',
+      fetchedUrl: 'https://arxiv.org/html/2611.35423v1',
+    })
+  })
 })
 
 describe('the card learns what the pane just did', () => {

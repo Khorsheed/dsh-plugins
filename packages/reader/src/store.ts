@@ -375,6 +375,7 @@ function normalizeFetch(value: unknown): ReaderEntryFetchRecord | undefined {
     ...(rawFile === undefined ? {} : { rawFile }),
     ...(typeof record.chars === 'number' && Number.isFinite(record.chars) ? { chars: record.chars } : {}),
     ...(typeof record.url === 'string' ? { url: record.url } : {}),
+    ...(typeof record.entryUrl === 'string' ? { entryUrl: record.entryUrl } : {}),
     ...(record.truncated === true ? { truncated: true } : {}),
   }
 }
@@ -389,9 +390,17 @@ const ARXIV_LABS_PLACEHOLDER_TEXT = 'arXivLabs is a framework that allows collab
   + 'Both individuals and organizations that work with arXivLabs have embraced and accepted our values of openness, community, excellence, and user data privacy. arXiv is committed to these values and only works with partners that adhere to them. '
   + 'Have an idea for a project that will add value for arXiv\'s community? Learn more about arXivLabs.'
 
+function isArxivAbsUrl(value: unknown): value is string {
+  return typeof value === 'string' && /^https?:\/\/(?:www\.)?arxiv\.org\/abs\//i.test(value)
+}
+
+/** A pre-cache-version body stays stale until a current body replaces it. */
+function isLegacyArxivAbsBody(record: Record<string, unknown>): boolean {
+  return record.cacheVersion === undefined && isArxivAbsUrl(record.url)
+}
+
 function isArxivLabsPlaceholder(record: Record<string, unknown>): boolean {
-  if (typeof record.html !== 'string' || typeof record.url !== 'string') return false
-  if (!/^https?:\/\/(?:www\.)?arxiv\.org\/abs\//i.test(record.url)) return false
+  if (typeof record.html !== 'string' || !isArxivAbsUrl(record.url)) return false
   const text = record.html
     .replace(/<[^>]*>/g, ' ')
     .replace(/\s+/g, ' ')
@@ -414,10 +423,12 @@ function normalizeBody(value: unknown): ReaderEntryAnnotation['body'] {
     ...(file === undefined ? {} : { file }),
     ...(typeof record.chars === 'number' && Number.isFinite(record.chars) ? { chars: record.chars } : {}),
     fetchedAt: typeof record.fetchedAt === 'string' ? record.fetchedAt : new Date(0).toISOString(),
-    expiresAt: isArxivLabsPlaceholder(record)
+    expiresAt: isArxivLabsPlaceholder(record) || isLegacyArxivAbsBody(record)
       ? new Date(0).toISOString()
       : (typeof record.expiresAt === 'string' ? record.expiresAt : new Date(0).toISOString()),
     url: typeof record.url === 'string' ? record.url : '',
+    ...(typeof record.cacheVersion === 'number' && Number.isFinite(record.cacheVersion) ? { cacheVersion: record.cacheVersion } : {}),
+    ...(typeof record.fetchedUrl === 'string' ? { fetchedUrl: record.fetchedUrl } : {}),
     ...(record.truncated === true ? { truncated: true } : {}),
     // Without this the script-figure note survived exactly one read: the body is
     // normalized on EVERY load, so a field the normalizer forgets is a field the

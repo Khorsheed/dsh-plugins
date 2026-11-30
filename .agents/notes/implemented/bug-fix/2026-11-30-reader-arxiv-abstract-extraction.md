@@ -20,5 +20,5 @@ An arXiv RSS subscription parsed correctly, but opening an entry showed the gene
 
 ## Consequences
 
-- An arXiv `/abs/` entry now yields the paper's abstract, not full paper text. Full-text `/html/` extraction is unchanged, and papers without an HTML version retain the existing PDF limitation.
+- An arXiv `/abs/` entry without an HTML version now yields the paper's abstract, not full paper text. Feed entries with an HTML version subsequently gained the [versioned HTML upgrade](2026-11-30-reader-arxiv-feed-html.md); full-text `/html/` extraction is unchanged, and papers without an HTML version retain the existing PDF limitation.
 - Previously cached arXivLabs placeholders become stale on read and are replaced through the normal open/backfill fetch path. No bulk state rewrite or manual cache deletion is needed.

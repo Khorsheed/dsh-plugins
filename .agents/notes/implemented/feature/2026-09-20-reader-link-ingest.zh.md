@@ -28,7 +28,7 @@ Status: implemented
 **客户端解析。** 宿主拥有出网（`ctx.web` 是唯一 sanctioned 出口），解析一个 DOI 要两次 API 调用；浏览器侧解析器仍得搭宿主的抓取，还会把分类拆到进程两边——同一个状态两份推导，正是[抓取状态传播 bug](../bug-fix/2026-09-20-reader-fetch-state-propagation.md) 的病根。
 **只用标题相似度做 arXiv 闸。** 实测是错的：短而泛的标题跨论文相撞（"Deep learning"）。作者重合因子让「配不上就降级」名副其实；没有它，闸就是在猜。
 **经未来的 capture 包（M1）解析 OpenReview。** capture 在场时仍是计划——resolver 的仅链接回答就是 capture 缺席的分支，提案把渲染 forum 页取标题留给 M1。现在就把诚实降级做出来，卡片在有没有那个包时都是对的。
-**feed 里的 arXiv 链接也升级（`fetchEntryBody` 路径）。** 刻意推迟：添加流程才是读者粘论文的地方，把 feed 条目的 arXiv 链接都升级会让自动补抓变成没人点开过的几百 KB 级 HTML 抓取。源级升级已覆盖刷新；feed 条目保留出版方 URL。
+**feed 里的 arXiv 链接也升级（`fetchEntryBody` 路径）。** 当时刻意推迟：添加流程才是读者粘论文的地方，把 feed 条目的 arXiv 链接都升级会让自动补抓变成没人点开过的几百 KB 级 HTML 抓取。源级升级已覆盖刷新；feed 条目保留出版方 URL。后来用户明确选择全文而不是节省这部分传输量，这个决定已被[带版本的 feed HTML 升级](../bug-fix/2026-11-30-reader-arxiv-feed-html.md) 取代。
 
 ## Consequences
 

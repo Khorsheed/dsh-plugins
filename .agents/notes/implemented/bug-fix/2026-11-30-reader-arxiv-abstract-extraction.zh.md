@@ -20,5 +20,5 @@ arXiv RSS 订阅本身解析正常，但打开条目后显示的是 arXivLabs �
 
 ## 影响
 
-- arXiv `/abs/` 条目现在给出论文摘要，而不是论文全文。`/html/` 全文提取不变；没有 HTML 版本的论文仍受原有 PDF 限制。
+- 没有 HTML 版本的 arXiv `/abs/` 条目现在给出论文摘要，而不是论文全文。有 HTML 版本的 feed 条目随后又加入了[带版本的 HTML 升级](2026-11-30-reader-arxiv-feed-html.md)；`/html/` 全文提取不变，没有 HTML 版本的论文仍受原有 PDF 限制。
 - 以前缓存的 arXivLabs 占位正文在读取时变为过期，再通过正常的打开／补抓路径替换，无需批量改写状态或手动清缓存。

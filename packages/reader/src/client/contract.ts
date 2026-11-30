@@ -132,7 +132,10 @@ export interface ReaderPaneInjected {
   /** Cache body markup this process holds (the sweep's extractions, or a feed's own full text on open). */
   storeEntryBody: (request: {
     entryId: string
+    /** The entry's own URL and cache identity. */
     url: string
+    /** The actual document URL after an optional HTML upgrade. */
+    fetchedUrl?: string
     html: string
     truncated?: boolean
     scriptFigures?: number
@@ -146,7 +149,7 @@ export interface ReaderPaneInjected {
     excerpt?: string
   }) => Promise<RemoteResult<ReaderEntryBodyView>>
   /** A payload the host stored, so this process can extract it (late or never). */
-  getRawBody: (entryId: string) => Promise<RemoteResult<{ entryId: string; raw?: string; url?: string; truncated?: boolean; error?: string }>>
+  getRawBody: (entryId: string) => Promise<RemoteResult<{ entryId: string; raw?: string; url?: string; entryUrl?: string; truncated?: boolean; error?: string }>>
   /**
    * The entries whose full text still has to be filled in (the automatic
    * backfill's work list; the host owns the policy, this process owns the DOM).
