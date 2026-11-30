@@ -11,7 +11,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 // Type-only: pulls the uiSession service merge (probed via ctx.get).
-import type { SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session/client'
+import type { SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-status/client'
 import { createConfigSync } from './config.ts'
 import { createWhalesongRuntime } from './controller.ts'
 import { sessionStatusFromLegacyPending, type LegacyPendingInteractionSnapshot } from './status.ts'
@@ -25,35 +25,38 @@ export const inject = ['sessions']
  */
 export function apply(ctx: Context): void {
   ctx.effect(() => {
-    // The Session status feed lives on the ui-session service; probe it so an
-    // assembly without that UI layer degrades the blocked chime off instead of
-    // pending the fiber. 0.1.6-alpha.2 merged `pendingInteractions` into
-    // `sessionStatus`; the legacy name is gone from the new types, so both
-    // faces are read off a duck type and the 0.1.5 feed is adapted forward.
+    // Prefer the nested status service; the legacy feed is an optional fallback.
+    // A missing feed disables only the blocked chime, not the rest of the runtime.
     const uiSession = ctx.get('uiSession') as {
       sessionStatus?: ObservableSnapshot<SessionStatusSnapshot>
       pendingInteractions?: ObservableSnapshot<LegacyPendingInteractionSnapshot>
     } | undefined
-    const status = uiSession?.sessionStatus
-      ?? (uiSession?.pendingInteractions === undefined
-        ? undefined
-        : sessionStatusFromLegacyPending(uiSession.pendingInteractions))
-    const runtime = createWhalesongRuntime({
-      doc: document,
-      win: window,
-      list: ctx.sessions.list,
-      ...(status === undefined ? {} : { pending: status }),
-    })
-    const sync = createConfigSync(window)
-    const unsubscribe = sync.subscribe((config) => { runtime.applyConfig(config) })
-    // Optimistic default (enabled) until the first route response lands; a
-    // disabled config tears down within one poll round-trip.
-    runtime.applyConfig(sync.get())
-
-    return () => {
-      unsubscribe()
-      sync.dispose()
-      runtime.dispose()
+    let stop = (): void => {}
+    const mount = (scope: Context, status?: ObservableSnapshot<SessionStatusSnapshot>): void => {
+      stop()
+      stop = scope.effect(() => {
+        const runtime = createWhalesongRuntime({
+          doc: document, win: window, list: ctx.sessions.list,
+          ...status === undefined ? {} : { pending: status },
+        })
+        const sync = createConfigSync(window)
+        const unsubscribe = sync.subscribe((config) => { runtime.applyConfig(config) })
+        runtime.applyConfig(sync.get())
+        return () => {
+          unsubscribe()
+          sync.dispose()
+          runtime.dispose()
+        }
+      }, 'whalesong: config sync + session-state runtime')
     }
+    if (uiSession?.sessionStatus !== undefined) mount(ctx, uiSession.sessionStatus)
+    else if (uiSession?.pendingInteractions !== undefined) mount(ctx, sessionStatusFromLegacyPending(uiSession.pendingInteractions))
+    else {
+      mount(ctx)
+      ctx.inject(['uiSession.sessionStatus'], statusCtx => {
+        mount(statusCtx, statusCtx.get('uiSession.sessionStatus'))
+      })
+    }
+    return () => stop()
   }, 'whalesong: config sync + session-state runtime')
 }

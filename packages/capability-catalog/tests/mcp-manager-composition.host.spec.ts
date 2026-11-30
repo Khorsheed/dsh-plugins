@@ -4,7 +4,9 @@ import { load } from 'js-yaml'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
+import * as ToolRegistryNative from '@deepseek-ai/dsh-tool-registry-native'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import CredentialsLocal from '@deepseek-ai/dsh-credentials-local'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
@@ -20,8 +22,10 @@ afterEach(async () => {
 async function registry(): Promise<Context> {
   const ctx = new Context()
   contexts.push(ctx)
+  await ctx.plugin(SessionProjectionRegistry).await()
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
+  await ctx.plugin(ToolRegistryNative)
   return ctx
 }
 

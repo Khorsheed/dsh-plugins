@@ -34,6 +34,7 @@ import { MoreMenu } from '../more-menu.tsx'
 import { ConfirmDelete } from '../confirm-delete.tsx'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
 import { attachBridge } from '@khorsheed/dsh-inline-html-render/src/client/bridge.ts'
 import { buildCardSrcDoc } from '@khorsheed/dsh-inline-html-render/src/client/srcdoc.ts'
 import { cardNameOf, cardTitleOf, detectCardFormat, htmlTitleOf, plainInline } from '../../card-format.ts'
@@ -186,7 +187,7 @@ export function CanvasDetailView(props: CanvasDetailProps): ReactNode {
   const seats = useGenreSeats()
   const useSessions = props.useSessions ?? useNoSessions
   const workspaceRoot = useSessions(sessions =>
-    sessionId === undefined ? undefined : sessions.byId[sessionId]?.cwd)
+    sessionId === undefined ? undefined : selectSessionDirectory(sessions, sessionId))
   /** The pane (root scope) can sit above no session: the reader then reads only. */
   const noSession = sessionId === undefined
 

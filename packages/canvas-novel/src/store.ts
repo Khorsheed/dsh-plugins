@@ -36,6 +36,7 @@
  */
 import { basename, join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-working-directory'
 import { FsError, FsVersion, type FsTarget } from '@deepseek-ai/dsh-fs'
 import type { SandboxExecutionPolicy } from '@deepseek-ai/dsh-sandbox'
 import type { SandboxPolicyService } from '@deepseek-ai/dsh-sandbox-policy'
@@ -1424,7 +1425,7 @@ export class NovelService {
     // A session-less caller has no cwd to lend — the work must bring its own.
     let attachedWorkspace: string | undefined
     if (content !== undefined && workspace === undefined && session !== undefined) {
-      const cwd = session.header?.cwd
+      const cwd = this.ctx.get('workingDirectory')?.get?.(session) ?? session.header?.cwd
       const attach = this.canvas?.setWorkspace
       if (cwd !== undefined && attach !== undefined) {
         const attached = await attach.call(this.canvas, { canvasId: meta.id, workspace: cwd, attached: true }, session)

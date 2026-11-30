@@ -10,6 +10,7 @@
  * journaled for UI projection and replay only.
  * @module @khorsheed/dsh-room/journal
  */
+import { roomEventOf } from './records.ts'
 import { replayDeliveries } from './deliveries.ts'
 import { replayJobs } from './jobs.ts'
 import { replayHelps, replayLinks } from './helps.ts'
@@ -42,78 +43,14 @@ export const MAIN_AGENT_MEMBER = 'dsh'
 /** Longest accepted public member role (`RoomMember.role`), in characters. */
 export const ROOM_ROLE_MAX = 30
 
-/**
- * Every `room/*` session-event type this package introduces. Room registers
- * them into the harness's KNOWN_SESSION_EVENT_TYPES persistence catalog at
- * apply time (see the RoomService constructor): the catalog's read-path
- * refusal exists so a build that does NOT understand an event type never
- * silently mangles the log — a build with room mounted understands these, so
- * registration is the semantically correct declaration, and a build without
- * room keeps refusing them. The catalog's own header defers a registration
- * surface for out-of-repo plugins "until such a consumer exists"; this
- * in-place add is that surface's temporary form — migrate to the official
- * one when it lands upstream.
- */
-export const ROOM_EVENT_TYPES = [
-  'room/created',
-  'room/plan-state',
-  'room/coordinator',
-  'room/delivery-state',
-  'room/member-added',
-  'room/member-updated',
-  'room/member-removed',
-  'room/dispatch',
-  'room/speech',
-  'room/run-state',
-  'room/run-moved',
-  'room/member-compacted',
-  // A member's mode tools were reloaded at round start, or still missing after a reload.
-  'room/member-tools',
-  // A CLI member's background task lost contact (design
-  // 2026-11-06-member-self-started-rounds, C②). Step M0 registers it and
-  // nothing writes it; M6 is the first writer. Never remove or rename it once
-  // any build writes it: rooms carrying it would stop opening.
-  'room/background-task',
-  'room/execution-metadata',
-  'room/relay',
-  'room/relay-resolved',
-  'room/approval',
-  'room/approval-resolved',
-  'room/question',
-  'room/question-resolved',
-  'room/task-added',
-  'room/task-updated',
-  'room/task-edited',
-  'room/goal',
-  'room/settings',
-  'room/report-gate',
-  'room/decision',
-  'room/task-link',
-  'room/job-stopped',
-  'room/help',
-  'room/help-message',
-  'room/help-state',
-  'room/help-in',
-  'room/help-link',
-  'room/help-unlink',
-  'room/help-nudge-dismissed',
-  // What a member's mode tool put on the room's desk (proposal
-  // 2026-10-29-room-desk): written by the owning plugin INTO the room, so the
-  // room's vocabulary is what vouches for it.
-  'room/desk-opened',
-  // …and what it wrote there (a card added, commented, archived).
-  'room/desk-wrote',
-  // The desk event's first spelling, written by canvas 0.6.0 builds for a few
-  // hours on 2026-10-29: rooms that carry it must still open.
-  'canvas/desk-opened',
-] as const
+export { ROOM_EVENT_TYPES } from './records.ts'
 
 /** Collaboration settings of a room that never changed them. */
 export const DEFAULT_ROOM_SETTINGS: RoomSettings = { memberMessages: 'free', hopLimit: 10, paused: false, reportTiming: 'judge', autoTaskFiling: true, reportThreshold: 0.5, reportWaitMinutes: 3, helpReminderMinutes: 30, autoContinueAfterRestart: true }
 
 /** Whether an event log carries the room identity marker. */
 export function isRoomLog(events: readonly SessionEvent[]): boolean {
-  return events.some(event => event.type === 'room/created')
+  return events.some(event => roomEventOf(event).type === 'room/created')
 }
 
 /**
@@ -176,6 +113,7 @@ function placeReplyAsks(asks: Map<string, RoomAsk>, seq: number, text: string, p
  * @returns the folded room state (empty for a non-room log).
  */
 export function replay(events: readonly SessionEvent[]): RoomState {
+  events = events.map(roomEventOf)
   const members: RoomMember[] = []
   const byName = new Map<string, RoomMember>()
   const relays: RoomRelay[] = []

@@ -1,3 +1,6 @@
-# Bilingual-pair consistency record; regenerate with pnpm run verify-translation-pairing --write packages/asset-suite/README.en.md after editing either side.
-packages/asset-suite/README.en.md: 38233715a3bfb0d494c986c07d0a1d35188af69e
-packages/asset-suite/README.md: 0a239b56df70154e0a8b9d413167de1bba26450b
+# Bilingual-pair consistency record: the git blob hash of each side as of the
+# last confirmed-consistent state. Both languages carry equal authority; after
+# editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/asset-suite/README.en.md
+packages/asset-suite/README.en.md: 82c1efec0059ada4bdf967cadcd70f75138d7985
+packages/asset-suite/README.md: 0406f72bc38af4929d7ae92cb1cbc5f5d32562f0

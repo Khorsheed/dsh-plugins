@@ -70,7 +70,7 @@ interface ContentSearch {
   readonly query: string
   readonly matches: readonly number[]
   readonly active: number
-  readonly activeLineRef: RefObject<HTMLSpanElement>
+  readonly activeLineRef: RefObject<HTMLSpanElement | null>
 }
 
 /** Split one line into text and <mark> segments by a case-insensitive query. */
@@ -120,8 +120,8 @@ function HtmlRenderView(props: {
   scripted: boolean
   t: PreviewTranslator
   onLoaded: () => void
-  iframeRef: RefObject<HTMLIFrameElement>
-  frameRef: RefObject<HTMLDivElement>
+  iframeRef: RefObject<HTMLIFrameElement | null>
+  frameRef: RefObject<HTMLDivElement | null>
   fullscreen: boolean
 }) {
   const { content, mode, scripted, t, onLoaded, iframeRef, frameRef, fullscreen } = props
@@ -180,9 +180,9 @@ function PreviewBody(props: {
   /** The surface's markdown media hooks plus the identity of the read they belong to. */
   media: Pick<ContentPaneProps, 'resolveImage' | 'onOpenFile'> & { readonly version: unknown }
   onLoaded: () => void
-  iframeRef: RefObject<HTMLIFrameElement>
-  frameRef: RefObject<HTMLDivElement>
-  scrollRef: RefObject<HTMLDivElement>
+  iframeRef: RefObject<HTMLIFrameElement | null>
+  frameRef: RefObject<HTMLDivElement | null>
+  scrollRef: RefObject<HTMLDivElement | null>
   onScroll: () => void
   fullscreen: boolean
 }) {

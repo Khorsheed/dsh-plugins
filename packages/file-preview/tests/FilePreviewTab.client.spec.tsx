@@ -67,7 +67,7 @@ function renderTab(opts: HarnessOptions = {}) {
   const revealFolder = opts.revealFolder ?? vi.fn()
   const openInIde = opts.openInIde ?? vi.fn()
   const useSessionsFake = (selector: (state: { byId: Record<string, { cwd: string | undefined }> }) => unknown) =>
-    selector({ byId: { s1: { cwd } } })
+    selector({ byId: { s1: { cwd } }, projectionsBySession: {} })
   // Stable per mount, as the slot runtime guarantees: a fresh signal per call
   // would re-arm the fetch effect on every render.
   const signal = new AbortController().signal

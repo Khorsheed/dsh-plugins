@@ -1,4 +1,5 @@
 /** Integration with the real host backend: the fake writer cannot detect unknown vocabulary. */
+import { appendRoomEvent } from '../src/append.ts'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -21,19 +22,19 @@ describe('member stream durability through the host backend', () => {
     const core = await ctx.plugin(localAgent, { homesRoot: join(root, 'members') })
     try {
       const session = ctx.sessions.create(SessionId('member-stream-durable'))
-      session.append('turn/start', { turn: 1 })
-      session.append('step/start', { turn: 1, step: 1 })
-      session.append('local-agent/stream', { id: '1:1', sessionId: session.id, turn: 1, step: 1, kind: 'text', text: 'partial', receivedAt: 1, opening: true, append: false })
+      appendRoomEvent(session, 'turn/start', { turn: 1 })
+      appendRoomEvent(session, 'step/start', { turn: 1, step: 1 })
+      localAgent.appendLocalAgentEvent(session, 'local-agent/stream', { id: '1:1', sessionId: session.id, turn: 1, step: 1, kind: 'text', text: 'partial', receivedAt: 1, opening: true, append: false })
       await ctx.localAgent.syncChildSession(session, true)
-      session.append('local-agent/stream', { id: '1:1', sessionId: session.id, turn: 1, step: 1, kind: 'text', text: ' answer', receivedAt: 2, append: true })
-      session.append('step/end', { turn: 1, step: 1 })
-      session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+      localAgent.appendLocalAgentEvent(session, 'local-agent/stream', { id: '1:1', sessionId: session.id, turn: 1, step: 1, kind: 'text', text: ' answer', receivedAt: 2, append: true })
+      appendRoomEvent(session, 'step/end', { turn: 1, step: 1 })
+      appendRoomEvent(session, 'turn/end', { turn: 1, reason: { kind: 'completed' } })
       await ctx.localAgent.syncChildSession(session, true)
       // The host's routed write-behind drains on its own timer, and a mode
       // tool's execution checkpoint flushes the session: neither may find
       // the routed copies of events the sync already wrote.
       await new Promise(resolve => setTimeout(resolve, 260))
-      session.append('agent-preset/selected', { agentPreset: 'dsh-gamedev' })
+      appendRoomEvent(session, 'agent-preset/selected', { agentPreset: 'dsh-gamedev' })
       await expect(ctx.sessions.flush(session)).resolves.toBeDefined()
       await ctx.localAgent.syncChildSession(session, true)
       const reader = await ctx.sessionPersistence.open(session.id, 'read')

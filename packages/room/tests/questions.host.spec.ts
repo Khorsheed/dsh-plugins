@@ -3,6 +3,8 @@
  * card in the room; the human's answers (or the card expiring) resolve the
  * member's waiting call.
  */
+import { appendRoomEvent } from '../src/append.ts'
+import { roomEvents } from '../src/records.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
@@ -90,12 +92,12 @@ describe('member questions', () => {
   it('an expired card still takes an answer: it reaches the member as a new message, once', async () => {
     const bench = await boot()
     const session = bench.ctx.sessions.get(bench.sessionId)!
-    const gmId = (session.snapshotEvents().find(event => event.type === 'room/member-added' && (event.data as { name: string }).name === 'gm')!.data as { id: string }).id
-    session.append('room/question', { id: 'late', member: 'gm', memberId: gmId, questions: [{ id: 'q1', header: '外形', question: '哪种身形？', options: [{ label: '狐首人身' }] }] })
-    session.append('room/question', { id: 'gate', member: 'gm', memberId: gmId, questions: [{ id: 'help', question: '允许吗', options: [{ label: '允许' }] }], consent: true })
-    session.append('room/question-resolved', { id: 'late', outcome: 'cancelled' })
+    const gmId = (roomEvents(session).find(event => event.type === 'room/member-added' && (event.data as { name: string }).name === 'gm')!.data as { id: string }).id
+    appendRoomEvent(session, 'room/question', { id: 'late', member: 'gm', memberId: gmId, questions: [{ id: 'q1', header: '外形', question: '哪种身形？', options: [{ label: '狐首人身' }] }] })
+    appendRoomEvent(session, 'room/question', { id: 'gate', member: 'gm', memberId: gmId, questions: [{ id: 'help', question: '允许吗', options: [{ label: '允许' }] }], consent: true })
+    appendRoomEvent(session, 'room/question-resolved', { id: 'late', outcome: 'cancelled' })
     expect(await bench.service.answerQuestion({ sessionId: bench.sessionId, id: 'late', answers: [{ id: 'q1', selected: ['狐首人身'], custom: '要背货箱' }] })).toEqual({ ok: true })
-    const events = session.snapshotEvents()
+    const events = roomEvents(session)
     expect(events.filter(event => event.type === 'room/question-resolved' && (event.data as { id: string }).id === 'late').at(-1)!.data)
       .toEqual({ id: 'late', outcome: 'answered', answers: [{ id: 'q1', selected: ['狐首人身'], custom: '要背货箱' }], late: true })
     const dispatch = events.filter(event => event.type === 'room/dispatch').at(-1)!.data as { targets: string[]; origin: string; text: string }
@@ -109,37 +111,37 @@ describe('member questions', () => {
   it('a question asked mid-round records that round and the text said so far', async () => {
     const bench = await boot()
     const room = bench.ctx.sessions.get(bench.sessionId)!
-    room.append('room/run-state', { member: 'gm', state: 'running', startedAt: 7, runId: 'run-7' })
+    appendRoomEvent(room, 'room/run-state', { member: 'gm', state: 'running', startedAt: 7, runId: 'run-7' })
     const child = bench.ctx.sessions.create(SessionId('child-gm'), { meta: {} })
-    child.append('turn/start', { turn: 1 } as never)
-    child.append('assistant/message', { turn: 1, step: 1, message: { role: 'assistant', content: [{ type: 'text', text: '第一批你想先刻画哪一组？' }] } } as never, { surfaceOp: 'append' } as never)
+    appendRoomEvent(child, 'turn/start', { turn: 1 } as never)
+    appendRoomEvent(child, 'assistant/message', { turn: 1, step: 1, message: { role: 'assistant', content: [{ type: 'text', text: '第一批你想先刻画哪一组？' }] } } as never, { surfaceOp: 'append' } as never)
     void bench.service.receiveMemberCommand(bench.run, { name: 'ask_user_question', arguments: { questions: QUESTIONS } })
-    await vi.waitFor(() => expect(room.snapshotEvents().some(event => event.type === 'room/question')).toBe(true))
-    const asked = room.snapshotEvents().find(event => event.type === 'room/question')!.data as { runId?: string; before?: string }
+    await vi.waitFor(() => expect(roomEvents(room).some(event => event.type === 'room/question')).toBe(true))
+    const asked = roomEvents(room).find(event => event.type === 'room/question')!.data as { runId?: string; before?: string }
     expect(asked).toMatchObject({ runId: 'run-7', before: '第一批你想先刻画哪一组？' })
     // The asker's card comes to the bottom first, so the question is in view.
-    const moved = room.snapshotEvents().findIndex(event => event.type === 'room/run-moved')
-    expect(room.snapshotEvents()[moved]?.data).toEqual({ member: 'gm', startedAt: 7 })
-    expect(moved).toBeLessThan(room.snapshotEvents().findIndex(event => event.type === 'room/question'))
+    const moved = roomEvents(room).findIndex(event => event.type === 'room/run-moved')
+    expect(roomEvents(room)[moved]?.data).toEqual({ member: 'gm', startedAt: 7 })
+    expect(moved).toBeLessThan(roomEvents(room).findIndex(event => event.type === 'room/question'))
   })
 
   it('answering a question in a running round moves its card below the answer (room-timeline-order E1)', async () => {
     const bench = await boot()
     const room = bench.ctx.sessions.get(bench.sessionId)!
-    room.append('room/run-state', { member: 'gm', state: 'running', startedAt: 7, runId: 'run-7' })
+    appendRoomEvent(room, 'room/run-state', { member: 'gm', state: 'running', startedAt: 7, runId: 'run-7' })
     const asked = bench.service.receiveMemberCommand(bench.run, { name: 'ask_user_question', arguments: { questions: QUESTIONS } })
     await vi.waitFor(async () => expect((await bench.state()).questions).toHaveLength(1))
     const [card] = (await bench.state()).questions!
     expect(await bench.service.answerQuestion({ sessionId: bench.sessionId, id: card!.id, answers: [{ id: 'fun', selected: ['读懂习性'] }, { id: 'len', selected: ['3-5 分钟'] }] })).toEqual({ ok: true })
     await asked
-    const types = room.snapshotEvents().map(event => event.type)
+    const types = roomEvents(room).map(event => event.type)
     const resolved = types.lastIndexOf('room/question-resolved')
     expect(types.slice(resolved + 1)).toContain('room/run-moved')
-    expect(room.snapshotEvents()[types.lastIndexOf('room/run-moved')]!.data).toEqual({ member: 'gm', startedAt: 7 })
+    expect(roomEvents(room)[types.lastIndexOf('room/run-moved')]!.data).toEqual({ member: 'gm', startedAt: 7 })
     expect(types.lastIndexOf('room/run-moved')).toBeGreaterThan(resolved)
     // The question log carries when it settled: the round's 「接着说」 starts there.
     const ask = (await bench.state()).askLog!.find(entry => entry.id === card!.id)!
-    expect(ask.resolvedAt).toBe(room.snapshotEvents()[resolved]!.time)
+    expect(ask.resolvedAt).toBe(roomEvents(room)[resolved]!.time)
   })
 
   it('a question answered with no round running moves nothing', async () => {
@@ -150,19 +152,19 @@ describe('member questions', () => {
     const [card] = (await bench.state()).questions!
     await bench.service.answerQuestion({ sessionId: bench.sessionId, id: card!.id, answers: [{ id: 'fun', selected: ['读懂习性'] }, { id: 'len', selected: ['3-5 分钟'] }] })
     await asked
-    expect(room.snapshotEvents().some(event => event.type === 'room/run-moved')).toBe(false)
+    expect(roomEvents(room).some(event => event.type === 'room/run-moved')).toBe(false)
   })
 
   it('a landed reply places its questions in the log: each question\'s slice, or the inline fallback', async () => {
     const bench = await boot()
     const room = bench.ctx.sessions.get(bench.sessionId)!
-    room.append('room/question', { id: 'a', member: 'gm', memberId: 'm', questions: [{ id: 'x', question: '?' }], runId: 'run-1', before: '先说一句。' })
-    room.append('room/question-resolved', { id: 'a', outcome: 'answered', answers: [{ id: 'x', selected: [] }] })
-    room.append('room/question', { id: 'b', member: 'gm', memberId: 'm', questions: [{ id: 'x', question: '?' }], runId: 'run-1', before: '再说一句。' })
-    room.append('room/question-resolved', { id: 'b', outcome: 'answered', answers: [{ id: 'x', selected: [] }] })
-    room.append('room/speech', { member: 'gm', runId: 'run-1', text: '先说一句。再说一句。最后。', asks: [{ id: 'a', at: 5 }, { id: 'b', at: 10 }] })
-    room.append('room/question', { id: 'c', member: 'gm', memberId: 'm', questions: [{ id: 'x', question: '?' }], runId: 'run-2', before: '找不到' })
-    room.append('room/speech', { member: 'gm', runId: 'run-2', text: '全文。', asks: [{ id: 'c', at: -1 }] })
+    appendRoomEvent(room, 'room/question', { id: 'a', member: 'gm', memberId: 'm', questions: [{ id: 'x', question: '?' }], runId: 'run-1', before: '先说一句。' })
+    appendRoomEvent(room, 'room/question-resolved', { id: 'a', outcome: 'answered', answers: [{ id: 'x', selected: [] }] })
+    appendRoomEvent(room, 'room/question', { id: 'b', member: 'gm', memberId: 'm', questions: [{ id: 'x', question: '?' }], runId: 'run-1', before: '再说一句。' })
+    appendRoomEvent(room, 'room/question-resolved', { id: 'b', outcome: 'answered', answers: [{ id: 'x', selected: [] }] })
+    appendRoomEvent(room, 'room/speech', { member: 'gm', runId: 'run-1', text: '先说一句。再说一句。最后。', asks: [{ id: 'a', at: 5 }, { id: 'b', at: 10 }] })
+    appendRoomEvent(room, 'room/question', { id: 'c', member: 'gm', memberId: 'm', questions: [{ id: 'x', question: '?' }], runId: 'run-2', before: '找不到' })
+    appendRoomEvent(room, 'room/speech', { member: 'gm', runId: 'run-2', text: '全文。', asks: [{ id: 'c', at: -1 }] })
     const log = new Map((await bench.state()).askLog!.map(ask => [ask.id, ask]))
     expect(log.get('a')!.reply).toMatchObject({ at: 5, said: '先说一句。' })
     expect(log.get('b')!.reply).toMatchObject({ at: 10, said: '再说一句。' })
@@ -175,15 +177,15 @@ describe('member questions', () => {
     // turn and would fold away with the turn's process.
     const bench = await boot()
     const room = bench.ctx.sessions.get(bench.sessionId)!
-    room.append('room/run-state', { member: 'gm', state: 'running', startedAt: 9, runId: 'run-9' })
-    room.append('turn/end', { turn: 1, reason: { kind: 'completed' } } as never)
-    await vi.waitFor(() => expect(room.snapshotEvents().at(-1)?.type).toBe('room/run-moved'))
-    expect(room.snapshotEvents().at(-1)?.data).toEqual({ member: 'gm', startedAt: 9 })
+    appendRoomEvent(room, 'room/run-state', { member: 'gm', state: 'running', startedAt: 9, runId: 'run-9' })
+    appendRoomEvent(room, 'turn/end', { turn: 1, reason: { kind: 'completed' } } as never)
+    await vi.waitFor(() => expect(roomEvents(room).at(-1)?.type).toBe('room/run-moved'))
+    expect(roomEvents(room).at(-1)?.data).toEqual({ member: 'gm', startedAt: 9 })
     // Nothing runs: a turn end moves nothing.
-    room.append('room/run-state', { member: 'gm', state: 'done', startedAt: 9, runId: 'run-9' })
-    room.append('turn/end', { turn: 2, reason: { kind: 'completed' } } as never)
+    appendRoomEvent(room, 'room/run-state', { member: 'gm', state: 'done', startedAt: 9, runId: 'run-9' })
+    appendRoomEvent(room, 'turn/end', { turn: 2, reason: { kind: 'completed' } } as never)
     await Promise.resolve()
-    expect(room.snapshotEvents().at(-1)?.type).toBe('turn/end')
+    expect(roomEvents(room).at(-1)?.type).toBe('turn/end')
   })
 
   it('validates questions, accepting their JSON text too', () => {

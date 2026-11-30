@@ -45,7 +45,7 @@ export function GameTab(props: GameTabProps): ReactNode {
   const [openElement, setOpenElement] = useState<string | null>(null)
   const [toastText, setToastText] = useState<string | null>(null)
   const [openChapter, setOpenChapter] = useState<string | null>(null)
-  const toastTimer = useRef<ReturnType<typeof setTimeout>>()
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   const refresh = useCallback(() => { touch(sessionId) }, [touch, sessionId])
   const toast = useCallback((text: string) => {

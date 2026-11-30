@@ -94,17 +94,19 @@ describe('local DSH selected model inheritance', () => {
       .rejects.toThrow('credential MISSING_KEY is unavailable for Messages search')
   })
 
-  it('inherits the official account route through its own token, never an API key', async () => {
+  it('inherits the official account route through its own request credential, never an API key', async () => {
     const ctx = new Context()
     const resolve = vi.fn()
-    const resolveToken = vi.fn(async (url: string) => url === 'https://api.deepseek.com/anthropic' ? 'account-token' : undefined)
+    const resolveRequestCredential = vi.fn(async (url: string) => url === 'https://api.deepseek.com/anthropic' ? {
+      headers: { 'x-dsh-auth-token': 'account-token' }, revoked: new AbortController().signal, reject: async () => {},
+    } : undefined)
     ctx.provide('settings', { describe: () => [{ ns: 'llm-deepseek-account', value: { reasoningEffort: 'high' } }] })
     ctx.provide('llm', { listConfigurableProviders: () => [{ provider: 'deepseek-account', settingsNs: 'llm-deepseek-account', settingsPath: [] }] })
     ctx.provide('credentials', { resolve })
-    ctx.provide('deepseekAccount', { resolveToken } as never)
+    ctx.provide('deepseekAccount', { resolveRequestCredential } as never)
     expect(canInheritModelProvider(ctx, 'deepseek-account')).toBe(true)
     const launch = await localModelLaunch(ctx, {}, 'deepseek-account/deepseek-v4-flash')
-    expect(resolveToken).toHaveBeenCalledExactlyOnceWith('https://api.deepseek.com/anthropic')
+    expect(resolveRequestCredential).toHaveBeenCalledExactlyOnceWith('https://api.deepseek.com/anthropic')
     expect(JSON.parse(launch.env[MODEL_CONFIG_ENV]!)).toEqual({ deepseekAccount: {
       baseURL: 'https://api.deepseek.com/anthropic', reasoningEffort: 'high',
     } })
@@ -121,7 +123,7 @@ describe('local DSH selected model inheritance', () => {
     ctx.provide('settings', { describe: () => [{ ns: 'llm-deepseek-account', value: { baseURL: 'https://api.deepseek.com/anthropic' } }] })
     ctx.provide('llm', { listConfigurableProviders: () => [{ provider: 'deepseek-account', settingsNs: 'llm-deepseek-account', settingsPath: [] }] })
     ctx.provide('credentials', { resolve })
-    ctx.provide('deepseekAccount', { resolveToken: async () => undefined } as never)
+    ctx.provide('deepseekAccount', { resolveRequestCredential: async () => undefined } as never)
     await expect(localModelLaunch(ctx, {}, 'deepseek-account/deepseek-v4-flash')).rejects.toThrow('sign in to DeepSeek')
     expect(resolve).not.toHaveBeenCalled()
   })

@@ -148,7 +148,8 @@ function guardToolReads(tools: CatalogToolsSlice): CatalogToolsSlice {
   if (tools.get === undefined) return tools
   const get = tools.get
   return {
-    schemas: (scope) => tools.schemas(scope),
+    ...tools.getAll === undefined ? {} : { getAll: (scope) => tools.getAll!.call(tools, scope) },
+    ...tools.schemas === undefined ? {} : { schemas: (scope) => tools.schemas!.call(tools, scope) },
     get: (name, scope) => {
       try {
         return get.call(tools, name, scope)

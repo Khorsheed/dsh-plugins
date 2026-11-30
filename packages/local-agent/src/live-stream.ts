@@ -1,4 +1,5 @@
 /** Transient member output, with bounded followers and incremental durable checkpoints. */
+import { appendLocalAgentEvent } from './append-record.ts'
 import type { Session } from '@deepseek-ai/dsh-session'
 import type { LocalAgentStreamFrame, LocalAgentStreamItem } from './types.ts'
 
@@ -133,7 +134,7 @@ export class LiveStreamPublisher {
       const item = { id, turn: this.turn, step, kind, text, receivedAt }
       state = { item, durable: text }
       this.states.set(id, state)
-      this.session.append('local-agent/stream', { ...item, sessionId: String(this.session.id), opening: true, append: false })
+      appendLocalAgentEvent(this.session, 'local-agent/stream', { ...item, sessionId: String(this.session.id), opening: true, append: false })
       this.persist()
     } else {
       state.item = { ...state.item, kind, text, receivedAt }
@@ -152,7 +153,7 @@ export class LiveStreamPublisher {
     const state = this.states.get(id)
     if (state === undefined || state.durable === state.item.text) return
     const append = state.item.text.startsWith(state.durable)
-    this.session.append('local-agent/stream', {
+    appendLocalAgentEvent(this.session, 'local-agent/stream', {
       ...state.item,
       sessionId: String(this.session.id),
       text: append ? state.item.text.slice(state.durable.length) : state.item.text,
@@ -175,7 +176,7 @@ export class LiveStreamPublisher {
       // Native final events identify the whole step. Subitems additionally
       // close their own anchors so replay cannot resurrect a duplicate block.
       if (id !== `${this.turn}:${step}`) {
-        this.session.append('local-agent/stream', { ...state.item, sessionId: String(this.session.id), text: '', append: true, closed: true })
+        appendLocalAgentEvent(this.session, 'local-agent/stream', { ...state.item, sessionId: String(this.session.id), text: '', append: true, closed: true })
         this.persist()
       }
       this.states.delete(id)

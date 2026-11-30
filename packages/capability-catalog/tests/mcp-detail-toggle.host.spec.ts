@@ -11,7 +11,7 @@ afterEach(async () => {
   await resources.scaffold?.close()
   resources.browser = undefined
   resources.scaffold = undefined
-})
+}, 60_000)
 
 describe.skipIf(harness === undefined)('MCP server detail toggle', () => {
   it('enables and disables a real server from its detail modal', async () => {

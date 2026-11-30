@@ -53,7 +53,7 @@ export const SECRET_PATTERNS: ReadonlyArray<{ readonly name: string; readonly re
 /** Path shapes that must never enter the tree, even with `git add -f`. */
 export const FORBIDDEN_PATH_RES: ReadonlyArray<RegExp> = [
   /(^|\/)\.playwright-mcp\//,
-  /(^|\/)scratch-/,
+  /(^|\/)\.?scratch-/,
   /\.tsbuildinfo$/,
   /(^|\/)\.DS_Store$/,
   /\.log$/,

@@ -9,6 +9,7 @@
  * event) and an end record with outcome and turns, reads back through the
  * host reader, passes the released-log check, and quarantines nothing.
  */
+import { localAgentEventOf, localAgentEvents } from '../src/session-records.ts'
 import { existsSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -26,7 +27,7 @@ import SubagentRuntime, { NO_START_CAPABILITIES, subprocessRunHandle } from '@de
 import type { SubagentProvider, SubagentResult } from '@deepseek-ai/dsh-subagent'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import type { ToolExecutionInput } from '@deepseek-ai/dsh-tools'
 import * as localAgent from '../src/index.ts'
 import { LOCAL_AGENT_SERVICE } from '../src/index.ts'
@@ -42,7 +43,7 @@ const TYPE = 'local-agent/execution'
 
 type Record_ = LocalAgentExecutionStartEvent | LocalAgentExecutionEndEvent
 const records = (events: readonly SessionEvent[]): Record_[] =>
-  events.filter(event => event.type === TYPE).map(event => event.data as Record_)
+  events.map(localAgentEventOf).filter(event => event.type === TYPE).map(event => event.data as Record_)
 
 const released = (events: readonly SessionEvent[]): string | undefined => {
   try {
@@ -110,7 +111,7 @@ async function mount() {
         const child = ctx.sessions.get(SessionId(childSessionId))
           ?? ctx.sessions.create(SessionId(childSessionId), { meta: { cwd: '/home/user/work', parentSession: SessionId(PARENT), origin: 'subagent', delegationDepth: 1 } } as never)
         if (intent.kind === 'fresh') child.append('subagent/descriptor', { version: 1, mode: 'one-shot', provider: PROVIDER, label: 'Fake' } as never)
-        const turn = child.snapshotEvents().filter(event => event.type === 'turn/start').length + 1
+        const turn = localAgentEvents(child).filter(event => event.type === 'turn/start').length + 1
         openMirrorTurn(child, turn, 'exec')
         appendMirrorStep(child, turn, 1, { blocks: [{ kind: 'text', text: 'ok' }], usage: { inputTokens: 10, outputTokens: 2 } as TokenUsage }, { provider: PROVIDER, model: 'm' })
         closeMirrorTurn(child, turn, 'completed', '')
@@ -148,7 +149,7 @@ async function mount() {
   }
   const stored = async (childSessionId: string) => {
     const reader = await ctx.sessionPersistence.open(SessionId(childSessionId), 'read')
-    try { return (await reader.read(0)).events } finally { await reader.close() }
+    try { return (await reader.read(0)).events.map(localAgentEventOf) } finally { await reader.close() }
   }
   return { ctx, registry, homes, call, stored }
 }
@@ -199,17 +200,17 @@ describe('plugin unload while an end waits for its settle report', () => {
       const child = Session.create(SessionId('unload-child'))
       const persisted: number[] = []
       const recorder = new ExecutionRecorder({
-        session: () => child, persist: () => { persisted.push(child.snapshotEvents().length) },
+        session: () => child, persist: () => { persisted.push(localAgentEvents(child).length) },
         settleWaitMs: 60_000, onError: (error) => { throw error },
       })
       const open = recorder.admit({ childSessionId: 'unload-child', parentSessionId: PARENT, operation: 'prompt' })
       openMirrorTurn(child, 1, 'exec')
       closeMirrorTurn(child, 1, 'completed', '')
       open.settle('done')
-      expect(records(child.snapshotEvents()).map(record => record.phase)).toEqual(['start'])
+      expect(records(localAgentEvents(child)).map(record => record.phase)).toEqual(['start'])
       // The plugin unloads: the parked end is written now.
       expect(() => { recorder.flush() }).not.toThrow()
-      expect(records(child.snapshotEvents())).toMatchObject([{ phase: 'start' }, { phase: 'end', outcome: 'done', turns: [1] }])
+      expect(records(localAgentEvents(child))).toMatchObject([{ phase: 'start' }, { phase: 'end', outcome: 'done', turns: [1] }])
       // A second flush, the expired timer, a late report and a repeated settle add nothing.
       expect(() => {
         recorder.flush()
@@ -217,10 +218,10 @@ describe('plugin unload while an end waits for its settle report', () => {
         recorder.noteReport('unload-child', { inputTokens: 1, outputTokens: 1 } as TokenUsage)
         open.settle('failed')
       }).not.toThrow()
-      expect(records(child.snapshotEvents()).filter(record => record.phase === 'end')).toHaveLength(1)
-      expect((records(child.snapshotEvents())[1] as LocalAgentExecutionEndEvent).providerReportedUsage).toBeUndefined()
+      expect(records(localAgentEvents(child)).filter(record => record.phase === 'end')).toHaveLength(1)
+      expect((records(localAgentEvents(child))[1] as LocalAgentExecutionEndEvent).providerReportedUsage).toBeUndefined()
       expect(persisted).toHaveLength(1)
-      expect(released(child.snapshotEvents())).toBeUndefined()
+      expect(released(localAgentEvents(child))).toBeUndefined()
     } finally {
       vi.useRealTimers()
     }
@@ -237,8 +238,8 @@ describe('plugin unload while an end waits for its settle report', () => {
     openMirrorTurn(child, 1, 'exec')
     closeMirrorTurn(child, 1, 'completed', '')
     open.settle('done')
-    expect(records(child.snapshotEvents()).map(record => record.phase)).toEqual(['start'])
+    expect(records(localAgentEvents(child)).map(record => record.phase)).toEqual(['start'])
     await expect(disposers.shift()!()).resolves.not.toThrow()
-    expect(records(child.snapshotEvents()).map(record => record.phase)).toEqual(['start', 'end'])
+    expect(records(localAgentEvents(child)).map(record => record.phase)).toEqual(['start', 'end'])
   })
 })

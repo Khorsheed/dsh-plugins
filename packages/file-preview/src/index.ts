@@ -6,7 +6,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
 import type { AgentRegistry } from '@deepseek-ai/dsh-agent'
 import type { FileSystem } from '@deepseek-ai/dsh-fs'
+import type { Session } from '@deepseek-ai/dsh-session'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type {} from '@deepseek-ai/dsh-working-directory'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import z from '@deepseek-ai/schemastery'
 import { BashWriteCollector } from './bash-writes.ts'
@@ -106,7 +108,7 @@ export class FilePreviewService extends TypertRemoteService {
     if (config.captureBashWrites !== false) {
       this.collector = new BashWriteCollector({ fs: this.fs, maxFiles: this.resolved.maxFiles })
       ctx.effect(
-        () => this.collector!.attach(ctx),
+        () => this.collector!.attach(ctx, session => this.cwd(session)),
         'file-preview: bash-write capture',
       )
     } else {
@@ -148,6 +150,10 @@ export class FilePreviewService extends TypertRemoteService {
     return this.ctx.fs
   }
 
+  private cwd(session: Session): string | undefined {
+    return this.ctx.get('workingDirectory')?.get?.(session) ?? session.header?.cwd
+  }
+
   /**
    * Serve one image file's bytes for a browser `<img>` request. The URL is
    * `IMAGE_ROUTE/<sessionId>/<encodeURIComponent(path)>`; the session must be
@@ -184,7 +190,7 @@ export class FilePreviewService extends TypertRemoteService {
       res.writeHead(400).end('file preview: not an image path')
       return
     }
-    const cwd = session.header.cwd
+    const cwd = this.cwd(session)
     let target
     try {
       target = await this.fs.resolve(display, cwd === undefined ? {} : { cwd })
@@ -237,11 +243,11 @@ export class FilePreviewService extends TypertRemoteService {
   async list(sessionId: SessionId): Promise<FilePreviewList> {
     const session = await panelSession(this.ctx, sessionId)
     return listFilePreview(
-      // The header read stays lazy-tolerant: the pre-core code only touched
-      // the cwd inside the existence probe, which an empty fold never reached.
-      { fs: this.fs, cwd: session.header?.cwd, maxFiles: this.resolved.maxFiles, parsePatch: await this.patchParser },
+      // Resolve the current directory lazily alongside the fold: an empty
+      // history never forces a directory read, while a later worktree move is honored.
+      { fs: this.fs, cwd: this.cwd(session), maxFiles: this.resolved.maxFiles, parsePatch: await this.patchParser },
       session.snapshotEvents(),
-      await this.collector?.captured(session),
+      await this.collector?.captured(session, this.cwd(session)),
     )
   }
 
@@ -274,10 +280,10 @@ export class FilePreviewService extends TypertRemoteService {
       byTurn = cached.byTurn
     }
     return turnFilesFilePreview(
-      { fs: this.fs, cwd: session.header?.cwd, maxFiles: this.resolved.maxFiles },
+      { fs: this.fs, cwd: this.cwd(session), maxFiles: this.resolved.maxFiles },
       asOfSeq,
       byTurn,
-      await this.collector?.captured(session),
+      await this.collector?.captured(session, this.cwd(session)),
     )
   }
 
@@ -299,7 +305,7 @@ export class FilePreviewService extends TypertRemoteService {
     return readFilePreview(
       {
         fs: this.fs,
-        cwd: session.header.cwd,
+        cwd: this.cwd(session),
         maxReadBytes: this.resolved.maxReadBytes,
         htmlMaxReadBytes: this.resolved.htmlMaxReadBytes,
         imageMaxReadBytes: this.resolved.imageMaxReadBytes,
@@ -333,7 +339,7 @@ export class FilePreviewService extends TypertRemoteService {
     return writeFilePreview(
       {
         fs: this.fs,
-        cwd: session.header.cwd,
+        cwd: this.cwd(session),
         maxReadBytes: this.resolved.maxReadBytes,
         htmlMaxReadBytes: this.resolved.htmlMaxReadBytes,
       },
@@ -362,7 +368,7 @@ export class FilePreviewService extends TypertRemoteService {
     if (typeof path !== 'string' || path.length === 0) {
       return { revealed: false, reason: 'missing' }
     }
-    const cwd = (await panelSession(this.ctx, sessionId)).header.cwd
+    const cwd = this.cwd(await panelSession(this.ctx, sessionId))
     let target
     try {
       target = await this.fs.resolve(path, cwd === undefined ? { signal } : { cwd, signal })
@@ -413,7 +419,7 @@ export class FilePreviewService extends TypertRemoteService {
       return { opened: false, reason: 'missing' }
     }
     if (macAppName(app) === undefined) return { opened: false, reason: 'unknown-app' }
-    const cwd = (await panelSession(this.ctx, sessionId)).header.cwd
+    const cwd = this.cwd(await panelSession(this.ctx, sessionId))
     let target
     try {
       target = await this.fs.resolve(path, cwd === undefined ? { signal } : { cwd, signal })

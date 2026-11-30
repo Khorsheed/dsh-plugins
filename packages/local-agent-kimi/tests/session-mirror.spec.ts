@@ -6,6 +6,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { Session, SessionId } from '@deepseek-ai/dsh-session'
 import { describe, expect, it, vi } from 'vitest'
+import { localAgentEvents } from '@khorsheed/dsh-local-agent'
 import { mirrorKimiSessionDelta } from '../src/session-mirror.ts'
 
 /** The mirror's new transcript offset (the delta fold, for specs that only need the count). */
@@ -27,7 +28,7 @@ function tempHome(prefix: string): string {
  * sequential steps, one open at a time).
  */
 function expectStepBoundaries(child: Session): void {
-  const events = child.snapshotEvents()
+  const events = localAgentEvents(child)
   const boundaries = events.filter(event => event.type === 'step/start' || event.type === 'step/end')
   const content = events.filter(event =>
     event.type === 'assistant/message' || event.type === 'tool/call' || event.type === 'tool/result')
@@ -79,7 +80,7 @@ describe('session-mirror', () => {
     const ctx = new Context()
     ctx.provide('sessionPersistence', fakeSessionPersistence())
     await mirrorKimiSession(ctx, child, home)
-    expect(child.snapshotEvents().filter(event => event.type === 'assistant/message').map(event => event.data.message.source)).toEqual([
+    expect(localAgentEvents(child).filter(event => event.type === 'assistant/message').map(event => event.data.message.source)).toEqual([
       { kind: 'model', provider: 'kimi-cli', model: 'kimi-code/k3' },
       { kind: 'model', provider: 'kimi-cli', model: 'kimi-code/kimi-for-coding' },
       { kind: 'model', provider: 'kimi-cli', model: 'unobserved' },
@@ -117,9 +118,9 @@ describe('session-mirror', () => {
     child.append('turn/start', { turn: 2 })
     child.append('user/message', createUserMessage({ content: [{ type: 'text', text: '继续' }], source: { kind: 'user' } }), { surfaceOp: 'append' })
     await mirrorKimiSessionDelta(ctx, child, home, 'closed-turn-backlog', 0, { turn: 2, settle: true })
-    const written = child.snapshotEvents().filter(event => event.type === 'tool/call' || event.type === 'assistant/message')
+    const written = localAgentEvents(child).filter(event => event.type === 'tool/call' || event.type === 'assistant/message')
     expect(written.every(event => (event.data as { turn: number }).turn === 2)).toBe(true)
-    expect(child.snapshotEvents().filter(event => event.type === 'tool/call').map(event => event.data.callId)).toEqual(['new-tool'])
+    expect(localAgentEvents(child).filter(event => event.type === 'tool/call').map(event => event.data.callId)).toEqual(['new-tool'])
     expect(JSON.stringify(written.at(-1)!.data)).toContain('新回复')
     child.append('turn/end', { turn: 2, reason: { kind: 'completed' } })
     expectValidReleasedLog(child)
@@ -160,9 +161,9 @@ describe('session-mirror', () => {
       streams: { completeStreams: (turn) => { pairedTurns.push(turn) } },
     })
     child.append('turn/end', { turn: 2, reason: { kind: 'completed' } })
-    const round2 = child.snapshotEvents().filter(event => (event.data as { turn?: number }).turn === 2 || event.type === 'user/message')
+    const round2 = localAgentEvents(child).filter(event => (event.data as { turn?: number }).turn === 2 || event.type === 'user/message')
     // One user message per round — the notification is not the human's.
-    expect(child.snapshotEvents().filter(event => event.type === 'user/message').map(event => JSON.stringify(event.data))).toHaveLength(2)
+    expect(localAgentEvents(child).filter(event => event.type === 'user/message').map(event => JSON.stringify(event.data))).toHaveLength(2)
     expect(round2.filter(event => event.type === 'assistant/message').map(event => JSON.stringify(event.data))).toEqual([
       expect.stringContaining('后台任务完成了'), expect.stringContaining('好的'),
     ])
@@ -214,7 +215,7 @@ describe('session-mirror', () => {
     await mirrorKimiSessionDelta(ctx, child, home, 'self-round', second.total, { throughTurn: 3, settle: true })
     child.append('turn/end', { turn: 3, reason: { kind: 'completed' } })
 
-    const events = child.snapshotEvents()
+    const events = localAgentEvents(child)
     // One user message per human round; the notification is not the human's.
     expect(events.filter(event => event.type === 'user/message').map(event => (event.data as { turn?: number; content?: { text?: string }[] }).content?.[0]?.text)).toEqual(['部署', '继续'])
     const messages = events.filter(event => event.type === 'assistant/message').map(event => event.data as { turn: number; usage?: { inputTokens: number; outputTokens: number; cacheReadTokens?: number }; message: { content: { type: string; text?: string }[] } })
@@ -248,7 +249,7 @@ describe('session-mirror', () => {
     // Only round 1's two lines are consumed; turn 2's wait for the round that opens it.
     expect(delta.total).toBe(2)
     expect(delta.usage).toBeUndefined()
-    expect(child.snapshotEvents().filter(event => event.type === 'assistant/message')).toHaveLength(1)
+    expect(localAgentEvents(child).filter(event => event.type === 'assistant/message')).toHaveLength(1)
     expectValidReleasedLog(child)
   })
 
@@ -300,7 +301,7 @@ describe('session-mirror', () => {
       { type: 'context.append_loop_event', event: { type: 'step.end', turnId: 0, step: 2 } },
     ].map(line => JSON.stringify(line)).join('\n'))
     await mirrorKimiSessionDelta(ctx, child, home, 'boundary-usage', first.total, { turn: 1 })
-    const usages = child.snapshotEvents().filter(event => event.type === 'assistant/message')
+    const usages = localAgentEvents(child).filter(event => event.type === 'assistant/message')
       .map(event => (event.data as { usage?: { inputTokens: number } }).usage?.inputTokens)
     expect(usages).toEqual([171920, 1006])
   })
@@ -321,7 +322,7 @@ describe('session-mirror', () => {
         vacate: (_turn, step) => { vacated.push(step) },
       },
     })
-    const steps = child.snapshotEvents().filter(event => event.type === 'step/start')
+    const steps = localAgentEvents(child).filter(event => event.type === 'step/start')
       .map(event => (event.data as { step: number }).step)
     expect(steps.length).toBeGreaterThan(1)
     expect(vacated).toEqual(steps)
@@ -340,7 +341,7 @@ describe('session-mirror', () => {
     ctx.provide('sessionPersistence', fakeSessionPersistence())
     child.append('turn/start', { turn: 1 })
     await mirrorKimiSession(ctx, child, home)
-    const result = child.snapshotEvents().find(event => event.type === 'tool/result')
+    const result = localAgentEvents(child).find(event => event.type === 'tool/result')
     expect(result?.data.meta).toEqual({
       localAgentTiming: { version: 1, provider: 'kimi-cli', startedAt: 1000, endedAt: 1350, source: 'provider' },
     })
@@ -362,7 +363,7 @@ describe('session-mirror', () => {
     ctx.provide('sessionPersistence', fakeSessionPersistence())
     child.append('turn/start', { turn: 1 })
     await mirrorKimiSession(ctx, child, home)
-    const assistant = child.snapshotEvents().find(event => event.type === 'assistant/message')
+    const assistant = localAgentEvents(child).find(event => event.type === 'assistant/message')
     expect(assistant?.data.stream).toEqual([
       { type: 'chunk', time: 1050, chunk: { type: 'block-start', index: 0, blockType: 'reasoning' } },
       { type: 'chunk', time: 1100, chunk: { type: 'block-end', index: 0, block: { type: 'reasoning', text: 'reason' } } },
@@ -385,7 +386,7 @@ describe('session-mirror', () => {
 
     await mirrorKimiSession(ctx, child, home)
 
-    const events = child.snapshotEvents()
+    const events = localAgentEvents(child)
     expect(events.filter(event => event.type === 'user/message').map(event => event.data.content)).toEqual([
       [{ type: 'text', text: '建个文件' }],
     ])
@@ -443,7 +444,7 @@ describe('session-mirror', () => {
     // is mirrored yet.
     let total = await mirrorKimiSession(ctx, child, home, 's1')
     expect(total).toBe(1) // only the user prompt folded
-    expect(child.snapshotEvents().filter(event => event.type === 'tool/call')).toHaveLength(0)
+    expect(localAgentEvents(child).filter(event => event.type === 'tool/call')).toHaveLength(0)
 
     // The result lands in the wire later (merging into the call's line in
     // place); the next pass folds the whole native lifecycle — advertisement,
@@ -454,9 +455,9 @@ describe('session-mirror', () => {
     )
     total = await mirrorKimiSession(ctx, child, home, 's1', total)
     expect(total).toBe(2)
-    const calls = child.snapshotEvents().filter(event => event.type === 'tool/call')
+    const calls = localAgentEvents(child).filter(event => event.type === 'tool/call')
     expect(calls).toHaveLength(1)
-    const results = child.snapshotEvents().filter(event => event.type === 'tool/result')
+    const results = localAgentEvents(child).filter(event => event.type === 'tool/result')
     expect(results).toHaveLength(1)
     expect(results[0]!.data.message).toMatchObject({
       role: 'tool',
@@ -466,14 +467,14 @@ describe('session-mirror', () => {
     })
     expect(results[0]!.sourceEventSeqs).toEqual([calls[0]!.seq])
     // The advertisement the released-log reader pairs the lifecycle against.
-    const assistant = child.snapshotEvents().filter(event => event.type === 'assistant/message')
+    const assistant = localAgentEvents(child).filter(event => event.type === 'assistant/message')
     expect(assistant).toHaveLength(1)
     expect(assistant[0]!.data.message.content).toEqual([{ type: 'tool-call', id: 'tc1', name: 'Write', arguments: '/tmp/a.txt' }])
     expectStepBoundaries(child)
     expectValidReleasedLog(child)
     // A third pass is a no-op (no duplicate fold).
     await mirrorKimiSession(ctx, child, home, 's1', total)
-    expect(child.snapshotEvents().filter(event => event.type === 'tool/result')).toHaveLength(1)
+    expect(localAgentEvents(child).filter(event => event.type === 'tool/result')).toHaveLength(1)
   })
 
   it('the settle pass folds a never-answered call with an interrupted placeholder result', async () => {
@@ -491,7 +492,7 @@ describe('session-mirror', () => {
     // call with the synthesized interrupted result instead of holding forever.
     const delta = await mirrorKimiSessionDelta(ctx, child, home, 's2', 0, { settle: true })
     expect(delta.total).toBe(2)
-    const results = child.snapshotEvents().filter(event => event.type === 'tool/result')
+    const results = localAgentEvents(child).filter(event => event.type === 'tool/result')
     expect(results).toHaveLength(1)
     expect(results[0]!.data.message).toMatchObject({ role: 'tool', toolCallId: 'tc2', isError: true })
     expect(JSON.stringify(results[0]!.data.message.content)).toContain('中断')
@@ -511,7 +512,7 @@ describe('session-mirror', () => {
     child.append('turn/start', { turn: 1 })
     await mirrorKimiSession(new Context(), child, home)
 
-    const assistant = child.snapshotEvents().filter(event => event.type === 'assistant/message')
+    const assistant = localAgentEvents(child).filter(event => event.type === 'assistant/message')
     expect(assistant).toHaveLength(2)
     // Only the last assistant message carries the usage; earlier steps omit it.
     expect(assistant[0]!.data.usage).toBeUndefined()
@@ -539,7 +540,7 @@ describe('session-mirror', () => {
     child.append('turn/start', { turn: 1 })
     await mirrorKimiSession(ctx, child, home)
 
-    const events = child.snapshotEvents()
+    const events = localAgentEvents(child)
     const assistant = events.filter(event => event.type === 'assistant/message')
     expect(assistant).toHaveLength(1)
     expect(assistant[0]!.data).toMatchObject({ turn: 1, step: 1, usage: { inputTokens: 100, outputTokens: 25, cacheReadTokens: 40 } })
@@ -580,7 +581,7 @@ describe('session-mirror', () => {
     // The open step's think part waits for the wire step to close (the live
     // channel renders it meanwhile) — only the prompt folded.
     expect(first.total).toBe(1)
-    expect(child.snapshotEvents().filter(event => event.type === 'assistant/message')).toHaveLength(0)
+    expect(localAgentEvents(child).filter(event => event.type === 'assistant/message')).toHaveLength(0)
 
     appendFileSync(join(dir, 'agents', 'main', 'wire.jsonl'), '\n' + [
       { type: 'context.append_loop_event', event: { type: 'content.part', turnId: 0, step: 1, part: { type: 'text', text: '任务完成。' } } },
@@ -588,7 +589,7 @@ describe('session-mirror', () => {
     ].map(line => JSON.stringify(line)).join('\n'))
     const second = await mirrorKimiSessionDelta(ctx, child, home, 'step-hold', first.total)
     expect(second.total).toBe(3)
-    const assistant = child.snapshotEvents().filter(event => event.type === 'assistant/message')
+    const assistant = localAgentEvents(child).filter(event => event.type === 'assistant/message')
     expect(assistant).toHaveLength(1)
     expect(assistant[0]!.data.message.content).toEqual([
       { type: 'reasoning', text: 'Simple task.' },
@@ -614,7 +615,7 @@ describe('session-mirror', () => {
     // The step is closed but its tool result is not in — nothing of it folds.
     const first = await mirrorKimiSessionDelta(ctx, child, home, 'step-tool-hold', 0)
     expect(first.total).toBe(1)
-    expect(child.snapshotEvents().filter(event => event.type === 'assistant/message')).toHaveLength(0)
+    expect(localAgentEvents(child).filter(event => event.type === 'assistant/message')).toHaveLength(0)
 
     // The result merges into the call's line in place; the next pass folds
     // the whole step.
@@ -623,13 +624,13 @@ describe('session-mirror', () => {
     ))
     const second = await mirrorKimiSessionDelta(ctx, child, home, 'step-tool-hold', first.total)
     expect(second.total).toBe(3)
-    const assistant = child.snapshotEvents().filter(event => event.type === 'assistant/message')
+    const assistant = localAgentEvents(child).filter(event => event.type === 'assistant/message')
     expect(assistant).toHaveLength(1)
     expect(assistant[0]!.data.message.content).toEqual([
       { type: 'reasoning', text: 'Simple task.' },
       { type: 'tool-call', id: 'call_1', name: 'Write', arguments: '' },
     ])
-    expect(child.snapshotEvents().filter(event => event.type === 'tool/result')
+    expect(localAgentEvents(child).filter(event => event.type === 'tool/result')
       .map(event => event.data.message.isError)).toEqual([false])
     expectValidReleasedLog(child)
   })
@@ -649,13 +650,13 @@ describe('session-mirror', () => {
     child.append('turn/start', { turn: 1 })
 
     await mirrorKimiSessionDelta(ctx, child, home, 'step-settle', 0, { settle: true })
-    const assistant = child.snapshotEvents().filter(event => event.type === 'assistant/message')
+    const assistant = localAgentEvents(child).filter(event => event.type === 'assistant/message')
     expect(assistant).toHaveLength(1)
     expect(assistant[0]!.data.message.content).toEqual([
       { type: 'reasoning', text: 'Simple task.' },
       { type: 'tool-call', id: 'call_1', name: 'Write', arguments: '' },
     ])
-    expect(child.snapshotEvents().filter(event => event.type === 'tool/result')
+    expect(localAgentEvents(child).filter(event => event.type === 'tool/result')
       .map(event => event.data.message.isError)).toEqual([true])
     expectValidReleasedLog(child)
   })
@@ -676,7 +677,7 @@ describe('session-mirror', () => {
     const child = Session.create(SessionId('child-2'))
     await mirrorKimiSession(new Context(), child, home)
 
-    const user = child.snapshotEvents().find(event => event.type === 'user/message')
+    const user = localAgentEvents(child).find(event => event.type === 'user/message')
     expect(user?.data.content).toEqual([{ type: 'text', text: '新任务' }])
   })
 
@@ -685,7 +686,7 @@ describe('session-mirror', () => {
     const child = Session.create(SessionId('child-3'))
     await mirrorKimiSession(new Context(), child, home, 'named')
 
-    const user = child.snapshotEvents().find(event => event.type === 'user/message')
+    const user = localAgentEvents(child).find(event => event.type === 'user/message')
     expect(user?.data.content).toEqual([{ type: 'text', text: '建个文件' }])
   })
 
@@ -694,7 +695,7 @@ describe('session-mirror', () => {
     const child = Session.create(SessionId('child-3p'))
     await mirrorKimiSession(new Context(), child, home, 'session_named')
 
-    const user = child.snapshotEvents().find(event => event.type === 'user/message')
+    const user = localAgentEvents(child).find(event => event.type === 'user/message')
     expect(user?.data.content).toEqual([{ type: 'text', text: '建个文件' }])
   })
 
@@ -708,7 +709,7 @@ describe('session-mirror', () => {
       source: { kind: 'user' },
     }), { surfaceOp: 'append' })
     await mirrorKimiSession(new Context(), child, home, 'dedupe')
-    expect(child.snapshotEvents().filter(event => event.type === 'user/message')).toHaveLength(1)
+    expect(localAgentEvents(child).filter(event => event.type === 'user/message')).toHaveLength(1)
 
     // A pre-existing message with DIFFERENT text does not suppress the fold.
     const child2 = Session.create(SessionId('child-dedupe2'))
@@ -718,7 +719,7 @@ describe('session-mirror', () => {
       source: { kind: 'user' },
     }), { surfaceOp: 'append' })
     await mirrorKimiSession(new Context(), child2, home, 'dedupe')
-    expect(child2.snapshotEvents().filter(event => event.type === 'user/message')).toHaveLength(2)
+    expect(localAgentEvents(child2).filter(event => event.type === 'user/message')).toHaveLength(2)
   })
 
   it('keeps looking for a named session past earlier empty workspaces', async () => {
@@ -738,7 +739,7 @@ describe('session-mirror', () => {
     const child = Session.create(SessionId('child-6'))
     await mirrorKimiSession(new Context(), child, home, 'named-later')
 
-    const user = child.snapshotEvents().find(event => event.type === 'user/message')
+    const user = localAgentEvents(child).find(event => event.type === 'user/message')
     expect(user?.data.content).toEqual([{ type: 'text', text: '建个文件' }])
   })
 
@@ -746,7 +747,7 @@ describe('session-mirror', () => {
     const home = tempHome('kimi-mirror-empty-')
     const child = Session.create(SessionId('child-4'))
     await mirrorKimiSession(new Context(), child, home)
-    expect(child.snapshotEvents()).toEqual([])
+    expect(localAgentEvents(child)).toEqual([])
   })
 
   it('leaves the session untouched when the newest session has no transcript', async () => {
@@ -755,7 +756,7 @@ describe('session-mirror', () => {
     mkdirSync(join(dir, 'agents', 'main'), { recursive: true })
     const child = Session.create(SessionId('child-5'))
     await mirrorKimiSession(new Context(), child, home)
-    expect(child.snapshotEvents()).toEqual([])
+    expect(localAgentEvents(child)).toEqual([])
   })
 })
 
@@ -786,7 +787,7 @@ describe('session-mirror resume deltas', () => {
     child.append('turn/start', { turn: 1 })
     writeFileSync(wirePath, round1Wire)
     const round1Total = await mirrorKimiSession(ctx, child, home, 'resume', 0)
-    const afterRound1 = child.snapshotEvents().length
+    const afterRound1 = localAgentEvents(child).length
 
     // Round 2 (resume): the full wire is now on disk; the offset must slice
     // ONLY the delta, so no round-1 message is duplicated. The provider
@@ -795,18 +796,18 @@ describe('session-mirror resume deltas', () => {
     child.append('turn/start', { turn: 2 })
     writeFileSync(wirePath, fixtureWire)
     const round2Total = await mirrorKimiSession(ctx, child, home, 'resume', round1Total)
-    const afterRound2 = child.snapshotEvents().length
+    const afterRound2 = localAgentEvents(child).length
 
     expect(round1Total).toBeGreaterThan(0)
     expect(round2Total).toBeGreaterThan(round1Total)
     // The delta appended new events; nothing from round 1 was re-mirrored.
     expect(afterRound2).toBeGreaterThan(afterRound1)
 
-    const assistant = child.snapshotEvents().filter(event => event.type === 'assistant/message')
+    const assistant = localAgentEvents(child).filter(event => event.type === 'assistant/message')
     const texts = assistant.map(event => JSON.stringify(event.data.message.content))
     expect(new Set(texts).size).toBe(texts.length)
 
-    const userEvents = child.snapshotEvents().filter(event => event.type === 'user/message')
+    const userEvents = localAgentEvents(child).filter(event => event.type === 'user/message')
     // Two rounds, two real user prompts (the system-reminders are filtered).
     expect(userEvents).toHaveLength(2)
     // Rounds carry distinct dsh turn numbers on their assistant messages.
@@ -842,9 +843,9 @@ describe('session-mirror resume deltas', () => {
     const total = await mirrorKimiSession(ctx, child, home, 's1', 0)
     expect(total).toBeGreaterThan(0)
     // Mirroring again from the recorded offset appends nothing new.
-    const eventsBefore = child.snapshotEvents().length
+    const eventsBefore = localAgentEvents(child).length
     const totalAgain = await mirrorKimiSession(ctx, child, home, 's1', total)
     expect(totalAgain).toBe(total)
-    expect(child.snapshotEvents().length).toBe(eventsBefore)
+    expect(localAgentEvents(child).length).toBe(eventsBefore)
   })
 })

@@ -3,6 +3,7 @@
  * the host's own prompt path does — the human message carries the durable
  * blocks, every addressed member gets the local paths.
  */
+import { roomEvents } from '../src/records.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import SessionStore from '@deepseek-ai/dsh-session'
@@ -50,7 +51,7 @@ describe('composer attachments', () => {
       { type: 'image', data: 'AAAA', mediaType: 'image/png', name: 'shot.png' }, { type: 'file', receiptId: 'r1' },
     ] })
     expect(result.ok).toBe(true)
-    const events = bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents()
+    const events = roomEvents(bench.ctx.sessions.get(bench.sessionId)!)
     const human = events.filter(event => event.type === 'user/message').at(-1)!.data as { content: { type: string }[] }
     expect(human.content.map(block => block.type)).toEqual(['image', 'file', 'text'])
     expect(bench.committed).toHaveBeenCalled()

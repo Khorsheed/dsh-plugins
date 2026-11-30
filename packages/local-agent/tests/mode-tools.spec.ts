@@ -41,7 +41,7 @@ function host(others: Record<string, unknown> = {}, options: { batched?: boolean
   ctx.provide('sessions' as never, { get: (id: string) => id === 'child-codex' ? session : others[id] } as never)
   ctx.provide('agentPresets' as never, { resolve: async (id?: string) => ({ id: id ?? 'default' }), mount } as never)
   ctx.provide('tools' as never, {
-    schemas: (scope?: object) => inScope(scope) ? [...definitions.keys()].map(name => ({ name, description: `${name} tool`, parameters: { type: 'object', properties: {} } })) : [],
+    getAll: (scope?: object) => inScope(scope) ? [...definitions.keys()].map(name => ({ name, description: `${name} tool`, parameters: { type: 'object', properties: {} } })) : [],
     get: (name: string, scope?: object) => inScope(scope) ? definitions.get(name) : undefined,
     ...options.batched === true ? { executable: () => undefined } : {},
     execute,

@@ -20,12 +20,14 @@ interface FixtureEvent {
   readonly type: string
   readonly data: Record<string, unknown>
   readonly surfaceOp?: 'append'
+  readonly ignorable?: true
 }
 
 function fixture(): { events: FixtureEvent[]; dispatchSeq: number } {
   const events: FixtureEvent[] = []
   const add = (type: string, data: Record<string, unknown>, surfaceOp?: 'append'): void => {
-    events.push({ seq: events.length, time: events.length * 10, type, data, ...surfaceOp === undefined ? {} : { surfaceOp } })
+    events.push({ seq: events.length, time: events.length * 10, type: type.startsWith('room/') ? `plugin:${type}` : type, data,
+      ...type.startsWith('room/') ? { ignorable: true as const } : {}, ...surfaceOp === undefined ? {} : { surfaceOp } })
   }
   for (let turn = 1; turn <= 139; turn += 1) {
     add('turn/start', { turn })

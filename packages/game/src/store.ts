@@ -25,6 +25,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 // Type-only: pulls the ctx.fs service merge.
 import type {} from '@deepseek-ai/dsh-fs'
+import type {} from '@deepseek-ai/dsh-working-directory'
 import type { SandboxPolicyService } from '@deepseek-ai/dsh-sandbox-policy'
 import type { Session } from '@deepseek-ai/dsh-session'
 import { checkContent, gltfClips, SCHEMA_FILE, type ContentDoc } from './content-schema.ts'
@@ -449,7 +450,7 @@ export class GameService {
     let trashedTo: string | undefined
     if (mode === 'trash') {
       const manifest = await this.manifestOf(row.root)
-      const cwd = session?.header?.cwd
+      const cwd = session === undefined ? undefined : this.ctx.get('workingDirectory')?.get?.(session) ?? session.header.cwd
       if (manifest === undefined || manifest.id !== projectId) return { ok: false, error: 'not-a-project' }
       if (cwd !== undefined && resolve(cwd) === resolve(row.root)) return { ok: false, error: 'is-workspace' }
       try {
@@ -485,7 +486,7 @@ export class GameService {
   ): Promise<{ ok: true; project: ProjectRow } | { ok: false; missing: readonly string[] } | { ok: false; error: string }> {
     const verdict = gate(request)
     if (!verdict.ok) return { ok: false, missing: verdict.missing }
-    const cwd = session.header?.cwd
+    const cwd = this.ctx.get('workingDirectory')?.get?.(session) ?? session.header.cwd
     if (cwd === undefined || cwd === '') return { ok: false, error: '这个会话没有工作区，项目没处放。请用户先给会话选一个工作区。' }
     if (!this.writable(session)) return { ok: false, error: '这个会话是只读模式，不能新建项目。' }
     const registry = await this.readRegistry()

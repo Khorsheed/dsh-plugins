@@ -7,6 +7,8 @@
   },
   "files": [
     "src/adapter.ts",
+    "src/records.ts",
+    "src/append.ts",
     "src/machine-member.ts",
     "src/agent-setup.ts",
     "src/dispatch.ts",

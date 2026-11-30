@@ -9,6 +9,7 @@
  * row has the host's own shape — read back through the host's real
  * SubagentRuntime lineage listing.
  */
+import { localAgentEventOf, localAgentEvents } from '../src/session-records.ts'
 import { existsSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -107,7 +108,7 @@ async function mount(dirs: { root?: string; homes?: string } = {}): Promise<Harn
       const child = ctx.sessions.get(SessionId(childSessionId))
         ?? ctx.sessions.create(SessionId(childSessionId), { meta: { cwd: '/home/user/work', parentSession: SessionId(PARENT), origin: 'subagent', delegationDepth: 1 } } as never)
       if (intent.kind === 'fresh') child.append('subagent/descriptor', { version: 1, mode: 'one-shot', provider: PROVIDER, label: 'Fake' } as never)
-      const turn = child.snapshotEvents().filter(event => event.type === 'turn/start').length + 1
+      const turn = localAgentEvents(child).filter(event => event.type === 'turn/start').length + 1
       const result = (async () => {
         const settled = await round(child, turn)
         await registry.syncChildSession(child)
@@ -123,7 +124,7 @@ async function mount(dirs: { root?: string; homes?: string } = {}): Promise<Harn
     next: round => { rounds.push(round) },
     stored: async (sessionId) => {
       const reader = await ctx.sessionPersistence.open(SessionId(sessionId), 'read')
-      try { return (await reader.read(0)).events } finally { await reader.close() }
+      try { return (await reader.read(0)).events.map(localAgentEventOf) } finally { await reader.close() }
     },
   }
 }
@@ -139,7 +140,7 @@ const roundWithAgentCall = (callId: string, inside: (child: Session) => Promise<
 }
 
 const records = (events: readonly SessionEvent[]): Array<LocalAgentExecutionStartEvent | LocalAgentExecutionEndEvent> =>
-  events.filter(event => event.type === TYPE).map(event => event.data as LocalAgentExecutionStartEvent | LocalAgentExecutionEndEvent)
+  events.map(localAgentEventOf).filter(event => event.type === TYPE).map(event => event.data as LocalAgentExecutionStartEvent | LocalAgentExecutionEndEvent)
 
 const released = (events: readonly SessionEvent[], depth: number): string | undefined => {
   try {
@@ -191,9 +192,9 @@ describe('CLI subagents as grandchild sessions (M2)', () => {
     expect(handles.map(handle => handle.created)).toEqual([true, true, false])
     const grandchild = handles[0]!.session
     expect(grandchild.header).toMatchObject({ parentSession: member.id, origin: 'subagent', delegationDepth: 2, cwd: '/home/user/work' })
-    expect(grandchild.snapshotEvents().filter(event => event.type === 'subagent/descriptor').map(event => event.data))
+    expect(localAgentEvents(grandchild).filter(event => event.type === 'subagent/descriptor').map(event => event.data))
       .toEqual([{ version: expect.any(Number), mode: 'one-shot', provider: PROVIDER, label: 'explore: 看文件' }])
-    const rows = member.snapshotEvents().filter(event => event.type === 'subagent/catalog').map(event => event.data)
+    const rows = localAgentEvents(member).filter(event => event.type === 'subagent/catalog').map(event => event.data)
     // The host's establishCatalogChild payload, key for key (its zod schema is strict).
     expect(rows).toEqual([{ version: 0, childId: grandchild.header.id, childCreatedAt: grandchild.header.createdAt, mode: 'one-shot', label: 'explore: 看文件' }])
     // Both logs are stored and readable; the member's catalog row is durable.
@@ -223,7 +224,7 @@ describe('CLI subagents as grandchild sessions (M2)', () => {
     const task = { sessionId: 'room-1', id: 'u-1' }
     const run = await execute(h.registry, 'member', [{ type: 'text', text: 'go' }], { caller: 'room', task })
     await run.result
-    const owner = memberStart(member.snapshotEvents())
+    const owner = memberStart(localAgentEvents(member))
     const events = await storedGrandchild(h, handle.sessionId, 1)
     const [start, end] = records(events) as [LocalAgentExecutionStartEvent, LocalAgentExecutionEndEvent]
     expect(start).toEqual({
@@ -272,11 +273,11 @@ describe('CLI subagents as grandchild sessions (M2)', () => {
     const events = await storedGrandchild(h, first.sessionId, 2)
     const all = records(events)
     expect(all.map(record => record.phase)).toEqual(['start', 'end', 'start', 'end'])
-    const memberExecutions = records(member.snapshotEvents()).filter(record => record.phase === 'start').map(record => record.executionId)
+    const memberExecutions = records(localAgentEvents(member)).filter(record => record.phase === 'start').map(record => record.executionId)
     expect(all[2]).toMatchObject({ cause: { callId: 'call-2', executionId: memberExecutions[1], resumed: true, background: true } })
     expect(all.filter(record => record.phase === 'end').map(record => (record as LocalAgentExecutionEndEvent).turns)).toEqual([[1], [2]])
     // Still exactly one catalog row and one descriptor.
-    expect(member.snapshotEvents().filter(event => event.type === 'subagent/catalog')).toHaveLength(1)
+    expect(localAgentEvents(member).filter(event => event.type === 'subagent/catalog')).toHaveLength(1)
     expect(events.filter(event => event.type === 'subagent/descriptor')).toHaveLength(1)
   })
 
@@ -296,7 +297,7 @@ describe('CLI subagents as grandchild sessions (M2)', () => {
     }))
     const run = await execute(h.registry, 'member', [{ type: 'text', text: 'go' }])
     await run.result
-    const owner = memberStart(member.snapshotEvents())
+    const owner = memberStart(localAgentEvents(member))
     const events = await storedGrandchild(h, handle.sessionId, 2)
     const all = records(events)
     expect(all.map(record => record.phase === 'start' ? `start:${record.cause?.kind === 'cli-subagent' ? record.cause.callId : ''}` : `end:${record.outcome}`))
@@ -304,7 +305,7 @@ describe('CLI subagents as grandchild sessions (M2)', () => {
     expect((all[0] as LocalAgentExecutionStartEvent).cause).toMatchObject({ executionId: owner.executionId })
     expect(all[1]).toMatchObject({ turns: [1] })
     // No name, no description: no label at all (the host's optional field stays absent).
-    expect(member.snapshotEvents().find(event => event.type === 'subagent/catalog')?.data).not.toHaveProperty('label')
+    expect(localAgentEvents(member).find(event => event.type === 'subagent/catalog')?.data).not.toHaveProperty('label')
     // The open turn closed aborted before the uncertain end.
     expect(events.find(event => event.type === 'turn/end')?.data).toMatchObject({ reason: { kind: 'aborted' } })
   })
@@ -323,7 +324,7 @@ describe('CLI subagents as grandchild sessions (M2)', () => {
     const run = await execute(before.registry, 'member', [{ type: 'text', text: 'go' }])
     await run.result
     await handle.persist()
-    const startedAs = records(handle.session.snapshotEvents())[0] as LocalAgentExecutionStartEvent
+    const startedAs = records(localAgentEvents(handle.session))[0] as LocalAgentExecutionStartEvent
     await before.dispose()
 
     const after = await mount({ root: before.root, homes: before.homes })
@@ -337,7 +338,7 @@ describe('CLI subagents as grandchild sessions (M2)', () => {
     replay.end('uncertain')
     const events = await storedGrandchild(after, reopened.sessionId, 1)
     expect(records(events)).toMatchObject([{ phase: 'start', executionId: startedAs.executionId }, { phase: 'end', outcome: 'uncertain', turns: [1] }])
-    expect(member.snapshotEvents().filter(event => event.type === 'subagent/catalog')).toHaveLength(1)
+    expect(localAgentEvents(member).filter(event => event.type === 'subagent/catalog')).toHaveLength(1)
     expect(events.filter(event => event.type === 'subagent/descriptor')).toHaveLength(1)
   })
 
@@ -349,7 +350,7 @@ describe('CLI subagents as grandchild sessions (M2)', () => {
     establishSubagentCatalogChild(room, first.header, 'Kimi Code: kimi')
     const retry = { ...first.header, createdAt: first.header.createdAt + 1 }
     establishSubagentCatalogChild(room, retry, 'Kimi Code: kimi')
-    expect(room.snapshotEvents().filter(event => event.type === 'subagent/catalog').map(event => event.data)).toEqual([{
+    expect(localAgentEvents(room).filter(event => event.type === 'subagent/catalog').map(event => event.data)).toEqual([{
       version: 0, childId: first.id, childCreatedAt: first.header.createdAt, mode: 'one-shot', label: 'Kimi Code: kimi',
     }])
     await ctx.fiber.dispose()

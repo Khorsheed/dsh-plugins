@@ -16,6 +16,7 @@
  */
 import type { TokenUsage } from '@deepseek-ai/dsh-llm'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
+import { localAgentEventOf } from './session-records.ts'
 import type {
   LocalAgentCompactionEvent,
   LocalAgentExecutionEndEvent,
@@ -63,6 +64,7 @@ function isUsage(value: unknown): value is TokenUsage {
  * @returns the readings by execution id (only executions whose start record is in the log).
  */
 export function executionReadingsOf(events: readonly SessionEvent[]): Map<string, LocalAgentExecutionReading> {
+  events = events.map(localAgentEventOf)
   // Pass 1: the records, the per-turn call usage, and the execution record positions.
   const starts: Array<{ index: number; start: LocalAgentExecutionStartEvent }> = []
   const ends = new Map<string, { index: number; end: LocalAgentExecutionEndEvent }>()
@@ -133,7 +135,7 @@ export function executionOfToolCall(
   readings: ReadonlyMap<string, LocalAgentExecutionReading> = executionReadingsOf(events),
 ): string | undefined {
   let turn: number | undefined
-  for (const event of events) {
+  for (const event of events.map(localAgentEventOf)) {
     if (event.type !== 'assistant/message') continue
     const data = event.data as { turn?: unknown; message?: { content?: unknown } }
     const content = data.message?.content
@@ -160,7 +162,7 @@ export function executionOfToolCall(
  * @returns the task, or undefined when the start names none or is absent.
  */
 export function executionTaskOf(events: readonly SessionEvent[], executionId: string): LocalAgentTaskRef | undefined {
-  for (const event of events) {
+  for (const event of events.map(localAgentEventOf)) {
     if (event.type !== 'local-agent/execution') continue
     const data = event.data as LocalAgentExecutionEvent
     if (data.phase === 'start' && data.executionId === executionId) return data.task === undefined ? undefined : structuredClone(data.task)
@@ -181,7 +183,7 @@ export function executionTaskOf(events: readonly SessionEvent[], executionId: st
 export function ownSelfRounds(events: readonly SessionEvent[]): Set<string> {
   const own = new Set<string>()
   let pending: string | undefined
-  for (const event of events) {
+  for (const event of events.map(localAgentEventOf)) {
     if (event.type === 'local-agent/execution') {
       const data = event.data as LocalAgentExecutionEvent
       if (data.phase !== 'start') continue
@@ -203,7 +205,7 @@ export function ownSelfRounds(events: readonly SessionEvent[]): Set<string> {
  */
 export function selfExecutionOfTask(events: readonly SessionEvent[], taskId: string): string | undefined {
   let found: string | undefined
-  for (const event of events) {
+  for (const event of events.map(localAgentEventOf)) {
     if (event.type !== 'local-agent/execution') continue
     const data = event.data as LocalAgentExecutionEvent
     if (data.phase === 'start' && data.cause?.kind === 'self' && data.cause.taskId === taskId) found = data.executionId
@@ -230,7 +232,7 @@ export function subagentReadingsFor(
   let subagentUsage: TokenUsage | undefined
   for (const { sessionId, events } of grandchildren) {
     const readings = executionReadingsOf(events)
-    for (const event of events) {
+    for (const event of events.map(localAgentEventOf)) {
       if (event.type !== 'local-agent/execution') continue
       const data = event.data as LocalAgentExecutionEvent
       if (data.phase !== 'start' || data.cause?.kind !== 'cli-subagent' || data.cause.executionId !== executionId) continue

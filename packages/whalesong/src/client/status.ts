@@ -5,7 +5,8 @@
  */
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import type { SessionPendingInteraction, SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session/client'
+import type { SessionPendingInteraction } from '@deepseek-ai/dsh-client-ui-session/client'
+import type { SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 
 /** Events derived from one frame transition of the session list. */
@@ -106,6 +107,7 @@ export function sessionStatusFromLegacyPending(
         running: undefined,
         pendingInteraction: interaction,
         completionUnread: false,
+        completionFailed: false,
       }]))
       return cached
     },

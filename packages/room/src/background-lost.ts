@@ -13,6 +13,7 @@
  * through the report gate. Human-dispatched work gets the line only.
  * @module @khorsheed/dsh-room/background-lost
  */
+import { appendRoomEvent } from './append.ts'
 import type { Session } from '@deepseek-ai/dsh-session'
 import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
 import type { LocalAgentBackgroundTask } from '@khorsheed/dsh-local-agent/types'
@@ -77,7 +78,7 @@ export function lostToRecord(events: readonly SessionEvent[], memberId: string, 
  * @param startedByRunId - the room run whose round started it, when on record.
  */
 export function recordLostTask(room: Session, member: RoomMember, memberIdValue: string, task: LocalAgentBackgroundTask, startedByRunId: string | undefined): void {
-  room.append('room/background-task', {
+  appendRoomEvent(room, 'room/background-task', {
     member: member.name, memberId: memberIdValue, taskId: task.id, label: task.label, state: 'lost', because: task.lostBecause ?? 'host-restart',
     ...startedByRunId === undefined ? {} : { startedByRunId },
   })

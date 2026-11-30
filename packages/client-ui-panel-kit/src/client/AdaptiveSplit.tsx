@@ -37,7 +37,7 @@ export interface AdaptiveSplitBack {
   readonly onBack: () => void
   readonly backLabel: string
   /** Attach to the back button: the split moves focus there when the detail opens. */
-  readonly backRef: RefObject<HTMLButtonElement>
+  readonly backRef: RefObject<HTMLButtonElement | null>
 }
 
 const AdaptiveSplitBackContext = createContext<AdaptiveSplitBack | undefined>(undefined)

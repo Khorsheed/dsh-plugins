@@ -93,11 +93,12 @@ describe('dsh-local-agent-dsh-headless bundle patch', () => {
     expect(ptcRuntime?.name).toBe('@deepseek-ai/dsh-ptc-runtime-node')
   })
 
-  it('selects exactly one new executor, with native as the default and no unknown-mode fallback', () => {
+  it('selects exactly one new registry, with native as the default and no unknown-mode fallback', () => {
     const rows = loadPatch()
     expect(rows.find(row => row.id === 'tools')?.config).toBeUndefined()
-    const native = rows.find(row => row.id === 'tool-executor-native')?.disabled as { __jsExpr: string }
-    const ptc = rows.find(row => row.id === 'tool-executor-ptc')?.disabled as { __jsExpr: string }
+    expect(rows.find(row => row.id === 'agent-preset-registry')?.disabled).toBe(false)
+    const native = rows.find(row => row.id === 'tool-registry-native')?.disabled as { __jsExpr: string }
+    const ptc = rows.find(row => row.id === 'tool-registry-ptc')?.disabled as { __jsExpr: string }
     const disabled = (expression: { __jsExpr: string }, mode?: string): unknown =>
       Function('process', `return (${expression.__jsExpr})`)({ env: { DSH_TOOLS_MODE: mode } })
     for (const mode of [undefined, 'native', 'ptc', 'future']) {

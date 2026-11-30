@@ -1,3 +1,4 @@
+import { roomEvents } from '../src/records.ts'
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
@@ -27,7 +28,7 @@ describe('RoomService journal (real composition)', () => {
     expect(await service.isRoom({ sessionId })).toBe(true)
     const session = ctx.sessions.get(sessionId)!
     expect(session).toBeDefined()
-    const marker = session.snapshotEvents().find(event => event.type === 'room/created')
+    const marker = roomEvents(session).find(event => event.type === 'room/created')
     expect(marker).toMatchObject({ type: 'room/created', data: { version: 1 } })
     // The marker is log-only: it never lands on the model-visible surface.
     expect(session.surface.nodes).toEqual([])

@@ -24,6 +24,7 @@ import { EvalProvisionRefused } from './provision.ts'
 import { EvalRunRefused } from './run/run.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import type { CommandInvocation, CommandResult } from '@deepseek-ai/dsh-commands'
+import type {} from '@deepseek-ai/dsh-working-directory'
 import type { EvalService } from './service.ts'
 
 const USAGE = `usage:
@@ -582,9 +583,10 @@ export async function handleEvalCommand(service: EvalService, invocation: Comman
   const wait = args.switches.has('--wait') || runOptions.dryRun
   if (!wait && service.runJobsAvailable()) {
     try {
+      const cwd = invocation.agent.ctx?.get?.('workingDirectory')?.get?.(invocation.agent.session) ?? invocation.agent.session.header?.cwd
       const startOptions = {
         ...runOptions,
-        ...(invocation.agent.session.header?.cwd === undefined ? {} : { cwd: invocation.agent.session.header.cwd }),
+        ...(cwd === undefined ? {} : { cwd }),
         label: `eval run ${target}`,
       }
       const handle = experimentId !== undefined

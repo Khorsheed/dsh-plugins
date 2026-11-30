@@ -52,7 +52,13 @@ function readJsonc(path: string): { compilerOptions?: { paths?: Record<string, s
 
 /** Resolve a paths target (file or directory) to a concrete source file. */
 function resolveTarget(target: string): string | null {
-  for (const candidate of [`${target}.ts`, `${target}.tsx`, join(target, 'index.ts'), join(target, 'index.tsx')]) {
+  const sourceTarget = target.replace(/\.[cm]?[jt]sx?$/, '')
+  const sourceDirectory = sourceTarget.endsWith('/index') ? sourceTarget.slice(0, -'/index'.length) : sourceTarget
+  for (const candidate of [
+    `${sourceTarget}.ts`, `${sourceTarget}.tsx`,
+    join(sourceDirectory, 'index.ts'), join(sourceDirectory, 'index.tsx'),
+    join(sourceDirectory, 'client', 'index.ts'), join(sourceDirectory, 'client', 'index.tsx'),
+  ]) {
     if (existsSync(candidate)) return candidate
   }
   return existsSync(target) ? target : null
@@ -153,9 +159,11 @@ export function dshTestConfig(): ReturnType<typeof defineConfig> {
     // flakily, and invisibly to CI whose runner is fast enough to stay under.
     // A larger budget costs a passing test nothing; it only changes how long a
     // genuinely hung test takes to report.
+    // Real browser and host teardown may outlive the completed assertions;
+    // bound that cleanup separately without weakening any test timeout.
     // The yield setup keeps a run of synchronous test bodies from blocking the
     // worker past vitest's 60s `onTaskUpdate` RPC timeout (vitest-yield.ts).
-    test: { testTimeout: 30_000, maxWorkers: defaultTestWorkers(), setupFiles: [fileURLToPath(new URL('./vitest-yield.ts', import.meta.url))] },
+    test: { testTimeout: 30_000, hookTimeout: 60_000, maxWorkers: defaultTestWorkers(), setupFiles: [fileURLToPath(new URL('./vitest-yield.ts', import.meta.url))] },
     resolve: { dedupe: ['react', 'react-dom'], alias },
     plugins: [
       sourcePathsPlugin(harness, paths, /^@deepseek-ai\//),

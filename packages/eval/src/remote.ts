@@ -69,6 +69,7 @@
  */
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
+import type {} from '@deepseek-ai/dsh-working-directory'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type { EvalService } from './service.ts'
 import type {
@@ -469,7 +470,7 @@ export class EvalRemoteService extends TypertRemoteService<never> {
    */
   @Remote('approve')
   approve(agent: Agent, request: EvalApproveRequest): Promise<EvalApproveResult> {
-    const cwd = agent.session.header?.cwd
+    const cwd = agent.ctx?.get?.('workingDirectory')?.get?.(agent.session) ?? agent.session.header?.cwd
     return this.service.approve(request.experimentId, {
       parentSessionId: String(agent.session.id),
       ...(cwd === undefined ? {} : { cwd }),

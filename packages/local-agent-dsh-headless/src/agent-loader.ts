@@ -90,11 +90,11 @@ interface PresetRosterSlice {
  * Join this agent to the sub-profile's preset, when the sub-profile composes
  * a roster.
  *
- * Without a roster this is a no-op and the agent reads the model-facing rows
- * off the global layer — byte for byte the behavior of every sub-dsh before
- * the roster layer existed, and the right answer for a rosterless
- * composition (`@deepseek-ai/dsh-agent-presets` README, "Composing a child
- * agent"). With one, the preset decides the tools, prompt sections and
+ * Without a roster or a default selection this is a no-op and the agent reads
+ * the model-facing rows off the global layer — byte for byte the behavior of
+ * every sub-dsh before the roster layer existed, and the right answer for a
+ * rosterless composition (`@deepseek-ai/dsh-agent-presets` README, "Composing
+ * a child agent"). With one, the preset decides the tools, prompt sections and
  * skills of every session this process hosts, which is what makes the
  * scope's capability face a per-condition factor instead of an instance-wide
  * constant.
@@ -106,12 +106,12 @@ interface PresetRosterSlice {
  * capability face it never had.
  * @param ctx - plugin context (where the roster service is resolved).
  * @param agentCtx - the agent's scope context, which joins the standing mount.
- * @returns the preset id joined, or undefined when the composition has no roster.
+ * @returns the preset id joined, or undefined when no default is configured.
  */
 export async function joinSubDshPreset(ctx: Context, agentCtx: Context): Promise<string | undefined> {
   const roster = ctx.get('agentPresets' as never) as PresetRosterSlice | undefined
-  if (roster?.mount === undefined) return undefined
-  return (await roster.mount(agentCtx)).id
+  if (roster?.mount === undefined || roster.defaultId === undefined) return undefined
+  return (await roster.mount(agentCtx, roster.defaultId)).id
 }
 
 /**

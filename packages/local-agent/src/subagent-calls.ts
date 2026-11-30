@@ -14,6 +14,7 @@ import type { TokenUsage } from '@deepseek-ai/dsh-llm'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import { CLI_SUBAGENT_SESSION_SEPARATOR } from './cli-subagent.ts'
 import { addUsage } from './execution-read.ts'
+import { localAgentEventOf } from './session-records.ts'
 import type {
   LocalAgentExecutionEndEvent,
   LocalAgentExecutionEvent,
@@ -154,7 +155,8 @@ function stepsOf(events: readonly SessionEvent[], turns: ReadonlySet<number>, en
  */
 export function subagentCallsOf(grandchildren: readonly { readonly sessionId: string; readonly events: readonly SessionEvent[] }[]): LocalAgentSubagentCall[] {
   const calls: LocalAgentSubagentCall[] = []
-  for (const { sessionId, events } of grandchildren) {
+  for (const { sessionId, events: rawEvents } of grandchildren) {
+    const events = rawEvents.map(localAgentEventOf)
     const descriptor = events.find(event => event.type === 'subagent/descriptor')?.data as { label?: unknown } | undefined
     const label = typeof descriptor?.label === 'string' ? descriptor.label : undefined
     const positions: Array<{ index: number; data: LocalAgentExecutionEvent }> = []

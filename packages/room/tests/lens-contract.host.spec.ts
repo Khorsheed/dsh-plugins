@@ -11,6 +11,8 @@
  * It also pins the two `/compact` mirrors (room journal.ts, lens room.ts) to
  * the local-agent core's isCompactCommand over one case table.
  */
+import { appendRoomEvent } from '../src/append.ts'
+import { roomEvents } from '../src/records.ts'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -73,7 +75,7 @@ async function produce(): Promise<unknown> {
   const sessionId = await createRoom(ctx, service)
   const child = ctx.sessions.create(SessionId('child-ada'), { meta: {} })
   const round = (turn: number, text: string, stopReason: SubagentResult['stopReason'] = 'completed'): SubagentRun => {
-    child.append('turn/start', { turn })
+    appendRoomEvent(child, 'turn/start', { turn })
     return run('child-ada', Promise.resolve({ output: [{ type: 'text', text }], stopReason }))
   }
 
@@ -91,7 +93,7 @@ async function produce(): Promise<unknown> {
   // 3. A run the human stops mid-round (round 3).
   let stop!: (result: SubagentResult) => void
   facade.resume.mockImplementationOnce(async () => {
-    child.append('turn/start', { turn: 3 })
+    appendRoomEvent(child, 'turn/start', { turn: 3 })
     return run('child-ada', new Promise(resolve => { stop = resolve }))
   })
   await service.postMessage({ sessionId, text: '@bea 长任务' })
@@ -103,7 +105,7 @@ async function produce(): Promise<unknown> {
   // 4. A relay from outside the roster, confirmed: a delivery with no journaled dispatch (UUID run id, round 4).
   await service.receiveMemberMessage({ from: 'child-outsider', to: 'bea', content: '看一下', parentSessionId: sessionId,
     provenance: { childSessionId: 'child-outsider', provider: 'codex-local', parentSessionId: sessionId } })
-  const relay = ctx.sessions.get(sessionId)!.snapshotEvents().findLast(event => event.type === 'room/relay')
+  const relay = roomEvents(ctx.sessions.get(sessionId)!).findLast(event => event.type === 'room/relay')
   if (relay?.type !== 'room/relay') throw new Error('no relay journaled')
   facade.resume.mockImplementationOnce(async () => round(4, '看过了'))
   await service.confirmRelay({ sessionId, relayId: relay.data.id })
@@ -111,8 +113,8 @@ async function produce(): Promise<unknown> {
 
   // 5. The human's /compact: a compaction round, the provider's compaction record in the member log.
   facade.resume.mockImplementationOnce(async () => {
-    child.append('local-agent/compaction', { source: 'manual', outcome: 'completed', provider: 'kimi-cli', beforeTokens: 500_000, afterTokens: 40_000,
-      startedAt: Date.now(), endedAt: Date.now(), boundarySeq: child.snapshotEvents().length })
+    appendRoomEvent(child, 'local-agent/compaction', { source: 'manual', outcome: 'completed', provider: 'kimi-cli', beforeTokens: 500_000, afterTokens: 40_000,
+      startedAt: Date.now(), endedAt: Date.now(), boundarySeq: roomEvents(child).length })
     return run('child-ada', Promise.resolve({ output: [], stopReason: 'completed' }))
   })
   await service.postMessage({ sessionId, text: '@bea /compact' })
@@ -122,8 +124,8 @@ async function produce(): Promise<unknown> {
   //    DSH do): the core writes the fact itself, marked unrecorded (batch 5
   //    S2), and room's row says the member does not report compaction data.
   facade.resume.mockImplementationOnce(async () => {
-    child.append('local-agent/compaction', { source: 'manual', outcome: 'completed', provider: 'kimi-cli',
-      startedAt: Date.now(), endedAt: Date.now(), boundarySeq: child.snapshotEvents().length, unrecorded: ['usage', 'before-after', 'summary'] })
+    appendRoomEvent(child, 'local-agent/compaction', { source: 'manual', outcome: 'completed', provider: 'kimi-cli',
+      startedAt: Date.now(), endedAt: Date.now(), boundarySeq: roomEvents(child).length, unrecorded: ['usage', 'before-after', 'summary'] })
     return run('child-ada', Promise.resolve({ output: [], stopReason: 'completed' }))
   })
   await service.postMessage({ sessionId, text: '@bea /compact' })
@@ -180,21 +182,21 @@ async function produce(): Promise<unknown> {
   //     the core's records (caller `cli`, cause `self`), the room's card and
   //     reply with what it continues on, and the follow-up report through the
   //     gate (its own key `execution:<id>`, `followUpOf` the original delivery).
-  const first = room.snapshotEvents().find(event => event.type === 'room/dispatch' && event.data.origin === 'coordinator' && event.data.text === '做甲')
-  const startedBy = room.snapshotEvents().find(event => event.type === 'room/run-state' && event.data.state === 'running' && first !== undefined && event.data.runId?.startsWith(`${first.seq}:`) === true)
+  const first = roomEvents(room).find(event => event.type === 'room/dispatch' && event.data.origin === 'coordinator' && event.data.text === '做甲')
+  const startedBy = roomEvents(room).find(event => event.type === 'room/run-state' && event.data.state === 'running' && first !== undefined && event.data.runId?.startsWith(`${first.seq}:`) === true)
   if (startedBy?.type !== 'room/run-state' || startedBy.data.executionId === undefined) throw new Error('no 做甲 run journaled')
-  child.append('local-agent/execution', { phase: 'start', executionId: 'exec-self', caller: 'cli', operation: 'prompt',
+  appendRoomEvent(child, 'local-agent/execution', { phase: 'start', executionId: 'exec-self', caller: 'cli', operation: 'prompt',
     cause: { kind: 'self', reason: 'background-task', taskId: 'bash-build', taskStatus: 'completed', notificationId: 'task:bash-build:completed', startedBy: startedBy.data.executionId },
     parentSessionId: sessionId, admittedAt: Date.now() } as never)
   await tick()
-  child.append('turn/start', { turn: 8 })
-  child.append('assistant/message', { turn: 8, step: 1, message: { role: 'assistant', id: 'msg-self', content: [{ type: 'text', text: '后台构建通过' }] } } as never, { surfaceOp: 'append' } as never)
-  child.append('local-agent/execution', { phase: 'end', executionId: 'exec-self', outcome: 'done', turns: [8], endedAt: Date.now() } as never)
+  appendRoomEvent(child, 'turn/start', { turn: 8 })
+  appendRoomEvent(child, 'assistant/message', { turn: 8, step: 1, message: { role: 'assistant', id: 'msg-self', content: [{ type: 'text', text: '后台构建通过' }] } } as never, { surfaceOp: 'append' } as never)
+  appendRoomEvent(child, 'local-agent/execution', { phase: 'end', executionId: 'exec-self', outcome: 'done', turns: [8], endedAt: Date.now() } as never)
   await tick()
-  for (let index = 0; index < 50 && !room.snapshotEvents().some(event => event.type === 'room/dispatch' && event.data.reportFor === 'execution:exec-self'); index += 1) await tick()
+  for (let index = 0; index < 50 && !roomEvents(room).some(event => event.type === 'room/dispatch' && event.data.reportFor === 'execution:exec-self'); index += 1) await tick()
   await service.engine.idle()
 
-  const rowsOf = (id: SessionId) => ctx.sessions.get(id)!.snapshotEvents().map(event => ({ type: event.type, seq: event.seq, time: event.time, data: event.data }))
+  const rowsOf = (id: SessionId) => roomEvents(ctx.sessions.get(id)!).map(event => ({ type: event.type, seq: event.seq, time: event.time, data: event.data }))
   // Help thread ids are random 8-hex prefixes: stable placeholders too.
   const helpIds = rowsOf(sessionId).flatMap(row => row.type === 'room/help' ? [(row.data as { id: string }).id] : [])
   return normalize(helpIds.reduce<unknown>((value, id, index) => JSON.parse(JSON.stringify(value).replaceAll(id, `help${String(index + 1).padStart(4, '0')}`)), {

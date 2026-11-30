@@ -190,7 +190,7 @@ function makeHarness(
       return selector(useSyncExternalStore(store.source.subscribe, store.source.getSnapshot))
     },
     useSessions: ((selector: (snapshot: { byId: Record<string, { cwd: string }> }) => unknown) =>
-      selector({ byId: { s1: { cwd: '/ws' } } })) as CanvasDetailProps['useSessions'],
+      selector({ byId: { s1: { cwd: '/ws' } }, projectionsBySession: {} })) as CanvasDetailProps['useSessions'],
   } as CanvasDetailProps
   return {
     store,

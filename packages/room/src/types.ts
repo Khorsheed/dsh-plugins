@@ -983,6 +983,8 @@ export interface RoomHelp extends RoomHelpEvent {
   readonly time: number
 }
 
+// The in-memory journal vocabulary. New records use the official `plugin:`
+// namespace on disk; records.ts restores these names for replay and clients.
 declare module '@deepseek-ai/dsh-session/types' {
   // External readers: Context Lens reads room/dispatch (origin/text/targets/
   // targetIds), room/run-state (runId/member/state/startedAt/elapsedMs/

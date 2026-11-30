@@ -355,7 +355,7 @@ function makeBench(boards: CanvasBoard[] = [board()]): Bench {
     activateTab: (id: string) => { store.activate(id) },
     closeTab: (id: string) => { store.close(id) },
     useSessions: ((selector: (snapshot: { byId: Record<string, { cwd: string }> }) => unknown) =>
-      selector({ byId: { s1: { cwd: '/ws' } } })) as CanvasTabProps['useSessions'],
+      selector({ byId: { s1: { cwd: '/ws' } }, projectionsBySession: {} })) as CanvasTabProps['useSessions'],
     useWorkspaces: ((selector: (snapshot: { items: readonly unknown[] }) => unknown) =>
       selector({ items: [] })) as CanvasTabProps['useWorkspaces'],
     useSelection: function useSelection<S>(selector: (snapshot: ReturnType<typeof store.source.getSnapshot>) => S): S {

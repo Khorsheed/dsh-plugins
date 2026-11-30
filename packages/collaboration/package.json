@@ -40,7 +40,7 @@
     "locale/*.json"
   ],
   "engines": {
-    "dsh": ">=0.2.2-rc.3 <0.3.0-0"
+    "dsh": ">=0.2.3-alpha.3 <0.3.0-0"
   },
   "dsh": {
     "runtimeDependencies": [
@@ -59,8 +59,8 @@
       ]
     },
     "compat": {
-      "minHost": "0.2.2-rc.3",
-      "notes": "Browser acceptance uses loopback HTTP entries and root-mounted native targets. Same-window switching, account-bound membership, scoped conversations, native management grants and Room/local-agent continuation are implemented. Single-use guest invitations have been verified between separate local DSH hosts. Existing account-based integrations require a deployment-provided adapter. Existing official Liveshare invitations remain a separate optional path. Room child access requires the same working directory as the granted parent. Workspace file previews support regular files on local macOS and Linux filesystems. Direct image previews support PNG, JPEG, GIF, WebP and AVIF. The 0.2.2-rc.5 Electron worker path passes real share/reconnect acceptance. Full Desktop shell UI, public/TLS entry routing, path-mounted targets and production Relay remain unverified."
+      "minHost": "0.2.3-alpha.3",
+      "notes": "React 19 and this member set require host 0.2.3-alpha.3. Browser acceptance uses loopback HTTP entries and root-mounted native targets. Same-window switching, account-bound membership, scoped conversations, native management grants and Room/local-agent continuation are implemented. Single-use guest invitations have been verified between separate local DSH hosts. Existing account-based integrations require a deployment-provided adapter. Existing official Liveshare invitations remain a separate optional path. Room child access requires the same working directory as the granted parent. Workspace file previews support regular files on local macOS and Linux filesystems. Direct image previews support PNG, JPEG, GIF, WebP and AVIF. The 0.2.2-rc.5 Electron worker path passes real share/reconnect acceptance. Full Desktop shell UI, public/TLS entry routing, path-mounted targets and production Relay remain unverified."
     }
   },
   "scripts": {
@@ -86,15 +86,15 @@
     "test:product-room": "tsx dev/verify-product-room.mts"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-api-gateway": "^0.2.2-rc.3",
-    "@deepseek-ai/dsh-credentials": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-host-webserver": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-connection": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-ui-layout": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-ui-primitives": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-ui-plugin-manager": "^0.2.2-rc.1",
-    "react": "^18.2.0",
-    "@deepseek-ai/dsh-session": "^0.2.2-rc.2"
+    "@deepseek-ai/dsh-api-gateway": "^0.2.2-rc.3 || ^0.2.3-alpha.1",
+    "@deepseek-ai/dsh-credentials": "^0.2.2-rc.1 || ^0.2.3-alpha.1",
+    "@deepseek-ai/dsh-host-webserver": "^0.2.2-rc.1 || ^0.2.3-alpha.1",
+    "@deepseek-ai/dsh-client-connection": "^0.2.2-rc.1 || ^0.2.3-alpha.1",
+    "@deepseek-ai/dsh-client-ui-layout": "^0.2.2-rc.1 || ^0.2.3-alpha.1",
+    "@deepseek-ai/dsh-client-ui-primitives": "^0.2.2-rc.1 || ^0.2.3-alpha.1",
+    "@deepseek-ai/dsh-client-ui-plugin-manager": "^0.2.2-rc.1 || ^0.2.3-alpha.1",
+    "react": "^19.3.1",
+    "@deepseek-ai/dsh-session": "^0.2.2-rc.2 || ^0.2.3-alpha.1"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/dsh-api-gateway": {
@@ -124,9 +124,9 @@
     "@deepseek-ai/dsh-client-ui-plugin-manager": "^0.2.2-rc.3",
     "@khorsheed/dsh-client-ui-panel-kit": "workspace:*",
     "@types/node": "^22.0.0",
-    "@types/react": "~18.3.1",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0",
+    "@types/react": "~19.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "tsdown": "^0.22.2",
     "typescript": "^5.9.0",
     "vitest": "^3.0.0",

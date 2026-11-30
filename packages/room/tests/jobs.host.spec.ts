@@ -3,6 +3,8 @@
  * composer tag, the coordinator or the decision model) and everything its
  * work spawned, recorded at write time.
  */
+import { appendRoomEvent } from '../src/append.ts'
+import { roomEvents } from '../src/records.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
@@ -88,7 +90,7 @@ describe('tasks', () => {
     const run = (bench.facade as unknown as { run: ReturnType<typeof vi.fn> }).run
     await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(2))
     const requests = run.mock.calls.map(call => call[0] as { task?: { sessionId: string; id: string }; cause?: { kind: string } })
-    const root = bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents().find(event => event.type === 'room/dispatch' && event.data.origin === 'human')
+    const root = roomEvents(bench.ctx.sessions.get(bench.sessionId)!).find(event => event.type === 'room/dispatch' && event.data.origin === 'human')
     expect(requests.map(request => request.task)).toEqual([
       { sessionId: bench.sessionId, id: root?.type === 'room/dispatch' ? root.data.task : '' },
       { sessionId: bench.sessionId, id: root?.type === 'room/dispatch' ? root.data.task : '' },
@@ -105,10 +107,10 @@ describe('tasks', () => {
     expect(state.jobs).toHaveLength(1)
     expect(state.jobs![0]!.messages).toMatchObject([{ text: '@kimi 实现登录接口' }, { text: '@bill 顺便把注册也测一下', by: 'model', probability: 0.88 }])
     // The filing is recorded with its model call.
-    const decisions = bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents().flatMap(event => event.type === 'room/decision' ? [event.data] : [])
+    const decisions = roomEvents(bench.ctx.sessions.get(bench.sessionId)!).flatMap(event => event.type === 'room/decision' ? [event.data] : [])
     expect(decisions).toMatchObject([{ scenario: 'task-filing', outcome: '1', probability: 0.88, about: { task: { number: 1 } }, call: { request: { questions: [{ id: 'task', type: 'choice' }] } } }])
     // Each human dispatch names its own message; the filed follow-up's task is the first message, not its own.
-    const events = bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents()
+    const events = roomEvents(bench.ctx.sessions.get(bench.sessionId)!)
     const humanIds = events.flatMap(event => event.type === 'user/message' && event.data.source.kind === 'user' ? [String(event.data.id)] : [])
     const humanDispatches = events.flatMap(event => event.type === 'room/dispatch' && event.data.origin === 'human' ? [event.data] : [])
     expect(humanDispatches.map(dispatch => dispatch.messageId)).toEqual(humanIds)
@@ -134,7 +136,7 @@ describe('tasks', () => {
     await vi.waitFor(() => expect(bench.facade.start).toHaveBeenCalledOnce())
     await bench.service.postMessage({ sessionId: bench.sessionId, text: '@bill 顺便把注册也测一下' })
     expect((await bench.state()).jobs).toHaveLength(2)
-    expect(bench.ctx.sessions.get(bench.sessionId)!.snapshotEvents().some(event => event.type === 'room/decision')).toBe(false)
+    expect(roomEvents(bench.ctx.sessions.get(bench.sessionId)!).some(event => event.type === 'room/decision')).toBe(false)
   })
 
   it('the composer\'s tag files the next message under that task without asking the model', async () => {
@@ -178,15 +180,15 @@ describe('tasks', () => {
   it('a human message continues a member\'s round a restart cut off; stopping a task stops its interrupted round, and neither needs the human first', async () => {
     const bench = await boot()
     const room = bench.ctx.sessions.get(bench.sessionId)!
-    room.append('room/settings', { autoContinueAfterRestart: false })
+    appendRoomEvent(room, 'room/settings', { autoContinueAfterRestart: false })
     const kimi = (await bench.state()).members.find(member => member.name === 'kimi')!
     const bill = (await bench.state()).members.find(member => member.name === 'bill')!
     // Rounds the previous process started and never settled — a legacy
     // `uncertain` edge in the room, closed as interrupted in the core.
     const lost = (member: typeof kimi, id: string) => {
-      const dispatch = room.append('room/dispatch', { id, targets: [member.name], targetIds: [member.id!], text: `旧活 ${member.name}`, origin: 'human', task: id })
-      room.append('room/delivery-state', { id: `${dispatch.seq}:${member.id}`, dispatchSeq: dispatch.seq, memberId: member.id!, state: 'uncertain', error: 'Host restarted before a durable settlement; reconcile before retrying' })
-      room.append('room/run-state', { member: member.name, runId: `${dispatch.seq}:${member.id}`, state: 'running', startedAt: Date.now() - 5_000 })
+      const dispatch = appendRoomEvent(room, 'room/dispatch', { id, targets: [member.name], targetIds: [member.id!], text: `旧活 ${member.name}`, origin: 'human', task: id })
+      appendRoomEvent(room, 'room/delivery-state', { id: `${dispatch.seq}:${member.id}`, dispatchSeq: dispatch.seq, memberId: member.id!, state: 'uncertain', error: 'Host restarted before a durable settlement; reconcile before retrying' })
+      appendRoomEvent(room, 'room/run-state', { member: member.name, runId: `${dispatch.seq}:${member.id}`, state: 'running', startedAt: Date.now() - 5_000 })
       bench.stub.seedLedgerRow(member.id!, { id: `exec-${id}`, key: `${dispatch.seq}:${member.id}`, caller: 'room', status: 'cancelled', interrupted: 'restart' })
       return `${dispatch.seq}:${member.id}`
     }
@@ -199,24 +201,24 @@ describe('tasks', () => {
     await vi.waitFor(() => expect(bench.facade.start).toHaveBeenCalledOnce())
     expect((await bench.state()).deliveries!.filter(row => row.memberId === kimi.id).map(row => [row.text, row.status]))
       .toEqual([['旧活 kimi', 'cancelled'], ['新活', 'running']])
-    expect(room.snapshotEvents().findLast(event => event.type === 'room/dispatch')?.data).toMatchObject({ continues: [kimiLost] })
+    expect(roomEvents(room).findLast(event => event.type === 'room/dispatch')?.data).toMatchObject({ continues: [kimiLost] })
 
     expect(await bench.service.stopJob({ sessionId: bench.sessionId, task: 'lost-bill' })).toEqual({ ok: true, value: { stopped: 1 } })
     expect((await bench.state()).jobs!.find(job => job.id === 'lost-bill')!.status).toBe('stopped')
-    expect(room.snapshotEvents().filter(event => event.type === 'room/delivery-state' && event.data.memberId === bill.id).at(-1)?.data).toMatchObject({ state: 'cancelled', text: RESTART_STOPPED_TEXT, endedBy: 'restart' })
+    expect(roomEvents(room).filter(event => event.type === 'room/delivery-state' && event.data.memberId === bill.id).at(-1)?.data).toMatchObject({ state: 'cancelled', text: RESTART_STOPPED_TEXT, endedBy: 'restart' })
   })
 
   it('messages that queued behind a lost round are never merged or superseded: they wait for its continuation, then go out one by one', async () => {
     const bench = await boot()
     const room = bench.ctx.sessions.get(bench.sessionId)!
-    room.append('room/settings', { autoContinueAfterRestart: false })
+    appendRoomEvent(room, 'room/settings', { autoContinueAfterRestart: false })
     const kimi = (await bench.state()).members.find(member => member.name === 'kimi')!
     const bill = (await bench.state()).members.find(member => member.name === 'bill')!
-    const lost = room.append('room/dispatch', { id: 'lost', targets: ['kimi'], targetIds: [kimi.id!], text: '旧活', origin: 'human', task: 'lost' })
-    room.append('room/delivery-state', { id: `${lost.seq}:${kimi.id}`, dispatchSeq: lost.seq, memberId: kimi.id!, state: 'uncertain', error: 'Host restarted before a durable settlement; reconcile before retrying' })
-    room.append('room/run-state', { member: 'kimi', runId: `${lost.seq}:${kimi.id}`, state: 'running', startedAt: Date.now() - 5_000 })
+    const lost = appendRoomEvent(room, 'room/dispatch', { id: 'lost', targets: ['kimi'], targetIds: [kimi.id!], text: '旧活', origin: 'human', task: 'lost' })
+    appendRoomEvent(room, 'room/delivery-state', { id: `${lost.seq}:${kimi.id}`, dispatchSeq: lost.seq, memberId: kimi.id!, state: 'uncertain', error: 'Host restarted before a durable settlement; reconcile before retrying' })
+    appendRoomEvent(room, 'room/run-state', { member: 'kimi', runId: `${lost.seq}:${kimi.id}`, state: 'running', startedAt: Date.now() - 5_000 })
     // Queued behind the lost round (the restart lost the in-memory queue).
-    room.append('room/dispatch', { id: 'q1', targets: ['kimi'], targetIds: [kimi.id!], text: '补充：先跑测试', origin: 'member', from: bill.id!, task: 'lost' })
+    appendRoomEvent(room, 'room/dispatch', { id: 'q1', targets: ['kimi'], targetIds: [kimi.id!], text: '补充：先跑测试', origin: 'member', from: bill.id!, task: 'lost' })
     await bench.service.postMessage({ sessionId: bench.sessionId, text: '@kimi 继续' })
     await vi.waitFor(() => expect(bench.facade.start).toHaveBeenCalledOnce())
     const prompt = JSON.stringify(bench.facade.start.mock.calls[0])
@@ -224,7 +226,7 @@ describe('tasks', () => {
     expect(prompt).not.toContain('补充：先跑测试')
     expect((await bench.state()).deliveries!.filter(row => row.memberId === kimi.id).map(row => [row.text, row.status]))
       .toEqual([['旧活', 'cancelled'], ['补充：先跑测试', 'queued'], ['继续', 'running']])
-    expect(room.snapshotEvents().some(event => event.type === 'room/delivery-state' && (event.data.text === MERGED_BACKLOG_TEXT || event.data.text === SUPERSEDED_BACKLOG_TEXT))).toBe(false)
+    expect(roomEvents(room).some(event => event.type === 'room/delivery-state' && (event.data.text === MERGED_BACKLOG_TEXT || event.data.text === SUPERSEDED_BACKLOG_TEXT))).toBe(false)
   })
 
   it('resolves task references', () => {

@@ -1,7 +1,7 @@
 /**
  * Capability catalog host service: a Typert Remote over the running skill and
  * tool registries. It projects `ctx.skills.snapshot()` into catalog rows,
- * attributes `ctx.tools.schemas()` to a channel (mcp prefix / official
+ * attributes the root registry's `getAll()` to a channel (mcp prefix / official
  * whitelist / baseline-diff), loads per-skill detail on demand, writes
  * declared credentials, and adds skills into the managed root. The browser
  * half binds through the generated `capabilityCatalog` Remote namespace.
@@ -293,7 +293,7 @@ export class CapabilityCatalogService extends TypertRemoteService {
       this.syncRegisteredMcpTools()
       this.registerListTool(toolCtx.tools as { register?: (def: ReturnType<typeof defineTool>) => void })
       // Baseline for the channel heuristics (set where the registry is known).
-      this.baseline = new Set(toolCtx.tools.schemas().map(t => t.name) ?? [])
+      this.baseline = new Set(toolSchemasFacing(toolCtx.tools as CatalogToolsSlice, undefined).map(t => t.name))
       this.appearedAfterApply.clear()
       ctx.on('tools/change', () => this.markNewTools())
     })
@@ -443,7 +443,7 @@ export class CapabilityCatalogService extends TypertRemoteService {
    * registry each time, so a change event never sees a stale/undefined ref). */
   private markNewTools(): void {
     const tools = this.toolsRegistry()
-    const current = new Set(tools?.schemas().map(t => t.name) ?? [])
+    const current = new Set(toolSchemasFacing(tools, undefined).map(t => t.name))
     for (const name of current) {
       if (!this.baseline.has(name)) this.appearedAfterApply.add(name)
     }

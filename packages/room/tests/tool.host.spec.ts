@@ -1,3 +1,5 @@
+import { appendRoomEvent } from '../src/append.ts'
+import { roomEvents } from '../src/records.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
@@ -82,7 +84,7 @@ describe('room_invite tool (real composition)', () => {
     const plain = ctx.sessions.create(SessionId('plain'), { meta: {} })
     const text = await call(tool, { provider: 'kimi-cli', name: 'ada', instructions: '后端' }, execFor(plain))
     expect(text).toContain('joined')
-    expect(plain.snapshotEvents().filter(event => event.type.startsWith('room/')).map(event => event.type))
+    expect(roomEvents(plain).filter(event => event.type.startsWith('room/')).map(event => event.type))
       .toEqual(['room/created', 'room/member-added', 'room/member-added'])
   })
 
@@ -161,9 +163,9 @@ describe('room_invite tool (real composition)', () => {
         .toMatchObject({ ok: true, value: { roomSessionId: 'remote-room' } })
     }
     expect(request).toHaveBeenCalledTimes(2)
-    expect(room.snapshotEvents().filter(e => e.type === 'room/help-link')).toHaveLength(1)
-    expect(room.snapshotEvents().filter(e => e.type === 'room/help').map(e => e.data.target.sessionId)).toEqual(['remote-room', 'remote-room'])
-    expect(room.snapshotEvents().some(e => e.type === 'room/member-added' && e.data.kind === 'cli')).toBe(false)
+    expect(roomEvents(room).filter(e => e.type === 'room/help-link')).toHaveLength(1)
+    expect(roomEvents(room).filter(e => e.type === 'room/help').map(e => e.data.target.sessionId)).toEqual(['remote-room', 'remote-room'])
+    expect(roomEvents(room).some(e => e.type === 'room/member-added' && e.data.kind === 'cli')).toBe(false)
   })
 
   it('returns a retryable error text on a name collision and an invalid name', async () => {
@@ -191,7 +193,7 @@ describe('room_message tool (real composition)', () => {
     expect(text).toMatch(/^Sent m\d+ to ada/)
     expect(text).toContain('asynchronously')
 
-    const events = room.snapshotEvents()
+    const events = roomEvents(room)
     // The dispatch record journals as usual; the caller is the main agent,
     // so NO human user/message bubble is appended.
     expect(events.filter(event => event.type === 'room/dispatch').map(event => event.data))
@@ -222,7 +224,7 @@ describe('room_message tool (real composition)', () => {
     const plain = ctx.sessions.create(SessionId('plain'), { meta: {} })
     const text = await call(messageTool, { member: 'dsh', text: '给自己记一笔' }, execFor(plain))
     expect(text).toContain('cannot message yourself')
-    expect(plain.snapshotEvents().some(event => event.type === 'room/created')).toBe(true)
+    expect(roomEvents(plain).some(event => event.type === 'room/created')).toBe(true)
   })
 })
 
@@ -236,7 +238,7 @@ describe('room coordinator tool ownership', () => {
     const state = await service.getState({ sessionId })
     if (!state.ok) throw new Error('room unavailable')
     const planner = state.value.members.find(member => member.name === 'planner')!
-    room.append('room/coordinator', { version: 1, memberId: planner.id!, revision: 1, previousMemberId: 'legacy:1', handoff: 'handoff' })
+    appendRoomEvent(room, 'room/coordinator', { version: 1, memberId: planner.id!, revision: 1, previousMemberId: 'legacy:1', handoff: 'handoff' })
     expect(JSON.parse(await call(roomReadTool(service), {}, execFor(room)))).toMatchObject({ coordinator: 'planner', state: { members: [{ name: 'dsh' }, { name: 'planner' }] } })
     expect(await call(tool, { provider: 'kimi-cli', name: 'forbidden', instructions: 'work' }, execFor(room))).toContain('not-coordinator')
     // Messaging is free between members: the former coordinator sends as a member.

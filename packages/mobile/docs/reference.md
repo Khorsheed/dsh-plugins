@@ -64,7 +64,7 @@ DSH_MOBILE_PUBLIC_ORIGIN=https://dsh.example.com dsh web --no-open --port 3181 -
 2. 点击**显示登录二维码**。
 3. 用手机相机扫码，核对主机地址后在浏览器中打开；装了 iOS App 的话也可以在 App 里扫码。
 
-`GET /api/mobile/connect` 仅返回配置状态。已认证、同源的 JSON `POST` 为部署者配置的 origin 调用官方 `connection.authenticatedUrl()` 取登录链接——浏览器输入不能覆盖目标地址。两个接口都经官方 Connection 注册，保留 Cookie 与 Host/Origin 校验，响应均为 `no-store`。二维码在浏览器本地编码：不调用第三方二维码服务、不记录凭据日志、不写浏览器存储。离开设置分区、页面隐藏或展示两分钟后会隐藏二维码并取消未完成的请求。地址缺失或无效、宿主能力不支持、目标域名未受信任时，只显示配置引导，不生成登录链接。
+`GET /api/mobile/connect` 仅返回配置状态，目标 origin 先用官方 `connection.admit()` 做 Host/Origin 准入检查。已认证、同源的 JSON `POST` 通过 `webserver/entry-url` 取得部署者配置 origin 的官方登录链接——浏览器输入不能覆盖目标地址。两个接口都经官方 Connection 注册，保留 Cookie 与 Host/Origin 校验，响应均为 `no-store`。二维码在浏览器本地编码：不调用第三方二维码服务、不记录凭据日志、不写浏览器存储。离开设置分区、页面隐藏或展示两分钟后会隐藏二维码并取消未完成的请求。地址缺失或无效、宿主能力不支持、目标域名未受信任时，只显示配置引导，不生成登录链接。
 
 **隐藏不等于凭据过期。** 二维码携带的是宿主进程的官方登录 token，在该进程重启前有效——不是短时或一次性配对码。隐藏或重新生成二维码不会撤销已复制的链接，也不会登出手机。扫码登录后手机拿到的是宿主签发的 Cookie，绑定当前域名、有效期由宿主控制；域名不变时，它在宿主重启后依然有效。
 

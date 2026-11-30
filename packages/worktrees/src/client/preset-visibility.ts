@@ -23,7 +23,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 // Type-only: pulls the ctx.sessions service merge (ISessions).
-import type {} from '@deepseek-ai/dsh-api-session-controller/client'
+import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { BadgeConfig, PluginInventorySnapshot } from '../types.ts'
 
@@ -84,14 +84,14 @@ export class WorktreesTabVisibility {
     // Session switches re-decide the tab type's registration (the guide
     // enumerates registrations, not components).
     ctx.effect(
-      () => ctx.sessions.list.subscribe(() => { this.notify() }),
+      () => (ctx.sessions as unknown as ISessions).list.subscribe(() => { this.notify() }),
       'worktrees: tab visibility session follower',
     )
   }
 
   show(sessionId: SessionId | undefined): boolean {
     if (sessionId === undefined) return true
-    const preset = presetOf(this.ctx.sessions.list.getSnapshot().byId[sessionId])
+    const preset = presetOf((this.ctx.sessions as unknown as ISessions).list.getSnapshot().byId[sessionId])
     if (preset === undefined) return true
     if (this.gate === undefined) return false
     if (this.gate !== null) return this.gate.includes(preset)

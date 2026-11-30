@@ -1,3 +1,4 @@
+import { roomEvents } from '../src/records.ts'
 import { randomUUID } from 'node:crypto'
 import { Context } from '@deepseek-ai/cordis'
 import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
@@ -40,7 +41,7 @@ async function boot() {
 }
 
 function provenance(ctx: Context, sessionId: SessionId, requestId: string): RoomDiscussionProvenance {
-  const event = ctx.sessions.get(sessionId)!.snapshotEvents().find(row => row.type === 'user/message'
+  const event = roomEvents(ctx.sessions.get(sessionId)!).find(row => row.type === 'user/message'
     && (row.data.source.roomDiscussion as RoomDiscussionProvenance | undefined)?.requestId === requestId)
   if (event?.type !== 'user/message') throw new Error('missing discussion message')
   return event.data.source.roomDiscussion as RoomDiscussionProvenance

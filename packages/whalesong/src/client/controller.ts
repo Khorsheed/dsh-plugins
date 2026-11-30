@@ -17,7 +17,7 @@
  */
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import type { SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session/client'
+import type { SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-status/client'
 import { anySessionRunning, diffPendingInteractions, diffSessionList } from './status.ts'
 import { createWhalesongOverlay, setWhalesongActive, type WhalesongOverlay } from './whalesong-overlay.ts'
 import { createSoundPlayer, type WhalesongSoundPlayer } from './sound.ts'

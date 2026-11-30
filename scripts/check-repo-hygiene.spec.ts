@@ -63,6 +63,7 @@ describe('isForbiddenPath', () => {
     for (const path of [
       '.playwright-mcp/page-2026-08-16.yml',
       'scratch-preflight-debug.mts',
+      '.scratch-node-v24.22.3/bin/node',
       'packages/whalesong/tsconfig.tsbuildinfo',
       'out.log',
       '.DS_Store',

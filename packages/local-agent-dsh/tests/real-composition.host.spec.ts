@@ -18,6 +18,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import CommandRuntime from '@deepseek-ai/dsh-commands'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import SubagentRuntime from '@deepseek-ai/dsh-subagent'
 import { Session, SessionId } from '@deepseek-ai/dsh-session'
 import * as localAgentCore from '@khorsheed/dsh-local-agent'
@@ -42,6 +43,7 @@ async function boot(rowConfig: Record<string, unknown>): Promise<{
   await ctx.plugin(CommandRuntime)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
+  await ctx.plugin(NativeToolRegistry)
   // Host 0.2.1: the runtime's static inject requires workingDirectory (the
   // manager resolves the child directory through it; the probe below relies
   // on its failure), and startActivation's manager exists only with the

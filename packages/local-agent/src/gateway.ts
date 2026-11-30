@@ -9,6 +9,7 @@
  */
 
 import { scopeDirectoryToList } from './model-directory-scope.ts'
+import { sessionWorkingDirectory } from './session-directory.ts'
 import { executionAuthority } from './participant-authority.ts'
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
@@ -225,7 +226,8 @@ export default class LocalAgentGateway extends TypertRemoteService {
   async sessions(name: string, sessionId?: string): Promise<readonly LocalAgentSessionRecord[]> {
     const records = await this.ctx.localAgent.sessionsOf(name)
     if (sessionId === undefined) return records
-    const cwd = this.ctx.get('sessions')?.get(SessionId(sessionId))?.header.cwd
+    const session = this.ctx.get('sessions')?.get(SessionId(sessionId))
+    const cwd = session === undefined ? undefined : sessionWorkingDirectory(this.ctx, session)
     if (cwd === undefined) return records
     return records.filter(record => record.workDir === cwd)
   }

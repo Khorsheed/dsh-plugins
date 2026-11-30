@@ -16,7 +16,7 @@ import { PassThrough, Readable } from 'node:stream'
 import { Context } from '@deepseek-ai/cordis'
 import { Session, SessionId } from '@deepseek-ai/dsh-session'
 import type { SubprocessHandle, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
-import { LocalAgentStreams, MIRROR_INTERRUPTED_TOOL_RESULT } from '@khorsheed/dsh-local-agent'
+import { localAgentEvents, LocalAgentStreams, MIRROR_INTERRUPTED_TOOL_RESULT } from '@khorsheed/dsh-local-agent'
 import type { LocalAgentSteerHandler } from '@khorsheed/dsh-local-agent/types'
 import { describe, expect, it, vi } from 'vitest'
 import { ClaudeCliProvider } from '../src/claude-cli-provider.ts'
@@ -285,7 +285,7 @@ function roundSpec(m: Mount, child: Session, over: { resume?: { cliSessionId: st
  * location and renders nothing until a full rebuild).
  */
 function expectStepBoundaries(child: Session): void {
-  const events = child.snapshotEvents()
+  const events = localAgentEvents(child)
   const boundaries = events.filter(event => event.type === 'step/start' || event.type === 'step/end')
   const content = events.filter(event =>
     event.type === 'assistant/message' || event.type === 'tool/call' || event.type === 'tool/result')
@@ -325,7 +325,7 @@ describe('claude live driver rounds', () => {
     expect(await handler({ key: 'delivery-1', input })).toBe('accepted')
     expect(fake.userMessages).toEqual(['建个文件', '先补失败测试'])
     expect(fake.userFrames.at(-1)).toMatchObject({ priority: 'next', origin: { kind: 'human' }, uuid: 'delivery-1' })
-    expect(child.snapshotEvents().filter(event => event.type === 'user/message')).toHaveLength(2)
+    expect(localAgentEvents(child).filter(event => event.type === 'user/message')).toHaveLength(2)
 
     fake.emit({ type: 'result', session_id: fake.sessionId, is_error: false })
     await run.result
@@ -340,7 +340,7 @@ describe('claude live driver rounds', () => {
     Object.assign(m.ctx.sessions, { get: () => child })
     Object.assign(m.ctx.localAgent, {
       syncChildSession: async () => {
-        const captured = structuredClone(child.snapshotEvents())
+        const captured = structuredClone(localAgentEvents(child))
         await new Promise(resolve => setTimeout(resolve, 5))
         durable = captured
       },
@@ -349,7 +349,7 @@ describe('claude live driver rounds', () => {
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     expect((await run.result).stopReason).toBe('completed')
     expect(durable.at(-1)?.type).toBe('turn/end')
-    expect(durable).toEqual(child.snapshotEvents())
+    expect(durable).toEqual(localAgentEvents(child))
     expectValidReleasedLog(child)
     await m.driver.disposeAll()
   })
@@ -377,10 +377,10 @@ describe('claude live driver rounds', () => {
     // once its step may open (one open step at a time, in order).
     const live = published.mock.calls.map(([, item]) => item.text)
     expect(live).toEqual(expect.arrayContaining(['first', 'second', 'third']))
-    const checkpoints = child.snapshotEvents().filter(event => event.type === 'local-agent/stream')
+    const checkpoints = localAgentEvents(child).filter(event => event.type === 'local-agent/stream')
     expect(checkpoints.map(event => event.data.text)[0]).toBe('first')
     // One API call is one step: message-one's two blocks share one message.
-    const messages = child.snapshotEvents().filter(event => event.type === 'assistant/message')
+    const messages = localAgentEvents(child).filter(event => event.type === 'assistant/message')
     expect(messages.map(event => event.data.message.content)).toEqual([
       [{ type: 'text', text: 'first' }, { type: 'text', text: 'second' }], [{ type: 'text', text: 'third' }],
     ])
@@ -405,7 +405,7 @@ describe('claude live driver rounds', () => {
     fake.emit({ type: 'result', is_error: false, session_id: 'claude-session-1', usage: { input_tokens: 7, output_tokens: 11 },
       modelUsage: { 'claude-opus-5-5': { contextWindow: 1_000_000 }, 'claude-haiku-5-5': { contextWindow: 200_000 } } })
     expect((await run.result).stopReason).toBe('completed')
-    const contexts = child.snapshotEvents().filter(event => event.type === 'local-agent/context')
+    const contexts = localAgentEvents(child).filter(event => event.type === 'local-agent/context')
     expect(contexts.map(event => event.data)).toEqual([{ provider: 'claude-local', usedTokens: 1234, contextWindow: 1_000_000 }])
     expectValidReleasedLog(child)
     await m.driver.disposeAll()
@@ -436,7 +436,7 @@ describe('claude live driver rounds', () => {
     const result = await run.result
     expect(result.stopReason).toBe('completed')
     expect(result.output).toEqual([{ type: 'text', text: '成员的回答' }])
-    const events = child.snapshotEvents()
+    const events = localAgentEvents(child)
     expect(JSON.stringify(events)).not.toContain('子智能体')
     expect(published.mock.calls.map(([, item]) => item.text).join('')).not.toContain('子智能体')
     expect(events.filter(event => event.type === 'tool/call').map(event => event.data.name)).toEqual(['Agent'])
@@ -456,7 +456,7 @@ describe('claude live driver rounds', () => {
     m.queueChild(new FakeClaude({ turn: () => ({ deltas: ['hello'], events: answerEvents('hello'), usage: { input_tokens: 10, cache_read_input_tokens: 0, output_tokens: 4 } }) }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     expect((await run.result).stopReason).toBe('completed')
-    const events = child.snapshotEvents()
+    const events = localAgentEvents(child)
     expect(events.filter(event => event.type === 'local-agent/stream')).toHaveLength(1)
     const answers = events.filter(event => event.type === 'assistant/message' && JSON.stringify(event.data.message.content).includes('hello'))
     expect(answers).toHaveLength(1)
@@ -491,15 +491,15 @@ describe('claude live driver rounds', () => {
     // Mirroring: prompt + folded lines, usage on the final line; the
     // tool_use folds as the native lifecycle (the advertising
     // assistant/message, then the tool/call + tool/result pair).
-    expect(child.snapshotEvents().filter(e => e.type === 'user/message')).toHaveLength(1)
-    const assistant = child.snapshotEvents().filter(e => e.type === 'assistant/message')
+    expect(localAgentEvents(child).filter(e => e.type === 'user/message')).toHaveLength(1)
+    const assistant = localAgentEvents(child).filter(e => e.type === 'assistant/message')
     expect(assistant).toHaveLength(3)
     expect(assistant[0]?.data).toMatchObject({ message: { content: [{ type: 'reasoning' }] } })
     expect(assistant[1]?.data).toMatchObject({ message: { content: [{ type: 'tool-call', name: 'Bash', arguments: 'ls' }] } })
     expect(assistant[2]?.data).toMatchObject({ message: { content: [{ type: 'text', text: '第一条回复' }] } })
-    expect(child.snapshotEvents().filter(e => e.type === 'tool/call')).toHaveLength(1)
-    expect(child.snapshotEvents().filter(e => e.type === 'tool/result')).toHaveLength(1)
-    expect(child.snapshotEvents().find(e => e.type === 'turn/end')?.data).toMatchObject({ turn: 1, reason: { kind: 'completed' } })
+    expect(localAgentEvents(child).filter(e => e.type === 'tool/call')).toHaveLength(1)
+    expect(localAgentEvents(child).filter(e => e.type === 'tool/result')).toHaveLength(1)
+    expect(localAgentEvents(child).find(e => e.type === 'turn/end')?.data).toMatchObject({ turn: 1, reason: { kind: 'completed' } })
     expect(m.reports.some(r => r.progress.kind === 'delta' && r.progress.text === '第一条回复')).toBe(true)
     await vi.waitFor(() => { expect(m.reports.some(r => r.progress.kind === 'mirror')).toBe(true) })
     // Event granularity: every folded step is wrapped in its boundary pair,
@@ -557,7 +557,7 @@ describe('claude live driver rounds', () => {
     expect((await second.result).stopReason).toBe('completed')
     expect(m.spawns).toHaveLength(1)
     expect(m.spawns[0]!.fake!.userMessages).toEqual(['建个文件', '继续'])
-    expect(child.snapshotEvents().filter(e => e.type === 'turn/end').at(-1)?.data).toMatchObject({ turn: 2, reason: { kind: 'completed' } })
+    expect(localAgentEvents(child).filter(e => e.type === 'turn/end').at(-1)?.data).toMatchObject({ turn: 2, reason: { kind: 'completed' } })
     await m.driver.disposeAll()
   })
 
@@ -660,7 +660,7 @@ describe('claude live driver rounds', () => {
     const interrupt = fake.controlRequests.find(r => (r['request'] as { subtype?: string }).subtype === 'interrupt')
     expect(interrupt).toBeDefined()
     expect(fake.terminated).toBe(false)
-    expect(child.snapshotEvents().find(e => e.type === 'turn/end')?.data).toMatchObject({
+    expect(localAgentEvents(child).find(e => e.type === 'turn/end')?.data).toMatchObject({
       turn: 1,
       reason: { kind: 'aborted', reason: { kind: 'parent' } },
     })
@@ -684,18 +684,18 @@ describe('claude live driver rounds', () => {
     fake.emit({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'tu-hold', name: 'Bash', input: { command: 'ls' } }] } })
     fake.emit({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: '看一下输出' }] } })
     await new Promise(resolve => setTimeout(resolve, 30))
-    expect(child.snapshotEvents().filter(e => e.type === 'tool/call')).toHaveLength(0)
-    expect(child.snapshotEvents().filter(e => e.type === 'assistant/message')).toHaveLength(0)
+    expect(localAgentEvents(child).filter(e => e.type === 'tool/call')).toHaveLength(0)
+    expect(localAgentEvents(child).filter(e => e.type === 'assistant/message')).toHaveLength(0)
     // The result merges into the held line in place; the next pass folds the
     // whole lifecycle in one step.
     fake.emit({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu-hold', content: 'a.txt' }] } })
-    await vi.waitFor(() => { expect(child.snapshotEvents().filter(e => e.type === 'tool/result')).toHaveLength(1) })
+    await vi.waitFor(() => { expect(localAgentEvents(child).filter(e => e.type === 'tool/result')).toHaveLength(1) })
     fake.emit({ type: 'result', is_error: false, session_id: 'claude-session-1', usage: { input_tokens: 5, cache_read_input_tokens: 0, output_tokens: 2 } })
     expect((await run.result).stopReason).toBe('completed')
-    const calls = child.snapshotEvents().filter(e => e.type === 'tool/call')
+    const calls = localAgentEvents(child).filter(e => e.type === 'tool/call')
     expect(calls).toHaveLength(1)
     expect(calls[0]!.data).toMatchObject({ callId: 'tu-hold', name: 'Bash', arguments: 'ls' })
-    const advertised = child.snapshotEvents().filter(e => e.type === 'assistant/message')
+    const advertised = localAgentEvents(child).filter(e => e.type === 'assistant/message')
       .map(e => (e.data as { message: { content: { type: string }[] } }).message.content[0])
     expect(advertised).toContainEqual({ type: 'tool-call', id: 'tu-hold', name: 'Bash', arguments: 'ls' })
     expectStepBoundaries(child)
@@ -723,7 +723,7 @@ describe('claude live driver rounds', () => {
     fake.emit({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu-search', content: 'x' }] } })
     // Nothing of A reaches the log while A is still generating.
     await new Promise(resolve => setTimeout(resolve, 30))
-    expect(child.snapshotEvents().filter(e => e.type === 'assistant/message')).toHaveLength(0)
+    expect(localAgentEvents(child).filter(e => e.type === 'assistant/message')).toHaveLength(0)
     partial({ type: 'message_delta', delta: { stop_reason: 'tool_use' }, usage: { output_tokens: 242 } })
     partial({ type: 'message_stop' })
     const bUsage = { input_tokens: 4, output_tokens: 1, cache_read_input_tokens: 22711, cache_creation_input_tokens: 2013 }
@@ -733,7 +733,7 @@ describe('claude live driver rounds', () => {
     partial({ type: 'message_stop' })
     fake.emit({ type: 'result', is_error: false, session_id: 'claude-session-1', usage: { input_tokens: 6, output_tokens: 351 } })
     expect((await run.result).stopReason).toBe('completed')
-    const messages = child.snapshotEvents().filter(e => e.type === 'assistant/message')
+    const messages = localAgentEvents(child).filter(e => e.type === 'assistant/message')
       .map(e => e.data as { message: { content: { type: string; name?: string; text?: string }[] }; usage?: Record<string, number> })
     // One step per API call: A's two tool blocks share one message, carrying A's final usage once.
     expect(messages.map(m => m.message.content.map(block => block.name ?? block.text))).toEqual([['Skill', 'ToolSearch'], ['看完了']])
@@ -763,22 +763,22 @@ describe('claude live driver rounds', () => {
     // The call is in flight, its result never recorded: the fold holds, so
     // nothing of the tool lifecycle is durable mid-round.
     await new Promise(resolve => setTimeout(resolve, 30))
-    expect(child.snapshotEvents().filter(e => e.type === 'tool/call')).toHaveLength(0)
+    expect(localAgentEvents(child).filter(e => e.type === 'tool/call')).toHaveLength(0)
     controller.abort()
     expect((await run.result).stopReason).toBe('aborted')
     // Settle folds the interrupted lifecycle in one step: the advertising
     // message, the call, and the synthesized interrupted result.
-    const calls = child.snapshotEvents().filter(e => e.type === 'tool/call')
+    const calls = localAgentEvents(child).filter(e => e.type === 'tool/call')
     expect(calls).toHaveLength(1)
     expect(calls[0]!.data).toMatchObject({ callId: 'tu-stuck', name: 'Bash', arguments: 'sleep 99' })
-    const results = child.snapshotEvents().filter(e => e.type === 'tool/result')
+    const results = localAgentEvents(child).filter(e => e.type === 'tool/result')
     expect(results).toHaveLength(1)
     expect(results[0]!.data.message).toMatchObject({
       toolCallId: 'tu-stuck',
       content: [{ type: 'text', text: MIRROR_INTERRUPTED_TOOL_RESULT }],
       isError: true,
     })
-    expect(child.snapshotEvents().find(e => e.type === 'turn/end')?.data).toMatchObject({ turn: 1, reason: { kind: 'aborted' } })
+    expect(localAgentEvents(child).find(e => e.type === 'turn/end')?.data).toMatchObject({ turn: 1, reason: { kind: 'aborted' } })
     expectStepBoundaries(child)
     expectValidReleasedLog(child)
     // The interrupt unwinds the hung turn; its result lands so the chain converges.
@@ -798,13 +798,13 @@ describe('claude live driver rounds', () => {
     const run = await m.driver.startRound(request({ signal: controller.signal }) as never, roundSpec(m, child))
     controller.abort()
     expect((await run.result).stopReason).toBe('aborted')
-    const closed = child.snapshotEvents().length
+    const closed = localAgentEvents(child).length
     fake.emit({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: '[Request interrupted by user]' }] } })
     fake.emit({ type: 'assistant', message: { id: 'late', role: 'assistant', content: [{ type: 'text', text: 'late words' }] } })
     fake.emit({ type: 'result', is_error: false, session_id: 'claude-session-1' })
     await new Promise(resolve => setTimeout(resolve, 20))
-    expect(child.snapshotEvents()).toHaveLength(closed)
-    expect(child.snapshotEvents().at(-1)?.type).toBe('turn/end')
+    expect(localAgentEvents(child)).toHaveLength(closed)
+    expect(localAgentEvents(child).at(-1)?.type).toBe('turn/end')
     expectValidReleasedLog(child)
     await m.driver.disposeAll()
   })
@@ -847,12 +847,12 @@ describe('claude live driver rounds', () => {
     const settled = await run.result
     expect(settled.stopReason).toBe('error')
     expect(settled.diagnostic).toContain('401 Unauthorized')
-    expect(child.snapshotEvents().find(e => e.type === 'turn/end')?.data).toMatchObject({
+    expect(localAgentEvents(child).find(e => e.type === 'turn/end')?.data).toMatchObject({
       reason: { kind: 'error', error: { message: expect.stringContaining('401 Unauthorized') } },
     })
     expect(authMarks).toEqual([['claude-code', expect.stringContaining('401 Unauthorized'), 'eval-a']])
     // The folded partial work is still mirrored.
-    expect(child.snapshotEvents().filter(e => e.type === 'assistant/message').length).toBeGreaterThan(0)
+    expect(localAgentEvents(child).filter(e => e.type === 'assistant/message').length).toBeGreaterThan(0)
     expectValidReleasedLog(child)
     await m.driver.disposeAll()
   })
@@ -924,7 +924,7 @@ describe('claude live driver rounds', () => {
     // The stream reserved step 1 (deltas arrived before any event): snapshots
     // grew the message live, and the completion fold landed last at the same
     // (turn, step) — the host's repeated-settle merge keeps the newest.
-    const atStep = onChild.snapshotEvents().filter(e => (e.data as { turn?: number; step?: number }).turn === 1
+    const atStep = localAgentEvents(onChild).filter(e => (e.data as { turn?: number; step?: number }).turn === 1
       && (e.data as { turn?: number; step?: number }).step === 1)
     expect(atStep.map(e => e.type)).toEqual(['step/start', 'assistant/message', 'assistant/message', 'assistant/message', 'step/end'])
     const texts = atStep.filter(e => e.type === 'assistant/message')
@@ -953,8 +953,8 @@ describe('claude live driver rounds', () => {
     }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     expect((await run.result).stopReason).toBe('completed')
-    await vi.waitFor(() => { expect(child.snapshotEvents().filter(e => e.type === 'assistant/message').length).toBeGreaterThanOrEqual(2) }, { timeout: 5_000 })
-    const events = child.snapshotEvents()
+    await vi.waitFor(() => { expect(localAgentEvents(child).filter(e => e.type === 'assistant/message').length).toBeGreaterThanOrEqual(2) }, { timeout: 5_000 })
+    const events = localAgentEvents(child)
     const assistant = events.filter(e => e.type === 'assistant/message')
     // The thinking stream finalizes at its reserved step 1 (one snapshot +
     // the completion fold; no duplicated content).
@@ -992,8 +992,8 @@ describe('claude live driver rounds', () => {
     fake.emit({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: '写到一半' } } })
     controller.abort()
     expect((await run.result).stopReason).toBe('aborted')
-    await vi.waitFor(() => { expect(child.snapshotEvents().filter(e => e.type === 'assistant/message')).toHaveLength(1) }, { timeout: 5_000 })
-    const final = child.snapshotEvents().find(e => e.type === 'assistant/message')!
+    await vi.waitFor(() => { expect(localAgentEvents(child).filter(e => e.type === 'assistant/message')).toHaveLength(1) }, { timeout: 5_000 })
+    const final = localAgentEvents(child).find(e => e.type === 'assistant/message')!
     expect(final.data).toMatchObject({ turn: 1, step: 1, interrupted: true })
     expect((final.data as { message: { content: unknown[] } }).message.content).toEqual([{ type: 'text', text: '写到一半' }])
     expectValidReleasedLog(child)
@@ -1020,19 +1020,19 @@ describe('claude live driver rounds', () => {
     // The tool calls' results never arrived: their lifecycles fold at settle
     // with the interrupted placeholder — one advertising assistant/message
     // each — and the answer is the round's one text message.
-    await vi.waitFor(() => { expect(child.snapshotEvents().filter(e => e.type === 'assistant/message')).toHaveLength(4) }, { timeout: 5_000 })
+    await vi.waitFor(() => { expect(localAgentEvents(child).filter(e => e.type === 'assistant/message')).toHaveLength(4) }, { timeout: 5_000 })
 
     // Chronological steps: tool=1, tool=2, the stream=3, the late tool shifts to 4.
-    const toolSteps = child.snapshotEvents().filter(e => e.type === 'tool/call').map(e => (e.data as { step: number }).step)
+    const toolSteps = localAgentEvents(child).filter(e => e.type === 'tool/call').map(e => (e.data as { step: number }).step)
     expect(toolSteps).toEqual([1, 2, 4])
-    const interrupted = child.snapshotEvents().filter(e => e.type === 'tool/result')
+    const interrupted = localAgentEvents(child).filter(e => e.type === 'tool/result')
       .map(e => (e.data as { message: { isError?: boolean; content: { text: string }[] } }).message)
     expect(interrupted).toHaveLength(3)
     for (const message of interrupted) {
       expect(message.isError).toBe(true)
       expect(message.content[0]?.text).toBe(MIRROR_INTERRUPTED_TOOL_RESULT)
     }
-    const final = child.snapshotEvents().find(e => e.type === 'assistant/message'
+    const final = localAgentEvents(child).find(e => e.type === 'assistant/message'
       && (e.data as { message: { content: { type: string }[] } }).message.content[0]?.type === 'text')!
     expect(final.data).toMatchObject({ turn: 1, step: 3, usage: { inputTokens: 5, outputTokens: 2 } })
     // The shifted tool steps carry their own boundary pairs too.
@@ -1050,14 +1050,14 @@ describe('claude live driver rounds', () => {
     }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     expect((await run.result).stopReason).toBe('completed')
-    await vi.waitFor(() => { expect(child.snapshotEvents().filter(e => e.type === 'assistant/message')).toHaveLength(3) }, { timeout: 5_000 })
+    await vi.waitFor(() => { expect(localAgentEvents(child).filter(e => e.type === 'assistant/message')).toHaveLength(3) }, { timeout: 5_000 })
 
     // Faithful per-line fold: thinking at step 1, the tool card at step 2
     // (its advertising assistant/message, call, and result in one step), the
     // answer at step 3 — nothing withheld for a combined message.
-    const toolSteps = child.snapshotEvents().filter(e => e.type === 'tool/call').map(e => (e.data as { step: number }).step)
+    const toolSteps = localAgentEvents(child).filter(e => e.type === 'tool/call').map(e => (e.data as { step: number }).step)
     expect(toolSteps).toEqual([2])
-    const assistant = child.snapshotEvents().filter(e => e.type === 'assistant/message')
+    const assistant = localAgentEvents(child).filter(e => e.type === 'assistant/message')
     expect(assistant.map(e => (e.data as { step: number }).step)).toEqual([1, 2, 3])
     expect((assistant[2]!.data as { message: { content: unknown[] } }).message.content).toEqual([{ type: 'text', text: '静默答案' }])
     expect(assistant[2]?.data).toMatchObject({ usage: { inputTokens: 5, outputTokens: 2 } })
@@ -1222,7 +1222,7 @@ describe('claude live driver drain (settings handoff)', () => {
     const first = await m.driver.startRound(request() as never, roundSpec(m, child))
     await first.result
     // Event granularity folds the stream lines into per-line messages.
-    const eventModeMessages = child.snapshotEvents().filter(e => e.type === 'assistant/message').length
+    const eventModeMessages = localAgentEvents(child).filter(e => e.type === 'assistant/message').length
     expect(eventModeMessages).toBeGreaterThan(0)
     const second = await m.driver.startRound(request({ prompt: '继续' }) as never, roundSpec(m, child, { resume: { cliSessionId: 'claude-session-1', turn: 2 } }))
     await second.result
@@ -1231,9 +1231,9 @@ describe('claude live driver drain (settings handoff)', () => {
     // The tool step adds its advertising assistant/message: the think, the
     // advertisement, and the answer — three messages in turn 2.
     await vi.waitFor(() => {
-      expect(child.snapshotEvents().filter(e => e.type === 'assistant/message' && (e.data as { turn?: number }).turn === 2)).toHaveLength(3)
+      expect(localAgentEvents(child).filter(e => e.type === 'assistant/message' && (e.data as { turn?: number }).turn === 2)).toHaveLength(3)
     }, { timeout: 5_000 })
-    const final = child.snapshotEvents().filter(e => e.type === 'assistant/message' && (e.data as { turn?: number }).turn === 2)
+    const final = localAgentEvents(child).filter(e => e.type === 'assistant/message' && (e.data as { turn?: number }).turn === 2)
       .find(e => (e.data as { step?: number }).step === 1)!
     expect((final.data as { message: { content: unknown[] } }).message.content).toEqual([{ type: 'text', text: 'done' }])
     // Same runtime, same process: granularity rides the existing generation.
@@ -1466,7 +1466,7 @@ it('prepares native controls without a user prompt and reuses that process for r
   await m.driver.prepare(spec, new AbortController().signal)
   expect(fake.controlRequests.map(request => request['request'])).toEqual([{ subtype: 'initialize', hooks: {} }, { subtype: 'set_model', model: 'sonnet' }])
   expect(fake.userMessages).toHaveLength(0)
-  expect(child.snapshotEvents().some(event => event.type === 'turn/start')).toBe(false)
+  expect(localAgentEvents(child).some(event => event.type === 'turn/start')).toBe(false)
   const run = await m.driver.startRound(request() as never, spec)
   await run.result
   expect(fake.userMessages).toHaveLength(1)
@@ -1578,7 +1578,7 @@ describe('claude live driver mirrors the member\'s own subagents', () => {
     })
     return { ...m, sessions }
   }
-  const events = (session: Session, type: string) => session.snapshotEvents().filter(event => event.type === type)
+  const events = (session: Session, type: string) => localAgentEvents(session).filter(event => event.type === type)
   const phases = (session: Session) => events(session, 'local-agent/execution').map(event => (event.data as { phase: string; outcome?: string }).outcome ?? 'start')
   /** A session with a real header (the host's sessions.create does the same from `meta`). */
   const headed = (id: string, meta: Record<string, unknown>): Session =>

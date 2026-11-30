@@ -99,7 +99,7 @@ async function mount(options: {
   const inScope = (scope?: object) => session !== undefined && (scope as { session?: unknown } | undefined)?.session === session
   ctx.provide('agentPresets' as never, { resolve: async (id?: string) => ({ id: id ?? 'default' }), mount: async () => {} } as never)
   ctx.provide('tools' as never, {
-    schemas: (scope?: object) => inScope(scope) ? [...definitions.keys()].map(name => ({ name, description: name, parameters: { type: 'object', properties: {} } })) : [],
+    getAll: (scope?: object) => inScope(scope) ? [...definitions.keys()].map(name => ({ name, description: name, parameters: { type: 'object', properties: {} } })) : [],
     get: (name: string, scope?: object) => inScope(scope) ? definitions.get(name) : undefined,
     execute: async () => ({ isError: false, content: [] }),
   } as never)

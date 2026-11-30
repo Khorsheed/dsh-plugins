@@ -20,7 +20,7 @@ import type { SessionId } from '@deepseek-ai/dsh-api-remotes/client'
 interface LineageEntry {
   readonly id: SessionId
   readonly parentId?: SessionId
-  readonly origin?: 'subagent'
+  readonly origin?: string
   readonly running: boolean
 }
 

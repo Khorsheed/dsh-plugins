@@ -37,6 +37,10 @@ export interface CapturedMessage {
   role: 'system' | 'user' | 'assistant' | 'tool' | 'developer'
   /** `MessageSource.kind` — producer identity in the host's own vocabulary. */
   sourceKind: string
+  /** Named system-prompt section behind one attributed content block. */
+  sourceSection?: string
+  /** Whether the block is active instruction text or a lifecycle notice. */
+  sourceState?: 'active' | 'retired' | 'notice'
   /** `ContextFormed.form` when the producer declared one. */
   sourceForm?: string
   compactionId?: string

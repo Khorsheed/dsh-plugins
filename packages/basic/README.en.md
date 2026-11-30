@@ -223,7 +223,7 @@ The essentials are the layer everyone wants; add a suite for the scene you work 
 
 ## Compatibility
 
-Needs DSH 0.1.5 or later; verified on 0.2.1.
+Needs DSH 0.2.3-alpha.3 or later; verified on 0.2.3-alpha.3..
 
 ## Changelog
 

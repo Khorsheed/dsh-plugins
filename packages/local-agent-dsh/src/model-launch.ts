@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import type {} from '@deepseek-ai/dsh-deepseek-account'
-import { ACCOUNT_ORIGIN_ENV, ACCOUNT_TOKEN_ENV } from '@khorsheed/dsh-local-agent-dsh-headless/account-env'
+import { ACCOUNT_ORIGIN_ENV, ACCOUNT_TOKEN_ENV, ACCOUNT_TOKEN_HEADER } from '@khorsheed/dsh-local-agent-dsh-headless/account-env'
 import type { LocalAgentDshConfig } from './index.ts'
 
 /** Private launch environment: never persisted in a profile, transcript or argv. */
@@ -40,7 +40,7 @@ function accountProfile(ctx: Context, values: Map<string, ObjectValue>): ObjectV
 export function canInheritModelProvider(ctx: Context, provider: string): boolean {
   if (provider === 'deepseek-official') return true
   if (provider === ACCOUNT_PROVIDER) {
-    return typeof ctx.get('deepseekAccount')?.resolveToken === 'function' && accountProfile(ctx, settings(ctx)) !== undefined
+    return typeof ctx.get('deepseekAccount')?.resolveRequestCredential === 'function' && accountProfile(ctx, settings(ctx)) !== undefined
   }
   const profile = piProfile(ctx, provider, settings(ctx))
   return typeof profile?.apiKeyEnv === 'string' && profile.apiKeyEnv.trim() !== ''
@@ -81,8 +81,9 @@ export async function localModelLaunch(ctx: Context, config: LocalAgentDshConfig
     const profile = accountProfile(ctx, values)
     if (profile === undefined) throw new Error('subagent-dsh: this host has no supported DeepSeek account route')
     const baseURL = typeof profile.baseURL === 'string' && profile.baseURL.trim() !== '' ? profile.baseURL : PUBLIC_DEEPSEEK_BASE_URL
-    const token = await ctx.get('deepseekAccount')?.resolveToken(baseURL)
-    if (token === undefined || token === '') throw new Error('subagent-dsh: sign in to DeepSeek before delegating with the account route')
+    const credential = await ctx.get('deepseekAccount')?.resolveRequestCredential(baseURL)
+    const token = credential?.headers[ACCOUNT_TOKEN_HEADER]
+    if (credential === undefined || credential.revoked.aborted || token === undefined || token === '') throw new Error('subagent-dsh: sign in to DeepSeek before delegating with the account route')
     const env = {
       [MODEL_CONFIG_ENV]: JSON.stringify({ deepseekAccount: { ...structuredClone(profile), baseURL } }),
       [ACCOUNT_ORIGIN_ENV]: new URL(baseURL).origin,

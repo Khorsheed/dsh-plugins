@@ -197,7 +197,7 @@ export interface RenderedSearch {
  * @returns the painted-hit count (null while unmeasured) and the fallback latch.
  */
 export function useRenderedSearch(options: {
-  rootRef: RefObject<HTMLElement>
+  rootRef: RefObject<HTMLElement | null>
   query: string
   active: number
   enabled: boolean

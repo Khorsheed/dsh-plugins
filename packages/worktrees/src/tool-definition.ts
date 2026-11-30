@@ -12,6 +12,7 @@
  * @module @khorsheed/dsh-worktrees
  */
 import { defineTool } from '@deepseek-ai/dsh-tools'
+import type {} from '@deepseek-ai/dsh-working-directory'
 import type { WorktreesService } from './service.ts'
 
 /** Parsed arguments of the `worktrees` tool. */
@@ -75,7 +76,7 @@ export function defineWorktreesTool(service: WorktreesService) {
     async execute(args: WorktreesToolArgs, exec): Promise<string> {
       if (exec.agent === undefined) return JSON.stringify({ error: 'worktrees: no session agent' })
       const sessionId = exec.agent.id
-      const cwd = exec.agent.session.header.cwd ?? ''
+      const cwd = exec.agent.ctx?.get?.('workingDirectory')?.get?.(exec.agent.session) ?? exec.agent.session.header?.cwd ?? ''
       if (cwd === '') return JSON.stringify({ error: 'worktrees: session has no working directory' })
       try {
         switch (args.action) {
@@ -85,7 +86,7 @@ export function defineWorktreesTool(service: WorktreesService) {
           }
           case 'switch': {
             if (args.path === undefined || args.path === '') return JSON.stringify({ error: 'worktrees: switch requires a path' })
-            const info = await service.switchWorktree(sessionId, cwd, args.path)
+            const info = await service.switchWorktree(sessionId, cwd, args.path, exec.agent)
             return JSON.stringify({ ok: true, active: info })
           }
           case 'create': {
@@ -95,7 +96,7 @@ export function defineWorktreesTool(service: WorktreesService) {
           }
           case 'remove': {
             if (args.path === undefined || args.path === '') return JSON.stringify({ error: 'worktrees: remove requires a path' })
-            const result = await service.removeWorktree(sessionId, cwd, args.path, args.confirm === true)
+            const result = await service.removeWorktree(sessionId, cwd, args.path, args.confirm === true, exec.agent)
             return JSON.stringify({ ok: true, removed: args.path, switchedTo: result.switchedTo })
           }
           default:

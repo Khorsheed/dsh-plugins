@@ -81,7 +81,8 @@ async function bench(opts: { host?: boolean; turnTailKind?: 'list' | 'chain'; of
   }
   ctx.provide('locale', new LocaleRuntime(ctx))
   ctx.provide('sessions', {
-    list: { getSnapshot: () => ({ current: sid('s1'), byId: { s1: { cwd: '/work' } } }) },
+    binding: () => undefined,
+    list: { getSnapshot: () => ({ current: sid('s1'), byId: { s1: { cwd: '/work' } }, projectionsBySession: {} }) },
   })
   // A fake tab-type registry recording registrations; the real registry's
   // ranking/coexistence rules are the host's own test coverage.
@@ -285,7 +286,7 @@ describe('file-preview browser plugin', () => {
     }
     ctx2.provide('chatFileMentions', original)
     ctx2.provide('locale', new LocaleRuntime(ctx2))
-    ctx2.provide('sessions', { list: { getSnapshot: () => ({ current: undefined, byId: {} }) } })
+    ctx2.provide('sessions', { binding: () => undefined, list: { getSnapshot: () => ({ current: undefined, byId: {}, projectionsBySession: {} }) } })
     class RemoteService2 extends Service {
       constructor(serviceCtx: Context) {
         super(serviceCtx, 'remote')

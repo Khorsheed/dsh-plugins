@@ -46,6 +46,7 @@ import {
   probeCliVersion,
   recordContextOccupancy,
   resolveChildCwd,
+  sessionWorkingDirectory,
   subagentDelegationLabel,
   openMirrorTurn,
 } from '@khorsheed/dsh-local-agent'
@@ -207,7 +208,7 @@ export class DshCliProvider implements SubagentProvider {
     // The effective cwd: the caller's override (the staged intent's `cwd`,
     // riding member.create.cwd) when present, else the parent
     // session's workspace — the behavior before overrides existed.
-    const cwd = resolveChildCwd(request.parent.session.header.cwd, intent?.cwd)
+    const cwd = resolveChildCwd(sessionWorkingDirectory(this.ctx, request.parent.session), intent?.cwd)
     if (cwd === undefined) {
       throw new Error('subagent-dsh: the parent session has no working directory to run the CLI in')
     }

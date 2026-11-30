@@ -3,6 +3,8 @@
  * host raises it only for its own agents), settled when the last one ends,
  * and the waiting question/approval cards served for 等你处理.
  */
+import { appendRoomEvent } from '../src/append.ts'
+import { roomEvents } from '../src/records.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
@@ -34,38 +36,38 @@ async function boot(facade: Record<string, unknown> = {}) {
 describe('room session status', () => {
   it('runs while any member runs and settles when the last one ends', async () => {
     const bench = await boot()
-    bench.room.append('room/run-state', { member: 'a', state: 'running', startedAt: 1, runId: 'r1' })
-    bench.room.append('room/run-state', { member: 'b', state: 'running', startedAt: 2, runId: 'r2' })
-    bench.room.append('room/run-state', { member: 'a', state: 'done', startedAt: 1, runId: 'r1' })
+    appendRoomEvent(bench.room, 'room/run-state', { member: 'a', state: 'running', startedAt: 1, runId: 'r1' })
+    appendRoomEvent(bench.room, 'room/run-state', { member: 'b', state: 'running', startedAt: 2, runId: 'r2' })
+    appendRoomEvent(bench.room, 'room/run-state', { member: 'a', state: 'done', startedAt: 1, runId: 'r1' })
     expect(bench.flips).toEqual([true])
-    bench.room.append('room/run-state', { member: 'b', state: 'failed', startedAt: 2, runId: 'r2' })
+    appendRoomEvent(bench.room, 'room/run-state', { member: 'b', state: 'failed', startedAt: 2, runId: 'r2' })
     expect(bench.flips).toEqual([true, false])
   })
 
   it('serves the cards still waiting for the human', async () => {
     const bench = await boot()
-    bench.room.append('room/question', { id: 'q1', member: 'a', memberId: 'm', questions: [{ id: 'x', question: '?' }] })
-    bench.room.append('room/approval', { id: 'p1', member: 'a', memberId: 'm', tool: 'bash' })
+    appendRoomEvent(bench.room, 'room/question', { id: 'q1', member: 'a', memberId: 'm', questions: [{ id: 'x', question: '?' }] })
+    appendRoomEvent(bench.room, 'room/approval', { id: 'p1', member: 'a', memberId: 'm', tool: 'bash' })
     expect(await bench.service.pendingCards({})).toEqual([
       { sessionId: String(bench.sessionId), id: 'q1', kind: 'question' },
       { sessionId: String(bench.sessionId), id: 'p1', kind: 'approval' },
     ])
-    bench.room.append('room/question-resolved', { id: 'q1', outcome: 'answered', answers: [] })
-    bench.room.append('room/approval-resolved', { id: 'p1', outcome: 'rejected' })
+    appendRoomEvent(bench.room, 'room/question-resolved', { id: 'q1', outcome: 'answered', answers: [] })
+    appendRoomEvent(bench.room, 'room/approval-resolved', { id: 'p1', outcome: 'rejected' })
     expect(await bench.service.pendingCards({})).toEqual([])
   })
 
   it('a member\'s round ending expires its open question card, so a later answer goes out as a new message', async () => {
     const bench = await boot()
     await bench.service.invite({ sessionId: bench.sessionId, provider: 'kimi-cli', name: 'gm' })
-    bench.room.append('room/member-updated', { name: 'gm', childSessionId: SessionId('child-gm') })
+    appendRoomEvent(bench.room, 'room/member-updated', { name: 'gm', childSessionId: SessionId('child-gm') })
     const asked = bench.service.receiveMemberCommand({ childSessionId: 'child-gm', parentSessionId: String(bench.sessionId), provider: 'kimi-cli' }, { name: 'ask_user_question', arguments: { questions: [{ id: 'q', question: '?', options: [{ label: 'A' }, { label: 'B' }] }] } })
     await vi.waitFor(async () => expect(await bench.service.pendingCards({})).toHaveLength(1))
-    bench.room.append('room/run-state', { member: 'gm', state: 'running', startedAt: 5, runId: 'r' })
-    bench.room.append('room/run-state', { member: 'gm', state: 'done', startedAt: 5, runId: 'r' })
+    appendRoomEvent(bench.room, 'room/run-state', { member: 'gm', state: 'running', startedAt: 5, runId: 'r' })
+    appendRoomEvent(bench.room, 'room/run-state', { member: 'gm', state: 'done', startedAt: 5, runId: 'r' })
     expect((await asked).ok).toBe(false)
     await vi.waitFor(async () => expect(await bench.service.pendingCards({})).toEqual([]))
-    const resolved = bench.room.snapshotEvents().filter(event => event.type === 'room/question-resolved').at(-1)!.data as { outcome: string }
+    const resolved = roomEvents(bench.room).filter(event => event.type === 'room/question-resolved').at(-1)!.data as { outcome: string }
     expect(resolved.outcome).toBe('cancelled')
   })
 
@@ -78,13 +80,13 @@ describe('room session status', () => {
       fakeIntervals()
       try {
         const bench = await boot()
-        bench.room.append('room/run-state', { member: 'a', state: 'running', startedAt: 1, runId: 'r1' })
+        appendRoomEvent(bench.room, 'room/run-state', { member: 'a', state: 'running', startedAt: 1, runId: 'r1' })
         expect(bench.flips).toEqual([true])
         vi.advanceTimersByTime(ROOM_STATUS_HEARTBEAT_MS)
         expect(bench.flips).toEqual([true, true])
         vi.advanceTimersByTime(ROOM_STATUS_HEARTBEAT_MS * 2)
         expect(bench.flips).toEqual([true, true, true, true])
-        bench.room.append('room/run-state', { member: 'a', state: 'done', startedAt: 1, runId: 'r1' })
+        appendRoomEvent(bench.room, 'room/run-state', { member: 'a', state: 'done', startedAt: 1, runId: 'r1' })
         expect(bench.flips).toEqual([true, true, true, true, false])
         expect(vi.getTimerCount()).toBe(0)
         vi.advanceTimersByTime(ROOM_STATUS_HEARTBEAT_MS * 3)
@@ -103,7 +105,7 @@ describe('room session status', () => {
         ]
         const bench = await boot({ readMemberInbox: () => ({ memberId: 'child-a', paused: false, messages: rows }) })
         const warn = vi.spyOn(bench.ctx.logger, 'warn')
-        bench.room.append('room/run-state', { member: 'a', state: 'running', startedAt: 1, runId: 'r1', childSessionId: SessionId('child-a'), executionId: 'exec-1' })
+        appendRoomEvent(bench.room, 'room/run-state', { member: 'a', state: 'running', startedAt: 1, runId: 'r1', childSessionId: SessionId('child-a'), executionId: 'exec-1' })
         vi.advanceTimersByTime(ROOM_STATUS_HEARTBEAT_MS)
         expect(bench.flips).toEqual([true, true])
         // The core settled the execution, but the room's terminal edge never landed.
@@ -114,7 +116,7 @@ describe('room session status', () => {
         expect(vi.getTimerCount()).toBe(0)
         vi.advanceTimersByTime(ROOM_STATUS_HEARTBEAT_MS * 3)
         // A late terminal edge does not settle the room a second time.
-        bench.room.append('room/run-state', { member: 'a', state: 'done', startedAt: 1, runId: 'r1', childSessionId: SessionId('child-a'), executionId: 'exec-1' })
+        appendRoomEvent(bench.room, 'room/run-state', { member: 'a', state: 'done', startedAt: 1, runId: 'r1', childSessionId: SessionId('child-a'), executionId: 'exec-1' })
         expect(bench.flips).toEqual([true, true, false])
       } finally {
         vi.useRealTimers()
@@ -127,11 +129,11 @@ describe('room session status', () => {
         const bench = await boot({ readMemberInbox: () => ({ memberId: 'child-a', paused: false, messages: [
           { id: 'exec-1', caller: 'room', status: 'running', createdAt: 1, updatedAt: 1 },
         ] }) })
-        bench.room.append('room/run-state', { member: 'a', state: 'running', startedAt: 1, runId: 'r1', childSessionId: SessionId('child-a'), executionId: 'exec-1' })
-        bench.room.append('room/run-state', { member: 'b', state: 'running', startedAt: 2, runId: 'r2' })
+        appendRoomEvent(bench.room, 'room/run-state', { member: 'a', state: 'running', startedAt: 1, runId: 'r1', childSessionId: SessionId('child-a'), executionId: 'exec-1' })
+        appendRoomEvent(bench.room, 'room/run-state', { member: 'b', state: 'running', startedAt: 2, runId: 'r2' })
         vi.advanceTimersByTime(ROOM_STATUS_HEARTBEAT_MS * 3)
         expect(bench.flips).toEqual([true, true, true, true])
-        bench.room.append('room/run-state', { member: 'b', state: 'done', startedAt: 2, runId: 'r2' })
+        appendRoomEvent(bench.room, 'room/run-state', { member: 'b', state: 'done', startedAt: 2, runId: 'r2' })
         vi.advanceTimersByTime(ROOM_STATUS_HEARTBEAT_MS)
         expect(bench.flips).toEqual([true, true, true, true, true])
       } finally {
@@ -155,7 +157,7 @@ describe('room session status', () => {
       fakeIntervals()
       try {
         const bench = await boot()
-        bench.room.append('room/run-state', { member: 'a', state: 'running', startedAt: 1, runId: 'r1' })
+        appendRoomEvent(bench.room, 'room/run-state', { member: 'a', state: 'running', startedAt: 1, runId: 'r1' })
         expect(vi.getTimerCount()).toBe(1)
         await bench.fiber.dispose()
         expect(vi.getTimerCount()).toBe(0)

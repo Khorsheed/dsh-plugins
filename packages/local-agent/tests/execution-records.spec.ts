@@ -7,6 +7,8 @@
  * check, and diverted nothing through the child-log guard — for a first
  * round, a resume, a compaction, a cancelled round and failed rounds.
  */
+import { appendLocalAgentEvent } from '../src/append-record.ts'
+import { localAgentEventOf, localAgentEvents } from '../src/session-records.ts'
 import { existsSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -126,7 +128,7 @@ async function mount(): Promise<Harness> {
       }
       let settle!: (result: SubagentResult) => void
       const result = new Promise<SubagentResult>((resolve) => { settle = resolve })
-      const turn = child.snapshotEvents().filter(event => event.type === 'turn/start').length + 1
+      const turn = localAgentEvents(child).filter(event => event.type === 'turn/start').length + 1
       void (async () => {
         const settled = await script.round(child, turn)
         await registry.syncChildSession(child)
@@ -145,7 +147,7 @@ async function mount(): Promise<Harness> {
     next: script => { scripts.push(script) },
     stored: async (childSessionId) => {
       const reader = await ctx.sessionPersistence.open(SessionId(childSessionId), 'read')
-      try { return (await reader.read(0)).events } finally { await reader.close() }
+      try { return (await reader.read(0)).events.map(localAgentEventOf) } finally { await reader.close() }
     },
   }
   harnesses.push(h)
@@ -161,7 +163,7 @@ const promptRound = (transport: 'exec' | 'live' = 'exec', stop: SubagentResult['
 }
 
 const records = (events: readonly SessionEvent[]): Array<LocalAgentExecutionStartEvent | LocalAgentExecutionEndEvent> =>
-  events.filter(event => event.type === TYPE).map(event => event.data as LocalAgentExecutionStartEvent | LocalAgentExecutionEndEvent)
+  events.map(localAgentEventOf).filter(event => event.type === TYPE).map(event => event.data as LocalAgentExecutionStartEvent | LocalAgentExecutionEndEvent)
 
 const released = (events: readonly SessionEvent[]): string | undefined => {
   try {
@@ -218,7 +220,7 @@ describe('local-agent/execution records (batch 5 S1)', () => {
     await storedLog(h, child, 1)
     let startedBeforeTurn = false
     h.next({ round: (session, turn) => {
-      startedBeforeTurn = records(session.snapshotEvents()).filter(record => record.phase === 'start').length === 2
+      startedBeforeTurn = records(localAgentEvents(session)).filter(record => record.phase === 'start').length === 2
       return promptRound('live')(session, turn)
     }, report: 'before' })
     const second = await execute(h.registry, child, [{ type: 'text', text: 'more' }])
@@ -241,7 +243,7 @@ describe('local-agent/execution records (batch 5 S1)', () => {
     const child = String(first.id)
     h.registry.recordDelegation({ childSessionId: child, provider: PROVIDER, parentSessionId: PARENT, cliSessionId: 'native', cwd: '/home/user/work' })
     h.next({ round: (session) => {
-      session.append('local-agent/compaction', { source: 'manual', outcome: 'completed', provider: PROVIDER, startedAt: 1, endedAt: 2, boundarySeq: -1 } as never)
+      appendLocalAgentEvent(session, 'local-agent/compaction', { source: 'manual', outcome: 'completed', provider: PROVIDER, startedAt: 1, endedAt: 2, boundarySeq: -1 } as never)
       return { stopReason: 'completed', output: [] }
     }, report: 'never' })
     const compaction = await h.registry.compact(PARENT, PROVIDER, child, { cause: { kind: 'human', sessionId: PARENT, via: 'compact-button' } })
@@ -265,7 +267,7 @@ describe('local-agent/execution records (batch 5 S1)', () => {
     const child = String(first.id)
     h.registry.recordDelegation({ childSessionId: child, provider: PROVIDER, parentSessionId: PARENT, cliSessionId: 'native', cwd: '/home/user/work' })
     // An earlier compaction (before this execution's admission) does not count as this execution's.
-    h.ctx.sessions.get(SessionId(child))!.append('local-agent/compaction', { source: 'auto', outcome: 'completed', provider: PROVIDER, beforeTokens: 9, startedAt: 1, endedAt: 2, boundarySeq: -1 } as never)
+    appendLocalAgentEvent(h.ctx.sessions.get(SessionId(child))!, 'local-agent/compaction', { source: 'auto', outcome: 'completed', provider: PROVIDER, beforeTokens: 9, startedAt: 1, endedAt: 2, boundarySeq: -1 } as never)
     h.next({ round: () => ({ stopReason: 'completed', output: [] }), report: 'never' })
     const compaction = await h.registry.compact(PARENT, PROVIDER, child)
     await compaction.result
@@ -385,10 +387,10 @@ describe('execution recorder', () => {
     openMirrorTurn(child, 1, 'live')
     closeMirrorTurn(child, 1, 'completed', '')
     open.settle('done')
-    expect(records(child.snapshotEvents()).map(record => record.phase)).toEqual(['start'])
+    expect(records(localAgentEvents(child)).map(record => record.phase)).toEqual(['start'])
     vi.advanceTimersByTime(1_000)
-    expect(records(child.snapshotEvents())).toMatchObject([{ phase: 'start', caller: 'api' }, { phase: 'end', outcome: 'done', turns: [1] }])
-    expect((records(child.snapshotEvents())[1] as LocalAgentExecutionEndEvent).providerReportedUsage).toBeUndefined()
+    expect(records(localAgentEvents(child))).toMatchObject([{ phase: 'start', caller: 'api' }, { phase: 'end', outcome: 'done', turns: [1] }])
+    expect((records(localAgentEvents(child))[1] as LocalAgentExecutionEndEvent).providerReportedUsage).toBeUndefined()
   })
 
   it('a first round whose provider never opens a turn through the mirror opener still gets its start before the end', () => {
@@ -401,16 +403,16 @@ describe('execution recorder', () => {
     late.append('turn/end', { turn: 1, reason: { kind: 'completed' } } as never)
     open.settle('done')
     vi.advanceTimersByTime(1_000)
-    const kinds = late.snapshotEvents().map(event => event.type as string)
+    const kinds = localAgentEvents(late).map(event => event.type as string)
     expect(kinds.slice(kinds.indexOf('turn/start'))).toEqual(['turn/start', 'turn/end', TYPE, TYPE])
     // No transport known (the opener never ran): both paths' declarations stand.
-    expect(records(late.snapshotEvents())[1]).toMatchObject({ phase: 'end', turns: [1], unrecorded: ['call-boundaries', 'per-call-usage', 'internal-calls'] })
+    expect(records(localAgentEvents(late))[1]).toMatchObject({ phase: 'end', turns: [1], unrecorded: ['call-boundaries', 'per-call-usage', 'internal-calls'] })
   })
 
   it('a compaction execution: one fact for done/failed/cancelled, none for a prompt round or an uncertain end', () => {
     const child = Session.create(SessionId('compact-child'))
     const recorder = new ExecutionRecorder({ session: () => child, persist: () => {}, settleWaitMs: 0, onError: (error) => { throw error } })
-    const facts = (): localAgent.LocalAgentCompactionEvent[] => child.snapshotEvents()
+    const facts = (): localAgent.LocalAgentCompactionEvent[] => localAgentEvents(child)
       .filter(event => event.type === 'local-agent/compaction').map(event => event.data as localAgent.LocalAgentCompactionEvent)
     recorder.admit({ childSessionId: 'compact-child', parentSessionId: PARENT, operation: 'compact', provider: 'claude-code' }).settle('cancelled')
     recorder.admit({ childSessionId: 'compact-child', parentSessionId: PARENT, operation: 'compact', provider: 'claude-code' }).settle('uncertain')
@@ -424,40 +426,40 @@ describe('execution recorder', () => {
     const recorder = new ExecutionRecorder({ session: () => child, persist: () => {}, settleWaitMs: 0, onError: (error) => { throw error },
       reconciled: (_child, executionId) => findings.get(executionId) })
     // The previous process admitted two executions and opened a turn each; neither ended.
-    child.append(TYPE, { phase: 'start', executionId: 'lost-1', caller: 'room', operation: 'prompt', parentSessionId: PARENT, admittedAt: 1 } as never)
+    appendLocalAgentEvent(child, TYPE, { phase: 'start', executionId: 'lost-1', caller: 'room', operation: 'prompt', parentSessionId: PARENT, admittedAt: 1 } as never)
     child.append('turn/start', { turn: 1 } as never)
     child.append('turn/end', { turn: 1, reason: { kind: 'interrupted' } } as never)
-    child.append(TYPE, { phase: 'start', executionId: 'lost-2', caller: 'tool', operation: 'prompt', parentSessionId: PARENT, admittedAt: 2 } as never)
+    appendLocalAgentEvent(child, TYPE, { phase: 'start', executionId: 'lost-2', caller: 'tool', operation: 'prompt', parentSessionId: PARENT, admittedAt: 2 } as never)
     child.append('turn/start', { turn: 2 } as never)
     child.append('turn/end', { turn: 2, reason: { kind: 'interrupted' } } as never)
     // Not reconciled yet: nothing is closed.
     recorder.closeReconciled(child)
-    expect(records(child.snapshotEvents()).map(record => record.phase)).toEqual(['start', 'start'])
+    expect(records(localAgentEvents(child)).map(record => record.phase)).toEqual(['start', 'start'])
     findings.set('lost-2', { outcome: 'cancelled', at: 50 })
     recorder.closeReconciled(child)
     recorder.closeReconciled(child)
-    expect(records(child.snapshotEvents()).slice(2)).toEqual([{ phase: 'end', executionId: 'lost-2', outcome: 'cancelled', turns: [2], endedAt: 50, reconciled: true }])
+    expect(records(localAgentEvents(child)).slice(2)).toEqual([{ phase: 'end', executionId: 'lost-2', outcome: 'cancelled', turns: [2], endedAt: 50, reconciled: true }])
     // The next admission closes what was reconciled meanwhile, before its own start.
     findings.set('lost-1', { outcome: 'done', at: 60 })
     const open = recorder.admit({ childSessionId: 'reconciled-child', parentSessionId: PARENT, operation: 'prompt' })
-    expect(records(child.snapshotEvents()).slice(3).map(record => [record.phase, record.executionId])).toEqual([['end', 'lost-1'], ['start', open.executionId]])
-    expect(records(child.snapshotEvents())[3]).toMatchObject({ outcome: 'done', turns: [1], reconciled: true })
+    expect(records(localAgentEvents(child)).slice(3).map(record => [record.phase, record.executionId])).toEqual([['end', 'lost-1'], ['start', open.executionId]])
+    expect(records(localAgentEvents(child))[3]).toMatchObject({ outcome: 'done', turns: [1], reconciled: true })
     // An execution open in this process is never closed from the ledger.
     findings.set(open.executionId, { outcome: 'done', at: 70 })
     recorder.closeReconciled(child)
-    expect(records(child.snapshotEvents())).toHaveLength(5)
+    expect(records(localAgentEvents(child))).toHaveLength(5)
   })
 
   it('a self-opened round a restart cut off closes uncertain, without the reconciled mark (member-self-started-rounds A②)', () => {
     const child = Session.create(SessionId('self-cut-child'))
     const recorder = new ExecutionRecorder({ session: () => child, persist: () => {}, settleWaitMs: 0, onError: (error) => { throw error },
       reconciled: (_child, executionId) => executionId === 'self-1' ? { outcome: 'uncertain', at: 40, reconciled: false } : undefined })
-    child.append(TYPE, { phase: 'start', executionId: 'self-1', caller: 'cli', operation: 'prompt', parentSessionId: PARENT, admittedAt: 1,
+    appendLocalAgentEvent(child, TYPE, { phase: 'start', executionId: 'self-1', caller: 'cli', operation: 'prompt', parentSessionId: PARENT, admittedAt: 1,
       cause: { kind: 'self', reason: 'background-task', taskId: 'bash-1', taskStatus: 'completed', notificationId: 'task:bash-1:completed' } } as never)
     child.append('turn/start', { turn: 3 } as never)
     child.append('turn/end', { turn: 3, reason: { kind: 'interrupted' } } as never)
     recorder.closeReconciled(child)
-    expect(records(child.snapshotEvents()).at(-1)).toEqual({ phase: 'end', executionId: 'self-1', outcome: 'uncertain', turns: [3], endedAt: 40 })
+    expect(records(localAgentEvents(child)).at(-1)).toEqual({ phase: 'end', executionId: 'self-1', outcome: 'uncertain', turns: [3], endedAt: 40 })
   })
 
   it('a provider that fails before any child exists leaves no record', () => {

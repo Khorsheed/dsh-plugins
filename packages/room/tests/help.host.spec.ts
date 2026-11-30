@@ -4,6 +4,8 @@
  * asks back through its agent-local tools (or its turn's last answer stands
  * in), and the answer reaches the asking member as a report.
  */
+import { appendRoomEvent } from '../src/append.ts'
+import { roomEvents } from '../src/records.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
@@ -68,7 +70,7 @@ async function boot(options: { busy?: boolean } = {}) {
   const sessionId = await createRoom(ctx, service)
   const room = ctx.sessions.get(sessionId)!
   const caller = { id: sessionId, session: room }
-  const thread = () => room.snapshotEvents().filter(event => event.type.startsWith('room/help'))
+  const thread = () => roomEvents(room).filter(event => event.type.startsWith('room/help'))
   const tool = (name: string) => tools.find(entry => entry.name === name)!
   return { ctx, service, sessionId, room, caller, helper, rows, tools, tool, answer, endTurn, roomAgent, thread }
 }
@@ -76,7 +78,7 @@ async function boot(options: { busy?: boolean } = {}) {
 describe('cross-session help', () => {
   it('asks a session the human @-mentioned without a card, queues the request there, and hands the reply back', async () => {
     const bench = await boot({ busy: true })
-    bench.room.append('user/message', { id: 'h1', content: [{ type: 'text', text: `去问问 ${mention('开发剪辑插件', HELPER)}` }], source: { kind: 'user' } }, { surfaceOp: 'append' })
+    appendRoomEvent(bench.room, 'user/message', { id: 'h1', content: [{ type: 'text', text: `去问问 ${mention('开发剪辑插件', HELPER)}` }], source: { kind: 'user' } }, { surfaceOp: 'append' })
     const sent = await bench.service.askHelp({ sessionId: bench.sessionId, session: '开发剪辑插件', text: '导出第 3 期时报 segment too short' }, bench.caller as never)
     expect(sent).toMatch(/busy, so the request waits in its queue/)
     expect((await bench.service.getState({ sessionId: bench.sessionId }) as { value: { questions?: unknown } }).value.questions).toBeUndefined()
@@ -112,7 +114,7 @@ describe('cross-session help', () => {
     bench.ctx.provide('collaborationMachineTasks', {
       sources: () => [{ id: 'peer', name: 'A子的电脑', canInvite: true }], request: vi.fn(), sendHelp: async (_id: string, task: RoomHelpTask) => { queued.push(task) },
     } as never)
-    bench.room.append('room/help-link', { sessionId: 'remote-room', title: 'Mac', machine: { id: 'peer', workspaceId: 'project' } })
+    appendRoomEvent(bench.room, 'room/help-link', { sessionId: 'remote-room', title: 'Mac', machine: { id: 'peer', workspaceId: 'project' } })
     await bench.service.askHelp({ sessionId: bench.sessionId, session: 'A子的电脑', text: '读取两个文件' }, bench.caller as never)
     const first = queued[0]!
     expect(first).toMatchObject({ operation: 'help', op: 'request', sessionId: bench.sessionId, sender: 'dsh' })
@@ -131,7 +133,7 @@ describe('cross-session help', () => {
       { kind: 'message', recipient: 'ReaderB' }, { kind: 'reply', text: '7', recipient: 'ReaderB' }, { kind: 'message' },
     ])
     await bench.service.receiveHelpReceipt('peer', queued[2]!, { error: '执行会话已归档' })
-    expect(bench.room.snapshotEvents().findLast(e => e.type === 'room/dispatch')?.data).toMatchObject({ targets: ['dsh'], text: expect.stringContaining('执行会话已归档') })
+    expect(roomEvents(bench.room).findLast(e => e.type === 'room/dispatch')?.data).toMatchObject({ targets: ['dsh'], text: expect.stringContaining('执行会话已归档') })
     expect(bench.thread().at(-1)?.data).toMatchObject({ state: 'failed', error: '执行会话已归档' })
   })
 
@@ -150,7 +152,7 @@ describe('cross-session help', () => {
 
   it('carries a question back to the asker and the asker\'s answer to the helper; a turn without the reply tool hands over its last answer', async () => {
     const bench = await boot()
-    bench.room.append('user/message', { id: 'h1', content: [{ type: 'text', text: mention('开发剪辑插件', HELPER) }], source: { kind: 'user' } }, { surfaceOp: 'append' })
+    appendRoomEvent(bench.room, 'user/message', { id: 'h1', content: [{ type: 'text', text: mention('开发剪辑插件', HELPER) }], source: { kind: 'user' } }, { surfaceOp: 'append' })
     await bench.service.askHelp({ sessionId: bench.sessionId, session: HELPER, text: '导出报错' }, bench.caller as never)
     const helpId = (bench.thread()[0]!.data as { id: string }).id
 
@@ -194,7 +196,7 @@ describe('the human pointing at a session', () => {
     expect(sent.ok).toBe(true)
     await bench.service.engine.idle()
     expect(additions).toMatch(/人点名了房间外的会话：「游戏大师（游戏开发）」。用 room_help 去问/)
-    const dispatch = bench.room.snapshotEvents().findLast(event => event.type === 'room/dispatch')!
+    const dispatch = roomEvents(bench.room).findLast(event => event.type === 'room/dispatch')!
     expect((dispatch.data as { text: string }).text).not.toContain('room_help')
   })
 })
@@ -203,8 +205,8 @@ describe('a CLI member asking', () => {
   it('asks through the bridge command; the reply reaches that member', async () => {
     const bench = await boot()
     await bench.service.invite({ sessionId: bench.sessionId, provider: 'claude-local', name: 'gm' })
-    bench.room.append('room/member-updated', { name: 'gm', childSessionId: SessionId('child-gm') })
-    bench.room.append('user/message', { id: 'h1', content: [{ type: 'text', text: mention('开发剪辑插件', HELPER) }], source: { kind: 'user' } }, { surfaceOp: 'append' })
+    appendRoomEvent(bench.room, 'room/member-updated', { name: 'gm', childSessionId: SessionId('child-gm') })
+    appendRoomEvent(bench.room, 'user/message', { id: 'h1', content: [{ type: 'text', text: mention('开发剪辑插件', HELPER) }], source: { kind: 'user' } }, { surfaceOp: 'append' })
     const actor = { childSessionId: 'child-gm', parentSessionId: String(bench.sessionId), provider: 'claude-local' }
     const outcome = await bench.service.receiveMemberCommand(actor as never, { name: 'room_help', arguments: { session: '开发剪辑插件', text: '导出报错' } } as never)
     expect(outcome).toMatchObject({ ok: true, receipt: expect.stringMatching(/Sent to "开发剪辑插件"/) })
@@ -290,9 +292,9 @@ describe('asking another room', () => {
         .filter(entry => query === '' || entry.sessionId.includes(query) || entry.label.includes(query))),
     } as never)
     const room = ctx.sessions.get(asking)!
-    room.append('user/message', { id: 'h1', content: [{ type: 'text', text: mention('游戏开发', asked) }], source: { kind: 'user' } }, { surfaceOp: 'append' })
-    const thread = () => room.snapshotEvents().filter(event => event.type.startsWith('room/help'))
-    const inbound = () => ctx.sessions.get(asked)!.snapshotEvents().filter(event => event.type === 'room/help-in').map(event => event.data)
+    appendRoomEvent(room, 'user/message', { id: 'h1', content: [{ type: 'text', text: mention('游戏开发', asked) }], source: { kind: 'user' } }, { surfaceOp: 'append' })
+    const thread = () => roomEvents(room).filter(event => event.type.startsWith('room/help'))
+    const inbound = () => roomEvents(ctx.sessions.get(asked)!).filter(event => event.type === 'room/help-in').map(event => event.data)
     return { ctx, service, asking, asked, room, caller: { id: asking, session: room }, flights, thread, inbound, roomAgent }
   }
 
@@ -304,7 +306,7 @@ describe('asking another room', () => {
     expect(bench.inbound()).toMatchObject([{ member: '游戏大师', from: 'dsh', text: '头一直转圈', op: 'request' }])
     // S9: the thread names the asker's task; the asked room's help dispatch carries it as the asking room's task.
     expect(bench.thread()[0]!.data).toMatchObject({ task: 'h1' })
-    const helpDispatch = bench.ctx.sessions.get(bench.asked)!.snapshotEvents().find(event => event.type === 'room/dispatch' && event.data.origin === 'help')
+    const helpDispatch = roomEvents(bench.ctx.sessions.get(bench.asked)!).find(event => event.type === 'room/dispatch' && event.data.origin === 'help')
     expect(helpDispatch?.data).toMatchObject({ help: { room: bench.asking, task: 'h1' } })
     await vi.waitFor(() => expect(bench.flights).toHaveLength(1))
     bench.flights[0]!.resolve(finish('修好了，v10 已发布'))
@@ -326,16 +328,16 @@ describe('asking another room', () => {
   it('a help request continues the asked member\'s round a restart cut off, instead of waiting behind it silently', async () => {
     const bench = await rooms()
     const other = bench.ctx.sessions.get(bench.asked)!
-    other.append('room/settings', { autoContinueAfterRestart: false })
+    appendRoomEvent(other, 'room/settings', { autoContinueAfterRestart: false })
     const gm = (await bench.service.getState({ sessionId: bench.asked }) as { value: { members: { name: string; id: string }[] } }).value.members.find(member => member.name === '游戏大师')!
-    const lost = other.append('room/dispatch', { id: 'lost', targets: ['游戏大师'], targetIds: [gm.id], text: '旧活', origin: 'human' })
-    other.append('room/delivery-state', { id: `${lost.seq}:${gm.id}`, dispatchSeq: lost.seq, memberId: gm.id, state: 'uncertain', error: 'restart' })
-    other.append('room/run-state', { member: '游戏大师', runId: `${lost.seq}:${gm.id}`, state: 'running', startedAt: Date.now() - 5_000 })
+    const lost = appendRoomEvent(other, 'room/dispatch', { id: 'lost', targets: ['游戏大师'], targetIds: [gm.id], text: '旧活', origin: 'human' })
+    appendRoomEvent(other, 'room/delivery-state', { id: `${lost.seq}:${gm.id}`, dispatchSeq: lost.seq, memberId: gm.id, state: 'uncertain', error: 'restart' })
+    appendRoomEvent(other, 'room/run-state', { member: '游戏大师', runId: `${lost.seq}:${gm.id}`, state: 'running', startedAt: Date.now() - 5_000 })
     await bench.service.askHelp({ sessionId: bench.asking, session: '游戏开发', member: '游戏大师', text: '在做什么游戏' }, bench.caller as never)
     await vi.waitFor(() => expect(bench.flights).toHaveLength(1))
     const rows = (await bench.service.getState({ sessionId: bench.asked }) as { value: { deliveries: { text: string; status: string }[] } }).value.deliveries
     expect(rows.map(row => [row.text, row.status])).toEqual([['旧活', 'cancelled'], ['在做什么游戏', 'running']])
-    expect(other.snapshotEvents().findLast(event => event.type === 'room/dispatch')?.data).toMatchObject({ origin: 'help', continues: [`${lost.seq}:${gm.id}`] })
+    expect(roomEvents(other).findLast(event => event.type === 'room/dispatch')?.data).toMatchObject({ origin: 'help', continues: [`${lost.seq}:${gm.id}`] })
   })
 
   it('uses a named override once and rejects a removed original recipient without dispatching', async () => {

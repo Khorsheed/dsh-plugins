@@ -675,9 +675,9 @@ declare module '@deepseek-ai/dsh-session/types' {
     /** A CLI member's context compaction (display + accounting). */
     'local-agent/compaction': LocalAgentCompactionEvent
     /**
-     * A member execution's start and end (cause, task, turn range). Never
-     * unregister once any build writes it: the stored reader refuses a log
-     * with an unregistered type, so the member's history would not open.
+     * A member execution's start and end (cause, task, turn range). Persisted
+     * as `plugin:local-agent/execution`; session-records restores this
+     * in-memory vocabulary for replay and execution readings.
      */
     'local-agent/execution': LocalAgentExecutionEvent
   }

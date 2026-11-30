@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/mobile/docs/reference.en.md
-packages/mobile/docs/reference.en.md: 09e447a0cd24d9ed0a719356f99778067903cc40
-packages/mobile/docs/reference.md: 050a93b95f90da8f79afc5816e17dd9a6fbd1586
+packages/mobile/docs/reference.en.md: 0a4c4c204c916e5533f4cd10badf832284e80c93
+packages/mobile/docs/reference.md: d86b92c1ef08f4c6ef1040ab33135eb6dd5d5289

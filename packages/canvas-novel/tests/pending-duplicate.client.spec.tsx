@@ -22,9 +22,9 @@ describe('suspected duplicate review', () => {
     render(<PendingList canvasId="canvas" items={[item]} navigate={navigate} sessionId={SESSION} remote={remote} t={t} />)
     fireEvent.click(screen.getByRole('button', { name: zh['pending.duplicate.accept'] }))
     expect(remote.decidePending).toHaveBeenCalledWith(SESSION, { canvasId: 'canvas', id: 'p1', action: 'accept' })
-    await new Promise(resolve => { setTimeout(resolve, 0) })
+    await vi.waitFor(() => { expect(screen.getByRole('button', { name: zh['pending.duplicate.discard'] })).toHaveProperty('disabled', false) })
     fireEvent.click(screen.getByRole('button', { name: zh['pending.duplicate.discard'] }))
-    expect(remote.decidePending).toHaveBeenCalledWith(SESSION, { canvasId: 'canvas', id: 'p1', action: 'discard' })
+    await vi.waitFor(() => { expect(remote.decidePending).toHaveBeenCalledWith(SESSION, { canvasId: 'canvas', id: 'p1', action: 'discard' }) })
   })
 
   it('does not offer a merge when no existing card matched', () => {

@@ -39,7 +39,7 @@ import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 // Type-only: pulls the ctx.sessions service merge (ISessions) — the tab
 // type's preset-visibility criterion reads the current session.
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
-import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { ISessions, SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 // Type-only: pulls the ctx.workspaces service merge.
 import type {} from '@deepseek-ai/dsh-api-workspace-controller/client'
 // Type-only: pulls the ctx.slots service merge.
@@ -203,7 +203,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   ctx.effect(() => {
     const toggle = new RegistrationToggle(
       () => ctx.sidebarRightTabs.register(worktreesDefinition(t)),
-      () => tabVisibility.show(mainSessionId(ctx.sessions.list.getSnapshot())),
+      () => tabVisibility.show(mainSessionId((ctx.sessions as unknown as ISessions).list.getSnapshot())),
     )
     toggle.setReady(true)
     const unsubscribe = tabVisibility.subscribe(() => { toggle.sync() })

@@ -17,6 +17,7 @@
  * consolidation): its message's line reads as delivered.
  * @module @khorsheed/dsh-room/client/receipt
  */
+import { roomDefinition } from './record-definition.ts'
 import type { ConversationNodeDefinition } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ChatConversationViewNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import { ANSWERED_QUESTION_TEXT, WITHDRAWN_TEXT } from '../delivery-notes.ts'
@@ -45,7 +46,7 @@ declare module '@deepseek-ai/dsh-client-ui-chat/client' {
  * room's own 「全部继续」 (its own row). Delivery state is read from the room
  * state at render time, so no update edge is claimed.
  */
-export const roomReceiptDefinition: ConversationNodeDefinition<RoomReceiptData> = {
+export const roomReceiptDefinition: ConversationNodeDefinition<RoomReceiptData> = roomDefinition({
   kind: 'room-receipt',
   target: 'chat',
   match: (event) => {
@@ -67,7 +68,7 @@ export const roomReceiptDefinition: ConversationNodeDefinition<RoomReceiptData> 
       location: context.start?.location ?? { kind: 'unresolved' }, visibility: 'visible', data: context.state,
     } as ChatConversationViewNode
   },
-}
+})
 
 /**
  * Below this, a message reached its member "at once": no line (most messages

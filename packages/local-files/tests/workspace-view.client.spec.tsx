@@ -27,7 +27,7 @@ type SessionsSnapshot = { byId: Record<string, { cwd?: string }> }
  */
 function makeProps(sessions: SessionsSnapshot) {
   const instance = createLocalFilesStore().create()
-  const box = { sessions }
+  const box = { sessions: { ...sessions, projectionsBySession: {} } }
   const listDirectory = vi.fn(() => Promise.resolve({ ok: true, value: { entries: [] } } as Result<{ entries: never[] }>))
   const props = {
     sessionId: SESSION,
@@ -97,7 +97,7 @@ describe('WorkspaceView root defaulting', () => {
     const { props, instance, box } = makeProps({ byId: {} })
     const { rerender } = render(<WorkspaceView {...props} />)
     expect(instance.getSnapshot().root).toBe('')
-    box.sessions = { byId: { [SESSION]: { cwd: WORKSPACE } } }
+    box.sessions = { byId: { [SESSION]: { cwd: WORKSPACE } }, projectionsBySession: {} }
     rerender(<WorkspaceView {...props} />)
     expect(instance.getSnapshot().root).toBe(WORKSPACE)
   })
@@ -106,7 +106,7 @@ describe('WorkspaceView root defaulting', () => {
     const { props, instance, box } = makeProps({ byId: {} })
     const { rerender } = render(<WorkspaceView {...props} />)
     instance.actions.setRoot('/tmp/manual')
-    box.sessions = { byId: { [SESSION]: { cwd: WORKSPACE } } }
+    box.sessions = { byId: { [SESSION]: { cwd: WORKSPACE } }, projectionsBySession: {} }
     rerender(<WorkspaceView {...props} />)
     expect(instance.getSnapshot().root).toBe('/tmp/manual')
   })

@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/taskpilot/README.en.md
-packages/taskpilot/README.en.md: aef783c6ff412e8b7f3fea5deb0c5bdc368ba1a7
-packages/taskpilot/README.md: 921b6bcc12eb213af968aa06de52cb00ba9816d3
+packages/taskpilot/README.en.md: cde4a5051c3aa1d80e7da150ebd0a29a691e853f
+packages/taskpilot/README.md: 67a435e48251fe9a5a52cae6289a60f5b7b405e5

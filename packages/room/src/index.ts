@@ -17,6 +17,8 @@
  * confirmRelay/dismissRelay Remotes.
  * @module @khorsheed/dsh-room
  */
+import { appendRoomEvent } from './append.ts'
+import { roomEvents, roomEventOf } from './records.ts'
 import { planCommandContract } from './plan.ts'
 import { PlanService } from './plan-service.ts'
 import { createHash, randomUUID } from 'node:crypto'
@@ -30,26 +32,7 @@ import { SessionId } from '@deepseek-ai/dsh-session'
 // are consumed through the registry, not the agent-loop package).
 import type {} from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-subagent'
-// The persistence read path refuses logs carrying event types outside the
-// KNOWN_SESSION_EVENT_TYPES catalog; registering the room vocabulary declares
-// that a room-mounted build understands them (see ROOM_EVENT_TYPES in
-// journal.ts). The registration must land in the TOOLCHAIN's module instance:
-// the toolchain loads dsh-session from src (tsx path mapping) while a
-// profile-installed plugin resolves the root export to lib — two instances,
-// two catalog Sets, and a registration that never reaches the reader (the
-// prod 3080 failure mode). Host 0.2.2 also ships `./src/*`, so a source import
-// can now succeed while the persistence reader uses the root export: both
-// module instances must be registered, not merely the first one that resolves.
-// The top-level await lets the plugin loader block boot on the registration
-// completing; an unavailable source or root remains an optional degradation.
-const catalogSpecifier = ['@deepseek-ai/dsh-session', 'src', 'known-event-types'].join('/')
-const catalogModules = await Promise.all([
-  import(catalogSpecifier).catch(() => undefined),
-  import('@deepseek-ai/dsh-session').catch(() => undefined),
-]) as Array<{ KNOWN_SESSION_EVENT_TYPES?: Set<string> } | undefined>
-for (const catalog of catalogModules) {
-  for (const type of ROOM_EVENT_TYPES) catalog?.KNOWN_SESSION_EVENT_TYPES?.add(type)
-}
+import type {} from '@deepseek-ai/dsh-working-directory'
 import { machineService, type MemberTask, type RoomHelpTask } from './machine-member.ts'
 import { composeRoomAgent, deriveSessionPreset, probeAgentPresets, inspectCold, preloadPresetDerivationHost, presetDerivationHost, roomSessionPreset } from './agent-setup.ts'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
@@ -63,7 +46,7 @@ import { ANSWER_BY_MESSAGE_PREFIX, ANSWERED_QUESTION_TEXT, BEFORE_TAIL, Dispatch
 import { RESTART_STOPPED_TEXT } from './restart-interrupted.ts'
 import { LOST_TASK_LOOKBACK_MS, lostReportText, lostToRecord, recordLostTask, type ReportedLoss } from './background-lost.ts'
 import { CoreLedgers } from './core-ledger.ts'
-import { coordinatorMember, DEFAULT_ROOM_SETTINGS, memberId, isRoomLog, MAIN_AGENT_MEMBER, parseMentions, replay, ROOM_EVENT_TYPES, ROOM_ROLE_MAX } from './journal.ts'
+import { coordinatorMember, DEFAULT_ROOM_SETTINGS, memberId, isRoomLog, MAIN_AGENT_MEMBER, parseMentions, replay, ROOM_ROLE_MAX } from './journal.ts'
 import { messageId, pairedHelpRoot, parseMessageRef, releaseIntent, SELF_TASK, sendOrHold, workingHop } from './messaging.ts'
 import { isHumanMessage, linkedTask, replayDeliveries, taskLinks } from './deliveries.ts'
 import { WITHDRAWN_TEXT } from './delivery-notes.ts'
@@ -324,8 +307,8 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
   private terminalRunStateFields(session: Session, state: RoomState, memberName: string, runId: string | undefined): { childSessionId?: SessionId; childTurn?: number; executionId?: string } {
     const member = state.members.find(entry => entry.name === memberName)
     const childSessionId = runChildSessionId(session.id, member)
-    const childTurn = runChildTurn(session.snapshotEvents(), runId, childSessionId === undefined ? undefined : this.ctx.sessions.get(childSessionId))
-    const executionId = runExecutionId(session.snapshotEvents(), runId)
+    const childTurn = runChildTurn(roomEvents(session), runId, childSessionId === undefined ? undefined : this.ctx.sessions.get(childSessionId))
+    const executionId = runExecutionId(roomEvents(session), runId)
     return {
       ...childSessionId === undefined ? {} : { childSessionId },
       ...childTurn === undefined ? {} : { childTurn },
@@ -343,7 +326,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
    * @returns the run ids to record as the dispatch's `continues`.
    */
   private continuesFor(session: Session, targets: readonly string[]): string[] {
-    const events = session.snapshotEvents()
+    const events = roomEvents(session)
     const state = replay(events)
     const ids = new Set(state.members.filter(member => targets.includes(member.name)).map(member => memberId(events, member)))
     return [...openInterruptedRounds(this.engine.view(session.id, state))].flatMap(([member, runIds]) => ids.has(member) ? runIds : [])
@@ -364,17 +347,6 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       await preloadPresetDerivationHost()
       return () => {}
     }, 'room: preset-registry probe')
-    ctx.effect(async () => {
-      const loader = ctx.get('loader') as { import?: (name: string) => Promise<{ KNOWN_SESSION_EVENT_TYPES?: ReadonlySet<string> }> } | undefined
-      if (loader?.import === undefined) return () => {}
-      for (const specifier of ['@deepseek-ai/dsh-session', catalogSpecifier]) {
-        try {
-          const catalog = await loader.import(specifier)
-          for (const type of ROOM_EVENT_TYPES) (catalog.KNOWN_SESSION_EVENT_TYPES as Set<string> | undefined)?.add(type)
-        } catch { /* Optional source resolution; static catalog registration remains. */ }
-      }
-      return () => {}
-    }, 'room: runtime event vocabulary')
     this.plans = new PlanService(ctx, () => this.engine)
     this.engine = new DispatchEngine(ctx, {
       allows: (room, seq) => this.plans.allows(room, seq),
@@ -419,7 +391,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     ctx.on('agent/pre-step', async ({ agent, step }, next) => {
       const decision = await next()
       if (step !== 1 || decision.kind !== 'enter') return decision
-      const events = agent.session.snapshotEvents()
+      const events = roomEvents(agent.session)
       if (!isRoomLog(events) || coordinatorMember(replay(events), events)?.kind !== 'main-agent') return decision
       const notes: string[] = []
       for (const message of decision.messages) {
@@ -442,7 +414,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       if (step !== 1 || decision.kind !== 'enter' || decision.messages.some(message => isRoomSource(message.source) || this.engine.directMessages.has(String(message.id)))) return decision
       const target = this.heldTarget(agent.session.id)
       if (target === undefined) return decision
-      const held = heldReportsText(target.room.snapshotEvents(), memberId(target.room.snapshotEvents(), target.member))
+      const held = heldReportsText(roomEvents(target.room), memberId(roomEvents(target.room), target.member))
       if (held === undefined) return decision
       await this.engine.markHeldReleased(target.room, target.member, held.seqs)
       return { ...decision, messages: [createUserMessage({ content: [{ type: 'text', text: held.text }], source: roomSource() }), ...decision.messages] }
@@ -452,7 +424,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     // initial step without a model call after room has durably accepted it.
     const nativeTurns = new WeakMap<object, number>()
     ctx.on('agent/pre-step', async ({ agent, messages, turn, step }, next) => {
-      const events = agent.session.snapshotEvents()
+      const events = roomEvents(agent.session)
       if (!isRoomLog(events) || coordinatorMember(replay(events), events)?.kind !== 'cli') return next()
       if (nativeTurns.get(agent) === turn) return next()
       if (step !== 1) throw new Error('Room native turn has no explicit member dispatch')
@@ -482,8 +454,8 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     // its own agent runs): a room is running while any member runs, and its
     // waiting question/approval cards are tracked for the browser.
     ctx.on('session/event', (session, event) => {
-      this.observeActivity(session, event)
-      this.observeMemberExecution(session, event)
+      this.observeActivity(session, roomEventOf(event))
+      this.observeMemberExecution(session, roomEventOf(event))
     })
     ctx.on('agent/status', ({ agent, status }) => {
       // The room's own agent settling must not hide members still at work.
@@ -511,7 +483,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
         for (const source of arriving) await this.markHelpRunning(source)
       } else if (step === 1 && !scanned.has(agent)) {
         scanned.add(agent)
-        if (receivedHelps(agent.session.snapshotEvents()).length > 0) this.equipHelper(agent)
+        if (receivedHelps(roomEvents(agent.session)).length > 0) this.equipHelper(agent)
       }
       return decision
     })
@@ -526,8 +498,8 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
   private load(sessionId: SessionId): RoomLoad {
     const session = this.ctx.sessions.get(sessionId)
     if (session === undefined) return { ok: false, error: { code: 'session-not-found' } }
-    if (!isRoomLog(session.snapshotEvents())) return { ok: false, error: { code: 'not-a-room' } }
-    return { ok: true, session, state: replay(session.snapshotEvents()) }
+    if (!isRoomLog(roomEvents(session))) return { ok: false, error: { code: 'not-a-room' } }
+    return { ok: true, session, state: replay(roomEvents(session)) }
   }
 
   /**
@@ -538,8 +510,8 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
   private async loadCold(sessionId: SessionId): Promise<RoomColdLoad> {
     const live = this.ctx.sessions.get(sessionId)
     if (live !== undefined) {
-      return isRoomLog(live.snapshotEvents())
-        ? { ok: true, state: replay(live.snapshotEvents()), preset: roomSessionPreset(live) }
+      return isRoomLog(roomEvents(live))
+        ? { ok: true, state: replay(roomEvents(live)), preset: roomSessionPreset(live) }
         : { ok: false, error: { code: 'not-a-room' } }
     }
     const inspected = await inspectCold(this.ctx, sessionId)
@@ -627,7 +599,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     // A settings write in flight decides first: turning the setting off on a
     // room not opened since the restart must not continue on the way in.
     if (this.handoffs.has(session.id) || (this.settingsWrites.get(session.id) ?? 0) > 0) return
-    const events = session.snapshotEvents()
+    const events = roomEvents(session)
     const state = replay(events)
     // Only rounds THIS restart cut off: their interruption edge is journaled
     // by this process's recovery (incident 2026-11-06, restart-continue.ts).
@@ -647,11 +619,11 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
    * @param via - `auto-continue` for the room's own press; absent for the human's.
    */
   private sendContinues(session: Session, groups: ReadonlyMap<string, readonly InterruptedRound[]>, via?: 'auto-continue'): void {
-    const events = session.snapshotEvents()
+    const events = roomEvents(session)
     const state = replay(events)
     for (const [task, group] of groups) {
       const targets = group.map(round => round.member)
-      const dispatch = session.append('room/dispatch', {
+      const dispatch = appendRoomEvent(session, 'room/dispatch', {
         id: randomUUID(), targets, text: RESTART_CONTINUE_TEXT, origin: 'human', ...via === undefined ? {} : { via },
         continues: group.map(round => round.runId!),
         ...task === '' ? {} : { task },
@@ -693,7 +665,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     const scan = (async () => {
       const read = probeLocalAgent(this.ctx)?.memberBackgroundTasks
       if (read === undefined) return
-      const members = replay(room.snapshotEvents()).members.filter(member => member.kind === 'cli' && member.childSessionId !== undefined
+      const members = replay(roomEvents(room)).members.filter(member => member.kind === 'cli' && member.childSessionId !== undefined
         && (reported === undefined || String(member.childSessionId) === reported.childSessionId))
       const reads: { readonly member: RoomMember; readonly tasks: readonly LocalAgentBackgroundTask[] }[] = []
       for (const member of members) {
@@ -706,13 +678,13 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       const since = this.engine.bootedAt - LOST_TASK_LOOKBACK_MS
       const reports: { readonly deliveryId: string; readonly key: string; readonly text: string }[] = []
       for (const { member, tasks } of reads) {
-        const events = room.snapshotEvents()
+        const events = roomEvents(room)
         const id = memberId(events, member)
         for (const task of lostToRecord(events, id, tasks, since, reported?.loss)) {
           const startedByRunId = runOfExecution(events, task.startedBy)
           recordLostTask(room, member, id, task, startedByRunId)
-          const deliveryId = followUpDelivery(room.snapshotEvents(), startedByRunId)
-          if (deliveryId !== undefined && followUpRecipient(room.snapshotEvents(), deliveryId) !== undefined) {
+          const deliveryId = followUpDelivery(roomEvents(room), startedByRunId)
+          if (deliveryId !== undefined && followUpRecipient(roomEvents(room), deliveryId) !== undefined) {
             reports.push({ deliveryId, key: backgroundTaskReportKey(id, task.id), text: lostReportText(member.name, task.label, task.lostBecause) })
           }
         }
@@ -832,7 +804,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       if (data.caller === 'room' || Date.now() - data.admittedAt > OUTSIDE_ROUND_WINDOW_MS) return
       const room = this.ctx.sessions.get(SessionId(data.parentSessionId))
       if (room === undefined) return
-      const events = room.snapshotEvents()
+      const events = roomEvents(room)
       if (!isRoomLog(events)) return
       const member = replay(events).members.find(entry => entry.kind === 'cli' && (entry.childSessionId ?? memberId(events, entry)) === String(child.id))
       if (member === undefined || events.some(row => row.type === 'room/run-state' && row.data.executionId === data.executionId)) return
@@ -854,7 +826,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
         })
       }
       queueMicrotask(() => {
-        room.append('room/run-state', { member: round.member, state: 'running', startedAt: round.startedAt, runId: round.runId,
+        appendRoomEvent(room, 'room/run-state', { member: round.member, state: 'running', startedAt: round.startedAt, runId: round.runId,
           childSessionId: child.id, childFromSeq: round.fromSeq, executionId: data.executionId, ...round.operation === 'compact' ? { operation: 'compact' as const } : {},
           ...round.continues === undefined ? {} : { continues: round.continues } })
         void this.ctx.sessions.flush(room).catch((error: unknown) => { this.ctx.logger.warn(`room: outside round edge flush failed: ${String(error)}`) })
@@ -864,7 +836,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     const round = this.outsideRounds.get(data.executionId)
     if (round === undefined) return
     this.outsideRounds.delete(data.executionId)
-    const range = child.snapshotEvents().filter(row => row.seq > round.fromSeq)
+    const range = roomEvents(child).filter(row => row.seq > round.fromSeq)
     const reply = range.findLast(row => row.type === 'assistant/message')
     const text = reply?.type === 'assistant/message' ? reply.data.message.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('\n') : ''
     const messageId = (reply?.data as { message?: { id?: unknown } } | undefined)?.message?.id
@@ -873,7 +845,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     const state = data.outcome === 'done' ? 'done' as const : data.outcome === 'cancelled' || cutOff ? 'cancelled' as const : 'failed' as const
     queueMicrotask(() => {
       const { room } = round
-      const events = room.snapshotEvents()
+      const events = roomEvents(room)
       const name = replay(events).members.find(entry => memberId(events, entry) === round.memberId)?.name ?? round.member
       // A self-opened round reports to whoever waits on the delivery that
       // started its task (A④): only a delivery that reports at all.
@@ -881,7 +853,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       const followUpOf = continues === undefined || round.operation !== 'prompt' ? undefined : followUpDelivery(events, continues.runId)
       const reportedTo = followUpRecipient(events, followUpOf)
       if (round.operation === 'prompt' && (text !== '' || state === 'done')) {
-        room.append('room/speech', { member: name, text, childSessionId: child.id, runId: round.runId,
+        appendRoomEvent(room, 'room/speech', { member: name, text, childSessionId: child.id, runId: round.runId,
           ...typeof messageId === 'string' ? { messageId } : {}, durationMs: Math.max(0, data.endedAt - round.startedAt),
           ...state === 'done' ? {} : { interrupted: state },
           ...continues === undefined ? {} : { continues },
@@ -889,7 +861,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
         floatRunningCards(room, name)
       }
       const turn = data.turns.at(-1)
-      room.append('room/run-state', { member: name, runId: round.runId, state, startedAt: round.startedAt, elapsedMs: Math.max(0, data.endedAt - round.startedAt),
+      appendRoomEvent(room, 'room/run-state', { member: name, runId: round.runId, state, startedAt: round.startedAt, elapsedMs: Math.max(0, data.endedAt - round.startedAt),
         childSessionId: child.id, executionId: data.executionId, ...turn === undefined ? {} : { childTurn: turn },
         ...round.operation === 'compact' ? { operation: 'compact' as const } : {},
         ...cutOff ? { endedBy: 'restart' as const } : {},
@@ -1092,7 +1064,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
   @Remote('isRoom')
   async isRoom(request: RoomIsRoomRequest): Promise<boolean> {
     const session = this.ctx.sessions.get(request.sessionId)
-    if (session !== undefined) return isRoomLog(session.snapshotEvents())
+    if (session !== undefined) return isRoomLog(roomEvents(session))
     const inspected = await inspectCold(this.ctx, request.sessionId)
     return inspected !== undefined && isRoomLog(inspected.events)
   }
@@ -1121,12 +1093,12 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       if (!cold.ok) return { ok: false, error: cold.error }
       return this.ensureLive(sessionId)
     }
-    if (!isRoomLog(live.snapshotEvents())) {
-      live.append('room/created', { version: 1, ...options === undefined ? {} : { routing: options.routing } })
-      live.append('room/member-added', { name: MAIN_AGENT_MEMBER, kind: 'main-agent', invitedBy: 'human' })
+    if (!isRoomLog(roomEvents(live))) {
+      appendRoomEvent(live, 'room/created', { version: 1, ...options === undefined ? {} : { routing: options.routing } })
+      appendRoomEvent(live, 'room/member-added', { name: MAIN_AGENT_MEMBER, kind: 'main-agent', invitedBy: 'human' })
       await this.ctx.sessions.flush(live)
     }
-    return { ok: true, session: live, state: replay(live.snapshotEvents()) }
+    return { ok: true, session: live, state: replay(roomEvents(live)) }
   }
 
   /**
@@ -1207,16 +1179,16 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
    * @returns the task root id and, for a model suggestion, the note the coordinator should read.
    */
   private async fileHumanMessage(session: Session, messageId: string, text: string, tag: string | undefined): Promise<{ readonly task: string; readonly note?: string }> {
-    const jobs = replay(session.snapshotEvents()).jobs ?? []
+    const jobs = replay(roomEvents(session)).jobs ?? []
     if (tag === 'new') return { task: messageId }
     if (tag !== undefined) {
       const target = jobs.find(job => job.id === tag)
       if (target === undefined) return { task: messageId }
-      session.append('room/task-link', { message: messageId, task: target.id, by: 'human' })
+      appendRoomEvent(session, 'room/task-link', { message: messageId, task: target.id, by: 'human' })
       return { task: target.id, note: `【任务归属】这条消息是用户在任务页对「任务 ${target.number}：${target.title}」的追问。` }
     }
     const open = jobs.filter(job => job.status === 'running' || job.status === 'attention')
-    const events = session.snapshotEvents()
+    const events = roomEvents(session)
     const state = replay(events)
     // Nothing to file into, or automatic filing switched off: a task of its own.
     if (open.length === 0 || state.settings?.autoTaskFiling === false) return { task: messageId }
@@ -1227,7 +1199,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     })))
     const target = suggestion.task === 'new' ? undefined : jobs.find(job => job.number === suggestion.task)
     // Every filing that weighed the open tasks is recorded (the timeline row, Context Lens).
-    session.append('room/decision', decisionRecord('task-filing', {
+    appendRoomEvent(session, 'room/decision', decisionRecord('task-filing', {
       outcome: target === undefined ? 'new' : String(target.number),
       ...suggestion.rule === undefined ? {} : { rule: suggestion.rule },
       ...suggestion.probability === undefined ? {} : { probability: suggestion.probability },
@@ -1237,7 +1209,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     }))
     if (target === undefined) return { task: messageId }
     const probability = suggestion.probability ?? 0
-    session.append('room/task-link', { message: messageId, task: target.id, by: 'model', probability })
+    appendRoomEvent(session, 'room/task-link', { message: messageId, task: target.id, by: 'model', probability })
     return { task: target.id, note: `【任务归属】这条消息看起来是在接着做「任务 ${target.number}：${target.title}」（判断置信 ${probability.toFixed(2)}）。如果不对，派活时用 task: "new" 或别的任务编号指明，房间会改过来。` }
   }
 
@@ -1275,16 +1247,16 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
         const member = loaded.state.members.find(entry => (entry.id ?? entry.name) === row.memberId)
         if (member !== undefined && (await this.cancel({ sessionId: request.sessionId, name: member.name, expectedRunId: row.id })).ok) stopped++
       } else if (row.status === 'queued' || row.status === 'held') {
-        loaded.session.append('room/delivery-state', { id: row.id, dispatchSeq: row.dispatchSeq, memberId: row.memberId, state: 'cancelled', error: '任务已被停止' })
+        appendRoomEvent(loaded.session, 'room/delivery-state', { id: row.id, dispatchSeq: row.dispatchSeq, memberId: row.memberId, state: 'cancelled', error: '任务已被停止' })
         stopped++
       }
     }
     // A round of this task a restart cut off and nothing continued: stopping
     // the task means it is not continued (the same as the banner's 停止).
-    const open = new Set([...openInterruptedRounds(this.engine.view(loaded.session.id, replay(loaded.session.snapshotEvents())))].flatMap(([, runIds]) => runIds))
+    const open = new Set([...openInterruptedRounds(this.engine.view(loaded.session.id, replay(roomEvents(loaded.session))))].flatMap(([, runIds]) => runIds))
     const interrupted = (loaded.state.deliveries ?? []).filter(row => job.deliveries.includes(row.id) && open.has(row.id))
     stopped += await this.stopRounds(loaded.session, interrupted.map(row => row.id))
-    loaded.session.append('room/job-stopped', { task: job.id })
+    appendRoomEvent(loaded.session, 'room/job-stopped', { task: job.id })
     await this.ctx.sessions.flush(loaded.session)
     await this.engine.recover(loaded.session)
     return { ok: true, value: { stopped } }
@@ -1298,7 +1270,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
    * Idempotent per edit trigger.
    */
   private async routeEdit(session: Session, requestId: string): Promise<{ readonly ok: true } | { readonly ok: false; readonly code: string }> {
-    const events = session.snapshotEvents()
+    const events = roomEvents(session)
     if (events.some(event => event.type === 'room/dispatch' && event.data.id === requestId)) return { ok: true }
     const edit = events.findLast(event => event.type === 'user/message' && editedText(event.data.source))
     if (edit?.type !== 'user/message') return { ok: false, code: 'edit-not-found' }
@@ -1316,14 +1288,14 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       for (const row of (state.deliveries ?? []).filter(entry => entry.dispatchSeq === next.seq)) {
         const member = state.members.find(entry => memberId(events, entry) === row.memberId)
         if (row.status === 'running' && member !== undefined) await this.cancel({ sessionId: session.id, name: member.name, expectedRunId: row.id })
-        else if (row.status === 'queued' || row.status === 'held') session.append('room/delivery-state', { id: row.id, dispatchSeq: row.dispatchSeq, memberId: row.memberId, state: 'cancelled', error: '你编辑了这条消息' })
+        else if (row.status === 'queued' || row.status === 'held') appendRoomEvent(session, 'room/delivery-state', { id: row.id, dispatchSeq: row.dispatchSeq, memberId: row.memberId, state: 'cancelled', error: '你编辑了这条消息' })
       }
     }
     const parsed = parseMentions(text)
     const targets = [...parsed.targets]
-    const current = replay(session.snapshotEvents())
+    const current = replay(roomEvents(session))
     if (targets.length === 0) {
-      const coordinator = coordinatorMember(current, session.snapshotEvents())
+      const coordinator = coordinatorMember(current, roomEvents(session))
       if (coordinator === undefined) return { ok: false, code: 'member-not-found' }
       targets.push(coordinator.name)
     }
@@ -1331,10 +1303,10 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     const body = parsed.targets.length > 0 ? parsed.text : text
     const filed = await this.fileHumanMessage(session, edit.data.id, text, task)
     const continues = this.continuesFor(session, targets)
-    const dispatch = session.append('room/dispatch', {
+    const dispatch = appendRoomEvent(session, 'room/dispatch', {
       id: requestId, targets, text: body, origin: 'human', task: filed.task, messageId: edit.data.id,
       ...continues.length === 0 ? {} : { continues },
-      targetIds: targets.map(name => memberId(session.snapshotEvents(), current.members.find(member => member.name === name)!)),
+      targetIds: targets.map(name => memberId(roomEvents(session), current.members.find(member => member.name === name)!)),
     })
     await this.ctx.sessions.flush(session)
     for (const target of targets) this.engine.dispatch(session, target, body, { dispatchSeq: dispatch.seq })
@@ -1351,9 +1323,9 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
    * @returns how many rounds were stopped.
    */
   private async stopRounds(session: Session, runIds: readonly string[]): Promise<number> {
-    const state = replay(session.snapshotEvents())
+    const state = replay(roomEvents(session))
     const rows = (state.deliveries ?? []).filter(row => runIds.includes(row.id))
-    for (const row of rows) session.append('room/delivery-state', { id: row.id, dispatchSeq: row.dispatchSeq, memberId: row.memberId, state: 'cancelled', text: RESTART_STOPPED_TEXT, endedBy: 'restart' })
+    for (const row of rows) appendRoomEvent(session, 'room/delivery-state', { id: row.id, dispatchSeq: row.dispatchSeq, memberId: row.memberId, state: 'cancelled', text: RESTART_STOPPED_TEXT, endedBy: 'restart' })
     if (rows.length === 0) return 0
     await this.ctx.sessions.flush(session)
     for (const row of rows) await this.engine.reportOutcome(session, row.dispatchSeq, row.id, row.memberId, 'cancelled', RESTART_STOPPED_TEXT)
@@ -1368,7 +1340,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
    * (`trigger`, which the coordinator may re-file with `task`).
    */
   private sendContext(session: Session, sender: RoomMember): { readonly task?: string; readonly parent?: string; readonly trigger?: string } {
-    const events = session.snapshotEvents()
+    const events = roomEvents(session)
     const state = replay(events)
     const run = state.runs.find(entry => entry.member === sender.name && entry.state === 'running')
     const row = run?.runId === undefined ? undefined : state.deliveries?.find(entry => entry.id === run.runId)
@@ -1382,8 +1354,8 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
   /** The room and member whose held reports a session's agent should carry. */
   private heldTarget(sessionId: string): { readonly room: Session; readonly member: RoomMember } | undefined {
     const own = this.ctx.sessions.get(SessionId(sessionId))
-    if (own !== undefined && isRoomLog(own.snapshotEvents())) {
-      const member = replay(own.snapshotEvents()).members.find(entry => entry.kind === 'main-agent')
+    if (own !== undefined && isRoomLog(roomEvents(own))) {
+      const member = replay(roomEvents(own)).members.find(entry => entry.kind === 'main-agent')
       return member === undefined ? undefined : { room: own, member }
     }
     return undefined
@@ -1529,14 +1501,14 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
           recipient: request.name, roomOnly: true, operation: 'invite', text: '', sentAt: Date.now(),
         })
         const target = receipt.sessionId
-        const linked = replay(loaded.session.snapshotEvents()).linked
+        const linked = replay(roomEvents(loaded.session)).linked
         if (!linked?.some(entry => entry.sessionId === target && entry.machine?.id === offered.id)) {
-          loaded.session.append('room/help-link', { sessionId: target, title: offered.name,
+          appendRoomEvent(loaded.session, 'room/help-link', { sessionId: target, title: offered.name,
             machine: { id: offered.id, workspaceId: offered.workspaceId } })
         }
         await this.ctx.sessions.flush(loaded.session)
         if (request.firstTask) {
-          const coordinator = coordinatorMember(replay(loaded.session.snapshotEvents()))
+          const coordinator = coordinatorMember(replay(roomEvents(loaded.session)))
           await this.askHelp({ sessionId: request.sessionId, session: target, text: request.firstTask }, undefined,
             actorChildSessionId ?? coordinator?.childSessionId)
         }
@@ -1584,8 +1556,8 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     }
     if (this.handoffs.has(request.sessionId)) return { ok: false, error: { code: 'coordinator-busy' } }
     if (invitedBy === 'agent' && !this.isCurrentCoordinator(loaded.session, actorChildSessionId)) return { ok: false, error: { code: 'not-coordinator' } }
-    if (replay(loaded.session.snapshotEvents()).members.some(member => member.name === request.name)) return { ok: false, error: { code: 'duplicate-name' } }
-    loaded.session.append('room/member-added', {
+    if (replay(roomEvents(loaded.session)).members.some(member => member.name === request.name)) return { ok: false, error: { code: 'duplicate-name' } }
+    appendRoomEvent(loaded.session, 'room/member-added', {
       id: memberKey,
       name: request.name,
       kind: 'cli',
@@ -1602,18 +1574,18 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     if (request.firstTask !== undefined) {
       // A human's invite starts a task of its own; an agent's belongs to the task it is working on.
       const inviter = invitedBy === 'agent'
-        ? replay(loaded.session.snapshotEvents()).members.find(member => actorChildSessionId === undefined ? member.kind === 'main-agent' : member.childSessionId === actorChildSessionId)
+        ? replay(roomEvents(loaded.session)).members.find(member => actorChildSessionId === undefined ? member.kind === 'main-agent' : member.childSessionId === actorChildSessionId)
         : undefined
       const context: { readonly task?: string; readonly parent?: string } = inviter === undefined ? {} : this.sendContext(loaded.session, inviter)
       const dispatchId = randomUUID()
       const firstTaskContext = { id: dispatchId, task: invitedBy === 'human' ? dispatchId : context.task ?? dispatchId,
         ...context.parent === undefined ? {} : { parent: context.parent } }
-      firstTaskSeq = loaded.session.append('room/dispatch', {
+      firstTaskSeq = appendRoomEvent(loaded.session, 'room/dispatch', {
         origin: invitedBy === 'human' ? 'human' : 'coordinator',
-        ...invitedBy === 'human' ? {} : { replyTo: memberId(loaded.session.snapshotEvents(), coordinatorMember(replay(loaded.session.snapshotEvents()), loaded.session.snapshotEvents())!) },
+        ...invitedBy === 'human' ? {} : { replyTo: memberId(roomEvents(loaded.session), coordinatorMember(replay(roomEvents(loaded.session)), roomEvents(loaded.session))!) },
         ...request.note === undefined || request.note.trim() === '' ? {} : { note: request.note.trim().slice(0, 500) },
         ...firstTaskContext,
-        targetIds: [memberId(loaded.session.snapshotEvents(), replay(loaded.session.snapshotEvents()).members.find(member => member.name === request.name)!)],
+        targetIds: [memberId(roomEvents(loaded.session), replay(roomEvents(loaded.session)).members.find(member => member.name === request.name)!)],
         targets: [request.name], text: request.firstTask,
       }).seq
     }
@@ -1715,7 +1687,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     const effort = typeof request.effort === 'string'
       ? (request.effort.trim() === '' ? null : request.effort.trim())
       : request.effort
-    loaded.session.append('room/member-updated', {
+    appendRoomEvent(loaded.session, 'room/member-updated', {
       name: request.name,
       ...request.rename === undefined ? {} : { rename: request.rename },
       ...instructions === undefined ? {} : { instructions },
@@ -1743,13 +1715,13 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     const member = loaded.state.members.find(member => member.name === request.name)
     if (member?.kind !== 'cli' || member.provider === undefined) return { ok: false, error: { code: 'member-not-found' } }
     const family = probeLocalAgent(this.ctx)
-    const child = member.childSessionId ?? memberId(loaded.session.snapshotEvents(), member)
+    const child = member.childSessionId ?? memberId(roomEvents(loaded.session), member)
     if (family?.capabilitiesOf?.(child, undefined, member.provider).prepare !== true) return { ok: false, error: { code: 'coordinator-not-ready', message: 'Native preparation is unavailable in this family core' } }
     try {
       const childSessionId = await family.prepareMember!(request.sessionId, member.provider, child, {
         ...member.cwd === undefined ? {} : { cwd: member.cwd }, ...member.model === undefined ? {} : { model: member.model }, ...member.effort === undefined ? {} : { effort: member.effort },
       })
-      loaded.session.append('room/member-updated', { name: member.name, childSessionId: SessionId(childSessionId) })
+      appendRoomEvent(loaded.session, 'room/member-updated', { name: member.name, childSessionId: SessionId(childSessionId) })
       await this.ctx.sessions.flush(loaded.session)
       return { ok: true, value: { childSessionId } }
     } catch (error) { return { ok: false, error: { code: 'coordinator-not-ready', message: String(error) } } }
@@ -1769,7 +1741,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
   async continueInterrupted(request: RoomInterruptedRequest): Promise<RoomInterruptedResult> {
     const loaded = await this.ensureLive(request.sessionId, { autoContinue: false })
     if (!loaded.ok) return { ok: false, error: loaded.error }
-    const rounds = interruptedRounds(this.engine.view(loaded.session.id, replay(loaded.session.snapshotEvents())))
+    const rounds = interruptedRounds(this.engine.view(loaded.session.id, replay(roomEvents(loaded.session))))
       .filter(round => round.runId !== undefined && request.runIds.includes(round.runId))
     const groups = new Map<string, InterruptedRound[]>()
     for (const round of rounds.filter(entry => entry.goalAttempt !== true)) groups.set(round.task ?? '', [...groups.get(round.task ?? '') ?? [], round])
@@ -1792,7 +1764,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
   async stopInterrupted(request: RoomInterruptedRequest): Promise<RoomInterruptedResult> {
     const loaded = await this.ensureLive(request.sessionId, { autoContinue: false })
     if (!loaded.ok) return { ok: false, error: loaded.error }
-    const rounds = interruptedRounds(this.engine.view(loaded.session.id, replay(loaded.session.snapshotEvents())))
+    const rounds = interruptedRounds(this.engine.view(loaded.session.id, replay(roomEvents(loaded.session))))
       .filter(round => round.runId !== undefined && request.runIds.includes(round.runId))
     const stopped = await this.stopRounds(loaded.session, rounds.flatMap(round => round.goalAttempt === true ? [] : [round.runId!]))
     const goal = await this.plans.stopAfterRestart(loaded.session, request.goal === true || rounds.some(round => round.goalAttempt === true))
@@ -1807,7 +1779,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     try {
       const loaded = await this.ensureLive(request.sessionId)
       if (!loaded.ok) return { ok: false, error: loaded.error }
-      const events = loaded.session.snapshotEvents()
+      const events = roomEvents(loaded.session)
       let candidate = loaded.state.members.find(member => memberId(events, member) === request.memberId)
       const previous = coordinatorMember(loaded.state, events)
       if (candidate === undefined || previous === undefined) return { ok: false, error: { code: 'member-not-found' } }
@@ -1821,7 +1793,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
         if (!prepared.ok) return { ok: false, error: prepared.error }
         candidate = { ...candidate, childSessionId: SessionId(prepared.value.childSessionId) }
       }
-      const refreshedEvents = loaded.session.snapshotEvents()
+      const refreshedEvents = roomEvents(loaded.session)
       const refreshed = replay(refreshedEvents)
       candidate = refreshed.members.find(member => memberId(refreshedEvents, member) === request.memberId)
       if (candidate === undefined) return { ok: false, error: { code: 'member-not-found' } }
@@ -1847,7 +1819,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       }
       const handoff = handoffText(events, loaded.state, request.sessionId, previous.name, candidate.name)
       const value = { version: 1 as const, memberId: request.memberId, previousMemberId: memberId(events, previous), revision: request.expectedRevision + 1, handoff }
-      loaded.session.append('room/coordinator', value)
+      appendRoomEvent(loaded.session, 'room/coordinator', value)
       await this.ctx.sessions.flush(loaded.session)
       return { ok: true, value }
     } catch (error) {
@@ -1872,26 +1844,26 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     if (this.handoffs.has(request.sessionId)) return { ok: false, error: { code: 'coordinator-busy' } }
     const member = loaded.state.members.find(entry => entry.name === request.name)
     if (member === undefined) return { ok: false, error: { code: 'member-not-found' } }
-    if (coordinatorMember(loaded.state, loaded.session.snapshotEvents())?.name === request.name) return { ok: false, error: { code: 'active-coordinator' } }
+    if (coordinatorMember(loaded.state, roomEvents(loaded.session))?.name === request.name) return { ok: false, error: { code: 'active-coordinator' } }
     if (member.kind === 'main-agent') return { ok: false, error: { code: 'main-member' } }
     const stopped = loaded.state.runs.some(run => run.member === request.name && run.state === 'running')
       && (await this.cancel({ sessionId: request.sessionId, name: request.name })).ok
     const session = loaded.session
-    const events = session.snapshotEvents()
+    const events = roomEvents(session)
     const id = memberId(events, member)
     const queued = replay(events).deliveries?.filter(row => row.memberId === id && row.status === 'queued') ?? []
     for (const row of queued) {
-      session.append('room/delivery-state', { id: row.id, dispatchSeq: row.dispatchSeq, memberId: id, state: 'cancelled', error: `${request.name} 已被移除` })
+      appendRoomEvent(session, 'room/delivery-state', { id: row.id, dispatchSeq: row.dispatchSeq, memberId: id, state: 'cancelled', error: `${request.name} 已被移除` })
     }
-    session.append('room/member-removed', { name: request.name })
+    appendRoomEvent(session, 'room/member-removed', { name: request.name })
     await this.ctx.sessions.flush(session)
     // Tell whoever waits on a cancelled delivery, now that the roster no
     // longer holds the member (the report reads its last known name).
-    const before = session.snapshotEvents().filter(event => event.type === 'room/dispatch').length
+    const before = roomEvents(session).filter(event => event.type === 'room/dispatch').length
     for (const row of queued) {
       await this.engine.reportOutcome(session, row.dispatchSeq, row.id, id, 'cancelled', `${request.name} 已被移除，这条没有执行。`)
     }
-    const reports = session.snapshotEvents().filter(event => event.type === 'room/dispatch').slice(before)
+    const reports = roomEvents(session).filter(event => event.type === 'room/dispatch').slice(before)
     const notified = [...new Set(reports.flatMap(event => event.type === 'room/dispatch' ? event.data.targets : []))]
     return { ok: true, value: { name: request.name, stopped, cancelledDeliveries: queued.length, notified } }
   }
@@ -1909,12 +1881,12 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     const loaded = await this.ensureLive(request.sessionId)
     if (!loaded.ok) return { ok: false, error: loaded.error }
     if (loaded.state.members.some(entry => entry.name === request.name)) return { ok: false, error: { code: 'duplicate-name' } }
-    const events = loaded.session.snapshotEvents()
+    const events = roomEvents(loaded.session)
     const removal = events.findLast(event => event.type === 'room/member-removed' && event.data.name === request.name)
     if (removal === undefined) return { ok: false, error: { code: 'member-not-found' } }
     const member = replay(events.filter(event => event.seq < removal.seq)).members.find(entry => entry.name === request.name)
     if (member === undefined) return { ok: false, error: { code: 'member-not-found' } }
-    loaded.session.append('room/member-added', {
+    appendRoomEvent(loaded.session, 'room/member-added', {
       id: memberId(events, member),
       name: member.name,
       kind: member.kind,
@@ -1982,7 +1954,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     })).digest('hex')
     if (request.requestId !== undefined) {
       if (request.requestId.trim() === '' || request.requestId.length > 128) return { ok: false, error: { code: 'request-conflict' } }
-      const previous = loaded.session.snapshotEvents().find(event => event.type === 'room/dispatch' && event.data.id === request.requestId)
+      const previous = roomEvents(loaded.session).find(event => event.type === 'room/dispatch' && event.data.id === request.requestId)
       if (previous?.type === 'room/dispatch') {
         const original = previous.data
         const parsedRetry = parseMentions(request.text)
@@ -1993,7 +1965,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
         // An earlier flush may have failed after append; acceptance retries storage before acknowledging.
         await this.ctx.sessions.flush(loaded.session)
         for (const target of original.targetIds ?? []) {
-          const member = replay(loaded.session.snapshotEvents()).members.find(member => memberId(loaded.session.snapshotEvents(), member) === target)
+          const member = replay(roomEvents(loaded.session)).members.find(member => memberId(roomEvents(loaded.session), member) === target)
           if (member !== undefined) this.engine.dispatch(loaded.session, member.name, withAttachmentPaths(original.text, original.attachments), { dispatchSeq: previous.seq, targetId: target, delivery: original.delivery })
         }
         return { ok: true, value: { parsed: { targets: original.targets, text: original.text }, seq: previous.seq } }
@@ -2006,7 +1978,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     const targets = [...new Set([...parsed.targets, ...request.targets ?? []])]
     if (this.handoffs.has(request.sessionId)) return { ok: false, error: { code: 'coordinator-busy' } }
     if (targets.length === 0) {
-      const selected = coordinatorMember(loaded.state, loaded.session.snapshotEvents())
+      const selected = coordinatorMember(loaded.state, roomEvents(loaded.session))
       if (selected === undefined) return { ok: false, error: { code: 'member-not-found' } }
       targets.push(selected.name)
     }
@@ -2044,7 +2016,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     if (!direct) {
       // Uploaded files are bound to this message once it is in the log (an unbound receipt is reclaimed).
       using binding = admitted.bind(request.requestId ?? String(human.id))
-      loaded.session.append('user/message', human, { surfaceOp: 'append' })
+      appendRoomEvent(loaded.session, 'user/message', human, { surfaceOp: 'append' })
       binding?.commit()
     } else {
       this.engine.directMessages.add(String(human.id))
@@ -2054,17 +2026,17 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     // member's first message after a restart cut its round off counts as the
     // continuation (D-4); an older page's 「全部继续」 names them itself.
     const continues = [...new Set([
-      ...request.continues === undefined ? [] : interruptedRounds(this.engine.view(loaded.session.id, replay(loaded.session.snapshotEvents())))
+      ...request.continues === undefined ? [] : interruptedRounds(this.engine.view(loaded.session.id, replay(roomEvents(loaded.session))))
         .flatMap(round => round.runId !== undefined && targets.includes(round.member) && request.continues!.includes(round.runId) ? [round.runId] : []),
       ...this.continuesFor(loaded.session, targets),
     ])]
-    const dispatch = loaded.session.append('room/dispatch', {
+    const dispatch = appendRoomEvent(loaded.session, 'room/dispatch', {
       id: request.requestId ?? randomUUID(), requestSignature, targets, text, origin: 'human',
       ...request.delivery === undefined ? {} : { delivery: request.delivery },
       ...principal === undefined ? {} : { authority: { principal: JSON.stringify(principal), action: 'room/postMessage', sessionId: request.sessionId, args: JSON.stringify({ request }) } }, task: filed.task, messageId: String(human.id),
       ...continues.length === 0 ? {} : { continues },
       ...admitted.records.length === 0 ? {} : { attachments: admitted.records },
-      targetIds: targets.map(name => memberId(loaded.session.snapshotEvents(), loaded.state.members.find(member => member.name === name)!)),
+      targetIds: targets.map(name => memberId(roomEvents(loaded.session), loaded.state.members.find(member => member.name === name)!)),
     })
     // The running cards move below the message AND its receipt line (the
     // room-receipt row anchors at this dispatch), never between the two.
@@ -2109,7 +2081,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       request.text, targetIds,
       ...trustedAuthor === undefined ? [] : [trustedAuthor.source, trustedAuthor.id],
     ])).digest('hex')
-    const events = loaded.session.snapshotEvents()
+    const events = roomEvents(loaded.session)
     const previous = events.find(event => event.type === 'room/dispatch' && event.data.id === request.requestId)
     if (previous?.type === 'room/dispatch') {
       if (previous.data.requestSignature !== signature) return { ok: false, error: { code: 'request-conflict' } }
@@ -2137,10 +2109,10 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       } },
     })
     const userEvent = nativeMessage?.type === 'user/message' ? nativeMessage
-      : loaded.session.append('user/message', message, { surfaceOp: 'append' })
+      : appendRoomEvent(loaded.session, 'user/message', message, { surfaceOp: 'append' })
     const userMessage = { id: userEvent.data.id, seq: userEvent.seq }
     const targets = members.map(member => member!.name)
-    const dispatch = loaded.session.append('room/dispatch', {
+    const dispatch = appendRoomEvent(loaded.session, 'room/dispatch', {
       id: request.requestId, requestSignature: signature, targets, targetIds, userMessage, text: request.text, origin: 'human',
     })
     await this.ctx.sessions.flush(loaded.session)
@@ -2234,7 +2206,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     const loaded = await this.ensureRoom(request.sessionId)
     if (!loaded.ok) return { ok: false, error: loaded.error }
     if (this.handoffs.has(request.sessionId)) return { ok: false, error: { code: 'coordinator-busy' } }
-    const events = loaded.session.snapshotEvents()
+    const events = roomEvents(loaded.session)
     const sender = loaded.state.members.find(member => actorChildSessionId === undefined ? member.kind === 'main-agent' : member.childSessionId === actorChildSessionId)
     if (sender === undefined) return { ok: false, error: { code: 'member-not-found' } }
     const target = loaded.state.members.find(member => member.name === request.member || (member.childSessionId !== undefined && member.childSessionId === request.member))
@@ -2253,7 +2225,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       // The coordinator's call re-files the human message its turn answers.
       if (context.trigger !== undefined) {
         task = ref === 'new' ? context.trigger : ref
-        loaded.session.append('room/task-link', { message: context.trigger, task, by: 'coordinator' })
+        appendRoomEvent(loaded.session, 'room/task-link', { message: context.trigger, task, by: 'coordinator' })
       } else {
         task = ref === 'new' ? SELF_TASK : ref
       }
@@ -2282,7 +2254,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
 
   /** Host-authenticated actor; model tool arguments never provide the room or sender. */
   private isCurrentCoordinator(session: Session, actorChildSessionId?: string): boolean {
-    const events = session.snapshotEvents()
+    const events = roomEvents(session)
     const coordinator = coordinatorMember(replay(events), events)
     return actorChildSessionId === undefined ? coordinator?.kind === 'main-agent' : coordinator?.childSessionId === actorChildSessionId
   }
@@ -2308,7 +2280,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
 
   /** A room's display title (its latest `session/title`), else its id. */
   private roomTitle(session: Session): string {
-    const titled = session.snapshotEvents().findLast(event => (event.type as string) === 'session/title') as { data?: { title?: unknown } } | undefined
+    const titled = roomEvents(session).findLast(event => (event.type as string) === 'session/title') as { data?: { title?: unknown } } | undefined
     return typeof titled?.data?.title === 'string' && titled.data.title !== '' ? titled.data.title : String(session.id)
   }
 
@@ -2350,12 +2322,12 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     // The asker: a CLI member (authenticated by the bridge), else the room's own agent.
     const routed = actorChildSessionId === undefined ? undefined : { roomId: SessionId(request.sessionId), actor: actorChildSessionId }
     const roomId = routed?.roomId ?? SessionId(request.sessionId)
-    const loaded = this.ctx.sessions.get(roomId) !== undefined && isRoomLog(this.ctx.sessions.get(roomId)!.snapshotEvents())
+    const loaded = this.ctx.sessions.get(roomId) !== undefined && isRoomLog(roomEvents(this.ctx.sessions.get(roomId)))
       ? await this.ensureLive(roomId)
       : undefined
     if (loaded === undefined || !loaded.ok) return 'room_help works from inside a room; this session is not one.'
     const room = loaded.session
-    const events = room.snapshotEvents()
+    const events = roomEvents(room)
     const asker = loaded.state.members.find(member => routed === undefined ? member.kind === 'main-agent' : member.childSessionId === routed.actor)
     if (asker === undefined) return 'Only a member of this room can ask for help.'
     const roomTitle = this.roomTitle(room)
@@ -2367,7 +2339,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       if (help === undefined) return `No help thread "${threadId}" in this room.`
       const recipient = request.member?.trim() || help.target.member
       if (recipient && !help.target.room) return 'Only a Room has addressable members.'
-      room.append('room/help-message', { help: help.id, kind: 'message', text, ...(recipient ? { recipient } : {}) })
+      appendRoomEvent(room, 'room/help-message', { help: help.id, kind: 'message', text, ...(recipient ? { recipient } : {}) })
       await this.ctx.sessions.flush(room)
       if (help.target.room === true) return this.deliverToRoom(room, help, text, 'message', recipient)
       return this.deliverHelp(room, help, messagePrompt(help, roomTitle, text), 'message', text)
@@ -2430,7 +2402,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       target: targetRoom ? { ...target, room: true as const, ...named === undefined ? {} : { member: named } } : target, text,
       ...askerTask === undefined ? {} : { task: askerTask },
     }
-    room.append('room/help', help)
+    appendRoomEvent(room, 'room/help', help)
     await this.ctx.sessions.flush(room)
     if (targetRoom) return this.deliverToRoom(room, help, text, 'request')
     return this.deliverHelp(room, help, requestPrompt(help, roomTitle), 'request', text)
@@ -2444,7 +2416,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
    */
   private async deliverToRoom(room: Session, help: Pick<RoomHelpEvent, 'id' | 'fromName' | 'task' | 'target'>, text: string, op: 'request' | 'message', recipient = help.target.member): Promise<string> {
     const fail = async (error: string): Promise<string> => {
-      room.append('room/help-state', { help: help.id, state: 'failed', error })
+      appendRoomEvent(room, 'room/help-state', { help: help.id, state: 'failed', error })
       await this.ctx.sessions.flush(room)
       return `Could not reach "${help.target.title}": ${error}`
     }
@@ -2465,7 +2437,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     if (!other.ok) return fail('that room is not available')
     const origin = { id: help.id, room: room.id, roomTitle: this.roomTitle(room), from: help.fromName, ...help.task === undefined ? {} : { task: help.task } }
     const delivery = await this.dispatchRoomHelp(other, origin, recipient, text, op, async delivered => {
-      room.append('room/help-state', { help: help.id, state: delivered ? 'running' : 'queued' })
+      appendRoomEvent(room, 'room/help-state', { help: help.id, state: delivered ? 'running' : 'queued' })
       await this.ctx.sessions.flush(room)
     })
     if (!delivery) return fail(recipient ? `no member named "${recipient}" in this room` : 'the coordinator is unavailable')
@@ -2474,14 +2446,14 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
   }
 
   private async dispatchRoomHelp(other: Extract<RoomLoad, { ok: true }>, origin: RoomHelpOrigin, name: string | undefined, text: string, op: 'request' | 'message', onAccepted?: (delivered: boolean) => Promise<void>) {
-    const member = name === undefined ? coordinatorMember(other.state, other.session.snapshotEvents()) : other.state.members.find(entry => entry.name === name)
+    const member = name === undefined ? coordinatorMember(other.state, roomEvents(other.session)) : other.state.members.find(entry => entry.name === name)
     if (!member) return
     const continues = this.continuesFor(other.session, [member.name])
     const sent = sendOrHold(other.session, {
       to: member, text, fromName: `${origin.from}（${origin.roomTitle}）`,
       intent: { origin: 'help', hop: 1, kind: 'task', help: origin, ...op === 'request' || origin.remoteRequest ? { task: SELF_TASK } : {}, ...continues.length === 0 ? {} : { continues } },
     })
-    other.session.append('room/help-in', { ...origin, member: member.name, text, op, ...sent.delivered ? {} : { held: true } })
+    appendRoomEvent(other.session, 'room/help-in', { ...origin, member: member.name, text, op, ...sent.delivered ? {} : { held: true } })
     await this.ctx.sessions.flush(other.session)
     await onAccepted?.(sent.delivered)
     if (sent.delivered) {
@@ -2511,11 +2483,11 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
   async receiveHelpReceipt(machineId: string, task: RoomHelpTask, receipt: { recipient?: string; reply?: string; error?: string }): Promise<void> {
     const loaded = await this.ensureLive(SessionId(task.sessionId))
     if (!loaded.ok) throw Error('发起 Room 不可用。')
-    const room = loaded.session, events = room.snapshotEvents()
+    const room = loaded.session, events = roomEvents(room)
     const thread = replayHelps(events).find(h => h.id === task.helpId && h.target.machine?.id === machineId)
     if (!thread || events.some(e => (e.type === 'room/help-state' || e.type === 'room/help-message') && e.data.remoteRequest === task.id)) return
     if (receipt.error) {
-      room.append('room/help-state', { help: thread.id, state: 'failed', error: receipt.error, remoteRequest: task.id })
+      appendRoomEvent(room, 'room/help-state', { help: thread.id, state: 'failed', error: receipt.error, remoteRequest: task.id })
       await this.reportToAsker(room, thread, `[Help ${thread.id} failed in ${thread.target.title}]\n${receipt.error}`)
     } else {
       const recipient = receipt.recipient ?? task.recipient
@@ -2531,7 +2503,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
    * @param outcome - the run's outcome.
    */
   private async helpSettled(room: Session, dispatchSeq: number | undefined, outcome: { readonly state: string; readonly text?: string; readonly error?: string }): Promise<void> {
-    const events = room.snapshotEvents()
+    const events = roomEvents(room)
     const source = events.find(event => event.seq === dispatchSeq)
     if (source?.type !== 'room/dispatch') return
     const root = pairedHelpRoot(events, source)
@@ -2554,21 +2526,21 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     const asked = source.data.help
     const loaded = await this.ensureLive(SessionId(asked.room))
     if (!loaded.ok) return
-    const thread = replayHelps(loaded.session.snapshotEvents()).find(entry => entry.id === asked.id)
+    const thread = replayHelps(roomEvents(loaded.session)).find(entry => entry.id === asked.id)
     if (thread === undefined) return
     if (outcome.state === 'done') {
       const text = outcome.text?.trim()
       await this.recordHelperMessage(loaded.session, thread, { kind: 'reply', ...(source.data.targets[0] ? { recipient: source.data.targets[0] } : {}), text: text === undefined || text === '' ? '（对方这一轮结束了，没有给出答复）' : text })
       return
     }
-    loaded.session.append('room/help-state', { help: thread.id, state: 'failed', error: outcome.error ?? `对方这一轮${outcome.state === 'cancelled' ? '被取消了' : '没有完成'}` })
+    appendRoomEvent(loaded.session, 'room/help-state', { help: thread.id, state: 'failed', error: outcome.error ?? `对方这一轮${outcome.state === 'cancelled' ? '被取消了' : '没有完成'}` })
     await this.ctx.sessions.flush(loaded.session)
   }
 
   /** Queue one help message in the helper's session (waking it when cold) and watch its turn. */
   private async deliverHelp(room: Session, help: { readonly id: string; readonly fromName: string; readonly target: { readonly sessionId: string; readonly title: string } }, prompt: string, op: 'request' | 'message', display: string): Promise<string> {
     const fail = async (error: string): Promise<string> => {
-      room.append('room/help-state', { help: help.id, state: 'failed', error })
+      appendRoomEvent(room, 'room/help-state', { help: help.id, state: 'failed', error })
       await this.ctx.sessions.flush(room)
       return `Could not reach "${help.target.title}": ${error}`
     }
@@ -2587,9 +2559,9 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     this.equipHelper(agent)
     const queued = (agent as Agent & { readonly status?: string }).status === 'running'
     const message = helpMessage(prompt, { help: help.id, room: room.id, roomTitle: this.roomTitle(room), from: help.fromName, op, text: display.slice(0, 4000) })
-    room.append('room/help-state', { help: help.id, state: queued ? 'queued' : 'running' })
+    appendRoomEvent(room, 'room/help-state', { help: help.id, state: queued ? 'queued' : 'running' })
     await this.ctx.sessions.flush(room)
-    const mark = room.snapshotEvents().at(-1)?.seq ?? -1
+    const mark = roomEvents(room).at(-1)?.seq ?? -1
     agent.followup(message)
     this.watchHelp(room.id, help.id, agent, String(message.id), mark)
     return `${queued ? `Sent to "${help.target.title}"; it is busy, so the request waits in its queue.` : `Sent to "${help.target.title}".`}`
@@ -2607,13 +2579,13 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       const loaded = await this.ensureLive(roomId)
       if (!loaded.ok) return
       const room = loaded.session
-      const help = replayHelps(room.snapshotEvents()).find(entry => entry.id === helpId)
+      const help = replayHelps(roomEvents(room)).find(entry => entry.id === helpId)
       if (help === undefined || help.state === 'failed') return
-      const answered = room.snapshotEvents().some(event => event.seq > mark && event.type === 'room/help-message' && event.data.help === helpId && event.data.kind !== 'message')
+      const answered = roomEvents(room).some(event => event.seq > mark && event.type === 'room/help-message' && event.data.help === helpId && event.data.kind !== 'message')
       if (answered) return
-      const helperEvents = agent.session.snapshotEvents()
+      const helperEvents = roomEvents(agent.session)
       if (!claimed(helperEvents, messageId)) {
-        room.append('room/help-state', { help: helpId, state: 'failed', error: 'the request left the helper\'s queue without being handled' })
+        appendRoomEvent(room, 'room/help-state', { help: helpId, state: 'failed', error: 'the request left the helper\'s queue without being handled' })
         await this.ctx.sessions.flush(room)
         return
       }
@@ -2626,29 +2598,29 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
   private async markHelpRunning(source: HelpSource): Promise<void> {
     const room = this.ctx.sessions.get(SessionId(source.room))
     if (room === undefined) return
-    const help = replayHelps(room.snapshotEvents()).find(entry => entry.id === source.help)
+    const help = replayHelps(roomEvents(room)).find(entry => entry.id === source.help)
     if (help === undefined || help.state === 'running') return
     if (help.state !== 'queued' && !(help.state === 'asking' && source.op === 'message') && !(help.state === 'replied' && source.op === 'message')) return
-    room.append('room/help-state', { help: help.id, state: 'running' })
+    appendRoomEvent(room, 'room/help-state', { help: help.id, state: 'running' })
     await this.ctx.sessions.flush(room)
   }
 
   /** Journal a helper's question or reply and hand it to the asking member. */
   private async recordHelperMessage(room: Session, help: RoomHelp, message: { readonly recipient?: string; readonly remoteRequest?: string; readonly kind: 'question' | 'reply'; readonly text: string; readonly handoff?: string; readonly fallback?: true }): Promise<void> {
-    room.append('room/help-message', { help: help.id, ...message })
-    room.append('room/help-state', { help: help.id, state: message.kind === 'reply' ? 'replied' : 'asking' })
+    appendRoomEvent(room, 'room/help-message', { help: help.id, ...message })
+    appendRoomEvent(room, 'room/help-state', { help: help.id, state: message.kind === 'reply' ? 'replied' : 'asking' })
     await this.reportToAsker(room, help, askerPrompt(help, message), `help:${help.id}`)
   }
 
   private async reportToAsker(room: Session, help: RoomHelp, text: string, reportFor?: string): Promise<void> {
-    const events = room.snapshotEvents()
+    const events = roomEvents(room)
     const state = replay(events)
     const asker = state.members.find(member => memberId(events, member) === help.from) ?? coordinatorMember(state, events)
     if (asker === undefined) {
       await this.ctx.sessions.flush(room)
       return
     }
-    const dispatch = room.append('room/dispatch', {
+    const dispatch = appendRoomEvent(room, 'room/dispatch', {
       id: randomUUID(), origin: 'report', ...(reportFor ? { reportFor } : {}), targets: [asker.name], targetIds: [memberId(events, asker)], text,
     })
     await this.ctx.sessions.flush(room)
@@ -2663,7 +2635,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
    * @returns the tool's text result.
    */
   async helperMessage(agent: Agent, request: { help?: string; kind: 'question' | 'reply'; text: string; handoff?: string }): Promise<string> {
-    const received = receivedHelps(agent.session.snapshotEvents())
+    const received = receivedHelps(roomEvents(agent.session))
     const wanted = request.help?.trim()
     const source = wanted === undefined || wanted === '' ? received.at(-1) : received.find(entry => entry.help === wanted)
     if (source === undefined) {
@@ -2675,7 +2647,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     if (text === '') return 'The text must be non-blank.'
     const loaded = await this.ensureLive(SessionId(source.room))
     if (!loaded.ok) return `The room "${source.roomTitle}" that asked is no longer available.`
-    const help = replayHelps(loaded.session.snapshotEvents()).find(entry => entry.id === source.help)
+    const help = replayHelps(roomEvents(loaded.session)).find(entry => entry.id === source.help)
     if (help === undefined) return 'That help thread is gone.'
     const handoff = request.handoff?.trim()
     await this.recordHelperMessage(loaded.session, help, { kind: request.kind, text, ...handoff === undefined || handoff === '' ? {} : { handoff } })
@@ -2701,7 +2673,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       })
     }
     if (!state.ok) throw new Error(`Room unavailable: ${state.error.code}`)
-    const events = this.ctx.sessions.get(SessionId(sessionId))?.snapshotEvents() ?? []
+    const events = roomEvents(this.ctx.sessions.get(SessionId(sessionId)))
     const recent = events.filter(event => event.type === 'room/speech').slice(-12).map(event => event.type === 'room/speech' ? { member: event.data.member, text: event.data.text.slice(0, 2000) } : null)
     return JSON.stringify({ planCommands: planCommandContract(), coordinator: coordinatorMember(state.value)?.name,
       state: { ...state.value, deliveries: state.value.deliveries?.slice(-30), jobs: state.value.jobs?.slice(0, 20), relays: state.value.relays.slice(-30) },
@@ -2725,7 +2697,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     const loaded = await this.ensureLive(SessionId(sessionId))
     if (!loaded.ok) throw new Error(loaded.error.code)
     if (this.handoffs.has(sessionId)) throw new Error('Coordinator handoff is in progress')
-    const events = loaded.session.snapshotEvents()
+    const events = roomEvents(loaded.session)
     const state = replay(events)
     const member = state.members.find(member => actorChildSessionId === undefined ? member.kind === 'main-agent' : member.childSessionId === actorChildSessionId)
     if (member === undefined) throw new Error('Calling member is not in this room')
@@ -2752,10 +2724,10 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     // A member's first round asks before the journal knows its child session
     // (claude lists MCP tools at spawn): the first round creates the child
     // under the member's own id (batch 5 S5), so that id names the asker.
-    const member = cli.find(entry => (entry.childSessionId ?? memberId(loaded.session.snapshotEvents(), entry)) === actor.childSessionId)
+    const member = cli.find(entry => (entry.childSessionId ?? memberId(roomEvents(loaded.session), entry)) === actor.childSessionId)
     if (member?.preset === undefined) return undefined
-    const cwd = member.cwd ?? loaded.session.header.cwd
-    const events = loaded.session.snapshotEvents()
+    const cwd = member.cwd ?? this.ctx.get('workingDirectory')?.get?.(loaded.session) ?? loaded.session.header.cwd
+    const events = roomEvents(loaded.session)
     const role = coordinatorMember(loaded.state, events)?.name === member.name ? 'coordinator' : 'member'
     const running = loaded.state.runs.find(run => run.member === member.name && run.state === 'running')?.runId
     const desk: RoomMemberDesk = { sessionId: actor.parentSessionId, role, member: member.name, ...running === undefined ? {} : { runId: running } }
@@ -2776,9 +2748,9 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     if (!loaded.ok) return
     const member = loaded.state.members.find(entry => entry.kind === 'cli' && entry.childSessionId === actor.childSessionId)
     if (member === undefined) return
-    loaded.session.append('room/member-tools', {
+    appendRoomEvent(loaded.session, 'room/member-tools', {
       member: member.name,
-      memberId: memberId(loaded.session.snapshotEvents(), member),
+      memberId: memberId(roomEvents(loaded.session), member),
       kind: notice.kind === 'unavailable' ? 'unavailable' : 'reloaded',
       preset: notice.preset,
       during: notice.during === 'idle' ? 'idle' : 'round',
@@ -2790,8 +2762,8 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
 
   /** Close approvals no waiting call stands behind any more (a restart lost it). */
   private expireApprovals(session: Session): void {
-    for (const approval of replay(session.snapshotEvents()).approvals ?? []) {
-      if (!this.approvalWaiters.has(approval.id)) session.append('room/approval-resolved', { id: approval.id, outcome: 'cancelled' })
+    for (const approval of replay(roomEvents(session)).approvals ?? []) {
+      if (!this.approvalWaiters.has(approval.id)) appendRoomEvent(session, 'room/approval-resolved', { id: approval.id, outcome: 'cancelled' })
     }
   }
 
@@ -2807,7 +2779,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
   async askMemberApproval(actor: LocalAgentMemberRun, request: { readonly toolName: string; readonly reason?: string; readonly signal?: AbortSignal }): Promise<'allowed-once' | 'rejected' | 'cancelled' | 'unavailable'> {
     const loaded = await this.ensureLive(SessionId(actor.parentSessionId))
     if (!loaded.ok) return 'unavailable'
-    const events = loaded.session.snapshotEvents()
+    const events = roomEvents(loaded.session)
     const member = loaded.state.members.find(entry => entry.childSessionId === actor.childSessionId && entry.provider === actor.provider)
     if (member === undefined) return 'unavailable'
     if (request.signal?.aborted === true) return 'cancelled'
@@ -2817,13 +2789,13 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       this.approvalWaiters.set(id, resolve)
       request.signal?.addEventListener('abort', () => { resolve('cancelled') }, { once: true })
     })
-    session.append('room/approval', { id, member: member.name, memberId: memberId(events, member), tool: request.toolName,
+    appendRoomEvent(session, 'room/approval', { id, member: member.name, memberId: memberId(events, member), tool: request.toolName,
       ...request.reason === undefined || request.reason.trim() === '' ? {} : { reason: request.reason.trim().slice(0, 500) } })
     await this.ctx.sessions.flush(session)
     const outcome = await answered
     this.approvalWaiters.delete(id)
-    if (replay(session.snapshotEvents()).approvals?.some(entry => entry.id === id) === true) {
-      session.append('room/approval-resolved', { id, outcome })
+    if (replay(roomEvents(session)).approvals?.some(entry => entry.id === id) === true) {
+      appendRoomEvent(session, 'room/approval-resolved', { id, outcome })
       await this.ctx.sessions.flush(session)
     }
     return outcome
@@ -2840,7 +2812,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     if (!loaded.ok) return { ok: false, error: loaded.error }
     const waiter = this.approvalWaiters.get(request.id)
     if (waiter === undefined || loaded.state.approvals?.some(entry => entry.id === request.id) !== true) return { ok: false, error: { code: 'approval-not-pending' } }
-    loaded.session.append('room/approval-resolved', { id: request.id, outcome: request.outcome })
+    appendRoomEvent(loaded.session, 'room/approval-resolved', { id: request.id, outcome: request.outcome })
     // The approval is where the round took in the human's input: its card
     // (and any other still running) continues below the approval row
     // (room-timeline E2 — the text itself is not split at an approval).
@@ -2855,8 +2827,8 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
 
   /** Close question cards no waiting call stands behind any more (a restart lost it). */
   private expireQuestions(session: Session): void {
-    for (const question of replay(session.snapshotEvents()).questions ?? []) {
-      if (!this.questionWaiters.has(question.id)) session.append('room/question-resolved', { id: question.id, outcome: 'cancelled' })
+    for (const question of replay(roomEvents(session)).questions ?? []) {
+      if (!this.questionWaiters.has(question.id)) appendRoomEvent(session, 'room/question-resolved', { id: question.id, outcome: 'cancelled' })
     }
   }
 
@@ -2878,14 +2850,14 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     })
     // Place the question inside the asker's round: its run, and the tail of
     // what the round had said so far (the reply splits there when it lands).
-    const run = replay(session.snapshotEvents()).runs.find(entry => entry.member === member.name && entry.state === 'running')
+    const run = replay(roomEvents(session)).runs.find(entry => entry.member === member.name && entry.state === 'running')
     const child = member.childSessionId === undefined ? undefined : this.ctx.sessions.get(member.childSessionId)
-    const before = child === undefined ? '' : roundTextSoFar(child.snapshotEvents()).slice(-BEFORE_TAIL)
+    const before = child === undefined ? '' : roundTextSoFar(roomEvents(child)).slice(-BEFORE_TAIL)
     // The question renders inside the asker's card: bring the card to the
     // bottom, where the human is (it may sit far up, or in a folded turn).
-    if (run !== undefined) session.append('room/run-moved', { member: run.member, startedAt: run.startedAt })
-    session.append('room/question', {
-      id, member: member.name, memberId: memberId(session.snapshotEvents(), member), questions,
+    if (run !== undefined) appendRoomEvent(session, 'room/run-moved', { member: run.member, startedAt: run.startedAt })
+    appendRoomEvent(session, 'room/question', {
+      id, member: member.name, memberId: memberId(roomEvents(session), member), questions,
       ...consent ? { consent: true as const } : {},
       ...run?.runId === undefined ? {} : { runId: run.runId },
       ...before.trim() === '' ? {} : { before },
@@ -2893,8 +2865,8 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     await this.ctx.sessions.flush(session)
     const answers = await answered
     this.questionWaiters.delete(id)
-    if (answers === undefined && replay(session.snapshotEvents()).questions?.some(entry => entry.id === id) === true) {
-      session.append('room/question-resolved', { id, outcome: 'cancelled' })
+    if (answers === undefined && replay(roomEvents(session)).questions?.some(entry => entry.id === id) === true) {
+      appendRoomEvent(session, 'room/question-resolved', { id, outcome: 'cancelled' })
       this.moveAskerCard(session, id)
       await this.ctx.sessions.flush(session)
     }
@@ -2910,11 +2882,11 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
    * @param questionId - the settled question.
    */
   private moveAskerCard(session: Session, questionId: string): void {
-    const state = replay(session.snapshotEvents())
+    const state = replay(roomEvents(session))
     const runId = state.askLog?.find(ask => ask.id === questionId)?.runId
     if (runId === undefined) return
     const run = state.runs.find(entry => entry.runId === runId && entry.state === 'running')
-    if (run !== undefined) session.append('room/run-moved', { member: run.member, startedAt: run.startedAt })
+    if (run !== undefined) appendRoomEvent(session, 'room/run-moved', { member: run.member, startedAt: run.startedAt })
   }
 
   /**
@@ -2935,7 +2907,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       const custom = given?.custom?.trim()
       return { id: question.id, selected: [...given?.selected ?? []].filter(label => typeof label === 'string'), ...custom === undefined || custom === '' ? {} : { custom } }
     })
-    loaded.session.append('room/question-resolved', { id: request.id, outcome: 'answered', answers })
+    appendRoomEvent(loaded.session, 'room/question-resolved', { id: request.id, outcome: 'answered', answers })
     this.moveAskerCard(loaded.session, request.id)
     await this.ctx.sessions.flush(loaded.session)
     waiter(answers)
@@ -2957,7 +2929,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
    */
   private async answerByMessage(session: Session, seq: number, targets: readonly string[], text: string): Promise<Set<string>> {
     const answered = new Set<string>()
-    const state = replay(session.snapshotEvents())
+    const state = replay(roomEvents(session))
     for (const target of targets) {
       const question = state.questions?.find(entry => entry.member === target && this.questionWaiters.has(entry.id)
         && state.askLog?.find(ask => ask.id === entry.id)?.consent !== true)
@@ -2965,9 +2937,9 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       if (question === undefined || member === undefined) continue
       const waiter = this.questionWaiters.get(question.id)!
       const answers = question.questions.map((item, index) => ({ id: item.id, selected: [], ...index === 0 ? { custom: `${ANSWER_BY_MESSAGE_PREFIX}${text}` } : {} }))
-      const targetId = memberId(session.snapshotEvents(), member)
-      session.append('room/question-resolved', { id: question.id, outcome: 'answered', answers })
-      session.append('room/delivery-state', { id: `${seq}:${targetId}`, dispatchSeq: seq, memberId: targetId, state: 'done', text: ANSWERED_QUESTION_TEXT })
+      const targetId = memberId(roomEvents(session), member)
+      appendRoomEvent(session, 'room/question-resolved', { id: question.id, outcome: 'answered', answers })
+      appendRoomEvent(session, 'room/delivery-state', { id: `${seq}:${targetId}`, dispatchSeq: seq, memberId: targetId, state: 'done', text: ANSWERED_QUESTION_TEXT })
       await this.ctx.sessions.flush(session)
       waiter(answers)
       answered.add(target)
@@ -2986,7 +2958,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
    * @returns ok, or `question-not-pending` when the card is not an expired, unanswered question.
    */
   private async answerExpiredQuestion(session: Session, request: RoomAnswerQuestionRequest): Promise<RoomAnswerQuestionResult> {
-    const events = session.snapshotEvents()
+    const events = roomEvents(session)
     const asked = events.find(event => event.type === 'room/question' && event.data.id === request.id)
     if (asked?.type !== 'room/question' || asked.data.consent === true) return { ok: false, error: { code: 'question-not-pending' } }
     const outcomes = events.filter(event => event.type === 'room/question-resolved' && event.data.id === request.id)
@@ -3000,10 +2972,10 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       const custom = given?.custom?.trim()
       return { id: question.id, selected: [...given?.selected ?? []].filter(label => typeof label === 'string'), ...custom === undefined || custom === '' ? {} : { custom } }
     })
-    session.append('room/question-resolved', { id: request.id, outcome: 'answered', answers, late: true })
+    appendRoomEvent(session, 'room/question-resolved', { id: request.id, outcome: 'answered', answers, late: true })
     const text = lateAnswerText(asked.data.questions, answers)
     const continues = this.continuesFor(session, [member.name])
-    const dispatch = session.append('room/dispatch', {
+    const dispatch = appendRoomEvent(session, 'room/dispatch', {
       id: randomUUID(), targets: [member.name], targetIds: [memberId(events, member)], text, origin: 'human',
       ...continues.length === 0 ? {} : { continues },
     })
@@ -3113,7 +3085,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       if (byName !== undefined) return byName.name
       return loaded.state.members.find(member => member.childSessionId === endpoint)?.name ?? endpoint
     }
-    loaded.session.append('room/relay', {
+    appendRoomEvent(loaded.session, 'room/relay', {
       id: randomUUID(),
       from: resolveName(request.from),
       to: resolveName(request.to),
@@ -3147,7 +3119,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       await this.ctx.sessions.flush(loaded.session)
       return { ok: true, value: { relayId: relay.id } }
     }
-    loaded.session.append('room/relay-resolved', { id: relay.id, state: 'confirmed' })
+    appendRoomEvent(loaded.session, 'room/relay-resolved', { id: relay.id, state: 'confirmed' })
     await this.ctx.sessions.flush(loaded.session)
     this.engine.dispatch(loaded.session, relay.to, `${relay.from} 给你的通知: ${relay.content}`, {
       relayIds: [relay.id],
@@ -3164,10 +3136,10 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
    */
   private release(session: Session, relay: RoomRelay, force: boolean): void {
     const intent = releaseIntent(relay)
-    const target = replay(session.snapshotEvents()).members.find(member => member.name === relay.to)
+    const target = replay(roomEvents(session)).members.find(member => member.name === relay.to)
     if (intent === undefined || target === undefined) return
     const sent = sendOrHold(session, { to: target, text: relay.content, fromName: relay.from, intent }, force)
-    session.append('room/relay-resolved', { id: relay.id, state: sent.delivered ? 'sent' : 'dismissed' })
+    appendRoomEvent(session, 'room/relay-resolved', { id: relay.id, state: sent.delivered ? 'sent' : 'dismissed' })
     if (sent.delivered) this.engine.dispatch(session, target.name, relay.content, { dispatchSeq: sent.seq })
   }
 
@@ -3183,7 +3155,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     if (!loaded.ok) return { ok: false, error: loaded.error }
     const member = loaded.state.members.find(entry => entry.name === request.name)
     if (member === undefined) return { ok: false, error: { code: 'member-not-found' } }
-    const released = await this.engine.releaseHeld(loaded.session, memberId(loaded.session.snapshotEvents(), member), 'manual')
+    const released = await this.engine.releaseHeld(loaded.session, memberId(roomEvents(loaded.session), member), 'manual')
     return { ok: true, value: { released } }
   }
 
@@ -3203,10 +3175,10 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     const loaded = await this.ensureLive(request.sessionId)
     if (!loaded.ok) return { ok: false, error: loaded.error }
     const id = `${request.dispatchSeq}:${request.memberId}`
-    const row = replayDeliveries(loaded.session.snapshotEvents()).find(entry => entry.id === id)
+    const row = replayDeliveries(roomEvents(loaded.session)).find(entry => entry.id === id)
     if (row === undefined || row.origin !== 'human') return { ok: false, error: { code: 'member-not-found' } }
     if (row.status !== 'queued') return { ok: false, error: { code: 'not-queued' } }
-    loaded.session.append('room/delivery-state', { id, dispatchSeq: request.dispatchSeq, memberId: request.memberId, state: 'cancelled', text: WITHDRAWN_TEXT })
+    appendRoomEvent(loaded.session, 'room/delivery-state', { id, dispatchSeq: request.dispatchSeq, memberId: request.memberId, state: 'cancelled', text: WITHDRAWN_TEXT })
     await this.ctx.sessions.flush(loaded.session)
     this.engine.withdraw(String(loaded.session.id), id)
     return { ok: true, value: { withdrawn: true } }
@@ -3290,7 +3262,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     }
     if (Object.keys(change).length === 0) return { ok: false, error: { code: 'nothing-to-update' } }
     const wasPaused = loaded.state.settings?.paused === true
-    loaded.session.append('room/settings', change)
+    appendRoomEvent(loaded.session, 'room/settings', change)
     if (wasPaused && request.paused === false) {
       for (const relay of loaded.state.relays) {
         if (relay.state === 'pending' && relay.reason === 'paused') this.release(loaded.session, relay, false)
@@ -3298,7 +3270,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     }
     await this.ctx.sessions.flush(loaded.session)
     wrote(loaded.session)
-    return { ok: true, value: replay(loaded.session.snapshotEvents()).settings ?? DEFAULT_ROOM_SETTINGS }
+    return { ok: true, value: replay(roomEvents(loaded.session)).settings ?? DEFAULT_ROOM_SETTINGS }
   }
 
   /**
@@ -3317,7 +3289,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       return { ok: false, error: { code: 'invalid-settings' } }
     }
     if (loaded.state.linked?.some(entry => entry.sessionId === request.target) === true) return { ok: true }
-    loaded.session.append('room/help-link', { sessionId: request.target, title })
+    appendRoomEvent(loaded.session, 'room/help-link', { sessionId: request.target, title })
     await this.ctx.sessions.flush(loaded.session)
     return { ok: true }
   }
@@ -3332,7 +3304,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     const loaded = await this.ensureLive(request.sessionId)
     if (!loaded.ok) return { ok: false, error: loaded.error }
     if (loaded.state.linked?.some(entry => entry.sessionId === request.target) !== true) return { ok: false, error: { code: 'member-not-found' } }
-    loaded.session.append('room/help-unlink', { sessionId: request.target })
+    appendRoomEvent(loaded.session, 'room/help-unlink', { sessionId: request.target })
     await this.ctx.sessions.flush(loaded.session)
     return { ok: true }
   }
@@ -3347,7 +3319,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     const loaded = await this.ensureLive(request.sessionId)
     if (!loaded.ok) return { ok: false, error: loaded.error }
     if (loaded.state.helpNudgesDismissed?.includes(request.target) === true) return { ok: true }
-    loaded.session.append('room/help-nudge-dismissed', { sessionId: request.target })
+    appendRoomEvent(loaded.session, 'room/help-nudge-dismissed', { sessionId: request.target })
     await this.ctx.sessions.flush(loaded.session)
     return { ok: true }
   }
@@ -3364,15 +3336,15 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     const relay = loaded.state.relays.find(entry => entry.id === request.relayId)
     if (relay === undefined) return { ok: false, error: { code: 'relay-not-found' } }
     if (relay.state !== 'pending') return { ok: false, error: { code: 'relay-not-pending' } }
-    loaded.session.append('room/relay-resolved', { id: relay.id, state: 'dismissed' })
+    appendRoomEvent(loaded.session, 'room/relay-resolved', { id: relay.id, state: 'dismissed' })
     await this.ctx.sessions.flush(loaded.session)
     // A dismissed help request from another room ends that room's thread.
     const asked = relay.intent?.help
     if (asked?.remoteRequest) this.remoteAnswers.get(loaded.session.id + ':' + asked.remoteRequest)?.reject(Error('对方房间没有接这条求助'))
     else if (asked !== undefined) {
       const asking = await this.ensureLive(SessionId(asked.room))
-      if (asking.ok && replayHelps(asking.session.snapshotEvents()).some(entry => entry.id === asked.id)) {
-        asking.session.append('room/help-state', { help: asked.id, state: 'failed', error: '对方房间没有接这条求助' })
+      if (asking.ok && replayHelps(roomEvents(asking.session)).some(entry => entry.id === asked.id)) {
+        appendRoomEvent(asking.session, 'room/help-state', { help: asked.id, state: 'failed', error: '对方房间没有接这条求助' })
         await this.ctx.sessions.flush(asking.session)
       }
     }
@@ -3392,7 +3364,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     const loaded = await this.ensureLive(request.sessionId)
     if (!loaded.ok) return { ok: false, error: loaded.error }
     const text = request.text.trim()
-    loaded.session.append('room/goal', { text })
+    appendRoomEvent(loaded.session, 'room/goal', { text })
     await this.ctx.sessions.flush(loaded.session)
     return { ok: true, value: text === '' ? {} : { goal: text } }
   }
@@ -3423,12 +3395,12 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     if (own !== undefined) own.cancel({ kind: 'user' })
     // A first round runs under the member's own id before the roster learns it.
     const hit = own !== undefined || (facade !== undefined && member.kind === 'cli'
-      ? facade.cancel(member.childSessionId ?? memberId(loaded.session.snapshotEvents(), member))
+      ? facade.cancel(member.childSessionId ?? memberId(roomEvents(loaded.session), member))
       : false)
     if (hit) {
       const running = loaded.state.runs.find(entry => entry.member === request.name && entry.state === 'running')
       if (running === undefined) return { ok: true, value: { cancelled: true } }
-      loaded.session.append('room/run-state', {
+      appendRoomEvent(loaded.session, 'room/run-state', {
         member: request.name, state: 'cancelled', startedAt: running.startedAt,
         elapsedMs: Math.max(0, Date.now() - running.startedAt),
         ...running.runId === undefined ? {} : { runId: running.runId },

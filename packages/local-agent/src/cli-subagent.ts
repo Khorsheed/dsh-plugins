@@ -37,6 +37,8 @@
  * to degrade: a missing subagent mirror must never fail the member's round.
  * @module @khorsheed/dsh-local-agent/cli-subagent
  */
+import { appendLocalAgentEvent } from './append-record.ts'
+import { localAgentEvents } from './session-records.ts'
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import type { TokenUsage } from '@deepseek-ai/dsh-llm'
@@ -45,6 +47,7 @@ import { SUBAGENT_DESCRIPTOR_VERSION, type SubagentStopReason } from '@deepseek-
 import { executionOfToolCall, executionReadingsOf } from './execution-read.ts'
 import type { MirrorTransport } from './execution-records.ts'
 import { appendMirrorStep, closeMirrorTurn, type MirrorSource, type MirrorUnit } from './mirror-step.ts'
+import { sessionWorkingDirectory } from './session-directory.ts'
 import type {
   LocalAgentExecutionCause,
   LocalAgentExecutionEndEvent,
@@ -233,10 +236,11 @@ async function openNow(ctx: Context, member: Session, identity: CliSubagentIdent
     }
   }
   const label = cliSubagentLabel(identity)
+  const cwd = sessionWorkingDirectory(ctx, member)
   if (session === undefined) {
     session = sessions.create(id, {
       meta: {
-        ...member.header.cwd === undefined ? {} : { cwd: member.header.cwd },
+        ...cwd === undefined ? {} : { cwd },
         parentSession: member.id,
         origin: 'subagent',
         delegationDepth: (member.header.delegationDepth ?? 0) + 1,
@@ -245,7 +249,7 @@ async function openNow(ctx: Context, member: Session, identity: CliSubagentIdent
     created = true
   }
   registry?.guardChildSession(session)
-  if (!session.snapshotEvents().some(event => event.type === 'subagent/descriptor')) {
+  if (!localAgentEvents(session).some(event => event.type === 'subagent/descriptor')) {
     session.append('subagent/descriptor', {
       version: SUBAGENT_DESCRIPTOR_VERSION,
       mode: 'one-shot',
@@ -255,7 +259,7 @@ async function openNow(ctx: Context, member: Session, identity: CliSubagentIdent
   }
   const grandchild = session
   const persist = async (): Promise<void> => { await registry?.syncChildSession(grandchild) }
-  if (!member.snapshotEvents().some(event => event.type === 'subagent/catalog' && String((event.data as { childId?: unknown }).childId) === sessionId)) {
+  if (!localAgentEvents(member).some(event => event.type === 'subagent/catalog' && String((event.data as { childId?: unknown }).childId) === sessionId)) {
     // The same payload the host's establishCatalogChild (and the member's own
     // row, establishSubagentCatalogChild) writes: version 0, one-shot.
     member.append('subagent/catalog', {
@@ -291,7 +295,7 @@ function records(events: readonly SessionEvent[]): Array<{ index: number; data: 
 
 /** The member execution a call ran in: the recorded call's execution, else the open prompt execution. */
 function memberExecution(member: Session, call: CliSubagentCall): LocalAgentExecutionStartEvent | undefined {
-  const events = member.snapshotEvents()
+  const events = localAgentEvents(member)
   const all = records(events)
   const startOf = (executionId: string): LocalAgentExecutionStartEvent | undefined =>
     all.find(record => record.data.phase === 'start' && record.data.executionId === executionId)?.data as LocalAgentExecutionStartEvent | undefined
@@ -310,7 +314,7 @@ function turnOf(event: SessionEvent): number | undefined {
 /** The turn the log holds open (its last `turn/start` without a `turn/end`). */
 function openTurnOf(session: Session): number | undefined {
   let open: number | undefined
-  for (const event of session.snapshotEvents()) {
+  for (const event of localAgentEvents(session)) {
     if (event.type === 'turn/start') open = turnOf(event)
     else if (event.type === 'turn/end' && turnOf(event) === open) open = undefined
   }
@@ -325,7 +329,7 @@ function beginExecution(
   call: CliSubagentCall,
   persist: () => Promise<void>,
 ): CliSubagentExecution {
-  const existing = records(session.snapshotEvents())
+  const existing = records(localAgentEvents(session))
     .find(record => record.data.phase === 'start' && record.data.cause?.kind === 'cli-subagent' && record.data.cause.callId === call.callId)
   let start: LocalAgentExecutionStartEvent
   if (existing !== undefined) {
@@ -333,7 +337,7 @@ function beginExecution(
   } else {
     // A start the log still holds open belongs to a call the CLI no longer
     // runs: it resumes only an idle subagent.
-    const all = records(session.snapshotEvents())
+    const all = records(localAgentEvents(session))
     const ended = new Set(all.flatMap(record => record.data.phase === 'end' ? [record.data.executionId] : []))
     for (const record of all) {
       if (record.data.phase !== 'start' || ended.has(record.data.executionId)) continue
@@ -361,7 +365,7 @@ function beginExecution(
       parentSessionId: String(member.id),
       admittedAt: call.admittedAt ?? Date.now(),
     }
-    session.append(EXECUTION, start)
+    appendLocalAgentEvent(session, EXECUTION, start)
   }
   return handleFor(session, start, identity, registry, call.transport, persist)
 }
@@ -374,11 +378,11 @@ function handleFor(
   transport: MirrorTransport | undefined,
   persist: () => Promise<void>,
 ): CliSubagentExecution {
-  const isEnded = (): boolean => session.snapshotEvents().some(event => event.type === EXECUTION
+  const isEnded = (): boolean => localAgentEvents(session).some(event => event.type === EXECUTION
     && (event.data as LocalAgentExecutionEvent).phase === 'end'
     && (event.data as LocalAgentExecutionEvent).executionId === start.executionId)
   const turns = (): number[] => {
-    const events = session.snapshotEvents()
+    const events = localAgentEvents(session)
     const at = events.findIndex(event => event.type === EXECUTION
       && (event.data as LocalAgentExecutionEvent).phase === 'start'
       && (event.data as LocalAgentExecutionEvent).executionId === start.executionId)
@@ -401,7 +405,7 @@ function handleFor(
     const open = ownOpenTurn()
     if (open !== undefined) return open
     let last = 0
-    for (const event of session.snapshotEvents()) {
+    for (const event of localAgentEvents(session)) {
       if (event.type === 'turn/start') last = Math.max(last, turnOf(event) ?? 0)
     }
     const turn = last + 1
@@ -422,7 +426,7 @@ function handleFor(
     mirror(unit, source) {
       if (isEnded()) return undefined
       const turn = beginTurn()
-      const step = session.snapshotEvents().filter(event => event.type === 'step/start' && turnOf(event) === turn).length + 1
+      const step = localAgentEvents(session).filter(event => event.type === 'step/start' && turnOf(event) === turn).length + 1
       appendMirrorStep(session, turn, step, unit, source)
       return { turn, step }
     },
@@ -443,7 +447,7 @@ function handleFor(
         ...unrecorded === undefined || unrecorded.length === 0 ? {} : { unrecorded: [...unrecorded] },
         ...options.providerReportedUsage === undefined ? {} : { providerReportedUsage: structuredClone(options.providerReportedUsage) },
       }
-      session.append(EXECUTION, end)
+      appendLocalAgentEvent(session, EXECUTION, end)
       void persist().catch(() => undefined)
     },
   }

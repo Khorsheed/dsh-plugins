@@ -2,6 +2,8 @@
 export const ACCOUNT_TOKEN_ENV = 'DSH_LOCAL_AGENT_DEEPSEEK_ACCOUNT_TOKEN'
 /** Non-secret inference origin the parent account service allowed to receive that grant. */
 export const ACCOUNT_ORIGIN_ENV = 'DSH_LOCAL_AGENT_DEEPSEEK_ACCOUNT_ORIGIN'
+/** Header the official account provider sends to an admitted inference origin. */
+export const ACCOUNT_TOKEN_HEADER = 'x-dsh-auth-token'
 
 /**
  * Resolve the launch grant only for the origin already admitted by the parent.

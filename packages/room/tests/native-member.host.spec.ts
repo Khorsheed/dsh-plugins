@@ -5,6 +5,7 @@
  * native member stays off the roster — its rows remain, nothing dispatches
  * to it.
  */
+import { appendRoomEvent } from '../src/append.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
@@ -83,8 +84,8 @@ describe('members\' modes, after native members were retired', () => {
   it('an older journal\'s native member stays off the roster, and nothing is created for it', async () => {
     const bench = await boot()
     const room = bench.ctx.sessions.get(bench.sessionId)!
-    room.append('room/member-added', { id: 'old-native', name: 'rev', kind: 'native', provider: 'dsh', preset: 'review', invitedBy: 'human' })
-    room.append('room/speech', { member: 'rev', text: '旧发言' })
+    appendRoomEvent(room, 'room/member-added', { id: 'old-native', name: 'rev', kind: 'native', provider: 'dsh', preset: 'review', invitedBy: 'human' })
+    appendRoomEvent(room, 'room/speech', { member: 'rev', text: '旧发言' })
     const state = await bench.service.getState({ sessionId: bench.sessionId })
     if (!state.ok) throw new Error('narrowing')
     expect(state.value.members.map(member => member.name)).not.toContain('rev')

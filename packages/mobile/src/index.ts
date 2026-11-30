@@ -2,7 +2,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-connection'
 import { CONNECT_PATH, DIRECTORY_PATH, HANDSHAKE_PATH, TUNNEL_PATH, mobileHandshake } from './protocol.ts'
-import { connectResponse } from './connect.ts'
+import { connectResponse, officialLoginUrl } from './connect.ts'
 import { createTunnelSupervisor, tunnelResponse, type ConfigEditorLike, type WebServerLike, type WebStartupLike } from './tunnel.ts'
 
 import { directoryResponse } from './directories.ts'
@@ -29,7 +29,7 @@ export function apply(ctx: Context, config: { publicOrigin?: string; cloudflared
   ctx.effect(() => () => tunnel.dispose())
   ctx.inject(['connection'], (web) => {
     web.connection.fetch.register({ path: CONNECT_PATH, methods: ['GET', 'POST'], requestBody: 'buffered',
-      fetch: connectResponse(web.connection, () => tunnel.managedOrigin() ?? config.publicOrigin ?? process.env.DSH_MOBILE_PUBLIC_ORIGIN) })
+      fetch: connectResponse(web.connection, () => tunnel.managedOrigin() ?? config.publicOrigin ?? process.env.DSH_MOBILE_PUBLIC_ORIGIN, origin => officialLoginUrl(web, origin)) })
     web.connection.fetch.register({ path: TUNNEL_PATH, methods: ['GET', 'POST'], requestBody: 'buffered', fetch: tunnelResponse(tunnel) })
     web.connection.fetch.register({ path: DIRECTORY_PATH, methods: ['GET'], requestBody: 'buffered', fetch: directoryResponse })
     web.connection.fetch.register({

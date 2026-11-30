@@ -45,6 +45,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
+import { sessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
 import { fileAddressFor, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
 import { writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
 // Type-only: pulls the ctx.slots service merge.
@@ -201,8 +202,7 @@ export function installFilePreviewSurfaces(
   // `openExternal` instead.
   const sessions: ISessions = ctx.sessions
   const openInApps = new OpenInAppProbe()
-  const sessionCwd = (sessionId: SessionId): string | undefined =>
-    sessions.list.getSnapshot().byId[sessionId]?.cwd
+  const sessionCwd = (sessionId: SessionId): string | undefined => sessionDirectory(sessions, sessionId)
   const revealFolder = (sessionId: SessionId, path: string): void => {
     const resolved = resolveWorkspacePath(sessionCwd(sessionId), path)
     const fallback = (): void => {

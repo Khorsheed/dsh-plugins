@@ -1,3 +1,4 @@
+import { roomEvents } from './records.ts'
 import type { Session } from '@deepseek-ai/dsh-session'
 import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
 import { coordinatorMember, isCompactCommand, memberId, pendingInstructions, replay, roomChangesSince } from './journal.ts'
@@ -60,11 +61,11 @@ export function assembleMemberPrompt(
   relayIds: readonly string[],
   dispatchSeq: number | undefined,
 ): MemberPromptPackage {
-  const state = replay(room.snapshotEvents())
+  const state = replay(roomEvents(room))
   const carried = state.relays.filter(relay =>
     relay.state === 'confirmed' && relay.to === member.name && !relayIds.includes(relay.id))
   const sections: string[] = []
-  const events = room.snapshotEvents()
+  const events = roomEvents(room)
   const coordinator = coordinatorMember(state, events)
   const handoff = events.filter(event => event.type === 'room/coordinator' && event.data.memberId === memberId(events, member)).at(-1)
   const pending = pendingInstructions(events, member.name, cursor)

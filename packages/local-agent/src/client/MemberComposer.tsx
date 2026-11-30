@@ -187,7 +187,7 @@ export function MemberComposer({ matched, useSession, useProjection, useSessionA
   const canConfigure = (useSessionAccess?.(matched.childSessionId as SessionId, 'localAgentGateway/setMemberModel') ?? globalConfigure) !== false
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
-  const inputRequest = useRef<{ child: string; text: string; id: string }>()
+  const inputRequest = useRef<{ child: string; text: string; id: string }>(undefined)
   /** The last structured promptMember failure, rendered inline. */
   const [error, setError] = useState<string | null>(null)
   const sessionRunning = useSession(snapshot => snapshot.running) ?? false

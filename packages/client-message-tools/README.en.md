@@ -44,7 +44,7 @@ Message Tools comes with Basic Essentials. Once installed, the button row sits u
 
 ## Compatibility
 
-Requires DSH 0.1.5-rc.1 or later; verified on 0.2.2-rc.5.
+Requires DSH 0.2.3-alpha.3 or later; verified on 0.2.3-alpha.3.
 
 ## For developers
 

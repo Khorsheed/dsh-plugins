@@ -6,6 +6,7 @@
  * call sum. `LocalAgentRegistry.readExecution` serves it from a live log and,
  * once, from a cold stored one.
  */
+import { appendLocalAgentEvent } from '../src/append-record.ts'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -176,10 +177,10 @@ describe('LocalAgentRegistry.readExecution', () => {
     const root = mkdtempSync(join(tmpdir(), 'exec-read-store-'))
     const { ctx, registry } = await mount(root)
     const child = ctx.sessions.create(SessionId('member-1'), { meta: { cwd: '/home/user/work' } } as never)
-    child.append('local-agent/execution', { phase: 'start', executionId: 'e1', caller: 'room', operation: 'prompt', parentSessionId: 'room-1', admittedAt: 1 })
+    appendLocalAgentEvent(child, 'local-agent/execution', { phase: 'start', executionId: 'e1', caller: 'room', operation: 'prompt', parentSessionId: 'room-1', admittedAt: 1 })
     child.append('turn/start', { turn: 1 } as never)
     expect(await registry.readExecution('member-1', 'e1')).toMatchObject({ turns: [1], calls: 0 })
-    child.append('local-agent/execution', { phase: 'end', executionId: 'e1', outcome: 'done', turns: [1], endedAt: 2, providerReportedUsage: { inputTokens: 9, outputTokens: 1 } })
+    appendLocalAgentEvent(child, 'local-agent/execution', { phase: 'end', executionId: 'e1', outcome: 'done', turns: [1], endedAt: 2, providerReportedUsage: { inputTokens: 9, outputTokens: 1 } })
     expect(await registry.readExecution('member-1', 'e1')).toMatchObject({ outcome: 'done', providerReportedUsage: { inputTokens: 9, outputTokens: 1 } })
     expect(await registry.readExecution('member-1', 'nope')).toBeUndefined()
     await registry.syncChildSession(child)
@@ -194,7 +195,7 @@ describe('LocalAgentRegistry.readExecution', () => {
     const root = mkdtempSync(join(tmpdir(), 'exec-read-sub-'))
     const { ctx, registry } = await mount(root)
     const member = ctx.sessions.create(SessionId('member-1'), { meta: { cwd: '/home/user/work' } } as never)
-    member.append('local-agent/execution', { phase: 'start', executionId: 'e1', caller: 'room', operation: 'prompt', parentSessionId: 'room-1', admittedAt: 1 })
+    appendLocalAgentEvent(member, 'local-agent/execution', { phase: 'start', executionId: 'e1', caller: 'room', operation: 'prompt', parentSessionId: 'room-1', admittedAt: 1 })
     localAgent.openMirrorTurn(member, 1, 'live')
     localAgent.appendMirrorStep(member, 1, 1, { blocks: [{ kind: 'text', text: '派个子智能体' }], usage: { inputTokens: 100, outputTokens: 10 } }, { provider: 'kimi-cli', model: 'k' })
     // No subagent yet: the reading is exactly the member's own.
@@ -204,7 +205,7 @@ describe('LocalAgentRegistry.readExecution', () => {
     member.append('subagent/catalog', { version: 0, childId: grandchild.header.id, childCreatedAt: grandchild.header.createdAt, mode: 'one-shot', label: 'explore: 看目录' } as never)
     // A host subagent's row (not `<member>.sub.`) is never read as a CLI subagent.
     member.append('subagent/catalog', { version: 0, childId: 'other-child', childCreatedAt: 1, mode: 'one-shot' } as never)
-    grandchild.append('local-agent/execution', { phase: 'start', executionId: 'x1', caller: 'cli', operation: 'prompt', parentSessionId: 'member-1', admittedAt: 1,
+    appendLocalAgentEvent(grandchild, 'local-agent/execution', { phase: 'start', executionId: 'x1', caller: 'cli', operation: 'prompt', parentSessionId: 'member-1', admittedAt: 1,
       cause: { kind: 'cli-subagent', sessionId: 'member-1', callId: 'call-1', executionId: 'e1', name: 'explore' } })
     localAgent.openMirrorTurn(grandchild, 1, 'live')
     localAgent.appendMirrorStep(grandchild, 1, 1, { blocks: [{ kind: 'text', text: '结论' }], usage: { inputTokens: 40, outputTokens: 4, cacheReadTokens: 7 } }, { provider: 'kimi-cli', model: 'k' })
@@ -215,9 +216,9 @@ describe('LocalAgentRegistry.readExecution', () => {
       subagentUsage: { inputTokens: 40, outputTokens: 4, cacheReadTokens: 7 },
     })
     localAgent.closeMirrorTurn(grandchild, 1, 'completed', '')
-    grandchild.append('local-agent/execution', { phase: 'end', executionId: 'x1', outcome: 'done', turns: [1], endedAt: 2, providerReportedUsage: { inputTokens: 40, outputTokens: 4, cacheReadTokens: 7 } })
+    appendLocalAgentEvent(grandchild, 'local-agent/execution', { phase: 'end', executionId: 'x1', outcome: 'done', turns: [1], endedAt: 2, providerReportedUsage: { inputTokens: 40, outputTokens: 4, cacheReadTokens: 7 } })
     localAgent.closeMirrorTurn(member, 1, 'completed', '')
-    member.append('local-agent/execution', { phase: 'end', executionId: 'e1', outcome: 'done', turns: [1], endedAt: 3 })
+    appendLocalAgentEvent(member, 'local-agent/execution', { phase: 'end', executionId: 'e1', outcome: 'done', turns: [1], endedAt: 3 })
     await registry.syncChildSession(grandchild)
     await registry.syncChildSession(member)
 
@@ -248,11 +249,11 @@ describe('LocalAgentRegistry.readExecution', () => {
     registry.recordDelegation({ childSessionId: 'member-1', provider: 'fake-cli', parentSessionId: 'room-1', cliSessionId: 'cli-1', cwd: '/home/user/work' })
     registry.recordDelegation({ childSessionId: 'member-2', provider: 'plain-cli', parentSessionId: 'room-1', cliSessionId: 'cli-2', cwd: '/home/user/work' })
     const child = ctx.sessions.create(SessionId('member-1'), { meta: { cwd: '/home/user/work' } } as never)
-    child.append('local-agent/execution', { phase: 'start', executionId: 'e1', caller: 'room', operation: 'prompt', parentSessionId: 'room-1', admittedAt: 1 })
+    appendLocalAgentEvent(child, 'local-agent/execution', { phase: 'start', executionId: 'e1', caller: 'room', operation: 'prompt', parentSessionId: 'room-1', admittedAt: 1 })
     child.append('turn/start', { turn: 1 } as never)
     child.append('assistant/message', { turn: 1, step: 1, message: { role: 'assistant', content: [{ type: 'tool-call', id: 'call-a', name: 'Bash', arguments: '{}' }] }, stream: [] } as never, { surfaceOp: 'append' } as never)
-    child.append('local-agent/execution', { phase: 'end', executionId: 'e1', outcome: 'done', turns: [1], endedAt: 2 })
-    child.append('local-agent/execution', { phase: 'start', executionId: 's1', caller: 'cli', operation: 'prompt', parentSessionId: 'room-1', admittedAt: 3,
+    appendLocalAgentEvent(child, 'local-agent/execution', { phase: 'end', executionId: 'e1', outcome: 'done', turns: [1], endedAt: 2 })
+    appendLocalAgentEvent(child, 'local-agent/execution', { phase: 'start', executionId: 's1', caller: 'cli', operation: 'prompt', parentSessionId: 'room-1', admittedAt: 3,
       cause: { kind: 'self', reason: 'background-task', taskId: 'bash-1', taskStatus: 'completed', startedBy: 'e1' } })
 
     expect(await registry.memberBackgroundTasks('member-1')).toEqual({
