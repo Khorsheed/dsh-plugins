@@ -35,6 +35,9 @@ import { QuizView, ResultView, ReviewView } from './views/quiz.tsx'
 import { LessonView } from './views/lesson.tsx'
 import css from './LibraryPane.module.css'
 
+/** Navigation already consumed by this occurrence survives its body's tab-switch unmounts. */
+const appliedNavigations = new Map<string, number>()
+
 /** The tab body. */
 export function LibraryPane(props: LibraryPaneProps): ReactNode {
   const route = props.useStore(s => s.stack[s.stack.length - 1]!)
@@ -43,16 +46,25 @@ export function LibraryPane(props: LibraryPaneProps): ReactNode {
   // destination the learner watched land, a card's door, a room's desk row):
   // applied once per navigation revision, on mount when it opened this tab,
   // at once when the tab was already open, and again for a repeat of the
-  // same place.
-  const navigation = (props as { useTabInfo?: () => { tab?: { navigation?: { params?: unknown; revision?: number } } } }).useTabInfo?.().tab?.navigation
+  // same place. Switching tabs remounts the body but not its occurrence, so
+  // the revision marker lives outside the body; closing the occurrence drops it.
+  const tab = (props as { useTabInfo?: () => { tab?: { id?: string; signal?: AbortSignal; navigation?: { params?: unknown; revision?: number } } } }).useTabInfo?.().tab
+  const navigation = tab?.navigation
   const navRevision = navigation?.revision ?? 0
   const navParams = navigation?.params as LibraryNavParams | undefined
-  const appliedNav = useRef(0)
+  const navKey = `${String(props.sessionId)}:${tab?.id ?? LIBRARY_KIND}`
   useEffect(() => {
-    if (navRevision === 0 || appliedNav.current === navRevision) return
-    appliedNav.current = navRevision
+    if (navRevision === 0 || (appliedNavigations.get(navKey) ?? 0) >= navRevision) return
+    appliedNavigations.set(navKey, navRevision)
     if (typeof navParams?.view === 'string') actions.land(navParams)
-  }, [navRevision, navParams, actions])
+  }, [navRevision, navParams, navKey, actions])
+  useEffect(() => {
+    const signal = tab?.signal
+    if (signal === undefined) return
+    const forget = (): void => { appliedNavigations.delete(navKey) }
+    signal.addEventListener('abort', forget, { once: true })
+    return () => { signal.removeEventListener('abort', forget) }
+  }, [tab?.signal, navKey])
   return (
     <PanelRoot className={css.root} {...interactionHandlers}>
       {(() => {
