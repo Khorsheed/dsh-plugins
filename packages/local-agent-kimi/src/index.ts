@@ -17,7 +17,7 @@ import z from '@deepseek-ai/schemastery'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import type { CommandInvocation, CommandResult } from '@deepseek-ai/dsh-commands'
 import type {} from '@deepseek-ai/dsh-settings'
-import { cliSubagentSessionId, credentialHint, firstModelOf, readModelList, readModelListSync, settingsFace, vol, writeModelList } from '@khorsheed/dsh-local-agent'
+import { cliSubagentSessionId, credentialHint, firstModelOf, readModelList, readModelListSync, settingsFace, vol } from '@khorsheed/dsh-local-agent'
 import type {} from '@khorsheed/dsh-local-agent'
 import type { LocalAgentUnrecordedDeclaration } from '@khorsheed/dsh-local-agent'
 import { endpointHost } from '@khorsheed/dsh-local-agent/types'
@@ -29,12 +29,12 @@ import { LiveDriverSwitch } from './live-switch.ts'
 import type { KimiLiveSettings } from './live-switch.ts'
 import { KimiModelCatalog } from './model-catalog.ts'
 import { KimiModelBroker } from './model-broker.ts'
+import { writeKimiModelList } from './model-list.ts'
 import { listKimiSessions } from './records.ts'
 import { readKimiModelTiming } from './timing.ts'
 import {
   DEFAULT_THINKING_EFFORT,
   ensureKimiEndpointProvider,
-  ensureKimiModelTables,
   ensureKimiPermissions,
   KIMI_MANAGED_BASE_URL,
   provisionKimiConfig,
@@ -433,30 +433,24 @@ export function apply(ctx: Context, config: Config): void {
       // the gateway answers null only for harnesses WITHOUT one.
       modelBroker: broker,
       // The settings card's curated model list (the default scope's
-      // models.json; named scopes carry their own, read per round). The write
-      // also provisions a `[models.…]` table for every listed value the
-      // scoped config does not key yet: kimi-cli resolves `-m` against those
-      // tables (verified 2.1.1 — a bare endpoint id is not runnable), so an
-      // endpoint-served id the user adds must gain its managed table in the
-      // same write. The table's metadata rides the catalog's home-keyed read
-      // — sync and warm by then (the add dialog's read probed first); a cold
-      // read yields metadata-less minimal tables, still runnable.
+      // models.json; named scopes carry their own, read per round). Writes
+      // resolve endpoint ids to existing aliases, provision missing tables
+      // before publishing the list, and persist the runnable table keys. The
+      // table's metadata rides the catalog's home-keyed read — sync and warm
+      // by then (the add dialog's read probed first); a cold read yields
+      // metadata-less minimal tables, still runnable.
       modelList: {
         read: home => readModelList(home),
-        write: async (home, models) => {
-          const written = await writeModelList(home, models)
-          await ensureKimiModelTables(home, written, (value) => {
-            const entry = modelCatalog.readHome(home).entries.find(candidate => candidate.value === value)
-            return entry === undefined ? undefined : {
-              label: entry.label,
-              ...entry.reasoning === undefined ? {} : {
-                efforts: entry.reasoning.options.map(option => option.value),
-                ...entry.reasoning.default === undefined ? {} : { defaultEffort: entry.reasoning.default },
-              },
-            }
-          })
-          return written
-        },
+        write: (home, models) => writeKimiModelList(home, models, (value) => {
+          const entry = modelCatalog.readHome(home).entries.find(candidate => candidate.value === value || candidate.resolvedModel === value)
+          return entry === undefined ? undefined : {
+            label: entry.label,
+            ...entry.reasoning === undefined ? {} : {
+              efforts: entry.reasoning.options.map(option => option.value),
+              ...entry.reasoning.default === undefined ? {} : { defaultEffort: entry.reasoning.default },
+            },
+          }
+        }),
       },
       // The eval snapshot reads the scoped config as-is — it is authoritative
       // once provisioned, so a person-edited (or user-mirrored) effort and

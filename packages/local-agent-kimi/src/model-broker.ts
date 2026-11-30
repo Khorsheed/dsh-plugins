@@ -131,9 +131,10 @@ export class KimiModelBroker implements LocalAgentModelBroker {
   configurationAdapter(binding: LocalAgentMemberBinding): MemberConfigurationAdapter {
     const home = this.ctx.localAgent.homeDir('kimi', binding.scope)
     const resolve = async (selection: LocalAgentMemberConfiguration): Promise<LocalAgentResolvedConfiguration> => {
-      const model = selection.model.mode === 'value' ? selection.model.value
+      const requested = selection.model.mode === 'value' ? selection.model.value
         : (selection.model.mode === 'inherit' ? binding.model : undefined) ?? this.deps.settingsModel(home) ?? await readKimiDefaultModel(home)
-      const configured = await readKimiModelConfiguration(home, model)
+      const configured = await readKimiModelConfiguration(home, requested)
+      const model = configured.selectedModel
       const native = this.deps.liveSwitch.memberRuntimeConfiguration(binding.childSessionId)
       const entry = native?.directory.entries.find(entry => entry.value === model)
         ?? configured.entries.find(entry => entry.value === model)

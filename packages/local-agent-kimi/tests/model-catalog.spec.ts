@@ -129,11 +129,11 @@ describe('Kimi model directory', () => {
     expect(directory).toMatchObject({ status: 'ready', complete: true, customInput: false })
     expect(directory.entries).toEqual([
       // Endpoint label and efforts win over the table's.
-      { value: 'kimi-code/k3', label: 'K3', source: 'native', reasoning: { options: [{ value: 'low', label: 'low' }, { value: 'high', label: 'high' }], default: 'high' } },
+      { value: 'kimi-code/k3', label: 'K3', source: 'native', resolvedModel: 'k3', reasoning: { options: [{ value: 'low', label: 'low' }, { value: 'high', label: 'high' }], default: 'high' } },
       // No managed table points at this id: the bare served id stands.
       { value: 'kimi-for-coding-highspeed', label: 'kimi-for-coding-highspeed', source: 'native' },
       // The endpoint advertised nothing: the table's metadata fills in.
-      { value: 'custom/k3-256k', label: 'K3 256K', source: 'native', reasoning: { options: [{ value: 'low', label: 'low' }], default: 'low' } },
+      { value: 'custom/k3-256k', label: 'K3 256K', source: 'native', resolvedModel: 'k3-256k', reasoning: { options: [{ value: 'low', label: 'low' }], default: 'low' } },
     ])
     m.catalog.dispose()
   })

@@ -61,9 +61,20 @@ export async function readKimiModelTables(home: string): Promise<readonly KimiMo
   })
 }
 
+/** Resolve an endpoint id to its one runnable alias without guessing across providers. */
+export function resolveKimiModelAlias(value: string, tables: readonly KimiModelTable[]): string {
+  if (tables.some(table => table.key === value)) return value
+  const matches = tables.filter(table => table.provider === 'managed:kimi-code' && table.model === value)
+  if (matches.length > 1) {
+    throw new Error(`Kimi model "${value}" has multiple configuration aliases: ${matches.map(table => table.key).join(', ')}; select an exact alias`)
+  }
+  return matches.length === 1 ? matches[0]!.key : value
+}
+
 /** Native configuration metadata only; provider credentials never leave this function. */
 export async function readKimiModelConfiguration(home: string, selectedModel?: string): Promise<{
   entries: LocalAgentModelEntry[]
+  selectedModel?: string
   defaultModel?: string
   effort?: string
   protocol?: string
@@ -75,10 +86,12 @@ export async function readKimiModelConfiguration(home: string, selectedModel?: s
   const models = table(config['models'])
   const entries: LocalAgentModelEntry[] = Object.entries(models).map(([value, raw]) => {
     const model = table(raw)
+    const upstream = string(model['model'])
     const efforts = model['support_efforts']
     const defaultEffort = string(model['default_effort'])
     return {
       value, label: string(model['display_name']) ?? value, source: 'configuration',
+      ...upstream === undefined || upstream === value ? {} : { resolvedModel: upstream },
       ...!Array.isArray(efforts) ? {} : { reasoning: {
         options: efforts.flatMap(value => typeof value === 'string' ? [{ value, label: value }] : []),
         ...defaultEffort === undefined ? {} : { default: defaultEffort },
@@ -86,7 +99,14 @@ export async function readKimiModelConfiguration(home: string, selectedModel?: s
     }
   })
   const defaultModel = string(config['default_model'])
-  const selected = selectedModel ?? defaultModel
+  const requested = selectedModel ?? defaultModel
+  const aliases = Object.entries(models).map(([key, raw]) => {
+    const model = table(raw)
+    const provider = string(model['provider'])
+    const upstream = string(model['model'])
+    return { key, ...provider === undefined ? {} : { provider }, ...upstream === undefined ? {} : { model: upstream } }
+  })
+  const selected = requested === undefined ? undefined : resolveKimiModelAlias(requested, aliases)
   const model = table(selected === undefined ? undefined : models[selected])
   const provider = table(table(config['providers'])[string(model['provider']) ?? ''])
   const protocol = string(model['protocol']) ?? string(provider['type'])
@@ -95,14 +115,20 @@ export async function readKimiModelConfiguration(home: string, selectedModel?: s
   const options = entries.find(entry => entry.value === selected)?.reasoning?.options
   const effort = thinking['enabled'] === false ? undefined
     : requestedEffort !== undefined && options?.some(option => option.value === requestedEffort) ? requestedEffort : string(model['default_effort'])
-  return { entries, ...defaultModel === undefined ? {} : { defaultModel }, ...effort === undefined ? {} : { effort }, ...protocol === undefined ? {} : { protocol } }
+  return {
+    entries,
+    ...selected === undefined ? {} : { selectedModel: selected },
+    ...defaultModel === undefined ? {} : { defaultModel },
+    ...effort === undefined ? {} : { effort },
+    ...protocol === undefined ? {} : { protocol },
+  }
 }
 
 /** Only the native Kimi protocol advertises a general exec effort override. */
 export async function kimiExecConfiguration(home: string, model: string | undefined, effort: string | undefined): Promise<Record<string, string>> {
   if (effort === undefined) return {}
   const config = await readKimiModelConfiguration(home, model)
-  const entry = config.entries.find(entry => entry.value === (model ?? config.defaultModel))
+  const entry = config.entries.find(entry => entry.value === config.selectedModel)
   if (!entry?.reasoning?.options.some(option => option.value === effort)) throw new Error('Kimi configuration does not advertise this model/effort combination')
   if (config.protocol !== 'kimi') {
     throw new Error('This Kimi model protocol has no per-invocation exec effort control; use ACP live mode')

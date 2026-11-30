@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record: the git blob hash of each side as of the
+# last confirmed-consistent state. Both languages carry equal authority; after
+# editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-11-30-kimi-model-alias.md
+.agents/notes/implemented/bug-fix/2026-11-30-kimi-model-alias.md: 80bcb3b9f44a4c0606aa21cb34ea4053030a1b32
+.agents/notes/implemented/bug-fix/2026-11-30-kimi-model-alias.zh.md: c78a345bbcc71a671baaefab5c276f80940ae2f9

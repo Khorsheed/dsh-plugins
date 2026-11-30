@@ -189,6 +189,7 @@ export class KimiModelCatalog {
         value,
         label: model.displayName ?? modelTable?.displayName ?? value,
         source: 'native',
+        ...value === model.id ? {} : { resolvedModel: model.id },
         ...efforts === undefined || efforts.length === 0 ? {} : { reasoning: {
           options: efforts.map((effort): LocalAgentReasoningOption => ({ value: effort, label: effort })),
           ...defaultEffort === undefined ? {} : { default: defaultEffort },
