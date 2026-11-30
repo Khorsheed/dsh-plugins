@@ -58,7 +58,18 @@ describe('room_invite tool (real composition)', () => {
     expect(tool.name).toBe('room_invite')
     expect(tool.description).toContain('room')
     const parameters = tool.parameters as { properties: Record<string, unknown> }
-    expect(Object.keys(parameters.properties)).toEqual(['machineId', 'provider', 'name', 'role', 'instructions', 'firstTask', 'note', 'cwd', 'mode'])
+    expect(Object.keys(parameters.properties)).toEqual(['machineId', 'provider', 'name', 'role', 'instructions', 'firstTask', 'note', 'cwd', 'mode', 'model', 'effort'])
+  })
+
+  it('forwards optional model and effort, and leaves both absent for provider defaults', async () => {
+    const inviteMember = vi.fn(async (request: { name: string }) => ({ ok: true as const, value: { name: request.name, pendingFirstTask: false } }))
+    const invite = roomInviteTool({ inviteMember } as never)
+    const exec = execFor({ id: 'room-1' } as unknown as Session)
+    await call(invite as never, { provider: 'kimi-cli', name: 'easy', instructions: 'x', model: 'model-a', effort: 'low' }, exec)
+    expect(inviteMember.mock.calls[0]![0]).toMatchObject({ model: 'model-a', effort: 'low' })
+    await call(invite as never, { provider: 'kimi-cli', name: 'default', instructions: 'x' }, exec)
+    expect(inviteMember.mock.calls[1]![0]).not.toHaveProperty('model')
+    expect(inviteMember.mock.calls[1]![0]).not.toHaveProperty('effort')
   })
 
   it('maps mode: omitted keeps the room\'s own mode, "none" asks for none, an id is passed through', async () => {
@@ -91,14 +102,14 @@ describe('room_invite tool (real composition)', () => {
     const sessionId = await createRoom(ctx, service)
     const room = ctx.sessions.get(sessionId)!
     const text = await call(tool, {
-      provider: 'kimi-cli', name: 'ada', instructions: '负责 API',
+      provider: 'kimi-cli', name: 'ada', instructions: '负责 API', model: 'model-a', effort: 'low',
     }, execFor(room))
     expect(text).toContain('ada')
     expect(text).toContain('joined')
     const state = await service.getState({ sessionId })
     expect(state).toMatchObject({
       ok: true,
-      value: { members: [{ name: 'dsh' }, { name: 'ada', kind: 'cli', provider: 'kimi-cli', invitedBy: 'agent', instructions: '负责 API' }] },
+      value: { members: [{ name: 'dsh' }, { name: 'ada', kind: 'cli', provider: 'kimi-cli', invitedBy: 'agent', instructions: '负责 API', model: 'model-a', effort: 'low' }] },
     })
   })
 

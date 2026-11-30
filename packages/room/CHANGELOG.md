@@ -2,6 +2,8 @@
 
 ## 未发布
 
+- `room_invite` 新增可选 `model` 和 `effort` 参数；创建成员时可以按任务选择模型和推理强度，未指定继续跟随 provider 默认值。
+
 - 移除已到期的 `reconcileDelivery` 和正式目标 `reconcile` 兼容入口；重启打断的工作仍按记录自动续跑。
 
 ## 0.2.6（2026-11-14）

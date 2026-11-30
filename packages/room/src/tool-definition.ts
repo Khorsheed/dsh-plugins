@@ -103,6 +103,14 @@ export function roomInviteTool(backend: RoomInviteToolBackend) {
           + 'when they named one, or "none" for a member with only its own CLI tools. An unknown id is '
           + 'rejected with the available ids.',
       },
+      model: {
+        type: 'string',
+        description: 'Optional model id for this member, from the provider\'s model directory. Omit to follow the provider default. Use a lower-cost model for a simple task when the provider offers one.',
+      },
+      effort: {
+        type: 'string',
+        description: 'Optional reasoning effort supported by the selected model (for example low or high). Omit to follow the model/provider default. Use lower effort for simple tasks and higher effort for difficult ones.',
+      },
     },
     output: {
       schema: {
@@ -131,6 +139,8 @@ export function roomInviteTool(backend: RoomInviteToolBackend) {
         ...args.firstTask === undefined ? {} : { firstTask: args.firstTask },
         ...args.note === undefined ? {} : { note: args.note },
         ...args.cwd === undefined ? {} : { cwd: args.cwd },
+        ...args.model === undefined ? {} : { model: args.model },
+        ...args.effort === undefined ? {} : { effort: args.effort },
         ...args.mode === undefined || args.mode.trim() === '' ? { inheritPreset: true } : args.mode.trim() === 'none' ? {} : { preset: args.mode.trim() },
       }, 'agent')
       if (!result.ok) {

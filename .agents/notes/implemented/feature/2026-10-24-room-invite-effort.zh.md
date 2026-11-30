@@ -12,7 +12,7 @@ Room 的邀请对话框能钉住成员的模型,却钉不了推理强度——�
 
 - **`HarnessModelPicker`** 增加可选的 `effort: { value, onChange }` prop。传入 = 菜单显示强度行、每次选择同时上报两半,且选择后不再关菜单(面板内导航,与成员配置卡片一致);不传 = 逐字节保持原来的纯模型控件,provider 设置卡片不受影响。
 - **Room 邀请对话框** 在模型草稿旁维护 `effort` 草稿(空 = 跟随 harness 默认),传给 picker,切换 provider 时一并重置,提交时为空则省略。legacy 纯输入框降级路径(无 broker 的 harness)保持只有模型——降级而不爆炸。
-- **Room 宿主** 把 `effort` 铺到 `model` 走过的每一处:`RoomInviteRequest` / `room/member-added` / `RoomMember` / `room/member-updated`(null 即清除)/ `RoomUpdateMemberRequest`、journal 回放折叠、邀请校验(空白 effort = `empty-text`)、updateMember 守卫(已启动成员报 `configuration-owned-by-core`;effort 算作一次更新)、`restoreMember`、`prepareMember`,以及首次派发的 facade `start` 调用。面向 agent 的 `room_command` 邀请与 `model` 一样接受 `effort`。
+- **Room 宿主** 把 `effort` 铺到 `model` 走过的每一处:`RoomInviteRequest` / `room/member-added` / `RoomMember` / `room/member-updated`(null 即清除)/ `RoomUpdateMemberRequest`、journal 回放折叠、邀请校验(空白 effort = `empty-text`)、updateMember 守卫(已启动成员报 `configuration-owned-by-core`;effort 算作一次更新)、`restoreMember`、`prepareMember`,以及首次派发的 facade `start` 调用。面向 agent 的 `room_command` 与 `room_invite` 邀请都与 `model` 一样接受 `effort`。
 
 编辑模式的归属不变:已启动成员的配置(模型与强度一样)归共享的成员配置卡片所有,它整体替换对话框自己的字段;对话框的 effort 草稿只为从未启动成员的日志意图存在,且编辑 diff 只在该成员仍无子会话时落日志。
 
@@ -30,4 +30,4 @@ Room 的邀请对话框能钉住成员的模型,却钉不了推理强度——�
 
 ## 测试
 
-`pnpm --filter @khorsheed/dsh-local-agent test`(picker 用例:effort prop 展开强度行、两半都上报、菜单保持打开)与 `pnpm --filter @khorsheed/dsh-room test`(service.host:invite/updateMember 的 effort 落日志、trim、null/空白清除、空白拒绝;dispatch.host:facade start 只在邀请带 effort 时带上它;members.client:共享 picker 的 effort 选择进入邀请请求)。
+`pnpm --filter @khorsheed/dsh-local-agent test`(picker 用例:effort prop 展开强度行、两半都上报、菜单保持打开)与 `pnpm --filter @khorsheed/dsh-room test`(service.host:invite/updateMember 的 effort 落日志、trim、null/空白清除、空白拒绝;dispatch.host:facade start 只在邀请带 effort 时带上它;members.client:共享 picker 的 effort 选择进入邀请请求;tool.host:`room_invite` 透出可选模型/强度,缺省时两者都不传、跟随 provider 默认)。
