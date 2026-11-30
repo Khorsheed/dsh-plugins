@@ -379,6 +379,27 @@ function normalizeFetch(value: unknown): ReaderEntryFetchRecord | undefined {
   }
 }
 
+/**
+ * The exact non-article the pre-2026-11-30 extractor cached for arXiv `/abs/`
+ * pages: it picked `#labstabs` instead of `blockquote.abstract`. Expiring only
+ * this whole-body match makes the ordinary stale-cache path fetch the abstract
+ * again; a real paper that merely mentions arXivLabs is left untouched.
+ */
+const ARXIV_LABS_PLACEHOLDER_TEXT = 'arXivLabs is a framework that allows collaborators to develop and share new arXiv features directly on our website. '
+  + 'Both individuals and organizations that work with arXivLabs have embraced and accepted our values of openness, community, excellence, and user data privacy. arXiv is committed to these values and only works with partners that adhere to them. '
+  + 'Have an idea for a project that will add value for arXiv\'s community? Learn more about arXivLabs.'
+
+function isArxivLabsPlaceholder(record: Record<string, unknown>): boolean {
+  if (typeof record.html !== 'string' || typeof record.url !== 'string') return false
+  if (!/^https?:\/\/(?:www\.)?arxiv\.org\/abs\//i.test(record.url)) return false
+  const text = record.html
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/\s+\./g, '.')
+    .trim()
+  return text === ARXIV_LABS_PLACEHOLDER_TEXT
+}
+
 /** One cached body, when it carries the fields that make it one. */
 function normalizeBody(value: unknown): ReaderEntryAnnotation['body'] {
   if (typeof value !== 'object' || value === null) return undefined
@@ -393,7 +414,9 @@ function normalizeBody(value: unknown): ReaderEntryAnnotation['body'] {
     ...(file === undefined ? {} : { file }),
     ...(typeof record.chars === 'number' && Number.isFinite(record.chars) ? { chars: record.chars } : {}),
     fetchedAt: typeof record.fetchedAt === 'string' ? record.fetchedAt : new Date(0).toISOString(),
-    expiresAt: typeof record.expiresAt === 'string' ? record.expiresAt : new Date(0).toISOString(),
+    expiresAt: isArxivLabsPlaceholder(record)
+      ? new Date(0).toISOString()
+      : (typeof record.expiresAt === 'string' ? record.expiresAt : new Date(0).toISOString()),
     url: typeof record.url === 'string' ? record.url : '',
     ...(record.truncated === true ? { truncated: true } : {}),
     // Without this the script-figure note survived exactly one read: the body is

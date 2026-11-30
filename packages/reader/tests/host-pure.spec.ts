@@ -146,6 +146,25 @@ describe('state document', () => {
     expect(doc.annotations.e?.failureCode).toBe('blocked')
   })
 
+  it('expires only the arXivLabs placeholder cached by the old abstract-page extractor', () => {
+    const labs = '<p>arXivLabs is a framework that allows collaborators to develop and share new arXiv features directly on our website.</p> '
+      + '<p>Both individuals and organizations that work with arXivLabs have embraced and accepted our values of openness, community, excellence, and user data privacy. arXiv is committed to these values and only works with partners that adhere to them.</p> '
+      + '<p>Have an idea for a project that will add value for arXiv\'s community? <a href="https://info.arxiv.org/labs/index.html"><strong>Learn more about arXivLabs</strong></a>.</p>'
+    const future = '2027-01-01T00:00:00.000Z'
+    const body = (html: string, url: string) => ({ html, fetchedAt: '2026-11-30T08:00:00.000Z', expiresAt: future, url })
+    const doc = normalizeStateDoc({
+      sources: [],
+      annotations: {
+        bad: { body: body(labs, 'https://arxiv.org/abs/2611.35539') },
+        paper: { body: body(`<p>The paper's actual abstract, which is long enough to be a cached body and deliberately mentions arXivLabs.</p>${labs}`, 'https://arxiv.org/abs/2611.35539') },
+        otherSite: { body: body(labs, 'https://example.com/abs/2611.35539') },
+      },
+    })
+    expect(doc.annotations?.bad?.body?.expiresAt).toBe('1970-01-01T00:00:00.000Z')
+    expect(doc.annotations?.paper?.body?.expiresAt).toBe(future)
+    expect(doc.annotations?.otherSite?.body?.expiresAt).toBe(future)
+  })
+
   it('drops sources that are not identifiable, keeps the rest', () => {
     const doc = normalizeStateDoc({
       version: 1,

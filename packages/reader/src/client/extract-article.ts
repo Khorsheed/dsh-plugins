@@ -102,6 +102,22 @@ const NOISE_SELECTORS: readonly string[] = ['#content_bottom_area', '#js_tags_pr
  */
 const ARTICLE_ROOTS: readonly string[] = ['#js_content']
 
+/** arXiv's bibliographic/arXivLabs panel, removed only on an `/abs/` page. */
+const ARXIV_LABS_SELECTOR = '#labstabs'
+/** The only paper prose on an arXiv `/abs/` page, selected only on that page. */
+const ARXIV_ABSTRACT_SELECTOR = '#abs blockquote.abstract'
+
+/** Whether this URL is arXiv's abstract page, not its full-text HTML or another host. */
+function isArxivAbstractPage(baseUrl: string): boolean {
+  try {
+    const url = new URL(baseUrl)
+    return (url.hostname.toLowerCase() === 'arxiv.org' || url.hostname.toLowerCase() === 'www.arxiv.org')
+      && url.pathname.startsWith('/abs/')
+  } catch {
+    return false
+  }
+}
+
 /** Below this much text a named root is not trusted (a lazy page not yet filled in). */
 const ARTICLE_ROOT_MIN_TEXT = 120
 
@@ -256,16 +272,19 @@ export function extractArticle(pageHtml: string, baseUrl: string): ExtractArticl
   // below removes the element it is computed from.
   const docTitle = doc.title ?? ''
 
+  const arxivAbstract = isArxivAbstractPage(baseUrl)
   // Strip the noise subtrees BEFORE scoring, so every candidate is measured on
   // the same terms (a sidebar full of links otherwise wins on raw text mass).
-  for (const node of Array.from(doc.querySelectorAll([...DROP_TAGS, ...DROP_STRIP_EXTRA, ...NOISE_SELECTORS].join(',')))) {
+  const noiseSelectors = arxivAbstract ? [...NOISE_SELECTORS, ARXIV_LABS_SELECTOR] : NOISE_SELECTORS
+  for (const node of Array.from(doc.querySelectorAll([...DROP_TAGS, ...DROP_STRIP_EXTRA, ...noiseSelectors].join(',')))) {
     node.remove()
   }
 
   settleMathJaxTwins(doc.body)
   settleListLabels(doc.body)
 
-  const named = ARTICLE_ROOTS
+  const articleRoots = arxivAbstract ? [...ARTICLE_ROOTS, ARXIV_ABSTRACT_SELECTOR] : ARTICLE_ROOTS
+  const named = articleRoots
     .map(selector => doc.querySelector(selector))
     .find((element): element is Element => element !== null && textLengthOf(element) >= ARTICLE_ROOT_MIN_TEXT)
   const scored = named === undefined ? scoreCandidates(doc) : { element: named, score: 0 }

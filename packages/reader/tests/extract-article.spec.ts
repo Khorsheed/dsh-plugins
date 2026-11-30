@@ -609,6 +609,43 @@ describe('embeds render inline, trackers stay dropped', () => {
   })
 })
 
+describe('arXiv abstract pages', () => {
+  const page = fixture('arxiv-abs.html')
+
+  it('takes the paper abstract, not the arXivLabs panel', () => {
+    const result = extractArticle(page, 'https://arxiv.org/abs/2611.35539')
+    expect(result.ok ? 'ok' : result.error).toBe('ok')
+    if (!result.ok) return
+    const text = textOf(result.html)
+    expect(text).toContain('A person who falls asleep usually wakes up')
+    expect(text).toContain('functional selfhood')
+    expect(text).not.toContain('arXivLabs is a framework')
+    expect(result.html.startsWith('A person who falls asleep')).toBe(true)
+  })
+
+  it('never falls back to arXivLabs when the abstract is too short to be a body', () => {
+    const labs = '<p>arXivLabs is a framework that allows collaborators to develop and share new arXiv features directly on our website.</p>'
+      + '<p>Both individuals and organizations that work with arXivLabs have embraced and accepted our values of openness, community, excellence, and user data privacy. arXiv is committed to these values and only works with partners that adhere to them.</p>'
+      + '<p>Have an idea for a project that will add value for arXiv\'s community? Learn more about arXivLabs.</p>'
+    const result = extractArticle(
+      `<html><body><main><div id="abs"><blockquote class="abstract mathjax">Too short.</blockquote></div><div id="labstabs">${labs}</div></main></body></html>`,
+      'https://arxiv.org/abs/2611.35539',
+    )
+    expect(result.ok).toBe(false)
+  })
+
+  it('applies the abstract rules only on arXiv /abs/ URLs', () => {
+    for (const baseUrl of ['https://arxiv.org/html/2611.35539v1', 'https://example.com/abs/2611.35539']) {
+      const result = extractArticle(page, baseUrl)
+      expect(result.ok ? 'ok' : result.error).toBe('ok')
+      if (!result.ok) continue
+      // The same DOM on another page keeps the generic extraction path: the
+      // arXiv-only root is not forced, and #labstabs is not stripped.
+      expect(textOf(result.html)).toContain('arXivLabs is a framework')
+    }
+  })
+})
+
 /**
  * MathML passthrough: arXiv's HTML papers (LaTeXML) carry formulas as
  * `<math alttext="…">`, and the pane's render target (Chromium ≥ 153) renders
