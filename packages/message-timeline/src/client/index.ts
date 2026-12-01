@@ -11,7 +11,8 @@
  * the projection is absent the panel reads the loaded window alone, paged
  * through the session conversation service, jumps through the official row
  * anchor attributes, and degrades to a hidden panel when those attributes
- * change — no official code is modified.
+ * change — no official code is modified. `deferToNative` (the default) hides
+ * this duplicate rail when that projection powers the official navigator.
  * @module @khorsheed/dsh-message-timeline/client
  */
 import type { Context } from '@deepseek-ai/cordis'
@@ -76,6 +77,7 @@ export function apply(ctx: Context, config?: Partial<TimelineConfig>): void {
       const binding = ctx.sessions.binding(sessionId)
       if (binding === undefined) throw new Error('message-timeline: session resolved no binding')
       return {
+        deferToNative: options.deferToNative,
         includeSteering: options.includeSteering,
         panelWidth: options.panelWidth,
         initialPages: options.initialPages,

@@ -8,9 +8,10 @@
  * position's tick in blue (the latest message until the tracker answers);
  * hovering or keyboard-focusing the panel reveals the row texts with the
  * blue row on top, and clicking a row jumps the transcript to that message.
- * On fine-pointer devices the panel is always on while the chat view shows;
+ * On fine-pointer devices the fallback panel is on while the chat view shows;
  * coarse-pointer devices hide it through CSS. The `enabled` config is the off
- * switch.
+ * switch. By default `deferToNative` yields to the official turn navigator
+ * whenever its turnOutline projection is present; false opts into both rails.
  *
  * The row list is whole-session from the moment the session opens: the host
  * `turnOutline` projection names every started turn, and the loaded chat
@@ -116,7 +117,7 @@ interface PendingJump {
  */
 export function TimelineRail({
   sessionId,
-  includeSteering, panelWidth, initialPages,
+  deferToNative, includeSteering, panelWidth, initialPages,
   loadOlder, loadThrough, jumpTo, useRail, t,
   ...standard
 }: TimelineRailProps) {
@@ -285,7 +286,7 @@ export function TimelineRail({
   // turn pushed it past the first page) renders no rows but must still pull
   // pages until one materializes — hence `active` splits from `visible`.
   const active = rail.chatView && rail.ready && rail.sessionId === sessionId
-  const visible = active && items.length > 0
+  const visible = active && items.length > 0 && (!deferToNative || outline === undefined)
 
   // The panel must never cover the message flow AT REST: its width is the
   // configured preferred width capped by the scrollport's left gutter — the

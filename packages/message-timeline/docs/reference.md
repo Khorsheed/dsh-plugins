@@ -6,7 +6,7 @@
 
 长对话里你说过的每句话，一眼看到、一点就跳回去。
 
-会话一长，想找回三条消息前提过的那个要求，就只能一路往上滚。这个插件在对话左缘放了一条时间轴：你说过的每句话占一行，带单行预览；平时它收成一排压淡的刻度，不占视线，鼠标一悬停才展开，点哪一行就把会话滚到哪一句。它只读会话、不发任何消息，模型完全无感。
+宿主 0.2.3-alpha.3 已在对话左缘提供轮次导航，本插件默认 `deferToNative: true`，不再叠加第二条轨道。设为 `false` 后可使用逐消息文字时间轴：每句话占一行，带单行预览；平时收成一排压淡的刻度，鼠标悬停展开，点哪一行就把会话滚到哪一句。它只读会话、不发任何消息，模型完全无感。
 
 <img src="https://raw.githubusercontent.com/Khorsheed/dsh-basic/main/docs/screenshots/message-timeline1.png" width="640" alt="对话左缘展开的消息时间轴：每行一条用户消息，点行即跳转到对应消息">
 
@@ -40,6 +40,7 @@ dsh plugin --profile web remove @khorsheed/dsh-message-timeline
 | 字段 | 默认 | 含义 |
 | --- | --- | --- |
 | `enabled` | `true` | 总开关；false 时面板完全不渲染。 |
+| `deferToNative` | `true` | 宿主提供 `turnOutline` 时让给官方轮次导航，不再叠加第二条轨道；设为 `false` 可保留本插件的逐消息文字列表。 |
 | `includeSteering` | `true` | 回合中插入的用户消息（steering）是否也算行。 |
 | `panelWidth` | `360` | 面板宽度（px，限 120–640）；窄列自动收缩，左缘沟槽放不下时退为刻度条；触屏设备不显示面板。 |
 | `initialPages` | `5` | 窗口分页兜底路径下，面板打开时预取的历史页数（每页 50 条事件；限 1–20）。宿主提供 turnOutline 投影时列表一次到位，此配置不生效。 |

@@ -6,7 +6,7 @@ English | [中文](reference.md)
 
 Every message you sent in a long conversation — visible at a glance, one click to jump back.
 
-Once a session gets long, finding that requirement you mentioned three messages ago means scrolling up forever. This plugin parks a timeline on the chat's left edge: one row per message you sent, with a one-line preview. At rest it's just a strip of dimmed ticks that stays out of the way; hover to expand it, and clicking a row scrolls the transcript straight to that message. It only reads the session and never sends anything — the model doesn't notice it at all.
+Host 0.2.3-alpha.3 supplies a native turn navigator in the conversation's left gutter. This plugin defaults to `deferToNative: true` and does not stack a second rail. Set it to `false` for the community per-message text timeline: one row and preview per message, faint ticks at rest, text on hover, and click-to-scroll navigation. It only reads the session and never sends anything — the model doesn't notice it at all.
 
 <img src="https://raw.githubusercontent.com/Khorsheed/dsh-basic/main/docs/screenshots/message-timeline1.png" width="640" alt="the expanded message timeline on the chat's left edge: one row per user message, click a row to jump to it">
 
@@ -40,6 +40,7 @@ dsh plugin --profile web remove @khorsheed/dsh-message-timeline
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `enabled` | `true` | Master switch; false hides the panel entirely. |
+| `deferToNative` | `true` | Yield to the official turn navigator when `turnOutline` is available instead of stacking a second rail. Set `false` to keep this plugin's per-message text list. |
 | `includeSteering` | `true` | Count steering messages (user text admitted mid-turn) as rows. |
 | `panelWidth` | `360` | Panel width in px (clamped 120–640); shrinks to fit a narrow column and degrades to a tick strip when the gutter is too small; hidden on touch devices. |
 | `initialPages` | `5` | Window-paging fallback only: history pages (50 events each) prefetched on open (clamped 1–20). When the host serves the turnOutline projection the list starts whole and this does nothing. |

@@ -32,7 +32,7 @@
     },
     "compat": {
       "minHost": "0.2.3-alpha.3",
-      "notes": "React 19 and this member set require host 0.2.3-alpha.3. Whole-session list relies on the host turnOutline projection (dsh-session-turn-outline, mounted by the official web bundle since 0.1.2-alpha.3 — below the minHost floor); assemblies without the unit degrade to window paging (prefetch on open plus panel-top loadOlder), fully functional but the first message appears only once paged in.",
+      "notes": "React 19 and this member set require host 0.2.3-alpha.3. The native turn navigator owns the rail by default; deferToNative: false explicitly restores the community text list. Whole-session list relies on the host turnOutline projection (dsh-session-turn-outline, mounted by the official web bundle since 0.1.2-alpha.3 — below the minHost floor); assemblies without the unit degrade to window paging (prefetch on open plus panel-top loadOlder), fully functional but the first message appears only once paged in.",
       "verifiedHost": "0.2.3-alpha.3"
     }
   },

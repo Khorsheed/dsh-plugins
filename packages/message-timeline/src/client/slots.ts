@@ -52,6 +52,8 @@ export interface TimelineRailState {
 
 /** Injected action face of the header-utilities entry. */
 export interface TimelineRailInjected {
+  /** Whether the native turn navigator supersedes this rail. */
+  deferToNative: boolean
   /** Whether steering messages count as rows (config). */
   includeSteering: boolean
   /** Timeline panel width in px (config). */

@@ -724,6 +724,18 @@ describe('the turnOutline projection', () => {
     return items().map(el => el.getAttribute('data-item-key')!)
   }
 
+  it('defers to the native turn navigator supplied by the same projection', () => {
+    const { loadOlder, loadThrough } = renderRail({
+      deferToNative: true,
+      useProjection,
+      useChat: bindSnapshotSelector(tailWindow()),
+      useSession: bindSnapshotSelector(createSnapshotStore(sessionSnapshot({ hasMore: true }))),
+    })
+    expect(document.body.querySelector('[data-timeline-panel]')).toBeNull()
+    expect(loadOlder).not.toHaveBeenCalled()
+    expect(loadThrough).not.toHaveBeenCalled()
+  })
+
   it('lists every turn from the outline without paging history', () => {
     const sessionStore = createSnapshotStore(sessionSnapshot({ hasMore: true }))
     const { loadOlder } = renderRail({

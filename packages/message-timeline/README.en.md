@@ -2,9 +2,9 @@
 
 English | [中文](README.md)
 
-Every message you sent in a long conversation, visible at a glance and one click away.
+Jump back through a long conversation with DSH's native turn navigator, or opt into this plugin's per-message text timeline.
 
-Once a session gets long, finding that request you made earlier means scrolling all the way up. With Message Timeline, a thin rail appears on the left of the conversation: one tick per message you sent, faded so it stays out of the way. Hover it and it opens into one-line previews; click a line and the conversation scrolls right to it.
+The plugin no longer stacks a second rail over the native navigator. Set `deferToNative` to `false` to show its faded ticks on the left of the conversation. Hover to reveal one-line previews, and click a line to scroll directly to that message.
 
 <img src="https://raw.githubusercontent.com/Khorsheed/dsh-basic/main/docs/screenshots/message-timeline1.png" width="560" alt="the message timeline expanded on the conversation's left edge: one row per user message; click a row to jump to it">
 
@@ -42,6 +42,6 @@ Needs DSH 0.2.3-alpha.3 or later; verified on 0.2.3-alpha.3.
 
 ## For developers
 
-- Where rows come from, how jumping works, the config fields (`enabled`, `includeSteering`, `panelWidth`, `initialPages`), page probes and degradation, and the internals are in the [full reference](https://github.com/Khorsheed/dsh-plugins/blob/main/packages/message-timeline/docs/reference.en.md).
+- Where rows come from, how jumping works, the config fields (`enabled`, `deferToNative`, `includeSteering`, `panelWidth`, `initialPages`), page probes and degradation, and the internals are in the [full reference](https://github.com/Khorsheed/dsh-plugins/blob/main/packages/message-timeline/docs/reference.en.md).
 - Entry points: `src/client/index.ts` (the plugin body), `src/client/rail-tracker.ts` (the only place that touches the page structure). Standalone install: `dsh plugin --profile web add @khorsheed/dsh-message-timeline`.
 - Part of [dsh-plugins](https://github.com/Khorsheed/dsh-plugins); open issues and contributions there. Changes: [CHANGELOG.md](CHANGELOG.md).

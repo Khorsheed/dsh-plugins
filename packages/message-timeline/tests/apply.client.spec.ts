@@ -67,6 +67,7 @@ describe('message-timeline apply', () => {
 
     const entry = slots.entries('conversation.session.header.utilities')[0]!
     const face = (entry.inject as unknown as (sessionId: string) => TimelineRailInjected)('s1')
+    expect(face.deferToNative).toBe(true)
     expect(face.includeSteering).toBe(true)
     expect(face.panelWidth).toBe(360)
     expect(face.initialPages).toBe(5)

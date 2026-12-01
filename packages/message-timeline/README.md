@@ -2,9 +2,9 @@
 
 [English](README.en.md) | 中文
 
-长对话里你说过的每句话，一眼看到、一点就跳回去。
+长对话里想回到前面的要求，新版 DSH 默认使用官方轮次导航；需要逐条文字预览时，也可以启用本插件的时间轴。
 
-会话一长，想找回前面提过的那个要求，只能一路往上滚。装上消息时间轴，对话左边多一条细细的刻度：你说过的每句话占一格，平时压得很淡、不挡视线；鼠标移上去就展开成一行行预览，点哪一行，会话就滚到哪一句。
+本插件默认不再与官方轮次导航叠加。需要每句话一行的文字时间轴时，可将 `deferToNative` 设为 `false`：对话左边会出现一排压淡的刻度，鼠标移上去展开成一行行预览，点哪一行，会话就滚到哪一句。
 
 <img src="https://raw.githubusercontent.com/Khorsheed/dsh-basic/main/docs/screenshots/message-timeline1.png" width="560" alt="对话左缘展开的消息时间轴：每行一条用户消息，点行即跳转到对应消息">
 
@@ -42,6 +42,6 @@
 
 ## 给开发者
 
-- 行从哪来、怎么跳转、配置项（`enabled`、`includeSteering`、`panelWidth`、`initialPages`）、界面探针与降级、实现原理，都在[完整参考](https://github.com/Khorsheed/dsh-plugins/blob/main/packages/message-timeline/docs/reference.md)里。
+- 行从哪来、怎么跳转、配置项（`enabled`、`deferToNative`、`includeSteering`、`panelWidth`、`initialPages`）、界面探针与降级、实现原理，都在[完整参考](https://github.com/Khorsheed/dsh-plugins/blob/main/packages/message-timeline/docs/reference.md)里。
 - 入口：`src/client/index.ts`（插件主体）、`src/client/rail-tracker.ts`（唯一接触页面结构的地方）。也可以单独安装：`dsh plugin --profile web add @khorsheed/dsh-message-timeline`。
 - 隶属 [dsh-plugins](https://github.com/Khorsheed/dsh-plugins)，问题与贡献请到该仓库；变更见 [CHANGELOG.md](CHANGELOG.md)。

@@ -10,6 +10,8 @@
 export interface TimelineConfig {
   /** Master switch: false hides the toggle and the rail entirely. */
   enabled: boolean
+  /** Yield to the native turn navigator when its turnOutline projection is present. */
+  deferToNative: boolean
   /** Count steering messages (user text admitted mid-turn) as rows. */
   includeSteering: boolean
   /**
@@ -51,6 +53,7 @@ function clamp(value: number, min: number, max: number): number {
 export function resolveConfig(config: Partial<TimelineConfig> | undefined): TimelineConfig {
   return {
     enabled: config?.enabled ?? true,
+    deferToNative: config?.deferToNative ?? true,
     includeSteering: config?.includeSteering ?? true,
     panelWidth: clamp(config?.panelWidth ?? 360, PANEL_WIDTH_MIN, PANEL_WIDTH_MAX),
     initialPages: clamp(config?.initialPages ?? 5, INITIAL_PAGES_MIN, INITIAL_PAGES_MAX),
