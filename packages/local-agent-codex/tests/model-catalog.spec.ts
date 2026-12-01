@@ -213,13 +213,15 @@ describe('codex model catalog: the endpoint is the vocabulary', () => {
     expect(directory.reason).toContain('rejected the credential (HTTP 401)')
   })
 
-  it('another HTTP status reads as "serves no model list"; a foreign shape as unparseable; zero as empty', async () => {
+  it('a server error keeps native effort metadata with an explicit partial-directory warning', async () => {
     const http = mount({
       credential: { apiKey: 'sk-test' },
       fetch: (async () => ({ ok: false, status: 500, text: async () => 'oops' })),
     })
-    expect((await http.catalog.refresh(http.homeDir)).length).toBe(0)
-    expect(http.catalog.directory(http.homeDir).reason).toContain('does not serve a model list (HTTP 500)')
+    expect((await http.catalog.refresh(http.homeDir)).length).toBeGreaterThan(0)
+    expect(http.catalog.directory(http.homeDir)).toMatchObject({ status: 'unsupported', complete: false })
+    expect(http.catalog.directory(http.homeDir).reason).toContain('temporarily unavailable (HTTP 500)')
+    expect(http.catalog.directory(http.homeDir).entries.find(entry => entry.value === 'gpt-5.6-sol')?.reasoning?.options).toHaveLength(1)
     const malformed = mount({
       credential: { apiKey: 'sk-test' },
       fetch: (async () => ({ ok: true, status: 200, text: async () => '<html>' })),

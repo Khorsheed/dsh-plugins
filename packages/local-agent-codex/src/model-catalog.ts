@@ -185,6 +185,9 @@ export class CodexModelCatalog {
       if (result.status === 401 || result.status === 403) {
         return unsupported(`The endpoint rejected the credential (HTTP ${String(result.status)}) — the list loads once a valid key is saved`)
       }
+      if (result.status >= 500 && native !== undefined) {
+        return { ...native, complete: false, unsupported: true, reason: `The endpoint model list is temporarily unavailable (HTTP ${String(result.status)}); showing native metadata only` }
+      }
       return unsupported(`The endpoint does not serve a model list (HTTP ${String(result.status)})`)
     }
     if (result.models.length === 0) return unsupported('The endpoint serves no models')
