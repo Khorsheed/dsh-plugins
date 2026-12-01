@@ -700,7 +700,9 @@ export function registerBrowserHandoff(ctx: Context, stateDir: string): void {
       },
       applicationReady: applicationReadyProbe(webCtx),
     })
-    webCtx.effect(() => webServer.register({ kind: 'exact', path: BROWSER_HANDOFF_ROUTE, handler }), 'ankh-guard: browser handoff route')
+    webCtx.effect(() => webServer.register({ kind: 'exact', path: BROWSER_HANDOFF_ROUTE, handler: async (req, res) => {
+      try { await handler(req, res) } catch (error) { console.error(`ankh-guard: browser handoff failed: ${error instanceof Error ? error.stack ?? error.message : String(error)}`) }
+    } }), 'ankh-guard: browser handoff route')
   })
 }
 
