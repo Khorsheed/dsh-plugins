@@ -320,7 +320,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     },
   )
 
-  // In a room, a member's game_open writes a room/desk-opened event into the
+  // In a room, a member's game_open writes a plugin:room/desk-opened record into the
   // ROOM (../desk.ts): its row tells the room who opened which project. The
   // coordinator's, seen arriving, opens the game tab on it (the room session
   // is already bound host-side); a member's only offers 打开 →, which binds

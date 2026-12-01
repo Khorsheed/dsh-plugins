@@ -10,19 +10,19 @@
  *   `game_open` binds the room session (the room's sidebar follows);
  * - a member reads its own binding first and falls back to the room's, and
  *   its `game_open` binds only its own session;
- * - either way the room hears of it through a `room/desk-opened` event
+ * - either way the room hears of it through a `plugin:room/desk-opened` record
  *   (owner `@khorsheed/dsh-game`) the game client renders, and of what it
  *   then wrote (a version published, variants offered) through a
- *   `room/desk-wrote` event, which refreshes the room's game tab. The event type is
- *   room's vocabulary — only room makes the host accept it in a log — so it is
- *   written untyped, and never under a type of this package's own.
+ *   `plugin:room/desk-wrote` record, which refreshes the room's game tab. The
+ *   records use room's established payload vocabulary through the host's
+ *   ignorable plugin-record boundary.
  *
  * Execution stays the member's: every write's fence and workspace is its own
  * session. No mark (any session outside a room, the room's own agent) =
  * exactly the single-session behavior.
  * @module @khorsheed/dsh-game/desk
  */
-import type { Session } from '@deepseek-ai/dsh-session'
+import { appendPluginRecord, type Session } from '@deepseek-ai/dsh-session'
 
 /** The desk mark's key on a member's stand-in agent (local-agent's preset tool host). */
 const DESK = Symbol.for('dsh.agent.desk')
@@ -81,6 +81,13 @@ export interface GameDeskWrote {
   readonly data: GameDeskWroteData
 }
 
+declare module '@deepseek-ai/dsh-session' {
+  interface PluginRecordMap {
+    'plugin:room/desk-opened': GameDeskOpened
+    'plugin:room/desk-wrote': GameDeskWrote
+  }
+}
+
 /**
  * The calling agent's desk, when it is a room member that has one.
  * @param agent - the tool call's agent.
@@ -119,9 +126,7 @@ export function announceDeskOpen(desk: GameDesk, opened: GameDeskOpenedData): vo
     data: opened,
   }
   try {
-    // Untyped on purpose: `room/desk-opened` belongs to the room package, which this one does not depend on.
-    const written = (desk.session.append as unknown as (type: string, data: unknown) => unknown).call(desk.session, 'room/desk-opened', event)
-    if (written instanceof Promise) written.catch(() => {})
+    appendPluginRecord(desk.session, 'plugin:room/desk-opened', event)
   } catch {
     // A closed or read-only room: the binding itself already moved.
   }
@@ -141,9 +146,7 @@ export function announceDeskWrite(desk: GameDesk, wrote: GameDeskWroteData): voi
     data: wrote,
   }
   try {
-    // Untyped on purpose: `room/desk-wrote` belongs to the room package, which this one does not depend on.
-    const written = (desk.session.append as unknown as (type: string, data: unknown) => unknown).call(desk.session, 'room/desk-wrote', event)
-    if (written instanceof Promise) written.catch(() => {})
+    appendPluginRecord(desk.session, 'plugin:room/desk-wrote', event)
   } catch {
     // A closed or read-only room: the write itself already landed.
   }

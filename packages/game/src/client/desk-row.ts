@@ -1,7 +1,7 @@
 /**
  * The room's record of a game project a member opened there: the
- * conversation Definition claiming room's `room/desk-opened` with this
- * package as owner (written into the ROOM session by `game_open` when a room
+ * conversation Definition claiming room's legacy `room/desk-opened` event or
+ * its `plugin:room/desk-opened` record with this package as owner (written into the ROOM session by `game_open` when a room
  * member switches, adopts or creates — `../desk.ts`) into one chat node, and
  * the follow rule its row applies.
  *
@@ -41,6 +41,11 @@ interface EventLike {
   readonly seq: number
   readonly time: number
   readonly data?: unknown
+  readonly ignorable?: true
+}
+
+function isDeskEvent(event: EventLike, type: 'room/desk-opened' | 'room/desk-wrote'): boolean {
+  return event.type === type || event.type === `plugin:${type}` && event.ignorable === true
 }
 
 interface ContextLike {
@@ -52,10 +57,10 @@ interface ContextLike {
 
 /**
  * The event's data as the row reads it, or null when it is not this
- * package's `room/desk-opened` or its shape cannot be vouched for.
+ * package's desk-open record (or a legacy event), or its shape cannot be vouched for.
  */
 export function deskRowOf(event: EventLike): DeskRowData | null {
-  if (event.type !== 'room/desk-opened') return null
+  if (!isDeskEvent(event, 'room/desk-opened')) return null
   const outer = event.data as { owner?: unknown; data?: unknown; member?: unknown; role?: unknown; runId?: unknown } | undefined
   if (outer?.owner !== DESK_OWNER) return null
   const fields = outer.data as Partial<{ projectId: unknown; title: unknown; created: unknown }> | undefined
@@ -129,7 +134,7 @@ export interface DeskWroteData {
 
 /** The write's data as the line reads it, or null when it is not this package's `room/desk-wrote`. */
 export function deskWroteOf(event: EventLike): DeskWroteData | null {
-  if (event.type !== 'room/desk-wrote') return null
+  if (!isDeskEvent(event, 'room/desk-wrote')) return null
   const outer = event.data as { owner?: unknown; member?: unknown; role?: unknown; runId?: unknown; data?: { projectId?: unknown; what?: unknown; place?: unknown; label?: unknown } } | undefined
   const data = outer?.data
   if (outer?.owner !== DESK_OWNER || typeof data?.projectId !== 'string') return null
@@ -181,7 +186,7 @@ export const deskWroteDefinition = {
  * @param kind - the tab kind the place belongs to.
  * @param event - one appended session event.
  */
-export function deskDestinationsOf(kind: string, event: { readonly type: string; readonly seq?: number; readonly time?: number; readonly data?: unknown }): Array<{
+export function deskDestinationsOf(kind: string, event: { readonly type: string; readonly seq?: number; readonly time?: number; readonly data?: unknown; readonly ignorable?: true }): Array<{
   destination: { id: string; kind: string; params: Record<string, unknown>; label: string }
   role: 'coordinator' | 'member'
 }> {
