@@ -8,9 +8,12 @@ Status: implemented
 
 最后一项有两种形状。`journalCore` 根本不回放回复；第二次续跑又把中间的人工续跑消息当作报告源，而报告门不能接受这种来源。第一个自动继续故障还暴露了时间基准问题：`ROOM_MODULE_LOADED_AT` 不是宿主启动时间。切换期间，旧进程可能在新宿主启动后、room 模块加载前才写下打断边，使这条边被误判为陈旧。
 
+首次生产部署又暴露了另一个误判来源。组合预检使用生产 `homesRoot` 启动 local-agent，短命预检进程因此轮换 `.host-process.json`，把自己写成所谓的上一宿主。真实宿主里仍在运行的轮次开始得比这次预检早，于是即使安装了修复后的 room，也仍被当成历史轮次，退回人工续跑。
+
 ## Decision
 
 - **有真实进程记录时使用宿主实际启动时间。** `DispatchEngine.view` 从 `localAgent.hostProcesses().current.startedAt` 投影 `RestartFacts.bootedAt`；没有核心或该读取口时才退回 room 模块加载时间。与上一进程启动时间的比较仍会把更早的轮次标为 stale，2026-11-06 事故的护栏保留。
+- **预检绝不拥有生产成员状态。** `composePreflightPatches` 把 local-agent 的 `homesRoot` 换成独立临时目录，与早已隔离的 ankh-guard `stateDir` 一致。整棵插件树仍真实 apply / dispose，但 dry-run 不能轮换生产进程记录或恢复真实成员账本。
 - **每一个新轮次都有自己最多一次的自动继续机会。** 普通轮次与正式目标尝试都移除 `again` 护栏。自动续跑再被之后的重启打断时，它是新的一轮，在同一开关下也自动继续一次。`self-restart`、队列暂停、房间暂停与 stale 护栏保留，设置仍可关闭。
 - **冷结算补回已记录的回复。** `journalCore` 读取成员的执行记录，只取该执行显式 turn 范围内的 assistant 消息。live 会话与冷持久化读取统一经过 `roomEventOf` 归一化。恢复把非空回复补成一条 `room/speech`，再写投递与运行结局，不重跑执行，也不拿其他轮次的文本；重复恢复不会重复补回复。成员日志无法提供回复时，结局仍正常结算，但不捏造文本。
 - **回报沿续跑链找到可报告的源头。** 多次续跑沿 `continues` 回到最初带 `replyTo` 的协调者／成员投递，以最新续跑轮为 `reportFor`，经那条源投递回报。中间的人工续跑不再让接收人查询或报告门断链。
@@ -19,6 +22,7 @@ Status: implemented
 
 - **保留 `again` 作为崩溃循环护栏。** 否决：它保证短时间两次重启就会停住成员，而记录发起人的 self-restart 护栏已经处理成员自己请求重启的情况。人仍可停止工作或关闭设置；反复启动失败由 watchdog 处理。
 - **连 stale 规则一起删除。** 否决：那会重新打开数周前的轮次在后续部署中被唤醒的事故。这里只修正启动时间的取法，上一进程的 stale 判断不变。
+- **预检继续使用生产 home，room 特判预检 pid。** 否决：dry-run 早已隔离 ankh-guard 的写入，而 local-agent 除进程记录外还拥有多份耐久事实。在组合边界隔离整个 `homesRoot` 才能消除副作用，而不是让 room 学会识别某一种进程形状。
 - **把回复复制进核心账本，或直接读成员最后一条 assistant 消息。** 否决：成员日志已经拥有这份事实，最后一条消息还可能属于另一个执行。恢复只从该执行记录的 turn 范围取文本，不向核心账本复制第二份。
 
 ## Consequences
@@ -33,6 +37,7 @@ Status: implemented
 - `packages/room/tests/real-core.host.spec.ts`：真实核心的两次重启分别自动继续自己的新轮次；冷房间从持久化成员日志补回核心已结算的回复，不新增执行。
 - `packages/room/tests/restart-recovery.host.spec.ts`：第二次续跑经核心恢复后，通过可报告祖先仍回报给原协调者；正式目标在第二次打断后继续运行。
 - `packages/room/tests/restart-continue.client.spec.tsx` 与 `plan.host.spec.ts`：其余护栏不变，连续续跑保持自动。
+- `packages/ankh-guard/tests/preflight-drift.spec.ts`：local-agent 的 dry-run `homesRoot` 位于临时目录，且不同于生产成员 home；ankh-guard build 与全部测试 lane（supervise、lifecycle/drift、self-unit、pure、self-process）通过。
 - Node 24.22.3 下的完整包门禁：room build 通过，66 个测试文件 / 788 项测试全部通过；`check:plugins` 检查 49 个包通过，1019 个翻译配对与 967 篇 Agent Note 的格式／分类检查通过。
 
 ## Related
