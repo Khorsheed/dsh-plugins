@@ -99,6 +99,9 @@ export type FilePreviewKey =
   | 'local.binary'
   | 'local.noSelection'
   | 'local.tooLarge'
+  | 'local.loadFull'
+  | 'local.loadingFull'
+  | 'local.fullTooLarge'
   | 'local.unreadable'
   | 'search.hit'
   | 'search.next'
@@ -211,7 +214,10 @@ export const zh: Record<FilePreviewKey, string> = {
   'detail.views': '视图',
   'local.binary': '二进制文件，无法预览文本',
   'local.noSelection': '选择一个文件预览内容',
-  'local.tooLarge': '文件过大，未载入预览',
+  'local.tooLarge': '文件过大，未自动载入预览',
+  'local.loadFull': '完整加载',
+  'local.loadingFull': '正在完整加载…',
+  'local.fullTooLarge': '仍超过完整加载上限，请在 IDE 中打开',
   'local.unreadable': '无法读取该文件',
   'search.hit': '匹配 {current}/{total}',
   'search.next': '下一个匹配',
@@ -318,7 +324,10 @@ export const en: Record<FilePreviewKey, string> = {
   'detail.views': 'Views',
   'local.binary': 'Binary file — text preview unavailable',
   'local.noSelection': 'Select a file to preview',
-  'local.tooLarge': 'File too large — not loaded into preview',
+  'local.tooLarge': 'File too large — not loaded automatically',
+  'local.loadFull': 'Load complete file',
+  'local.loadingFull': 'Loading complete file…',
+  'local.fullTooLarge': 'Still above the complete-read limit. Open it in an IDE.',
   'local.unreadable': 'This file could not be read',
   'search.hit': 'Match {current}/{total}',
   'search.next': 'Next match',

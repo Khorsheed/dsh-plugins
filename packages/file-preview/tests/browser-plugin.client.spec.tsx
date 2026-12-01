@@ -46,6 +46,14 @@ async function bench(opts: { host?: boolean; turnTailKind?: 'list' | 'chain'; of
     calls.push({ method: 'read', args })
     return { ok: true, value: { kind: 'text', path: 'docs/a.md', content: '# a', truncated: false } }
   })
+  const readFull = vi.fn(async (...args: unknown[]) => {
+    calls.push({ method: 'readFull', args })
+    return { ok: true, value: { kind: 'text', path: 'game.html', content: '<html></html>', truncated: false } }
+  })
+  const write = vi.fn(async (...args: unknown[]) => {
+    calls.push({ method: 'write', args })
+    return { ok: true, value: { ok: true } }
+  })
   const turnFiles = vi.fn(async (...args: unknown[]) => {
     calls.push({ method: 'turnFiles', args })
     return { ok: true, value: { asOfSeq: 0, turns: [] } }
@@ -76,7 +84,7 @@ async function bench(opts: { host?: boolean; turnTailKind?: 'list' | 'chain'; of
     host = new FilePreviewService(ctx, { captureBashWrites: false })
     ctx.provide('remote.filePreview', {
       capabilities: () => Promise.resolve({ ok: true, value: host!.capabilities() }),
-      list, read, turnFiles, reveal, openExternal,
+      list, read, readFull, write, turnFiles, reveal, openExternal,
     })
   }
   ctx.provide('locale', new LocaleRuntime(ctx))
@@ -269,6 +277,21 @@ describe('file-preview browser plugin', () => {
     expect(b.calls).toEqual([
       { method: 'list', args: ['s1'] },
       { method: 'turnFiles', args: ['s1'] },
+    ])
+    await b.fiber.dispose()
+  })
+
+  it('routes explicit full reads and saves through their own Remote methods', async () => {
+    const b = await bench()
+    const { injected } = tabApi(b)
+    if (injected === undefined) throw new Error('tab inject missing')
+    await injected.readFile(sid('s1'), 'game.html')
+    await injected.readFullFile(sid('s1'), 'game.html')
+    await injected.writeFile(sid('s1'), 'game.html', '<html>new</html>', '<html>old</html>')
+    expect(b.calls).toEqual([
+      { method: 'read', args: ['s1', 'game.html'] },
+      { method: 'readFull', args: ['s1', 'game.html'] },
+      { method: 'write', args: ['s1', 'game.html', '<html>new</html>', '<html>old</html>'] },
     ])
     await b.fiber.dispose()
   })

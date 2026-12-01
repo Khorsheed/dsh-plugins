@@ -89,6 +89,8 @@ export interface FilePreviewConfig {
    * wider cap (default 4 MiB) while every other text read keeps
    * `maxReadBytes`. */
   readonly htmlMaxReadBytes?: number
+  /** Byte cap for an explicitly requested complete text read and for editing (default 16 MiB). */
+  readonly fullMaxReadBytes?: number
   /** Byte cap for an image the preview serves (default 16 MiB): images ride
    * the byte channel, not the text read, so screenshots well past
    * `maxReadBytes` still display. */

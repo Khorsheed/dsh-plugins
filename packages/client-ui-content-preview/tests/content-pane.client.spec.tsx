@@ -367,6 +367,31 @@ describe('ContentPane edit mode', () => {
     expect(screen.queryByRole('button', { name: 'action.edit' })).toBeNull()
   })
 
+  it('loads an oversized file only on request, then permits editing the complete read', async () => {
+    let finish: ((loaded: boolean) => void) | undefined
+    const onLoadFull = vi.fn(() => new Promise<boolean>((resolve) => { finish = resolve }))
+    const onSave = vi.fn(async () => ({ ok: true as const }))
+    const props = { sessionId: 'sess-1', loading: false, error: null, labels, t, onLoadFull, onSave }
+    const view = render(<ContentPane {...props} path="/w/game.html" read={{ kind: 'too-large', path: '/w/game.html', size: 6_962_354 }} />)
+    expect(screen.queryByRole('button', { name: 'action.edit' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'local.loadFull' }))
+    expect(screen.getByRole('button', { name: 'local.loadingFull' })).toHaveProperty('disabled', true)
+    expect(onLoadFull).toHaveBeenCalledOnce()
+    await act(async () => { finish?.(true) })
+    view.rerender(<ContentPane {...props} path="/w/game.html" read={read('<html>complete</html>', '/w/game.html')} />)
+    expect(screen.getByRole('button', { name: 'action.edit' })).toBeTruthy()
+  })
+
+  it('does not repeatedly load a file that still exceeds the complete-read cap', async () => {
+    const onLoadFull = vi.fn(async () => false)
+    mount({ kind: 'too-large', path: '/w/game.html', size: 20_000_000 }, { onLoadFull })
+    fireEvent.click(screen.getByRole('button', { name: 'local.loadFull' }))
+    await act(async () => {})
+    expect(screen.getByText('local.fullTooLarge')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'local.loadFull' })).toBeNull()
+    expect(onLoadFull).toHaveBeenCalledOnce()
+  })
+
   it('edits on the source face, previews the draft, and saves with the original as base', async () => {
     const onSave = vi.fn(async () => ({ ok: true as const }))
     mount(read('# Old\n', '/w/save.md'), { onSave })

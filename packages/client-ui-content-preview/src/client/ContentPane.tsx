@@ -34,7 +34,7 @@
  * @module @khorsheed/dsh-client-ui-content-preview
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { CodeBlock } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, CodeBlock } from '@deepseek-ai/dsh-client-ui-primitives'
 import { PanelHeader, UnderlineTabs, useAdaptiveSplitBack, usePanelCompact, usePanelCompactContext, type PanelAction } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import { IconCheckOutlineMedium, IconCodeOutlineMedium, IconCopyOutlineMedium, IconEditOutlineMedium, IconFolderOpenOutlineMedium, IconRefreshOutlineMedium, IconSearchOutlineMedium } from './icons.tsx'
 import type { ContentPaneProps, PreviewTranslator, PreviewRead, PreviewView, SaveOutcome } from './contract.ts'
@@ -269,7 +269,7 @@ function PreviewBody(props: {
 export function ContentPane(props: ContentPaneProps): ReactNode {
   const {
     path, read, loading, error, sessionId, displayPath, chrome, labels, t,
-    onCopyPath, onReload, onSave, resolveImage, onOpenFile, onBack, diffView, view, onViewChange, imageView, notice, embedded = false,
+    onCopyPath, onReload, onSave, onLoadFull, resolveImage, onOpenFile, onBack, diffView, view, onViewChange, imageView, notice, embedded = false,
   } = props
 
   // HTML source ⇄ render ⇄ scripted; the sandboxed static render is default.
@@ -421,6 +421,19 @@ export function ContentPane(props: ContentPaneProps): ReactNode {
     const saved = scrollMemory.get(diffMemKey)
     if (saved !== undefined) el.scrollTop = saved
   }, [diffMemKey, diffFace, read])
+
+  const [fullLoad, setFullLoad] = useState<{ key: string; pending: boolean; unavailable: boolean } | null>(null)
+  const fullLoading = fullLoad?.key === memKey && fullLoad.pending
+  const fullUnavailable = fullLoad?.key === memKey && fullLoad.unavailable
+  const loadFull = (): void => {
+    if (onLoadFull === undefined || fullLoading) return
+    const key = memKey
+    setFullLoad({ key, pending: true, unavailable: false })
+    void onLoadFull().then(
+      loaded => { setFullLoad(current => current?.key === key ? { key, pending: false, unavailable: !loaded } : current) },
+      () => { setFullLoad(current => current?.key === key ? { key, pending: false, unavailable: true } : current) },
+    )
+  }
 
   if (path === '') {
     return <div className={css.placeholder}>{t('detail.noSelection')}</div>
@@ -725,6 +738,13 @@ export function ContentPane(props: ContentPaneProps): ReactNode {
         </div>
       )}
       {notice !== undefined && <div className={css.notice}>{notice}</div>}
+      {read?.kind === 'too-large' && onLoadFull !== undefined && (
+        <div className={css.notice} {...searchSkip}>
+          {fullUnavailable
+            ? t('local.fullTooLarge')
+            : <Button variant="outline" disabled={fullLoading} onClick={loadFull}>{fullLoading ? t('local.loadingFull') : t('local.loadFull')}</Button>}
+        </div>
+      )}
       {!diffActive && editBar}
       {html && scriptConfirm && content !== null && (
         <div className={css.scriptConfirm} role="alertdialog">

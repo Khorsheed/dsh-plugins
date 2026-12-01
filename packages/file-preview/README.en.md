@@ -36,7 +36,7 @@ It also comes with 基础体验 (the basic suite, `@khorsheed/dsh-basic`). Once 
 ## Known limitations
 
 - It lists only the files the current session touched; to browse any folder on your machine, use the Files plugin.
-- On a phone it is view-only; images, non-UTF-8 files and very large files can't be edited either.
+- On a phone it is view-only; images and non-UTF-8 files can't be edited. Files above the automatic preview cap can be loaded explicitly with “Load complete file”, then previewed and edited. Above the complete-read cap (16 MiB by default), open the file in an IDE.
 - Files it can't display, such as PDFs and archives, open in DSH's built-in preview instead.
 
 ## Compatibility

@@ -11,21 +11,19 @@
  */
 
 import type { FileSystem } from '@deepseek-ai/dsh-fs'
-import { isBinaryPath, isHtmlPath, isImagePath, readErrorMessage } from './read-surface.ts'
+import { isBinaryPath, isImagePath, readErrorMessage } from './read-surface.ts'
 import type { FilePreviewWrite } from './types.ts'
 
 /** The fs members the save path consumes. */
 export type FilePreviewWriteFs = Pick<FileSystem, 'resolve' | 'stat' | 'readBytes' | 'writeText'>
 
-/** Inputs of the save core: an fs face, the path anchor, and the read caps. */
+/** Inputs of the save core: an fs face, the path anchor, and the complete-file cap. */
 export interface FilePreviewWriteCore {
   readonly fs: FilePreviewWriteFs
   /** The path anchor relative display paths resolve against (the session cwd). */
   readonly cwd: string | undefined
-  /** The text read cap — a file beyond it was only ever shown as a window. */
-  readonly maxReadBytes: number
-  /** The HTML read cap. */
-  readonly htmlMaxReadBytes: number
+  /** The cap for editing a complete text file, including one explicitly loaded past the ordinary read caps. */
+  readonly fullMaxReadBytes: number
 }
 
 /** Fatal UTF-8 decoder: a file that does not decode losslessly is not saved.
@@ -42,7 +40,7 @@ function fsCode(error: unknown): string | undefined {
 /**
  * Write an edited text file back. Only an existing regular file a text edit
  * can round-trip is written — not an image or binary extension, within the
- * read cap, lossless UTF-8. With a `base` the current content must still
+ * complete-edit cap, lossless UTF-8. With a `base` the current content must still
  * equal it, and the write itself is guarded by the version the check read.
  * @param core - fs face, anchor, and caps.
  * @param path - the display path the read used.
@@ -62,7 +60,7 @@ export async function writeFilePreview(
     return { ok: false, reason: 'error', message: 'file preview requires a non-empty path' }
   }
   if (isImagePath(path) || isBinaryPath(path)) return { ok: false, reason: 'unsupported' }
-  const cap = isHtmlPath(path) ? core.htmlMaxReadBytes : core.maxReadBytes
+  const cap = core.fullMaxReadBytes
   if (new TextEncoder().encode(content).byteLength > cap) return { ok: false, reason: 'unsupported' }
   try {
     const options: { cwd?: string; signal?: AbortSignal } = {}

@@ -55,6 +55,7 @@ export class FilePreviewService extends TypertRemoteService {
   static Config: z<FilePreviewConfig> = z.object({
     maxReadBytes: z.natural().min(1).default(512 * 1024),
     htmlMaxReadBytes: z.natural().min(1).default(4 * 1024 * 1024),
+    fullMaxReadBytes: z.natural().min(1).default(16 * 1024 * 1024),
     imageMaxReadBytes: z.natural().min(1).default(IMAGE_MAX_READ_BYTES),
     maxFiles: z.natural().min(1).default(500),
     captureBashWrites: z.boolean().default(true),
@@ -99,6 +100,7 @@ export class FilePreviewService extends TypertRemoteService {
     this.resolved = {
       maxReadBytes: config.maxReadBytes ?? 512 * 1024,
       htmlMaxReadBytes: config.htmlMaxReadBytes ?? 4 * 1024 * 1024,
+      fullMaxReadBytes: config.fullMaxReadBytes ?? 16 * 1024 * 1024,
       imageMaxReadBytes: config.imageMaxReadBytes ?? IMAGE_MAX_READ_BYTES,
       maxFiles: config.maxFiles ?? 500,
       captureBashWrites: config.captureBashWrites ?? true,
@@ -321,6 +323,34 @@ export class FilePreviewService extends TypertRemoteService {
   }
 
   /**
+   * Read a complete text file after the user's explicit large-file gesture.
+   * A separate full-read cap still bounds memory use; ordinary reads keep their
+   * smaller automatic caps.
+   * @param sessionId - the owning session; its cwd anchors relative paths.
+   * @param path - the display path to read.
+   * @param signal - cooperative cancellation from the calling UI request.
+   * @returns the same read classification as the ordinary read.
+   */
+  @Remote('readFull')
+  async readFull(sessionId: SessionId, path: string, signal: AbortSignal): Promise<FilePreviewRead> {
+    const session = await panelSession(this.ctx, sessionId)
+    return readFilePreview(
+      {
+        fs: this.fs,
+        cwd: this.cwd(session),
+        maxReadBytes: this.resolved.fullMaxReadBytes,
+        htmlMaxReadBytes: this.resolved.fullMaxReadBytes,
+        imageMaxReadBytes: this.resolved.imageMaxReadBytes,
+        imageUrl: this.agents !== undefined
+          ? (display: string) => `${FilePreviewService.IMAGE_ROUTE}/${session.id}/${encodeURIComponent(display)}`
+          : undefined,
+      },
+      path,
+      signal,
+    )
+  }
+
+  /**
    * Write an edited text file back — the content pane's save. The display
    * path resolves against the session cwd exactly like `read`, and the write
    * goes through the same fs face (so a sandboxing backend fences it). It
@@ -340,8 +370,7 @@ export class FilePreviewService extends TypertRemoteService {
       {
         fs: this.fs,
         cwd: this.cwd(session),
-        maxReadBytes: this.resolved.maxReadBytes,
-        htmlMaxReadBytes: this.resolved.htmlMaxReadBytes,
+        fullMaxReadBytes: this.resolved.fullMaxReadBytes,
       },
       path,
       content,

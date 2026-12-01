@@ -28,6 +28,8 @@ export interface FilePreviewTabInjected {
   listFiles: (sessionId: SessionId) => Promise<RemoteResult<FilePreviewList>>
   /** Fetch one file's current content (one RPC, host-capped) — the detail view's content tab. */
   readFile: (sessionId: SessionId, path: string) => Promise<RemoteResult<FilePreviewRead>>
+  /** Fetch a complete file after the user's explicit large-file gesture. */
+  readFullFile: (sessionId: SessionId, path: string) => Promise<RemoteResult<FilePreviewRead>>
   /** Write one edited text file back (the content pane's save); `base` null overwrites. */
   writeFile: (sessionId: SessionId, path: string, content: string, base: string | null) => Promise<RemoteResult<FilePreviewWrite>>
   /** Copy one path's host-resolved absolute spelling to the clipboard; resolves true only when the host accepted the write. */

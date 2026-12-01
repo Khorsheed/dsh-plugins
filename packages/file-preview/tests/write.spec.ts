@@ -21,7 +21,7 @@ function fakeFs(bytes: Uint8Array | null, opts: { stale?: boolean } = {}) {
   return { fs, writeText }
 }
 
-const core = (fs: FilePreviewWriteFs) => ({ fs, cwd: '/w', maxReadBytes: 1024, htmlMaxReadBytes: 4096 })
+const core = (fs: FilePreviewWriteFs) => ({ fs, cwd: '/w', fullMaxReadBytes: 8192 })
 const utf8 = (text: string) => new TextEncoder().encode(text)
 
 describe('writeFilePreview', () => {
@@ -46,11 +46,18 @@ describe('writeFilePreview', () => {
     expect(writeText).toHaveBeenCalledWith(expect.anything(), '﻿new', expect.anything(), undefined)
   })
 
+  it('saves an explicitly loaded HTML file beyond the ordinary preview cap', async () => {
+    const original = '<html>old</html>'.padEnd(5000, ' ')
+    const { fs, writeText } = fakeFs(utf8(original))
+    expect(await writeFilePreview(core(fs), 'game.html', original.replace('old', 'new'), original)).toEqual({ ok: true })
+    expect(writeText).toHaveBeenCalledOnce()
+  })
+
   it('refuses images, binaries, non-UTF-8, oversized, and missing files', async () => {
     const { fs, writeText } = fakeFs(utf8('x'))
     expect(await writeFilePreview(core(fs), 'a.png', 'x', null)).toEqual({ ok: false, reason: 'unsupported' })
     expect(await writeFilePreview(core(fs), 'a.zip', 'x', null)).toEqual({ ok: false, reason: 'unsupported' })
-    expect(await writeFilePreview(core(fs), 'a.md', 'x'.repeat(2048), null)).toEqual({ ok: false, reason: 'unsupported' })
+    expect(await writeFilePreview(core(fs), 'a.md', 'x'.repeat(9000), null)).toEqual({ ok: false, reason: 'unsupported' })
     const latin1 = fakeFs(new Uint8Array([0x63, 0x61, 0x66, 0xe9]))
     expect(await writeFilePreview(core(latin1.fs), 'a.txt', 'cafe', null)).toEqual({ ok: false, reason: 'unsupported' })
     const gone = fakeFs(null)

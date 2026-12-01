@@ -79,6 +79,9 @@ export type PreviewKey =
   | 'preview.exitFullscreen'
   | 'local.binary'
   | 'local.tooLarge'
+  | 'local.loadFull'
+  | 'local.loadingFull'
+  | 'local.fullTooLarge'
   | 'local.noSelection'
   | 'local.unreadable'
   | 'state.loading'
@@ -136,6 +139,9 @@ export const PREVIEW_KEYS: readonly PreviewKey[] = [
   'preview.exitFullscreen',
   'local.binary',
   'local.tooLarge',
+  'local.loadFull',
+  'local.loadingFull',
+  'local.fullTooLarge',
   'local.noSelection',
   'local.unreadable',
   'state.loading',
@@ -219,7 +225,8 @@ export interface SaveRequest {
   /** The full new text, line endings restored to the file's own convention. */
   readonly content: string
   /** The text the edit started from (the read's content), or null to
-   * overwrite whatever is on disk — the conflict bar's "overwrite" gesture. */
+   * overwrite whatever is on disk — the conflict bar's "overwrite" gesture. The
+   * complete-edit cap, rather than the smaller automatic preview cap, bounds saves. */
   readonly base: string | null
 }
 
@@ -261,6 +268,12 @@ export interface ContentPaneProps {
    * are pinned (a commit) or off-host browsers simply omit it.
    */
   readonly onSave?: ((request: SaveRequest) => Promise<SaveOutcome>) | undefined
+  /**
+   * Explicitly reads a file that exceeded the ordinary preview cap. Resolves
+   * true when a complete text read replaced the placeholder; false keeps the
+   * size notice and suppresses another automatic attempt.
+   */
+  readonly onLoadFull?: (() => Promise<boolean>) | undefined
   /**
    * Loads one local image a markdown document names (`![](docs/shot.png)`,
    * `<img src="./a.png">`), given its path resolved against the document's

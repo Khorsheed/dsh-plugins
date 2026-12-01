@@ -114,6 +114,27 @@ describe('FilePreviewService.read', () => {
     expect(fs.readByteRange).not.toHaveBeenCalled()
   })
 
+  it('loads beyond the ordinary cap only through the explicit full-read method', async () => {
+    const content = '<html>complete</html>'
+    const fs: FsDouble = {
+      resolve: vi.fn().mockResolvedValue(target),
+      stat: vi.fn().mockResolvedValue({ version: 'v1', type: 'file', size: content.length }),
+      readByteRange: rangeOf(content),
+    }
+    const service = makeService(fs as unknown as FileSystem, { maxReadBytes: 8, htmlMaxReadBytes: 12, fullMaxReadBytes: 64 })
+    const agent = makeAgent({ events: [], header: { cwd: '/tmp' } })
+    const signal = new AbortController().signal
+    expect(await service.read(agent, 'game.html', signal)).toEqual({ path: 'game.html', kind: 'too-large', size: content.length })
+    expect(fs.readByteRange).not.toHaveBeenCalled()
+    expect(await service.readFull(agent, 'game.html', signal)).toEqual({ path: 'game.html', kind: 'text', content, truncated: false, size: content.length })
+    const small = makeService({ ...fs, stat: vi.fn().mockResolvedValue({ version: 'v1', type: 'file', size: 100 }) } as unknown as FileSystem, { fullMaxReadBytes: 64 })
+    expect(await small.readFull(agent, 'game.html', signal)).toEqual({ path: 'game.html', kind: 'too-large', size: 100 })
+    const writeText = vi.fn(async () => ({}))
+    const writer = makeService({ ...fs, readBytes: vi.fn(async () => bytesOf(content)), writeText } as unknown as FileSystem, { htmlMaxReadBytes: 12, fullMaxReadBytes: 64 })
+    expect(await writer.write(agent, 'game.html', content, content, signal)).toEqual({ ok: true })
+    expect(writeText).toHaveBeenCalledOnce()
+  })
+
   it('classifies binary extensions without reading', async () => {
     const fs: FsDouble = {
       resolve: vi.fn().mockResolvedValue(target),

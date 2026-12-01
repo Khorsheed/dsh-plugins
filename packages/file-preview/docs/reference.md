@@ -49,11 +49,13 @@ dsh plugin --profile web remove @khorsheed/dsh-file-preview
   name: '@khorsheed/dsh-file-preview'
   config:
     maxReadBytes: 524288
+    htmlMaxReadBytes: 4194304
+    fullMaxReadBytes: 16777216
     maxFiles: 500
     captureBashWrites: true
 ```
 
-`maxReadBytes` 限制单次 `read`（超限返回 `too-large`），`maxFiles` 限制 `list` 折叠结果——均为正整数，默认 512 KiB 与 500——`captureBashWrites`（默认 `true`）开关 bash 写入采集器。
+`maxReadBytes` 限制普通 `read`（默认 512 KiB），`htmlMaxReadBytes` 限制 HTML 自动预览（默认 4 MiB）；超限返回 `too-large`。用户点击「完整加载」才调用 `readFull`，文本与 HTML 共用 `fullMaxReadBytes`（默认 16 MiB），编辑保存也受这一完整文件上限约束。`maxFiles` 限制 `list` 折叠结果（默认 500），`captureBashWrites`（默认 `true`）开关 bash 写入采集器。所有上限均为正整数；不提供无上限读取。
 
 ## 工作区接入接缝（0.4.1+，服务端消费）
 
@@ -98,14 +100,16 @@ const surface = createFilePreviewReadSurface({
 <details>
 <summary>内部结构（点击展开）</summary>
 
-`ctx.filePreview`（wire 命名空间 `filePreview`）暴露六个生成的 Remote 方法：
+`ctx.filePreview`（wire 命名空间 `filePreview`）暴露八个生成的 Remote 方法：
 
 - `capabilities()`——零会话可用性握手，返回 `{ protocolVersion: 1 }`；浏览器半只在握手成功后安装 UI 面。
 
 - `list(agent)`——对 `agent.session.events` 的纯折叠：`read`/`write`/`edit` 的 `tool/call` 贡献展示路径，这些工具的已完结嵌套 PTC `tool/ptc-dispatch` 同样计入（失败的派发不记录；条目借用根调用的 turn/step）。携带 `diffs` 元数据的 `write`/`edit` `tool/result` 与 `tool/ptc-dispatch` 都把每次改动按事件序追加进条目，`lastDiff` 保留为最后一次；参数是展示路径而 meta 是 canonical 绝对路径时，只把与顶层 `meta.path` 精确相等的 diff 映射回参数路径，其他 render-intent 路径不改写，避免同一文件拆成两条；没有 diff 的旧派发保持原条目但不伪造历史。响应携带条目、最后扫描的 seq，以及是否触达 `maxFiles`。折叠本身不访问文件系统；`captureBashWrites` 开启时并入采集器验证过的 bash 写入路径。返回前按会话 cwd 解析每条路径并 `stat`，只保留当前仍存在的常规文件——日志折叠是历史，产物列表只看磁盘现状（某回合写后又清理的临时脚本不再是产物）；存在性每次调用都现查（不随日志折叠缓存）。
 - `read(agent, path, signal)`——以会话 cwd 为基准解析 `path`，返回 `kind: 'text'`（超过 `maxReadBytes` 截断并标记 `truncated`）；web 宿主上图片返回 `kind: 'image'` 及浏览器可加载 URL——字节走专门的 `/file-preview-image/<sessionId>/<path>` 路由，仅当组合了可选的 `webServer` 与 `agents` 服务时注册；无 web 宿主返回 `binary`——否则返回分类提示：`binary`（二进制扩展名或 NUL 字节；绝不读取）、`missing`、`too-large`、`error`（含消息）。
+- `readFull(agent, path, signal)`——只在用户明确点击「完整加载」后调用，文本与 HTML 都以 `fullMaxReadBytes` 为上限，返回与 `read` 相同的分类结果；超过该上限仍返回 `too-large`，不提供无上限读取。
 - `reveal(agent, path, signal)`——在宿主文件管理器中打开文件所在文件夹并选中它，全程无 shell，走 `@deepseek-ai/dsh-native-command`：macOS `open -R`、Windows `explorer /select,<path>`、WSL 经 `wslpath`、桌面 Linux 依次尝试 `nautilus`/`dolphin`/`nemo --select`。选中返回 `{ revealed: true }`，否则 `false` 及 `reason: 'missing'`（目标不存在）或 `'select-failed'`（无可用文件管理器——调用方改开父文件夹，手势总能落在可见处）。不写入任何东西。
 - `openExternal(agent, path, app, signal)`——在指定宿主应用中打开文件（「在 IDE 打开」手势）：官方 open-in-app 路由只收目录，文件级打开走这里——macOS `open -a <App> <path>`，同样无 shell。`app` 是官方 open-in-app catalog id（客户端经 `/open-in-app/apps` 探测）；id → `.app` 名映射在 `open-external.ts`（镜像官方 catalog 的 darwin 条目）。非 macOS 或未知 id 返回 `{ opened: false, reason }`，客户端据此隐藏手势。不写入任何东西。
+- `write(agent, path, content, base, signal)`——写回完整文本，`fullMaxReadBytes` 限制文件与新内容大小；`base` 是编辑开始时的全文，磁盘内容已变化时返回 `conflict`，版本保护的 `replaceIfVersion` 同时防止检查与写入之间的竞争。`base: null` 是用户明确选择覆盖；非 UTF-8、图片/二进制、缺失或超限文件拒绝保存。
 - `turnFiles(agent)`——每个回合的文件变更，回合卡片与 `list` 同源但**不**去重：同一文件在两个回合改过，两个分组都有它——每张卡片精确列出该回合改了什么。行数增减由 `tool/result` 与 PTC dispatch 的 diff 求和；官方 create 以 `operation: 'create'` + 空 diff 表示，按参数里的完整写入内容计 added、removed=0，空 update 不贡献计数；没有 meta 的旧派发继续按不可计数处理，不把部分求和冒充完整结果。折叠按会话缓存、由日志水位线失效，响应携带水位线供客户端自缓存。与 `list` 一样，返回前按会话 cwd 校验存在性，只保留当前仍存在的文件（被清理的临时脚本不占卡片）。
 
 bash 写入采集器：监听每个会话的 bash `tool/call`/`tool/result` 配对，提取高精度写入目标（`cat > path` heredoc、单 `>` 重定向、`tee` 非追加、`sed -i`），按宿主环境与会话 cwd 展开 `$VAR`/`~`/相对路径，只记录 `fs.stat` 确认为文件的路径（宁缺毋滥）。每个已验证事实都写成版本化 `plugin:file-preview/bash-write`，包含路径、turn、step 和源调用 seq；list 与 turnFiles 直接读取这些持久记录。无记录的旧日志只在读取时回放，不再保留内存事实表，也不依赖 `session/created` 重建。bash 采集的文件没有 diff 历史；预览与普通条目一样通过 `read` 读当前内容。

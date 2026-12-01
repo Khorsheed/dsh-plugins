@@ -42,6 +42,8 @@ const READ: FilePreviewRead = { path: 'src/agent.ts', kind: 'text', content: 'co
 interface HarnessOptions {
   readonly listFiles?: FilePreviewTabProps['listFiles']
   readonly readFile?: FilePreviewTabProps['readFile']
+  readonly readFullFile?: FilePreviewTabProps['readFullFile']
+  readonly writeFile?: FilePreviewTabProps['writeFile']
   readonly navigation?: {
     readonly params?: { readonly path?: string } | undefined
     readonly revision: number
@@ -62,6 +64,8 @@ function renderTab(opts: HarnessOptions = {}) {
   const cwd = 'cwd' in opts ? opts.cwd : '/work'
   const listFiles = opts.listFiles ?? vi.fn(async () => ({ ok: true as const, value: LIST }))
   const readFile = opts.readFile ?? vi.fn(async () => ({ ok: true as const, value: READ }))
+  const readFullFile = opts.readFullFile ?? vi.fn(async () => ({ ok: true as const, value: READ }))
+  const writeFile = opts.writeFile ?? vi.fn(async () => ({ ok: true as const, value: { ok: true as const } }))
   const apps = 'apps' in opts ? (opts.apps ?? null) : ['finder', 'cursor']
   const copyPath = opts.copyPath ?? vi.fn(async () => true)
   const revealFolder = opts.revealFolder ?? vi.fn()
@@ -104,6 +108,8 @@ function renderTab(opts: HarnessOptions = {}) {
       actions: instance.actions,
       listFiles,
       readFile,
+      readFullFile,
+      writeFile,
       copyPath,
       revealFolder,
       openInIde,
@@ -306,6 +312,25 @@ describe('FilePreviewTab', () => {
     expect(readFile).toHaveBeenCalledTimes(2)
     expect(readFile).toHaveBeenLastCalledWith('s1', 'src/agent.ts')
     expect(document.body.textContent).toContain('const b = 2')
+  })
+
+  it('loads and saves a large file without reverting to the bounded read', async () => {
+    const readFile = vi.fn(async () => ({ ok: true as const, value: { path: 'src/agent.ts', kind: 'too-large', size: 6_962_354 } satisfies FilePreviewRead }))
+    const readFullFile = vi.fn(async () => ({ ok: true as const, value: READ }))
+    const writeFile = vi.fn(async () => ({ ok: true as const, value: { ok: true as const } }))
+    renderTab({ readFile, readFullFile, writeFile })
+    await act(async () => {})
+    fireEvent.click(screen.getByText('agent.ts'))
+    await act(async () => {})
+    expect(screen.queryByRole('button', { name: 'action.edit' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'local.loadFull' }))
+    await act(async () => {})
+    fireEvent.click(screen.getByRole('button', { name: 'action.edit' }))
+    fireEvent.change(screen.getByLabelText('edit.label'), { target: { value: 'const b = 2' } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'edit.save' })) })
+    expect(writeFile).toHaveBeenCalledWith('s1', 'src/agent.ts', 'const b = 2', 'const a = 1')
+    expect(readFullFile).toHaveBeenCalledTimes(2)
+    expect(readFile).toHaveBeenCalledTimes(1)
   })
 
   it('a failed reload keeps the old read and the next one recovers', async () => {

@@ -51,6 +51,7 @@ function DetailView(props: {
   readonly cwd: string | undefined
   readonly apps: readonly string[] | null
   readonly readFile: FilePreviewTabInjected['readFile']
+  readonly readFullFile: FilePreviewTabInjected['readFullFile']
   readonly writeFile: FilePreviewTabInjected['writeFile']
   readonly copyPath: FilePreviewTabInjected['copyPath']
   readonly revealFolder: FilePreviewTabInjected['revealFolder']
@@ -60,7 +61,7 @@ function DetailView(props: {
   readonly onOpenFile: (path: string) => void
   readonly t: FilePreviewTabProps['t']
 }): ReactNode {
-  const { sessionId, path, entry, cwd, apps, readFile, writeFile, copyPath, revealFolder, openInIde, onBack, onOpenFile, t } = props
+  const { sessionId, path, entry, cwd, apps, readFile, readFullFile, writeFile, copyPath, revealFolder, openInIde, onBack, onOpenFile, t } = props
   const [read, setRead] = useState<FilePreviewRead | null>(null)
   const [error, setError] = useState<string | null>(null)
   // The content⇄change-history view is the caller's state (the kernel only
@@ -99,12 +100,32 @@ function DetailView(props: {
   // answer landing after the selection moved is dropped.
   const pathRef = useRef(path)
   pathRef.current = path
+  const fullRead = useRef(false)
+  useEffect(() => { fullRead.current = false }, [path])
   const reload = (): Promise<void> => {
     const target = path
-    return readFile(sessionId, target).then((result) => {
+    const read = fullRead.current ? readFullFile : readFile
+    return read(sessionId, target).then((result) => {
       if (pathRef.current !== target) return
       if (result.ok) { setRead(result.value); setError(null) }
       else setError(result.error.message)
+    })
+  }
+  const loadFull = (): Promise<boolean> => {
+    const target = path
+    return readFullFile(sessionId, target).then((result) => {
+      if (pathRef.current !== target) return false
+      if (!result.ok) {
+        setError(result.error.message)
+        return false
+      }
+      setRead(result.value)
+      setError(null)
+      fullRead.current = result.value.kind === 'text' && result.value.truncated !== true
+      return fullRead.current
+    }, (error: unknown) => {
+      if (pathRef.current === target) setError(error instanceof Error ? error.message : String(error))
+      return false
     })
   }
 
@@ -136,6 +157,7 @@ function DetailView(props: {
         onBack={onBack}
         onCopyPath={() => copyPath(path)}
         onReload={reload}
+        onLoadFull={loadFull}
         resolveImage={loadImage}
         onOpenFile={(target) => { onOpenFile(target) }}
         {...(browserOnHost() ? { onSave: save } : {})}
@@ -163,7 +185,7 @@ function DetailView(props: {
  */
 export function FilePreviewTab(props: FilePreviewTabProps): ReactNode {
   const {
-    useTabInfo, sessionId, useSessions, useStore, actions, listFiles, readFile, writeFile,
+    useTabInfo, sessionId, useSessions, useStore, actions, listFiles, readFile, readFullFile, writeFile,
     copyPath, revealFolder, openInIde, loadOpenInApps, t,
   } = props
   const { useOpenInApps } = props
@@ -247,6 +269,7 @@ export function FilePreviewTab(props: FilePreviewTabProps): ReactNode {
           cwd={cwd}
           apps={apps}
           readFile={readFile}
+          readFullFile={readFullFile}
           writeFile={writeFile}
           copyPath={copyPath}
           revealFolder={revealFolder}
