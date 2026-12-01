@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/ankh-guard/README.en.md
-packages/ankh-guard/README.en.md: 92b33a09c3e8e28553f45b5b9ac6307925b721b3
-packages/ankh-guard/README.md: bd24c520459e761d6dfecfc5ada9c625452c070f
+packages/ankh-guard/README.en.md: df7ad9827315d187a5e5dce7241f6e0371480d8d
+packages/ankh-guard/README.md: 3c152016930bf19b33c5bd2a0aabe343f790d780

@@ -207,6 +207,40 @@ describe('browser handoff host bridge', () => {
     })
   })
 
+  it('uses Connection.admit and an entry-url launch provider on current hosts', async () => {
+    const dir = stateDir()
+    const id = 'cutover-current-connection'
+    const capability = 'N'.repeat(43)
+    prepare(dir, id)
+    let unavailable = false
+    await withHandler(createBrowserHandoffHandler({ stateDir: dir, pid: 103, identityMatches: () => true, identityProvider: () => null }), async (setHandler, origin) => {
+      await post(origin, { version: 1, operation: 'poll', capability })
+      recordCutoverEvent(dir, id, 'child-started', ['target', '1', '203', 'child-203'], 1200)
+      recordCutoverEvent(dir, id, 'transport', ['401'], 1201)
+      recordCutoverEvent(dir, id, 'launch-url', [], 1202)
+      recordCutoverEvent(dir, id, 'ownership-stable', ['target', '203', 'child-203', '204', 'listener-204', '3000', '0'], 1203)
+      recordCutoverEvent(dir, id, 'canary', ['pass'], 1204)
+      setHandler(createBrowserHandoffHandler({
+        stateDir: dir, pid: 204, identityMatches: () => true, identityProvider: () => null,
+        connection: {
+          admit: request => unavailable ? { rejection: 503 } : request.headers.cookie === 'dsh=valid' ? { peer: {} } : { rejection: 401 },
+        },
+        authenticatedUrl: origin => `${origin}/?token=current-host`,
+      }))
+      expect(await (await post(origin, { version: 1, operation: 'poll', capability })).json()).toEqual({
+        state: 'ready', action: 'replace', cutoverId: id, role: 'target', authentication: 'launch-url', launchUrl: `${origin}/?token=current-host`,
+      })
+      expect(await (await post(origin, { version: 1, operation: 'poll', capability }, 'dsh=valid')).json()).toEqual({
+        state: 'ready', action: 'reload', cutoverId: id, role: 'target', authentication: 'existing-cookie',
+      })
+      const ack = { version: 1, operation: 'ack', cutoverId: id, channel: 'fallback-tab', authentication: 'existing-cookie' }
+      unavailable = true
+      expect((await post(origin, ack, 'dsh=valid')).status).toBe(503)
+      unavailable = false
+      expect((await post(origin, ack, 'dsh=valid')).status).toBe(204)
+    })
+  })
+
   it('reuses a valid cookie without disclosing a launch URL and rejects a foreign Origin', async () => {
     const dir = stateDir()
     const id = 'cutover-browser-cookie'
