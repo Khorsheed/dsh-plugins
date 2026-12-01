@@ -442,6 +442,14 @@ describe('local-agent-claude-code model list', () => {
     await expect(registered[0]!.effectiveSettings!(home)).resolves.toMatchObject({ model: 'claude-opus-5-5' })
   })
 
+  it('reports the card default effort in the eval snapshot', async () => {
+    const { home, registered } = mount()
+    writeFileSync(join(home, 'models.json'), JSON.stringify({
+      models: ['claude-opus-5-5'], defaultEfforts: { 'claude-opus-5-5': 'max' },
+    }))
+    await expect(registered[0]!.effectiveSettings!(home)).resolves.toMatchObject({ model: 'claude-opus-5-5', reasoningEffort: 'max' })
+  })
+
   it('an empty list leaves the settings-key behavior untouched', async () => {
     const { home, registered } = mount({ model: 'settings-model' })
     await expect(registered[0]!.effectiveSettings!(home)).resolves.toMatchObject({ model: 'settings-model' })

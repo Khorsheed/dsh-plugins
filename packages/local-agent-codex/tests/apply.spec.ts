@@ -198,6 +198,15 @@ describe('local-agent-codex apply', () => {
     })
   })
 
+  it('reports the card default effort ahead of the scoped config effort', async () => {
+    const { home, registered } = mount()
+    writeFileSync(join(home, 'config.toml'), 'model = "gpt-5.2"\nmodel_reasoning_effort = "high"\n')
+    writeFileSync(join(home, 'models.json'), JSON.stringify({
+      models: ['gpt-5.2'], defaultEfforts: { 'gpt-5.2': 'low' },
+    }))
+    await expect(registered[0]!.effectiveSettings!(home)).resolves.toMatchObject({ model: 'gpt-5.2', reasoningEffort: 'low' })
+  })
+
   it('reports the scoped config model when one is configured', async () => {
     const { home, registered } = mount()
     writeFileSync(join(home, 'config.toml'), [

@@ -2,6 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
+import { readModelDefaultEffortSync } from '@khorsheed/dsh-local-agent'
 import { describe, expect, it, vi } from 'vitest'
 import { KimiModelBroker } from '../src/model-broker.ts'
 import { readKimiModelConfiguration, resolveKimiModelAlias, type KimiModelTable } from '../src/model-configuration.ts'
@@ -63,19 +64,25 @@ describe('Kimi model aliases', () => {
       '[providers."managed:kimi-code"]',
       'type = "kimi"',
     ].join('\n'))
+    writeFileSync(join(home, 'models.json'), JSON.stringify({
+      models: ['vendor/model-a'], defaultEfforts: { 'vendor/model-a': 'low' },
+    }))
     const ctx = new Context()
     ctx.provide('localAgent', { homeDir: () => home, activeDelegations: () => [], isDelegationActive: () => false } as never)
     const liveSwitch = { memberRuntimeConfiguration: vi.fn(() => undefined), retireMemberRuntime: vi.fn(async () => {}) }
     const broker = new KimiModelBroker(ctx, {
       homeDir: () => home,
       settingsModel: () => 'model-a',
+      settingsEffort: readModelDefaultEffortSync,
       modelList: () => ['model-a'],
       recentModels: () => [],
       isLive: () => true,
       liveSwitch: liveSwitch as unknown as LiveDriverSwitch,
     })
     const adapter = broker.configurationAdapter({ childSessionId: 'child-a', scope: undefined } as never)
-    await expect(adapter.prepare({ model: { mode: 'inherit' }, effort: { mode: 'inherit' } }))
+    await expect(adapter.prepare({ model: { mode: 'default' }, effort: { mode: 'default' } }))
+      .resolves.toEqual({ model: 'vendor/model-a', effort: 'low' })
+    await expect(adapter.prepare({ model: { mode: 'inherit' }, effort: { mode: 'value', value: 'high' } }))
       .resolves.toEqual({ model: 'vendor/model-a', effort: 'high' })
   })
 })

@@ -18,6 +18,7 @@ import { SessionId } from '@deepseek-ai/dsh-session'
 import type { CommandInvocation, CommandResult } from '@deepseek-ai/dsh-commands'
 import type {} from '@deepseek-ai/dsh-settings'
 import { cliSubagentSessionId, credentialHint, firstModelOf, readModelList, readModelListSync, settingsFace, vol } from '@khorsheed/dsh-local-agent'
+import * as modelListStore from '@khorsheed/dsh-local-agent'
 import type {} from '@khorsheed/dsh-local-agent'
 import type { LocalAgentUnrecordedDeclaration } from '@khorsheed/dsh-local-agent'
 import { endpointHost } from '@khorsheed/dsh-local-agent/types'
@@ -262,6 +263,7 @@ export function apply(ctx: Context, config: Config): void {
     // entry (models.json, edited on the card), ahead of the settings key; an
     // empty list leaves the pre-existing chain untouched. Read sync per call
     // — one small file, and a card write always reaches the next round.
+    const readDefaultEffort = (homeDir: string, model: string): string | undefined => modelListStore.readModelDefaultEffortSync?.(homeDir, model)
     const resolveModelFor = (homeDir: string): string | undefined =>
       firstModelOf(readModelListSync(homeDir)) ?? resolveModelKey()
     const resolveModel = (scope?: string): string | undefined =>
@@ -291,6 +293,7 @@ export function apply(ctx: Context, config: Config): void {
       homeDir: childSessionId => ctx.localAgent.homeDir('kimi', childSessionId === undefined ? undefined : (ctx.localAgent.memberBinding?.(childSessionId) ?? ctx.localAgent.getDelegation(childSessionId))?.scope),
       catalog: modelCatalog,
       settingsModel: resolveModelFor,
+      settingsEffort: readDefaultEffort,
       modelList: homeDir => readModelListSync(homeDir),
       recentModels: () => face.get().recentModels ?? [],
       isLive: () => face.get().live,
@@ -481,10 +484,12 @@ export function apply(ctx: Context, config: Config): void {
         const custom = baseUrl !== undefined && baseUrl !== KIMI_MANAGED_BASE_URL
         const baseUrlHost = custom ? endpointHost(baseUrl) : undefined
         const model = resolveModelFor(scopedHome) ?? defaultModel
+        const defaultEffort = model === undefined ? undefined : readDefaultEffort(scopedHome, model)
+        const effectiveEffort = defaultEffort ?? reasoningEffort
         return {
           drive: face.get().live ? 'live' : 'exec',
           autoApprove,
-          ...reasoningEffort !== undefined ? { reasoningEffort } : {},
+          ...effectiveEffort !== undefined ? { reasoningEffort: effectiveEffort } : {},
           baseUrlSet: custom,
           ...baseUrlHost !== undefined ? { baseUrlHost } : {},
           ...model !== undefined ? { model } : {},
