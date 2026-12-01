@@ -23,6 +23,10 @@ describe('room-decision', () => {
     expect(line({ scenario: 'report-timing', outcome: 'now', rule: 'last', about: { from: 'bill', to: 'dsh' } })).toBe('bill 的结果立即汇报给 dsh（最后一个结果）')
     expect(line({ scenario: 'report-timing', outcome: 'now', rule: 'unavailable', call: { ...call, failure: { reason: 'timeout' } }, about: { from: 'bill', to: 'dsh' } }))
       .toBe('决策模型没有给出判断，bill 的结果立即汇报给 dsh')
+    expect(line({ scenario: 'queue-batching', outcome: 'merge', rule: 'notify', batch: [7, 8, 9], about: { to: '游戏策划大师' } }))
+      .toBe('3 条消息合并为一轮交给 游戏策划大师')
+    expect(line({ scenario: 'queue-batching', outcome: 'separate', rule: 'unavailable', batch: [7, 8], call: { ...call, failure: { reason: 'timeout' } }, about: { to: 'dsh' } }))
+      .toBe('决策模型没有给出判断，2 条消息保持逐轮交给 dsh')
   })
 
   it('a model decision offers 查看判断 with its probability and latency; a rule decision does not', () => {

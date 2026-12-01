@@ -424,8 +424,8 @@ describe('RoomService Remote surface (real composition)', () => {
       { targets: ['ada'], text: '出方案' },
       { targets: ['ada', 'bill'], text: '对齐接口' },
     ])
-    // The user/message precedes its dispatch record (bubble above bookkeeping).
-    expect(events.indexOf(messages[0]!)).toBeLessThan(events.indexOf(dispatches[0]!))
+    // Queueing persists the dispatch first; admission then appends the bubble.
+    expect(events.indexOf(dispatches[0]!)).toBeLessThan(events.indexOf(messages[0]!))
 
     const state = await service.getState({ sessionId })
     // Each human message that led to work is a task (newest first).

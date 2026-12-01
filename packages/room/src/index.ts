@@ -57,6 +57,7 @@ import { loadEach, STARTUP_ROOM_LOAD_CONCURRENCY, STARTUP_ROOM_LOAD_DELAY_MS } f
 import { decisionRecord } from './decisions.ts'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { askerPrompt, claimed, helperTools, helpMessage, memberFromLabel, mentionedSessions, messagePrompt, readHelpSource, receivedHelps, referencedSessions, replayHelps, requestPrompt, turnAnswer, type HelpSource } from './help.ts'
+import { withAttachmentPaths } from './member-prompt.ts'
 import type {
   RoomHelp, RoomHelpOrigin, RoomHelpEvent, RoomHelpLinkRequest, RoomHelpLinkResult,
   RoomCancelRequest, RoomCancelResult,
@@ -74,6 +75,7 @@ import type {
   RoomRemoveMemberRequest, RoomRemoveMemberResult, RoomRestoreMemberRequest, RoomRestoreMemberResult,
   RoomSetGoalRequest, RoomSetGoalResult,
   RoomRoundContinues, RoomState, RoomUpdateMemberRequest, RoomUpdateMemberResult, RoomAnswerApprovalRequest, RoomAnswerApprovalResult, RoomAnswerQuestionRequest, RoomAnswerQuestionResult, RoomQuestionAnswer, RoomQuestionItem,
+  RoomDecisionEvent, RoomTaskLinkEvent,
 } from './types.ts'
 
 export type * from './types.ts'
@@ -219,22 +221,7 @@ interface AttachmentServices {
   }
 }
 
-/**
- * The dispatch text with the message's attachments appended as local paths:
- * every member — CLI or native — opens them with its own read tool, so one
- * form reaches all of them.
- * @param text - the dispatched text.
- * @param attachments - the admitted attachments.
- * @returns the text members receive.
- */
-export function withAttachmentPaths(text: string, attachments: readonly RoomDispatchAttachment[] | undefined): string {
-  if (attachments === undefined || attachments.length === 0) return text
-  const lines = attachments.map((entry) => {
-    const label = `${entry.kind === 'image' ? '图片' : '文件'}${entry.name === undefined ? '' : ` ${entry.name}`}`
-    return `- ${label}：${entry.path ?? '（宿主没有给出本地路径，打不开就告诉人）'}`
-  })
-  return [text, '', '人随消息附了这些附件，用你自己的读取工具打开（图片用能看图的读取工具）：', ...lines].join('\n')
-}
+export { withAttachmentPaths } from './member-prompt.ts'
 
 function messageReceipt(receipt: RoomMessageReceipt, kind: 'task' | 'notify'): RoomMemberMessageReceipt {
   if (receipt.held !== undefined) {
@@ -400,6 +387,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
         if (this.engine.directMessages.has(String(message.id))) continue
         const text = message.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('\n')
         const filed = await this.fileHumanMessage(agent.session, message.id, text, this.consumeTaskHint(agent.session.id))
+        this.journalHumanFiling(agent.session, filed)
         if (filed.note !== undefined) notes.push(filed.note)
       }
       if (notes.length === 0) return decision
@@ -1175,22 +1163,27 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
    * File a new human message under a task: the composer's tag when given
    * (a task root id, or `new`), otherwise — while some task is still open —
    * the decision model's suggestion; with neither it starts a task of its own.
-   * A filing other than its own task is journaled as a `room/task-link`.
-   * @returns the task root id and, for a model suggestion, the note the coordinator should read.
+   * A filing other than its own task returns a `room/task-link` for the caller
+   * to journal immediately (an existing bubble) or at admission (a queued one).
+   * @returns the task root id, optional filing records and, for a model suggestion, the note the coordinator should read.
    */
-  private async fileHumanMessage(session: Session, messageId: string, text: string, tag: string | undefined): Promise<{ readonly task: string; readonly note?: string }> {
+  private async fileHumanMessage(session: Session, messageId: string, text: string, tag: string | undefined): Promise<{
+    readonly task: string
+    readonly note?: string
+    readonly decision?: RoomDecisionEvent
+    readonly link?: RoomTaskLinkEvent
+  }> {
     const jobs = replay(roomEvents(session)).jobs ?? []
     if (tag === 'new') return { task: messageId }
     if (tag !== undefined) {
       const target = jobs.find(job => job.id === tag)
       if (target === undefined) return { task: messageId }
-      appendRoomEvent(session, 'room/task-link', { message: messageId, task: target.id, by: 'human' })
-      return { task: target.id, note: `【任务归属】这条消息是用户在任务页对「任务 ${target.number}：${target.title}」的追问。` }
+      const link: RoomTaskLinkEvent = { message: messageId, task: target.id, by: 'human' }
+      return { task: target.id, note: `【任务归属】这条消息是用户在任务页对「任务 ${target.number}：${target.title}」的追问。`, link }
     }
     const open = jobs.filter(job => job.status === 'running' || job.status === 'attention')
     const events = roomEvents(session)
     const state = replay(events)
-    // Nothing to file into, or automatic filing switched off: a task of its own.
     if (open.length === 0 || state.settings?.autoTaskFiling === false) return { task: messageId }
     const suggestion = await suggestTask(this.ctx, text, open.map(job => ({
       number: job.number, title: job.title,
@@ -1198,19 +1191,23 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
         .map(row => state.members.find(member => memberId(events, member) === row.memberId)?.name ?? row.memberId),
     })))
     const target = suggestion.task === 'new' ? undefined : jobs.find(job => job.number === suggestion.task)
-    // Every filing that weighed the open tasks is recorded (the timeline row, Context Lens).
-    appendRoomEvent(session, 'room/decision', decisionRecord('task-filing', {
+    const decision = decisionRecord('task-filing', {
       outcome: target === undefined ? 'new' : String(target.number),
       ...suggestion.rule === undefined ? {} : { rule: suggestion.rule },
       ...suggestion.probability === undefined ? {} : { probability: suggestion.probability },
       ...suggestion.call === undefined ? {} : { call: suggestion.call },
       about: { message: messageId, ...target === undefined ? {} : { task: { number: target.number, title: target.title.slice(0, 200) } } },
       task: target?.id ?? messageId,
-    }))
-    if (target === undefined) return { task: messageId }
+    })
+    if (target === undefined) return { task: messageId, decision }
     const probability = suggestion.probability ?? 0
-    appendRoomEvent(session, 'room/task-link', { message: messageId, task: target.id, by: 'model', probability })
-    return { task: target.id, note: `【任务归属】这条消息看起来是在接着做「任务 ${target.number}：${target.title}」（判断置信 ${probability.toFixed(2)}）。如果不对，派活时用 task: "new" 或别的任务编号指明，房间会改过来。` }
+    const link: RoomTaskLinkEvent = { message: messageId, task: target.id, by: 'model', probability }
+    return { task: target.id, note: `【任务归属】这条消息看起来是在接着做「任务 ${target.number}：${target.title}」（判断置信 ${probability.toFixed(2)}）。如果不对，派活时用 task: "new" 或别的任务编号指明，房间会改过来。`, decision, link }
+  }
+
+  private journalHumanFiling(session: Session, filed: { readonly decision?: RoomDecisionEvent; readonly link?: RoomTaskLinkEvent }): void {
+    if (filed.decision !== undefined) appendRoomEvent(session, 'room/decision', filed.decision)
+    if (filed.link !== undefined) appendRoomEvent(session, 'room/task-link', filed.link)
   }
 
   /**
@@ -1280,11 +1277,14 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     const originals = events.filter(event => replaced.includes(event.seq) && isHumanMessage(event))
     const links = taskLinks(events)
     const task = originals.length === 0 ? undefined : linkedTask(links, originals[0]!.type === 'user/message' ? originals[0]!.data.id : '')
-    // The original's dispatch: the human dispatch that followed it.
+    // Match by message id: queued-first journals put the dispatch before the
+    // admitted bubble; older logs put the bubble first.
     const state = replay(events)
     for (const original of originals) {
-      const next = events.find(event => event.seq > original.seq && (event.type === 'room/dispatch' || isHumanMessage(event)))
-      if (next?.type !== 'room/dispatch' || next.data.origin !== 'human') continue
+      const originalMessageId = original.type === 'user/message' ? original.data.id : undefined
+      if (originalMessageId === undefined) continue
+      const next = events.find(event => event.type === 'room/dispatch' && event.data.origin === 'human' && event.data.messageId === originalMessageId)
+      if (next?.type !== 'room/dispatch') continue
       for (const row of (state.deliveries ?? []).filter(entry => entry.dispatchSeq === next.seq)) {
         const member = state.members.find(entry => memberId(events, entry) === row.memberId)
         if (row.status === 'running' && member !== undefined) await this.cancel({ sessionId: session.id, name: member.name, expectedRunId: row.id })
@@ -1302,6 +1302,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     if (targets.some(target => !current.members.some(member => member.name === target))) return { ok: false, code: 'unknown-targets' }
     const body = parsed.targets.length > 0 ? parsed.text : text
     const filed = await this.fileHumanMessage(session, edit.data.id, text, task)
+    this.journalHumanFiling(session, filed)
     const continues = this.continuesFor(session, targets)
     const dispatch = appendRoomEvent(session, 'room/dispatch', {
       id: requestId, targets, text: body, origin: 'human', task: filed.task, messageId: edit.data.id,
@@ -2006,22 +2007,19 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       content: [...admitted.blocks, ...request.text.trim() === '' ? [] : [{ type: 'text' as const, text: request.text.trim() }]] as Parameters<typeof createUserMessage>[0]['content'],
       source: { kind: 'user', ...principal === undefined ? {} : { principal } },
     })
-    // A message for the room's own agent reaches it as itself: the agent's
-    // own turn writes it (once — the room no longer re-sends the words in a
-    // room-sourced copy), and a busy agent queues it like any session's
-    // input. Attachments keep the room's own write: their upload receipts
-    // bind to the message the moment it is in the log.
+    // A direct native turn owns its own user/message. Every other message stays
+    // out of Chat until a recipient admits it; the dispatch carries the full
+    // original so the Queue and restart recovery need no placeholder bubble.
     const direct = attached.length === 0 && this.ctx.agents.get(loaded.session.id) !== undefined
       && targets.some(name => loaded.state.members.find(member => member.name === name)?.kind === 'main-agent')
     if (!direct) {
-      // Uploaded files are bound to this message once it is in the log (an unbound receipt is reclaimed).
       using binding = admitted.bind(request.requestId ?? String(human.id))
-      appendRoomEvent(loaded.session, 'user/message', human, { surfaceOp: 'append' })
       binding?.commit()
     } else {
       this.engine.directMessages.add(String(human.id))
     }
     const filed = await this.fileHumanMessage(loaded.session, human.id, request.text.trim(), request.task ?? this.consumeTaskHint(request.sessionId))
+    if (direct) this.journalHumanFiling(loaded.session, filed)
     // The interrupted rounds of its targets this message continues: a
     // member's first message after a restart cut its round off counts as the
     // continuation (D-4); an older page's 「全部继续」 names them itself.
@@ -2030,19 +2028,23 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
         .flatMap(round => round.runId !== undefined && targets.includes(round.member) && request.continues!.includes(round.runId) ? [round.runId] : []),
       ...this.continuesFor(loaded.session, targets),
     ])]
+    const deliveryPrompt = withAttachmentPaths(prompt, admitted.records)
     const dispatch = appendRoomEvent(loaded.session, 'room/dispatch', {
       id: request.requestId ?? randomUUID(), requestSignature, targets, text, origin: 'human',
       ...request.delivery === undefined ? {} : { delivery: request.delivery },
       ...principal === undefined ? {} : { authority: { principal: JSON.stringify(principal), action: 'room/postMessage', sessionId: request.sessionId, args: JSON.stringify({ request }) } }, task: filed.task, messageId: String(human.id),
       ...continues.length === 0 ? {} : { continues },
       ...admitted.records.length === 0 ? {} : { attachments: admitted.records },
+      ...direct ? {} : {
+        humanMessage: human, deliveryPrompt,
+        ...filed.decision === undefined ? {} : { filingDecision: filed.decision },
+        ...filed.link === undefined ? {} : { filingLink: filed.link },
+      },
       targetIds: targets.map(name => memberId(roomEvents(loaded.session), loaded.state.members.find(member => member.name === name)!)),
     })
-    // The running cards move below the message AND its receipt line (the
-    // room-receipt row anchors at this dispatch), never between the two.
-    floatRunningCards(loaded.session)
+    if (direct) floatRunningCards(loaded.session)
     await this.ctx.sessions.flush(loaded.session)
-    const answered = await this.answerByMessage(loaded.session, dispatch.seq, targets, withAttachmentPaths(prompt, admitted.records))
+    const answered = await this.answerByMessage(loaded.session, dispatch.seq, targets, deliveryPrompt)
     for (const target of targets) {
       if (answered.has(target)) continue
       if (direct && loaded.state.members.find(member => member.name === target)?.kind === 'main-agent') {
@@ -2051,7 +2053,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
         this.engine.dispatch(loaded.session, target, prompt === text ? '' : prompt.slice(said.length).trim(), { dispatchSeq: dispatch.seq, direct: human, delivery: request.delivery })
         continue
       }
-      this.engine.dispatch(loaded.session, target, withAttachmentPaths(prompt, admitted.records), { dispatchSeq: dispatch.seq, delivery: request.delivery })
+      this.engine.dispatch(loaded.session, target, deliveryPrompt, { dispatchSeq: dispatch.seq, delivery: request.delivery })
     }
     // What queued behind the rounds this message continued goes out after it.
     if (continues.length > 0) await this.engine.recover(loaded.session)
@@ -2938,6 +2940,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       const waiter = this.questionWaiters.get(question.id)!
       const answers = question.questions.map((item, index) => ({ id: item.id, selected: [], ...index === 0 ? { custom: `${ANSWER_BY_MESSAGE_PREFIX}${text}` } : {} }))
       const targetId = memberId(roomEvents(session), member)
+      this.engine.admitHumanMessage(session, seq)
       appendRoomEvent(session, 'room/question-resolved', { id: question.id, outcome: 'answered', answers })
       appendRoomEvent(session, 'room/delivery-state', { id: `${seq}:${targetId}`, dispatchSeq: seq, memberId: targetId, state: 'done', text: ANSWERED_QUESTION_TEXT })
       await this.ctx.sessions.flush(session)

@@ -29,7 +29,7 @@
 import { appendRoomEvent } from './append.ts'
 import { roomEvents as readRoomEvents } from './records.ts'
 import { replayDeliveries } from './deliveries.ts'
-import { DUPLICATE_RELEASE_TEXT, WITHDRAWN_TEXT } from './delivery-notes.ts'
+import { BATCH_CARRIED_TEXT, DUPLICATE_RELEASE_TEXT, WITHDRAWN_TEXT } from './delivery-notes.ts'
 import { releasePreview } from './release-preview.ts'
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
@@ -42,6 +42,7 @@ import { COMPACT_COMMAND, coordinatorMember, memberId, previousCursor, replay } 
 import { envelopeLine, messageId, sendOrHold } from './messaging.ts'
 import { gateState, judgeReport, outstandingFor, type GateVerdict } from './report-gate.ts'
 import { decisionRecord } from './decisions.ts'
+import { judgeQueueBatch, queueBatchPrompt, queueBatchSelection, type QueueBatchSelection } from './queue-batch.ts'
 import { CoreLedgers, coreInterrupted, isCoreOutcome, type CoreRow } from './core-ledger.ts'
 import { deliveryEnding, interruptedByRestart, MEMBER_WAITING_TEXT, OBSOLETE_RESTART_REPORT_TEXT, obsoleteRestartReport, RESTART_INTERRUPTED_TEXT } from './restart-interrupted.ts'
 import { interruptedRounds } from './restart-continue.ts'
@@ -572,7 +573,7 @@ export interface DispatchOptions {
   readonly direct?: ReturnType<typeof createUserMessage>
 }
 
-import { assembleMemberPrompt, isCompactDispatch } from './member-prompt.ts'
+import { assembleMemberPrompt, isCompactDispatch, withAttachmentPaths } from './member-prompt.ts'
 export { isCompactDispatch } from './member-prompt.ts'
 
 /**
@@ -810,6 +811,89 @@ export class DispatchEngine {
    */
   constructor(private readonly ctx: Context, private readonly hooks: DispatchHooks = {}) {}
 
+  /** Write a deferred human message beside the round that actually accepted it. */
+  admitHumanMessage(room: Session, dispatchSeq: number | undefined, moveCards: boolean = true): void {
+    if (dispatchSeq === undefined) return
+    const source = readRoomEvents(room).find(event => event.type === 'room/dispatch' && event.seq === dispatchSeq)
+    if (source?.type !== 'room/dispatch' || source.data.humanMessage === undefined) return
+    const message = source.data.humanMessage
+    const already = readRoomEvents(room).some(event => event.type === 'user/message' && String(event.data.id) === String(message.id))
+    if (!already) {
+      const edited = replayDeliveries(readRoomEvents(room)).find(row => row.dispatchSeq === dispatchSeq && row.edited === true)?.text
+      const content = edited === undefined ? message.content : [
+        ...message.content.filter(block => block.type !== 'text'),
+        { type: 'text' as const, text: edited },
+      ]
+      appendRoomEvent(room, 'user/message', { ...message, content }, { surfaceOp: 'append' })
+    }
+    const decision = source.data.filingDecision
+    if (decision !== undefined && !readRoomEvents(room).some(event => event.type === 'room/decision' && event.data.id === decision.id)) {
+      appendRoomEvent(room, 'room/decision', decision)
+    }
+    const link = source.data.filingLink
+    if (link !== undefined && !readRoomEvents(room).some(event => event.type === 'room/task-link' && event.data.message === link.message)) {
+      appendRoomEvent(room, 'room/task-link', link)
+    }
+    if (!already && moveCards) floatRunningCards(room)
+  }
+
+  private admitBatchDecision(room: Session, dispatchSeq: number | undefined): void {
+    if (dispatchSeq === undefined) return
+    const decision = replayDeliveries(readRoomEvents(room)).find(row => row.dispatchSeq === dispatchSeq)?.batchDecision
+    if (decision !== undefined && !readRoomEvents(room).some(event => event.type === 'room/decision' && event.data.id === decision.id)) {
+      appendRoomEvent(room, 'room/decision', decision)
+    }
+  }
+
+  private admitDelivery(room: Session, dispatchSeq: number | undefined): void {
+    const head = replayDeliveries(readRoomEvents(room)).find(row => row.dispatchSeq === dispatchSeq)
+    const hadBubble = head?.messageId !== undefined && readRoomEvents(room).some(event => event.type === 'user/message' && String(event.data.id) === head.messageId)
+    this.admitHumanMessage(room, dispatchSeq, false)
+    for (const seq of head?.batch ?? []) this.admitHumanMessage(room, seq, false)
+    this.admitBatchDecision(room, dispatchSeq)
+    if (head?.messageId !== undefined && !hadBubble) floatRunningCards(room)
+  }
+
+  private async prepareBatch(room: Session, memberName: string, deliveryId: string): Promise<QueueBatchSelection | undefined> {
+    const selection = queueBatchSelection(readRoomEvents(room), deliveryId, memberName)
+    if (selection === undefined) return undefined
+    if (selection.restored) {
+      if (selection.head.batchDecision === undefined && selection.decision !== undefined) {
+        appendRoomEvent(room, 'room/delivery-state', {
+          id: deliveryId, dispatchSeq: selection.head.dispatchSeq, memberId: selection.head.memberId,
+          state: 'queued', batch: [], batchDecision: selection.decision,
+        })
+        await this.ctx.sessions.flush(room)
+      }
+      return selection
+    }
+    let decision = selection.decision ?? await judgeQueueBatch(this.ctx, selection, memberName)
+    const expected = [selection.head, ...selection.candidates]
+    const current = replayDeliveries(readRoomEvents(room))
+    const unchanged = expected.every(row => current.find(entry => entry.id === row.id)?.status === 'queued' && current.find(entry => entry.id === row.id)?.text === row.text)
+    if (!unchanged) {
+      decision = decisionRecord('queue-batching', {
+        outcome: 'separate', rule: 'changed', about: decision.about,
+        ...decision.batch === undefined ? {} : { batch: decision.batch },
+        ...decision.task === undefined ? {} : { task: decision.task }, ...decision.call === undefined ? {} : { call: decision.call },
+      })
+    }
+    const merge = decision.outcome === 'merge'
+    const carried = merge ? selection.candidates : []
+    appendRoomEvent(room, 'room/delivery-state', {
+      id: deliveryId, dispatchSeq: selection.head.dispatchSeq, memberId: selection.head.memberId,
+      state: 'queued', batch: carried.map(row => row.dispatchSeq), batchDecision: decision,
+    })
+    if (merge) {
+      for (const row of carried) appendRoomEvent(room, 'room/delivery-state', {
+        id: row.id, dispatchSeq: row.dispatchSeq, memberId: row.memberId, state: 'done', text: BATCH_CARRIED_TEXT,
+      })
+    }
+    await this.ctx.sessions.flush(room)
+    for (const row of carried) this.withdraw(String(room.id), row.id)
+    return { ...selection, candidates: carried, decision }
+  }
+
   /**
    * Enqueue a dispatch for execution. Fire-and-forget: the outcome is
    * journaled as run-state/speech events, never returned to the caller.
@@ -915,7 +999,13 @@ export class DispatchEngine {
     const authority = source?.type === 'room/dispatch' ? source.data.authority : undefined
     const { cause, task } = executionFacts(events, room.id, options.dispatchSeq, options.relayIds ?? [])
     const cursor = previousCursor(events, member.name, options.dispatchSeq ?? Number.MAX_SAFE_INTEGER)
-    const { prompt, carried, heldCarried } = assembleMemberPrompt(room, member, cursor, text, options.relayIds ?? [], options.dispatchSeq)
+    const assembled = assembleMemberPrompt(room, member, cursor, text, options.relayIds ?? [], options.dispatchSeq)
+    const { carried, heldCarried } = assembled
+    const head = deliveryId === undefined ? undefined : replayDeliveries(readRoomEvents(room)).find(row => row.id === deliveryId)
+    const prompt = [assembled.prompt, ...(head?.batch ?? []).flatMap(seq => {
+      const row = replayDeliveries(readRoomEvents(room)).find(entry => entry.dispatchSeq === seq && entry.memberId === identity)
+      return row === undefined ? [] : [queueBatchPrompt(readRoomEvents(room), row)]
+    })].join('\n\n')
     const result = await facade.steerExecution({
       parentSessionId: room.id,
       childSessionId: String(active.childSessionId),
@@ -931,6 +1021,7 @@ export class DispatchEngine {
       this.dispatch(room, memberName, text, { ...options, targetId, delivery: undefined })
       return 'queued'
     }
+    this.admitDelivery(room, options.dispatchSeq)
     appendRoomEvent(room, 'room/delivery-state', {
       id: deliveryId ?? runId, dispatchSeq: options.dispatchSeq ?? -1, memberId: identity, state: 'running',
       steerOf: { runId: active.id, executionId: active.executionId },
@@ -965,6 +1056,7 @@ export class DispatchEngine {
     if (row === undefined || row.origin !== 'human') throw new Error('member-not-found')
     if (request.action.kind === 'steer' && row.steerOf !== undefined) return 'steered'
     if (row.status !== 'queued') throw new Error('not-queued')
+    if (request.action.kind === 'edit' && (row.batch?.length ?? 0) > 0) throw new Error('not-queued')
     if (request.action.kind === 'edit') {
       const text = request.action.text.trim()
       if (text === '') throw new Error('empty-text')
@@ -973,9 +1065,13 @@ export class DispatchEngine {
       return 'updated'
     }
     if (request.action.kind === 'remove') {
+      const deliveries = replayDeliveries(readRoomEvents(room))
+      const batch = (row.batch ?? []).flatMap(seq => deliveries.filter(entry => entry.dispatchSeq === seq && entry.memberId === row.memberId))
       appendRoomEvent(room, 'room/delivery-state', { id: row.id, dispatchSeq: row.dispatchSeq, memberId: row.memberId, state: 'cancelled', text: WITHDRAWN_TEXT })
+      for (const entry of batch) appendRoomEvent(room, 'room/delivery-state', { id: entry.id, dispatchSeq: entry.dispatchSeq, memberId: entry.memberId, state: 'cancelled', text: WITHDRAWN_TEXT })
       await this.ctx.sessions.flush(room)
       this.withdraw(String(room.id), row.id)
+      for (const entry of batch) this.withdraw(String(room.id), entry.id)
       return 'updated'
     }
     const member = replay(readRoomEvents(room)).members.find(entry => memberId(readRoomEvents(room), entry) === row.memberId)
@@ -1241,7 +1337,7 @@ export class DispatchEngine {
           continue
         }
         if (target === undefined) continue
-        pending.push({ seq: dispatch.seq, text: dispatch.data.text, targetId, target, cli })
+        pending.push({ seq: dispatch.seq, text: dispatch.data.deliveryPrompt ?? dispatch.data.text, targetId, target, cli })
       }
     }
     for (const { seq, text, targetId, target, cli } of pending) {
@@ -1270,6 +1366,7 @@ export class DispatchEngine {
    * attempt learns it through the settled hook.
    */
   private async closeInterrupted(room: Session, dispatchSeq: number, id: string, targetId: string, target: RoomMember | undefined): Promise<void> {
+    this.admitDelivery(room, dispatchSeq)
     const events = readRoomEvents(room)
     const last = events.filter(event => event.type === 'room/delivery-state' && event.data.id === id).at(-1)
     if (last?.type !== 'room/delivery-state' || last.data.endedBy !== 'restart') {
@@ -1294,6 +1391,7 @@ export class DispatchEngine {
    */
   private async journalCore(room: Session, dispatchSeq: number, id: string, targetId: string, target: RoomMember, core: CoreRow): Promise<void> {
     if (!isCoreOutcome(core.status)) return
+    this.admitDelivery(room, dispatchSeq)
     const events = readRoomEvents(room)
     const run = replay(events).executions?.find(row => row.id === id)
     const lastEdge = events.findLast(event => event.type === 'room/delivery-state' && event.data.id === id)
@@ -1356,7 +1454,12 @@ export class DispatchEngine {
     memberName = member.name
     const identity = memberId(readRoomEvents(room), member)
     const deliveryId = options.dispatchSeq === undefined ? undefined : `${options.dispatchSeq}:${identity}`
-    if (deliveryId !== undefined && options.direct === undefined) text = replayDeliveries(readRoomEvents(room)).find(delivery => delivery.id === deliveryId)?.text ?? text
+    if (deliveryId !== undefined && options.direct === undefined) {
+      const delivery = replayDeliveries(readRoomEvents(room)).find(row => row.id === deliveryId)
+      const source = readRoomEvents(room).find(event => event.type === 'room/dispatch' && event.seq === options.dispatchSeq)
+      if (delivery?.edited === true) text = withAttachmentPaths(delivery.text, source?.type === 'room/dispatch' ? source.data.attachments : undefined)
+      else if (source?.type === 'room/dispatch' && source.data.deliveryPrompt !== undefined) text = source.data.deliveryPrompt
+    }
     // The member has a round a restart cut off that nothing continued yet:
     // this delivery waits (queued) for its continuation or the human's 停止;
     // a recovery pass sends it then.
@@ -1376,6 +1479,7 @@ export class DispatchEngine {
       if (startedAt !== undefined) throw new Error('Room delivery was admitted twice')
       startedAt = execution?.admittedAt ?? Date.now()
       executionId = execution?.executionId
+      this.admitDelivery(room, options.dispatchSeq)
       if (deliveryId !== undefined) appendRoomEvent(room, 'room/delivery-state', { id: deliveryId, dispatchSeq: options.dispatchSeq!, memberId: identity, state: 'running' })
       // Re-read the roster: the captured member snapshot predates the child
       // handle's publication (member-updated lands between admission and settle).
@@ -1796,11 +1900,18 @@ export class DispatchEngine {
         throw new Error('room delivery settled before the member reached it')
       }
       if (compacting) return [{ type: 'text', text: COMPACT_COMMAND }]
+      const selection = deliveryId === undefined ? undefined : await this.prepareBatch(room, now.name, deliveryId)
+      const head = deliveryId === undefined ? undefined : replayDeliveries(readRoomEvents(room)).find(row => row.id === deliveryId)
+      const source = readRoomEvents(room).find(event => event.type === 'room/dispatch' && event.seq === dispatchSeq)
+      const latestText = head?.edited === true
+        ? withAttachmentPaths(head.text, source?.type === 'room/dispatch' ? source.data.attachments : undefined)
+        : text
       const cursor = previousCursor(readRoomEvents(room), now.name, dispatchSeq ?? Number.MAX_SAFE_INTEGER)
-      const assembled = assembleMemberPrompt(room, now, cursor, text, relayIds, dispatchSeq)
+      const assembled = assembleMemberPrompt(room, now, cursor, latestText, relayIds, dispatchSeq)
       carried = assembled.carried
       heldCarried = assembled.heldCarried
-      return [{ type: 'text', text: assembled.prompt }]
+      const prompt = [assembled.prompt, ...(selection?.candidates ?? []).map(row => queueBatchPrompt(readRoomEvents(room), row))].join('\n\n')
+      return [{ type: 'text', text: prompt }]
     }
     const origin = readRoomEvents(room).find(event => event.seq === dispatchSeq)
     const authority = origin?.type === 'room/dispatch' ? origin.data.authority : undefined

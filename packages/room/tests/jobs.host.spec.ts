@@ -103,6 +103,7 @@ describe('tasks', () => {
     await bench.service.postMessage({ sessionId: bench.sessionId, text: '@kimi 实现登录接口' })
     await vi.waitFor(() => expect(bench.facade.start).toHaveBeenCalledOnce())
     await bench.service.postMessage({ sessionId: bench.sessionId, text: '@bill 顺便把注册也测一下' })
+    await vi.waitFor(() => expect(roomEvents(bench.ctx.sessions.get(bench.sessionId)!).filter(event => event.type === 'user/message')).toHaveLength(2))
     let state = await bench.state()
     expect(state.jobs).toHaveLength(1)
     expect(state.jobs![0]!.messages).toMatchObject([{ text: '@kimi 实现登录接口' }, { text: '@bill 顺便把注册也测一下', by: 'model', probability: 0.88 }])
@@ -146,6 +147,7 @@ describe('tasks', () => {
     const job = (await bench.state()).jobs![0]!
     await bench.service.setTaskHint({ sessionId: bench.sessionId, task: job.id })
     await bench.service.postMessage({ sessionId: bench.sessionId, text: '@bill 也看看注册' })
+    await vi.waitFor(() => expect(roomEvents(bench.ctx.sessions.get(bench.sessionId)!).filter(event => event.type === 'user/message')).toHaveLength(2))
     const state = await bench.state()
     expect(state.jobs).toHaveLength(1)
     expect(state.jobs![0]!.messages.at(-1)).toMatchObject({ text: '@bill 也看看注册', by: 'human' })

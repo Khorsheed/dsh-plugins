@@ -7,6 +7,7 @@
  * @module @khorsheed/dsh-room/types
  */
 import type { RoomPlan } from './plan.ts'
+import type { UserMessage } from '@deepseek-ai/dsh-llm'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { LocalAgentCompactionEvent, LocalAgentExecutionReading, LocalAgentMemberMessage, LocalAgentSteerCapability, RoomMemberMessageReceipt as LocalAgentRoomMemberMessageReceipt } from '@khorsheed/dsh-local-agent/types'
 
@@ -138,17 +139,24 @@ export interface RoomMemberRemovedEvent {
 /**
  * A human @-message: the dispatch record. Pure bookkeeping — the task
  * auto-open, the engine's instruction cursors, and replay. It drives NO chat
- * node: the human's words land as a standard `user/message` event (appended
- * alongside, see RoomService.postMessage) and render as the official user
- * bubble. It never feeds any prompt either — a member's prompt is role
- * instructions + roster + notifications + the dispatch text, never a running
- * log.
+ * node: a queued human message stays in the composer Queue; its words land as
+ * a standard `user/message` only when a recipient admits them (or accepts a
+ * steer) and render as the official user bubble then. A member's prompt is
+ * role instructions + roster + notifications + the dispatch text, never a
+ * running log.
  */
 export interface RoomDispatchEvent {
   /** Original Gateway grant; external execution revalidates it at admission. */
   readonly authority?: import('@khorsheed/dsh-local-agent/types').LocalAgentExecutionAuthority
   /** The human message's admitted attachments, re-sent with the text on a retry. */
   readonly attachments?: readonly RoomDispatchAttachment[]
+  /** The full human message, held out of Chat until the first recipient admits it. */
+  readonly humanMessage?: UserMessage
+  /** The base prompt with attachment paths, retained for recovery; queue edits replace it. */
+  readonly deliveryPrompt?: string
+  /** Task-filing facts to journal beside the human message at admission. */
+  readonly filingDecision?: RoomDecisionEvent
+  readonly filingLink?: RoomTaskLinkEvent
   /** Exact native human message association; absent in older/local dispatches. */
   readonly userMessage?: RoomUserMessageRef
   /** Goal work/report correlation, absent for ordinary chat. */
@@ -571,7 +579,7 @@ export interface RoomSettings {
 }
 
 /** The room's own decision scenarios (the decision-model table, see decisions.ts). */
-export type RoomDecisionScenario = 'task-filing' | 'report-timing'
+export type RoomDecisionScenario = 'task-filing' | 'report-timing' | 'queue-batching'
 
 /** One call to the decision model (typesafe), recorded as it went out and came back. */
 export interface RoomDecisionCall {
@@ -597,8 +605,10 @@ export interface RoomDecisionCall {
 export interface RoomDecisionEvent {
   readonly id: string
   readonly scenario: RoomDecisionScenario
-  /** task-filing: `new` or the task number; report-timing: `now` or `later`. */
+  /** task-filing: `new` or the task number; report-timing: `now` or `later`; queue-batching: `merge` or `separate`. */
   readonly outcome: string
+  /** queue-batching: the head and every candidate the decision covered. */
+  readonly batch?: readonly number[]
   /** The rule that decided (a fallback after a failed call included); absent = the model decided. */
   readonly rule?: string
   /** The probability the outcome was taken with, when the model decided. */
@@ -1858,6 +1868,10 @@ export interface RoomDeliveryStateEvent {
   readonly error?: string
   /** A queued delivery's replacement text; the dispatch record remains immutable. */
   readonly edit?: string
+  /** Later deliveries carried by this one's execution, durable before admission for recovery. */
+  readonly batch?: readonly number[]
+  /** The merge/separate decision covering this head, replayed after admission. */
+  readonly batchDecision?: RoomDecisionEvent
   /** Present on an accepted steer: the existing run and execution this delivery joined. */
   readonly steerOf?: { readonly runId: string; readonly executionId: string }
 }
@@ -1884,13 +1898,19 @@ export interface RoomDelivery {
   /** `task` or `notify` (member sends); absent on human and legacy dispatches. */
   readonly kind?: 'task' | 'notify'
   readonly text: string
-  /** Original human-message preview, including the leading @ mention; computed from user/message, never dispatch.text. */
+  /** Original human-message preview, including the leading @ mention; from the deferred message or its admitted user/message. */
   readonly preview?: string
+  /** The queued text was replaced; admission writes that version into Chat. */
+  readonly edited?: true
+  /** Later dispatch seqs this delivery carries in the same execution. */
+  readonly batch?: readonly number[]
+  /** The queue-batching decision to journal at admission, retained for recovery. */
+  readonly batchDecision?: RoomDecisionEvent
   readonly steerOf?: RoomDeliveryStateEvent['steerOf']
   readonly error?: string
   /** The settling edge's own words (`room/delivery-state.text`): why it was cancelled, that it answered a question. */
   readonly note?: string
-  /** A human message's id (`room/dispatch.messageId`): the bubble this delivery's state is shown under. */
+  /** A human message's id (`room/dispatch.messageId`): the legacy bubble a delivery receipt may be shown under. */
   readonly messageId?: string
   /**
    * Where that message sits in the room log: `before` the dispatch (the

@@ -3,4 +3,4 @@
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/room/README.en.md
 packages/room/README.en.md: 53f184e7ae75a70fa493d12d175fde07eb688f64
-packages/room/README.md: daddeb1d443a174c23328198ee130d721af2cbec
+packages/room/README.md: cd578de53bec7992fd0483e4c448fed139207045

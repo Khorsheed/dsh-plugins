@@ -52,10 +52,15 @@ describe('composer attachments', () => {
     ] })
     expect(result.ok).toBe(true)
     const events = roomEvents(bench.ctx.sessions.get(bench.sessionId)!)
-    const human = events.filter(event => event.type === 'user/message').at(-1)!.data as { content: { type: string }[] }
-    expect(human.content.map(block => block.type)).toEqual(['image', 'file', 'text'])
+    const deferred = events.filter(event => event.type === 'room/dispatch').at(-1)!
+    expect(events.filter(event => event.type === 'user/message')).toHaveLength(0)
+    const pending = deferred.data as { attachments: unknown; humanMessage: { content: { type: string }[] } }
+    expect(pending.humanMessage.content.map(block => block.type)).toEqual(['image', 'file', 'text'])
     expect(bench.committed).toHaveBeenCalled()
-    const dispatch = events.filter(event => event.type === 'room/dispatch').at(-1)!.data as { attachments: unknown }
+    bench.service.engine.admitHumanMessage(bench.ctx.sessions.get(bench.sessionId)!, deferred.seq)
+    const human = roomEvents(bench.ctx.sessions.get(bench.sessionId)!).filter(event => event.type === 'user/message').at(-1)!.data as { content: { type: string }[] }
+    expect(human.content.map(block => block.type)).toEqual(['image', 'file', 'text'])
+    const dispatch = deferred.data as { attachments: unknown }
     expect(dispatch.attachments).toEqual([
       { kind: 'image', name: 'shot.png', path: '/home/user/.dsh/attachments/i1.png' },
       { kind: 'file', name: 'brief.pdf', path: '/home/user/.dsh/attachments/brief.pdf' },

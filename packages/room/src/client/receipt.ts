@@ -1,6 +1,7 @@
 /**
- * The receipt line under a human message (room-timeline-interaction-order
- * B①/B②): one quiet row that says what became of the message for each
+ * The receipt line under a legacy human message whose bubble precedes its
+ * dispatch (room-timeline-interaction-order B①/B②). New queued messages stay
+ * in the composer Queue and need no Chat receipt. One quiet row says what became of the message for each
  * recipient — 排队中 / 已暂停 / 暂存 / 排队 N 后送达 / 当作回答交给了
  * 这一轮 / 已撤回 / 没送达. Its only source is the room's deliveries (the same
  * rows the member-to-member 排队中 tag reads); the official bubble cannot

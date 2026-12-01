@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record: the git blob hash of each side as of the
+# last confirmed-consistent state. Both languages carry equal authority; after
+# editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-12-01-room-queue-admission-and-batching.md
+.agents/notes/implemented/feature/2026-12-01-room-queue-admission-and-batching.md: dc4676f6e67a61ead12285b6d368d52551b3a0de
+.agents/notes/implemented/feature/2026-12-01-room-queue-admission-and-batching.zh.md: 5d69bbc2923c6b88884dbd90a8cd24d7ba0dd7e7

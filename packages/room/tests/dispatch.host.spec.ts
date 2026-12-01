@@ -1203,7 +1203,7 @@ describe('DispatchEngine (real composition)', () => {
     expect(events().filter(event => event.type === 'room/run-moved').length).toBe(count)
   })
 
-  it('a human message moves the running cards below its dispatch, so the receipt line stays under the bubble', async () => {
+  it('a queued human message enters Chat only when its own round is admitted', async () => {
     const bench = await bootRoom()
     const adaFlight = deferred<SubagentResult>()
     bench.facade.start.mockImplementationOnce(async () => ({
@@ -1213,15 +1213,17 @@ describe('DispatchEngine (real composition)', () => {
     await bench.service.postMessage({ sessionId: bench.sessionId, text: '@ada 慢活' })
     await tick()
     await bench.service.postMessage({ sessionId: bench.sessionId, text: '@ada 另外一件' })
-    const events = roomEvents(bench.ctx.sessions.get(bench.sessionId)!)
-    const message = events.findLast(event => event.type === 'user/message')!
-    const dispatch = events.findLast(event => event.type === 'room/dispatch')!
-    const move = events.findLast(event => event.type === 'room/run-moved')!
-    expect((dispatch.data as { messageId?: string }).messageId).toBe(String((message.data as { id: unknown }).id))
-    expect(message.seq).toBeLessThan(dispatch.seq)
-    expect(move.seq).toBeGreaterThan(dispatch.seq)
+    const pending = roomEvents(bench.ctx.sessions.get(bench.sessionId)!)
+    const dispatch = pending.findLast(event => event.type === 'room/dispatch')!
+    expect(pending.filter(event => event.type === 'user/message').some(event => String(event.data.id) === String(dispatch.data.messageId))).toBe(false)
+    expect(pending.filter(event => event.type === 'room/run-moved')).toHaveLength(0)
     adaFlight.resolve({ output: [{ type: 'text', text: 'ada 完成' }], stopReason: 'completed' })
     await bench.service.engine.idle()
+    const admitted = roomEvents(bench.ctx.sessions.get(bench.sessionId)!)
+    const message = admitted.find(event => event.type === 'user/message' && String(event.data.id) === String(dispatch.data.messageId))!
+    expect(message.seq).toBeGreaterThan(dispatch.seq)
+    const running = admitted.find(event => event.type === 'room/run-state' && event.data.state === 'running' && event.seq > dispatch.seq)!
+    expect(message.seq).toBeLessThan(running.seq)
   })
 
   it('the main-agent member gets the human\'s own message, the room\'s additions beside it, and no speech projection', async () => {
@@ -2783,12 +2785,14 @@ describe('queue editing and execution steering', () => {
       await bench.service.postMessage({ sessionId: bench.sessionId, text: '@ada 排队改文本' })
       const row = replay(roomEvents(room)).deliveries!.find(delivery => delivery.text === '排队改文本')!
       expect(row.preview).toBe('@ada 排队改文本')
+      expect(roomEvents(room).filter(event => event.type === 'user/message').some(event => event.data.content.some(block => block.type === 'text' && block.text.includes('排队改文本')))).toBe(false)
       expect(await bench.service.updateDelivery({ sessionId: bench.sessionId, dispatchSeq: row.dispatchSeq, memberId: row.memberId, action: { kind: 'edit', text: '@ada 这条取消' } }))
         .toEqual({ ok: true, value: { outcome: 'updated' } })
       expect(replay(roomEvents(room)).deliveries!.find(delivery => delivery.id === row.id)).toMatchObject({ status: 'queued', text: '@ada 这条取消', preview: '@ada 这条取消' })
       expect(await bench.service.updateDelivery({ sessionId: bench.sessionId, dispatchSeq: row.dispatchSeq, memberId: row.memberId, action: { kind: 'remove' } }))
         .toEqual({ ok: true, value: { outcome: 'updated' } })
       expect(replay(roomEvents(room)).deliveries!.find(delivery => delivery.id === row.id)?.status).toBe('cancelled')
+      expect(roomEvents(room).filter(event => event.type === 'user/message').some(event => event.data.content.some(block => block.type === 'text' && block.text.includes('这条取消')))).toBe(false)
       expect(roomEvents(room).find(event => event.seq === row.dispatchSeq)?.data).toMatchObject({ text: '排队改文本' })
     } finally {
       await finish()
@@ -2813,7 +2817,13 @@ describe('queue editing and execution steering', () => {
       const state = replay(roomEvents(room))
       expect(state.deliveries!.find(delivery => delivery.id === row.id)).toMatchObject({ status: 'running', preview: '@ada 现在插话', steerOf: { runId: execution.id, executionId: execution.executionId } })
       expect(state.executions).toHaveLength(1)
+      expect(roomEvents(room).filter(event => event.type === 'user/message').at(-1)?.data.content).toEqual([{ type: 'text', text: '@ada 现在插话' }])
       expect(roomEvents(room).filter(event => event.type === 'room/speech')).toHaveLength(0)
+      const bubble = roomEvents(room).filter(event => event.type === 'user/message').at(-1)!
+      const filing = roomEvents(room).filter(event => event.type === 'room/decision').at(-1)!
+      const moved = roomEvents(room).filter(event => event.type === 'room/run-moved').at(-1)!
+      expect(bubble.seq).toBeLessThan(filing.seq)
+      expect(filing.seq).toBeLessThan(moved.seq)
 
       const restored = new DispatchEngine(bench.ctx)
       const cold = restored.view(String(room.id), replay(roomEvents(room)))
@@ -2844,6 +2854,63 @@ describe('queue editing and execution steering', () => {
     }
     expect(bench.facade.resume).toHaveBeenCalledTimes(2)
     expect(roomEvents(room).filter(event => event.type === 'room/speech')).toHaveLength(2)
+  })
+
+  it('batches same-task notifications and a final report into one provider round', async () => {
+    const { bench, room, finish } = await runningMember()
+    const member = replay(roomEvents(room)).members.find(entry => entry.name === 'ada')!
+    const task = replay(roomEvents(room)).jobs![0]!.id
+    const seqs: number[] = []
+    try {
+      for (const [origin, text] of [['member', '进度一'], ['member', '进度二'], ['member', '进度三'], ['report', '最终回报']] as const) {
+        const dispatch = appendRoomEvent(room, 'room/dispatch', {
+          id: `batch-${text}`, origin, targets: ['ada'], targetIds: [member.id!], text, task,
+          ...origin === 'member' ? { kind: 'notify' as const } : {},
+        })
+        seqs.push(dispatch.seq)
+      }
+      await bench.service.engine.recover(room)
+    } finally {
+      await finish()
+    }
+    expect(bench.facade.resume).toHaveBeenCalledTimes(2)
+    const prompt = textOf(bench.facade.resume.mock.calls[1]![3] as ContentBlock[])
+    for (const text of ['进度一', '进度二', '进度三', '最终回报']) expect(prompt).toContain(text)
+    const decisions = roomEvents(room).flatMap(event => event.type === 'room/decision' && event.data.scenario === 'queue-batching' ? [event.data] : [])
+    expect(decisions).toHaveLength(1)
+    expect(decisions[0]).toMatchObject({ outcome: 'merge', rule: 'notify', batch: seqs })
+    expect(replay(roomEvents(room)).deliveries!.filter(row => seqs.includes(row.dispatchSeq)).every(row => row.status === 'done')).toBe(true)
+  })
+
+  it('admits merged human messages as original bubbles before one execution', async () => {
+    const { bench, room, finish } = await runningMember()
+    const judge = vi.fn(async () => ({ ok: true, judgement: { model: 'jev-test', decisions: [{ id: 'merge', answer: 0.91 }], latencyMs: 5 } }))
+    bench.ctx.provide('typesafe', { judge } as never)
+    const task = replay(roomEvents(room)).jobs![0]!.id
+    try {
+      await bench.service.postMessage({ sessionId: bench.sessionId, text: '@ada 第二条补充', task })
+      await bench.service.postMessage({ sessionId: bench.sessionId, text: '@ada 第三条补充', task })
+      expect(roomEvents(room).filter(event => event.type === 'user/message').some(event => event.data.content.some(block => block.type === 'text' && block.text.includes('补充')))).toBe(false)
+    } finally {
+      await finish()
+    }
+    expect(judge).toHaveBeenCalledOnce()
+    expect(bench.facade.resume).toHaveBeenCalledTimes(2)
+    const prompt = textOf(bench.facade.resume.mock.calls[1]![3] as ContentBlock[])
+    expect(prompt).toContain('第二条补充')
+    expect(prompt).toContain('第三条补充')
+    const events = roomEvents(room)
+    const bubbles = events.filter(event => event.type === 'user/message' && event.data.content.some(block => block.type === 'text' && block.text.includes('补充')))
+    expect(bubbles.map(event => event.data.content)).toEqual([
+      [{ type: 'text', text: '@ada 第二条补充' }],
+      [{ type: 'text', text: '@ada 第三条补充' }],
+    ])
+    const running = events.find(event => event.type === 'room/run-state' && event.data.state === 'running' && event.seq > bubbles[0]!.seq)!
+    expect(bubbles[1]!.seq).toBeLessThan(running.seq)
+    const decision = events.find(event => event.type === 'room/decision' && event.data.scenario === 'queue-batching')!
+    expect(decision.seq).toBeGreaterThan(bubbles[1]!.seq)
+    expect(decision.seq).toBeLessThan(running.seq)
+    expect(decision.data).toMatchObject({ outcome: 'merge', probability: 0.91 })
   })
 
   it('uses the native agent steer for a running DSH coordinator instead of another followup', async () => {

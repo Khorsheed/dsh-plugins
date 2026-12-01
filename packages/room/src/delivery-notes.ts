@@ -14,3 +14,6 @@ export const WITHDRAWN_TEXT = '人撤回了这条'
 
 /** A queued release round whose held reports were already handed over (by an earlier pending release, or a round that ran): closed, never run. */
 export const DUPLICATE_RELEASE_TEXT = '重复的提醒'
+
+/** A later queued delivery carried by the head's one execution instead of starting another. */
+export const BATCH_CARRIED_TEXT = '已并入同一批消息一起送达'

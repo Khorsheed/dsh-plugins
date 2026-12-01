@@ -72,7 +72,8 @@ export function replayDeliveries(events: readonly SessionEvent[]): RoomDelivery[
         if (rows.has(id)) continue
         const bubble = data.messageId === undefined ? undefined : humanIds.has(data.messageId) ? 'before' as const : undefined
         if (data.messageId !== undefined && bubble === undefined) awaiting.set(data.messageId, [...awaiting.get(data.messageId) ?? [], id])
-        const preview = humanPreviews.get(data.messageId ?? '')
+        const pendingPreview = data.humanMessage?.content.filter(block => block.type === 'text').map(block => block.text).join('')
+        const preview = humanPreviews.get(data.messageId ?? '') ?? pendingPreview
         rows.set(id, {
           id, dispatchSeq: event.seq, memberId, status: data.held === true ? 'held' : 'queued', text: data.text,
           origin: data.origin ?? 'human', queuedAt: event.time,
@@ -101,9 +102,11 @@ export function replayDeliveries(events: readonly SessionEvent[]): RoomDelivery[
       // When a restart's cut-off was first journaled (a later rewrite of the
       // same closing keeps the first time: the stale rule reads it).
       const cutOff = row.interruptedAt === undefined && interruptedByRestart({ state: event.data.state, ...event.data.endedBy === undefined ? {} : { endedBy: event.data.endedBy }, ...event.data.text === undefined ? {} : { text: event.data.text }, ...event.data.error === undefined ? {} : { error: event.data.error } })
-      rows.set(row.id, {
+      const next: RoomDelivery = {
         ...current, status: event.data.state,
-        ...event.data.edit === undefined ? {} : { text: event.data.edit, preview: event.data.edit },
+        ...event.data.edit === undefined ? {} : { text: event.data.edit, preview: event.data.edit, edited: true as const },
+        ...event.data.batch === undefined ? {} : { batch: event.data.batch },
+        ...event.data.batchDecision === undefined ? {} : { batchDecision: event.data.batchDecision },
         ...event.data.endedBy === undefined ? {} : { endedBy: event.data.endedBy },
         ...event.data.steerOf === undefined ? {} : { steerOf: event.data.steerOf },
         ...cutOff ? { interruptedAt: event.time } : {},
@@ -111,7 +114,13 @@ export function replayDeliveries(events: readonly SessionEvent[]): RoomDelivery[
         ...event.data.text === undefined ? {} : { note: event.data.text },
         ...event.data.state === 'running' && row.startedAt === undefined ? { startedAt: event.time } : {},
         ...terminal ? { endedAt: event.time } : {},
-      })
+      }
+      if (event.data.edit !== undefined) {
+        const { batch: _batch, batchDecision: _batchDecision, ...unedecided } = next
+        rows.set(row.id, unedecided)
+      } else {
+        rows.set(row.id, next)
+      }
     } else if (event.type === 'room/report-gate') {
       const id = `${event.data.dispatchSeq}:${event.data.memberId}`
       if (event.data.verdict === 'hold') set(id, { heldAt: event.time })

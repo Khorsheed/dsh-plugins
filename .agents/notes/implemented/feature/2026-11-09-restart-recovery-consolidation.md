@@ -74,6 +74,7 @@ The members page (local-agent `MemberInboxView`) lost its `uncertain` rows and e
 
 ## Consequences
 
+- [Queue admission and batching](2026-12-01-room-queue-admission-and-batching.md) narrows the later execution grouping: the continuation still heads the queue and is never merged into another message; afterward, consecutive same-task deliveries can share one execution with their full text and separate journal identities. It does not reuse the rejected move-on or 「被取代」 closings.
 - The member may redo an external action it had already done before the restart (a publish, a deploy). The continuation text asks it to check first; a tool that cannot be repeated safely needs its own idempotency rather than a human gate.
 - More automatic paid rounds after a restart (members-page continuations). Bounded by one continuation per row and restart, the self-restart guard, and the operator's pause.
 - Rolling R2 back leaves rewritten rows `cancelled`: an older room reads them as ordinary cancellations and reports 「已取消」 to the dispatcher — noise, not a block.

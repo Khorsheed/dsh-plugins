@@ -570,9 +570,11 @@ export interface RoomDecisionRow {
   id: string
   seq: number
   at: number
-  /** `task-filing` / `report-timing` (the room's scenario table). */
+  /** `task-filing` / `report-timing` / `queue-batching` (the room's scenario table). */
   scenario: string
   outcome: string
+  /** queue-batching: the head and candidate dispatch seqs this decision covered. */
+  batch?: readonly number[]
   rule?: string
   probability?: number
   model: string

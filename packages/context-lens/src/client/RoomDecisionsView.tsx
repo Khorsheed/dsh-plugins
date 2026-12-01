@@ -21,7 +21,7 @@ type T = InspectorTabProps['t']
 
 /** The scenario's display name. */
 function scenarioName(scenario: string, t: T): string {
-  return scenario === 'task-filing' ? t('room.scenario.filing') : scenario === 'report-timing' ? t('room.scenario.timing') : scenario
+  return scenario === 'task-filing' ? t('room.scenario.filing') : scenario === 'report-timing' ? t('room.scenario.timing') : scenario === 'queue-batching' ? t('room.scenario.batching') : scenario
 }
 
 /** A JSON value as compact display text. */
@@ -44,6 +44,9 @@ function verdict(row: RoomDecisionRow, t: T): string {
   if (row.failure !== undefined) return t('room.verdict.failed', { reason: row.failure.reason })
   if (row.scenario === 'task-filing') {
     return row.about.task === undefined ? t('room.verdict.new') : t('room.verdict.task', { number: String(row.about.task.number), title: row.about.task.title })
+  }
+  if (row.scenario === 'queue-batching') {
+    return t(row.outcome === 'merge' ? 'room.verdict.merge' : 'room.verdict.separate', { n: row.batch?.length ?? 0, to: row.about.to ?? '' })
   }
   return t(row.outcome === 'later' ? 'room.verdict.later' : 'room.verdict.now', { from: row.about.from ?? '', to: row.about.to ?? '' })
 }
