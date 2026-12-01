@@ -59,6 +59,16 @@ describe('codex tool-call accounting', () => {
     expect(Object.values(byName).reduce((sum, n) => sum + n, 0)).toBe(parsed.toolCalls!.count)
   })
 
+  it('preserves a completed web search action instead of reporting an interrupted call', () => {
+    const action = { type: 'search', query: 'site:example.com release', queries: ['site:example.com release', 'example documentation'] }
+    const parsed = parseCodexJsonStream(stream(
+      { type: 'item.completed', item: { id: 'ws-1', type: 'web_search_call', status: 'completed', action } },
+    ))
+    expect(parsed.lines).toEqual([{
+      kind: 'tool', id: 'ws-1', name: 'WebSearch', args: action.query, result: JSON.stringify(action),
+    }])
+  })
+
   it('does not count function_call_output — a result is not a second call', () => {
     const parsed = parseCodexJsonStream(stream(
       command('i0'),

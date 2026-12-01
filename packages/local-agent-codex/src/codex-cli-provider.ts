@@ -86,6 +86,27 @@ export function commandOutcome(output: unknown, exitCode: unknown, status: unkno
   return { result, failed }
 }
 
+/**
+ * Keep the search request and action Codex records on a completed WebSearch.
+ * The raw search hits stay inside Codex; the action is the available receipt.
+ * @param query - the completed search's primary query.
+ * @param action - the provider's recorded search action.
+ * @returns transcript fields, absent when the provider omitted them.
+ */
+export function webSearchOutcome(query: unknown, action: unknown): { args?: string; result?: string } {
+  const actionQuery = typeof action === 'object' && action !== null
+    ? (action as { readonly query?: unknown }).query
+    : undefined
+  const args = typeof query === 'string' && query.trim() !== ''
+    ? query
+    : typeof actionQuery === 'string' && actionQuery.trim() !== '' ? actionQuery : undefined
+  const result = action === undefined || action === null ? args : JSON.stringify(action)
+  return {
+    ...args === undefined ? {} : { args },
+    ...result === undefined ? {} : { result },
+  }
+}
+
 /** Quote one TOML basic string for the `-c` config override. */
 function tomlString(value: string): string {
   return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
@@ -875,7 +896,7 @@ function foldCodexStreamLine(state: CodexStreamFoldState, raw: string, observedA
   let event: {
     type?: string
     model?: unknown
-    item?: { type?: string; text?: string; command?: string; aggregated_output?: string; exit_code?: unknown; status?: unknown; raw?: string; output?: unknown; name?: string; id?: string; changes?: { kind?: string; path?: string; diff?: string }[]; arguments?: string; input?: string }
+    item?: { type?: string; text?: string; command?: string; query?: string; action?: unknown; aggregated_output?: string; exit_code?: unknown; status?: unknown; raw?: string; output?: unknown; name?: string; id?: string; changes?: { kind?: string; path?: string; diff?: string }[]; arguments?: string; input?: string }
     usage?: unknown
     thread_id?: unknown
   }
@@ -950,6 +971,8 @@ function foldCodexStreamLine(state: CodexStreamFoldState, raw: string, observedA
       kind: 'tool',
       id: typeof item.id === 'string' ? item.id : `codex-tool-${state.lines.length}`,
       name: 'WebSearch',
+      ...webSearchOutcome(item.query, item.action),
+      ...item.status === 'failed' ? { failed: true } : {},
       ...timing === undefined ? {} : { timing },
       ...toolGeneration === undefined ? {} : { generation: toolGeneration },
     })

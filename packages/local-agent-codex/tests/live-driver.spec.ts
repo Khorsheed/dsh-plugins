@@ -343,6 +343,9 @@ describe('codex app-server item fold (transport → shared line shape)', () => {
       .toEqual({ kind: 'text', text: '答案' })
     expect(codexAppServerItemToLine({ type: 'commandExecution', command: 'ls', aggregatedOutput: 'a.txt' }))
       .toMatchObject({ kind: 'tool', name: 'Bash', args: 'ls', result: 'a.txt' })
+    const action = { type: 'search', query: 'site:example.com release', queries: ['site:example.com release', 'example documentation'] }
+    expect(codexAppServerItemToLine({ type: 'webSearch', id: 'ws-1', query: action.query, action }))
+      .toEqual({ kind: 'tool', id: 'ws-1', name: 'WebSearch', args: action.query, result: JSON.stringify(action) })
     expect(codexAppServerItemToLine({ type: 'webSearch' })).toMatchObject({ kind: 'tool', name: 'WebSearch' })
     expect(codexAppServerItemToLine({ type: 'mcpToolCall', server: 'dsh-member', tool: 'member_message' }))
       .toMatchObject({ kind: 'tool', name: 'dsh-member/member_message' })

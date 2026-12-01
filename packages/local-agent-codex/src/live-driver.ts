@@ -62,6 +62,7 @@ import {
   DEFAULT_DISPOSE_GRACE_MS,
   registerCodexMemberRun,
   textTask,
+  webSearchOutcome,
   type CodexTranscriptLine,
 } from './codex-cli-provider.ts'
 import { codexRolloutRoundFacts } from './records.ts'
@@ -275,7 +276,13 @@ export function codexAppServerItemToLine(item: JsonObject): CodexTranscriptLine 
       }
     }
     case 'webSearch':
-      return { kind: 'tool', id: itemId ?? `codex-live-${randomUUID()}`, name: 'WebSearch' }
+      return {
+        kind: 'tool',
+        id: itemId ?? `codex-live-${randomUUID()}`,
+        name: 'WebSearch',
+        ...webSearchOutcome(item['query'], item['action']),
+        ...item['status'] === 'failed' ? { failed: true } : {},
+      }
     case 'fileChange': {
       // A patch application: {id, changes: [{path, kind, diff?}], status}.
       // Without this case codex's file edits were invisible in the mirror.
