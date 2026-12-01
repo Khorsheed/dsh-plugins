@@ -28,6 +28,12 @@ export function decisionLine(decision: RoomDecisionEvent, t: Translate): string 
   }
   const from = decision.about.from ?? ''
   const to = decision.about.to ?? ''
+  if (decision.scenario === 'queue-batching') {
+    const n = decision.batch?.length ?? 0
+    const vars = { n, to }
+    if (decision.rule === 'unavailable') return t(failed ? 'decision.batch.failed' : 'decision.batch.unavailable', vars)
+    return t(decision.outcome === 'merge' ? 'decision.batch.merge' : 'decision.batch.separate', vars)
+  }
   if (decision.rule === 'unavailable') return t(failed ? 'decision.report.failed' : 'decision.report.unavailable', { from, to })
   if (decision.rule !== undefined) return t('decision.report.rule', { from, to, rule: t(`decision.rule.${decision.rule}` as never) })
   return t(decision.outcome === 'later' ? 'decision.report.later' : 'decision.report.now', { from, to })

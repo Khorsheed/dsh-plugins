@@ -228,6 +228,7 @@ export function applyRoomEvent(room: RoomState, type: string, data: unknown, seq
         ...call['response'] === undefined ? {} : { response: call['response'] as LensJsonValue },
         ...typeof failure?.reason === 'string' ? { failure: { reason: failure.reason, ...typeof failure.detail === 'string' ? { detail: failure.detail } : {} } } : {},
         ...str(d['task']) === undefined ? {} : { task: str(d['task'])! },
+        ...Array.isArray(d['batch']) ? { batch: d['batch'].filter((value): value is number => typeof value === 'number') } : {},
         ...str(d['runId']) === undefined ? {} : { runId: str(d['runId'])! },
         ...str(d['executionId']) === undefined ? {} : { executionId: str(d['executionId'])! },
       })

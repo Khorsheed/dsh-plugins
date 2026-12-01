@@ -29,11 +29,15 @@ export function replayJobs(events: readonly SessionEvent[], deliveries: readonly
   const stopped = new Set<string>()
   const dispatchById = new Map<string, { time: number; text: string; from?: string }>()
   for (const event of events) {
-    if (isHumanMessage(event)) messages.set(event.data.id, { id: event.data.id, time: event.time, text: textOf(event.data.content) })
-    else if (event.type === 'room/task-link') {
+    if (isHumanMessage(event)) {
+      const previous = messages.get(event.data.id)
+      messages.set(event.data.id, { id: event.data.id, time: previous?.time ?? event.time, text: textOf(event.data.content) })
+    } else if (event.type === 'room/task-link') {
       links.set(event.data.message, { task: event.data.task, by: event.data.by, ...event.data.probability === undefined ? {} : { probability: event.data.probability } })
     } else if (event.type === 'room/job-stopped') stopped.add(event.data.task)
     else if (event.type === 'room/dispatch' && event.data.id !== undefined) {
+      const deferred = event.data.humanMessage
+      if (deferred !== undefined && !messages.has(deferred.id)) messages.set(deferred.id, { id: deferred.id, time: event.time, text: textOf(deferred.content) })
       // A task rooted in a member's dispatch (the coordinator delegating) is
       // that member's words, not the human's.
       const from = event.data.origin !== 'human' && event.data.from !== undefined ? event.data.from : undefined

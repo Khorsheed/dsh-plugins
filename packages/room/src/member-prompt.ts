@@ -5,7 +5,16 @@ import { coordinatorMember, isCompactCommand, memberId, pendingInstructions, rep
 import { envelopeLine } from './messaging.ts'
 import { RESTART_CONTINUE_NOTE } from './restart-interrupted.ts'
 import { RESTART_CONTINUE_TEXT } from './restart-continue.ts'
-import type { RoomMember, RoomRelay, RoomState } from './types.ts'
+import type { RoomDispatchAttachment, RoomMember, RoomRelay, RoomState } from './types.ts'
+
+export function withAttachmentPaths(text: string, attachments: readonly RoomDispatchAttachment[] | undefined): string {
+  if (attachments === undefined || attachments.length === 0) return text
+  const lines = attachments.map((entry) => {
+    const label = `${entry.kind === 'image' ? '图片' : '文件'}${entry.name === undefined ? '' : ` ${entry.name}`}`
+    return `- ${label}：${entry.path ?? '（宿主没有给出本地路径，打不开就告诉人）'}`
+  })
+  return [text, '', '人随消息附了这些附件，用你自己的读取工具打开（图片用能看图的读取工具）：', ...lines].join('\n')
+}
 
 export interface MemberPromptPackage {
   readonly prompt: string

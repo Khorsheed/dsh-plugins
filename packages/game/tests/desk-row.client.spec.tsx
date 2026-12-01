@@ -30,8 +30,12 @@ const row = (seq: number, role: 'coordinator' | 'member', time = Date.now()): De
   ({ seq, time, projectId: 'g_1', title: '灯塔', created: false, member: 'codex', role })
 
 describe('deskRowDefinition', () => {
-  it('claims this package\'s desk events only, one node each', () => {
+  it('claims this package\'s legacy events and ignorable plugin records only, one node each', () => {
     expect(deskRowDefinition.match(event(7, payload()))).toEqual({ id: 'game-desk-7', role: 'start' })
+    const record = { ...event(6, payload()), type: 'plugin:room/desk-opened', ignorable: true as const }
+    expect(deskRowDefinition.match(record)).toEqual({ id: 'game-desk-6', role: 'start' })
+    expect(deskRowDefinition.start(undefined, { event: record })).toMatchObject({ seq: 6, projectId: 'g_1' })
+    expect(deskRowDefinition.match({ ...event(6, payload()), type: 'plugin:room/desk-opened' })).toBeNull()
     // The canvas's (or any other plugin's) desk event is its own to render.
     expect(deskRowDefinition.match(event(8, payload({ owner: '@khorsheed/dsh-canvas', data: { canvasId: 'c', title: 'x' } })))).toBeNull()
     expect(deskRowDefinition.match(event(9, payload({ data: { title: '灯塔' } })))).toBeNull()
@@ -121,6 +125,7 @@ describe('DeskWroteRow', () => {
     const event = { type: 'room/desk-wrote', seq: 12, time: 5, data: payload({ data: { projectId: 'g_1', what: 'propose', place: { view: 'elements', elementId: 'e1' }, label: '九尾狐三个方案' } }) }
     expect(deskWroteDefinition.match(event)).toEqual({ id: 'game-desk-wrote-12', role: 'start' })
     expect(deskWroteDefinition.start(undefined, { event })).toMatchObject({ what: 'propose', label: '九尾狐三个方案', role: 'coordinator' })
+    expect(deskWroteDefinition.match({ ...event, type: 'plugin:room/desk-wrote', ignorable: true as const })).toEqual({ id: 'game-desk-wrote-12', role: 'start' })
     expect(deskWroteDefinition.match({ ...event, type: 'room/desk-opened' })).toBeNull()
   })
 })

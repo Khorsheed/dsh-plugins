@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
-import type { Session } from '@deepseek-ai/dsh-session'
+import { SESSION_FORMAT_VERSION, Session, SessionId } from '@deepseek-ai/dsh-session'
 import type { BrowserChecker } from '../src/checks.ts'
 import { deskOf } from '../src/desk.ts'
 import { GameService } from '../src/store.ts'
@@ -30,10 +30,15 @@ async function put(path: string, text: string): Promise<void> {
   await writeFile(path, text)
 }
 
-/** A session that records what is appended to it. */
-function session(id: string): Session & { appended: { type: string; data: unknown }[] } {
-  const appended: { type: string; data: unknown }[] = []
-  return { id, header: { cwd: workspace }, appended, append: (type: string, data: unknown) => { appended.push({ type, data }) } } as never
+/** A real Session in the test workspace, with a compact event projection for assertions. */
+function session(id: string): Session & { readonly appended: readonly { type: string; data: unknown; ignorable?: true }[] } {
+  const sessionId = SessionId(id)
+  const live = Session.create(sessionId, undefined, { version: SESSION_FORMAT_VERSION, id: sessionId, createdAt: 1, isSeeded: false, cwd: workspace })
+  return Object.defineProperty(live, 'appended', {
+    get: () => live.snapshotEvents().map(event => ({
+      type: event.type, data: event.data, ...event.ignorable === true ? { ignorable: true as const } : {},
+    })),
+  }) as Session & { readonly appended: readonly { type: string; data: unknown; ignorable?: true }[] }
 }
 
 beforeEach(async () => {
@@ -77,7 +82,7 @@ describe('game_open on a room desk', () => {
     expect(bound?.root).toBe(join(workspace, 'lighthouse'))
     expect(await store.isDesk('room')).toBe(true)
     expect(room.appended).toEqual([{
-      type: 'room/desk-opened',
+      type: 'plugin:room/desk-opened', ignorable: true,
       data: { version: 1, owner: '@khorsheed/dsh-game', member: 'codex', role: 'coordinator', runId: 'run-1', data: { projectId: bound!.id, title: 'Lighthouse', created: true } },
     }])
     expect(own.appended).toEqual([])
@@ -89,7 +94,7 @@ describe('game_open on a room desk', () => {
     await tool('game_open')({ create: 'Harbor', ...GATE }, { agent: { session: session('elsewhere') } })
     await tool('game_open')({ project: 'Harbor' }, { agent: standIn(own, room, 'coordinator') })
     expect((await store.boundProject('room'))?.title).toBe('Harbor')
-    expect(room.appended.at(-1)).toMatchObject({ type: 'room/desk-opened', data: { role: 'coordinator', data: { title: 'Harbor', created: false } } })
+    expect(room.appended.at(-1)).toMatchObject({ type: 'plugin:room/desk-opened', data: { role: 'coordinator', data: { title: 'Harbor', created: false } } })
     expect((room.appended.at(-1)!.data as { runId?: string }).runId).toBeUndefined()
   })
 
@@ -106,7 +111,7 @@ describe('game_open on a room desk', () => {
     expect((await store.boundProject('room'))?.title).toBe('Lighthouse')
     expect(await store.isDesk('member-1')).toBe(false)
     expect(room.appended.at(-1)).toMatchObject({
-      type: 'room/desk-opened',
+      type: 'plugin:room/desk-opened',
       data: { owner: '@khorsheed/dsh-game', member: 'codex', role: 'member', runId: 'run-2', data: { title: 'Harbor', created: false } },
     })
   })
@@ -127,7 +132,7 @@ describe('game_open on a room desk', () => {
     // A desk call names no destination: in a room the desk row brings the project.
     expect(published).not.toContain('⟦dsh-nav⟧')
     // …and tells the room what it wrote, so the room's game tab re-reads.
-    expect(room.appended.at(-1)).toEqual({ type: 'room/desk-wrote', data: {
+    expect(room.appended.at(-1)).toEqual({ type: 'plugin:room/desk-wrote', ignorable: true, data: {
       version: 1, owner: '@khorsheed/dsh-game', member: 'codex', role: 'member',
       data: { projectId: project.id, what: 'publish', place: { view: 'play' }, label: 'v1 已上线' },
     } })

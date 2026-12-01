@@ -25,6 +25,7 @@ const runStates = rows.filter(row => row.type === 'room/run-state')
 const runState = (runId: string, state: string): Record<string, unknown> => data(runStates.find(row => data(row)['runId'] === runId && data(row)['state'] === state)!)
 const ada = data(rows.find(row => row.type === 'room/member-added' && data(row)['name'] === 'ada')!)['id'] as string
 const userMessageId = (text: string): unknown => data(rows.find(row => row.type === 'user/message' && JSON.stringify(row.data).includes(text))!)['id']
+const humanRunId = (text: string): string => `${rows.find(row => row.type === 'room/dispatch' && data(row)['origin'] === 'human' && data(row)['text'] === text)!.seq}:${ada}`
 
 function roomState(): RoomState {
   const state = emptyRoom()
@@ -83,16 +84,16 @@ describe('room → Context Lens contract (fixture from room\'s writers)', () => 
     // The member's requests stand at each run's start + 5 ms; a round shows only its run's.
     const at = (runId: string): number => (runState(runId, 'running')['startedAt'] as number) + 5
     expect(store.getTurn('s', roundOf(store, '搭骨架').turnSeq)!.scopes.map(scope => [scope.scopeId, scope.status, scope.requests.map(request => request.startedAt)]))
-      .toEqual([['child-ada', 'ok', [at(`3:${ada}`)]]])
+      .toEqual([['child-ada', 'ok', [at(humanRunId('搭骨架'))]]])
     const second = store.getTurn('s', roundOf(store, '第二轮').turnSeq)!.scopes[0]!
-    expect(second.requests.map(request => request.startedAt)).toEqual([at(`11:${ada}`)])
+    expect(second.requests.map(request => request.startedAt)).toEqual([at(humanRunId('第二轮'))])
     // Its execution's start record says why it ran.
-    expect(second.execution).toMatchObject({ executionId: runState(`11:${ada}`, 'running')['executionId'], cause: 'human', outcome: 'done' })
+    expect(second.execution).toMatchObject({ executionId: runState(humanRunId('第二轮'), 'running')['executionId'], cause: 'human', outcome: 'done' })
     // The stopped round: cancelled, ended at startedAt + elapsedMs as room wrote them.
-    const cancelled = runState(`19:${ada}`, 'cancelled')
+    const cancelled = runState(humanRunId('长任务'), 'cancelled')
     const scope = store.getTurn('s', roundOf(store, '长任务').turnSeq)!.scopes[0]!
     expect([scope.status, scope.startedAt, scope.endedAt, scope.requests.map(request => request.startedAt), scope.execution?.outcome])
-      .toEqual(['cancelled', cancelled['startedAt'], (cancelled['startedAt'] as number) + (cancelled['elapsedMs'] as number), [at(`19:${ada}`)], 'cancelled'])
+      .toEqual(['cancelled', cancelled['startedAt'], (cancelled['startedAt'] as number) + (cancelled['elapsedMs'] as number), [at(humanRunId('长任务'))], 'cancelled'])
   })
 
   it('a rename addressed by the member\'s current name reaches the roster', () => {

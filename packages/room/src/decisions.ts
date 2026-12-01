@@ -13,6 +13,8 @@
  *   start a new one?
  * - `report-timing`: is an arrived member result handed to the member waiting
  *   on it now, or held to be handed over together later?
+ * - `queue-batching`: should consecutive human messages waiting for one member
+ *   be admitted together in one execution, or keep their separate rounds?
  * @module @khorsheed/dsh-room/decisions
  */
 import { randomUUID } from 'node:crypto'
@@ -49,6 +51,18 @@ export const DECISION_SCENARIOS: Record<RoomDecisionScenario, { readonly questio
         + 'yes when they let it move the work forward (start the next step, answer the human, react to a problem) or when '
         + 'the human has been waiting long enough that an update helps. Answer no when the coordinator said it is waiting '
         + 'for the remaining results and those are still running normally.',
+    },
+  },
+  'queue-batching': {
+    question: {
+      id: 'merge',
+      type: 'noul',
+      instructions:
+        'These consecutive human messages are waiting for the same member and belong to the same task. Should they be '
+        + 'handed to the member together in one execution? Answer yes when they are related additions, corrections or '
+        + 'examples that the member can handle coherently in one response. Answer no when they require separate actions '
+        + 'or replies, when a later instruction must be handled only after an earlier result, or when merging would '
+        + 'change their meaning. Their original order and full text will be preserved either way.',
     },
   },
 }

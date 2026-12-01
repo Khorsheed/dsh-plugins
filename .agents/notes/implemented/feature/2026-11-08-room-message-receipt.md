@@ -24,6 +24,7 @@ When a CLI member was busy and the human sent it another message, the room showe
 
 ## Consequences
 
+- For new human messages, [admission-time Queue and batching](2026-12-01-room-queue-admission-and-batching.md) supersedes this placement: pending text stays in the composer Queue and needs no Chat receipt. The bubbles described above still render through this legacy receipt path.
 - The visible 「归入任务」 decision row still sits between a bubble and its receipt when the room files the message; both read as the message's footnotes.
 - The receipt reads the cached room state (no new polling); it updates when the room store refreshes.
 - Cancellation reasons that predate this note (并入下一条一起送达, 被后续消息取代) are shown verbatim in Chinese in both locales.

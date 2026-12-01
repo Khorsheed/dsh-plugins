@@ -1,5 +1,6 @@
 /**
- * The receipt line under a human message ('room-receipt' keyed renderer):
+ * The receipt line under a legacy human message whose bubble precedes its
+ * dispatch ('room-receipt' keyed renderer):
  * right-aligned, bubble-wide small type — the bubble's footnote. One part
  * per recipient: a single recipient reads in full (「排队中 · 等 故事顾问 做
  * 完这一轮 · 撤回」), several join on one line (「画布维护 已收到 · 故事顾问 排
