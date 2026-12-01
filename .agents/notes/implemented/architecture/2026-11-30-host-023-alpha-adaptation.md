@@ -22,7 +22,7 @@ Durable Zstandard logs use structural frame ranges, not decompression from every
 
 New Room, Local Agent, and Canvas facts are appended through `appendPluginRecord()` as `plugin:room/*`, `plugin:local-agent/*`, and `plugin:canvas/*`, with `ignorable: true`. They never enter the model surface. Business readers normalize owned records to the previous in-memory names, while persisted rows and relationship repair retain the original record envelope. The browser Room definition applies the same normalization to live and cold records.
 
-`scripts/migrate-plugin-session-records.ts` is the explicit offline migration for known v4 log-only events. It reads an offline store and writes a NEW directory, preserving core events, payloads, sequence numbers, timestamps, compression frames, and the header. It refuses in-place use, an existing output, mixed compression, torn frames, and opaque model-surface metadata. Every output is reopened through the real host reader. There is no startup rewrite and no migration has run against real user data.
+`scripts/migrate-plugin-session-records.ts` is the explicit offline migration for known v4 log-only events. It reads an offline store and writes a NEW directory, preserving core events, payloads, sequence numbers, timestamps, compression frames, and the header. It refuses in-place use, an existing output, mixed compression, torn frames, and opaque model-surface metadata. Every output is reopened through the real host reader. There is no startup rewrite. Production data requires an explicitly approved, stopped-instance migration from a verified copy. Official generation migration remains separate from the v4 plugin-record conversion. Reader-expanded source ranges are compared by relationship rather than serialized spelling, and the built host is loaded through native ESM so the documented tsx CLI preserves the transitive rrule default import.
 
 ### Product boundaries
 
@@ -59,3 +59,5 @@ Context Lens will be compared with the real Trajectory before any reduction. Sid
 ## Testing
 
 Each tag requires its own clean build, complete workspace tests, script and convention gates, real host compositions, and packed-artifact checks. The fixtures exercise real JSONL and Zstandard logs, cold recovery, preset restoration, MCP stdio execution and credential rotation, and browser module/style loading. No result is inferred from another tag or from TypeScript compilation alone.
+
+The production offline copy contained 6,738 legacy community records. 6,689 across 85 sessions were converted in the candidate store, and all 524 selected v4 logs reopened with alpha.3. Three historical sessions (49 records) remain byte-preserved because official migration rejects their historical structure (v0 inbox/history handling and a v3 step relationship); they are not counted as recovered. Every original file remains in the backup.

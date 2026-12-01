@@ -1,12 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
+import { execFile } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { promisify } from 'node:util'
 import { migratePluginSessionLogs } from './migrate-plugin-session-records.ts'
 
 const require = createRequire(import.meta.url)
@@ -33,6 +35,11 @@ async function seed(compression: 'none' | 'zstd'): Promise<{ root: string; event
   session.append('room/dispatch', { targets: ['ada'], text: 'hello' } as never)
   session.append('local-agent/context', { provider: 'fake', usedTokens: 7, contextWindow: 100 } as never)
   session.append('turn/start', { turn: 1 })
+  const original = session.append('user/message', { id: 'original', content: [], role: 'user', source: { kind: 'user' } } as never, { surfaceOp: 'append' })
+  session.append('user/message', { id: 'replacement', content: [], role: 'user', source: { kind: 'user' } } as never, {
+    surfaceOp: { op: 'replace', startSeq: original.seq, endSeq: original.seq },
+    sourceEventSeqs: [original.seq - 1, original.seq],
+  })
   session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
   const handle = await ctx.sessionPersistence.create(session.header)
   await handle.append(session.snapshotEvents())
@@ -73,6 +80,18 @@ describe.skipIf(harness === undefined)('migratePluginSessionLogs', () => {
       expect((await codec.decompressZstdFrame(migrated.subarray(newHeader.start, newHeader.end))).toString('utf8'))
         .toBe((await codec.decompressZstdFrame(original.subarray(oldHeader.start, oldHeader.end))).toString('utf8'))
     }
+  })
+
+  it('runs through the documented tsx CLI', async () => {
+    const { root } = await seed('none')
+    const output = join(root, 'cli-output')
+    const { stdout } = await promisify(execFile)(process.execPath, [
+      require.resolve('tsx/cli'),
+      join(import.meta.dirname, 'migrate-plugin-session-records.ts'),
+      root,
+      output,
+    ], { env: { ...process.env, DSH_HARNESS: harness } })
+    expect(stdout).toContain('migrated 4 record(s) in 1 session(s); verified 1 log(s)')
   })
 
   it('refuses to overwrite a source or an existing output', async () => {

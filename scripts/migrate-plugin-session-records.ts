@@ -55,8 +55,9 @@ function harnessPath(options: MigrationOptions): string {
   return options.harness ?? process.env.DSH_HARNESS ?? join(process.env.HOME ?? '', 'code/deepseek-harness')
 }
 
-function plugin(harness: string): { apply(ctx: Context, config: { root: string; compression: Compression }): Promise<void> } {
-  return require(join(harness, 'packages/session/session-persistence-jsonl/lib/index.js')) as ReturnType<typeof plugin>
+async function plugin(harness: string): Promise<{ apply(ctx: Context, config: { root: string; compression: Compression }): Promise<void> }> {
+  // Native ESM loading preserves the host's transitive rrule default import.
+  return import(pathToFileURL(join(harness, 'packages/session/session-persistence-jsonl/lib/index.js')).href) as Promise<{ apply(ctx: Context, config: { root: string; compression: Compression }): Promise<void> }>
 }
 
 async function zstd(harness: string): Promise<Zstd> {
@@ -66,7 +67,7 @@ async function zstd(harness: string): Promise<Zstd> {
 async function mount(root: string, compression: Compression, harness: string): Promise<{ ctx: Context; dispose(): Promise<void> }> {
   const { Context: ContextClass } = require(join(harness, 'vendor/cordis/lib/index.js')) as { Context: new () => Context }
   const ctx = new ContextClass()
-  const fiber = ctx.plugin(plugin(harness), { root, compression })
+  const fiber = ctx.plugin(await plugin(harness), { root, compression })
   await fiber.await()
   return { ctx, dispose: () => fiber.dispose() }
 }
@@ -127,6 +128,21 @@ async function convertArtifact(path: string, output: string, harness: string): P
   return result
 }
 
+function sameEventSources(source: unknown, loaded: unknown): boolean {
+  if (JSON.stringify(source) === JSON.stringify(loaded)) return true
+  if (!Array.isArray(source) || !Array.isArray(loaded)) return false
+  let at = 0
+  for (const item of source) {
+    if (typeof item === 'number') {
+      if (loaded[at++] !== item) return false
+      continue
+    }
+    if (!Array.isArray(item) || item.length !== 2 || !Number.isSafeInteger(item[0]) || !Number.isSafeInteger(item[1]) || item[1] < item[0]) return false
+    for (let seq = item[0]; seq <= item[1]; seq++) if (loaded[at++] !== seq) return false
+  }
+  return at === loaded.length
+}
+
 function compareRows(source: readonly Row[], loaded: readonly Row[], path: string): void {
   if (source.length !== loaded.length) throw new Error(`${path}: event count changed during migration`)
   for (const [index, before] of source.entries()) {
@@ -135,7 +151,7 @@ function compareRows(source: readonly Row[], loaded: readonly Row[], path: strin
     if (after['type'] !== type || JSON.stringify(after['data']) !== JSON.stringify(before['data'])
       || after['seq'] !== before['seq'] || after['time'] !== before['time']
       || JSON.stringify(after['surfaceOp']) !== JSON.stringify(before['surfaceOp'])
-      || JSON.stringify(after['sourceEventSeqs']) !== JSON.stringify(before['sourceEventSeqs'])) {
+      || !sameEventSources(before['sourceEventSeqs'], after['sourceEventSeqs'])) {
       throw new Error(`${path}: event ${String(before['seq'])} changed beyond the plugin-record envelope`)
     }
     if (EXTENSION_TYPES.has(before['type'] as string) && after['ignorable'] !== true) {
