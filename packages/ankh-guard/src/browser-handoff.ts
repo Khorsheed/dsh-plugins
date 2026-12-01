@@ -336,18 +336,38 @@ function currentReadyOwnership(
   stateDir: string,
   pid: number,
   identityMatches: typeof processIdentityMatches,
+  res?: ServerResponse,
 ): { cutoverId: string; role: LaunchRole; ownership: CutoverProcessOwnership; protected: boolean } | null {
   const receipt = readCutoverReceipt(stateDir)
-  if (receipt === null || receipt.phase === 'awaiting-user' || receipt.readiness?.retryCount !== 0) return null
+  if (receipt === null) {
+    res?.setHeader('x-ankh-handoff-waiting', 'receipt-null')
+    return null
+  }
+  if (receipt.phase === 'awaiting-user') {
+    res?.setHeader('x-ankh-handoff-waiting', 'phase-awaiting-user')
+    return null
+  }
+  if (receipt.readiness?.retryCount !== 0) {
+    res?.setHeader('x-ankh-handoff-waiting', `retry-${String(receipt.readiness?.retryCount)}`)
+    return null
+  }
   const role = receipt.readiness.role
   const ownership = role === 'target' ? receipt.ownership.target : receipt.ownership.restored
   const canarySettled = role === 'target'
     ? receipt.targetValidation?.canary?.outcome === 'pass'
     : receipt.recovery.validation?.canary !== undefined
-  if (!ownershipMatches(ownership, pid, identityMatches)
-    || !canarySettled
-    || receipt.readiness.listenerPid !== ownership.listenerPid
-    || receipt.readiness.childPid !== ownership.childPid) return null
+  if (!ownershipMatches(ownership, pid, identityMatches)) {
+    res?.setHeader('x-ankh-handoff-waiting', 'ownership-mismatch')
+    return null
+  }
+  if (!canarySettled) {
+    res?.setHeader('x-ankh-handoff-waiting', 'canary-unsettled')
+    return null
+  }
+  if (receipt.readiness.listenerPid !== ownership.listenerPid || receipt.readiness.childPid !== ownership.childPid) {
+    res?.setHeader('x-ankh-handoff-waiting', 'readiness-mismatch')
+    return null
+  }
   return {
     cutoverId: receipt.id,
     role,
@@ -474,9 +494,9 @@ export function createBrowserHandoffHandler(dependencies: BrowserHandoffDependen
               requestAuthority.authority, digest,
             )
           }
-          return currentReadyOwnership(dependencies.stateDir, pid, identityMatches) !== null
+          return currentReadyOwnership(dependencies.stateDir, pid, identityMatches, res) !== null
         }
-        const ready = currentReadyOwnership(dependencies.stateDir, pid, identityMatches)
+        const ready = currentReadyOwnership(dependencies.stateDir, pid, identityMatches, res)
         const registration = readBrowserHandoffRequest(dependencies.stateDir)
         const registered = ready === null ? undefined : matchingRegistration(
           registration, ready.cutoverId, requestAuthority.authority, digest,
@@ -485,7 +505,7 @@ export function createBrowserHandoffHandler(dependencies: BrowserHandoffDependen
       }
       await waitForPollState(pollHasState, longPollMs, longPollIntervalMs)
       const active = activeCutover(dependencies.stateDir)
-      const ready = currentReadyOwnership(dependencies.stateDir, pid, identityMatches)
+      const ready = currentReadyOwnership(dependencies.stateDir, pid, identityMatches, res)
       const registration = readBrowserHandoffRequest(dependencies.stateDir)
       const registered = ready === null ? undefined : matchingRegistration(
         registration, ready.cutoverId, requestAuthority.authority, digest,
@@ -588,7 +608,7 @@ export function createBrowserHandoffHandler(dependencies: BrowserHandoffDependen
       json(res, 409, { state: 'stale' })
       return
     }
-    const ready = currentReadyOwnership(dependencies.stateDir, pid, identityMatches)
+    const ready = currentReadyOwnership(dependencies.stateDir, pid, identityMatches, res)
     if (ready === null || ready.cutoverId !== message.cutoverId) {
       json(res, 409, { state: 'waiting' })
       return
