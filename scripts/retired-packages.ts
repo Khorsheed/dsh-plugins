@@ -104,4 +104,9 @@ export const RETIRED_PACKAGES: readonly RetiredPackage[] = [
     replacement: "@khorsheed/dsh-eval, whose eval row mounts the mission ledger (the `mission` service and the `dsh-mission` bin unchanged; the separate `mission` row is gone)",
     note: 'folded into the eval package before its first publish (2026-10-24) — it no longer has a panel of its own and only eval and lab consume it; never published to npm',
   },
+  {
+    name: '@khorsheed/dsh-sidechat',
+    replacement: 'the official side-conversation flow; a future community adapter will be planned separately',
+    note: 'retired before the first npm publish; removed for the 0.2.3 host line',
+  },
 ]
