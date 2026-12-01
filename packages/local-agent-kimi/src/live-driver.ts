@@ -62,6 +62,7 @@ import {
 } from '@deepseek-ai/dsh-subagent'
 import type { SubprocessHandle, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
 import {
+  appendLocalAgentEvent,
   participantMessageSource,
   appendMirrorContent,
   appendMirrorStep,
@@ -1785,7 +1786,7 @@ export class KimiAcpLiveDriver {
     if (wireFrom !== undefined && dir !== undefined) {
       const reading = readKimiCompaction(await readFile(wirePath(dir), 'utf8').catch(() => ''), wireFrom.line)
       if (reading.done && reading.source === 'auto') {
-        childSession.append('local-agent/compaction', {
+        appendLocalAgentEvent(childSession, 'local-agent/compaction', {
           source: 'auto', outcome: reading.outcome ?? 'completed', provider: 'kimi-cli',
           ...reading.model === undefined ? {} : { model: reading.model },
           ...reading.beforeTokens === undefined ? {} : { beforeTokens: reading.beforeTokens },
@@ -1850,7 +1851,7 @@ export class KimiAcpLiveDriver {
         reading = { done: true, outcome: 'failed', error: thrown(error).message }
       }
       const outcome = reading.done ? reading.outcome ?? 'completed' : 'failed'
-      childSession.append('local-agent/compaction', {
+      appendLocalAgentEvent(childSession, 'local-agent/compaction', {
         source: 'manual', outcome, provider: 'kimi-cli',
         ...reading.model === undefined ? {} : { model: reading.model },
         ...reading.beforeTokens === undefined ? {} : { beforeTokens: reading.beforeTokens },

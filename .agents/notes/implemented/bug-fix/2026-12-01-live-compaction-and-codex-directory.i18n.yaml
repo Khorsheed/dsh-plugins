@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record: the git blob hash of each side as of the
+# last confirmed-consistent state. Both languages carry equal authority; after
+# editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-12-01-live-compaction-and-codex-directory.md
+.agents/notes/implemented/bug-fix/2026-12-01-live-compaction-and-codex-directory.md: bf2a54717398d473042aac08e574fb7d0d3b97b0
+.agents/notes/implemented/bug-fix/2026-12-01-live-compaction-and-codex-directory.zh.md: c304933e9a04f09f3fff7b5e23cc32e7690d6fea

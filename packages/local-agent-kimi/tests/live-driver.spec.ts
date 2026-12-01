@@ -609,6 +609,8 @@ describe('kimi live driver rounds', () => {
     expect((await run.result).stopReason).toBe('completed')
     expect(prompts.join('')).toContain('/compact')
     const events = localAgentEvents(child)
+    expect(child.snapshotEvents().some(event => event.type === 'plugin:local-agent/compaction' && event.ignorable === true)).toBe(true)
+    expect(child.snapshotEvents().some(event => event.type === 'local-agent/compaction')).toBe(false)
     expect(events.filter(event => event.type === 'turn/start')).toHaveLength(0)
     expect(events.filter(event => event.type === 'local-agent/compaction').map(event => event.data)).toEqual([expect.objectContaining({
       source: 'manual', outcome: 'completed', provider: 'kimi-cli', summary: '用户要求记住数字 4271。',
@@ -639,6 +641,8 @@ describe('kimi live driver rounds', () => {
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     expect((await run.result).stopReason).toBe('completed')
     const events = localAgentEvents(child)
+    expect(child.snapshotEvents().some(event => event.type === 'plugin:local-agent/compaction' && event.ignorable === true)).toBe(true)
+    expect(child.snapshotEvents().some(event => event.type === 'local-agent/compaction')).toBe(false)
     expect(events.filter(event => event.type === 'local-agent/compaction').map(event => event.data)).toEqual([expect.objectContaining({
       source: 'auto', outcome: 'completed', provider: 'kimi-cli', summary: '前情提要', afterTokens: 30_000, contextWindow: 262_144,
     })])
