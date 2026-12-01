@@ -696,6 +696,7 @@ export function registerBrowserHandoff(ctx: Context, stateDir: string): void {
       },
       applicationReady: applicationReadyProbe(webCtx),
     })
+    console.error('ankh-guard: registering browser handoff middleware')
     webCtx.on('webserver/request', async (req, res, next) => {
       const pathname = new URL(req.url ?? '/', 'http://dsh.invalid').pathname
       if (pathname.includes('ankh-guard')) console.error(`ankh-guard: browser handoff request path ${pathname}`)
