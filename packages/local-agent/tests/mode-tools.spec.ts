@@ -5,6 +5,10 @@
  */
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
+import ToolRuntime from '@deepseek-ai/dsh-tools'
 import { MemberChannel } from '../src/member-channel.ts'
 import { PresetToolHost } from '../src/preset-tool-host.ts'
 import { listModeTools, callModeTool } from '../src/member-bridge.ts'
@@ -41,7 +45,7 @@ function host(others: Record<string, unknown> = {}, options: { batched?: boolean
   ctx.provide('sessions' as never, { get: (id: string) => id === 'child-codex' ? session : others[id] } as never)
   ctx.provide('agentPresets' as never, { resolve: async (id?: string) => ({ id: id ?? 'default' }), mount } as never)
   ctx.provide('tools' as never, {
-    getAll: (scope?: object) => inScope(scope) ? [...definitions.keys()].map(name => ({ name, description: `${name} tool`, parameters: { type: 'object', properties: {} } })) : [],
+    schemas: (scope?: object) => inScope(scope) ? [...definitions.keys()].map(name => ({ name, description: `${name} tool`, parameters: { type: 'object', properties: {} } })) : [],
     get: (name: string, scope?: object) => inScope(scope) ? definitions.get(name) : undefined,
     ...options.batched === true ? { executable: () => undefined } : {},
     execute,
@@ -87,6 +91,45 @@ describe('PresetToolHost', () => {
       calls: [expect.objectContaining({ name: 'video_read', arguments: '{"project":"p"}' })],
     }))
     expect(h.execute.mock.calls[0]![0]).not.toHaveProperty('arguments')
+  })
+
+  it('lists and calls game-mode tools through the real scoped registry without executable', async () => {
+    const ctx = new Context()
+    const session = { id: 'child-codex', header: { agentPreset: 'dsh-gamedev' }, snapshotEvents: () => [] }
+    ctx.provide('sessions' as never, { get: (id: string) => id === session.id ? session : undefined } as never)
+    try {
+      await ctx.plugin(SessionProjectionRegistry)
+      await ctx.plugin(SystemPrompt)
+      await ctx.plugin(ToolRuntime)
+      await ctx.plugin(NativeToolRegistry)
+      const names = ['game_open', 'game_read', 'game_publish']
+      ctx.provide('agentPresets' as never, {
+        resolve: async () => ({ id: 'dsh-gamedev' }),
+        mount: async (scope: Context) => scope.plugin(Object.assign((inner: Context) => {
+          for (const name of names) {
+            inner.tools.register({
+              ...tagged(name, '@khorsheed/dsh-game'),
+              description: name,
+              parameters: { type: 'object', properties: { note: { type: 'string' } } },
+              output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: String(value) }] },
+              execute: async ({ note }: { note?: string }) => `${name}: ${note ?? 'ready'}`,
+            })
+          }
+        }, { inject: ['tools'] })),
+      } as never)
+      const tools = new PresetToolHost(ctx)
+      try {
+        expect((await tools.list(session.id, 'dsh-gamedev')).map(tool => tool.name)).toEqual(names)
+        for (const name of names) {
+          expect(await tools.call(session.id, 'dsh-gamedev', name, { note: 'fixture' }, new AbortController().signal))
+            .toEqual({ content: [{ type: 'text', text: `${name}: fixture` }], isError: false })
+        }
+      } finally {
+        await tools.dispose()
+      }
+    } finally {
+      await ctx.fiber.dispose()
+    }
   })
 
   it('announces each stand-in it composes and disposes, so per-agent grants can reach it', async () => {
