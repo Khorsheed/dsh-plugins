@@ -28,6 +28,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { chmodSync, linkSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import type {} from '@deepseek-ai/dsh-host-webserver'
 import { dirname } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { activeCutover, readCutoverReceipt, type CutoverProcessOwnership, type LaunchRole } from './launch-spec.ts'
@@ -99,6 +100,7 @@ interface WebServerSlice {
 
 interface ConnectionSlice {
   requestRejection?(request: IncomingMessage): 401 | 403 | undefined
+  admit?(request: IncomingMessage): { rejection: 401 | 403 | 503 } | { peer: unknown }
   authenticatedUrl?(baseUrl: string): string
 }
 
@@ -112,6 +114,8 @@ interface BrowserHandoffDependencies {
   connection?: ConnectionSlice
   /** Resolve lazily because WebServer can activate before the optional connection service. */
   connectionProvider?: () => ConnectionSlice | undefined
+  /** Current host's Token entry-url contribution; older hosts expose authenticatedUrl on Connection instead. */
+  authenticatedUrl?: (origin: string) => string | undefined
   /**
    * Whether the serving composition has finished mounting, consulted only by
    * the boot-generation channel. Omitted means ready — a hand-built tree
@@ -371,11 +375,23 @@ async function waitForPollState(
 
 function authenticationState(
   connection: ConnectionSlice | undefined, req: IncomingMessage,
-): 'authenticated' | 'unauthenticated' | 'forbidden' | 'legacy-public' {
+): 'authenticated' | 'unauthenticated' | 'forbidden' | 'legacy-public' | 'unavailable' {
+  if (connection?.admit !== undefined) {
+    const admission = connection.admit(req)
+    if ('rejection' in admission) {
+      if (admission.rejection === 503) return 'unavailable'
+      return admission.rejection === 403 ? 'forbidden' : 'unauthenticated'
+    }
+    return 'authenticated'
+  }
   if (connection?.requestRejection === undefined) return 'legacy-public'
   const rejection = connection.requestRejection(req)
   if (rejection === undefined) return 'authenticated'
   return rejection === 403 ? 'forbidden' : 'unauthenticated'
+}
+
+function connectionMissing(connection: ConnectionSlice | undefined): boolean {
+  return connection?.requestRejection === undefined && connection?.admit === undefined
 }
 
 /** Create the exact HTTP handler; dependencies are injectable for deterministic protocol tests. */
@@ -514,13 +530,17 @@ export function createBrowserHandoffHandler(dependencies: BrowserHandoffDependen
       // A protected listener may expose the route before its optional
       // connection service settles. Do not misclassify that startup window as
       // a public/valid-cookie host and strand the original tab on a bare 401.
-      if (ready.protected && connection?.requestRejection === undefined) {
+      if (ready.protected && connectionMissing(connection)) {
         respond(200, { state: 'waiting', cutoverId: ready.cutoverId })
         return
       }
       const cookieState = authenticationState(connection, req)
       if (cookieState === 'forbidden') {
         json(res, 403, { state: 'forbidden' })
+        return
+      }
+      if (cookieState === 'unavailable') {
+        json(res, 503, { state: 'unavailable' })
         return
       }
       if (cookieState !== 'unauthenticated') {
@@ -530,15 +550,19 @@ export function createBrowserHandoffHandler(dependencies: BrowserHandoffDependen
         })
         return
       }
-      if (connection?.authenticatedUrl === undefined) {
+      if (connection?.authenticatedUrl === undefined && dependencies.authenticatedUrl === undefined) {
         respond(200, { state: 'waiting', cutoverId: ready.cutoverId })
         return
       }
-      let launchUrl: string
+      let launchUrl: string | undefined
       try {
-        launchUrl = connection.authenticatedUrl(requestAuthority.origin)
+        launchUrl = connection?.authenticatedUrl?.(requestAuthority.origin) ?? dependencies.authenticatedUrl?.(requestAuthority.origin)
       } catch {
         json(res, 500, { state: 'unavailable' })
+        return
+      }
+      if (launchUrl === undefined) {
+        respond(200, { state: 'waiting', cutoverId: ready.cutoverId })
         return
       }
       let safe = false
@@ -568,11 +592,15 @@ export function createBrowserHandoffHandler(dependencies: BrowserHandoffDependen
       json(res, 409, { state: 'waiting' })
       return
     }
-    if (ready.protected && connection?.requestRejection === undefined) {
+    if (ready.protected && connectionMissing(connection)) {
       json(res, 409, { state: 'waiting' })
       return
     }
     const ackAuthentication = authenticationState(connection, req)
+    if (ackAuthentication === 'unavailable') {
+      json(res, 503, { state: 'unavailable' })
+      return
+    }
     if (ackAuthentication === 'unauthenticated' || ackAuthentication === 'forbidden') {
       json(res, ackAuthentication === 'forbidden' ? 403 : 401, {
         state: ackAuthentication === 'forbidden' ? 'forbidden' : 'unauthorized',
@@ -628,9 +656,26 @@ export function registerBrowserHandoff(ctx: Context, stateDir: string): void {
   ctx.inject(['webServer'], (webCtx) => {
     const webServer = webCtx.get('webServer') as WebServerSlice | undefined
     if (webServer === undefined) return
+    let entryUrl: string | undefined
+    webCtx.on('webserver/entry-url', (baseUrl: string, entries: readonly { label: string; url: string }[]) => {
+      const origin = new URL(baseUrl).origin
+      const candidate = entries.find((entry) => {
+        if (entry.label !== 'dsh web') return false
+        try {
+          const url = new URL(entry.url)
+          return url.origin === origin && url.pathname === '/' && url.search !== ''
+        } catch { return false }
+      })
+      if (candidate !== undefined) entryUrl = candidate.url
+    })
     const handler = createBrowserHandoffHandler({
       stateDir,
       connectionProvider: () => webCtx.get('connection') as ConnectionSlice | undefined,
+      authenticatedUrl: (origin) => {
+        if (entryUrl === undefined) return undefined
+        const url = new URL(entryUrl)
+        return url.origin === origin ? url.href : undefined
+      },
       applicationReady: applicationReadyProbe(webCtx),
     })
     webCtx.effect(() => webServer.register({ kind: 'exact', path: BROWSER_HANDOFF_ROUTE, handler }), 'ankh-guard: browser handoff route')
