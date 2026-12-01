@@ -147,6 +147,30 @@ describe('the dispatcher hears only the continued round\'s normal report (R3)', 
     expect(edges(room, id)).toEqual(['running', 'cancelled'])
   })
 
+  it('a second continuation recovered from the core still reports to the original coordinator', async () => {
+    const { bench, cast, room, id } = await cutOff({ autoContinue: false })
+    const first = appendRoomEvent(room, 'room/dispatch', { id: 'continue-once', origin: 'human', via: 'auto-continue', targets: [cast.mapper.name], targetIds: [cast.mapper.id], text: '继续一次', continues: [id] })
+    const firstId = `${first.seq}:${cast.mapper.id}`
+    appendRoomEvent(room, 'room/delivery-state', { id: firstId, dispatchSeq: first.seq, memberId: cast.mapper.id, state: 'cancelled', text: '被重启打断', endedBy: 'restart' })
+    appendRoomEvent(room, 'room/run-state', { member: cast.mapper.name, runId: firstId, state: 'cancelled', startedAt: Date.now() - 4_000, endedBy: 'restart', executionId: 'exec-once' })
+    const second = appendRoomEvent(room, 'room/dispatch', { id: 'continue-twice', origin: 'human', via: 'auto-continue', targets: [cast.mapper.name], targetIds: [cast.mapper.id], text: '继续两次', continues: [firstId] })
+    const secondId = `${second.seq}:${cast.mapper.id}`
+    appendRoomEvent(room, 'room/delivery-state', { id: secondId, dispatchSeq: second.seq, memberId: cast.mapper.id, state: 'running' })
+    appendRoomEvent(room, 'room/run-state', { member: cast.mapper.name, runId: secondId, state: 'running', startedAt: Date.now() - 3_000, childSessionId: SessionId(cast.mapper.child), executionId: 'exec-twice' })
+    bench.stub.seedLedgerRow(cast.mapper.child, { id: 'exec-twice', key: secondId, caller: 'room', status: 'done' })
+    const child = bench.ctx.sessions.create(SessionId(cast.mapper.child))
+    child.append('local-agent/execution', { phase: 'start', executionId: 'exec-twice', operation: 'prompt', caller: 'room', parentSessionId: bench.sessionId, admittedAt: Date.now() } as never)
+    child.append('turn/start', { turn: 9 })
+    appendRoomEvent(child, 'assistant/message', { turn: 9, step: 1, message: { role: 'assistant', id: 'reply-twice', content: [{ type: 'text', text: '第二次续跑也完成了' }] } } as never, { surfaceOp: 'append' } as never)
+    child.append('local-agent/execution', { phase: 'end', executionId: 'exec-twice', outcome: 'done', turns: [9], endedAt: Date.now() } as never)
+
+    const access = (bench.service as unknown as { ensureLive(id: SessionId): Promise<unknown> }).ensureLive.bind(bench.service)
+    await access(bench.sessionId)
+    await bench.service.engine.idle()
+    expect(reports(room)).toEqual([expect.objectContaining({ reportFor: secondId, followUpOf: id, targets: ['dsh'], text: '第二次续跑也完成了' })])
+    expect(roomEvents(room).filter(event => event.type === 'room/speech' && event.data.runId === secondId)).toHaveLength(1)
+  })
+
   it('the human\'s 全部继续 (setting off): the same single report; until then the queued message waits', async () => {
     const { bench, room, id, laterId } = await cutOff({ autoContinue: false })
     await access(bench)
@@ -255,7 +279,7 @@ describe('formal goals after a restart (R4)', () => {
     await bench.service.engine.idle()
   })
 
-  it('auto-continue on: a fresh interruption opens the next attempt at once (goal keeps running), the coordinator hears nothing in between; a second interruption in a row pauses', async () => {
+  it('auto-continue on: every fresh interruption opens the next attempt at once (the goal keeps running), the coordinator hears nothing in between', async () => {
     const bench = await bootRoom()
     const cast = await seatCast(bench)
     const room = bench.ctx.sessions.get(bench.sessionId)!
@@ -296,14 +320,15 @@ describe('formal goals after a restart (R4)', () => {
     if (!state.ok) throw new Error('room unavailable')
     expect(interruptedRounds(state.value)).toEqual([])
 
-    // The host dies again during the second attempt: not opened a third time on its own.
+    // The host dies again during the second attempt: this new attempt gets
+    // its own one automatic continuation, so the goal still keeps running.
     const second = recovered.tasks[0]!.attempts.at(-1)!
     const secondDispatch = roomEvents(room).find(event => event.type === 'room/dispatch' && event.data.id === second.deliveryId)!
     bench.stub.seedLedgerRow(cast.mapper.child, { id: 'exec-att-2', key: `${secondDispatch.seq}:${cast.mapper.id}`, caller: 'room', status: 'cancelled', interrupted: 'restart' })
     newPlanProcess(bench)
     ;(bench.service.plans as unknown as { recovered: Set<string> }).recovered.clear()
     const again = recoverPlan(readPlan(room)!, Date.now(), { autoContinue: true })
-    expect(again).toMatchObject({ status: 'paused', reason: PLAN_RESTART_REASON })
+    expect(again).toMatchObject({ status: 'running' })
     release()
     await bench.service.engine.idle()
   })

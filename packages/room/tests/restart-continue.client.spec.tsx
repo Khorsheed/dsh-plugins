@@ -54,15 +54,16 @@ describe('the shared rule', () => {
     expect(autoContinueRounds(legacy)).toEqual([])
   })
 
-  it('auto-continues by default; off, already continued, again, self-triggered, paused queue, paused room and goal attempts do not', () => {
+  it('auto-continues by default, including a new continuation round; off, already continued, self-triggered, paused queue, paused room and goal attempts do not', () => {
     expect(autoContinueRounds(interrupted()).map(round => round.member)).toEqual(['ada', 'bill'])
     expect(autoContinueRounds(interrupted({ settings: { ...DEFAULT_ROOM_SETTINGS, autoContinueAfterRestart: false } }))).toEqual([])
     expect(interruptedRounds(interrupted({ continued: ['4:m-ada'] })).map(round => round.member)).toEqual(['bill'])
-    const blocked = interruptedRounds(interrupted({
+    const repeated = interrupted({
       deliveries: [delivery('4:m-ada', 'm-ada', { via: 'auto-continue' }), delivery('5:m-bill', 'm-bill')],
       restartFacts: { restartInitiator: 'child-bill' },
-    }))
-    expect(blocked.map(round => round.blocked)).toEqual(['again', 'self-restart'])
+    })
+    expect(interruptedRounds(repeated).map(round => round.blocked)).toEqual([undefined, 'self-restart'])
+    expect(autoContinueRounds(repeated).map(round => round.member)).toEqual(['ada'])
     expect(interruptedRounds(interrupted({ restartFacts: { queuePaused: ['m-ada'] } })).map(round => round.blocked)).toEqual(['queue-paused', undefined])
     expect(interruptedRounds(interrupted({ settings: { ...DEFAULT_ROOM_SETTINGS, paused: true } })).map(round => round.blocked)).toEqual(['room-paused', 'room-paused'])
     const goal = interrupted({ deliveries: [delivery('4:m-ada', 'm-ada', { plan: { goalId: 'g', taskId: 't' } }), delivery('5:m-bill', 'm-bill')] })
@@ -151,16 +152,14 @@ describe('the composer line (the one place the room asks the human)', () => {
     expect(render(<RoomRestartBanner state={running} busy={false} onContinue={vi.fn()} t={t} />).container.textContent).toBe('')
   })
 
-  it('a reason only where the human cannot see it: interrupted again after an automatic continue, the member requested the restart — never the paused room', () => {
+  it('a repeated automatic continuation stays automatic; only a guard the human cannot see gets a reason', () => {
     const again = interrupted({
       runs: [{ member: 'ada', runId: '7:m-ada', state: 'cancelled', endedBy: 'restart', startedAt: 3 }, { member: 'bill', runId: '7:m-bill', state: 'running', startedAt: 3 }],
       deliveries: [delivery('7:m-ada', 'm-ada', { status: 'cancelled', endedBy: 'restart', via: 'auto-continue' }), delivery('7:m-bill', 'm-bill', { status: 'running', via: 'auto-continue' })],
       continued: ['4:m-ada', '5:m-bill'],
     })
-    render(<RoomRestartBanner state={again} busy={false} onContinue={vi.fn()} t={t} />)
-    const text = screen.getByTestId('restart-manual-banner').textContent ?? ''
-    expect(text).toContain('ada 被重启打断')
-    expect(text).toContain('上次自动继续后又被打断，这次请你决定')
+    expect(autoContinueRounds(again).map(round => round.member)).toEqual(['ada'])
+    expect(render(<RoomRestartBanner state={again} busy={false} onContinue={vi.fn()} t={t} />).container.textContent).toBe('')
     cleanup()
     const paused = interrupted({ settings: { ...DEFAULT_ROOM_SETTINGS, paused: true } })
     render(<RoomRestartBanner state={paused} busy={false} onContinue={vi.fn()} t={t} />)

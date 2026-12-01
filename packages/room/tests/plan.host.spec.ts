@@ -188,16 +188,17 @@ describe('formal room goal transitions', () => {
     expect(second.tasks[0]!.attempts.map(attempt => [attempt.number, attempt.status])).toEqual([[1, 'cancelled'], [2, 'queued']])
   })
 
-  it('the goal pauses 「被重启打断」 when auto-continue may not: setting off, the member that restarted, a second interruption in a row, an earlier restart\'s attempt', () => {
+  it('the goal pauses 「被重启打断」 when auto-continue may not: setting off, the member that restarted, an earlier restart\'s attempt; a new attempt continues once too', () => {
     const base = running(planned([task('a'), task('b')]))
     expect(recoverPlan(base, 40)).toMatchObject({ status: 'paused', reason: PLAN_RESTART_REASON })
     expect(recoverPlan(base, 40, { autoContinue: false })).toMatchObject({ status: 'paused', reason: PLAN_RESTART_REASON })
     expect(recoverPlan(base, 40, { autoContinue: true, restartInitiator: 'worker' })).toMatchObject({ status: 'paused', reason: PLAN_RESTART_REASON })
     expect(recoverPlan(base, 40, { autoContinue: true, previousProcessStartedAt: 30 })).toMatchObject({ status: 'paused', reason: PLAN_RESTART_REASON })
-    // Interrupted, continued by a new attempt, interrupted again: not opened a third time on its own.
+    // The attempt opened after an interruption is a new round: if the host
+    // dies again, it gets its own one automatic continuation as well.
     const once = recoverPlan(base, 40, { autoContinue: true })
     const again = admitPlanAttempt(queuePlanAttempt(once, 'a', 'attempt-a2', 'delivery:a2', 50), 'a', 'attempt-a2', 55)
-    expect(recoverPlan(again, 60, { autoContinue: true })).toMatchObject({ status: 'paused', reason: PLAN_RESTART_REASON })
+    expect(recoverPlan(again, 60, { autoContinue: true })).toMatchObject({ status: 'running' })
     // Nothing was cut off: a running goal keeps running.
     expect(recoverPlan(planned(), 40, { autoContinue: true }).status).toBe('running')
     // The human's 全部继续 resumes it; the interrupted attempt blocks nothing.

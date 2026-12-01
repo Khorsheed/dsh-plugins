@@ -392,6 +392,17 @@ export async function composePreflightPatches(
       },
     })
   }
+  if (rows.has('local-agent')) {
+    // The core records its process and recovers member ledgers at apply. A
+    // dry-run must never rotate those production facts or close real rounds.
+    composedOverlays.push({
+      id: 'local-agent',
+      config: {
+        ...(rows.get('local-agent')?.config ?? {}) as Record<string, unknown>,
+        homesRoot: mkdtempSync(join(tmpdir(), 'local-agent-dry-run-')),
+      },
+    })
+  }
   const telemetryPatch = (process.env.DSH_TELEMETRY_DISABLED ?? '') !== '' && rows.has(TELEMETRY_ROW_ID)
     ? { id: TELEMETRY_ROW_ID, disabled: true }
     : undefined

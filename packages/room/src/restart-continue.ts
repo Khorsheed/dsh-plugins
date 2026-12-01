@@ -15,23 +15,24 @@
  * The room continues an interrupted round itself only when the setting is
  * on (absent = on), the round is not a formal goal's attempt (the goal
  * opens a new attempt for those), and none of the guards holds:
- * - `again`: the round is itself an auto-continue (each round at most once);
  * - `self-restart`: the member's round requested this restart (only when
- *   the restart guard records the member — before M10 it never does, and
- *   the `again` guard bounds the damage to one more restart);
+ *   the restart guard records the member — before M10 it never does);
  * - `queue-paused`: the member's core input queue is paused (typed input
  *   waits in the member session);
  * - `room-paused`: the room is paused (the room sends nothing on its own).
  *
  * A round some message already continues (`RoomState.continued`) is not
- * interrupted any more, whoever continued it.
+ * interrupted any more, whoever continued it. An automatic continuation is a
+ * new round of its own: if a later restart cuts it off, it gets the same one
+ * automatic continuation rather than forcing the human through a restart loop.
  *
  * Only THIS restart's rounds are continued by the room (incident
  * 2026-11-06: the first prod pass continued rounds cut off weeks earlier).
  * A round is `stale` when its interruption edge — the delivery's closing
- * edge, else the run's restart edge — was journaled before this host
- * process's room service started (`RestartFacts.bootedAt`): an earlier
- * restart's recovery wrote it. Stale rounds stay in the human's banner
+ * edge, else the run's restart edge — was journaled before this host process
+ * started (`RestartFacts.bootedAt`, from the core's process record when
+ * available, else the room module's load): an earlier restart's recovery wrote
+ * it. Stale rounds stay in the human's banner
  * (「全部继续」 unchanged) and are never continued on the room's own. The
  * server pass also requires the edge itself (it runs after recovery, which
  * writes it); a projection-only interruption (cold room, edge not written
@@ -58,7 +59,7 @@ export { AUTO_CONTINUE_MOVED_ON_TEXT, RESTART_INTERRUPTED_PREFIX } from './resta
 export const RESTART_CONTINUE_TEXT = '刚才实例重启，打断了你上一轮的工作。继续之前请先核对已经做完的部分——改过的文件、跑过的测试、已有的提交、已做的部署——已经完成的步骤不要重做，然后接着把这件事做完。如果有后台任务，它们不会自动重跑，需要的话先确认状态再决定。'
 
 /** Why the room did not continue an interrupted round on its own. */
-export type RestartContinueBlock = 'again' | 'self-restart' | 'queue-paused' | 'room-paused'
+export type RestartContinueBlock = 'self-restart' | 'queue-paused' | 'room-paused'
 
 /** One member's interrupted round. */
 export interface InterruptedRound {
@@ -121,11 +122,10 @@ function classify(
     if (!lost || (run.runId !== undefined && continued.has(run.runId)) || restartHandled(ending)) continue
     const member = state.members.find(entry => entry.name === run.member)
     if (member === undefined || rounds.some(entry => entry.round.member === member.name)) continue
-    const blocked: RestartContinueBlock | undefined = delivery?.via === 'auto-continue' ? 'again'
-      : facts?.restartInitiator !== undefined && member.childSessionId !== undefined && String(member.childSessionId) === facts.restartInitiator ? 'self-restart'
-        : member.id !== undefined && paused.has(member.id) ? 'queue-paused'
-          : state.settings?.paused === true ? 'room-paused'
-            : undefined
+    const blocked: RestartContinueBlock | undefined = facts?.restartInitiator !== undefined && member.childSessionId !== undefined && String(member.childSessionId) === facts.restartInitiator ? 'self-restart'
+      : member.id !== undefined && paused.has(member.id) ? 'queue-paused'
+        : state.settings?.paused === true ? 'room-paused'
+          : undefined
     // The interruption edge's journal time: when the delivery's cut-off was
     // first journaled (a projection-only closing has none), else the run's
     // restart edge (`startedAt + elapsedMs`).

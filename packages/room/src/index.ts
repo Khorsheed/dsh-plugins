@@ -572,8 +572,8 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
    * 重启后自动继续 (member-self-started-rounds M9): after recovery closed
    * the rounds a restart cut off, the room presses 「全部继续」 itself for
    * every interrupted round the shared rule lets it (restart-continue.ts:
-   * setting on, not continued before, not an auto-continue itself, not
-   * self-triggered, queue and room not paused, not a goal attempt — the goal
+   * setting on, not continued before, not self-triggered, queue and room not
+   * paused, not a goal attempt — the goal
    * opens a new attempt for that). The same action as the human's button —
    * the same message, the same dispatch path — written as a `room/dispatch`
    * with `via: 'auto-continue'` and the rounds it `continues`, one per task;

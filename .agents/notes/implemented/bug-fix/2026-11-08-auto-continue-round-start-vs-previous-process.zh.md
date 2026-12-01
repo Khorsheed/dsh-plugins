@@ -43,3 +43,7 @@ Status: implemented
 - `packages/local-agent/tests/host-process.spec.ts`：轮换、重新载入保持记录、读不了的记录与写入失败、没有证据时的比较。
 - `packages/local-agent/tests/member-inbox.spec.ts`：在上一个进程之前准入的 `running` 行，载入与否都不列出；同一行若开始于上一个进程之内，则列出。
 - `packages/local-agent/tests/delegation-facade.spec.ts`：第一次启动时的 `hostProcesses()`。
+
+## 被扩展
+
+2026-12-01 起被[连续重启与冷结算后的续跑恢复](2026-12-01-room-restart-continuation-recovery.zh.md)扩展：核心提供记录时，`RestartFacts.bootedAt` 改用当前宿主进程的真实启动时间，room 模块加载时间只作兜底，从而覆盖切换期间旧进程写下的关闭边。上一进程 stale 规则不变。

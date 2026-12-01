@@ -43,3 +43,7 @@ Before the fix, both tests failed (an `auto-continue` dispatch appeared, and the
 - `packages/local-agent/tests/host-process.spec.ts`: rotation, a reload keeps the record, an unreadable record or failed write, and the comparison without evidence.
 - `packages/local-agent/tests/member-inbox.spec.ts`: a `running` row admitted before the previous process is not listed, whether loaded or not. The same row started inside the previous process is listed.
 - `packages/local-agent/tests/delegation-facade.spec.ts`: `hostProcesses()` on the first boot.
+
+## Extended
+
+Extended on 2026-12-01 by [restart continuation after repeated restarts and cold settlement](2026-12-01-room-restart-continuation-recovery.md): `RestartFacts.bootedAt` now uses the current host process's actual start when the core provides it, with the room-module load only as a fallback. This covers the old process's closing writes during cutover. The previous-process stale rule above is unchanged.

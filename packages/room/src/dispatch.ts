@@ -27,7 +27,7 @@
  * @module @khorsheed/dsh-room/dispatch
  */
 import { appendRoomEvent } from './append.ts'
-import { roomEvents as readRoomEvents } from './records.ts'
+import { roomEventOf, roomEvents as readRoomEvents } from './records.ts'
 import { replayDeliveries } from './deliveries.ts'
 import { BATCH_CARRIED_TEXT, DUPLICATE_RELEASE_TEXT, WITHDRAWN_TEXT } from './delivery-notes.ts'
 import { releasePreview } from './release-preview.ts'
@@ -46,6 +46,7 @@ import { judgeQueueBatch, queueBatchPrompt, queueBatchSelection, type QueueBatch
 import { CoreLedgers, coreInterrupted, isCoreOutcome, type CoreRow } from './core-ledger.ts'
 import { deliveryEnding, interruptedByRestart, MEMBER_WAITING_TEXT, OBSOLETE_RESTART_REPORT_TEXT, obsoleteRestartReport, RESTART_INTERRUPTED_TEXT } from './restart-interrupted.ts'
 import { interruptedRounds } from './restart-continue.ts'
+import { inspectCold } from './agent-setup.ts'
 import type { LocalAgentCompactionEvent, LocalAgentExecutionAdmitted, LocalAgentExecutionCause, LocalAgentExecutionHandle, LocalAgentRunProgress, LocalAgentTaskRef } from '@khorsheed/dsh-local-agent/types'
 import type { RoomDelivery, RoomHeldDispatch, RoomMember, RoomMemberRun, RoomRelay, RoomState, RoomUpdateDeliveryRequest } from './types.ts'
 
@@ -287,7 +288,7 @@ export function backgroundTaskReportKey(memberIdValue: string, taskId: string): 
   return `${BACKGROUND_TASK_REPORT}${memberIdValue}:${taskId}`
 }
 
-/** How deep a chain of self-opened rounds is followed back to its delivery. */
+/** How deep a self-opened or restart-continuation chain is followed back to its delivery. */
 const FOLLOW_UP_DEPTH = 8
 
 /**
@@ -350,32 +351,53 @@ export function continuedRecipient(roomEvents: readonly SessionEvent[], dispatch
 }
 
 /**
- * Who a follow-up on this delivery would go to: the recipient its own
- * report goes to, only when that report exists at all (the gate's rule:
- * a coordinator/member dispatch with `replyTo`).
+ * The reportable delivery behind a continuation chain, and who it reports to.
+ * Intermediate continuations are human dispatches and cannot pass the report
+ * gate themselves, so repeated restart recovery must reach the original
+ * coordinator/member dispatch with `replyTo`.
  * @param roomEvents - the room log.
- * @param deliveryId - the original delivery.
- * @returns the recipient's name, or undefined when nothing is reported.
+ * @param deliveryId - the latest continuation, or any earlier delivery.
+ * @returns the source delivery and recipient, or undefined when nothing reports.
  */
-export function followUpRecipient(roomEvents: readonly SessionEvent[], deliveryId: string | undefined): string | undefined {
+function followUpReportSource(roomEvents: readonly SessionEvent[], deliveryId: string | undefined): { readonly deliveryId: string; readonly recipient: string } | undefined {
   if (deliveryId === undefined) return undefined
-  const row = replayDeliveries(roomEvents).find(entry => entry.id === deliveryId)
-  if (row === undefined || (row.origin !== 'coordinator' && row.origin !== 'member') || row.replyTo === undefined) return undefined
-  return reportRecipient(roomEvents, row.dispatchSeq)?.name
+  const deliveries = replayDeliveries(roomEvents)
+  const seen = new Set<string>()
+  const visit = (id: string, depth: number): { readonly deliveryId: string; readonly recipient: string } | undefined => {
+    if (depth >= FOLLOW_UP_DEPTH || seen.has(id)) return undefined
+    seen.add(id)
+    const row = deliveries.find(entry => entry.id === id)
+    if (row === undefined) return undefined
+    if ((row.origin === 'coordinator' || row.origin === 'member') && row.replyTo !== undefined) {
+      const recipient = reportRecipient(roomEvents, row.dispatchSeq)?.name
+      return recipient === undefined ? undefined : { deliveryId: id, recipient }
+    }
+    for (const original of row.continues ?? []) {
+      if (!original.endsWith(`:${row.memberId}`)) continue
+      const source = visit(original, depth + 1)
+      if (source !== undefined) return source
+    }
+    return undefined
+  }
+  return visit(deliveryId, 0)
+}
+
+/** Who hears a follow-up on this delivery, through any continuation chain. */
+export function followUpRecipient(roomEvents: readonly SessionEvent[], deliveryId: string | undefined): string | undefined {
+  return followUpReportSource(roomEvents, deliveryId)?.recipient
 }
 
 /**
  * The turns one execution wrote, from its `local-agent/execution` records in
- * the member's session: the end record's turns once it ended; while it is
+ * the member's events: the end record's turns once it ended; while it is
  * still open (a stop journals its terminal edge before the core ends the
  * execution), the `turn/start`s written after its own start record — the
  * same explicit range the end record will carry.
- * @param child - the member's session (live).
+ * @param events - the member's normalized events.
  * @param executionId - the execution.
- * @returns the turns, or undefined when the session is not loaded or holds no record of it.
+ * @returns the turns, or undefined when the log holds no record of the execution.
  */
-export function executionTurns(child: Session | undefined, executionId: string): readonly number[] | undefined {
-  const events = readRoomEvents(child) ?? []
+function executionTurnsIn(events: readonly SessionEvent[], executionId: string): readonly number[] | undefined {
   const end = events.find(event => event.type === 'local-agent/execution' && event.data.phase === 'end' && event.data.executionId === executionId)
   if (end?.type === 'local-agent/execution' && end.data.phase === 'end') return end.data.turns
   const start = events.findIndex(event => event.type === 'local-agent/execution' && event.data.phase === 'start' && event.data.executionId === executionId)
@@ -386,6 +408,27 @@ export function executionTurns(child: Session | undefined, executionId: string):
     if (event.type === 'turn/start') turns.push(event.data.turn)
   }
   return turns
+}
+
+/** One live member execution's recorded turn range. */
+export function executionTurns(child: Session | undefined, executionId: string): readonly number[] | undefined {
+  return executionTurnsIn(readRoomEvents(child) ?? [], executionId)
+}
+
+/** One execution's mirrored reply and closing message, strictly inside its recorded turns. */
+function executionReply(events: readonly SessionEvent[], executionId: string): { readonly text: string; readonly messageId?: string; readonly turns: readonly number[] } {
+  const turns = executionTurnsIn(events, executionId) ?? []
+  const owned = new Set(turns)
+  let text = ''
+  let messageId: string | undefined
+  for (const event of events) {
+    if (event.type !== 'assistant/message' || !owned.has(event.data.turn)) continue
+    if (typeof event.data.message.id === 'string') messageId = event.data.message.id
+    const segment = event.data.message.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('')
+    if (segment === '') continue
+    text += segmentSeparator(text, segment) + segment
+  }
+  return { text, ...messageId === undefined ? {} : { messageId }, turns }
 }
 
 /** What room tells the core about one member round: why it runs and the task it works for. */
@@ -733,6 +776,20 @@ export function previousHostProcessStart(ctx: Context): number | undefined {
   }
 }
 
+/**
+ * This host's actual process start, when the core records it; unlike a
+ * plugin-module load it also covers the old process's closing writes during
+ * cutover.
+ */
+export function currentHostProcessStart(ctx: Context): number | undefined {
+  try {
+    const startedAt = probeLocalAgent(ctx)?.hostProcesses?.().current.startedAt
+    return typeof startedAt === 'number' && Number.isFinite(startedAt) ? startedAt : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /** A room run that journals nothing: the core never reached it for this delivery, or another room run owns its execution. */
 const DROPPED = Symbol('dropped')
 
@@ -798,11 +855,11 @@ export class DispatchEngine {
   private readonly holdTimers = new Map<string, ReturnType<typeof setTimeout>>()
 
   /**
-   * When this host process loaded the room (module load, before any room
-   * recovery): a restart's interruption edges written by this process's
-   * recovery are at or after it; older edges were recorded by an earlier
-   * restart's recovery. Mutable for tests only (simulating rounds a past
-   * restart cut off).
+   * Fallback boot time when the core has no process record: when this host
+   * loaded the room module (before any room recovery). `view` prefers the core's
+   * actual process start, which also covers the old process's closing writes
+   * during cutover. Mutable for tests only (simulating rounds a past restart
+   * cut off).
    */
   bootedAt: number = ROOM_MODULE_LOADED_AT
 
@@ -1212,7 +1269,7 @@ export class DispatchEngine {
         ...queuePaused.length === 0 ? {} : { queuePaused },
         ...restartInitiator === undefined ? {} : { restartInitiator },
         ...previousProcessStartedAt === undefined ? {} : { previousProcessStartedAt },
-        bootedAt: this.bootedAt,
+        bootedAt: currentHostProcessStart(this.ctx) ?? this.bootedAt,
       },
     }
   }
@@ -1387,7 +1444,8 @@ export class DispatchEngine {
   /**
    * Journal the outcome the core settled a delivery's execution with (or an
    * operator once reconciled it to — the evidence as the delivery's text),
-   * and report it to whoever waits on it.
+   * restore its mirrored reply from the member's execution turns, and report
+   * it to whoever waits on it.
    */
   private async journalCore(room: Session, dispatchSeq: number, id: string, targetId: string, target: RoomMember, core: CoreRow): Promise<void> {
     if (!isCoreOutcome(core.status)) return
@@ -1398,18 +1456,36 @@ export class DispatchEngine {
     const joined = lastEdge?.type === 'room/delivery-state' ? lastEdge.data.steerOf : undefined
     const childSessionId = runChildSessionId(room.id, target) ?? SessionId(cliChildId(events, target))
     const executionId = runExecutionId(events, id) ?? core.id
+    const child = this.ctx.sessions.get(childSessionId)
+    const childEvents = child === undefined ? ((await inspectCold(this.ctx, childSessionId))?.events ?? []).map(roomEventOf) : readRoomEvents(child)
+    const reply = executionReply(childEvents, executionId)
+    const childTurn = reply.turns.at(-1)
     const said = core.error === undefined || core.error.trim() === '' ? undefined : core.error
+    const output = said ?? (reply.text === '' ? undefined : reply.text)
+    if (joined === undefined && run !== undefined && reply.text !== ''
+      && !events.some(event => event.type === 'room/speech' && event.data.runId === id)) {
+      const reportedTo = reportRecipient(events, dispatchSeq)?.name ?? continuedRecipient(events, dispatchSeq, targetId)
+      const asks = askOffsets(events, id, reply.text)
+      appendRoomEvent(room, 'room/speech', {
+        member: run.member, text: reply.text, ...asks.length === 0 ? {} : { asks }, childSessionId, runId: id,
+        ...reply.messageId === undefined ? {} : { messageId: reply.messageId },
+        durationMs: Date.now() - run.startedAt,
+        ...reportedTo === undefined ? {} : { reportedTo },
+      })
+      floatRunningCards(room, run.member)
+    }
     appendRoomEvent(room, 'room/delivery-state', { id, dispatchSeq, memberId: targetId, state: core.status,
-      ...core.status === 'failed' ? { error: said ?? 'the member round failed' } : said === undefined ? {} : { text: said } })
+      ...core.status === 'failed' ? { error: said ?? 'the member round failed' } : output === undefined ? {} : { text: output } })
     if (joined === undefined && run !== undefined && run.state !== core.status) {
-      const childTurn = executionTurns(this.ctx.sessions.get(childSessionId), executionId)?.at(-1)
       appendRoomEvent(room, 'room/run-state', { member: run.member, runId: id, startedAt: run.startedAt, state: core.status, childSessionId,
         ...childTurn === undefined ? {} : { childTurn },
         executionId,
         ...core.status === 'failed' ? { error: said ?? 'the member round failed' } : {} })
     }
     await this.ctx.sessions.flush(room)
-    await this.reportOutcome(room, dispatchSeq, id, targetId, core.status, said ?? '')
+    await this.reportOutcome(room, dispatchSeq, id, targetId, core.status, output ?? '')
+    await this.reportContinued(room, dispatchSeq, id, targetId, { state: core.status,
+      ...output === undefined ? {} : core.status === 'failed' ? { error: output } : { text: output } })
   }
 
   /**
@@ -1550,9 +1626,9 @@ export class DispatchEngine {
     const own = reportRecipient(events, dispatchSeq)?.name
     for (const original of source.data.continues ?? []) {
       if (!original.endsWith(`:${identity}`)) continue
-      const recipient = followUpRecipient(events, original)
-      if (recipient === undefined || recipient === own) continue
-      await this.reportFollowUp(room, original, { reportFor: deliveryId }, outcome.state, outcome.text ?? outcome.error ?? '')
+      const continued = followUpReportSource(events, original)
+      if (continued === undefined || continued.recipient === own) continue
+      await this.reportFollowUp(room, continued.deliveryId, { reportFor: deliveryId }, outcome.state, outcome.text ?? outcome.error ?? '')
     }
   }
 

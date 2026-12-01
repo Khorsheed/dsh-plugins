@@ -97,5 +97,6 @@ The members page (local-agent `MemberInboxView`) lost its `uncertain` rows and e
 - Superseded: [room restart reconciliation](../bug-fix/2026-09-19-room-restart-reconciliation.md) (the refusal to treat interrupted work as cancelled), [member inbox restart pause lifts](../bug-fix/2026-11-07-member-inbox-restart-pause-lifts.md) (no boot pause any more).
 - Superseded in part: [queue and recovery in the core](2026-11-05-queue-and-recovery-in-core.md) (its reconciliation half), [member recovery in the room](2026-11-04-member-recovery-in-room.md) (the edit dialog's 待对账).
 - Extended: [the room continues members a restart interrupted](2026-11-06-room-auto-continue-after-restart.md) — its auto-continue and 「全部继续」 are now the one way an interrupted round goes on, goal attempts included.
+- Extended on 2026-12-01: [repeated restarts and cold settlement](../bug-fix/2026-12-01-room-restart-continuation-recovery.md) remove the `again` pause, restore a core-settled reply as `room/speech`, and keep reports chained to the original dispatcher.
 - The incident fixture: [a synthetic fixture of the 2026-11-09 restart incident](../testing/2026-11-09-restart-incident-fixture.md).
 - The room and local-agent references (`packages/room/docs/reference*.md`, `packages/local-agent/docs/reference*.md`) describe the rule in their recovery paragraphs.

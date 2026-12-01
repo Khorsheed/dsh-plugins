@@ -137,6 +137,13 @@ describe('preflight composition drift tripwire', () => {
     if (dumpIds.has('ankh-guard')) {
       expect(String((overlayRow('ankh-guard')?.config as Record<string, unknown> | undefined)?.stateDir)).toContain('ankh-guard-dry-run-')
     }
+    if (dumpIds.has('local-agent')) {
+      // A dry-run must not rotate the production host-process record or close
+      // real member ledger rows: its core gets an isolated homes root too.
+      const homesRoot = String((overlayRow('local-agent')?.config as Record<string, unknown> | undefined)?.homesRoot)
+      expect(homesRoot).toContain('local-agent-dry-run-')
+      expect(homesRoot).not.toBe(join(home, 'local-agent'))
+    }
   }, 60_000)
 
   const generatedHomeTest = driftBuiltCliAvailable() ? it : it.skip

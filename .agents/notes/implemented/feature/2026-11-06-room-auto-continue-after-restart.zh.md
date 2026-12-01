@@ -98,3 +98,5 @@ Status: implemented
 ## 被扩展
 
 2026-11-09 起被[重启恢复收敛](2026-11-09-restart-recovery-consolidation.zh.md)扩展：自动继续和人按「全部继续」成了被打断的一轮继续下去的唯一方式——包括正式目标的尝试（目标开一次不计数的新尝试，而不是等对账）。续接消息不再「按没做完处理」被打断的那一轮（它已经关了），排在后面的消息也不再合并；它们等续接跑完后按顺序送达。横幅只保留需要人的那一半（「停止 · 全部继续」）；「重启后已自动继续 N 位成员」那一半、成员页的重启行、时间线上「已自动继续：…」那一行都已删除。守卫（`again`、`self-restart`、`queue-paused`、`room-paused`）和 stale 规则保留；`room-paused` 不再向人写出理由。Testing 里的预览状态（`autocont|manual|again`）换成了 `t1|t2|c1|g1|m1|setting`。
+
+2026-12-01 起被[连续重启与冷结算后的续跑恢复](../bug-fix/2026-12-01-room-restart-continuation-recovery.zh.md)扩展：移除 `again` 护栏，每一个新续跑轮都有自己最多一次的自动继续机会；有核心记录时 `bootedAt` 改用真实宿主进程启动时间。其余护栏与上一进程 stale 规则保留。

@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-11-06-room-auto-continue-after-restart.md
-.agents/notes/implemented/feature/2026-11-06-room-auto-continue-after-restart.md: e44d9b003c0b954449844a1e828e4b914b61d014
-.agents/notes/implemented/feature/2026-11-06-room-auto-continue-after-restart.zh.md: 187dda2a4803ec8ea819000b91ac20dc78f6746d
+.agents/notes/implemented/feature/2026-11-06-room-auto-continue-after-restart.md: 82ace784f0da4d07f465d4083c1f050228761e30
+.agents/notes/implemented/feature/2026-11-06-room-auto-continue-after-restart.zh.md: 023fd579212c2f6330da4fea786476107dc008d1
