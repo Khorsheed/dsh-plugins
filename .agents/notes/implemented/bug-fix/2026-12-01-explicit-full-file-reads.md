@@ -30,4 +30,4 @@ Large generated HTML games and documents within the configured full-read limit c
 
 ## Testing
 
-Host tests cover ordinary-cap refusal, explicit full reads, the full-read ceiling, and saving beyond the ordinary HTML cap. Browser tests cover the gesture, a file still above the ceiling, the new Remote methods, and the complete load → edit → save → full reload chain. Dictionary tests cover every consumer of the shared pane.
+Host tests cover ordinary-cap refusal, explicit full reads, the full-read ceiling, and saving beyond the ordinary HTML cap. Browser tests cover the gesture, a file still above the ceiling, the new Remote methods, and the complete load → edit → save → full reload chain. Dictionary tests cover every consumer of the shared pane. A real Web composition additionally opens a roughly 6.6 MiB HTML product in Chromium, loads it fully, edits and saves it, and verifies both the on-disk content and the rendered source.
