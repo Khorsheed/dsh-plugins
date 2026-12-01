@@ -670,6 +670,7 @@ export function createBrowserHandoffHandler(dependencies: BrowserHandoffDependen
 /** Register the optional Web-profile bridge; headless/TUI compositions simply never activate it. */
 export function registerBrowserHandoff(ctx: Context, stateDir: string): void {
   ctx.inject(['webServer'], (webCtx) => {
+    console.error('ankh-guard: preparing browser handoff middleware')
     const connection = webCtx.get('connection') as ConnectionSlice | undefined
     if (connection?.admit !== undefined && connection.authentication !== undefined) {
       webCtx.inject(['connection', 'connection.authentication'], () => {})
