@@ -18,6 +18,11 @@
   max-width: min(525px, 82%);
 }
 
+.userStackEditing {
+  width: 100%;
+  max-width: 100%;
+}
+
 .bubble {
   /* 525px cap inside the 736 column; percentage keeps narrow windows sane. */
   max-width: 100%;
@@ -90,18 +95,18 @@
   color: var(--dsw-alias-label-secondary, var(--dsw-alias-label-primary));
 }
 
-/* Inline editor: card + self-bordered textarea (MessageEditBox structure).
+/* Inline editor: one bordered textarea over the available column.
    Auto-grow is JS-driven (scrollHeight, capped at 240px); overflow scrolls
    inside the box so a long message never pushes the row's anchor. */
 .editor {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  box-sizing: border-box;
   width: 100%;
-  padding: 12px;
-  border: 1px solid var(--dsw-alias-border-l1, var(--dsw-alias-border-l2, var(--dsw-alias-label-primary-dimmed)));
-  border-radius: 8px;
-  background: var(--dsw-alias-bg-base, var(--dsw-alias-bg-layer-1));
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 
 .editorInput {
@@ -125,8 +130,7 @@
   gap: 8px;
 }
 
-/* The trailing seat (the official model selector is a patch slot this plugin
-   does not have): stays empty, and its auto margin keeps the buttons right. */
+/* The model selector takes the trailing seat; its auto margin keeps the buttons right. */
 .editorTrailing {
   display: flex;
   align-items: center;

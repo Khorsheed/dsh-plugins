@@ -298,7 +298,7 @@ export const UserMessageView = memo(function UserMessageView({
   if (editing) {
     return (
       <div className={css.userRow}>
-        <div className={css.userStack}>
+        <div className={`${css.userStack} ${css.userStackEditing}`}>
           <InlineEditor
             initial={text}
             busy={busy}

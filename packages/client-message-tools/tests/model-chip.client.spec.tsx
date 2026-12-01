@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import type { ModelSelection } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ModelDirectoryState } from '@deepseek-ai/dsh-client-ui-model-selection/client'
-import { ModelChip, type ModelChipProps } from '../src/client/ModelChip.tsx'
+import { ModelChip, modelMenuLayout, type ModelChipProps } from '../src/client/ModelChip.tsx'
 import { zh } from '../src/client/locales.ts'
 
 afterEach(() => {
@@ -157,6 +157,43 @@ describe('ModelChip menu lifecycle', () => {
     render(<ModelChip {...props({ state: state({ current: null, groups: [] }) })} />)
     openMenu()
     expect(screen.getByText('暂无可用模型')).toBeTruthy()
+  })
+})
+
+describe('ModelChip menu positioning', () => {
+  it('renders through a portal and scrolls the current model into view', async () => {
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    render(<ModelChip {...props()} />)
+    openMenu()
+    const menu = screen.getByRole('menu')
+    expect(menu.parentElement).toBe(document.body)
+    expect(screen.getByRole('menuitemradio', { name: 'DeepSeek Chat' }).getAttribute('data-current-model')).toBe('true')
+    await vi.waitFor(() => { expect(scroll).toHaveBeenCalledWith({ block: 'nearest' }) })
+  })
+
+  it('places the menu above the trigger within the viewport', () => {
+    expect(modelMenuLayout({ top: 600, bottom: 628, right: 800 }, { width: 1000, height: 768 }))
+      .toEqual({ left: 440, width: 360, maxHeight: 320, bottom: 172 })
+  })
+
+  it('uses the larger space below the trigger and clamps the left edge', () => {
+    expect(modelMenuLayout({ top: 20, bottom: 48, right: 100 }, { width: 1000, height: 768 }))
+      .toEqual({ left: 8, width: 360, maxHeight: 320, top: 52 })
+  })
+
+  it('bounds width and height to the available viewport space', () => {
+    expect(modelMenuLayout({ top: 200, bottom: 230, right: 280 }, { width: 300, height: 400 }))
+      .toEqual({ left: 8, width: 284, maxHeight: 192, bottom: 204 })
+  })
+
+  it('keeps internal menu scrolling open and closes on an outside scroll', () => {
+    render(<ModelChip {...props()} />)
+    openMenu()
+    fireEvent.scroll(screen.getByRole('menu'))
+    expect(screen.getByRole('menu')).toBeTruthy()
+    fireEvent.scroll(document)
+    expect(screen.queryByRole('menu')).toBeNull()
   })
 })
 

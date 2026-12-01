@@ -5,6 +5,7 @@
  * ModelDirectory the composer seat and the /model popup share.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import type { ModelSelection } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ModelDirectoryState } from '@deepseek-ai/dsh-client-ui-model-selection/client'
 import { IconCheckOutlineMedium, IconChevronDownOutlineMedium } from './icons.tsx'
@@ -13,6 +14,22 @@ import type { UserMessageViewProps } from './slots.ts'
 import css from './ModelChip.module.css'
 
 type Translate = UserMessageViewProps['t']
+
+/** Place the model menu within the viewport, aligned to the trigger's right edge. */
+export function modelMenuLayout(
+  rect: Pick<DOMRect, 'top' | 'bottom' | 'right'>,
+  viewport: Pick<DOMRect, 'width' | 'height'>,
+): { left: number; width: number; maxHeight: number; top?: number; bottom?: number } {
+  const width = Math.min(360, viewport.width - 16)
+  const above = rect.top >= viewport.height - rect.bottom
+  const available = Math.max(80, (above ? rect.top : viewport.height - rect.bottom) - 8)
+  return {
+    left: Math.max(8, Math.min(rect.right - width, viewport.width - width - 8)),
+    width,
+    maxHeight: Math.min(320, available),
+    ...above ? { bottom: viewport.height - rect.top + 4 } : { top: rect.bottom + 4 },
+  }
+}
 
 /** Props of the editor model chip: the shared catalog and the edit's draft route. */
 export interface ModelChipProps {
@@ -35,23 +52,38 @@ export function ModelChip({ useModelDirectory, loadModels, selection, onSelectio
   const state = useModelDirectory(snapshot => snapshot)
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement | null>(null)
+  const menuRef = useRef<HTMLDivElement | null>(null)
+  const [layout, setLayout] = useState<ReturnType<typeof modelMenuLayout> | null>(null)
 
   // The composer seat loads on session mount; the editor may open first, so
   // load here too (the directory dedupes in-flight generations).
   useEffect(() => { loadModels() }, [loadModels])
   useEffect(() => {
     if (!open) return
+    const timer = setTimeout(() => {
+      menuRef.current?.querySelector<HTMLElement>('[data-current-model="true"]')?.scrollIntoView?.({ block: 'nearest' })
+    }, 0)
+    return () => { clearTimeout(timer) }
+  }, [open, state.groups])
+  useEffect(() => {
+    if (!open) return
     const onPointer = (event: MouseEvent): void => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
+      if (!rootRef.current?.contains(event.target as Node) && !menuRef.current?.contains(event.target as Node)) setOpen(false)
     }
     const onKey = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') setOpen(false)
     }
+    const onScroll = (event: Event): void => {
+      if (menuRef.current?.contains(event.target as Node)) return
+      setOpen(false)
+    }
     document.addEventListener('mousedown', onPointer)
     document.addEventListener('keydown', onKey)
+    document.addEventListener('scroll', onScroll, true)
     return () => {
       document.removeEventListener('mousedown', onPointer)
       document.removeEventListener('keydown', onKey)
+      document.removeEventListener('scroll', onScroll, true)
     }
   }, [open])
 
@@ -89,6 +121,17 @@ export function ModelChip({ useModelDirectory, loadModels, selection, onSelectio
     })
   }
 
+  const toggleMenu = (): void => {
+    if (open) {
+      setOpen(false)
+      return
+    }
+    const anchor = rootRef.current?.getBoundingClientRect()
+    if (anchor !== undefined) setLayout(modelMenuLayout(anchor, { width: window.innerWidth, height: window.innerHeight }))
+    setOpen(true)
+    loadModels()
+  }
+
   return (
     <div ref={rootRef} className={css.chip}>
       <button
@@ -99,14 +142,14 @@ export function ModelChip({ useModelDirectory, loadModels, selection, onSelectio
         aria-expanded={open}
         title={effortLabel === undefined ? modelLabel : `${modelLabel} · ${effortLabel}`}
         disabled={busy}
-        onClick={() => { setOpen(!open); if (!open) loadModels() }}
+        onClick={toggleMenu}
       >
         <span className={css.triggerLabel}>{modelLabel}</span>
         {effortLabel !== undefined && <span className={css.triggerEffort}>{effortLabel}</span>}
         <IconChevronDownOutlineMedium />
       </button>
-      {open && (
-        <div className={css.menu} role="menu" aria-label={t('model.menuAria')} aria-busy={state.status === 'loading'}>
+      {open && createPortal(
+        <div ref={menuRef} className={css.menu} role="menu" aria-label={t('model.menuAria')} aria-busy={state.status === 'loading'} style={layout ?? undefined}>
           {reasoning !== undefined && (
             <section className={css.group}>
               <div className={css.groupTitle}>{t('model.effort')}</div>
@@ -142,6 +185,7 @@ export function ModelChip({ useModelDirectory, loadModels, selection, onSelectio
                     type="button"
                     role="menuitemradio"
                     aria-checked={selected}
+                    data-current-model={selected ? 'true' : undefined}
                     className={css.option}
                     disabled={busy}
                     onClick={() => { chooseModel(group.id, model.id, model.reasoning?.defaultEffort) }}
@@ -156,7 +200,8 @@ export function ModelChip({ useModelDirectory, loadModels, selection, onSelectio
           {state.status === 'ready' && state.groups.length === 0 && (
             <div className={css.empty}>{t('model.empty')}</div>
           )}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   )
