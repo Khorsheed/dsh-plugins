@@ -11,7 +11,7 @@ import {
   ProviderAuthBlock, type ProviderAuthBlockProps, type ProviderAuthInjected,
 } from '@khorsheed/dsh-local-agent/src/client/ProviderAuthBlock.tsx'
 import { publishAuthStatus, usePublishedAuthStatus } from '@khorsheed/dsh-local-agent/src/client/auth-status.ts'
-import { ModelListSection } from '@khorsheed/dsh-local-agent/src/client/ModelListSection.tsx'
+import { ModelListSection, type ModelListSectionListFace } from '@khorsheed/dsh-local-agent/src/client/ModelListSection.tsx'
 import type { LocalAgentEndpointAuthFields, LocalAgentEndpointAuthState, LocalAgentModelDirectory } from '@khorsheed/dsh-local-agent/types'
 import { NS } from './locales.ts'
 import css from './SettingsCard.module.css'
@@ -44,10 +44,7 @@ export interface CodexSettingsCardInjected {
    * shortlist — its first entry is the default model. Absent on a core that
    * predates the Remotes — the card then hides the editor.
    */
-  modelList?: {
-    read(): Promise<readonly string[] | null | undefined>
-    write(models: readonly string[]): Promise<readonly string[] | null | undefined>
-  }
+  modelList?: ModelListSectionListFace
   /**
    * The endpoint's served model catalog (the family gateway's
    * `modelDirectory` Remote): the add dialog's candidate vocabulary. Absent

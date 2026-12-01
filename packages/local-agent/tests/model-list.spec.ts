@@ -1,8 +1,8 @@
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { firstModelOf, MODEL_LIST_FILE, normalizeModelList, readModelList, readModelListSync, writeModelList } from '../src/model-list.ts'
+import { firstModelOf, MODEL_LIST_FILE, normalizeModelList, readModelDefaultEffortSync, readModelDefaultEfforts, readModelList, readModelListSync, writeModelDefaultEffort, writeModelList } from '../src/model-list.ts'
 
 function tempHome(): string {
   return mkdtempSync(join(tmpdir(), 'claude-models-'))
@@ -42,6 +42,42 @@ describe('model list file', () => {
     expect(existsSync(join(home, MODEL_LIST_FILE))).toBe(true)
     await expect(writeModelList(home, [])).resolves.toEqual([])
     expect(existsSync(join(home, MODEL_LIST_FILE))).toBe(false)
+  })
+
+  it('round-trips per-model default efforts without changing the legacy models array', async () => {
+    const home = tempHome()
+    await writeModelList(home, ['a', 'b'])
+    await expect(writeModelDefaultEffort(home, 'a', ' high ')).resolves.toEqual({ a: 'high' })
+    await expect(writeModelDefaultEffort(home, 'b', 'max')).resolves.toEqual({ a: 'high', b: 'max' })
+    await expect(readModelDefaultEfforts(home)).resolves.toEqual({ a: 'high', b: 'max' })
+    expect(readModelDefaultEffortSync(home, 'a')).toBe('high')
+    await expect(readModelList(home)).resolves.toEqual(['a', 'b'])
+    expect(JSON.parse(readFileSync(join(home, MODEL_LIST_FILE), 'utf8'))).toEqual({
+      models: ['a', 'b'], defaultEfforts: { a: 'high', b: 'max' },
+    })
+  })
+
+  it('preserves retained efforts across reorder and prunes removed models', async () => {
+    const home = tempHome()
+    await writeModelList(home, ['a', 'b', 'c'])
+    await writeModelDefaultEffort(home, 'a', 'high')
+    await writeModelDefaultEffort(home, 'b', 'low')
+    await expect(writeModelList(home, ['b', 'c', 'a'])).resolves.toEqual(['b', 'c', 'a'])
+    await expect(readModelDefaultEfforts(home)).resolves.toEqual({ a: 'high', b: 'low' })
+    await writeModelList(home, ['b', 'c'])
+    await expect(readModelDefaultEfforts(home)).resolves.toEqual({ b: 'low' })
+    await expect(writeModelDefaultEffort(home, 'b', undefined)).resolves.toEqual({})
+    await expect(readModelList(home)).resolves.toEqual(['b', 'c'])
+  })
+
+  it('rejects a default for an unlisted model and ignores malformed map entries', async () => {
+    const home = tempHome()
+    await writeModelList(home, ['a'])
+    await expect(writeModelDefaultEffort(home, 'b', 'high')).rejects.toThrow('must be added')
+    writeFileSync(join(home, MODEL_LIST_FILE), JSON.stringify({
+      models: ['a', 'b'], defaultEfforts: { a: ' high ', b: 7, stale: 'low', ' ': 'max' },
+    }))
+    await expect(readModelDefaultEfforts(home)).resolves.toEqual({ a: 'high' })
   })
 })
 

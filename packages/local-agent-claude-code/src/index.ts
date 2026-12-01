@@ -38,6 +38,7 @@ import type { ClaudeLiveSettings } from './live-switch.ts'
 import { ClaudeModelCatalog } from './model-catalog.ts'
 import { ClaudeModelBroker, ClaudeScopedModelMemory } from './model-broker.ts'
 import { firstModelOf, readModelList, readModelListSync, writeModelList } from '@khorsheed/dsh-local-agent'
+import * as modelListStore from '@khorsheed/dsh-local-agent'
 import { listClaudeSessions, readClaudeTranscriptModel } from './records.ts'
 import { readClaudeModelTiming } from './timing.ts'
 import { provisionClaudeHome, readClaudeConfiguredModel } from './provision.ts'
@@ -221,6 +222,7 @@ export function apply(ctx: Context, config: Config): void {
     // key; an empty list leaves the pre-existing chain untouched. Read sync
     // per call — one small file, and a card write always reaches the next
     // round.
+    const readDefaultEffort = (homeDir: string, model: string): string | undefined => modelListStore.readModelDefaultEffortSync?.(homeDir, model)
     const resolveModel = (scope?: string): string | undefined =>
       firstModelOf(readModelListSync(ctx.localAgent.homeDir('claude-code', scope))) ?? settingsModelKey()
     // The member model layers above the settings key: the session-level
@@ -272,6 +274,7 @@ export function apply(ctx: Context, config: Config): void {
         return { home, directory: refresh => refresh ? modelCatalog.refresh(home, binding.cwd) : modelCatalog.read(home, binding.cwd) }
       },
       settingsModel: resolveModel,
+      settingsEffort: readDefaultEffort,
       modelList: scope => readModelListSync(ctx.localAgent.homeDir('claude-code', scope)),
       cliDefault: childSessionId => {
         const context = modelContext(childSessionId)
@@ -410,9 +413,11 @@ export function apply(ctx: Context, config: Config): void {
           claudeCliVersion(ctx, scopedHome).catch(() => undefined),
         ])
         const model = resolveModel() ?? scopedModel
+        const defaultEffort = model === undefined ? undefined : readDefaultEffort(scopedHome, model)
         return {
           drive: face.get().live ? 'live' : 'exec',
           permissionMode,
+          ...defaultEffort !== undefined ? { reasoningEffort: defaultEffort } : {},
           baseUrlSet: endpoint.baseUrl !== undefined,
           ...baseUrlHost !== undefined ? { baseUrlHost } : {},
           ...model !== undefined ? { model } : {},

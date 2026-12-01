@@ -2,12 +2,14 @@
  * The family's shared「可用模型」section: an ORDERED shortlist of
  * endpoint-served models — the first entry is the default model every
  * delegation round starts with. Rows drag to reorder and delete per row;
- * "add model" opens a dialog over the endpoint's served catalog (search +
- * checkboxes), so the list can only ever contain what the endpoint actually
- * serves. An empty list falls back to the pre-list chain (the settings
- * model key, the scoped config file, then the CLI's own default). Every
- * edit persists immediately through the harness's model-list face (the
- * gateway's `modelList`/`configureModelList` Remotes).
+ * each row also chooses its default reasoning effort from the model's
+ * advertised options, or follows the model default. "Add model" opens a
+ * dialog over the endpoint's served catalog (search + checkboxes), so the
+ * list can only ever contain what the endpoint actually serves. An empty
+ * list falls back to the pre-list chain (the settings model key, the scoped
+ * config file, then the CLI's own default). Every edit persists immediately
+ * through the harness's model-list face (including the gateway's default-
+ * effort Remotes when the core provides them).
  *
  * One implementation serves every companion card (claude-code, codex,
  * kimi): the section owns its state (list read on activate, immediate
@@ -18,9 +20,11 @@
  */
 
 import { useEffect, useMemo, useState } from 'react'
-import type { LocalAgentModelDirectory } from '@khorsheed/dsh-local-agent/types'
+import type { LocalAgentModelDefaultEfforts, LocalAgentModelDirectory, LocalAgentModelEntry } from '@khorsheed/dsh-local-agent/types'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconCheckOutlineMedium, IconChevronDownOutlineMedium } from './icons.tsx'
+import { useConfigurationMenu } from './use-configuration-menu.ts'
 import { NS } from './locales.ts'
 import css from './ModelListSection.module.css'
 
@@ -30,6 +34,10 @@ export interface ModelListSectionListFace {
   read(): Promise<readonly string[] | null | undefined>
   /** Persist a new ordered list; the answer replaces the section's state. */
   write(models: readonly string[]): Promise<readonly string[] | null | undefined>
+  /** Optional on an older core: per-model defaults, absent hides every effort control. */
+  readDefaultEfforts?(): Promise<LocalAgentModelDefaultEfforts | null | undefined>
+  /** Undefined effort restores the model's own fallback. */
+  writeDefaultEffort?(model: string, effort?: string): Promise<LocalAgentModelDefaultEfforts | null | undefined>
 }
 
 /** Full props of the shared model-list section. */
@@ -53,6 +61,9 @@ function useModelListState(
 ) {
   const unavailable = modelList === undefined
   const [models, setModels] = useState<readonly string[]>([])
+  const [defaultEfforts, setDefaultEfforts] = useState<LocalAgentModelDefaultEfforts>({})
+  const [effortsStatus, setEffortsStatus] = useState<'loading' | 'ready' | 'unsupported'>('unsupported')
+  const [effortSaving, setEffortSaving] = useState<string>()
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState(false)
   useEffect(() => {
@@ -61,6 +72,26 @@ function useModelListState(
     void modelList.read().then(
       (list) => { if (!stale) setModels(list ?? []) },
       () => { if (!stale) setModels([]) },
+    )
+    return () => { stale = true }
+  }, [active, modelList])
+  useEffect(() => {
+    if (!active || modelList?.readDefaultEfforts === undefined) {
+      setEffortsStatus('unsupported')
+      return
+    }
+    let stale = false
+    setEffortsStatus('loading')
+    void modelList.readDefaultEfforts().then(
+      (efforts) => {
+        if (stale) return
+        if (efforts === null || efforts === undefined) setEffortsStatus('unsupported')
+        else {
+          setDefaultEfforts(efforts)
+          setEffortsStatus('ready')
+        }
+      },
+      () => { if (!stale) setEffortsStatus('unsupported') },
     )
     return () => { stale = true }
   }, [active, modelList])
@@ -83,13 +114,31 @@ function useModelListState(
     setError(false)
     void modelList.write(next).then(
       (written) => {
+        const retained = new Set(next)
+        setDefaultEfforts(current => Object.fromEntries(Object.entries(current).filter(([model]) => retained.has(model))))
         setModels(written ?? next)
         setSaved(true)
       },
       () => { setError(true) },
     )
   }
-  return { models, unavailable, saved, error, directory, saveModels }
+  const saveDefaultEffort = (model: string, effort?: string): void => {
+    if (modelList?.writeDefaultEffort === undefined) return
+    setSaved(false)
+    setError(false)
+    setEffortSaving(model)
+    void modelList.writeDefaultEffort(model, effort).then(
+      (written) => {
+        if (written === null || written === undefined) setError(true)
+        else {
+          setDefaultEfforts(written)
+          setSaved(true)
+        }
+      },
+      () => { setError(true) },
+    ).finally(() => { setEffortSaving(undefined) })
+  }
+  return { models, unavailable, saved, error, directory, defaultEfforts, effortsStatus, effortSaving, saveModels, saveDefaultEffort }
 }
 
 /** The add dialog: search + checkboxes over the endpoint's served catalog. */
@@ -179,14 +228,75 @@ function AddModelsDialog({ models, directory, onAdd, onClose, t }: {
   )
 }
 
+function ModelEffortMenu({ model, entry, value, status, saving, onChange, t }: {
+  readonly model: string
+  readonly entry: LocalAgentModelEntry | undefined
+  readonly value: string | undefined
+  readonly status: 'loading' | 'ready' | 'unsupported'
+  readonly saving: boolean
+  readonly onChange: (effort?: string) => void
+  readonly t: ModelListSectionProps['t']
+}) {
+  const menu = useConfigurationMenu('below')
+  if (status === 'unsupported') return null
+  const options = entry?.reasoning?.options ?? []
+  const nativeDefault = options.find(option => option.value === entry?.reasoning?.default)?.label ?? entry?.reasoning?.default
+  const invalid = value !== undefined && !options.some(option => option.value === value)
+  const selectedLabel = options.find(option => option.value === value)?.label ?? value
+  const automaticLabel = nativeDefault === undefined ? t('models.effort.automatic') : t('models.effort.automaticValue', { effort: nativeDefault })
+  const label = value === undefined ? automaticLabel : selectedLabel
+  const close = (): void => {
+    if (menu.root.current) menu.root.current.open = false
+    menu.setOpen(false)
+  }
+  const choose = (effort?: string): void => {
+    if (effort !== value) onChange(effort)
+    close()
+  }
+  return <div className={css.modelEffort}>
+    <span className={css.modelEffortLabel}>{t('models.effort.label')}</span>
+    {status === 'loading' ? <span className={css.modelEffortEmpty}>{t('models.effort.loading')}</span>
+      : options.length === 0 && value === undefined ? <span className={css.modelEffortEmpty} title={t('models.effort.unknown')}>—</span>
+        : <details ref={menu.root} className={`${css.effortRoot} ${invalid ? css.effortRootInvalid : ''}`} open={menu.open} onToggle={event => {
+          if (saving) {
+            event.currentTarget.open = false
+            menu.setOpen(false)
+          } else menu.setOpen(event.currentTarget.open)
+        }}>
+          <summary role="combobox" aria-label={t('models.effort.aria', { model })} aria-expanded={menu.open} aria-haspopup="listbox" aria-disabled={saving} className={css.effortTrigger} title={label}>
+            <span className={css.effortTriggerLabel}>{label}</span>
+            <IconChevronDownOutlineMedium size={13} className={css.effortChevron} />
+          </summary>
+          {menu.open && !saving && <div ref={menu.panel} className={css.effortPanel} style={menu.style} role="listbox" aria-label={t('models.effort.aria', { model })}>
+            <button type="button" role="option" aria-selected={value === undefined} className={css.effortOption} onClick={() => { choose(undefined) }}>
+              <span className={css.effortOptionLine}><strong>{t('models.effort.automatic')}</strong>{value === undefined && <IconCheckOutlineMedium size={14} className={css.effortCheck} />}</span>
+              {nativeDefault !== undefined && <small>{t('models.effort.nativeDefault', { effort: nativeDefault })}</small>}
+            </button>
+            {invalid && <button type="button" role="option" aria-selected className={css.effortOption} onClick={close}>
+              <span className={css.effortOptionLine}><strong>{value}</strong><IconCheckOutlineMedium size={14} className={css.effortCheck} /></span>
+              <small>{t('models.effort.invalid')}</small>
+            </button>}
+            {options.map(option => <button key={option.value} type="button" role="option" aria-selected={option.value === value} className={css.effortOption} onClick={() => { choose(option.value) }}>
+              <span className={css.effortOptionLine}><strong>{option.label}</strong>{option.value === value && <IconCheckOutlineMedium size={14} className={css.effortCheck} />}</span>
+              {option.description && <small>{option.description}</small>}
+            </button>)}
+          </div>}
+        </details>}
+  </div>
+}
+
 /**
  * The editor body: the ordered rows, the per-row delete, and the add button.
  * Reorders persist on drop — every gesture writes immediately.
  */
-function ModelListEditor({ models, directory, onChange, t }: {
+function ModelListEditor({ models, directory, defaultEfforts, effortsStatus, effortSaving, onChange, onEffortChange, t }: {
   readonly models: readonly string[]
   readonly directory: LocalAgentModelDirectory | null
+  readonly defaultEfforts: LocalAgentModelDefaultEfforts
+  readonly effortsStatus: 'loading' | 'ready' | 'unsupported'
+  readonly effortSaving: string | undefined
   readonly onChange: (next: readonly string[]) => void
+  readonly onEffortChange: (model: string, effort?: string) => void
   readonly t: ModelListSectionProps['t']
 }) {
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -219,9 +329,20 @@ function ModelListEditor({ models, directory, onChange, t }: {
             onDragEnd={() => { setDragIndex(null) }}
           >
             <span className={css.modelDrag} aria-hidden>⠿</span>
-            <span className={css.modelRowValue}>{model}</span>
-            {entry !== undefined && entry.label !== model && <span className={css.modelRowLabel}>{entry.label}</span>}
+            <span className={css.modelIdentity}>
+              <span className={css.modelRowValue} title={model}>{model}</span>
+              {entry !== undefined && entry.label !== model && <span className={css.modelRowLabel} title={entry.label}>{entry.label}</span>}
+            </span>
             {index === 0 && <span className={css.modelDefaultChip}>{t('models.defaultChip')}</span>}
+            <ModelEffortMenu
+              model={model}
+              entry={entry}
+              value={Object.hasOwn(defaultEfforts, model) ? defaultEfforts[model] : undefined}
+              status={effortsStatus}
+              saving={effortSaving === model}
+              onChange={effort => { onEffortChange(model, effort) }}
+              t={t}
+            />
             <button
               type="button"
               className={css.modelDelete}
@@ -264,7 +385,7 @@ function ModelListEditor({ models, directory, onChange, t }: {
  * @returns the section.
  */
 export function ModelListSection({ active, modelList, modelDirectory, directoryRefresh, t }: ModelListSectionProps) {
-  const { models, unavailable, saved, error, directory, saveModels } = useModelListState(active, modelList, modelDirectory, directoryRefresh)
+  const { models, unavailable, saved, error, directory, defaultEfforts, effortsStatus, effortSaving, saveModels, saveDefaultEffort } = useModelListState(active, modelList, modelDirectory, directoryRefresh)
   return (
     <section className={css.block}>
       <h3 className={css.blockTitle}>
@@ -275,7 +396,7 @@ export function ModelListSection({ active, modelList, modelDirectory, directoryR
       </h3>
       {!unavailable && (
         <>
-          <ModelListEditor models={models} directory={directory} onChange={saveModels} t={t} />
+          <ModelListEditor models={models} directory={directory} defaultEfforts={defaultEfforts} effortsStatus={effortsStatus} effortSaving={effortSaving} onChange={saveModels} onEffortChange={saveDefaultEffort} t={t} />
           {saved && <span className={css.saved}>{t('models.applied')}</span>}
           {error && <span className={css.errorText}>{t('models.error')}</span>}
         </>

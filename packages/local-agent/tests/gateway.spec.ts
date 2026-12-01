@@ -71,6 +71,37 @@ describe('LocalAgentGateway', () => {
     directory.dispose()
   })
 
+  it('validates and persists per-model default efforts through the model-list store', async () => {
+    const { ctx, gateway } = await mount({ homesRoot: tempHome('gw-efforts-') })
+    let home = ''
+    const modelList = {
+      read: async () => localAgent.readModelList(home),
+      write: async (_home: string, models: readonly string[]) => localAgent.writeModelList(home, models),
+    }
+    ctx.localAgent.register(harness({
+      modelList,
+      modelBroker: {
+        modelInfo: () => ({ source: 'settings', choices: ['alias'], live: true, switchable: true }),
+        setMemberModel: async () => {},
+        modelDirectory: () => ({
+          entries: [{ value: 'alias', label: 'Alias', source: 'native', reasoning: {
+            default: 'high', options: [{ value: 'low', label: 'Low' }, { value: 'high', label: 'High' }],
+          } }],
+          complete: true, customInput: false, status: 'ready', refreshing: false, revision: 1,
+        }),
+      },
+    }))
+    home = ctx.localAgent.homeDir('fake')
+    await modelList.write(home, ['alias'])
+
+    await expect(gateway.modelDefaultEfforts('fake')).resolves.toEqual({})
+    await expect(gateway.configureModelDefaultEffort('fake', 'alias', 'low')).resolves.toEqual({ alias: 'low' })
+    await expect(gateway.modelDefaultEfforts('fake')).resolves.toEqual({ alias: 'low' })
+    await expect(gateway.configureModelDefaultEffort('fake', 'alias', 'extreme')).rejects.toThrow('does not advertise')
+    await expect(gateway.configureModelDefaultEffort('fake', 'alias', undefined)).resolves.toEqual({})
+    await expect(gateway.modelDefaultEfforts('unknown')).resolves.toBeNull()
+  })
+
   it('lists the registered harnesses as roster rows', async () => {
     const { ctx, gateway } = await mount({ homesRoot: tempHome('gw-roster-') })
     ctx.get(LOCAL_AGENT_SERVICE) as localAgent.LocalAgentRegistry

@@ -16,6 +16,7 @@ import z from '@deepseek-ai/schemastery'
 import type { CommandInvocation, CommandResult } from '@deepseek-ai/dsh-commands'
 import type {} from '@deepseek-ai/dsh-settings'
 import { credentialHint, firstModelOf, readModelList, readModelListSync, settingsFace, vol, writeModelList } from '@khorsheed/dsh-local-agent'
+import * as modelListStore from '@khorsheed/dsh-local-agent'
 import type {} from '@khorsheed/dsh-local-agent'
 import type { LocalAgentUnrecordedDeclaration } from '@khorsheed/dsh-local-agent'
 import { endpointHost } from '@khorsheed/dsh-local-agent/types'
@@ -208,6 +209,7 @@ export function apply(ctx: Context, config: Config): void {
     // entry (models.json, edited on the card), ahead of the settings key; an
     // empty list leaves the pre-existing chain untouched. Read sync per call
     // — one small file, and a card write always reaches the next round.
+    const readDefaultEffort = (homeDir: string, model: string): string | undefined => modelListStore.readModelDefaultEffortSync?.(homeDir, model)
     const resolveModelFor = (homeDir: string): string | undefined =>
       firstModelOf(readModelListSync(homeDir)) ?? resolveModelKey()
     const resolveModel = (scope?: string): string | undefined =>
@@ -262,6 +264,7 @@ export function apply(ctx: Context, config: Config): void {
     const modelBroker = new CodexModelBroker({
       ctx,
       settingsModel: resolveModelFor,
+      settingsEffort: readDefaultEffort,
       modelList: homeDir => readModelListSync(homeDir),
       recentModels: () => face.get().recentModels ?? [],
       homeDir: childSessionId => ctx.localAgent.homeDir('codex', childSessionId === undefined ? undefined : (ctx.localAgent.memberBinding?.(childSessionId) ?? ctx.localAgent.getDelegation(childSessionId))?.scope),
@@ -412,11 +415,13 @@ export function apply(ctx: Context, config: Config): void {
           ? endpoint.baseUrl
           : await readCodexBaseUrl(scopedHome).catch(() => undefined)
         const model = resolveModelFor(scopedHome) ?? scopedModel
+        const defaultEffort = model === undefined ? undefined : readDefaultEffort(scopedHome, model)
+        const effectiveEffort = defaultEffort ?? reasoningEffort
         const baseUrlHost = baseUrl !== undefined ? endpointHost(baseUrl) : undefined
         return {
           drive: face.get().live ? 'live' : 'exec',
           sandbox,
-          ...reasoningEffort !== undefined ? { reasoningEffort } : {},
+          ...effectiveEffort !== undefined ? { reasoningEffort: effectiveEffort } : {},
           baseUrlSet: baseUrl !== undefined,
           ...baseUrlHost !== undefined ? { baseUrlHost } : {},
           ...model !== undefined ? { model } : {},

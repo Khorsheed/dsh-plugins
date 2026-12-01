@@ -187,6 +187,14 @@ describe('local-agent-kimi apply', () => {
     await expect(harness.effectiveSettings!(home)).resolves.toMatchObject({ reasoningEffort: 'max' })
   })
 
+  it('reports the card default effort ahead of the scoped config effort', async () => {
+    const { registered, home } = mount()
+    writeFileSync(join(home, 'models.json'), JSON.stringify({
+      models: ['kimi-code/k3'], defaultEfforts: { 'kimi-code/k3': 'max' },
+    }))
+    await expect(registered[0]!.effectiveSettings!(home)).resolves.toMatchObject({ model: 'kimi-code/k3', reasoningEffort: 'max' })
+  })
+
   it('reports the live driver preference as the drive', async () => {
     const { home, registered } = mount({ live: true })
     const harness = registered[0]!

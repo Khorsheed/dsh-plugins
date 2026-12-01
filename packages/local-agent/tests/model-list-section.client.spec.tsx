@@ -24,8 +24,16 @@ const t = makeTranslate(zh)
 
 const directory: LocalAgentModelDirectory = {
   entries: [
-    { value: 'claude-opus-5-5', label: 'Claude Opus 5.5', source: 'native' },
-    { value: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', source: 'native' },
+    { value: 'claude-opus-5-5', label: 'Claude Opus 5.5', source: 'native', reasoning: {
+      default: 'high', options: [
+        { value: 'low', label: 'Low', description: 'Faster answers' },
+        { value: 'high', label: 'High', description: 'More deliberate reasoning' },
+        { value: 'max', label: 'Max', description: 'Deepest reasoning' },
+      ],
+    } },
+    { value: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', source: 'native', reasoning: {
+      default: 'medium', options: [{ value: 'low', label: 'Low' }, { value: 'medium', label: 'Medium' }],
+    } },
     { value: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', source: 'native' },
   ],
   complete: true,
@@ -36,19 +44,38 @@ const directory: LocalAgentModelDirectory = {
 }
 
 /** A reactive modelList face over a mutable ordered list. */
-function modelListFace(initial: readonly string[]) {
+function modelListFace(initial: readonly string[], initialEfforts?: Readonly<Record<string, string>>) {
   let list = [...initial]
+  let defaultEfforts = { ...initialEfforts }
   return {
     read: vi.fn(async () => list),
     write: vi.fn(async (next: readonly string[]) => {
       list = [...next]
       return list
     }),
+    ...initialEfforts === undefined ? {} : {
+      readDefaultEfforts: vi.fn(async () => defaultEfforts),
+      writeDefaultEffort: vi.fn(async (model: string, effort?: string) => {
+        const next = { ...defaultEfforts }
+        if (effort === undefined) delete next[model]
+        else next[model] = effort
+        defaultEfforts = next
+        return defaultEfforts
+      }),
+    },
   }
 }
 
 function directoryFace() {
   return vi.fn(async () => directory)
+}
+
+function openEffort(trigger: HTMLElement): void {
+  const details = trigger.closest('details')!
+  act(() => {
+    details.open = true
+    fireEvent(details, new Event('toggle'))
+  })
 }
 
 /** Render the section active over the given faces and flush the mount reads. */
@@ -78,6 +105,54 @@ describe('ModelListSection', () => {
     expect(rows[0]?.textContent).toContain(zh['models.defaultChip'])
     expect(rows[1]?.textContent).not.toContain(zh['models.defaultChip'])
     expect(document.body.textContent).not.toContain(zh['models.empty'])
+  })
+
+  it('shows each model\'s advertised efforts and saves an explicit default', async () => {
+    const modelList = modelListFace(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'], {})
+    await renderSection({ modelList, modelDirectory: directoryFace() })
+
+    const aria = zh['models.effort.aria'].replace('{model}', 'claude-opus-5-5')
+    const trigger = screen.getByRole('combobox', { name: aria })
+    expect(trigger.textContent).toContain('自动 · High')
+    expect(screen.getAllByRole('combobox')).toHaveLength(2)
+    openEffort(trigger)
+    expect(screen.getByRole('option', { name: /Low/ })).toBeTruthy()
+    expect(screen.getByRole('option', { name: /^High/ })).toBeTruthy()
+    await act(async () => { fireEvent.click(screen.getByRole('option', { name: /Max/ })) })
+
+    expect(modelList.writeDefaultEffort).toHaveBeenCalledWith('claude-opus-5-5', 'max')
+    expect(screen.getByRole('combobox', { name: aria }).textContent).toBe('Max')
+    expect(screen.getByText(zh['models.applied'])).toBeTruthy()
+  })
+
+  it('restores the model fallback and keeps a previously saved value visible', async () => {
+    const modelList = modelListFace(['claude-opus-5-5'], { 'claude-opus-5-5': 'low' })
+    await renderSection({ modelList, modelDirectory: directoryFace() })
+
+    const aria = zh['models.effort.aria'].replace('{model}', 'claude-opus-5-5')
+    const trigger = screen.getByRole('combobox', { name: aria })
+    expect(trigger.textContent).toBe('Low')
+    openEffort(trigger)
+    const automatic = screen.getByRole('option', { name: /跟随模型默认/ })
+    expect(automatic.getAttribute('aria-selected')).toBe('false')
+    await act(async () => { fireEvent.click(automatic) })
+
+    expect(modelList.writeDefaultEffort).toHaveBeenCalledWith('claude-opus-5-5', undefined)
+    expect(screen.getByRole('combobox', { name: aria }).textContent).toContain('自动 · High')
+  })
+
+  it('keeps a stale saved value clearable when the model stops advertising efforts', async () => {
+    const modelList = modelListFace(['claude-haiku-5-5'], { 'claude-haiku-5-5': 'max' })
+    await renderSection({ modelList, modelDirectory: directoryFace() })
+
+    const aria = zh['models.effort.aria'].replace('{model}', 'claude-haiku-5-5')
+    const trigger = screen.getByRole('combobox', { name: aria })
+    expect(trigger.textContent).toBe('max')
+    openEffort(trigger)
+    expect(screen.getByText(zh['models.effort.invalid'])).toBeTruthy()
+    await act(async () => { fireEvent.click(screen.getByRole('option', { name: /跟随模型默认/ })) })
+    expect(modelList.writeDefaultEffort).toHaveBeenCalledWith('claude-haiku-5-5', undefined)
+    expect(screen.queryByRole('combobox', { name: aria })).toBeNull()
   })
 
   it('shows the fallback hint instead of rows when the list is empty', async () => {

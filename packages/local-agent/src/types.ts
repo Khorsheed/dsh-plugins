@@ -1128,6 +1128,9 @@ export type LocalAgentPromptResult = { ok: true; requestId?: string } | { ok: fa
  */
 export type LocalAgentModelSource = 'override' | 'delegation' | 'settings' | 'cli-config' | 'cli-builtin'
 
+/** Per-model default effort preferences from the scoped models.json store. */
+export type LocalAgentModelDefaultEfforts = Readonly<Record<string, string>>
+
 /** Provider-native values, never normalized into a supposedly equivalent budget. */
 export interface LocalAgentReasoningOption {
   value: string
