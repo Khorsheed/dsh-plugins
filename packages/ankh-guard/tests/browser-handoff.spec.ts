@@ -3,10 +3,13 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { Context } from '@deepseek-ai/cordis'
+import { apply as applyConnection } from '@deepseek-ai/dsh-client-connection'
+import WebServer from '@deepseek-ai/dsh-host-webserver'
 import {
   createBrowserHandoffHandler, readBrowserHandoffAcknowledgement,
-  readBrowserHandoffRequest,
+  readBrowserHandoffRequest, registerBrowserHandoff,
 } from '../src/browser-handoff.ts'
 import { fallbackCutoverId } from '../src/client/index.ts'
 import { prepareLaunchCutover, recordCutoverEvent, type LaunchSpec } from '../src/launch-spec.ts'
@@ -83,6 +86,21 @@ async function post(origin: string, body: unknown, cookie?: string, originHeader
 }
 
 describe('browser handoff host bridge', () => {
+  it('registers the request middleware beside current Connection authentication services', async () => {
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    await ctx.plugin(applyConnection).await()
+    await ctx.plugin(WebServer, { host: '127.0.0.1', port: 0 }).await()
+    registerBrowserHandoff(ctx, stateDir())
+    await new Promise(resolve => { setImmediate(resolve) })
+    const response = await post(ctx.webServer.getOrigin(), {
+      version: 1, operation: 'ack', cutoverId: 'absent-cutover',
+      channel: 'fallback-tab', authentication: 'existing-cookie',
+    })
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({ state: 'stale' })
+  })
+
   it('accepts Desktop origin-stripped loopback forwards without relaxing other origins', async () => {
     const dir = stateDir()
     const id = 'cutover-desktop-origin'
@@ -224,7 +242,6 @@ describe('browser handoff host bridge', () => {
         stateDir: dir, pid: 204, identityMatches: () => true, identityProvider: () => null,
         connection: {
           admit: request => unavailable ? { rejection: 503 } : request.headers.cookie === 'dsh=valid' ? { peer: {} } : { rejection: 401 },
-          authentication: {},
         },
         authenticatedUrl: origin => `${origin}/?token=current-host`,
       }))

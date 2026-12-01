@@ -93,7 +93,6 @@ type BrowserMessage = PollMessage | AcknowledgeMessage
 interface ConnectionSlice {
   requestRejection?(request: IncomingMessage): 401 | 403 | undefined
   admit?(request: IncomingMessage): { rejection: 401 | 403 | 503 } | { peer: unknown }
-  authentication?: unknown
   authenticatedUrl?(baseUrl: string): string
 }
 
@@ -404,8 +403,7 @@ function authenticationState(
 }
 
 function connectionMissing(connection: ConnectionSlice | undefined): boolean {
-  return connection?.requestRejection === undefined
-    && (connection?.admit === undefined || connection?.authentication === undefined)
+  return connection?.requestRejection === undefined && connection?.admit === undefined
 }
 
 /** Create the exact HTTP handler; dependencies are injectable for deterministic protocol tests. */
@@ -670,11 +668,6 @@ export function createBrowserHandoffHandler(dependencies: BrowserHandoffDependen
 /** Register the optional Web-profile bridge; headless/TUI compositions simply never activate it. */
 export function registerBrowserHandoff(ctx: Context, stateDir: string): void {
   ctx.inject(['webServer'], (webCtx) => {
-    console.error('ankh-guard: preparing browser handoff middleware')
-    const connection = webCtx.get('connection') as ConnectionSlice | undefined
-    if (connection?.admit !== undefined && connection.authentication !== undefined) {
-      webCtx.inject(['connection', 'connection.authentication'], () => {})
-    }
     let entryUrl: string | undefined
     webCtx.on('webserver/entry-url', (baseUrl: string, entries: readonly { label: string; url: string }[]) => {
       const origin = new URL(baseUrl).origin
@@ -697,14 +690,17 @@ export function registerBrowserHandoff(ctx: Context, stateDir: string): void {
       },
       applicationReady: applicationReadyProbe(webCtx),
     })
-    console.error('ankh-guard: registering browser handoff middleware')
     webCtx.on('webserver/request', async (req, res, next) => {
       const pathname = new URL(req.url ?? '/', 'http://dsh.invalid').pathname
-      if (pathname.includes('ankh-guard')) console.error(`ankh-guard: browser handoff request path ${pathname}`)
       if (pathname !== BROWSER_HANDOFF_ROUTE) { await next(); return }
-      try { await handler(req, res) } catch (error) { console.error(`ankh-guard: browser handoff failed: ${error instanceof Error ? error.stack ?? error.message : String(error)}`) }
+      try {
+        await handler(req, res)
+      } catch (error) {
+        console.error(`ankh-guard: browser handoff failed: ${error instanceof Error ? error.stack ?? error.message : String(error)}`)
+        if (!res.headersSent) json(res, 500, { state: 'unavailable' })
+        else if (!res.writableEnded) res.destroy()
+      }
     }, { prepend: true })
-    console.error('ankh-guard: browser handoff middleware registered')
   })
 }
 

@@ -12,11 +12,13 @@ Status: implemented
 
 随后的受控切换还暴露了一个独立的宿主兼容断点。当前宿主移除了 `connection.requestRejection`，并把 Token launch URL 移出 Connection，而 `browser-handoff.ts` 仍把旧方法当作接受 ACK 的前置条件。readiness 与 canary 都通过，但每次 ACK 都停在 `waiting`，直到浏览器交接超时。
 
+适配该接口后又暴露了注入错误。通过可选获取的 Connection 代理读取 `connection.authentication` 需要单独声明注入；创建嵌套的 `ctx.inject` 不会给外层 WebServer 作用域授予这项权限。异常中止了整个请求中间件的注册。
+
 ## Decision
 
 - **有真实进程记录时使用宿主实际启动时间。** `DispatchEngine.view` 从 `localAgent.hostProcesses().current.startedAt` 投影 `RestartFacts.bootedAt`；没有核心或该读取口时才退回 room 模块加载时间。与上一进程启动时间的比较仍会把更早的轮次标为 stale，2026-11-06 事故的护栏保留。
 - **预检绝不拥有生产成员状态。** `composePreflightPatches` 把 local-agent 的 `homesRoot` 换成独立临时目录，与早已隔离的 ankh-guard `stateDir` 一致。整棵插件树仍真实 apply / dispose，但 dry-run 不能轮换生产进程记录或恢复真实成员账本。
-- **浏览器交接同时支持两套宿主认证契约。** 路由显式声明允许 POST，因为当前 WebServer 默认只开放 GET / HEAD。 当前 `Connection.admit` 处理 401 / 403 / 503，其中 503 明确表示暂时不可用，并按需注入它依赖的 `connection.authentication` 子服务；旧 `requestRejection` 路径保留。当前 Token 入口 URL 从 `webserver/entry-url` 获取，旧宿主继续使用 `connection.authenticatedUrl`。就绪等待只要求任一准入 API，不再按已删除的方法名等待。`x-ankh-handoff-waiting` 诊断头区分连接缺失、回执为空、awaiting-user、重试、ownership、canary 与 readiness 问题，不改协议正文即可定位具体拒绝原因；路由边界同时记录未预期异常的堆栈。
+- **浏览器交接同时支持两套宿主认证契约。** 前置的 `webserver/request` 中间件在只支持 GET / HEAD 的命名路由分发之前处理 POST。当前 `Connection.admit` 处理 401 / 403 / 503，其中 503 明确表示暂时不可用；该方法存在即证明嵌套认证服务已挂载，因此这个可选集成不再通过 Connection 代理读取嵌套属性。旧 `requestRejection` 路径保留。当前 Token 入口 URL 从 `webserver/entry-url` 获取，旧宿主继续使用 `connection.authenticatedUrl`。就绪等待只要求任一准入 API，不再按已删除的方法名等待。`x-ankh-handoff-waiting` 诊断头区分连接缺失、回执为空、awaiting-user、重试、ownership、canary 与 readiness 问题，不改协议正文即可定位具体拒绝原因；路由边界记录未预期异常的堆栈并结束响应，不再挂起请求。
 - **原标签页交接窗口默认延长到 60 秒。** `WD_BROWSER_HANDOFF_TIMEOUT_SECONDS` 仍可覆盖。高负载宿主在 8 秒内可能还来不及完成认证、客户端挂载和 ACK，就被判为失败。
 - **每一个新轮次都有自己最多一次的自动继续机会。** 普通轮次与正式目标尝试都移除 `again` 护栏。自动续跑再被之后的重启打断时，它是新的一轮，在同一开关下也自动继续一次。`self-restart`、队列暂停、房间暂停与 stale 护栏保留，设置仍可关闭。
 - **冷结算补回已记录的回复。** `journalCore` 读取成员的执行记录，只取该执行显式 turn 范围内的 assistant 消息。live 会话与冷持久化读取统一经过 `roomEventOf` 归一化。恢复把非空回复补成一条 `room/speech`，再写投递与运行结局，不重跑执行，也不拿其他轮次的文本；重复恢复不会重复补回复。成员日志无法提供回复时，结局仍正常结算，但不捏造文本。
@@ -42,7 +44,7 @@ Status: implemented
 - `packages/room/tests/real-core.host.spec.ts`：真实核心的两次重启分别自动继续自己的新轮次；冷房间从持久化成员日志补回核心已结算的回复，不新增执行。
 - `packages/room/tests/restart-recovery.host.spec.ts`：第二次续跑经核心恢复后，通过可报告祖先仍回报给原协调者；正式目标在第二次打断后继续运行。
 - `packages/room/tests/restart-continue.client.spec.tsx` 与 `plan.host.spec.ts`：其余护栏不变，连续续跑保持自动。
-- `packages/ankh-guard/tests/browser-handoff.spec.ts`：当前 `Connection.admit` 能返回 launch URL 并接受认证后的兜底 ACK，503 明确读作不可用；旧交接用例保持通过。
+- `packages/ankh-guard/tests/browser-handoff.spec.ts`：当前 `Connection.admit` 能返回 launch URL 并接受认证后的兜底 ACK，503 明确读作不可用；真实 Cordis Connection + WebServer 组合验证 POST 中间件无需认证子服务注入即可完成注册；旧交接用例保持通过。
 - `packages/ankh-guard/tests/preflight-drift.spec.ts`：local-agent 的 dry-run `homesRoot` 位于临时目录，且不同于生产成员 home；ankh-guard build 与全部测试 lane（supervise、lifecycle/drift、self-unit、pure、self-process）通过。
 - Node 24.22.3 下的完整包门禁：room build 通过，66 个测试文件 / 788 项测试全部通过；`check:plugins` 检查 49 个包通过，1019 个翻译配对与 967 篇 Agent Note 的格式／分类检查通过。
 
