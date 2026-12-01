@@ -531,6 +531,7 @@ export function createBrowserHandoffHandler(dependencies: BrowserHandoffDependen
       // connection service settles. Do not misclassify that startup window as
       // a public/valid-cookie host and strand the original tab on a bare 401.
       if (ready.protected && connectionMissing(connection)) {
+        res.setHeader('x-ankh-handoff-waiting', 'connection-missing')
         respond(200, { state: 'waiting', cutoverId: ready.cutoverId })
         return
       }
@@ -593,6 +594,7 @@ export function createBrowserHandoffHandler(dependencies: BrowserHandoffDependen
       return
     }
     if (ready.protected && connectionMissing(connection)) {
+      res.setHeader('x-ankh-handoff-waiting', 'connection-missing')
       json(res, 409, { state: 'waiting' })
       return
     }
