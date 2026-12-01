@@ -90,15 +90,6 @@ interface AcknowledgeMessage {
 
 type BrowserMessage = PollMessage | AcknowledgeMessage
 
-interface WebServerSlice {
-  register(route: {
-    kind: 'exact'
-    path: string
-    methods: readonly ['POST']
-    handler: (req: IncomingMessage, res: ServerResponse) => void | Promise<void>
-  }): () => void
-}
-
 interface ConnectionSlice {
   requestRejection?(request: IncomingMessage): 401 | 403 | undefined
   admit?(request: IncomingMessage): { rejection: 401 | 403 | 503 } | { peer: unknown }
@@ -679,8 +670,6 @@ export function createBrowserHandoffHandler(dependencies: BrowserHandoffDependen
 /** Register the optional Web-profile bridge; headless/TUI compositions simply never activate it. */
 export function registerBrowserHandoff(ctx: Context, stateDir: string): void {
   ctx.inject(['webServer'], (webCtx) => {
-    const webServer = webCtx.get('webServer') as WebServerSlice | undefined
-    if (webServer === undefined) return
     const connection = webCtx.get('connection') as ConnectionSlice | undefined
     if (connection?.admit !== undefined && connection.authentication !== undefined) {
       webCtx.inject(['connection', 'connection.authentication'], () => {})
@@ -707,9 +696,10 @@ export function registerBrowserHandoff(ctx: Context, stateDir: string): void {
       },
       applicationReady: applicationReadyProbe(webCtx),
     })
-    webCtx.effect(() => webServer.register({ kind: 'exact', path: BROWSER_HANDOFF_ROUTE, methods: ['POST'], handler: async (req, res) => {
+    webCtx.on('webserver/request', async (req, res, next) => {
+      if (new URL(req.url ?? '/', 'http://dsh.invalid').pathname !== BROWSER_HANDOFF_ROUTE) { await next(); return }
       try { await handler(req, res) } catch (error) { console.error(`ankh-guard: browser handoff failed: ${error instanceof Error ? error.stack ?? error.message : String(error)}`) }
-    } }), 'ankh-guard: browser handoff route')
+    })
   })
 }
 
