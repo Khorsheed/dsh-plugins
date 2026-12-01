@@ -224,6 +224,7 @@ describe('browser handoff host bridge', () => {
         stateDir: dir, pid: 204, identityMatches: () => true, identityProvider: () => null,
         connection: {
           admit: request => unavailable ? { rejection: 503 } : request.headers.cookie === 'dsh=valid' ? { peer: {} } : { rejection: 401 },
+          authentication: {},
         },
         authenticatedUrl: origin => `${origin}/?token=current-host`,
       }))

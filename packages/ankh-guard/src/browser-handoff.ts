@@ -101,6 +101,7 @@ interface WebServerSlice {
 interface ConnectionSlice {
   requestRejection?(request: IncomingMessage): 401 | 403 | undefined
   admit?(request: IncomingMessage): { rejection: 401 | 403 | 503 } | { peer: unknown }
+  authentication?: unknown
   authenticatedUrl?(baseUrl: string): string
 }
 
@@ -411,7 +412,8 @@ function authenticationState(
 }
 
 function connectionMissing(connection: ConnectionSlice | undefined): boolean {
-  return connection?.requestRejection === undefined && connection?.admit === undefined
+  return connection?.requestRejection === undefined
+    && (connection?.admit === undefined || connection?.authentication === undefined)
 }
 
 /** Create the exact HTTP handler; dependencies are injectable for deterministic protocol tests. */
@@ -678,6 +680,10 @@ export function registerBrowserHandoff(ctx: Context, stateDir: string): void {
   ctx.inject(['webServer'], (webCtx) => {
     const webServer = webCtx.get('webServer') as WebServerSlice | undefined
     if (webServer === undefined) return
+    const connection = webCtx.get('connection') as ConnectionSlice | undefined
+    if (connection?.admit !== undefined && connection.authentication !== undefined) {
+      webCtx.inject(['connection', 'connection.authentication'], () => {})
+    }
     let entryUrl: string | undefined
     webCtx.on('webserver/entry-url', (baseUrl: string, entries: readonly { label: string; url: string }[]) => {
       const origin = new URL(baseUrl).origin

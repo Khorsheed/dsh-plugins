@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-12-01-room-restart-continuation-recovery.md
-.agents/notes/implemented/bug-fix/2026-12-01-room-restart-continuation-recovery.md: 835c078db6383757f7204ef0f0e31c4ba011ba3d
-.agents/notes/implemented/bug-fix/2026-12-01-room-restart-continuation-recovery.zh.md: d1e57eb1a3b0591da135d5da02948489eb5373de
+.agents/notes/implemented/bug-fix/2026-12-01-room-restart-continuation-recovery.md: aa2fd7b2c1267b02769560dd592424e2409a0186
+.agents/notes/implemented/bug-fix/2026-12-01-room-restart-continuation-recovery.zh.md: 882470e62910ffd9bc036c65483590686915dbbc
