@@ -2,6 +2,7 @@
 
 ## 未发布
 
+- 原标签页浏览器交接的默认确认窗口从 8 秒延长到 60 秒，避免高负载下页面尚未加载完成就被判失败；`WD_BROWSER_HANDOFF_TIMEOUT_SECONDS` 仍可覆盖。
 - 浏览器交接兼容当前宿主的 `Connection.admit` 与 Token `webserver/entry-url`，保留旧 `requestRejection` / `authenticatedUrl` 路径；认证服务返回 503 时明确等待恢复，不再把交接卡在 waiting。
 - 组合预检改用独立的 local-agent 临时 home，不再轮换生产宿主进程记录或触碰真实成员账本，避免预检后重启把正在运行的轮次误判为历史遗留。
 - 修复 Desktop 反复显示「连接暂时中断」：交接接口现在支持 Desktop 本机页面及其无 Origin 的本机转发，只有 loopback Host 可以通过；其他来源继续按原规则拒绝，不需要修改宿主或用户设置。
