@@ -3,13 +3,15 @@
  * refuse identities owned by subagent routing (a room's CLI member, a native
  * subagent), so a panel opened on such a session could not even read. Panel
  * calls take the session id instead: an attached session — subagent ones
- * included — answers directly; anything else goes through the host's own
- * `session` lookup, which resumes an ordinary cold session and raises the
- * same errors a lookup parameter did.
+ * included — answers directly. Cold reads use the host's sessionQuery
+ * observation and create a detached read-only Session without resuming an
+ * Agent or claiming subagent routing. Hosts without that optional capability
+ * keep the older ordinary-session lookup.
  */
 import type { Context } from '@deepseek-ai/cordis'
-import type { Session } from '@deepseek-ai/dsh-session'
+import { Session } from '@deepseek-ai/dsh-session'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type {} from '@deepseek-ai/dsh-session-query'
 
 /**
  * Resolve the session a panel call names.
@@ -21,6 +23,11 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 export async function panelSession(ctx: Context, sessionId: SessionId): Promise<Session> {
   const attached = ctx.get('sessions')?.get(sessionId)
   if (attached !== undefined) return attached
+  const query = ctx.get('sessionQuery')
+  if (query !== undefined) {
+    using observation = await query.observeSession(sessionId, { projectionMode: 'none' })
+    return Session.create(sessionId, observation.events, observation.header, observation.inheritedEventCount)
+  }
   const resolved = await ctx.get('typert')?.lookups.get('session')?.resolve(sessionId) as Session | undefined
   if (resolved === undefined) throw new Error(`session "${sessionId}" not found`)
   return resolved

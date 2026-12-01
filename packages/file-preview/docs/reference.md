@@ -55,7 +55,7 @@ dsh plugin --profile web remove @khorsheed/dsh-file-preview
     captureBashWrites: true
 ```
 
-`maxReadBytes` 限制普通 `read`（默认 512 KiB），`htmlMaxReadBytes` 限制 HTML 自动预览（默认 4 MiB）；超限返回 `too-large`。用户点击「完整加载」才调用 `readFull`，文本与 HTML 共用 `fullMaxReadBytes`（默认 16 MiB），编辑保存也受这一完整文件上限约束。`maxFiles` 限制 `list` 折叠结果（默认 500），`captureBashWrites`（默认 `true`）开关 bash 写入采集器。所有上限均为正整数；不提供无上限读取。
+`maxReadBytes` 限制普通 `read`（默认 512 KiB），`htmlMaxReadBytes` 限制 HTML 自动预览（默认 4 MiB）；超限返回 `too-large`，以居中空状态显示人性化文件大小与「完整加载」主操作。用户点击「完整加载」才调用 `readFull`，文本与 HTML 共用 `fullMaxReadBytes`（默认 16 MiB），编辑保存也受这一完整文件上限约束。`maxFiles` 限制 `list` 折叠结果（默认 500），`captureBashWrites`（默认 `true`）开关 bash 写入采集器。所有上限均为正整数；不提供无上限读取。
 
 ## 工作区接入接缝（0.4.1+，服务端消费）
 
@@ -107,6 +107,8 @@ const surface = createFilePreviewReadSurface({
 - `list(agent)`——对 `agent.session.events` 的纯折叠：`read`/`write`/`edit` 的 `tool/call` 贡献展示路径，这些工具的已完结嵌套 PTC `tool/ptc-dispatch` 同样计入（失败的派发不记录；条目借用根调用的 turn/step）。携带 `diffs` 元数据的 `write`/`edit` `tool/result` 与 `tool/ptc-dispatch` 都把每次改动按事件序追加进条目，`lastDiff` 保留为最后一次；参数是展示路径而 meta 是 canonical 绝对路径时，只把与顶层 `meta.path` 精确相等的 diff 映射回参数路径，其他 render-intent 路径不改写，避免同一文件拆成两条；没有 diff 的旧派发保持原条目但不伪造历史。响应携带条目、最后扫描的 seq，以及是否触达 `maxFiles`。折叠本身不访问文件系统；`captureBashWrites` 开启时并入采集器验证过的 bash 写入路径。返回前按会话 cwd 解析每条路径并 `stat`，只保留当前仍存在的常规文件——日志折叠是历史，产物列表只看磁盘现状（某回合写后又清理的临时脚本不再是产物）；存在性每次调用都现查（不随日志折叠缓存）。
 - `read(agent, path, signal)`——以会话 cwd 为基准解析 `path`，返回 `kind: 'text'`（超过 `maxReadBytes` 截断并标记 `truncated`）；web 宿主上图片返回 `kind: 'image'` 及浏览器可加载 URL——字节走专门的 `/file-preview-image/<sessionId>/<path>` 路由，仅当组合了可选的 `webServer` 与 `agents` 服务时注册；无 web 宿主返回 `binary`——否则返回分类提示：`binary`（二进制扩展名或 NUL 字节；绝不读取）、`missing`、`too-large`、`error`（含消息）。
 - `readFull(agent, path, signal)`——只在用户明确点击「完整加载」后调用，文本与 HTML 都以 `fullMaxReadBytes` 为上限，返回与 `read` 相同的分类结果；超过该上限仍返回 `too-large`，不提供无上限读取。
+- **子会话与冷读取**——已挂载的 Session（含 room CLI 成员与原生子会话）直接读取；冷 Session 经可选的官方 `sessionQuery` 观察后创建未挂载的只读副本，不恢复 Agent，也不走会拒绝 subagent routing 的通用恢复入口。缺少该能力时才回退旧 lookup。此路径不依赖 local-agent。
+- **脚本与内嵌模型**——静态 HTML 横幅直接提供「运行脚本」按钮，复用原有确认流程。沙箱的 `connect-src blob:` 仅允许文档自己生成的二进制资源，内嵌 GLB 解压出的纹理可以加载，HTTP 等外部连接仍被禁止。
 - `reveal(agent, path, signal)`——在宿主文件管理器中打开文件所在文件夹并选中它，全程无 shell，走 `@deepseek-ai/dsh-native-command`：macOS `open -R`、Windows `explorer /select,<path>`、WSL 经 `wslpath`、桌面 Linux 依次尝试 `nautilus`/`dolphin`/`nemo --select`。选中返回 `{ revealed: true }`，否则 `false` 及 `reason: 'missing'`（目标不存在）或 `'select-failed'`（无可用文件管理器——调用方改开父文件夹，手势总能落在可见处）。不写入任何东西。
 - `openExternal(agent, path, app, signal)`——在指定宿主应用中打开文件（「在 IDE 打开」手势）：官方 open-in-app 路由只收目录，文件级打开走这里——macOS `open -a <App> <path>`，同样无 shell。`app` 是官方 open-in-app catalog id（客户端经 `/open-in-app/apps` 探测）；id → `.app` 名映射在 `open-external.ts`（镜像官方 catalog 的 darwin 条目）。非 macOS 或未知 id 返回 `{ opened: false, reason }`，客户端据此隐藏手势。不写入任何东西。
 - `write(agent, path, content, base, signal)`——写回完整文本，`fullMaxReadBytes` 限制文件与新内容大小；`base` 是编辑开始时的全文，磁盘内容已变化时返回 `conflict`，版本保护的 `replaceIfVersion` 同时防止检查与写入之间的竞争。`base: null` 是用户明确选择覆盖；非 UTF-8、图片/二进制、缺失或超限文件拒绝保存。
