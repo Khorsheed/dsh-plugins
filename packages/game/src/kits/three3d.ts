@@ -20,7 +20,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, normalize, posix } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { LOOK3D_HINT, normalizeLook3d } from '../look3d.ts'
 import { ART_STYLES_3D, BODY_BASES, type BundleFile } from '../types.ts'
 import { BLANK_PROBE } from './canvas2d.ts'
@@ -32,16 +31,30 @@ const THREE_FILE = '_dsh/three.module.js'
 const BLANK_PROBE_3D = `(window.dsh3dWorld && window.dsh3dWorld.render(), ${BLANK_PROBE})`
 const DSH3D_FILE = '_dsh/dsh3d.js'
 
-/** `runtime/dsh3d.js` beside the package root: one level up from `lib/`, two from `src/kits/`. */
+const PACKAGE_MANIFEST = '@khorsheed/dsh-game/package.json'
+
+function gameRequire(): NodeJS.Require | undefined {
+  const anchor = import.meta.url ?? import.meta.resolve?.(PACKAGE_MANIFEST)
+  return anchor === undefined ? undefined : createRequire(anchor)
+}
+
+/** Resolve from the package root, regardless of the host entry's output depth. */
 function dsh3dPath(): string | undefined {
-  const here = dirname(fileURLToPath(import.meta.url))
-  return [join(here, '..', 'runtime', 'dsh3d.js'), join(here, '..', '..', 'runtime', 'dsh3d.js')].find(p => existsSync(p))
+  try {
+    const manifest = gameRequire()?.resolve(PACKAGE_MANIFEST)
+    if (manifest === undefined) return undefined
+    const path = join(dirname(manifest), 'runtime', 'dsh3d.js')
+    return existsSync(path) ? path : undefined
+  } catch {
+    return undefined
+  }
 }
 
 /** The pinned three.js module build (the package's exports only expose the unminified one). */
 function threePath(): string | undefined {
   try {
-    const entry = createRequire(import.meta.url).resolve('three')
+    const entry = gameRequire()?.resolve('three')
+    if (entry === undefined) return undefined
     const min = join(dirname(entry), 'three.module.min.js')
     return existsSync(min) ? min : undefined
   } catch {
@@ -78,7 +91,9 @@ const ADDONS_MAX_BYTES = 6 * 1024 * 1024
 /** three's `examples/jsm` folder (what `three/addons/` names). */
 function addonsRoot(): string | undefined {
   try {
-    const dir = join(dirname(createRequire(import.meta.url).resolve('three')), '..', 'examples', 'jsm')
+    const entry = gameRequire()?.resolve('three')
+    if (entry === undefined) return undefined
+    const dir = join(dirname(entry), '..', 'examples', 'jsm')
     return existsSync(dir) ? dir : undefined
   } catch {
     return undefined
