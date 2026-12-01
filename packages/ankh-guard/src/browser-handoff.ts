@@ -94,6 +94,7 @@ interface WebServerSlice {
   register(route: {
     kind: 'exact'
     path: string
+    methods: readonly ['POST']
     handler: (req: IncomingMessage, res: ServerResponse) => void | Promise<void>
   }): () => void
 }
@@ -706,7 +707,7 @@ export function registerBrowserHandoff(ctx: Context, stateDir: string): void {
       },
       applicationReady: applicationReadyProbe(webCtx),
     })
-    webCtx.effect(() => webServer.register({ kind: 'exact', path: BROWSER_HANDOFF_ROUTE, handler: async (req, res) => {
+    webCtx.effect(() => webServer.register({ kind: 'exact', path: BROWSER_HANDOFF_ROUTE, methods: ['POST'], handler: async (req, res) => {
       try { await handler(req, res) } catch (error) { console.error(`ankh-guard: browser handoff failed: ${error instanceof Error ? error.stack ?? error.message : String(error)}`) }
     } }), 'ankh-guard: browser handoff route')
   })
