@@ -1030,7 +1030,7 @@ describe('Context Lens room rounds without records (batch 5 S8)', () => {
     bench({ turns: [OLD], roomRecords: 'none', overview, openMemberAt: vi.fn() })
     expect(await screen.findByText(zh['room.fallbackSession'])).toBeTruthy()
     expect(screen.queryByText(zh['room.fallbackTitle'])).toBeNull()
-    expect(screen.getByRole('button', { name: `${zh['room.fallbackOpen']} · coco` })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: `${zh['room.fallbackOpen']} · coco` })).toBeTruthy()
   })
 
   it('a recorded round\'s member view says why it ran and what its source does not report', async () => {
