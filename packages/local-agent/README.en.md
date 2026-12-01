@@ -10,7 +10,7 @@ This is the core of local-agent delegation; Kimi, Codex, Claude Code, and DSH al
 
 ## What it does
 
-- **One card for every local agent**: one section each; expand it to enter the credential, order "Available models", and switch "Resident mode (live)". An agent whose CLI isn't installed is marked "CLI not detected".
+- **One card for every local agent**: one section each; expand it to enter the credential, order "Available models", choose each model's default reasoning effort, and switch "Resident mode (live)". An agent whose CLI isn't installed is marked "CLI not detected".
 - **Keep talking in the sub-session**: open a handed-off sub-session and message the member from the composer at the bottom; it's the same session, and new output appears live.
 - **Switch model and effort any time**: right in the sub-session's composer; pick while it's running and it applies on the next round.
 - **Survives restarts**: hand-off records stay on your machine, so after DSH restarts an unfinished sub-session can still continue.

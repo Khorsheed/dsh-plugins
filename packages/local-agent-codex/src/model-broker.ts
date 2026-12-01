@@ -41,6 +41,8 @@ export interface CodexModelBrokerDeps {
    * `model` key — blank reads unset.
    */
   readonly settingsModel: (homeDir: string) => string | undefined
+  /** The card's per-model default effort, ahead of the scoped CLI configuration. */
+  readonly settingsEffort?: (homeDir: string, model: string) => string | undefined
   /**
    * The scope's curated model list (models.json) for the choice vocabulary:
    * non-empty it is the COMPLETE vocabulary (nothing outside the endpoint's
@@ -156,12 +158,13 @@ export class CodexModelBroker implements LocalAgentModelBroker {
       const entry = directory?.entries.find(entry => entry.value === model)
       const explicitEffort = selection.effort.mode === 'value' ? selection.effort.value
         : selection.effort.mode === 'inherit' ? binding.effort : undefined
-      const effort = explicitEffort ?? await readCodexReasoningEffort(home) ?? entry?.reasoning?.default
+      const selectedEffort = explicitEffort ?? (model === undefined ? undefined : this.deps.settingsEffort?.(home, model))
+      const effort = selectedEffort ?? await readCodexReasoningEffort(home) ?? entry?.reasoning?.default
       // Only a directory that lists the model's efforts can refuse one: a relay
       // whose /models answers 403 (openproxy's codex route) leaves the
       // directory empty while serving the model and its efforts fine, and the
       // member was refused before its turn (5d4f, 10-28).
-      if (explicitEffort !== undefined && entry?.reasoning !== undefined && !entry.reasoning.options.some(option => option.value === explicitEffort)) {
+      if (selectedEffort !== undefined && entry?.reasoning !== undefined && !entry.reasoning.options.some(option => option.value === selectedEffort)) {
         throw new Error('Codex has not advertised this reasoning effort for the selected model; refresh its native directory')
       }
       return { ...model === undefined ? {} : { model }, ...effort === undefined ? {} : { effort } }

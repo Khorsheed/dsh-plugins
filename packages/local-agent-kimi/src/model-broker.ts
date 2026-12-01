@@ -113,6 +113,8 @@ export class KimiModelBroker implements LocalAgentModelBroker {
        * plugin-config `model` key — blank reads unset.
        */
       settingsModel: (homeDir: string) => string | undefined
+      /** The card's per-model default effort, ahead of the scoped CLI configuration. */
+      settingsEffort?: (homeDir: string, model: string) => string | undefined
       /**
        * The scope's curated model list (models.json) for the choice
        * vocabulary: non-empty it is the COMPLETE vocabulary; empty falls
@@ -138,7 +140,8 @@ export class KimiModelBroker implements LocalAgentModelBroker {
       const native = this.deps.liveSwitch.memberRuntimeConfiguration(binding.childSessionId)
       const entry = native?.directory.entries.find(entry => entry.value === model)
         ?? configured.entries.find(entry => entry.value === model)
-      const effort = (selection.effort.mode === 'value' ? selection.effort.value : selection.effort.mode === 'inherit' ? binding.effort : undefined) ?? configured.effort
+      const effort = (selection.effort.mode === 'value' ? selection.effort.value : selection.effort.mode === 'inherit' ? binding.effort : undefined)
+        ?? (model === undefined ? undefined : this.deps.settingsEffort?.(home, model)) ?? configured.effort
       if (effort !== undefined && entry?.reasoning !== undefined && !entry.reasoning.options.some(option => option.value === effort)) {
         throw new Error('Kimi has not advertised this reasoning effort for the selected model')
       }

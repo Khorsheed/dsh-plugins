@@ -109,6 +109,8 @@ export interface ClaudeModelBrokerDeps {
   readonly configurationContext?: (binding: LocalAgentMemberBinding) => { home: string; directory: (refresh?: boolean) => LocalAgentModelDirectory | Promise<LocalAgentModelDirectory> }
   /** The settings layer: the curated list's first entry, else the plugin-config model, read per call. */
   readonly settingsModel: (scope?: string) => string | undefined
+  /** The card's per-model default effort, ahead of the scoped CLI configuration. */
+  readonly settingsEffort?: (homeDir: string, model: string) => string | undefined
   /** The scope's curated model list, read per call (empty = the fallback chain decides the vocabulary too). */
   readonly modelList?: (scope?: string) => readonly string[]
   /** The scoped settings.json's own model, minus live-spawn scratch writes. */
@@ -187,6 +189,7 @@ export class ClaudeModelBroker implements LocalAgentModelBroker {
           ?? await readClaudeConfiguredModel(context.home) ?? directory.defaultModel
       const entry = directory.entries.find(entry => entry.value === model || entry.resolvedModel === model)
       const effort = (selection.effort.mode === 'value' ? selection.effort.value : selection.effort.mode === 'inherit' ? binding.effort : undefined)
+        ?? (model === undefined ? undefined : this.deps.settingsEffort?.(context.home, model))
         ?? await readClaudeConfiguredEffort(context.home) ?? entry?.reasoning?.default
       if (effort !== undefined && !entry?.reasoning?.options.some(option => option.value === effort)) {
         throw new Error('Claude has not advertised this reasoning effort for the selected model')

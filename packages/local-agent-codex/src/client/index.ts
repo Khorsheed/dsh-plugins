@@ -104,6 +104,16 @@ export function apply(ctx: Context): void {
         if (gw === undefined || typeof gw.configureModelList !== 'function') return Promise.resolve(undefined)
         return gw.configureModelList('codex', models).then(result => (result.ok ? result.value : undefined))
       },
+      readDefaultEfforts: () => {
+        const gw = gateway()
+        if (gw === undefined || typeof gw.modelDefaultEfforts !== 'function') return Promise.resolve(undefined)
+        return gw.modelDefaultEfforts('codex').then(result => (result.ok ? result.value : undefined))
+      },
+      writeDefaultEffort: (model, effort) => {
+        const gw = gateway()
+        if (gw === undefined || typeof gw.configureModelDefaultEffort !== 'function') return Promise.resolve(undefined)
+        return gw.configureModelDefaultEffort('codex', model, effort).then(result => (result.ok ? result.value : undefined))
+      },
     },
     // The endpoint's served catalog for the add dialog. A core predating
     // modelDirectory leaves the dialog with its reason.

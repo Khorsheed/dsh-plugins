@@ -21,6 +21,7 @@ import type {
   LocalAgentModelInfo,
   LocalAgentModelBroker,
   LocalAgentModelDirectory,
+  LocalAgentModelDefaultEfforts,
   LocalAgentPromptResult,
   LocalAgentSessionRecord,
   LocalAgentStreamFrame,
@@ -38,6 +39,7 @@ import type {
 } from './types.ts'
 import type { CardSettings, CardSettingValue, LocalAgentMemberContext, LocalAgentRosterRow, LocalAgentStatus, LocalAgentEndpointAuthFields, LocalAgentEndpointAuthState } from './types.ts'
 import { extendModelDirectory } from './model-directory.ts'
+import { readModelDefaultEfforts, writeModelDefaultEffort } from './model-list.ts'
 import { mergeMemberFeeds } from './member-feed.ts'
 
 /**
@@ -382,6 +384,28 @@ export default class LocalAgentGateway extends TypertRemoteService {
     const harness = this.ctx.localAgent.get(name)
     if (harness?.modelList === undefined) return null
     return harness.modelList.write(this.ctx.localAgent.homeDir(name), models)
+  }
+
+  @Remote('modelDefaultEfforts')
+  async modelDefaultEfforts(name: string): Promise<LocalAgentModelDefaultEfforts | null> {
+    const harness = this.ctx.localAgent.get(name)
+    if (harness?.modelList === undefined) return null
+    return readModelDefaultEfforts(this.ctx.localAgent.homeDir(name))
+  }
+
+  @Remote('configureModelDefaultEffort')
+  async configureModelDefaultEffort(name: string, model: string, effort?: string): Promise<LocalAgentModelDefaultEfforts | null> {
+    const harness = this.ctx.localAgent.get(name)
+    if (harness?.modelList === undefined) return null
+    const normalized = effort?.trim() || undefined
+    if (normalized !== undefined) {
+      const directory = await harness.modelBroker?.modelDirectory?.(undefined, false)
+      const entry = directory?.entries.find(candidate => candidate.value === model || candidate.resolvedModel === model)
+      if (!entry?.reasoning?.options.some(option => option.value === normalized)) {
+        throw new Error(`The model directory does not advertise effort "${normalized}" for ${model}`)
+      }
+    }
+    return writeModelDefaultEffort(this.ctx.localAgent.homeDir(name), model, normalized)
   }
 
   /**
