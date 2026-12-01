@@ -48,6 +48,7 @@ import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-j
 import { assertReleasedV4Relationships } from '@deepseek-ai/dsh-session-format-v3-to-v4'
 import type { SubagentActivationSpec, SubagentResult, SubagentRun, SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
 import * as localAgent from '../src/index.ts'
+import { MemberChannel } from '../src/member-channel.ts'
 import { LOCAL_AGENT_SERVICE, cliSubagentSessionId, openCliSubagent } from '../src/index.ts'
 import type { LocalAgentDelegationIntent, LocalAgentExecutionEndEvent, LocalAgentExecutionStartEvent, LocalAgentUnrecordedDeclaration } from '../src/index.ts'
 import { appendMirrorStep, closeMirrorTurn, openMirrorTurn } from '../src/mirror-step.ts'
@@ -99,9 +100,13 @@ async function mount() {
     },
   })
   const homes = mkdtempSync(join(tmpdir(), 'lens-contract-homes-'))
+  const startChannel = vi.spyOn(MemberChannel.prototype, 'start')
   const fiber = ctx.plugin(localAgent, { homesRoot: homes })
   await fiber.await()
   disposers.push(async () => { await fiber.dispose(); await persistence.dispose() })
+  expect(startChannel).toHaveBeenCalledOnce()
+  await startChannel.mock.results[0]!.value
+  startChannel.mockRestore()
   const registry = ctx.get(LOCAL_AGENT_SERVICE) as localAgent.LocalAgentRegistry
   registry.register({
     name: 'fake', displayName: 'Fake', homeEnvVar: 'FAKE_HOME', delegationProvider: PROVIDER,
@@ -201,12 +206,15 @@ function normalize(value: unknown): unknown {
   return JSON.parse(text)
 }
 
-/** Drive one member through a live round, an exec round, an unreported /compact, a background task and the round the CLI opens itself; returns the stored log as rows. */
-async function produce(): Promise<{ readonly childSessionId: string; readonly rows: readonly SessionEvent[] }> {
-  // A deterministic clock: every Date.now() call advances 10 ms.
+function startFixtureClock(): void {
   let now = 1_800_000_000_000
   vi.spyOn(Date, 'now').mockImplementation(() => (now += 10))
+}
+
+/** Drive one member through a live round, an exec round, an unreported /compact, a background task and the round the CLI opens itself; returns the stored log as rows. */
+async function produce(): Promise<{ readonly childSessionId: string; readonly rows: readonly SessionEvent[] }> {
   const h = await mount()
+  startFixtureClock()
   const room = 'room-session'
   h.next({ round: liveRound })
   const first = await execute(h.registry, randomUUID(), [{ type: 'text', text: '看一下文件' }], {
@@ -337,9 +345,8 @@ const subSource = { provider: PROVIDER, model: 'sub-m' }
  * subagent. Returns the member log and every grandchild log as stored.
  */
 async function produceSubagents(): Promise<{ readonly childSessionId: string; readonly rows: readonly SessionEvent[]; readonly grandchildren: readonly { key: string; sessionId: string; rows: readonly SessionEvent[] }[] }> {
-  let now = 1_800_000_000_000
-  vi.spyOn(Date, 'now').mockImplementation(() => (now += 10))
   const h = await mount()
+  startFixtureClock()
   const room = 'room-session'
   const firstRound: Round = async (child, turn) => {
     openMirrorTurn(child, turn, 'live')

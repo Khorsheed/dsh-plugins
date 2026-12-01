@@ -338,11 +338,10 @@ export class PresetToolHost {
     this.markDesk(agent, desk)
     if (!isPluginTool(tools.get(name, agent))) return { content: [{ type: 'text', text: `Unknown tool ${name} in mode ${preset}` }], isError: true }
     const execution: LegacyToolExecution = { callId: `bridge-${randomUUID()}` as never, name, arguments: args, agent, signal }
-    // rc1 dispatches a batch through the selected scoped executor; older hosts
-    // accept one call. `executable` is the public capability added with batching.
-    const result = await tools.execute(tools.executable === undefined ? execution : {
+    const batched = typeof tools.getAll === 'function' || typeof tools.executable === 'function'
+    const result = await tools.execute(batched ? {
       calls: [{ type: 'tool-call', id: execution.callId, name, arguments: JSON.stringify(args) }], agent, signal,
-    })
+    } : execution)
     const settled = 'results' in result ? result.results[0]!.result : result
     return { content: mcpContent(settled.content), isError: settled.isError }
   }
