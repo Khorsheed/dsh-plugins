@@ -161,6 +161,7 @@
 }
 .effortTrigger {
   appearance: none;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -211,6 +212,7 @@
 }
 .effortPanel {
   position: absolute;
+  box-sizing: border-box;
   z-index: 40;
   overflow-y: auto;
   padding: 4px;
