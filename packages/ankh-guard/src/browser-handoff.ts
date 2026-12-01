@@ -702,6 +702,7 @@ export function registerBrowserHandoff(ctx: Context, stateDir: string): void {
       if (pathname !== BROWSER_HANDOFF_ROUTE) { await next(); return }
       try { await handler(req, res) } catch (error) { console.error(`ankh-guard: browser handoff failed: ${error instanceof Error ? error.stack ?? error.message : String(error)}`) }
     }, { prepend: true })
+    console.error('ankh-guard: browser handoff middleware registered')
   })
 }
 
