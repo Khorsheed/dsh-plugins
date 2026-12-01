@@ -36,11 +36,11 @@
  * harness checkout's git HEAD + status) plus the sha256 of every output file
  * the stamp claims. Any input change, any missing/modified output, or a
  * dirty harness checkout misses and regenerates; GEN_TYPERT_FORCE=1 forces a
- * miss. Scoped GEN_TYPERT_ONLY runs (the deploy path) never read or write the
- * cache — a deploy always generates against live sources, and scoped output
- * (siblings resolved from built lib/types) must not poison the full-mode
- * stamp. Concurrent invocations serialize on a lock dir; the loser re-checks
- * the stamp and usually finds it fresh.
+ * miss. Properly scoped GEN_TYPERT_ONLY runs never read or write the cache:
+ * siblings resolved from built lib/types must not poison the full-mode stamp.
+ * An explicit selection covering every registered package shares the stamp
+ * because it has no built-type fallback. Concurrent invocations serialize on a
+ * lock dir; the loser re-checks the stamp and usually finds it fresh.
  *
  * Usage: tsx scripts/gen-typert.mts
  *
@@ -576,6 +576,11 @@ async function generate(selected: readonly TypertPackage[]): Promise<Record<stri
   return written
 }
 
+/** Whether this selection has exactly the full batch's source inputs and outputs. */
+export function isCompleteTypertSelection(selected: readonly TypertPackage[]): boolean {
+  return selected.length === TYPERT_PACKAGES.length && selected.every(pkg => TYPERT_PACKAGES.includes(pkg))
+}
+
 async function main(): Promise<void> {
   // GEN_TYPERT_ONLY=<name,name> restricts generation to a subset — one
   // package's in-flight remote-surface breakage must not block every other
@@ -583,10 +588,10 @@ async function main(): Promise<void> {
   // message-tools' gen-typert). Default: all registered typert packages.
   const only = process.env['GEN_TYPERT_ONLY']
   const selected = selectTypertPackages(only)
-  // Scoped runs (the deploy path) always generate live and never touch the
-  // stamp: a deploy's outputs must reflect the current sources, and scoped
-  // output (siblings resolved from built lib/types) differs from full mode.
-  if (only !== undefined) {
+  // Proper subsets always generate live: siblings resolved from built types
+  // must not poison the full-mode stamp. A complete selection shares that
+  // stamp because no built-type fallback is possible.
+  if (only !== undefined && !isCompleteTypertSelection(selected)) {
     await generate(selected)
     return
   }

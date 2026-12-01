@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { acquireTypertLock, copyHarnessEntry, copyTypertPackageSources, copyTypertSiblingTypes, dualShapeCodecs, harnessGitState, isTypertCacheFresh, releaseTypertLock, selectTypertPackages, typertFileHash, typertInputHash, typertSiblingTypePaths, TYPERT_PACKAGES, writeTypertCache } from './gen-typert.mts'
+import { acquireTypertLock, copyHarnessEntry, copyTypertPackageSources, copyTypertSiblingTypes, dualShapeCodecs, harnessGitState, isCompleteTypertSelection, isTypertCacheFresh, releaseTypertLock, selectTypertPackages, typertFileHash, typertInputHash, typertSiblingTypePaths, TYPERT_PACKAGES, writeTypertCache } from './gen-typert.mts'
 
 const temporaryRoots: string[] = []
 
@@ -71,6 +71,13 @@ describe('selectTypertPackages', () => {
 
   it('leaves full (unscoped) selection covering every registered package', () => {
     expect(selectTypertPackages(undefined).length).toBe(TYPERT_PACKAGES.length)
+  })
+
+  it('recognizes a complete explicit selection for full-cache eligibility', () => {
+    const all = TYPERT_PACKAGES.map(pkg => pkg.name).reverse().join(',')
+    expect(isCompleteTypertSelection(selectTypertPackages(all))).toBe(true)
+    expect(isCompleteTypertSelection(selectTypertPackages(undefined))).toBe(true)
+    expect(isCompleteTypertSelection(selectTypertPackages('@khorsheed/dsh-capability-catalog'))).toBe(false)
   })
 })
 
