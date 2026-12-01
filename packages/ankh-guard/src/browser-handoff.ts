@@ -697,7 +697,9 @@ export function registerBrowserHandoff(ctx: Context, stateDir: string): void {
       applicationReady: applicationReadyProbe(webCtx),
     })
     webCtx.on('webserver/request', async (req, res, next) => {
-      if (new URL(req.url ?? '/', 'http://dsh.invalid').pathname !== BROWSER_HANDOFF_ROUTE) { await next(); return }
+      const pathname = new URL(req.url ?? '/', 'http://dsh.invalid').pathname
+      if (pathname.includes('ankh-guard')) console.error(`ankh-guard: browser handoff request path ${pathname}`)
+      if (pathname !== BROWSER_HANDOFF_ROUTE) { await next(); return }
       try { await handler(req, res) } catch (error) { console.error(`ankh-guard: browser handoff failed: ${error instanceof Error ? error.stack ?? error.message : String(error)}`) }
     }, { prepend: true })
   })
