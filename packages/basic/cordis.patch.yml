@@ -1,5 +1,5 @@
 # @khorsheed/dsh-basic bundle patch: the everyday-experience family as one
-# bundle card — the twelve member rows, re-mounted VERBATIM from each member
+# bundle card — the eleven member rows, re-mounted VERBATIM from each member
 # package's own cordis.patch.yml (the canonical rows; check-plugin-independence's
 # `family` sanction pins this file to exactly that union — no invented ids, no
 # foreign rows).
@@ -14,10 +14,6 @@
     # 消息工具: edit or withdraw sent messages.
     - id: message-tools
       name: '@khorsheed/dsh-client-message-tools'
-
-    # 消息时间轴: jump back to any of your messages.
-    - id: message-timeline
-      name: '@khorsheed/dsh-message-timeline'
 
     # 标题编辑: rename the current session from the chat header.
     - id: session-title-edit

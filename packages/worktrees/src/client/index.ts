@@ -248,7 +248,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     // registration sequence (ui-slots src/index.ts). Neighbors: the official
     // open-in-app split button at order -10, the official session-log-export
     // "…" menu at order 0 (its registration is upstream and NOT movable from
-    // here), message-timeline at 100.
+    // here), other optional utilities at 100.
     order: -20,
     locale: NS,
     inject: (): WorktreesBadgeInjected => ({

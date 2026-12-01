@@ -1,6 +1,6 @@
 # 发布状态
 
-> 由 `pnpm release:status` 生成(2026-11-30)，请勿手改。数据源：各包 package.json(version、dsh.compat)+ 基础体验套件 `packages/basic` 的成员 + npm registry。
+> 由 `pnpm release:status` 生成(2026-12-01)，请勿手改。数据源：各包 package.json(version、dsh.compat)+ 基础体验套件 `packages/basic` 的成员 + npm registry。
 
 | 包 | npm 已发布 | 仓内版本 | minHost | verifiedHost | basic 成员 |
 | --- | --- | --- | --- | --- | --- |
@@ -41,7 +41,6 @@
 | `@khorsheed/dsh-local-agent-dsh-headless` | 0.2.3 | 0.2.3 | 0.2.3-alpha.3 | 0.2.3-alpha.3 |  |
 | `@khorsheed/dsh-local-agent-kimi` | 0.2.3 | 0.2.3 | 0.2.3-alpha.3 | 0.2.3-alpha.3 |  |
 | `@khorsheed/dsh-local-files` | 0.1.5 | 0.1.5 | 0.2.3-alpha.3 | 0.2.3-alpha.3 | ✓ |
-| `@khorsheed/dsh-message-timeline` | 0.2.9 | 0.2.9 | 0.2.3-alpha.3 | 0.2.3-alpha.3 | ✓ |
 | `@khorsheed/dsh-mobile` | 0.2.2 | 0.2.2 | 0.2.3-alpha.3 | — | ✓ |
 | `@khorsheed/dsh-quote` | 0.1.6 | 0.1.6 | 0.2.3-alpha.3 | 0.2.3-alpha.3 | ✓ |
 | `@khorsheed/dsh-reader` | 0.3.3 | 0.3.3 | 0.2.3-alpha.3 | 0.2.3-alpha.3 |  |

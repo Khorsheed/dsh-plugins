@@ -4,10 +4,10 @@
 
 ## 概览
 
-- 包总数:**50**
-- 自挂载 bundle(`dsh.bundle.patch`):**44**
+- 包总数:**49**
+- 自挂载 bundle(`dsh.bundle.patch`):**43**
 - 组合组件(不自挂载,`dsh.composition.component`):**6** — `source-plane-library` 5、`sub-profile-patch` 1
-- 带浏览器半边(`dsh.client`):**32**
+- 带浏览器半边(`dsh.client`):**31**
 - 整合 profile(默认安装单元):**1** — `eval`
 
 **安装单元是 profile,不是单包。** 单包安装是高级路径:自挂载包 `dsh plugin add <pkg>` 即可,
@@ -54,7 +54,6 @@
 | `@khorsheed/dsh-local-agent-dsh-headless` | `packages/local-agent-dsh-headless` | 0.2.3 | composition | sub-profile-patch | — | 0.2.3-alpha.3 | — |
 | `@khorsheed/dsh-local-agent-kimi` | `packages/local-agent-kimi` | 0.2.3 | bundle | — | web | 0.2.3-alpha.3 | eval |
 | `@khorsheed/dsh-local-files` | `packages/local-files` | 0.1.5 | bundle | — | web | 0.2.3-alpha.3 | eval |
-| `@khorsheed/dsh-message-timeline` | `packages/message-timeline` | 0.2.9 | bundle | — | web | 0.2.3-alpha.3 | eval |
 | `@khorsheed/dsh-mobile` | `packages/mobile` | 0.2.2 | bundle | — | web | 0.2.3-alpha.3 | — |
 | `@khorsheed/dsh-quote` | `packages/quote` | 0.1.6 | bundle | — | web | 0.2.3-alpha.3 | — |
 | `@khorsheed/dsh-reader` | `packages/reader` | 0.3.3 | bundle | — | web | 0.2.3-alpha.3 | — |
@@ -72,7 +71,7 @@
 
 | profile | 直接依赖 | bundles |
 | --- | --- | --- |
-| `profiles/eval` | 18 | 20 |
+| `profiles/eval` | 17 | 19 |
 
 ## 形态的含义
 

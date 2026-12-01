@@ -39,8 +39,8 @@ export interface InspectorTabInjected {
   listTurns: (sessionId: SessionId) => Promise<RemoteResult<ListTurnsResult>>
   /**
    * Page the chat's loaded history back until it covers log `seq` (the
-   * session's own jump loader, the one message-timeline uses). Absent on a
-   * host without a session binding; a jump then only scrolls what is loaded.
+   * session's own jump loader, also used by the host turn navigator). Absent
+   * on a host without a session binding; a jump then only scrolls what is loaded.
    */
   loadThrough?: (sessionId: SessionId, seq: number) => Promise<void>
   /** Move the loaded window to the turns ending at `end` (latest when null); answers the new list. */

@@ -92,7 +92,7 @@ async function boot(): Promise<{ scaffold: ImportScaffold; page: Page; sessionId
   }
   const scaffold = await launchWebScaffold({
     profile: { packages: [
-      ...['client-message-tools', 'message-timeline', 'context-lens', 'file-preview', 'taskpilot', 'quote', 'inline-html-render']
+      ...['client-message-tools', 'context-lens', 'file-preview', 'taskpilot', 'quote', 'inline-html-render']
         .map(name => ({ dir: join(basic, '..', name), enabled: true })),
       { dir: join(harness!, 'packages/experimental/deepseek-chat-import'), enabled: true },
     ] },

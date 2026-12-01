@@ -42,7 +42,6 @@
     "@khorsheed/dsh-file-preview": "workspace:*",
     "@khorsheed/dsh-inline-html-render": "workspace:*",
     "@khorsheed/dsh-local-files": "workspace:*",
-    "@khorsheed/dsh-message-timeline": "workspace:*",
     "@khorsheed/dsh-mobile": "workspace:*",
     "@khorsheed/dsh-quote": "workspace:*",
     "@khorsheed/dsh-taskpilot": "workspace:*",
@@ -68,7 +67,6 @@
       "kind": "family",
       "members": [
         "@khorsheed/dsh-client-message-tools",
-        "@khorsheed/dsh-message-timeline",
         "@khorsheed/dsh-client-session-title-edit",
         "@khorsheed/dsh-quote",
         "@khorsheed/dsh-inline-html-render",
@@ -83,7 +81,6 @@
     },
     "references": [
       "@khorsheed/dsh-client-message-tools",
-      "@khorsheed/dsh-message-timeline",
       "@khorsheed/dsh-client-session-title-edit",
       "@khorsheed/dsh-quote",
       "@khorsheed/dsh-inline-html-render",

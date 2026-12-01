@@ -1,3 +1,0 @@
-import { clientBundle } from '../../build/tsdown.client.ts'
-
-export default clientBundle('@khorsheed/dsh-message-timeline', ['lib/types/index.js'])

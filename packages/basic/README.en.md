@@ -14,14 +14,13 @@ In DSH, open Plugins → Add plugin, enter this package name, and press Install:
 @khorsheed/dsh-basic
 ```
 
-That installs all 12 members below; restart DSH and they're ready. Every member can still be switched on or off on the Plugins page, and you can install any single one on its own — just enter its package name in the same dialog.
+That installs all 11 members below; restart DSH and they're ready. Every member can still be switched on or off on the Plugins page, and you can install any single one on its own — just enter its package name in the same dialog.
 
 ## The dsh-basic suite — plugin list
 
 | Plugin | Package name (copy to install) | What you get |
 |---|---|---|
 | message-tools | `@khorsheed/dsh-client-message-tools` | Edit, withdraw, and restore messages you already sent |
-| message-timeline | `@khorsheed/dsh-message-timeline` | A quiet timeline on the chat's left edge — hover to expand, click to jump |
 | session-title-edit | `@khorsheed/dsh-client-session-title-edit` | Rename sessions inline in the chat header |
 | quote | `@khorsheed/dsh-quote` | Select any text for a floating quote menu: into the composer / copy |
 | file-preview | `@khorsheed/dsh-file-preview` | The Produced tab plus its host service in one package: preview every file the session touched, no IDE needed |
@@ -53,19 +52,6 @@ Every user message carries a copy/edit/withdraw action row. Edits replace in pla
 <img src="https://raw.githubusercontent.com/Khorsheed/dsh-basic/main/docs/screenshots/message-actions4.png" width="640" alt="message-tools: the divider and restore entry">
 
 <img src="https://raw.githubusercontent.com/Khorsheed/dsh-basic/main/docs/screenshots/message-actions5.png" width="640" alt="message-tools: restored messages return as they were">
-
-</details>
-
-### message-timeline — history at a glance
-
-The official timeline gets costly to navigate in long sessions; I personally prefer locating by user messages — you can scan across many at once instead of scrolling up and down. A floating timeline along the chat's left edge, one row per user message. At rest it is a thin rail out of sight; hover to expand a preview, click to scroll straight to that message. Follows your reading position and pages older history at the top.
-
-<details open>
-<summary>Screenshots (2)</summary>
-
-<img src="https://raw.githubusercontent.com/Khorsheed/dsh-basic/main/docs/screenshots/message-timeline1.png" width="640" alt="message-timeline: expanded on hover">
-
-<img src="https://raw.githubusercontent.com/Khorsheed/dsh-basic/main/docs/screenshots/message-timeline2.png" width="640" alt="message-timeline: at rest, a thin rail">
 
 </details>
 

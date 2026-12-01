@@ -108,7 +108,7 @@ retire_legacy_skill() {
 UNPUBLISHED_DIRS="local-agent local-agent-dsh-headless \
 local-agent-kimi local-agent-codex local-agent-claude-code local-agent-dsh \
 capability-catalog datasets eval inline-html-render lab local-files mission \
-ankh-guard context-guard file-preview message-timeline message-tools taskpilot \
+ankh-guard context-guard file-preview message-tools taskpilot \
 session-title-edit whalesong \
 bundle-eval"
 

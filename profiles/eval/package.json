@@ -16,7 +16,6 @@
     "@khorsheed/dsh-local-agent-dsh": "^0.1.0",
     "@khorsheed/dsh-local-agent-kimi": "^0.1.0",
     "@khorsheed/dsh-local-files": "^0.1.0",
-    "@khorsheed/dsh-message-timeline": "^0.1.0",
     "@khorsheed/dsh-taskpilot": "^0.1.0",
     "@khorsheed/dsh-web-eval-preset": "file:presets",
     "@khorsheed/dsh-whalesong": "^0.1.0"
@@ -27,7 +26,6 @@
         "@deepseek-ai/dsh-base",
         "@deepseek-ai/dsh-web-app",
         "@khorsheed/dsh-client-message-tools",
-        "@khorsheed/dsh-message-timeline",
         "@khorsheed/dsh-client-session-title-edit",
         "@khorsheed/dsh-file-preview",
         "@khorsheed/dsh-local-files",

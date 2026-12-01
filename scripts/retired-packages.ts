@@ -96,7 +96,7 @@ export const RETIRED_PACKAGES: readonly RetiredPackage[] = [
   },
   {
     name: '@khorsheed/dsh-bundle-conversation-toolbox',
-    replacement: '@khorsheed/dsh-basic, whose fourteen members include all seven toolbox members (row ids unchanged)',
+    replacement: '@khorsheed/dsh-basic, whose eleven members include all seven toolbox members (row ids unchanged)',
     note: 'a strict subset of the basic family bundle, retired 2026-10-24; published to 0.1.2 — npm deprecation rides the next publish wave',
   },
   {
@@ -108,5 +108,10 @@ export const RETIRED_PACKAGES: readonly RetiredPackage[] = [
     name: '@khorsheed/dsh-sidechat',
     replacement: 'the official side-conversation flow; a future community adapter will be planned separately',
     note: 'retired before the first npm publish; removed for the 0.2.3 host line',
+  },
+  {
+    name: '@khorsheed/dsh-message-timeline',
+    replacement: "the host's built-in turn navigator and trajectory; no package replacement",
+    note: 'retired by product choice after the native navigator covered the journey; existing npm releases are historical',
   },
 ]

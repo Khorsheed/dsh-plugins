@@ -14,14 +14,13 @@
 @khorsheed/dsh-basic
 ```
 
-一次装齐下面 12 个成员，装完重启 DSH 就能用。每个成员仍可以在「插件」页里单独开关；也可以只装其中某一个——把它的包名填进同一个对话框即可。
+一次装齐下面 11 个成员，装完重启 DSH 就能用。每个成员仍可以在「插件」页里单独开关；也可以只装其中某一个——把它的包名填进同一个对话框即可。
 
 ## 成员插件列表
 
 | 插件 | 包名（复制即可安装） | 能力说明 |
 |---|---|---|
 | message-tools | `@khorsheed/dsh-client-message-tools` | 发出去的消息可以原位编辑、撤回、恢复 |
-| message-timeline | `@khorsheed/dsh-message-timeline` | 会话左缘一条安静的时间轴——悬停展开，点击跳转 |
 | session-title-edit | `@khorsheed/dsh-client-session-title-edit` | 聊天头部内联重命名会话 |
 | quote | `@khorsheed/dsh-quote` | 选中任意文本浮出引用动作菜单：引用进输入框 / 复制 |
 | file-preview | `@khorsheed/dsh-file-preview` | 「产物」tab + 宿主服务一体：会话写过的每个文件，不开 IDE 直接预览 |
@@ -53,19 +52,6 @@
 <img src="https://raw.githubusercontent.com/Khorsheed/dsh-basic/main/docs/screenshots/message-actions4.png" width="640" alt="message-tools:撤回后的分隔线与恢复入口">
 
 <img src="https://raw.githubusercontent.com/Khorsheed/dsh-basic/main/docs/screenshots/message-actions5.png" width="640" alt="message-tools:恢复后消息原样回到对话">
-
-</details>
-
-### message-timeline：历史消息时间轴
-
-官方的时间轴在长会话中定位成本会比较高，我个人更常用的方式是用用户消息定位，且能一次性在多条用户消息里找而非需要一直上下滑动。会话左缘一条悬浮时间轴，一行一条用户消息。日常收成一条细线不占视线，悬停展开预览，点击直接把会话滚动到对应消息。跟随阅读位置，顶部翻页加载更早历史。
-
-<details open>
-<summary>功能示意（2 张）</summary>
-
-<img src="https://raw.githubusercontent.com/Khorsheed/dsh-basic/main/docs/screenshots/message-timeline1.png" width="640" alt="message-timeline:悬停展开的时间轴">
-
-<img src="https://raw.githubusercontent.com/Khorsheed/dsh-basic/main/docs/screenshots/message-timeline2.png" width="640" alt="message-timeline:日常收成细线">
 
 </details>
 
