@@ -34,7 +34,7 @@
  * @module @khorsheed/dsh-client-ui-content-preview
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { Button, CodeBlock } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, CodeBlock, FileTypeIcon } from '@deepseek-ai/dsh-client-ui-primitives'
 import { PanelHeader, UnderlineTabs, useAdaptiveSplitBack, usePanelCompact, usePanelCompactContext, type PanelAction } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import { IconCheckOutlineMedium, IconCodeOutlineMedium, IconCopyOutlineMedium, IconEditOutlineMedium, IconFolderOpenOutlineMedium, IconRefreshOutlineMedium, IconSearchOutlineMedium } from './icons.tsx'
 import type { ContentPaneProps, PreviewTranslator, PreviewRead, PreviewView, SaveOutcome } from './contract.ts'
@@ -119,18 +119,16 @@ function HtmlRenderView(props: {
   mode: 'render' | 'script'
   scripted: boolean
   t: PreviewTranslator
+  onRunScripts: () => void
   onLoaded: () => void
   iframeRef: RefObject<HTMLIFrameElement | null>
   frameRef: RefObject<HTMLDivElement | null>
   fullscreen: boolean
 }) {
-  const { content, mode, scripted, t, onLoaded, iframeRef, frameRef, fullscreen } = props
+  const { content, mode, scripted, t, onRunScripts, onLoaded, iframeRef, frameRef, fullscreen } = props
   const tier = mode === 'script' ? 1 : 0
   const hint = mode === 'render' && scripted ? t('preview.staticHint') : undefined
-  const srcDoc = useMemo(
-    () => buildSrcDoc(content, hint === undefined ? { tier } : { tier, hint }),
-    [content, tier, hint],
-  )
+  const srcDoc = useMemo(() => buildSrcDoc(content, { tier }), [content, tier])
   useEffect(() => {
     if (mode !== 'script') return
     const frame = iframeRef.current
@@ -139,6 +137,12 @@ function HtmlRenderView(props: {
   }, [mode, srcDoc, iframeRef])
   return (
     <div ref={frameRef} className={css.htmlFrameWrap}>
+      {hint !== undefined && (
+        <div className={css.staticHint}>
+          <span>{hint}</span>
+          <Button variant="primary" onClick={onRunScripts}>{t('preview.scriptRun')}</Button>
+        </div>
+      )}
       <iframe
         ref={iframeRef}
         className={css.htmlRender}
@@ -179,6 +183,8 @@ function PreviewBody(props: {
   editor: ReactNode
   /** The surface's markdown media hooks plus the identity of the read they belong to. */
   media: Pick<ContentPaneProps, 'resolveImage' | 'onOpenFile'> & { readonly version: unknown }
+  fullLoad: { loading: boolean; unavailable: boolean; run: () => void } | undefined
+  onRunScripts: () => void
   onLoaded: () => void
   iframeRef: RefObject<HTMLIFrameElement | null>
   frameRef: RefObject<HTMLDivElement | null>
@@ -188,7 +194,7 @@ function PreviewBody(props: {
 }) {
   const {
     read, t, labels, search, rawSearch, htmlMode, scripted, sourceMode, imageView, editor, media,
-    onLoaded, iframeRef, frameRef, scrollRef, onScroll, fullscreen,
+    fullLoad, onRunScripts, onLoaded, iframeRef, frameRef, scrollRef, onScroll, fullscreen,
   } = props
   switch (read.kind) {
     case 'text': {
@@ -202,7 +208,7 @@ function PreviewBody(props: {
               ? <MarkedContent content={content} search={search} />
               : htmlMode === 'source'
                 ? <CodeBlock code={content} lang="html" copyLabel={labels.markdown.code.copyLabel} copiedLabel={labels.markdown.code.copiedLabel} />
-                : <HtmlRenderView content={content} mode={htmlMode} scripted={scripted} t={t} onLoaded={onLoaded} iframeRef={iframeRef} frameRef={frameRef} fullscreen={fullscreen} />}
+                : <HtmlRenderView content={content} mode={htmlMode} scripted={scripted} t={t} onRunScripts={onRunScripts} onLoaded={onLoaded} iframeRef={iframeRef} frameRef={frameRef} fullscreen={fullscreen} />}
           </div>
         )
       }
@@ -255,7 +261,22 @@ function PreviewBody(props: {
         </div>
       )
     case 'too-large':
-      return <div className={css.placeholder}>{t('local.tooLarge')}{read.size !== undefined ? ` · ${read.size} B` : ''}</div>
+      return (
+        <div className={css.largeFile}>
+          <div className={css.largeFileIcon}><FileTypeIcon path={read.path} size={28} /></div>
+          <div className={css.largeFileTitle}>{t('local.tooLarge')}</div>
+          {read.size !== undefined && <div className={css.largeFileSize}>{formatBytes(read.size)}</div>}
+          {fullLoad?.unavailable === true
+            ? <div className={css.largeFileMessage}>{t('local.fullTooLarge')}</div>
+            : fullLoad !== undefined && (
+              <div className={css.largeFileAction}>
+                <Button variant="primary" disabled={fullLoad.loading} onClick={fullLoad.run}>
+                  {fullLoad.loading ? t('local.loadingFull') : t('local.loadFull')}
+                </Button>
+              </div>
+            )}
+        </div>
+      )
     case 'error':
       return <div className={css.placeholder}>{read.message ?? t('state.error', { message: '' })}</div>
   }
@@ -738,13 +759,6 @@ export function ContentPane(props: ContentPaneProps): ReactNode {
         </div>
       )}
       {notice !== undefined && <div className={css.notice}>{notice}</div>}
-      {read?.kind === 'too-large' && onLoadFull !== undefined && (
-        <div className={css.notice} {...searchSkip}>
-          {fullUnavailable
-            ? t('local.fullTooLarge')
-            : <Button variant="outline" disabled={fullLoading} onClick={loadFull}>{fullLoading ? t('local.loadingFull') : t('local.loadFull')}</Button>}
-        </div>
-      )}
       {!diffActive && editBar}
       {html && scriptConfirm && content !== null && (
         <div className={css.scriptConfirm} role="alertdialog">
@@ -786,6 +800,8 @@ export function ContentPane(props: ContentPaneProps): ReactNode {
                     imageView={imageView}
                     editor={editor}
                     media={{ resolveImage, onOpenFile, version: content }}
+                    fullLoad={onLoadFull === undefined ? undefined : { loading: fullLoading, unavailable: fullUnavailable, run: loadFull }}
+                    onRunScripts={() => { setScriptConfirm(true) }}
                     onLoaded={onHtmlLoaded}
                     iframeRef={htmlIframeRef}
                     frameRef={htmlFrameRef}
@@ -802,6 +818,19 @@ export function ContentPane(props: ContentPaneProps): ReactNode {
 /** Whether a read is a text document (the search row's gate). */
 export function isTextRead(read: PreviewRead | null): boolean {
   return read?.kind === 'text'
+}
+
+/** Format a byte count with binary units for the large-file empty state. */
+export function formatBytes(bytes: number): string {
+  const units = ['B', 'KiB', 'MiB', 'GiB'] as const
+  let value = Math.max(0, bytes)
+  let unit = 0
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024
+    unit += 1
+  }
+  const digits = unit === 0 || value >= 100 ? 0 : value >= 10 ? 1 : 2
+  return `${value.toFixed(digits)} ${units[unit]}`
 }
 
 /** Re-exported so consumers can type their own view state without the kernel's barrel. */

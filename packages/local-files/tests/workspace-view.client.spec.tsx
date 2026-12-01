@@ -399,3 +399,21 @@ describe('WorkspaceView compact header (panel-responsive-spec P1)', () => {
   })
 })
 
+
+it('collapses the file list without losing the current preview and restores it on demand', async () => {
+  const { props } = makeProps({ byId: { [SESSION]: { cwd: WORKSPACE } } })
+  props.listDirectory = vi.fn().mockResolvedValue({ ok: true, value: { entries: [{ name: 'a.md', isDir: false }] } })
+  props.readFile = vi.fn().mockResolvedValue({ ok: true, value: { path: `${WORKSPACE}/a.md`, kind: 'text', content: 'Retained read' } })
+  render(<WorkspaceView {...props} />)
+  await act(async () => {})
+  const file = screen.getByRole('button', { name: 'a.md' })
+  fireEvent.click(file)
+  await act(async () => {})
+  fireEvent.click(screen.getByTitle('tree.hideList'))
+  expect(screen.getByTitle('tree.showList')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'a.md' })).toBeNull()
+  expect(screen.getByText('Retained read')).toBeTruthy()
+  fireEvent.click(screen.getByTitle('tree.showList'))
+  expect(screen.getByRole('button', { name: 'a.md' })).toBe(file)
+  expect(screen.getByText('Retained read')).toBeTruthy()
+})

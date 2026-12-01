@@ -97,6 +97,9 @@ async function boot(): Promise<{ scaffold: TestScaffold; page: Page; sessionId: 
   const page = await newEnglishPage(resources.browser)
   const errors: string[] = []
   page.on('pageerror', error => { errors.push(error.message) })
+  page.on('console', message => {
+    if (message.type() === 'error' && /Content Security Policy|Fetch API cannot load/.test(message.text())) errors.push(message.text())
+  })
   await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
   await page.getByRole('treeitem').filter({ has: page.getByText(TITLE, { exact: true }) }).click({ timeout: 20_000 })
   await page.getByText(RESPONSE, { exact: true }).waitFor({ timeout: 20_000 })
@@ -106,7 +109,14 @@ async function boot(): Promise<{ scaffold: TestScaffold; page: Page; sessionId: 
 describe.skipIf(harness === undefined || !existsSync(join(harness, 'packages/experimental/deepseek-chat-import/package.json')))('large-file browser workflow', () => {
   it('loads, edits and saves a complete HTML file beyond the automatic cap', async () => {
     const { scaffold, page, sessionId, errors } = await boot()
-    const original = `<!doctype html><html><head><title>Large game</title></head><body><script>window.payload = "${'x'.repeat(6_962_000)}"</script></body></html>`
+    const original = `<!doctype html><html><head><title>Large game</title></head><body><script>
+      window.payload = "${'x'.repeat(12_550_000)}"
+      void (async () => {
+        const url = URL.createObjectURL(new Blob(['embedded-texture'], { type: 'text/plain' }))
+        window.embeddedTexture = await fetch(url).then(response => response.text())
+        document.body.dataset.blobReady = 'true'
+      })()
+    </script></body></html>`
     await writeFile(join(scaffold.workspaceCwd, FILE_NAME), original)
     const session = scaffold.ctx.agents.get(sessionId)?.session ?? scaffold.ctx.sessions.get(sessionId)
     expect(session).toBeDefined()
@@ -137,6 +147,13 @@ describe.skipIf(harness === undefined || !existsSync(join(harness, 'packages/exp
     expect(await readFile(join(scaffold.workspaceCwd, FILE_NAME), 'utf8')).toBe(original + MARKER)
     await page.getByRole('tab', { name: 'Source', exact: true }).click()
     await page.locator('[data-quote-source] code').filter({ hasText: MARKER }).waitFor({ timeout: 30_000 })
+    await page.getByRole('tab', { name: 'Render', exact: true }).click()
+    await page.getByRole('button', { name: 'Run', exact: true }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Run', exact: true }).click()
+    const iframe = await page.locator('iframe[title="Run scripts"]').elementHandle()
+    const frame = await iframe?.contentFrame()
+    await frame!.waitForFunction(() => document.body.dataset.blobReady === 'true', { timeout: 30_000 })
+    expect(await frame!.evaluate(() => (window as unknown as { embeddedTexture?: string }).embeddedTexture)).toBe('embedded-texture')
     expect(errors).toEqual([])
   }, 120_000)
 })

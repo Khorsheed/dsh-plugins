@@ -90,3 +90,20 @@ it('lets a backInDetail detail draw the one back control, narrow only, and focus
   expect(screen.queryByRole('button', { name: 'Files' })).toBeNull()
 })
 
+
+it('hides the retained master without hiding or remounting the detail', async () => {
+  const file = <button>README.md</button>
+  const draft = <textarea aria-label="Draft" defaultValue="Keep my edits" />
+  const view = await act(async () => render(<AdaptiveSplit detailOpen={false} onBack={() => {}} backLabel="Files"
+    master={file} detail={draft} masterHidden={false} />))
+  resize(390)
+  view.rerender(<AdaptiveSplit detailOpen={false} onBack={() => {}} backLabel="Files"
+    master={file} detail={draft} masterHidden />)
+  expect(screen.queryByRole('button', { name: 'README.md' })).toBeNull()
+  expect(screen.getByRole('textbox', { name: 'Draft' })).toBeTruthy()
+  view.rerender(<AdaptiveSplit detailOpen={false} onBack={() => {}} backLabel="Files"
+    master={file} detail={draft} masterHidden={false} />)
+  resize(760)
+  expect(screen.getByRole('button', { name: 'README.md' })).toBeTruthy()
+  expect((screen.getByRole('textbox', { name: 'Draft' }) as HTMLTextAreaElement).value).toBe('Keep my edits')
+})

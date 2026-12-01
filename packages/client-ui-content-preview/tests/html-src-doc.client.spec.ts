@@ -16,6 +16,12 @@ describe('buildSrcDoc', () => {
     expect(doc).toContain('connect-src')
   })
 
+  it('allows document-created blob resources without enabling external connections', () => {
+    expect(TIER1_CSP).toContain('connect-src blob:;')
+    expect(TIER1_CSP).not.toContain("connect-src 'none'")
+    expect(TIER1_CSP).toContain('worker-src blob:;')
+  })
+
   it('injects the CSP into a full document head without duplicating an existing one', () => {
     const authored = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'"></head><body><p>x</p></body></html>`
     const doc = buildSrcDoc(authored, { tier: 0 })

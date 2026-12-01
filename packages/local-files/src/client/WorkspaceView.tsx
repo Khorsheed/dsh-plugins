@@ -7,7 +7,7 @@
  * own last-browsed root.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconFolderCloseRegular, IconFolderOpenRegular, writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
 import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
 
 import { IconFolderOpenOutlineMedium, IconProjectAddOutlineMedium, IconRefreshOutlineMedium, IconSearchOutlineMedium, type IconProps } from './icons.tsx'
@@ -117,6 +117,7 @@ export function WorkspaceView({
   // Whether hidden (dot-prefixed) entries are shown; default hides them.
   const [hideHidden, setHideHidden] = useState(true)
   const [treeWidth, setTreeWidth] = useState(300)
+  const [treeHidden, setTreeHidden] = useState(false)
   const [detailOpen, setDetailOpen] = useState(false)
   useEffect(() => { setDetailOpen(false) }, [sessionId, root])
   // Stable: the split memoizes its back context on this identity.
@@ -295,6 +296,13 @@ export function WorkspaceView({
   }
   // The workspace gestures, shared by both header shapes.
   const workspaceActions: PanelAction[] = [
+    {
+      id: 'tree-toggle',
+      label: t(treeHidden ? 'tree.showList' : 'tree.hideList'),
+      icon: treeHidden ? <IconFolderCloseRegular /> : <IconFolderOpenRegular />,
+      pinned: true,
+      onSelect: () => { setTreeHidden(value => !value) },
+    },
     ...(onHost ? [{ id: 'choose', label: t('local.chooseWorkspace'), icon: <IconProjectAddOutlineMedium />, onSelect: chooseWorkspace }] : []),
     ...(canReturn ? [{ id: 'return', label: t('local.backToWorkspace'), icon: <IconFolderReturnMedium />, onSelect: () => { navigate(workspaceRoot) } }] : []),
     ...(canOpenFolder && root !== null ? [{ id: 'folder', label: t('local.openFolder'), icon: <IconFolderOpenOutlineMedium />, onSelect: () => { openFolder(root) } }] : []),
@@ -355,7 +363,7 @@ export function WorkspaceView({
         )
         : <PanelHeader className={css.topbar} title={crumbTrail(false)} actions={workspaceActions} moreLabel={t('action.more')} />}
 
-      <AdaptiveSplit backInDetail masterWidth={treeWidth} detailOpen={detailOpen} onBack={closeDetail} backLabel={t('detail.back')}
+      <AdaptiveSplit backInDetail masterWidth={treeWidth} masterHidden={treeHidden} detailOpen={detailOpen} onBack={closeDetail} backLabel={t('detail.back')}
         master={<>
           {root === null || root === '' ? (
             <div className={css.empty}>{t('tree.noWorkspace')}</div>

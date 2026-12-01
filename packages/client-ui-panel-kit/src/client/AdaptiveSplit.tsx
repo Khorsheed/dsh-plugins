@@ -30,6 +30,8 @@ export interface AdaptiveSplitProps {
   readonly breakpoint?: number
   /** The detail renders the back control itself, via {@link useAdaptiveSplitBack}. */
   readonly backInDetail?: boolean
+  /** Hide the retained master and its divider, giving the detail the full width. */
+  readonly masterHidden?: boolean
 }
 
 /** What a detail needs to draw the split's back control in its own header. */
@@ -52,7 +54,7 @@ export function useAdaptiveSplitBack(): AdaptiveSplitBack | undefined {
 }
 
 /** A retained master/detail surface. */
-export function AdaptiveSplit({ master, detail, detailOpen, onBack, backLabel, masterWidth = 300, divider, breakpoint = PANEL_COMPACT_MAX, backInDetail = false }: AdaptiveSplitProps) {
+export function AdaptiveSplit({ master, detail, detailOpen, onBack, backLabel, masterWidth = 300, divider, breakpoint = PANEL_COMPACT_MAX, backInDetail = false, masterHidden = false }: AdaptiveSplitProps) {
   const root = useRef<HTMLDivElement>(null)
   const masterRef = useRef<HTMLDivElement>(null)
   const detailRef = useRef<HTMLDivElement>(null)
@@ -70,22 +72,22 @@ export function AdaptiveSplit({ master, detail, detailOpen, onBack, backLabel, m
     return () => observer.disconnect()
   }, [breakpoint])
   useLayoutEffect(() => {
-    if (narrow && detailOpen) {
+    if (!masterHidden && narrow && detailOpen) {
       back.current?.focus()
-    } else if (narrow && !detailOpen && detailRef.current?.contains(document.activeElement)) {
+    } else if (!masterHidden && narrow && !detailOpen && detailRef.current?.contains(document.activeElement)) {
       if (previousFocus.current?.isConnected && masterRef.current?.contains(previousFocus.current)) previousFocus.current.focus()
     }
-  }, [narrow, detailOpen])
-  const delegated = backInDetail && narrow && detailOpen
+  }, [narrow, detailOpen, masterHidden])
+  const delegated = backInDetail && !masterHidden && narrow && detailOpen
   const backValue = useMemo<AdaptiveSplitBack | undefined>(
     () => delegated ? { onBack, backLabel, backRef: back } : undefined,
     [delegated, onBack, backLabel],
   )
   return <div ref={root} className={css.root} data-adaptive-split={narrow ? 'narrow' : 'wide'} style={{ '--adaptive-master-width': `${masterWidth}px` } as CSSProperties}>
-    <div ref={masterRef} className={css.master} hidden={narrow && detailOpen} onFocusCapture={event => { previousFocus.current = event.target }}>{master}</div>
-    <div className={css.divider} hidden={narrow || divider === undefined}>{divider}</div>
-    <div ref={detailRef} className={css.detail} hidden={narrow && !detailOpen}>
-      {!backInDetail && <button ref={back} type="button" className={css.back} hidden={!narrow} onClick={onBack} aria-label={backLabel}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m14 6-6 6 6 6"/></svg><span>{backLabel}</span></button>}
+    <div ref={masterRef} className={css.master} hidden={masterHidden || (narrow && detailOpen)} onFocusCapture={event => { previousFocus.current = event.target }}>{master}</div>
+    <div className={css.divider} hidden={masterHidden || narrow || divider === undefined}>{divider}</div>
+    <div ref={detailRef} className={css.detail} hidden={!masterHidden && narrow && !detailOpen}>
+      {!backInDetail && <button ref={back} type="button" className={css.back} hidden={!narrow || masterHidden} onClick={onBack} aria-label={backLabel}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m14 6-6 6 6 6"/></svg><span>{backLabel}</span></button>}
       <AdaptiveSplitBackContext.Provider value={backValue}>{detail}</AdaptiveSplitBackContext.Provider>
     </div>
   </div>

@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { PreviewRead } from '../src/client/contract.ts'
 import type { StructuredLabels } from '../src/client/labels.ts'
-import { ContentPane } from '../src/client/ContentPane.tsx'
+import { ContentPane, formatBytes } from '../src/client/ContentPane.tsx'
 
 class FakeHighlight {
   ranges: Range[] = []
@@ -147,16 +147,17 @@ describe('ContentPane preview controls (the union of both surfaces)', () => {
   it('keeps the HTML tiers: static default, script tier only when the host says scripted', () => {
     const html = '<html><head></head><body><script>1</script></body></html>'
     mount({ kind: 'text', path: '/work/page.html', content: html, htmlScripted: true })
-    // Static render is the default, carries the "scripts did not run" hint and
-    // an empty sandbox (no allow-same-origin, ever).
+    // Static render is the default, with the action outside the inert iframe.
     const frame = screen.getByTitle('preview.htmlRender') as HTMLIFrameElement
     expect(frame.getAttribute('sandbox')).toBe('')
-    expect(frame.getAttribute('srcdoc')).toContain('preview.staticHint')
+    expect(frame.getAttribute('srcdoc')).not.toContain('preview.staticHint')
+    expect(screen.getByText('preview.staticHint')).toBeTruthy()
     expect(screen.getByRole('tab', { name: 'preview.htmlScript' })).toBeTruthy()
-    // Tier1 is behind an explicit confirmation, never a silent switch.
-    fireEvent.click(screen.getByRole('tab', { name: 'preview.htmlScript' }))
-    expect(screen.getByText('preview.scriptConfirm')).toBeTruthy()
+    // The banner opens the same explicit confirmation as the tab; scripts never switch silently.
     fireEvent.click(screen.getByRole('button', { name: 'preview.scriptRun' }))
+    const confirmation = screen.getByRole('alertdialog')
+    expect(confirmation.textContent).toContain('preview.scriptConfirm')
+    fireEvent.click(confirmation.querySelector('button')!)
     expect(frame.getAttribute('sandbox')).toBe('allow-scripts')
   })
 
@@ -449,5 +450,33 @@ describe('ContentPane edit mode', () => {
     fireEvent.click(screen.getByRole('button', { name: 'edit.discard' }))
     expect(screen.queryByLabelText('edit.label')).toBeNull()
     expect(onSave).not.toHaveBeenCalled()
+  })
+})
+
+describe('large-file presentation', () => {
+  it('uses readable binary sizes in the centered loading state', () => {
+    mount({ kind: 'too-large', path: '/w/lake.html', size: 12_550_666 }, { onLoadFull: vi.fn() })
+    expect(screen.getByText('local.tooLarge')).toBeTruthy()
+    expect(screen.getByText('12.0 MiB')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'local.loadFull' })).toBeTruthy()
+  })
+
+  it('keeps a full-load refusal in the same empty state', async () => {
+    const onLoadFull = vi.fn(async () => false)
+    mount({ kind: 'too-large', path: '/w/lake.html', size: 20_000_000 }, { onLoadFull })
+    fireEvent.click(screen.getByRole('button', { name: 'local.loadFull' }))
+    await act(async () => {})
+    expect(screen.getByText('local.fullTooLarge')).toBeTruthy()
+    expect(screen.getByText('19.1 MiB')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'local.loadFull' })).toBeNull()
+  })
+})
+
+describe('formatBytes', () => {
+  it('formats bytes and binary units without raw byte noise', () => {
+    expect(formatBytes(0)).toBe('0 B')
+    expect(formatBytes(512)).toBe('512 B')
+    expect(formatBytes(2048)).toBe('2.00 KiB')
+    expect(formatBytes(12_550_666)).toBe('12.0 MiB')
   })
 })

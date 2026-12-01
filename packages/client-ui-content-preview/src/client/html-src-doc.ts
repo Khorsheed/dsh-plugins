@@ -21,11 +21,12 @@
  * @module @khorsheed/dsh-client-ui-content-preview
  */
 
-/** The Tier1 sandbox policy: no network, no navigation, scripts only from
- * inline (the page's own code) and the whitelisted CDNs, worker from blob:.
+/** The Tier1 sandbox policy: no external network or navigation, scripts only
+ * from inline code and the whitelisted CDNs. Blob connections and workers are
+ * limited to document-created binary resources, including embedded GLB textures.
  * `allow-same-origin` is NEVER combined with `allow-scripts` — the opaque
  * origin is what keeps the frame's scripts from touching the host. */
-export const TIER1_CSP = 'default-src \'none\'; script-src \'unsafe-inline\' https://cdn.jsdelivr.net; style-src \'unsafe-inline\'; img-src data: blob:; font-src data:; connect-src \'none\'; worker-src blob:; object-src \'none\'; base-uri \'none\'; form-action \'none\'; upgrade-insecure-requests; block-all-mixed-content'
+export const TIER1_CSP = 'default-src \'none\'; script-src \'unsafe-inline\' https://cdn.jsdelivr.net; style-src \'unsafe-inline\'; img-src data: blob:; font-src data:; connect-src blob:; worker-src blob:; object-src \'none\'; base-uri \'none\'; form-action \'none\'; upgrade-insecure-requests; block-all-mixed-content'
 
 /** Tier1 large-document deferral: top-level children render on scroll, with a
  * placeholder size so the scrollbar does not jump (the Chrome guidance's
