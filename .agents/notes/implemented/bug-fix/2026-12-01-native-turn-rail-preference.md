@@ -26,4 +26,4 @@ The default composition has one left-side navigator. Users who prefer sentence-l
 
 ## Testing
 
-The component suite covers suppression when `turnOutline` is present and preservation of the former outline behavior when native deference is off. Configuration and apply tests pin the default and its injection into the rail.
+The component suite covers suppression when `turnOutline` is present and preservation of the former outline behavior when native deference is off. Configuration and apply tests pin the default and its injection into the rail. The real Web composition test also adds a second turn through the actual Session service: the native navigator appears, the community duplicate is absent, and native navigation lands on the first message with its preview.

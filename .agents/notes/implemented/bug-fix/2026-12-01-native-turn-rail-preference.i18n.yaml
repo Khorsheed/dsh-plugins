@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-12-01-native-turn-rail-preference.md
-.agents/notes/implemented/bug-fix/2026-12-01-native-turn-rail-preference.md: 1fd82a385cd289f02608697031f39213514c55b4
-.agents/notes/implemented/bug-fix/2026-12-01-native-turn-rail-preference.zh.md: 3012229f6203d5dee88c9fc73045ef13ee48046c
+.agents/notes/implemented/bug-fix/2026-12-01-native-turn-rail-preference.md: 1fe95bfb5b01e0ef23ad94808173a301270cd55b
+.agents/notes/implemented/bug-fix/2026-12-01-native-turn-rail-preference.zh.md: 1a89bf859ef8eae7ad96bf36ebca7f9cae24eb60

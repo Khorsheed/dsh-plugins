@@ -26,7 +26,10 @@ interface HostEvent {
     readonly content?: readonly { readonly type: string; readonly text?: string; readonly attachment?: { readonly name?: string } }[]
   }
 }
-interface HostSession { readonly snapshotEvents: () => HostEvent[] }
+interface HostSession {
+  readonly snapshotEvents: () => HostEvent[]
+  readonly append: (type: 'turn/start' | 'turn/end' | 'user/message', data: unknown, options?: { readonly surfaceOp: 'append' }) => { readonly seq: number }
+}
 interface HostContext {
   readonly workspaceRegistry: { create(path: string): Promise<{ id: string }> }
   readonly sessions: { get(id: string): HostSession | undefined }
@@ -158,9 +161,7 @@ describe.skipIf(harness === undefined || !existsSync(join(harness, 'packages/exp
     expect(await draft.getAttribute('aria-label')).toBe(`Quote “${TITLE}”`)
     await draft.getByRole('button', { name: 'Close', exact: true }).click()
 
-    const timeline = page.getByRole('navigation', { name: 'Message timeline', exact: true })
-    await timeline.waitFor()
-    expect(await timeline.textContent()).toContain(QUESTION)
+    expect(await page.getByRole('navigation', { name: 'Message timeline', exact: true }).count()).toBe(0)
 
     const session = scaffold.ctx.agents.get(sessionId)?.session ?? scaffold.ctx.sessions.get(sessionId)
     expect(session).toBeDefined()
@@ -172,6 +173,31 @@ describe.skipIf(harness === undefined || !existsSync(join(harness, 'packages/exp
     expect(scaffold.ctx.jobs.list()).toEqual([])
     const trend = await scaffold.ctx.requestInspector.getSessionTrend(sessionId)
     expect(trend.official?.session).toMatchObject({ turns: 1, steps: 3 })
+    expect(errors).toEqual([])
+  }, 120_000)
+
+  it('uses native turn navigation without a duplicate community rail', async () => {
+    const { scaffold, page, sessionId, errors } = await boot()
+    const session = scaffold.ctx.agents.get(sessionId)?.session ?? scaffold.ctx.sessions.get(sessionId)
+    expect(session).toBeDefined()
+    const { createUserMessage } = createRequire(pathToFileURL(join(harness!, 'apps/web/tests/scaffold.ts')))('@deepseek-ai/dsh-llm') as typeof import('@deepseek-ai/dsh-llm')
+    session!.append('turn/start', { turn: 2 })
+    session!.append('user/message', createUserMessage({
+      content: [{ type: 'text', text: 'Which platform is closest to the museum?' }],
+      source: { kind: 'user' },
+    }), { surfaceOp: 'append' })
+    session!.append('turn/end', { turn: 2, reason: { kind: 'completed' } })
+
+    const navigation = page.getByRole('navigation', { name: 'Turn navigation', exact: true })
+    await navigation.waitFor({ timeout: 20_000 })
+    expect(await page.getByRole('navigation', { name: 'Message timeline', exact: true }).count()).toBe(0)
+    const first = navigation.getByRole('button', { name: 'Jump to turn 1', exact: true })
+    await first.hover()
+    const preview = page.getByRole('tooltip')
+    await preview.waitFor()
+    expect(await preview.textContent()).toContain('Which bus goes from Central Station')
+    await first.click()
+    await page.waitForFunction(() => document.querySelector('[aria-label="Turn navigation"] button[aria-current="true"]')?.getAttribute('aria-label') === 'Jump to turn 1')
     expect(errors).toEqual([])
   }, 120_000)
 
