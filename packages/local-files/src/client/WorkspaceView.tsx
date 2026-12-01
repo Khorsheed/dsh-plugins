@@ -7,10 +7,10 @@
  * own last-browsed root.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { IconFolderCloseRegular, IconFolderOpenRegular, writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
+import { writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
 import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
 
-import { IconFolderOpenOutlineMedium, IconProjectAddOutlineMedium, IconRefreshOutlineMedium, IconSearchOutlineMedium, type IconProps } from './icons.tsx'
+import { IconFolderCloseMedium, IconFolderOpenMedium, IconFolderOpenOutlineMedium, IconProjectAddOutlineMedium, IconRefreshOutlineMedium, IconSearchOutlineMedium, type IconProps } from './icons.tsx'
 import type { ListLocalDirectoryResult, SearchLocalDirectoryResult } from '../types.ts'
 import {
   ContentPane, basenameOf, dirnameOf, pickFileManager, pickIde,
@@ -299,7 +299,7 @@ export function WorkspaceView({
     {
       id: 'tree-toggle',
       label: t(treeHidden ? 'tree.showList' : 'tree.hideList'),
-      icon: treeHidden ? <IconFolderCloseRegular /> : <IconFolderOpenRegular />,
+      icon: treeHidden ? <IconFolderCloseMedium /> : <IconFolderOpenMedium />,
       pinned: true,
       onSelect: () => { setTreeHidden(value => !value) },
     },
