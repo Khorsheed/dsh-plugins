@@ -15,12 +15,12 @@
   align-items: flex-end;
   gap: 8px;
   min-width: 0;
-  max-width: min(525px, 82%);
+  max-width: min(calc(var(--dsh-chat-content-width, 748px) * 0.702), 82%);
 }
 
 .userStackEditing {
   width: 100%;
-  max-width: 100%;
+  max-width: var(--dsh-composer-card-max-width, 780px);
 }
 
 .bubble {
@@ -95,46 +95,66 @@
   color: var(--dsw-alias-label-secondary, var(--dsw-alias-label-primary));
 }
 
-/* Inline editor: one bordered textarea over the available column.
-   Auto-grow is JS-driven (scrollHeight, capped at 240px); overflow scrolls
-   inside the box so a long message never pushes the row's anchor. */
+/* Inline editor: the host composer's single elevated card, with a borderless
+   text surface and one shared action row. Auto-grow is JS-driven, capped at
+   240px; longer text scrolls inside instead of pushing the row's anchor. */
 .editor {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
   box-sizing: border-box;
   width: 100%;
-  padding: 0;
+  padding-top: 8px;
   border: 0;
-  background: transparent;
+  border-radius: var(--dsw-radius-panel, 16px);
+  background: var(--dsw-specific-input-major, var(--dsw-alias-bg-layer-1));
+  box-shadow: var(--dsw-elevation-soft, 0 0 0 0.5px var(--dsw-alias-border-l2, transparent));
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l2, transparent);
+  color: var(--dsw-alias-label-primary, var(--dsw-alias-label-secondary));
+  font-size: var(--dsh-content-font-size, 14px);
+  line-height: calc(24px + var(--dsh-content-font-delta, 0px));
 }
 
 .editorInput {
+  display: block;
+  box-sizing: border-box;
   width: 100%;
+  min-height: 36px;
   max-height: 240px;
   overflow-y: auto;
-  padding: 8px;
-  border: 1px solid var(--dsw-alias-border-l2, var(--dsw-alias-border-l1, var(--dsw-alias-label-primary-dimmed)));
-  border-radius: 6px;
+  padding: 4px 12px 0 14px;
+  border: 0;
+  border-radius: 0;
   outline: none;
   resize: none;
   background: transparent;
-  color: var(--dsw-alias-label-primary, var(--dsw-alias-label-secondary));
+  color: inherit;
+  caret-color: var(--dsw-alias-state-business-primary, currentColor);
   font: inherit;
 }
 
 .editorActions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding: 4px 8px 8px;
 }
 
-/* The model selector takes the trailing seat; its auto margin keeps the buttons right. */
 .editorTrailing {
   display: flex;
   align-items: center;
-  margin-right: auto;
+  min-width: 0;
+}
+
+.editorButtons {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .actionError {

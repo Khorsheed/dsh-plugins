@@ -220,10 +220,12 @@ function InlineEditor({ initial, busy, t, onSave, onCancel, models, targetSeq, l
             <ModelChip {...models} selection={selection} onSelection={setSelection} disabled={busy} />
           )}
         </div>
-        <Button variant="outline" disabled={busy} onClick={onCancel}>{t('cancel')}</Button>
-        <Button variant="primary" disabled={busy || resolvingModel || draft.trim() === ''} onClick={save}>
-          {t('editor.save')}
-        </Button>
+        <div className={css.editorButtons}>
+          <Button variant="outline" disabled={busy} onClick={onCancel}>{t('cancel')}</Button>
+          <Button variant="primary" disabled={busy || resolvingModel || draft.trim() === ''} onClick={save}>
+            {t('editor.save')}
+          </Button>
+        </div>
       </div>
     </div>
   )

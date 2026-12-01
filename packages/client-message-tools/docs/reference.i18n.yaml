@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client-message-tools/docs/reference.en.md
-packages/client-message-tools/docs/reference.en.md: 6ae0c2fd1e7849a48a5d660fc181defbbaed6f37
-packages/client-message-tools/docs/reference.md: 13df01a2adc44a0ad34c4c7532c4eae2d2ec1dda
+packages/client-message-tools/docs/reference.en.md: f6501f0ab929b3965e38d1272922a61855258be9
+packages/client-message-tools/docs/reference.md: 2dc58bfb41be03ea2f985a8db50efe99cb91ec87

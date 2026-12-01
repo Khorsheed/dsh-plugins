@@ -101,7 +101,7 @@ async function boot(): Promise<{ scaffold: TestScaffold; page: Page; sessionId: 
 }
 
 describe.skipIf(harness === undefined || !existsSync(join(harness, 'packages/experimental/deepseek-chat-import/package.json')))('message editor layout', () => {
-  it('uses the available width, one input border, and a viewport-bound current-model menu', async () => {
+  it('matches the host composer metrics and keeps the current-model menu in the viewport', async () => {
     const { scaffold, page, sessionId, errors } = await boot()
     const session = scaffold.ctx.agents.get(sessionId)?.session ?? scaffold.ctx.sessions.get(sessionId)
     expect(session).toBeDefined()
@@ -119,28 +119,45 @@ describe.skipIf(harness === undefined || !existsSync(join(harness, 'packages/exp
     session!.append('step/end', { turn: 2, step: 1 })
     session!.append('turn/end', { turn: 2, reason: { kind: 'completed' } })
 
+    const reference = await page.locator('[data-composer-card]').first().evaluate(element => ({
+      width: element.getBoundingClientRect().width,
+      background: getComputedStyle(element).backgroundColor,
+      borderRadius: getComputedStyle(element).borderRadius,
+      fontSize: getComputedStyle(element).fontSize,
+    }))
+    const messageFont = await page.getByText(QUESTION, { exact: true }).first().evaluate(element => getComputedStyle(element).fontSize)
     await page.getByText(QUESTION, { exact: true }).first().hover()
     await page.getByRole('button', { name: 'Edit', exact: true }).click()
     const editor = page.locator('[data-message-tools-edit-box]')
     await editor.waitFor()
     const before = await editor.evaluate(element => {
       const input = element.querySelector('textarea')
-      const parentStyle = element.parentElement ? getComputedStyle(element.parentElement) : null
+      const style = getComputedStyle(element)
       return {
         editorWidth: element.getBoundingClientRect().width,
         stackWidth: element.parentElement?.getBoundingClientRect().width,
-        editorBorder: getComputedStyle(element).border,
-        boxSizing: getComputedStyle(element).boxSizing,
-        stackMaxWidth: parentStyle?.maxWidth,
+        editorBorder: style.border,
+        boxSizing: style.boxSizing,
+        background: style.backgroundColor,
+        borderRadius: style.borderRadius,
+        fontSize: style.fontSize,
         inputBorder: input ? getComputedStyle(input).border : null,
+        inputHeight: input?.getBoundingClientRect().height,
+        inputFont: input ? getComputedStyle(input).fontSize : null,
       }
     })
     expect(before.editorWidth).toBe(before.stackWidth)
     expect(before.stackWidth).toBeGreaterThan(402.46875)
+    expect(before.editorWidth).toBeLessThanOrEqual(reference.width)
     expect(before.editorBorder).toMatch(/^0px/)
     expect(before.boxSizing).toBe('border-box')
-    expect(before.stackMaxWidth).toBe('100%')
-    expect(before.inputBorder).toMatch(/^1px solid/)
+    expect(before.background).toBe(reference.background)
+    expect(before.borderRadius).toBe(reference.borderRadius)
+    expect(before.fontSize).toBe(reference.fontSize)
+    expect(before.inputFont).toBe(messageFont)
+    expect(before.inputBorder).toMatch(/^0px/)
+    expect(before.inputHeight).toBeGreaterThanOrEqual(36)
+    expect(before.inputHeight).toBeLessThanOrEqual(40)
 
     await editor.locator('button').first().click()
     const menu = page.getByRole('menu')
@@ -180,6 +197,14 @@ describe.skipIf(harness === undefined || !existsSync(join(harness, 'packages/exp
     expect(after.currentVisible).toBe(true)
     expect(after.scrollHeight).toBeGreaterThanOrEqual(after.clientHeight)
     expect(after.centerText).toContain('DeepSeek-V4-Flash')
+
+    await page.keyboard.press('Escape')
+    await page.setViewportSize({ width: 560, height: 800 })
+    const compact = await editor.evaluate(element => ({
+      right: element.getBoundingClientRect().right,
+      buttonRight: Array.from(element.querySelectorAll('button')).at(-1)?.getBoundingClientRect().right,
+    }))
+    expect(compact.buttonRight).toBeLessThanOrEqual(compact.right)
     expect(errors).toEqual([])
   }, 120_000)
 })
