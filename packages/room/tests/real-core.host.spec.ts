@@ -516,6 +516,69 @@ describe('room on the real local-agent core', () => {
     expect(interruptedRounds(state.value)).toEqual([])
   })
 
+  it('two quick restarts each auto-continue their new round', async () => {
+    const bench = await mount()
+    const ada = await invite(bench)
+    await bench.service.postMessage({ sessionId: bench.sessionId, text: '@ada 扩建码头' })
+    await roundsReach(bench, 1)
+    await vi.waitFor(() => expect(runStates(bench).at(-1)).toMatchObject({ state: 'running' }))
+    const first = roomEvents(bench.room()).filter(event => event.type === 'room/dispatch').at(-1)!
+    const firstId = `${first.seq}:${ada}`
+
+    const one = await crashAndRestart(bench, ada)
+    expect(await one.service.loadInterruptedRooms()).toEqual([String(bench.sessionId)])
+    await vi.waitFor(() => expect(one.rounds).toHaveLength(1))
+    expect(one.rounds[0]!.prompt).toContain('重启')
+    const continuedOnce = roomEvents(bench.room()).filter(event => event.type === 'room/dispatch' && event.data.via === 'auto-continue').at(-1)!
+    const continuedOnceId = `${continuedOnce.seq}:${ada}`
+
+    const two = await crashAndRestart(bench, ada)
+    expect(await two.service.loadInterruptedRooms()).toEqual([String(bench.sessionId)])
+    await vi.waitFor(() => expect(two.rounds).toHaveLength(1))
+    expect(two.rounds[0]!.prompt).toContain('重启')
+    const continuedTwice = roomEvents(bench.room()).filter(event => event.type === 'room/dispatch' && event.data.via === 'auto-continue').at(-1)!
+    const continuedTwiceId = `${continuedTwice.seq}:${ada}`
+    expect(continuedTwice.data.continues).toEqual([continuedOnceId])
+
+    two.rounds[0]!.release()
+    await two.service.engine.idle()
+    expect(deliveryStates(bench, firstId)).toEqual(['running', 'cancelled'])
+    expect(deliveryStates(bench, continuedOnceId)).toEqual(['running', 'cancelled'])
+    expect(deliveryStates(bench, continuedTwiceId)).toEqual(['running', 'done'])
+    expect(roomEvents(bench.room()).filter(event => event.type === 'room/speech' && event.data.runId === continuedTwiceId)).toHaveLength(1)
+  })
+
+  it('a cold room recovers a core-settled delivery\'s reply from the member log without running it again', async () => {
+    const bench = await mount()
+    const ada = await invite(bench)
+    const dispatch = appendRoomEvent(bench.room(), 'room/dispatch', { id: 'core-settled', origin: 'human', targets: ['ada'], targetIds: [ada], text: '扩建码头' })
+    const id = `${dispatch.seq}:${ada}`
+    const handle = await bench.core.registry.run({
+      parentSessionId: bench.sessionId, provider: PROVIDER, member: { childSessionId: ada, create: { label: 'ada' } }, input: [{ type: 'text', text: '扩建码头' }], caller: 'room', key: id, callerRef: id,
+      on: { admitted: async (execution) => {
+        appendRoomEvent(bench.room(), 'room/delivery-state', { id, dispatchSeq: dispatch.seq, memberId: ada, state: 'running' })
+        appendRoomEvent(bench.room(), 'room/run-state', { member: 'ada', runId: id, state: 'running', startedAt: execution.admittedAt, childSessionId: SessionId(ada), childFromSeq: execution.childFromSeq, executionId: execution.executionId })
+      } },
+    })
+    await handle.started
+    await roundsReach(bench, 1)
+    bench.rounds[0]!.release()
+    await vi.waitFor(() => expect(bench.core.registry.readMemberInbox(ada).messages.find(row => row.key === id)?.status).toBe('done'))
+    expect(roomEvents(bench.room()).some(event => event.type === 'room/speech' && event.data.runId === id)).toBe(false)
+
+    const restarted = await crashAndRestart(bench, ada)
+    await restarted.service.getState({ sessionId: bench.sessionId })
+    await restarted.service.engine.recover(bench.room())
+    await restarted.service.engine.idle()
+    const speeches = roomEvents(bench.room()).filter(event => event.type === 'room/speech' && event.data.runId === id)
+    expect(speeches).toHaveLength(1)
+    expect(speeches[0]!.data.text).toBe(`answer to ${bench.rounds[0]!.prompt.slice(-12)}`)
+    expect(deliveryStates(bench, id)).toEqual(['running', 'done'])
+    expect(restarted.rounds).toHaveLength(0)
+    await restarted.service.engine.recover(bench.room())
+    expect(roomEvents(bench.room()).filter(event => event.type === 'room/speech' && event.data.runId === id)).toHaveLength(1)
+  })
+
   it('a room whose only interrupted round is an older restart\'s leftover is not loaded at start (M10)', async () => {
     const bench = await mount()
     const ada = await invite(bench)

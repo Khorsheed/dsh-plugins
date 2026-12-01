@@ -2190,11 +2190,16 @@ describe('restart recovery through the core ledger (restart-recovery consolidati
     expect(other.bench.facade.resume).toHaveBeenCalledOnce()
   })
 
-  it('a delivery the core settled before the room journaled it is journaled from the core, never run again', async () => {
+  it('a delivery the core settled before the room journaled it is journaled from the core with its reply, never run again', async () => {
     const { bench, stub, room, id, nextId } = await crashed()
     stub.seedLedgerRow('child-ada', { id: 'exec-1', key: id, caller: 'room', status: 'done' })
     // #2 was admitted and finished in the core, but the room never wrote its edges.
     stub.seedLedgerRow('child-ada', { id: 'exec-2', key: nextId, caller: 'room', status: 'done' })
+    const child = bench.ctx.sessions.create(SessionId('child-ada'))
+    child.append('local-agent/execution', { phase: 'start', executionId: 'exec-1', operation: 'prompt', caller: 'room', parentSessionId: bench.sessionId, admittedAt: Date.now() } as never)
+    child.append('turn/start', { turn: 74 })
+    appendRoomEvent(child, 'assistant/message', { turn: 74, step: 1, message: { role: 'assistant', content: [{ type: 'text', text: '核对过，湖心镇扩建已经完成' }], source: { kind: 'model' }, id: 'reply-1' } } as never, { surfaceOp: 'append' } as never)
+    child.append('local-agent/execution', { phase: 'end', executionId: 'exec-1', outcome: 'done', turns: [74], endedAt: Date.now() } as never)
     await bench.service.engine.recover(room)
     await bench.service.engine.idle()
     await bench.service.engine.recover(room)
@@ -2202,6 +2207,9 @@ describe('restart recovery through the core ledger (restart-recovery consolidati
     expect(bench.facade.resume).not.toHaveBeenCalled()
     expect(deliveryEdges(room, id)).toEqual(['running', 'done'])
     expect(deliveryEdges(room, nextId)).toEqual(['done'])
+    const speeches = roomEvents(room).filter(event => event.type === 'room/speech' && event.data.runId === id)
+    expect(speeches).toHaveLength(1)
+    expect(speeches[0]!.data).toMatchObject({ member: 'ada', text: '核对过，湖心镇扩建已经完成', messageId: 'reply-1' })
   })
 
   it('a queued delivery the restart dropped from the core is resubmitted under its key and runs once, however often recovery runs', async () => {
@@ -2429,14 +2437,15 @@ describe('restart: the room continues interrupted rounds itself (M9)', () => {
     expect(bench.facade.resume).toHaveBeenCalledTimes(2)
   })
 
-  it('an auto-continued round interrupted again is not continued again: the banner says why', async () => {
+  it('an auto-continued round interrupted again is continued once as its own new round', async () => {
     const { bench, room, id } = await crashed({ via: 'auto-continue' })
     await access(bench)
     await access(bench)
     await bench.service.engine.idle()
-    expect(bench.facade.resume).not.toHaveBeenCalled()
-    expect(autoDispatches(room)).toHaveLength(1)
-    expect(interruptedRounds(await view(bench))).toMatchObject([{ member: 'ada', runId: id, blocked: 'again' }])
+    expect(bench.facade.resume).toHaveBeenCalledTimes(2)
+    expect(autoDispatches(room)).toHaveLength(2)
+    expect(autoDispatches(room)[1]!.data).toMatchObject({ via: 'auto-continue', continues: [id] })
+    expect(interruptedRounds(await view(bench))).toEqual([])
   })
 
   it('the member whose round requested the restart is not continued when the guard records it', async () => {
@@ -2508,6 +2517,20 @@ describe('restart: the room continues interrupted rounds itself (M9)', () => {
     expect(edge!.time).toBeGreaterThanOrEqual(bench.service.engine.bootedAt)
     expect(autoDispatches(room)).toHaveLength(1)
     expect(autoDispatches(room)[0]!.data).toMatchObject({ continues: [id] })
+    expect(bench.facade.resume).toHaveBeenCalledTimes(2)
+  })
+
+  it('the host process start, not a later room-module load, dates this restart', async () => {
+    const { bench, stub, room } = await crashed()
+    const current = { id: 'current', startedAt: Date.now() - 10_000 }
+    stub['hostProcesses'] = () => ({ current, previous: { id: 'previous', startedAt: current.startedAt - 10_000 } })
+    // The old process's closing edge can land after the new host starts but
+    // before its room module loads. It belongs to this same restart.
+    bench.service.engine.bootedAt = Date.now() + 60_000
+    await access(bench)
+    await access(bench)
+    await bench.service.engine.idle()
+    expect(autoDispatches(room)).toHaveLength(1)
     expect(bench.facade.resume).toHaveBeenCalledTimes(2)
   })
 

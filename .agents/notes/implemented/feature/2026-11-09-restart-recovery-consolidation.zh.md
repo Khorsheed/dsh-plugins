@@ -97,5 +97,6 @@ Status: implemented
 - 被取代：[房间重启对账](../bug-fix/2026-09-19-room-restart-reconciliation.zh.md)（拒绝把被打断的工作当作取消）、[成员收件箱重启暂停的解除](../bug-fix/2026-11-07-member-inbox-restart-pause-lifts.zh.md)（不再有开机暂停）。
 - 部分被取代：[核心里的队列与恢复](2026-11-05-queue-and-recovery-in-core.zh.md)（对账部分）、[在协作间里恢复成员](2026-11-04-member-recovery-in-room.zh.md)（编辑弹窗的待对账）。
 - 被扩展：[房间继续被重启打断的成员](2026-11-06-room-auto-continue-after-restart.zh.md)——它的自动继续和「全部继续」成了被打断的一轮继续下去的唯一方式，目标尝试也包括在内。
+- 2026-12-01 起被扩展：[连续重启与冷结算后的续跑恢复](../bug-fix/2026-12-01-room-restart-continuation-recovery.zh.md)移除 `again` 暂停，把核心已结算的回复补成 `room/speech`，并让回报沿续跑链回到原派活人。
 - 事故夹具：[2026-11-09 重启事故的合成夹具](../testing/2026-11-09-restart-incident-fixture.zh.md)。
 - 房间与 local-agent 的参考文档（`packages/room/docs/reference*.md`、`packages/local-agent/docs/reference*.md`）在恢复那一段写了这条规则。

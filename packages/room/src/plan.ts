@@ -404,8 +404,7 @@ export interface PlanRestartGuards {
  * Whether the goal keeps running follows the room's auto-continue rule
  * (open item 1 A): it stays `running` — the scheduler opens new attempts at
  * once — unless the setting is off or the room paused, an interrupted
- * attempt belongs to the member that requested the restart, an interrupted
- * attempt already continued an interrupted one (`again`), or an attempt was
+ * attempt belongs to the member that requested the restart, or an attempt was
  * cut off by an earlier restart (stale; any legacy shape counts as one). Then
  * the goal pauses with 「被重启打断」 and the human's 全部继续 resumes it. An
  * older version's restart pause reads as that pause.
@@ -428,9 +427,7 @@ export function recoverPlan(current: RoomPlan, now: number, guards?: PlanRestart
     if (attempt === undefined || attempt.settledAt !== undefined) continue
     if (attempt.status === 'submitted') { attempt.settledAt = now; continue }
     if (attempt.status !== 'running') continue
-    const previous = task.attempts.at(-2)
-    if ((previous !== undefined && attemptInterrupted(previous))
-      || (guards?.restartInitiator !== undefined && task.ownerMemberId === guards.restartInitiator)
+    if ((guards?.restartInitiator !== undefined && task.ownerMemberId === guards.restartInitiator)
       || (guards?.previousProcessStartedAt !== undefined && attempt.startedAt !== undefined && attempt.startedAt < guards.previousProcessStartedAt)) blocked = true
     attempt.status = 'cancelled'; attempt.interrupted = 'restart'; attempt.settledAt = now
     delete attempt.error

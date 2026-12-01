@@ -13,9 +13,8 @@
  * continued round's own card says 「重启后继续」.
  *
  * A reason is shown only where the human cannot see it themselves (the member
- * requested this restart; it was interrupted again after an automatic
- * continue; its input queue is paused in the member session) — never for the
- * setting being off or the room being paused.
+ * requested this restart; its input queue is paused in the member session) —
+ * never for the setting being off or the room being paused.
  */
 import type { RoomState } from '../types.ts'
 import { autoContinueOn, interruptedRounds, type InterruptedRound } from '../restart-continue.ts'
