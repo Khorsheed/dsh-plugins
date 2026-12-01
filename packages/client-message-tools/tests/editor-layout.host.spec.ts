@@ -27,6 +27,7 @@ interface TestScaffold {
     readonly agents: { get(id: string): { session: TestSession } | undefined }
     readonly sessionController: {
       modelCatalog(): Promise<{ groups: readonly { id: string; models: readonly { id: string; name: string }[] }[] }>
+      resolveAgent(id: string): Promise<{ agent: { session: TestSession } } | { error: unknown }>
     }
   }
   readonly hostFetch(path: string, init?: RequestInit): Promise<Response>
@@ -103,7 +104,9 @@ async function boot(): Promise<{ scaffold: TestScaffold; page: Page; sessionId: 
 describe.skipIf(harness === undefined || !existsSync(join(harness, 'packages/experimental/deepseek-chat-import/package.json')))('message editor layout', () => {
   it('matches the host composer metrics and keeps the current-model menu in the viewport', async () => {
     const { scaffold, page, sessionId, errors } = await boot()
-    const session = scaffold.ctx.agents.get(sessionId)?.session ?? scaffold.ctx.sessions.get(sessionId)
+    const resolved = await scaffold.ctx.sessionController.resolveAgent(sessionId)
+    if (!('agent' in resolved)) throw new Error(`imported session could not resume: ${JSON.stringify(resolved.error)}`)
+    const session = resolved.agent.session
     expect(session).toBeDefined()
     const { createAssistantMessage } = createRequire(pathToFileURL(join(harness!, 'apps/web/tests/scaffold.ts')))('@deepseek-ai/dsh-llm') as typeof import('@deepseek-ai/dsh-llm')
     const catalog = await scaffold.ctx.sessionController.modelCatalog()
