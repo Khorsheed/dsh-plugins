@@ -39,6 +39,7 @@ import {
 } from '@deepseek-ai/dsh-subagent'
 import type { SubprocessHandle, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
 import {
+  appendLocalAgentEvent,
   appendMirrorContent,
   appendRequestHeaderIfChanged,
   closeMirrorTurn,
@@ -1194,7 +1195,7 @@ export class CodexLiveDriver {
         rt.onWireNotification = undefined
         if (compactTurn !== undefined) rt.retiredTurnIds.add(compactTurn)
       }
-      childSession.append('local-agent/compaction', {
+      appendLocalAgentEvent(childSession, 'local-agent/compaction', {
         source: 'manual', outcome: outcome.ok ? 'completed' : 'failed', provider: 'codex-local',
         ...rt.boundModel === undefined ? {} : { model: rt.boundModel },
         ...beforeTokens === undefined ? {} : { beforeTokens },
@@ -1960,7 +1961,7 @@ function recordRoundContext(
   autoCompactions: readonly { at: number; beforeTokens?: number }[],
 ): void {
   for (const compaction of autoCompactions) {
-    childSession.append('local-agent/compaction', {
+    appendLocalAgentEvent(childSession, 'local-agent/compaction', {
       source: 'auto', outcome: 'completed', provider: 'codex-local',
       ...rt.boundModel === undefined ? {} : { model: rt.boundModel },
       ...compaction.beforeTokens === undefined ? {} : { beforeTokens: compaction.beforeTokens },

@@ -654,6 +654,8 @@ describe('codex live driver rounds', () => {
     fake.notify('turn/completed', { threadId: 'thread-9', turn: { id: 'turn-c', status: 'completed', items: [] } })
     expect((await run.result).stopReason).toBe('completed')
     const events = localAgentEvents(child)
+    expect(child.snapshotEvents().some(event => event.type === 'plugin:local-agent/compaction' && event.ignorable === true)).toBe(true)
+    expect(child.snapshotEvents().some(event => event.type === 'local-agent/compaction')).toBe(false)
     expect(events.filter(event => event.type === 'turn/start')).toHaveLength(0)
     expect(events.filter(event => event.type === 'local-agent/compaction').map(event => event.data)).toEqual([expect.objectContaining({
       source: 'manual', outcome: 'completed', provider: 'codex-local', contextWindow: 400000,
@@ -675,6 +677,8 @@ describe('codex live driver rounds', () => {
     // Written before the round's result settles, so inside the core's
     // execution range; codex states no spend for it, marked at write time.
     const events = localAgentEvents(child)
+    expect(child.snapshotEvents().some(event => event.type === 'plugin:local-agent/compaction' && event.ignorable === true)).toBe(true)
+    expect(child.snapshotEvents().some(event => event.type === 'local-agent/compaction')).toBe(false)
     expect(events.filter(event => event.type === 'local-agent/compaction').map(event => event.data)).toEqual([expect.objectContaining({
       source: 'auto', outcome: 'completed', provider: 'codex-local', unrecorded: ['usage'],
     })])
