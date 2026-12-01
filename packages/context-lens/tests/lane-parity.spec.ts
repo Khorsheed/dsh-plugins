@@ -123,3 +123,26 @@ describe('capture-lane message parity', () => {
     ])
   })
 })
+
+describe('capture-lane replacements after compaction', () => {
+  it('accepts a later system update whose target an earlier compaction already removed', () => {
+    const system = (seq: number, text: string, surfaceOp: SessionLogRow['surfaceOp'] = 'append'): SessionLogRow => ({
+      type: 'system/message', seq, time: seq, surfaceOp,
+      data: { turn: 1, step: 1, message: { ...message(`system-${seq}`, text, 'system'), source: { kind: 'system-prompt' } } },
+    })
+    const user = (seq: number, surfaceOp: SessionLogRow['surfaceOp'] = 'append'): SessionLogRow => ({
+      type: 'user/message', seq, time: seq, surfaceOp,
+      data: { ...message(`user-${seq}`, seq === 1493 ? 'compacted summary' : 'next'), source: { kind: 'user' } },
+    })
+    const [turn] = reconstructSession([
+      system(11, 'initial prompt'),
+      user(12),
+      system(469, 'mode-specific prompt'),
+      user(1484),
+      user(1493, { op: 'replace', startSeq: 12, endSeq: 1484 }),
+      system(1533, 'current prompt', { op: 'replace', startSeq: 469, endSeq: 469 }),
+      assistant(1534),
+    ])
+    expect(turn?.requests.at(-1)?.segments.system.map(item => item.full)).toContain('current prompt')
+  })
+})

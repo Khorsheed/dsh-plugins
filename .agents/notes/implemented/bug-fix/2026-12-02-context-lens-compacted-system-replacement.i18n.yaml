@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record: the git blob hash of each side as of the
+# last confirmed-consistent state. Both languages carry equal authority; after
+# editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-12-02-context-lens-compacted-system-replacement.md
+.agents/notes/implemented/bug-fix/2026-12-02-context-lens-compacted-system-replacement.md: 6a2f13443a9495ed041ecb1131f66602c56cbc8a
+.agents/notes/implemented/bug-fix/2026-12-02-context-lens-compacted-system-replacement.zh.md: d95cb86d0c3e242ee5dd64f3b27181f94c01a358

@@ -660,9 +660,15 @@ function placeMessage(cursor: SessionLogCursor, row: SessionLogRow, message: Cap
   const op = row.surfaceOp
   // Markerless legacy fixtures behave as append; native decoded logs carry the marker.
   if (op === undefined || op === 'append') { cursor.messages.push(node); return }
-  const start = cursor.messages.findIndex(item => item.seq === op.startSeq)
-  const end = cursor.messages.findIndex(item => item.seq === op.endSeq)
-  if (op.op !== 'replace' || start < 0 || end < start) throw new Error(`Invalid context surface replacement at event ${row.seq}`)
+  let start = cursor.messages.findIndex(item => item.seq === op.startSeq)
+  let end = cursor.messages.findIndex(item => item.seq === op.endSeq)
+  if (op.op !== 'replace' || (start >= 0 && end >= 0 && end < start)) throw new Error(`Invalid context surface replacement at event ${row.seq}`)
+  if (row.type !== 'system/message' && (start < 0 || end < 0)) throw new Error(`Invalid context surface replacement at event ${row.seq}`)
+  // A later system prompt may name content an earlier compaction already removed.
+  // It is still current content, not a corrupt log; splice only what remains.
+  if (start < 0) start = end
+  if (end < 0) end = start
+  if (start < 0 && end < 0) { cursor.messages.push(node); return }
   if (row.type === 'tool/result') {
     const original = cursor.messages[start]!.message
     const beforeChars = original.pruning?.beforeChars ?? serializeMessage(original).length

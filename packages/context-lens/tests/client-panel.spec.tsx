@@ -174,6 +174,8 @@ interface BenchOptions {
   readonly requests?: Record<number, CapturedRequest> | undefined
   /** The log's host-turn range (turns outside the list are not loaded). */
   readonly range?: { first: number; last: number } | undefined
+  /** The ordinal count of the currently loaded window. */
+  readonly total?: number | undefined
   /** Runs when the panel asks the session to page history back. */
   readonly onLoadThrough?: (() => void) | undefined
   /** Coordinator handoffs on the session trend. */
@@ -198,10 +200,10 @@ function bench(opts: BenchOptions = {}) {
       if (opts.listError === true || (opts.listFailFirst !== undefined && attempt === 0)) {
         return { ok: false, error: { code: 'x', message: 'boom' } }
       }
-      return { ok: true, value: { turns: opts.turns ?? TURNS, backfill: opts.backfill ?? { state: 'complete' }, ...opts.range === undefined ? {} : { range: opts.range }, ...opts.roomRecords === undefined ? {} : { roomRecords: opts.roomRecords } } }
+      return { ok: true, value: { turns: opts.turns ?? TURNS, backfill: opts.backfill ?? { state: 'complete' }, ...opts.range === undefined ? {} : { range: opts.range }, ...opts.total === undefined ? {} : { total: opts.total }, ...opts.roomRecords === undefined ? {} : { roomRecords: opts.roomRecords } } }
     }),
     loadThrough: vi.fn(async (_sessionId: string, _seq: number): Promise<void> => { opts.onLoadThrough?.() }),
-    loadTurns: vi.fn(async (): Promise<Result<ListTurnsResult>> => ({ ok: true, value: { turns: opts.turns ?? TURNS, backfill: { state: 'complete' }, ...opts.range === undefined ? {} : { range: opts.range } } })),
+    loadTurns: vi.fn(async (): Promise<Result<ListTurnsResult>> => ({ ok: true, value: { turns: opts.turns ?? TURNS, backfill: { state: 'complete' }, ...opts.range === undefined ? {} : { range: opts.range }, ...opts.total === undefined ? {} : { total: opts.total } } })),
     getTurn: vi.fn(async (_sessionId: string, turnSeq: number): Promise<Result<TurnOverview | undefined>> => ({
       ok: true,
       value: opts.overview !== undefined
@@ -563,6 +565,11 @@ describe('InspectorPanel · empty and error states', () => {
     await waitFor(() => expect(mocks.loadTurns).toHaveBeenCalledWith('s1', 32))
     // The switcher counts against the whole log.
     expect(screen.getByRole('button', { name: zh['turn.switch'] }).textContent).toContain('/ 40')
+  })
+
+  it('uses the full log range as the switcher denominator when only a window is loaded', async () => {
+    bench({ range: { first: 1, last: 103 }, total: 2 })
+    await waitFor(() => expect(screen.getByRole('button', { name: zh['turn.switch'] }).textContent).toContain('2 / 103'))
   })
 
   it('reports a listTurns failure', async () => {
