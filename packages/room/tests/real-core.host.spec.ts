@@ -141,7 +141,7 @@ async function mount(options: { prepareMember?: () => Promise<void>; cwd?: strin
   const persistence = ctx.plugin(JsonlSessionPersistence, { root: store, compression: 'none' })
   await persistence.await()
   stubAgents(ctx)
-  const homes = mkdtempSync(join(tmpdir(), 'room-real-core-homes-'))
+  const homes = mkdtempSync(join(tmpdir(), 'room-'))
   const rounds: Round[] = []
   const core = await mountCore(ctx, homes, rounds, options)
   const roomFiber = ctx.plugin(RoomService)
