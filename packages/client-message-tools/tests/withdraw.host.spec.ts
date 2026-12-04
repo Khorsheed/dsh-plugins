@@ -571,6 +571,56 @@ describe('planRestore', () => {
     })
   })
 
+  it('replays only the latest effective user and assistant versions across an earlier withdrawal and restore', () => {
+    reset()
+    const events = [
+      userMessage('前一条'),                         // 0
+      userMessage('问'),                            // 1
+      assistantMessage('答'),                        // 2
+      withdrawalReplacement(1, 2, [1, 2]),          // 3
+      restoreEvent(1, '问'),                        // 4
+      restoreAssistantEvent(2, `${RESTORED_ASSISTANT_NOTICE}\n答`), // 5
+      withdrawalReplacement(0, 5, [0, 3, 4, 5]),   // 6
+    ]
+    expect(planRestore(events, [6], 0)).toEqual({
+      ok: true,
+      plan: {
+        entries: [
+          { role: 'user', content: [{ type: 'text', text: '前一条' }], sourceSeq: 0 },
+          { role: 'user', content: [{ type: 'text', text: '问' }], sourceSeq: 4 },
+          { role: 'assistant', text: `${RESTORED_ASSISTANT_NOTICE}\n答`, sourceSeq: 5 },
+        ],
+      },
+    })
+  })
+
+  it('does not resurrect the original text beside its edit replacement', () => {
+    reset()
+    const events = [
+      userMessage('原文'),
+      editReplacement(0, 0, [0], '编辑后'),
+      withdrawalReplacement(0, 1, [0, 1]),
+    ]
+    expect(planRestore(events, [2], 1)).toEqual({
+      ok: true,
+      plan: { entries: [{ role: 'user', content: [{ type: 'text', text: '编辑后' }], sourceSeq: 1 }] },
+    })
+  })
+
+  it('keeps independent messages with identical text because provenance, not text, drives deduplication', () => {
+    reset()
+    const events = [userMessage('相同'), userMessage('相同'), withdrawalReplacement(0, 1, [0, 1])]
+    expect(planRestore(events, [2], 0)).toEqual({
+      ok: true,
+      plan: {
+        entries: [
+          { role: 'user', content: [{ type: 'text', text: '相同' }], sourceSeq: 0 },
+          { role: 'user', content: [{ type: 'text', text: '相同' }], sourceSeq: 1 },
+        ],
+      },
+    })
+  })
+
   it('rejects a message still on the surface (not withdrawn)', () => {
     reset()
     const events = [userMessage('first')]

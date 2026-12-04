@@ -237,12 +237,26 @@ function isContentRefusedAttempt(event: SessionEvent<'assistant/attempt'>): bool
   )
 }
 
+/** Every source event shadowed by an edit or withdrawal inside the replay span. */
+function shadowedByReplacements(events: readonly SessionEvent[], spanSeqs: readonly number[]): ReadonlySet<number> {
+  const shadowed = new Set<number>()
+  for (const seq of spanSeqs) {
+    const event = events[seq]
+    if (event === undefined || !(isMessageToolsReplacement(event) || isMessageToolsEdit(event))) continue
+    for (const sourceSeq of event.sourceEventSeqs ?? []) shadowed.add(sourceSeq)
+  }
+  return shadowed
+}
+
 /**
  * Fold one withdrawn span into its replay entries, in span (original) order.
- * Replayed: user-source messages, edit replacements (their content is the
- * last edit's new text), earlier restore replays, and assistant text (framed;
- * restore-assistant replays already carry the frame). Skipped: withdrawal
- * placeholders, edit triggers, other plugin context, and tool calls/results.
+ * Replacements shadow their source seqs first, so an original and its edit or
+ * earlier restore never replay as independent messages. Replayed: the latest
+ * effective user-source messages, edit replacements, restore replays, and
+ * assistant text. Skipped: shadowed events, withdrawal placeholders, edit
+ * triggers, other plugin context, and tool calls/results. Identity comes from
+ * event provenance, never text equality, so independent identical messages
+ * remain independent.
  *
  * Assistant text normally comes from `assistant/message` surface events (a
  * cancelled turn finalizes its delivered prefix there with `interrupted:
@@ -260,6 +274,7 @@ function replayEntries(
   spanSeqs: readonly number[],
 ): RestoreReplayEntry[] {
   const entries: RestoreReplayEntry[] = []
+  const shadowed = shadowedByReplacements(events, spanSeqs)
   // A step's final message supersedes its attempts; collect the finalized
   // steps first so an attempt is skipped regardless of log order.
   const finalizedSteps = new Set<string>()
@@ -280,9 +295,10 @@ function replayEntries(
     const event = events[seq]
     if (event === undefined) continue
     if (isMessageToolsEdit(event)) {
-      entries.push({ role: 'user', content: event.data.content, sourceSeq: seq })
+      if (!shadowed.has(seq)) entries.push({ role: 'user', content: event.data.content, sourceSeq: seq })
       continue
     }
+    if (shadowed.has(seq)) continue
     if (event.type === 'assistant/attempt') {
       if (finalizedSteps.has(`${event.data.turn}:${event.data.step}`) || isContentRefusedAttempt(event)) continue
       pushAssistantText(joinAttemptStreamText(event.data.stream), seq)
@@ -355,9 +371,9 @@ function joinAttemptStreamText(
  * replacement replays the span's last edit text — the replacement's content
  * IS the new text. The surface model is positional — a replaced span folds
  * into exactly one node — so the withdrawn span can never be put back in
- * place; restore replays the span's replayable content (user messages, the
- * last edit's new text, assistant text) as fresh tail messages in original
- * order. When no message-tools replacement cites the target (a foreign
+ * place; restore replays the span's latest effective content after folding
+ * replacements (user messages, the last edit's new text, assistant text) as
+ * fresh tail messages in original order. When no message-tools replacement cites the target (a foreign
  * shadowing, e.g. compaction), only the target message replays — the span
  * boundary is never re-guessed.
  * @param events - the full session log (seq === index).

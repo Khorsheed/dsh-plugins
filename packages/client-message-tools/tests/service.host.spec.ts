@@ -111,6 +111,27 @@ describe('MessageToolsService (real composition)', () => {
     expect(assistant.sourceEventSeqs).toEqual([first + 1])
   })
 
+  it('restore folds earlier withdrawal and restore chains without duplicating the live surface', async () => {
+    const { ctx, service } = await boot()
+    ctx.sessions.create(SESSION, { meta: {} })
+    const first = appendUser(ctx, '前一条')
+    const target = appendUser(ctx, '问')
+    appendAssistant(ctx, 1, 1, '答')
+    await service.withdraw({ sessionId: SESSION, targetSeq: target })
+    await service.restore({ sessionId: SESSION, targetSeq: target })
+    await service.withdraw({ sessionId: SESSION, targetSeq: first })
+
+    expect(await service.restore({ sessionId: SESSION, targetSeq: first })).toMatchObject({ ok: true })
+    const session = ctx.sessions.get(SESSION)!
+    const restored = session.surface.nodes.slice(-3).map(seq => session.snapshotEvents()[seq]!)
+    expect(restored.map(event => event.type)).toEqual(['user/message', 'user/message', 'user/message'])
+    expect(restored.map(event => event.type === 'user/message' ? event.data.content : [])).toEqual([
+      [{ type: 'text', text: '前一条' }],
+      [{ type: 'text', text: '问' }],
+      [{ type: 'text', text: `${RESTORED_ASSISTANT_NOTICE}\n答` }],
+    ])
+  })
+
   it('restore keeps a provider-refused draft out of the model surface', async () => {
     const { ctx, service } = await boot()
     ctx.sessions.create(SESSION, { meta: {} })

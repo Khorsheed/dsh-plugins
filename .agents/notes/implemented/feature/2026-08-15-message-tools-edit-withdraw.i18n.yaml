@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-08-15-message-tools-edit-withdraw.md
-.agents/notes/implemented/feature/2026-08-15-message-tools-edit-withdraw.md: 6cefe81f54793d69456398fe98799e12c9befd88
-.agents/notes/implemented/feature/2026-08-15-message-tools-edit-withdraw.zh.md: f0e97c41139f346b5d9389cdaff0d876995f743e
+.agents/notes/implemented/feature/2026-08-15-message-tools-edit-withdraw.md: c2df3a771a4afd2285cfc0b4fa283d46fc8caa06
+.agents/notes/implemented/feature/2026-08-15-message-tools-edit-withdraw.zh.md: 7fd0ee6850348b343b3345ba7e5041618b5ddcee

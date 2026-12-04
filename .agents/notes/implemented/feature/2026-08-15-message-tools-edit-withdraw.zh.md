@@ -66,7 +66,7 @@ Status: implemented
 
 第六轮迭代，两处改动：
 
-- **恢复按原始顺序重放整个被撤回区间。** `planRestore` 从撤回 replacement 的 `sourceEventSeqs` 解析区间（绝不重新推测），折叠成重放条目：用户来源消息与编辑替换（其内容即最后一次编辑的新文本）逐字重放为用户消息；助手回复以带框架的插件来源用户消息重放（op `restore-assistant`，框架 `(以下是先前被撤回、现随恢复放回的助手回复)`)——因为 `assistant/message` 无法携带插件来源（`AssistantMessage.source` 是 `ModelMessageSource`）且会话轨迹要求助手追加必须有打开的 step(`packages/core/session/src/invariant.ts:118`)；工具调用/结果、撤回占位与编辑触发消息永不重放（调用/结果配对无法重新进入，副作用不可重放，助手文本通常已概括）。host 把各条目逐条追加到尾部，各自在 `sourceEventSeqs` 引用原 seq。客户端投影为「已恢复」组：用户气泡走共享的遮蔽渲染器（带复制/编辑/撤回操作行），助手文本行是新 kind `message-tools-restored-assistant`。编辑×恢复组合语义：恢复包含或以编辑替换开头的区间时重放最后一次编辑的新文本；纯编辑区间没有分隔线，因此没有恢复入口。
+- **恢复按原始顺序重放整个被撤回区间。** `planRestore` 从撤回 replacement 的 `sourceEventSeqs` 解析区间（绝不重新推测）。生成条目前先让区间内的 replacement 遮蔽其来源 seq，因此原文与旧编辑、旧恢复副本不会和最新有效版本一起重复出现。这里按事件来源折叠而非按文本去重：来源不同但文本相同的消息仍各自独立。随后把区间折叠成重放条目：用户来源消息与编辑替换（其内容即最后一次编辑的新文本）逐字重放为用户消息；助手回复以带框架的插件来源用户消息重放（op `restore-assistant`，框架 `(以下是先前被撤回、现随恢复放回的助手回复)`)——因为 `assistant/message` 无法携带插件来源（`AssistantMessage.source` 是 `ModelMessageSource`）且会话轨迹要求助手追加必须有打开的 step(`packages/core/session/src/invariant.ts:118`)；工具调用/结果、撤回占位与编辑触发消息永不重放（调用/结果配对无法重新进入，副作用不可重放，助手文本通常已概括）。host 把各条目逐条追加到尾部，各自在 `sourceEventSeqs` 引用原 seq。客户端投影为「已恢复」组：用户气泡走共享的遮蔽渲染器（带复制/编辑/撤回操作行），助手文本行是新 kind `message-tools-restored-assistant`。编辑×恢复组合语义：恢复包含或以编辑替换开头的区间时重放最后一次编辑的新文本；纯编辑区间没有分隔线，因此没有恢复入口。
 - **恢复行与编辑行可再次撤回、再次编辑。** `planWithdrawal`/`planEdit` 接受恢复重放行作为目标（编辑替换此前已接受）——此前恢复行的插件来源过不了 user 来源检查，恢复过的内容永远无法再撤回。分隔线的「已恢复」徽标现在追踪存活的恢复行：再次撤回恢复行会把它们藏进新区间、清掉徽标并重新启用分隔线的恢复操作；恢复事件始终留在日志里作为审计轨迹。
 
 ## Follow-up：真实事件顺序与外部 CLI 恢复
