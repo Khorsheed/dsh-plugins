@@ -168,23 +168,30 @@ describe('ModelChip menu positioning', () => {
     openMenu()
     const menu = screen.getByRole('menu')
     expect(menu.parentElement).toBe(document.body)
+    expect(menu.getAttribute('data-menu-material')).toBe('translucent')
+    expect(screen.getByRole('group', { name: 'DeepSeek' })).toBeTruthy()
     expect(screen.getByRole('menuitemradio', { name: 'DeepSeek Chat' }).getAttribute('data-current-model')).toBe('true')
     await vi.waitFor(() => { expect(scroll).toHaveBeenCalledWith({ block: 'nearest' }) })
   })
 
-  it('places the menu above the trigger within the viewport', () => {
-    expect(modelMenuLayout({ top: 600, bottom: 628, right: 800 }, { width: 1000, height: 768 }))
-      .toEqual({ left: 440, width: 360, maxHeight: 320, bottom: 172 })
+  it('places a compact menu above the trigger, aligned to its left edge', () => {
+    expect(modelMenuLayout({ top: 600, bottom: 628, left: 240 }, { width: 1000, height: 768 }))
+      .toEqual({ left: 240, width: 280, maxHeight: 320, bottom: 176 })
   })
 
-  it('uses the larger space below the trigger and clamps the left edge', () => {
-    expect(modelMenuLayout({ top: 20, bottom: 48, right: 100 }, { width: 1000, height: 768 }))
-      .toEqual({ left: 8, width: 360, maxHeight: 320, top: 52 })
+  it('uses the larger space below the trigger without shifting away from the editor', () => {
+    expect(modelMenuLayout({ top: 20, bottom: 48, left: 100 }, { width: 1000, height: 768 }))
+      .toEqual({ left: 100, width: 280, maxHeight: 320, top: 56 })
+  })
+
+  it('clamps the menu to the right viewport edge', () => {
+    expect(modelMenuLayout({ top: 600, bottom: 628, left: 900 }, { width: 1000, height: 768 }))
+      .toEqual({ left: 708, width: 280, maxHeight: 320, bottom: 176 })
   })
 
   it('bounds width and height to the available viewport space', () => {
-    expect(modelMenuLayout({ top: 200, bottom: 230, right: 280 }, { width: 300, height: 400 }))
-      .toEqual({ left: 8, width: 284, maxHeight: 192, bottom: 204 })
+    expect(modelMenuLayout({ top: 200, bottom: 230, left: 280 }, { width: 300, height: 400 }))
+      .toEqual({ left: 12, width: 276, maxHeight: 192, bottom: 208 })
   })
 
   it('keeps internal menu scrolling open and closes on an outside scroll', () => {

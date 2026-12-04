@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { ModelSelection } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ModelDirectoryState } from '@deepseek-ai/dsh-client-ui-model-selection/client'
+import { MenuGroup, MenuSurface, observeStickyMenuGroups } from '@deepseek-ai/dsh-client-ui-primitives'
 import { IconCheckOutlineMedium, IconChevronDownOutlineMedium } from './icons.tsx'
 import type { SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots'
 import type { UserMessageViewProps } from './slots.ts'
@@ -15,19 +16,19 @@ import css from './ModelChip.module.css'
 
 type Translate = UserMessageViewProps['t']
 
-/** Place the model menu within the viewport, aligned to the trigger's right edge. */
+/** Place the compact model menu within the viewport, aligned to the trigger's left edge. */
 export function modelMenuLayout(
-  rect: Pick<DOMRect, 'top' | 'bottom' | 'right'>,
+  rect: Pick<DOMRect, 'top' | 'bottom' | 'left'>,
   viewport: Pick<DOMRect, 'width' | 'height'>,
 ): { left: number; width: number; maxHeight: number; top?: number; bottom?: number } {
-  const width = Math.min(360, viewport.width - 16)
+  const width = Math.min(280, viewport.width - 24)
   const above = rect.top >= viewport.height - rect.bottom
   const available = Math.max(80, (above ? rect.top : viewport.height - rect.bottom) - 8)
   return {
-    left: Math.max(8, Math.min(rect.right - width, viewport.width - width - 8)),
+    left: Math.max(12, Math.min(rect.left, viewport.width - width - 12)),
     width,
     maxHeight: Math.min(320, available),
-    ...above ? { bottom: viewport.height - rect.top + 4 } : { top: rect.bottom + 4 },
+    ...above ? { bottom: viewport.height - rect.top + 8 } : { top: rect.bottom + 8 },
   }
 }
 
@@ -53,6 +54,7 @@ export function ModelChip({ useModelDirectory, loadModels, selection, onSelectio
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
+  const groupsRef = useRef<HTMLDivElement | null>(null)
   const [layout, setLayout] = useState<ReturnType<typeof modelMenuLayout> | null>(null)
 
   // The composer seat loads on session mount; the editor may open first, so
@@ -64,6 +66,10 @@ export function ModelChip({ useModelDirectory, loadModels, selection, onSelectio
       menuRef.current?.querySelector<HTMLElement>('[data-current-model="true"]')?.scrollIntoView?.({ block: 'nearest' })
     }, 0)
     return () => { clearTimeout(timer) }
+  }, [open, state.groups])
+  useEffect(() => {
+    if (!open || groupsRef.current === null) return
+    return observeStickyMenuGroups(groupsRef.current)
   }, [open, state.groups])
   useEffect(() => {
     if (!open) return
@@ -146,61 +152,62 @@ export function ModelChip({ useModelDirectory, loadModels, selection, onSelectio
       >
         <span className={css.triggerLabel}>{modelLabel}</span>
         {effortLabel !== undefined && <span className={css.triggerEffort}>{effortLabel}</span>}
-        <IconChevronDownOutlineMedium />
+        <IconChevronDownOutlineMedium className={open ? `${css.chevron} ${css.chevronOpen}` : css.chevron} />
       </button>
       {open && createPortal(
-        <div ref={menuRef} className={css.menu} role="menu" aria-label={t('model.menuAria')} aria-busy={state.status === 'loading'} style={layout ?? undefined}>
-          {reasoning !== undefined && (
-            <section className={css.group}>
-              <div className={css.groupTitle}>{t('model.effort')}</div>
-              {[
-                ...reasoning.defaultEffort === undefined
-                  ? [{ key: 'provider-default', effort: undefined as string | undefined, label: t('model.providerDefault') }]
-                  : [],
-                ...reasoning.efforts.map(level => ({ key: level.id, effort: level.id as string | undefined, label: level.name })),
-              ].map(level => (
-                <button
-                  key={level.key}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={effectiveEffort === level.effort}
-                  className={css.option}
-                  disabled={busy}
-                  onClick={() => { chooseEffort(level.effort) }}
-                >
-                  <span className={css.optionLabel}>{level.label}</span>
-                  <span className={css.check}>{effectiveEffort === level.effort ? <IconCheckOutlineMedium /> : null}</span>
-                </button>
-              ))}
-            </section>
-          )}
-          {state.groups.map(group => (
-            <section className={css.group} key={group.id}>
-              <div className={css.groupTitle}>{group.name}</div>
-              {group.models.map((model) => {
-                const selected = current.provider === group.id && current.model === model.id
-                return (
+        <MenuSurface ref={menuRef} className={css.menu} role="menu" aria-label={t('model.menuAria')} aria-busy={state.status === 'loading'} style={layout ?? undefined}>
+          <div ref={groupsRef} className={`${css.groups} scrollable`}>
+            {reasoning !== undefined && (
+              <MenuGroup label={t('model.effort')}>
+                {[
+                  ...reasoning.defaultEffort === undefined
+                    ? [{ key: 'provider-default', effort: undefined as string | undefined, label: t('model.providerDefault') }]
+                    : [],
+                  ...reasoning.efforts.map(level => ({ key: level.id, effort: level.id as string | undefined, label: level.name })),
+                ].map(level => (
                   <button
-                    key={model.id}
+                    key={level.key}
                     type="button"
                     role="menuitemradio"
-                    aria-checked={selected}
-                    data-current-model={selected ? 'true' : undefined}
+                    aria-checked={effectiveEffort === level.effort}
                     className={css.option}
                     disabled={busy}
-                    onClick={() => { chooseModel(group.id, model.id, model.reasoning?.defaultEffort) }}
+                    onClick={() => { chooseEffort(level.effort) }}
                   >
-                    <span className={css.optionLabel}>{model.name}</span>
-                    <span className={css.check}>{selected ? <IconCheckOutlineMedium /> : null}</span>
+                    <span className={css.optionLabel}>{level.label}</span>
+                    <span className={css.check}>{effectiveEffort === level.effort ? <IconCheckOutlineMedium /> : null}</span>
                   </button>
-                )
-              })}
-            </section>
-          ))}
-          {state.status === 'ready' && state.groups.length === 0 && (
-            <div className={css.empty}>{t('model.empty')}</div>
-          )}
-        </div>,
+                ))}
+              </MenuGroup>
+            )}
+            {state.groups.map(group => (
+              <MenuGroup key={group.id} label={group.name}>
+                {group.models.map((model) => {
+                  const selected = current.provider === group.id && current.model === model.id
+                  return (
+                    <button
+                      key={model.id}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={selected}
+                      data-current-model={selected ? 'true' : undefined}
+                      className={css.option}
+                      title={model.name}
+                      disabled={busy}
+                      onClick={() => { chooseModel(group.id, model.id, model.reasoning?.defaultEffort) }}
+                    >
+                      <span className={css.optionLabel}>{model.name}</span>
+                      <span className={css.check}>{selected ? <IconCheckOutlineMedium /> : null}</span>
+                    </button>
+                  )
+                })}
+              </MenuGroup>
+            ))}
+            {state.status === 'ready' && state.groups.length === 0 && (
+              <div className={css.empty}>{t('model.empty')}</div>
+            )}
+          </div>
+        </MenuSurface>,
         document.body,
       )}
     </div>

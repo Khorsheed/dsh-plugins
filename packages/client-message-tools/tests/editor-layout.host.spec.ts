@@ -162,7 +162,10 @@ describe.skipIf(harness === undefined || !existsSync(join(harness, 'packages/exp
     expect(before.inputHeight).toBeGreaterThanOrEqual(36)
     expect(before.inputHeight).toBeLessThanOrEqual(40)
 
-    await editor.locator('button').first().click()
+    const trigger = editor.locator('button').first()
+    const anchor = await trigger.boundingBox()
+    expect(anchor).not.toBeNull()
+    await trigger.click()
     const menu = page.getByRole('menu')
     await menu.waitFor()
     await page.waitForFunction(() => {
@@ -176,23 +179,30 @@ describe.skipIf(harness === undefined || !existsSync(join(harness, 'packages/exp
     const after = await menu.evaluate(element => {
       const rect = element.getBoundingClientRect()
       const style = getComputedStyle(element)
+      const material = element.firstElementChild
+      const groups = element.querySelector('.scrollable')
       const current = element.querySelector('[data-current-model="true"]')?.getBoundingClientRect()
       return {
         portal: element.parentElement === document.body,
         left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom,
         width: rect.width, height: rect.height,
-        background: style.backgroundColor, opacity: style.opacity, zIndex: style.zIndex,
-        position: style.position, overflow: style.overflowY,
-        scrollHeight: element.scrollHeight, clientHeight: element.clientHeight,
+        background: material === null ? style.backgroundColor : getComputedStyle(material).backgroundColor,
+        opacity: style.opacity, zIndex: style.zIndex,
+        position: style.position, overflow: groups === null ? style.overflowY : getComputedStyle(groups).overflowY,
+        scrollHeight: groups?.scrollHeight ?? element.scrollHeight, clientHeight: groups?.clientHeight ?? element.clientHeight,
         currentVisible: current !== undefined && current.top >= rect.top && current.bottom <= rect.bottom,
         centerText: document.elementFromPoint(rect.left + rect.width / 2, rect.top + Math.min(80, rect.height / 2))?.textContent,
       }
     })
     expect(after.portal).toBe(true)
     expect(after.position).toBe('fixed')
-    expect(after.background).toBe('rgb(21, 21, 23)')
+    expect(after.background).not.toBe('rgba(0, 0, 0, 0)')
+    expect(after.background).not.toBe('transparent')
     expect(after.opacity).toBe('1')
-    expect(after.zIndex).toBe('1000')
+    expect(after.zIndex).toBe('1100')
+    expect(after.width).toBe(280)
+    expect(after.left).toBeCloseTo(anchor!.x, 1)
+    expect(after.overflow).toBe('auto')
     expect(after.left).toBeGreaterThanOrEqual(0)
     expect(after.right).toBeLessThanOrEqual(page.viewportSize().width)
     expect(after.top).toBeGreaterThanOrEqual(0)
@@ -203,11 +213,12 @@ describe.skipIf(harness === undefined || !existsSync(join(harness, 'packages/exp
 
     await page.keyboard.press('Escape')
     await page.setViewportSize({ width: 560, height: 800 })
-    const compact = await editor.evaluate(element => ({
-      right: element.getBoundingClientRect().right,
-      buttonRight: Array.from(element.querySelectorAll('button')).at(-1)?.getBoundingClientRect().right,
-    }))
-    expect(compact.buttonRight).toBeLessThanOrEqual(compact.right)
+    await page.waitForFunction(() => {
+      const editor = document.querySelector('[data-message-tools-edit-box]')
+      if (editor === null) return false
+      const button = Array.from(editor.querySelectorAll('button')).at(-1)
+      return button !== undefined && button.getBoundingClientRect().right <= editor.getBoundingClientRect().right
+    })
     expect(errors).toEqual([])
   }, 120_000)
 })

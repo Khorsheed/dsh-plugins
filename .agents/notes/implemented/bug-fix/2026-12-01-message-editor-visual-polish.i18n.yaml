@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-12-01-message-editor-visual-polish.md
-.agents/notes/implemented/bug-fix/2026-12-01-message-editor-visual-polish.md: 1fe691229c9fcabf9989b53958bb9eb5056d3fc2
-.agents/notes/implemented/bug-fix/2026-12-01-message-editor-visual-polish.zh.md: f3d7139e01d328848d184903b6bc5213b4c02bf5
+.agents/notes/implemented/bug-fix/2026-12-01-message-editor-visual-polish.md: 44b9889696b99dc2e11689fe81edb9ed765ab719
+.agents/notes/implemented/bug-fix/2026-12-01-message-editor-visual-polish.zh.md: 63b6f85eed969b3da3b10292015d05afe7c08be8
