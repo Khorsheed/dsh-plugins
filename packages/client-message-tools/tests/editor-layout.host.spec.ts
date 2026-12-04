@@ -168,6 +168,8 @@ describe.skipIf(harness === undefined || !existsSync(join(harness, 'packages/exp
     await trigger.click()
     const menu = page.getByRole('menu')
     await menu.waitFor()
+    await page.getByRole('menuitemradio', { name: 'DeepSeek-V4-Flash', exact: true }).click()
+    await trigger.click()
     await page.waitForFunction(() => {
       const menu = document.querySelector('[role="menu"]')
       const selected = menu?.querySelector('[data-current-model="true"]')

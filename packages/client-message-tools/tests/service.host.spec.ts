@@ -200,6 +200,41 @@ describe('MessageToolsService (real composition)', () => {
     expect(ctx.sessions.get(SESSION)!.snapshotEvents()).toHaveLength(before)
   })
 
+  it('editModel reads the containing step in the host\'s real event order, not a later step', async () => {
+    const { ctx, service } = await boot()
+    ctx.sessions.create(SESSION, { meta: {} })
+    const session = ctx.sessions.get(SESSION)!
+    session.append('turn/start', { turn: 1 })
+    session.append('step/start', { turn: 1, step: 1 })
+    const target = appendUser(ctx, 'native order')
+    appendHeader(ctx, { provider: 'moonshot', model: 'k3', effort: 'high' })
+    appendAssistant(ctx, 1, 1, 'first step', { provider: 'moonshot', model: 'k3' })
+    session.append('step/end', { turn: 1, step: 1 })
+    session.append('step/start', { turn: 1, step: 2 })
+    appendHeader(ctx, { provider: 'deepseek', model: 'v4', effort: 'low' })
+    appendAssistant(ctx, 1, 2, 'later step')
+    session.append('step/end', { turn: 1, step: 2 })
+    session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+
+    expect(await service.editModel({ sessionId: SESSION, targetSeq: target }))
+      .toEqual({ provider: 'moonshot', model: 'k3', reasoningEffort: 'high' })
+  })
+
+  it('editModel restores a failed single step whose request header follows the user message', async () => {
+    const { ctx, service } = await boot()
+    ctx.sessions.create(SESSION, { meta: {} })
+    const session = ctx.sessions.get(SESSION)!
+    session.append('turn/start', { turn: 1 })
+    session.append('step/start', { turn: 1, step: 1 })
+    const target = appendUser(ctx, 'failed native order')
+    appendHeader(ctx, { provider: 'kimi-coding', model: 'k3.1-pro' })
+    session.append('step/end', { turn: 1, step: 1 })
+    session.append('turn/end', { turn: 1, reason: { kind: 'error', error: { code: 'INVALID_REQUEST', message: 'provider rejected the request' } } })
+
+    expect(await service.editModel({ sessionId: SESSION, targetSeq: target }))
+      .toEqual({ provider: 'kimi-coding', model: 'k3.1-pro' })
+  })
+
   it('editModel reuses a matching unchanged header on a later turn', async () => {
     const { ctx, service } = await boot()
     ctx.sessions.create(SESSION, { meta: {} })

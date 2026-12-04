@@ -10,7 +10,7 @@ The message editor's model chip displayed the session's current `ModelDirectory`
 
 ## Decision
 
-The `messageTools.editModel` Remote reads the target message's actual native model evidence without changing the log. It examines the first model step after the target and before the next human message, pairing its assistant message with the applicable request header; a matching earlier header covers unchanged routes across turns, and a header inside a failed step still records the attempted route. Missing or contradictory evidence returns `null`, never the current default.
+The `messageTools.editModel` Remote reads the target message's actual native model evidence without changing the log. It examines the step that admitted the target: current hosts record `step/start` before the user message and its request, while older logs may place the message first. Only request and assistant evidence after the target inside that step counts, so a later step cannot steal the route. A matching earlier header covers unchanged routes across turns, and a header inside a failed step still records the attempted route. Missing or contradictory evidence returns `null`, never the current default.
 
 The editor holds the recovered route as a draft. Opening and cancelling do not mutate the session. Saving awaits the shared `ModelDirectory.select()` validation before the edit RPC, and a rejected selection blocks both replacement and regeneration. A `null` result renders no chip and performs no native selection write. External CLI rooms consequently keep their existing `routeEdit` dispatch and the member's current model configuration. The original model-chip decision in [the message-tools implementation note](../feature/2026-08-15-message-tools-edit-withdraw.md) is amended accordingly.
 
@@ -26,4 +26,4 @@ The editor holds the recovered route as a draft. Opening and cancelling do not m
 
 Native edits now default to the provider, model, and effort that actually handled the target message, including older and previously edited messages. The user can still choose another route, with the choice taking effect only on save. External CLI edits do not claim to restore the member's historical model; they use the member's current configuration, matching the room composer.
 
-The package's 14 test files and 246 tests cover per-message route recovery, unchanged headers, failed steps, no-evidence degradation, draft-only selection, save ordering, rejected selection, and external CLI behavior.
+The suite covers per-message route recovery in both legacy and real host event order, multi-step isolation, failed single steps, unchanged headers, no-evidence degradation, draft-only selection, save ordering, rejected selection, and external CLI behavior. The real failing session also resolves its attempted route through the same pure query.

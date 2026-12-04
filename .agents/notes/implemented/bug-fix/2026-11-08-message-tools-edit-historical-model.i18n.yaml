@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-11-08-message-tools-edit-historical-model.md
-.agents/notes/implemented/bug-fix/2026-11-08-message-tools-edit-historical-model.md: bda462d8bc8e10fb763a18aa74fc73911b62e59a
-.agents/notes/implemented/bug-fix/2026-11-08-message-tools-edit-historical-model.zh.md: e658905e9b7dc492ad454bbae78ea7ea2bcc999c
+.agents/notes/implemented/bug-fix/2026-11-08-message-tools-edit-historical-model.md: b2c7f06f45a180978afb78a28007b5e4c5bbafa5
+.agents/notes/implemented/bug-fix/2026-11-08-message-tools-edit-historical-model.zh.md: de15032a4111bf8417d1ab3e08e1c098fbd81e3e

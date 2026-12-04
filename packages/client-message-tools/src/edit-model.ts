@@ -1,7 +1,7 @@
 /**
  * Resolve the model route that actually answered one editable user message.
- * The first following model step is the evidence; later selections and later
- * human turns never rewrite that history.
+ * The step that admitted the message is the evidence; later selections and
+ * later human turns never rewrite that history.
  */
 import type { ModelSelection } from '@deepseek-ai/dsh-api-remotes/client'
 import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
@@ -22,10 +22,12 @@ function selectionOf(config: { provider: string; model: string; reasoningEffort?
 }
 
 /**
- * Read the route used by the first model step after an editable user message.
- * An unchanged request header is reused across steps, so a matching assistant
- * message also validates the latest earlier header. Without either that pair
- * or a header inside the step, there is no reliable native-model evidence.
+ * Read the route used by the step that admitted an editable user message.
+ * Current hosts log step/start before the message and its request; older logs
+ * may put the message first. An unchanged request header is reused across
+ * steps, so a matching assistant message also validates the latest earlier
+ * header. Without either that pair or a header after the message inside the
+ * step, there is no reliable native-model evidence.
  * @param events - complete session event log.
  * @param surfaceNodes - currently live append-surface event seqs.
  * @param targetSeq - user message being edited.
@@ -42,24 +44,35 @@ export function editModelSelection(
 
   let end = events.length
   let step: Extract<SessionEvent, { type: 'step/start' }> | undefined
-  for (let seq = targetSeq + 1; seq < events.length; seq++) {
+  for (let seq = targetSeq - 1; seq >= 0; seq--) {
     const event = events[seq]!
-    if (nextHumanMessage(event)) {
-      end = seq
-      break
-    }
     if (event.type === 'step/start') {
       step = event
       break
+    }
+    if (event.type === 'step/end' || event.type === 'turn/start' || event.type === 'turn/end' || nextHumanMessage(event)) break
+  }
+  if (step === undefined) {
+    for (let seq = targetSeq + 1; seq < events.length; seq++) {
+      const event = events[seq]!
+      if (nextHumanMessage(event)) {
+        end = seq
+        break
+      }
+      if (event.type === 'step/start') {
+        step = event
+        break
+      }
     }
   }
   if (step === undefined) return null
 
   let assistant: Extract<SessionEvent, { type: 'assistant/message' }> | undefined
   const localHeaders: Extract<SessionEvent, { type: 'request/header' }>[] = []
-  for (let seq = step.seq + 1; seq < end; seq++) {
+  const evidenceStart = step.seq < targetSeq ? targetSeq + 1 : step.seq + 1
+  for (let seq = evidenceStart; seq < end; seq++) {
     const event = events[seq]!
-    if (nextHumanMessage(event)) break
+    if (nextHumanMessage(event) || event.type === 'step/start') break
     if (event.type === 'step/end' && event.data.turn === step.data.turn && event.data.step === step.data.step) break
     if (event.type === 'assistant/message' && event.data.turn === step.data.turn && event.data.step === step.data.step) {
       assistant = event
