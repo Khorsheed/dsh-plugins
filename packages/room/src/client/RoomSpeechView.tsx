@@ -224,6 +224,7 @@ export function RoomSpeechView({ node, sessionId, roomStore, openSession, openDe
         {!grouped && <span className={css.name}>{data.member}</span>}
         {!grouped && member?.role !== undefined && <span className={css.role}>{member.role}</span>}
         {!grouped && provider !== undefined && provider !== '' && <span className={css.provider}>{provider}</span>}
+        {data.restoredFrom !== undefined && <span className={css.role}>{t('speech.restored')}</span>}
         {data.interrupted !== undefined && <span className={css.interrupted}>{t(data.interrupted === 'cancelled' ? 'speech.stopped' : 'speech.failed')}</span>}
       </div>
       <div className={clamped ? `${css.body} ${css.clamped}` : css.body}>

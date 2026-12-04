@@ -85,6 +85,8 @@ dsh plugin --profile web remove @khorsheed/dsh-room
 
 **模型体验。** 成员收到的第一条消息以一段房间简报开头——它的名字和公开职责、它自己的指令、房间目标、其他成员（只列公开职责）以及工具约定（`member_message` / `room_message`、`room_read`）；之后的消息只带此后的变化（指令改动、一行行房间变动），不再重发名册和目标，任何成员都看不到别人的指令。刻意不做黑板折叠——成员提示词从不消费房间的运行日志（speech/dispatch 事件只为 UI 投影与回放落日志）。面向模型的工具随会话 preset 授予到达，由本包的 `./tool` 行打标。
 
+**外部 CLI 房间的撤回恢复。** 成员回复记录在 `room/speech`，不是原生 `assistant/message`，因此 message-tools 单独恢复时只能放回用户气泡。现在它恢复用户消息后，room 会在恢复事件发布完成后追加对应回复的纯展示副本（宿主禁止在事件发布中重入追加）。副本保留成员身份与原文，携带 `restoredFrom` 和「已恢复」标记，不携带问题偏移与续跑语义；不会新增派发、执行、汇报或问题卡片。再次撤回、恢复会生成新的展示副本。
+
 **身份同名。** cordis 行 id `room`（`cordis.patch.yml`）= `clientBundle('@khorsheed/dsh-room')`（`tsdown.config.ts`）。导出：`.` 宿主服务、`/client`（插件 `apply`/`inject` 与 `RoomRemote` 类型）、`/tool` 按会话授予的模型工具行、`/types`、`/typert`、`/remote`。
 
 </details>

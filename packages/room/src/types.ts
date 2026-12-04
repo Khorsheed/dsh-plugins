@@ -307,6 +307,8 @@ export interface RoomSpeechEvent {
   readonly messageId?: string
   /** A round the member's CLI opened on its own for a background task's result: what it continues on. */
   readonly continues?: RoomRoundContinues
+  /** Presentation-only restore replay: the original speech seq, never a new run or report. */
+  readonly restoredFrom?: number
 }
 
 /** Observed execution metadata; separate from lifecycle edges to avoid restarting chat nodes. */

@@ -362,6 +362,14 @@ describe('RoomSpeechView', () => {
     expect(screen.getByText('1.2s')).toBeDefined()
   })
 
+  it('marks a presentation-only restored speech without changing its member identity', async () => {
+    await bench({ ...speech, restoredFrom: 4 })
+    expect(screen.getByText('ada')).toBeDefined()
+    expect(screen.getByText('kimi')).toBeDefined()
+    expect(screen.getByText('已恢复')).toBeDefined()
+    expect(screen.getByText('方案 A 如下')).toBeDefined()
+  })
+
   it('reads as a conversation entry: a member-color avatar beside one card holding header, body and actions', async () => {
     const { container } = await bench()
     const root = container.firstElementChild as HTMLElement

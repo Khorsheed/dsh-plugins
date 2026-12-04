@@ -18,6 +18,7 @@
  * @module @khorsheed/dsh-room
  */
 import { appendRoomEvent } from './append.ts'
+import { replayRestoredRoomSpeech } from './restore-replay.ts'
 import { roomEvents, roomEventOf } from './records.ts'
 import { planCommandContract } from './plan.ts'
 import { PlanService } from './plan-service.ts'
@@ -442,6 +443,9 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     // its own agent runs): a room is running while any member runs, and its
     // waiting question/approval cards are tracked for the browser.
     ctx.on('session/event', (session, event) => {
+      void replayRestoredRoomSpeech(session, event).then(async restored => {
+        if (restored > 0) await this.ctx.sessions.flush(session)
+      }).catch((error: unknown) => { this.ctx.logger.warn(`room: restored speech replay failed: ${String(error)}`) })
       this.observeActivity(session, roomEventOf(event))
       this.observeMemberExecution(session, roomEventOf(event))
     })
@@ -2676,7 +2680,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
     }
     if (!state.ok) throw new Error(`Room unavailable: ${state.error.code}`)
     const events = roomEvents(this.ctx.sessions.get(SessionId(sessionId)))
-    const recent = events.filter(event => event.type === 'room/speech').slice(-12).map(event => event.type === 'room/speech' ? { member: event.data.member, text: event.data.text.slice(0, 2000) } : null)
+    const recent = events.filter(event => event.type === 'room/speech' && event.data.restoredFrom === undefined).slice(-12).map(event => event.type === 'room/speech' ? { member: event.data.member, text: event.data.text.slice(0, 2000) } : null)
     return JSON.stringify({ planCommands: planCommandContract(), coordinator: coordinatorMember(state.value)?.name,
       state: { ...state.value, deliveries: state.value.deliveries?.slice(-30), jobs: state.value.jobs?.slice(0, 20), relays: state.value.relays.slice(-30) },
       providers: await this.listProviders({}), recent })

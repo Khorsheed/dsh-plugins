@@ -45,6 +45,8 @@ export interface RoomSpeechData {
   readonly messageId?: string
   /** A round the member's CLI opened on its own for a background task's result (the small 「后台任务完成后继续」 line). */
   readonly continues?: RoomRoundContinues
+  /** Original speech seq when this row is a presentation-only restore replay. */
+  readonly restoredFrom?: number
 }
 
 /** Chat node data of one member run row. */
@@ -326,6 +328,7 @@ export const roomSpeechDefinition: ConversationNodeDefinition<RoomSpeechData> = 
       ...event.data.runId === undefined ? {} : { runId: event.data.runId },
       ...event.data.messageId === undefined ? {} : { messageId: event.data.messageId },
       ...event.data.continues === undefined ? {} : { continues: event.data.continues },
+      ...event.data.restoredFrom === undefined ? {} : { restoredFrom: event.data.restoredFrom },
     }
   },
   update: context => context.state,

@@ -29,6 +29,7 @@ import { withRunEntry } from './run-entry-shim.ts'
 import { replay } from '../src/journal.ts'
 import { RESTART_CONTINUE_TEXT, autoContinueRounds, interruptedRounds } from '../src/restart-continue.ts'
 import { restartBanner } from '../src/client/restart-view.ts'
+import { roomSpeechRestoreEntries } from '../src/restore-replay.ts'
 import { loadEach } from '../src/startup-load.ts'
 
 /** A manually settled promise. */
@@ -1575,6 +1576,46 @@ describe('coordinator routing and durable deliveries', () => {
     expect(state.value.jobs![0]!.messages.map(entry => entry.text)).toEqual(['请让d s h', '请让dsh打声招呼'])
     expect(textOf(bench.facade.resume.mock.calls.at(-1)![3])).toContain('请让dsh打声招呼')
     expect(bench.agent!.followup).not.toHaveBeenCalled()
+  })
+
+  it('restores external coordinator speeches as display copies without dispatching or running them again', async () => {
+    const bench = await bootRoom()
+    const member = await preparedMember(bench)
+    await bench.service.setCoordinator({ sessionId: bench.sessionId, memberId: member.id!, expectedRevision: 0 })
+    const session = bench.ctx.sessions.get(bench.sessionId)!
+    const original = appendRoomEvent(session, 'user/message', createUserMessage({ content: [{ type: 'text', text: '@ada introduce yourself' }], source: { kind: 'user' } }), { surfaceOp: 'append' } as never)
+    const speech = appendRoomEvent(session, 'room/speech', {
+      member: 'ada', text: 'I am ada.', runId: 'run-1', childSessionId: SessionId('child-ada'), asks: [{ id: 'question-1', at: 4 }],
+    })
+    appendRoomEvent(session, 'user/message', createUserMessage({ content: [{ type: 'text', text: '(用户撤回了这条消息及其后的所有内容)' }], source: { kind: 'message-tools' } as never }),
+      { surfaceOp: { op: 'replace', startSeq: original.seq, endSeq: original.seq }, sourceEventSeqs: [original.seq] } as never)
+    const restored = appendRoomEvent(session, 'user/message', createUserMessage({ content: original.data.content, source: { kind: 'message-tools' } as never }),
+      { surfaceOp: 'append', sourceEventSeqs: [original.seq] } as never)
+    await tick()
+
+    let events = roomEvents(session)
+    expect(roomSpeechRestoreEntries(events, restored)).toHaveLength(1)
+    let copies = events.filter(event => event.type === 'room/speech' && event.data.restoredFrom !== undefined)
+    expect(copies).toHaveLength(1)
+    expect(copies[0]!.data).toMatchObject({ member: 'ada', text: 'I am ada.', restoredFrom: speech.seq, runId: 'run-1' })
+    expect(copies[0]!.data).not.toHaveProperty('asks')
+    expect(copies[0]!.data).not.toHaveProperty('continues')
+    expect(events.filter(event => event.type === 'room/dispatch')).toHaveLength(0)
+    expect(bench.facade.start).not.toHaveBeenCalled()
+    expect(bench.facade.resume).not.toHaveBeenCalled()
+    expect(bench.agent!.followup).not.toHaveBeenCalled()
+
+    appendRoomEvent(session, 'user/message', createUserMessage({ content: [{ type: 'text', text: '(用户撤回了这条消息及其后的所有内容)' }], source: { kind: 'message-tools' } as never }),
+      { surfaceOp: { op: 'replace', startSeq: restored.seq, endSeq: restored.seq }, sourceEventSeqs: [restored.seq] } as never)
+    appendRoomEvent(session, 'user/message', createUserMessage({ content: original.data.content, source: { kind: 'message-tools' } as never }),
+      { surfaceOp: 'append', sourceEventSeqs: [restored.seq] } as never)
+    await tick()
+    events = roomEvents(session)
+    copies = events.filter(event => event.type === 'room/speech' && event.data.restoredFrom !== undefined)
+    expect(copies).toHaveLength(2)
+    expect(copies[1]!.data).toMatchObject({ member: 'ada', text: 'I am ada.', restoredFrom: copies[0]!.seq })
+    expect(events.filter(event => event.type === 'room/dispatch')).toHaveLength(0)
+    expect(bench.facade.resume).not.toHaveBeenCalled()
   })
 
   it('a report reaching the room agent mid-turn joins that turn instead of waking a second one', async () => {

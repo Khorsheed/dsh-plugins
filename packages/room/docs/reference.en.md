@@ -85,6 +85,8 @@ Uninstalling removes the plugin's surfaces; persisted Room journals stay in thei
 
 **Model experience.** A member's first message opens with one room briefing — its name and public role, its private instructions, the goal, the other members by public role only, and the tool contract (`member_message` / `room_message`, `room_read`); later messages carry only what changed since (an instructions edit, one-line room changes), never the roster or the goal again, and no member ever sees another's instructions. There is deliberately no blackboard fold — member prompts never consume the room's running log (speech/dispatch events are journaled for UI projection and replay only). Model-facing tools arrive with the session's preset grant, tagged by the package's own `./tool` row.
 
+**Message-tools restore in an external-CLI room.** Member replies live in `room/speech`, not native `assistant/message` events, so message-tools alone can restore only the human bubble. When it restores one, room appends presentation-only copies of the replies that belonged to that message after the restore publication finishes (Session forbids reentrant append while an event is being published). The copies retain the member identity and original text, carry `restoredFrom` and a「Restored」badge, and omit question offsets and continuation semantics. They never create a dispatch, execution, report, or new question card; withdrawing and restoring again creates a fresh display copy.
+
 **Identity.** cordis row id `room` (`cordis.patch.yml`) = `clientBundle('@khorsheed/dsh-room')` (`tsdown.config.ts`). Exports: `.` host service, `/client` (plugin `apply`/`inject` plus the `RoomRemote` type), `/tool` the session-granted model tool row, `/types`, `/typert`, `/remote`.
 
 </details>
