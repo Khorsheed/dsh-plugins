@@ -13,6 +13,7 @@ import {
 } from '../src/browser-handoff.ts'
 import { fallbackCutoverId } from '../src/client/index.ts'
 import { prepareLaunchCutover, recordCutoverEvent, type LaunchSpec } from '../src/launch-spec.ts'
+import { processIdentity } from '../src/processes.ts'
 import { STATE_FILES } from '../src/state-files.ts'
 
 const cleanups: Array<() => void> = []
@@ -91,7 +92,8 @@ describe('browser handoff host bridge', () => {
     onTestFinished(() => ctx.fiber.dispose())
     await ctx.plugin(applyConnection).await()
     await ctx.plugin(WebServer, { host: '127.0.0.1', port: 0 }).await()
-    registerBrowserHandoff(ctx, stateDir())
+    const dir = stateDir()
+    registerBrowserHandoff(ctx, dir)
     await new Promise(resolve => { setImmediate(resolve) })
     const response = await post(ctx.webServer.getOrigin(), {
       version: 1, operation: 'ack', cutoverId: 'absent-cutover',
@@ -99,6 +101,44 @@ describe('browser handoff host bridge', () => {
     })
     expect(response.status).toBe(409)
     expect(await response.json()).toEqual({ state: 'stale' })
+
+    await ctx.plugin({
+      inject: ['connection', 'connection.authentication'],
+      apply(authenticationCtx: Context) {
+        authenticationCtx.connection.authentication.register({
+          authenticate(request) {
+            const cookie = request.headers instanceof Headers
+              ? request.headers.get('cookie')
+              : request.headers.cookie
+            if (cookie === 'dsh=valid') return authenticationCtx.connection.browserPeer
+          },
+        })
+      },
+    }).await()
+    const id = 'cutover-current-authentication'
+    const identity = processIdentity(process.pid)
+    expect(identity).not.toBeNull()
+    if (identity === null) throw new Error('missing test process identity')
+    prepare(dir, id)
+    recordCutoverEvent(dir, id, 'child-started', ['target', '1', String(process.pid), identity.startToken], 3000)
+    recordCutoverEvent(dir, id, 'transport', ['401'], 3001)
+    recordCutoverEvent(dir, id, 'launch-url', [], 3002)
+    recordCutoverEvent(dir, id, 'authenticated', ['200'], 3003)
+    recordCutoverEvent(dir, id, 'ownership-stable', [
+      'target', String(process.pid), identity.startToken, String(process.pid), identity.startToken, '3000', '0',
+    ], 3004)
+    recordCutoverEvent(dir, id, 'canary', ['pass'], 3005)
+    const acknowledgement = await post(ctx.webServer.getOrigin(), {
+      version: 1, operation: 'ack', cutoverId: id,
+      channel: 'fallback-tab', authentication: 'existing-cookie',
+    }, 'dsh=valid')
+    expect({
+      status: acknowledgement.status,
+      waiting: acknowledgement.headers.get('x-ankh-handoff-waiting'),
+    }).toEqual({ status: 204, waiting: null })
+    expect(readBrowserHandoffAcknowledgement(dir)).toMatchObject({
+      cutoverId: id, channel: 'fallback-tab', authentication: 'existing-cookie',
+    })
   })
 
   it('accepts Desktop origin-stripped loopback forwards without relaxing other origins', async () => {

@@ -667,6 +667,14 @@ export function createBrowserHandoffHandler(dependencies: BrowserHandoffDependen
 
 /** Register the optional Web-profile bridge; headless/TUI compositions simply never activate it. */
 export function registerBrowserHandoff(ctx: Context, stateDir: string): void {
+  let currentConnection: ConnectionSlice | undefined
+  ctx.inject(['connection', 'connection.authentication'], (connectionCtx) => {
+    const connection = connectionCtx.get('connection') as ConnectionSlice
+    currentConnection = connection
+    connectionCtx.effect(() => () => {
+      if (currentConnection === connection) currentConnection = undefined
+    })
+  })
   ctx.inject(['webServer'], (webCtx) => {
     let entryUrl: string | undefined
     webCtx.on('webserver/entry-url', (baseUrl: string, entries: readonly { label: string; url: string }[]) => {
@@ -682,7 +690,11 @@ export function registerBrowserHandoff(ctx: Context, stateDir: string): void {
     })
     const handler = createBrowserHandoffHandler({
       stateDir,
-      connectionProvider: () => webCtx.get('connection') as ConnectionSlice | undefined,
+      connectionProvider: () => {
+        if (currentConnection !== undefined) return currentConnection
+        const connection = webCtx.get('connection') as ConnectionSlice | undefined
+        return connection?.admit === undefined ? connection : undefined
+      },
       authenticatedUrl: (origin) => {
         if (entryUrl === undefined) return undefined
         const url = new URL(entryUrl)
