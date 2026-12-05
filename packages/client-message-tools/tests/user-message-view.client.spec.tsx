@@ -229,7 +229,7 @@ describe('UserMessageView images and extra blocks', () => {
     const node = userNode([{ type: 'text', text: '看图' }, { type: 'image', attachment }])
     render(<UserMessageView {...props({ node, renderFactorySlot })} />)
     expect(screen.getByText('看图')).toBeTruthy()
-    expect(renderFactorySlot).toHaveBeenCalledWith('conversation.images.content', { images: [{ attachment }], loadImage, align: 'end' })
+    expect(renderFactorySlot).toHaveBeenCalledWith('conversation.images.content', { images: [{ attachment }], loadImage, align: 'end', compact: false })
     expect(await screen.findByRole('img', { name: 'photo.png' })).toBeTruthy()
   })
 
@@ -238,7 +238,7 @@ describe('UserMessageView images and extra blocks', () => {
     const renderFactorySlot = vi.fn(() => null)
     const node = userNode([{ type: 'image', attachment }])
     render(<UserMessageView {...props({ node, renderMessageImages, renderFactorySlot })} />)
-    expect(renderMessageImages).toHaveBeenCalledWith({ images: [{ attachment }], align: 'end' })
+    expect(renderMessageImages).toHaveBeenCalledWith({ images: [{ attachment }], align: 'end', compact: false })
     expect(renderFactorySlot).not.toHaveBeenCalled()
     expect(await screen.findByRole('img', { name: 'photo.png' })).toBeTruthy()
   })
@@ -248,6 +248,25 @@ describe('UserMessageView images and extra blocks', () => {
     render(<UserMessageView {...props({ node, renderFactorySlot: vi.fn((_n: string, input: { images: readonly { attachment?: { name?: string } }[] }) => galleryStub(input)) })} />)
     expect(await screen.findByRole('img')).toBeTruthy()
     expect(screen.queryByRole('button', { name: /附加内容块/ })).toBeNull()
+  })
+
+  it('renders file blocks as file cards in attachment order, not JSON fallbacks', async () => {
+    const file = { attachmentId: 'f1', name: 'notes.txt', bytes: 23 }
+    const node = userNode([
+      { type: 'file', attachment: file },
+      { type: 'image', attachment },
+      { type: 'text', text: '看图' },
+    ])
+    const renderFactorySlot = vi.fn((_name: string, input: { images: readonly { attachment?: { name?: string } }[] }) => galleryStub(input))
+    const { container } = render(<UserMessageView {...props({ node, renderFactorySlot })} />)
+    expect(screen.getByTitle('notes.txt')).toBeTruthy()
+    expect(screen.getByText(/TXT/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /附加内容块/ })).toBeNull()
+    expect(container.querySelector('[data-message-attachments]')?.firstElementChild?.getAttribute('title')).toBe('notes.txt')
+    expect(renderFactorySlot).toHaveBeenCalledWith('conversation.images.content', {
+      images: [{ attachment }], loadImage, align: 'end', compact: true,
+    })
+    expect(await screen.findByRole('img', { name: 'photo.png' })).toBeTruthy()
   })
 
   it('renders leftover blocks as collapsible JSON, capped with the truncation footer', () => {
