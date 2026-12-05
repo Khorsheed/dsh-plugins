@@ -264,7 +264,7 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
     const image = await handwritingImage(entry.handwriting)
     void p.bindTarget(resourceId === undefined ? { projectId } : { projectId, resourceId })
     const file = new File([image.blob], `${quizId}-${question.id}-r${entry.revision}.png`, { type: 'image/png' })
-    const sent = p.sendPhoto(file, t('prime.reviewHandwriting', {
+    const sent = await p.sendPhoto(file, t('prime.reviewHandwriting', {
       quiz: quizId,
       question: question.id,
       revision: String(entry.revision),
@@ -329,7 +329,7 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
     try {
       const image = await handwritingPaperImage(entries)
       void p.bindTarget(resourceId === undefined ? { projectId } : { projectId, resourceId })
-      const sent = p.sendPhoto(new File([image.blob], `${quiz.id}-paper.png`, { type: 'image/png' }), t('prime.reviewPaper', { quiz: quiz.id, answers: lines.join('\n') }))
+      const sent = await p.sendPhoto(new File([image.blob], `${quiz.id}-paper.png`, { type: 'image/png' }), t('prime.reviewPaper', { quiz: quiz.id, answers: lines.join('\n') }))
       setNotice(sent ? t('quiz.paperSent') : t('notice.noConversation'))
       if (sent) {
         saveQuizDraft(quiz.id, { answers, drafts, handwritings, handedOver: true, at: new Date().toISOString() })

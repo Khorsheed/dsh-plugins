@@ -25,7 +25,7 @@ M1 的图书馆（[M1 note](2026-10-06-library-learning-mode-m01.zh.md)）假设
 
 浏览器半是一条路由栈（`client/store.ts`），覆盖 今日 → 项目 → 书 → 这一节 → 知识卡片 → 章节考 → 结算 → 复习，基于 `ui-panel-kit`（`PanelRoot`、`PanelHeader`、`UnderlineTabs`、`ChipRow`、`ListRow`），桌面侧栏与手机全屏共用一套界面（docs/panel-design.md；`pnpm check:panels` 无错误）。各视图经小 `useLoad` 钩子按 store 的 `rev` 读宿主。侧栏不替模型干活：加书、（重新）排路线、出题、判开放题都在 `bindTarget` 之后填进绑定会话的输入框（`primeConversation`）。选择与填空在侧栏判（`client/judge.ts`）；没有开放题的一次作答直接经 `putAttempt`（`by: 'self'`）落账，否则整次作答交给教练，保证一次作答一条记录。样例页（`examples/sidebar`，端口 8877，内存数据）用于截图自查。
 
-照片刻意经过会话（M2c）：这一节的「拍照记重点」选图或拍照后，以学习者本人的消息把照片连同记录请求发进会话（`sendPhoto`：结构探测 ui-conversation 的 `createDrafts` 与输入门面的 `addAttachments` / `submit`），聊天里看得到发了什么、教练怎么认的，学习者就地纠正。侧栏随后轮询直到新页落盘（最多两分钟）。每页把拿不准的标记列成一点即发的小块，并有「补一个漏掉的词」输入框，二者都同样以一条短消息发出（`sendMessage`）。否决了插件后台直调视觉模型：识别过程会从聊天里消失，还要自管模型路由。
+照片刻意经过会话（M2c）：这一节的「拍照记重点」选图或拍照后，以学习者本人的消息把照片连同记录请求发进会话（`sendPhoto`：结构探测 ui-conversation 的 `createDrafts` 与 `ConversationController.sendSession`，只传新建附件 id，输入框原有文字和附件保持不动），聊天里看得到发了什么、教练怎么认的，学习者就地纠正。侧栏随后轮询直到新页落盘（最多两分钟）。每页把拿不准的标记列成一点即发的小块，并有「补一个漏掉的词」输入框，二者都同样以一条短消息发出（`sendMessage`）。否决了插件后台直调视觉模型：识别过程会从聊天里消失，还要自管模型路由。
 
 会话头部有一枚图书馆芯片（M3，`client/bind/BindChip.tsx`，槽 `conversation.session.header.actions`，order 50，排在 canvas 的 40 之后）：显示「学习 · 书或项目」，菜单列出每个项目及其书，可解除绑定。只在会话持有 library 工具时出现——`LibraryTabVisibility.grants`，判据的严格一半（清单未答复即为否，不同于 fail-open 的 tab）——并每隔几秒重读绑定，因为教练也会绑定。聊天来源的 `cards.recorded` 事件带上记录它的 `session`；侧栏轮询最近记录，为本会话新记下的条目弹出「已记下：…　撤销」，撤销以事件里的 ids 与时间调用 `undoCards`。
 

@@ -28,6 +28,7 @@ import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { ClientRemote } from '@deepseek-ai/dsh-api-gateway/client'
 import libraryRemote from '@khorsheed/dsh-library/remote'
 import { followRemote } from './remote-follow.ts'
+import { sendConversationPhoto, type PhotoConversation } from './send-photo.ts'
 import { watchSpeechRemote } from '@khorsheed/dsh-client-ui-voice-input/src/speech.ts'
 import type { LibraryPaneInjected } from './contract.ts'
 import type { LibraryNavParams } from '../nav-line.ts'
@@ -79,14 +80,7 @@ function mainSessionId(list: SessionListState): SessionId | undefined {
 interface ConversationInput {
   readonly state: { getSnapshot(): { draft: string } }
   setDraft(value: string): void
-  addAttachments?(ids: readonly unknown[]): boolean
   submit?(mode?: 'queue'): void
-}
-
-/** The slice of ui-conversation's service that turns a picked file into a draft attachment (structural). */
-interface ConversationDrafts {
-  createDrafts?(sessionId: SessionId, files: readonly File[]): readonly { id: unknown }[]
-  releaseDraftAttachments?(drafts: readonly { id: unknown }[]): void
 }
 
 /**
@@ -244,24 +238,12 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       input.submit('queue')
       return true
     },
-    sendPhoto: (file, text) => {
-      const input = inputFor(sessionId)
-      const conversation = ctx.get('sessions')?.scope(sessionId)?.get('conversation') as ConversationDrafts | undefined
-      if (input?.submit === undefined || input.addAttachments === undefined || conversation?.createDrafts === undefined) return false
-      try {
-        const drafts = conversation.createDrafts(sessionId, [file])
-        input.setDraft(text)
-        if (!input.addAttachments(drafts.map(draft => draft.id))) {
-          conversation.releaseDraftAttachments?.(drafts)
-          return false
-        }
-        input.submit('queue')
-        // Handed to the coach: the page it records may follow at once.
-        releaseInteraction()
-        return true
-      } catch {
-        return false
-      }
+    sendPhoto: async (file, text) => {
+      const sessions = ctx.get('sessions')
+      const conversation = sessions?.scope(sessionId)?.get('conversation') as PhotoConversation | undefined
+      const sent = await sendConversationPhoto(conversation, sessions?.binding(sessionId)?.session, sessionId, file, text)
+      if (sent) releaseInteraction()
+      return sent
     },
     primeConversation: text => {
       const input = inputFor(sessionId)

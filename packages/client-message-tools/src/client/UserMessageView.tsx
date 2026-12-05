@@ -7,8 +7,9 @@
  * 「已编辑」/「已恢复」labels. Attached images render through the host's
  * gallery surface (see message-images.ts): the pre-0.2.1 `renderMessageImages`
  * owner prop when the host still passes it, otherwise the root-scoped
- * `conversation.images.content` factory. User messages inside a withdrawn
- * span render nothing; the withdrawal divider marks the spot. A long message
+ * `conversation.images.content` factory. File attachments use the official
+ * file-card layout in the same ordered attachment row. User messages inside a
+ * withdrawn span render nothing; the withdrawal divider marks the spot. A long message
  * folds behind a fade; a small chevron seated in the bubble's bottom-right
  * corner expands / collapses it (see fold.ts).
  */
@@ -16,7 +17,7 @@ import { Fragment, memo, useEffect, useRef, useState, type ReactNode } from 'rea
 import { shallowEqual } from '@deepseek-ai/dsh-client-store'
 import type { UserMessageNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { ModelSelection } from '@deepseek-ai/dsh-api-remotes/client'
-import { Button, JsonBlock, RiskConfirmation, Tooltip, writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, fileExtension, FileTypeIcon, fileSizeText, JsonBlock, RiskConfirmation, Tooltip, writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
 import { IconCheckOutlineMedium, IconChevronDownOutlineMedium, IconCopyOutlineMedium, IconEditOutlineMedium } from './icons.tsx'
 import { IconUndoOutlineMedium } from './icons-local.tsx'
 import { foldHiddenRanges, isSeqHidden } from './withdrawn-node.ts'
@@ -30,29 +31,35 @@ import css from './UserMessageView.module.css'
 
 type Translate = UserMessageViewProps['t']
 type UserImage = Extract<UserMessageNode['content'][number], { type: 'image' }>
+type UserFile = Extract<UserMessageNode['content'][number], { type: 'file' }>
+type UserAttachment =
+  | { type: 'image'; image: { attachment: UserImage['attachment'] } }
+  | { type: 'file'; file: UserFile['attachment'] }
 
 /** Selector identity kept module-level so uSES memoization holds. */
 function selectHiddenRanges(chat: ChatSlice): number[] {
   return foldHiddenRanges(chat.nodes.values())
 }
 
-/** Split user content into joined text, images, and leftover blocks. */
+/** Split user content into joined text, ordered attachments, and leftover blocks. */
 function contentParts(content: readonly unknown[]): {
   text: string
-  images: { attachment: UserImage['attachment'] }[]
+  attachments: UserAttachment[]
   rest: unknown[]
 } {
   const texts: string[] = []
-  const images: { attachment: UserImage['attachment'] }[] = []
+  const attachments: UserAttachment[] = []
   const rest: unknown[] = []
   for (const block of content) {
     const b = block as { type?: string; text?: string; attachment?: unknown }
     if (b.type === 'text' && typeof b.text === 'string') texts.push(b.text)
     else if (b.type === 'image' && b.attachment !== undefined) {
-      images.push({ attachment: (b as UserImage).attachment })
+      attachments.push({ type: 'image', image: { attachment: (b as UserImage).attachment } })
+    } else if (b.type === 'file' && b.attachment !== undefined) {
+      attachments.push({ type: 'file', file: (b as UserFile).attachment })
     } else rest.push(block)
   }
-  return { text: texts.join(''), images, rest }
+  return { text: texts.join(''), attachments, rest }
 }
 
 /** The host's canonical session mention, `@[title](dsh-session:…)` (the @ menu's session chip, sent as text). */
@@ -253,7 +260,7 @@ export const UserMessageView = memo(function UserMessageView({
   const data = node.data
   if (isSeqHidden(ranges, data.seq)) return null
 
-  const { text, images, rest } = contentParts(data.content)
+  const { text, attachments, rest } = contentParts(data.content)
   const truncated = (total: number): string => t('json.truncated', { total })
   const showBubble = text !== '' || rest.length > 0
   const collapsible = foldable(text)
@@ -328,7 +335,30 @@ export const UserMessageView = memo(function UserMessageView({
         {node.kind === 'message-tools-restored' && (
           <div className={css.editedLabel}>{t('withdrawn.restored')}</div>
         )}
-        {images.length > 0 ? renderImageGallery(renderMessageImages, renderFactorySlot, loadImage, { images, align: 'end' }) : null}
+        {attachments.length > 0 && (
+          <div className={css.attachmentRow} data-message-attachments>
+            {attachments.map((attachment, index) => attachment.type === 'image'
+              ? (
+                <Fragment key={`image:${index}`}>
+                  {renderImageGallery(renderMessageImages, renderFactorySlot, loadImage, {
+                    images: [attachment.image], align: 'end', compact: attachments.length > 1,
+                  })}
+                </Fragment>
+              )
+              : (
+                <span key={`file:${index}`} className={css.fileCard} title={attachment.file.name}>
+                  <FileTypeIcon path={attachment.file.name} className={css.fileIcon} />
+                  <span className={css.fileContent}>
+                    <span className={css.fileName}>{attachment.file.name}</span>
+                    <span className={css.fileMeta}>
+                      {[fileExtension(attachment.file.name).toUpperCase().slice(0, 8), fileSizeText(attachment.file.bytes)]
+                        .filter(Boolean).join(' ')}
+                    </span>
+                  </span>
+                </span>
+              ))}
+          </div>
+        )}
         {showBubble && (
           <div className={clamped ? `${css.bubble} ${css.clamped}` : css.bubble}>
             {userTextAvailable()

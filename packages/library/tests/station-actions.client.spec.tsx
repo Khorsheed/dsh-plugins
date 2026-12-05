@@ -103,7 +103,7 @@ describe('station learning and quiz actions', () => {
   it('collects an optional focus and sends a chosen photo to the empty station', async () => {
     const { p: base } = face()
     const next = node('limits', '极限')
-    const sendPhoto = vi.fn(() => true)
+    const sendPhoto = vi.fn(async () => true)
     const p = {
       ...base, getProject: () => ok({ ok: true, project: { name: '数学' }, resources: [RESOURCE] }),
       getRoadmap: () => ok({ roadmap: roadmap([next]) }), listCards: () => ok({ cards: [], total: 0 }),
