@@ -28,10 +28,12 @@ import { MathText, splitBareMath, splitMath, Tex } from '../math.tsx'
 import { Highlight, outcome, StateLine, useLoad, value, type ViewProps } from '../ui.tsx'
 import { IconCheckOutlineMedium } from '../icons.tsx'
 import { IconChatOutlineMedium, IconFlagOutlineMedium } from '../icons-local.tsx'
+import { BUSY_MS, markInteraction } from '@khorsheed/dsh-client-ui-agent-nav/src/client/follow.ts'
 import css from '../LibraryPane.module.css'
 
 /** How many unsubmitted question numbers the 交卷 hint lists before it trails off. */
 const PENDING_SHOWN = 6
+const ANSWERING_MARK_MS = BUSY_MS / 2
 
 /** One question's state in the sitting. */
 interface Answered {
@@ -155,6 +157,12 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
       ...(assessment.type === 'quiz' && assessment.scope.nodeId !== undefined && latest.ratio >= loaded.data.passRatio ? { completed: assessment.scope.nodeId } : {}),
     }
   }, [initialDraft, loaded.data, assessment, quizId, attempts])
+  useEffect(() => {
+    if (quiz === undefined || handedOver || settledResult !== undefined) return
+    markInteraction()
+    const timer = window.setInterval(() => { markInteraction() }, ANSWERING_MARK_MS)
+    return () => { window.clearInterval(timer) }
+  }, [quiz?.id, handedOver, settledResult])
   const total = quiz?.questions.length ?? 0
   const done = quiz === undefined ? 0 : quiz.questions.filter(item => answers[item.id] !== undefined).length
   // The questions still holding 交卷 back, by paper number. 交卷 stays clickable: pressing it early lands on the first of
@@ -271,6 +279,7 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
       number: String((quiz?.questions.findIndex(candidate => candidate.id === question.id) ?? 0) + 1),
       prompt: question.prompt,
     }))
+    if (!handedOver) markInteraction()
     setNotice(sent ? t('quiz.reviewSent') : t('notice.noConversation'))
   }
 
@@ -309,7 +318,9 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
         answer: question.answer,
         verdict: entry.pass === true ? t('quiz.explainRight') : entry.pass === false ? t('quiz.explainWrong') : t('quiz.explainOpen'),
       })
-    return p.primeConversation(text.replace(/\n\n+/g, '\n'))
+    const primed = p.primeConversation(text.replace(/\n\n+/g, '\n'))
+    if (primed && !handedOver) markInteraction()
+    return primed
   }
 
   const reviewPaper = async (): Promise<void> => {

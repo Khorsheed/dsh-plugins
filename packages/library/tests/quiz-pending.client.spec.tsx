@@ -16,6 +16,7 @@ import type { ViewProps } from '../src/client/ui.tsx'
 import type { LibraryAnswer, LibraryAssessment, LibraryAttempt, LibraryQuizQuestion, LibraryRetakeProgress, LibrarySitting, RoadmapNode } from '../src/types.ts'
 import { normalizeHandwritingDocument } from '@khorsheed/dsh-client-ui-handwriting/src/model.ts'
 import { HANDWRITING_PREFERENCES_KEY, saveHandwritingPreferences } from '@khorsheed/dsh-client-ui-handwriting/src/preferences.ts'
+import { BUSY_MS, decideFollow, navRegistry, releaseInteraction } from '@khorsheed/dsh-client-ui-agent-nav/src/client/follow.ts'
 
 vi.mock('@khorsheed/dsh-client-ui-handwriting/src/render.ts', async importOriginal => ({
   ...await importOriginal<typeof import('@khorsheed/dsh-client-ui-handwriting/src/render.ts')>(),
@@ -39,7 +40,7 @@ const QUESTIONS = [
 
 function mount(questions: readonly LibraryQuizQuestion[] = QUESTIONS, options: { attempts?: LibraryAttempt[]; sitting?: LibrarySitting; quizId?: string } = {}) {
   const quizId = options.quizId ?? 'quiz-1'
-  const primeConversation = vi.fn(() => true)
+  const primeConversation = vi.fn(() => { releaseInteraction(); return true })
   const actions = { pop: vi.fn(), replace: vi.fn() }
   const savePhoto = vi.fn(() => ok({ attachment: { attachmentId: 'att_answer', mediaType: 'image/png', bytes: 3, width: 960, height: 600 } }))
   const sendPhoto = vi.fn(async () => true)
@@ -95,9 +96,61 @@ function mountTab(attempts: LibraryAttempt[] = [], sitting?: LibrarySitting, ret
 
 beforeEach(() => {
   localStorage.clear()
+  navRegistry().lastInteraction = undefined
   Element.prototype.scrollIntoView = vi.fn()
 })
 afterEach(() => { cleanup() })
+
+describe('QuizView automatic navigation guard', () => {
+  const follow = () => {
+    const lastInteraction = navRegistry().lastInteraction
+    return decideFollow({
+      live: true, onScreen: true, narrow: false, seen: false, turnFollowed: false,
+      idleMs: lastInteraction === undefined ? undefined : Date.now() - lastInteraction,
+    })
+  }
+
+  it('keeps an unfinished paper busy beyond the idle window, until the learner leaves it', async () => {
+    vi.useFakeTimers()
+    try {
+      const view = mount()
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      expect(screen.getByText('q1 的题干')).toBeTruthy()
+      await act(async () => { await vi.advanceTimersByTimeAsync(BUSY_MS + 1_000) })
+      expect(follow()).toEqual({ decision: 'badge', reason: 'busy' })
+      view.unmount()
+      await act(async () => { await vi.advanceTimersByTimeAsync(BUSY_MS) })
+      expect(follow()).toEqual({ decision: 'follow', reason: 'watched' })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps the guard when asking about one question releases the ordinary interaction mark', async () => {
+    const { primeConversation } = mount()
+    await screen.findByText('q1 的题干')
+    fireEvent.click(screen.getAllByRole('button', { name: '讲讲思路' })[0]!)
+    expect(primeConversation).toHaveBeenCalledOnce()
+    expect(follow()).toEqual({ decision: 'badge', reason: 'busy' })
+  })
+
+  it('releases the guard after handing the whole paper to the coach', async () => {
+    mount([QUESTIONS[1]!])
+    await screen.findByText('q2 的题干')
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '推导过程' } })
+    fireEvent.click(screen.getByRole('button', { name: '提交', exact: true }))
+    await screen.findByText('改答案')
+    fireEvent.click(screen.getByRole('button', { name: '交卷', exact: true }))
+    await screen.findByText('已交给教练判')
+    vi.useFakeTimers()
+    try {
+      await act(async () => { await vi.advanceTimersByTimeAsync(BUSY_MS + 1_000) })
+      expect(follow()).toEqual({ decision: 'follow', reason: 'watched' })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
 
 describe('QuizView 交卷 with questions still unsubmitted', () => {
   it('stays quiet until 交卷 is pressed, then jumps to the first, lists the numbers and marks the cards', async () => {
