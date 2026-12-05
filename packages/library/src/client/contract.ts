@@ -113,8 +113,8 @@ export interface LibraryPaneInjected {
    * theirs). False when the session has no input or is busy admitting.
    */
   sendMessage: (text: string) => boolean
-  /** Send a photo with a message in the session for the learner (the 拍照 gesture). */
-  sendPhoto: (file: File, text: string) => boolean
+  /** Send only this photo and prompt, preserving the composer's existing draft; resolves to host acceptance. */
+  sendPhoto: (file: File, text: string) => Promise<boolean>
 }
 
 /** Full props of the library pane: the seat's session + store + locale + face. */

@@ -303,7 +303,7 @@ const face = {
   boundTarget: () => ok(null), bindTarget: () => done({ binding: null }),
   primeConversation: () => true,
   sendMessage: () => true,
-  sendPhoto: () => true,
+  sendPhoto: async () => true,
 }
 
 const route = params.get('route')

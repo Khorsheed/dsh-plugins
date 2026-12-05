@@ -31,10 +31,10 @@ export function StationRecords({ p, projectId, resourceId, node, onPrime }: View
   const uncertain = materials.reduce((sum, page) => sum + page.marks.filter(mark => mark.uncertain).length, 0)
   const empty = cards.data?.total === 0
   const closeAdd = () => { setAdding(false); setFile(undefined); setFocus('') }
-  const sendPhoto = () => {
+  const sendPhoto = async (): Promise<void> => {
     if (!file) return
     const request = t('prime.photo', { title: node.title, project: projectId, resource: resourceId, node: node.id, focus: focus.trim() || t('cards.photoDefault') })
-    const sent = p.sendPhoto(file, request)
+    const sent = await p.sendPhoto(file, request)
     setNotice(t(sent ? 'node.photoSent' : 'notice.noConversation'))
     if (sent) closeAdd()
   }

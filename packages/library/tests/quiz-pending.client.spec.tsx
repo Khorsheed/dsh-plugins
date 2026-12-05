@@ -42,7 +42,7 @@ function mount(questions: readonly LibraryQuizQuestion[] = QUESTIONS, options: {
   const primeConversation = vi.fn(() => true)
   const actions = { pop: vi.fn(), replace: vi.fn() }
   const savePhoto = vi.fn(() => ok({ attachment: { attachmentId: 'att_answer', mediaType: 'image/png', bytes: 3, width: 960, height: 600 } }))
-  const sendPhoto = vi.fn(() => true)
+  const sendPhoto = vi.fn(async () => true)
   const saveSittingAnswer = vi.fn((_projectId: string, _quizId: string, questionId: string, _content: LibraryAnswer['content'], _signal: AbortSignal) =>
     ok({ revision: (options.sitting?.answers[questionId]?.revision ?? 0) + 1, submittedAt: '2026-01-02T00:00:00.000Z' }))
   const result = {
