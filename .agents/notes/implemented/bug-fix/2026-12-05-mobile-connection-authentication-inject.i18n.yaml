@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record: the git blob hash of each side as of the
+# last confirmed-consistent state. Both languages carry equal authority; after
+# editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-12-05-mobile-connection-authentication-inject.md
+.agents/notes/implemented/bug-fix/2026-12-05-mobile-connection-authentication-inject.md: 1c46372754fb66400c233064c4406e42a0f051ec
+.agents/notes/implemented/bug-fix/2026-12-05-mobile-connection-authentication-inject.zh.md: 8124348588b5c4ce2308e61869045ab8875e0b3f

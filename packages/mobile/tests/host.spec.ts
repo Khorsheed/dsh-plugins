@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { HostConnectionService } from '@deepseek-ai/dsh-client-connection/src/rpc-host'
 import { ConnectionAuthentication } from '@deepseek-ai/dsh-client-connection/src/authentication'
 import * as mobile from '../src/index.ts'
+import { connectInfo } from '../src/connect.ts'
 import { CONNECT_PATH, DIRECTORY_PATH, HANDSHAKE_PATH, TUNNEL_PATH } from '../src/protocol.ts'
 
 describe('mobile plugin on the official Connection registry', () => {
@@ -41,6 +42,18 @@ describe('mobile plugin on the official Connection registry', () => {
     await new Promise(resolve => setTimeout(resolve, 0))
     expect((await carrier.fetch(new Request(`http://localhost${HANDSHAKE_PATH}`), peer)).status).toBe(200)
     await again.dispose()
+    await connectionFiber.dispose()
+  })
+  it('checks a configured public origin through current Connection admission', async () => {
+    const ctx = new Context()
+    const connectionFiber = ctx.plugin(c => {
+      new ConnectionAuthentication(c)
+      new HostConnectionService(c, ['phone.example.test'])
+    })
+    await connectionFiber.await()
+    const connection = ctx.get('connection') as HostConnectionService
+    expect(connectInfo(connection, 'https://phone.example.test')).toEqual({ state: 'ready', origin: 'https://phone.example.test' })
+    expect(connectInfo(connection, 'https://other.example.test')).toEqual({ state: 'untrusted-origin', origin: 'https://other.example.test' })
     await connectionFiber.dispose()
   })
   it('does not require a web carrier or any community plugin to load', async () => {

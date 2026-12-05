@@ -27,7 +27,7 @@ export function apply(ctx: Context, config: { publicOrigin?: string; cloudflared
     cloudflaredPath: config.cloudflaredPath,
   })
   ctx.effect(() => () => tunnel.dispose())
-  ctx.inject(['connection'], (web) => {
+  ctx.inject(['connection', 'connection.authentication'], (web) => {
     web.connection.fetch.register({ path: CONNECT_PATH, methods: ['GET', 'POST'], requestBody: 'buffered',
       fetch: connectResponse(web.connection, () => tunnel.managedOrigin() ?? config.publicOrigin ?? process.env.DSH_MOBILE_PUBLIC_ORIGIN, origin => officialLoginUrl(web, origin)) })
     web.connection.fetch.register({ path: TUNNEL_PATH, methods: ['GET', 'POST'], requestBody: 'buffered', fetch: tunnelResponse(tunnel) })
