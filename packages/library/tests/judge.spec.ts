@@ -39,6 +39,17 @@ describe('fillMatches', () => {
     expect(fillMatches('x \\le 2', 'x ≤ 2')).toBe(true)
     expect(fillMatches('\\sqrt{4}', '√2')).toBe(false)
   })
+
+  it('accepts single-token LaTeX arguments as well as braced arguments', () => {
+    expect(fillMatches('\\frac{1}{1+x^2}', '$\\dfrac1{1+x^2}$')).toBe(true)
+    expect(fillMatches('\\frac12', '0.5')).toBe(true)
+    expect(fillMatches('\\frac{1}2', '1/2')).toBe(true)
+    expect(fillMatches('\\frac\\pi2', 'π/2')).toBe(true)
+    expect(fillMatches('\\frac\\alpha\\beta', 'α/β')).toBe(true)
+    expect(fillMatches('\\sqrt2', '√2')).toBe(true)
+    expect(fillMatches('\\frac{\\sqrt3}{2}', '√3/2')).toBe(true)
+    expect(fillMatches('\\frac13', '1/2')).toBe(false)
+  })
 })
 
 describe('spellMatches', () => {

@@ -19,15 +19,25 @@ const MATH_COMMANDS: Readonly<Record<string, string>> = {
   pi: 'π', alpha: 'α', beta: 'β', gamma: 'γ', theta: 'θ', lambda: 'λ', mu: 'μ', sigma: 'σ', phi: 'φ', omega: 'ω',
 }
 
-/** Fold LaTeX notation onto its plain reading: $…$ delimiters, \sqrt / \frac, known commands, braces, \!/\, spacing. */
+function isMathAtom(text: string): boolean {
+  return /^[\w.π√]+$/.test(text) || /^\\[a-zA-Z]+$/.test(text)
+}
+
+/** Fold LaTeX notation onto its plain reading: $…$ delimiters, \sqrt / \frac with braced or single-token arguments, known commands, braces, \!/\, spacing. */
 function mathFold(text: string): string {
   let folded = text.replace(/\$+/g, '').replace(/\\left|\\right/g, '')
   // Innermost first, so \frac{\sqrt{3}}{2} reads as √3/2.
   for (let pass = 0; pass < 4; pass += 1) {
     folded = folded
-      .replace(/\\sqrt\s*\{([^{}]*)\}/g, (_raw, body: string) => /^[\w.π]+$/.test(body) ? `√${body}` : `√(${body})`)
-      .replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, (_raw, top: string, bottom: string) =>
-        `${/^[\w.π√]+$/.test(top) ? top : `(${top})`}/${/^[\w.π√]+$/.test(bottom) ? bottom : `(${bottom})`}`)
+      .replace(/\\sqrt\s*(?:\{([^{}]*)\}|(\\[a-zA-Z]+|[\w.π]))/g, (_raw, braced: string | undefined, token: string | undefined) => {
+        const body = braced ?? token ?? ''
+        return isMathAtom(body) ? `√${body}` : `√(${body})`
+      })
+      .replace(/\\[dt]?frac\s*(?:\{([^{}]*)\}|(\\[a-zA-Z]+|[\w.π]))\s*(?:\{([^{}]*)\}|(\\[a-zA-Z]+|[\w.π]))/g, (_raw, topBraced: string | undefined, topToken: string | undefined, bottomBraced: string | undefined, bottomToken: string | undefined) => {
+        const top = topBraced ?? topToken ?? ''
+        const bottom = bottomBraced ?? bottomToken ?? ''
+        return `${isMathAtom(top) ? top : `(${top})`}/${isMathAtom(bottom) ? bottom : `(${bottom})`}`
+      })
   }
   return folded
     .replace(/\\([a-zA-Z]+)/g, (_raw, cmd: string) => MATH_COMMANDS[cmd] ?? cmd)
