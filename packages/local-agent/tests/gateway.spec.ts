@@ -341,7 +341,7 @@ describe('LocalAgentGateway member channel', () => {
     const result = await h.gateway.promptMember(CHILD, 'hello member')
 
     expect(result.ok).toBe(false)
-    if (!result.ok) expect(result.error).toMatch(/no live agent/)
+    if (!result.ok) expect(result.error).toMatch(/no agent factory/)
     expect(h.requests).toHaveLength(0)
   })
 

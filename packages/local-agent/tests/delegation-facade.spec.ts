@@ -249,6 +249,30 @@ describe('LocalAgentRegistry delegation facade', () => {
     expect(run.id).toBeDefined()
   })
 
+  it('restores an inactive parent once for concurrent member resumes and owns its handle', async () => {
+    const h = await mountFacade()
+    h.registry.recordDelegation({ childSessionId: 'child-1', provider: PROVIDER, parentSessionId: PARENT, cliSessionId: 'cli-42' })
+    expect(h.ctx.sessions.get(SessionId(PARENT))).toBeUndefined()
+    let disposed = false
+    const resume = vi.spyOn(h.ctx.agents, 'resume').mockImplementation(async ({ resumeSessionId }) => {
+      expect(resumeSessionId).toBe(SessionId(PARENT))
+      await new Promise(resolve => setTimeout(resolve, 0))
+      h.enterParent(PARENT)
+      return { agent: h.ctx.agents.get(SessionId(PARENT))!, dispose: async () => { disposed = true } }
+    })
+
+    const [first, second] = await Promise.all([h.registry.ensureParentLive(PARENT), h.registry.ensureParentLive(PARENT)])
+    expect(first).toBe(second)
+    await runMember(h.registry, 'child-1')
+
+    expect(resume).toHaveBeenCalledOnce()
+    expect(h.consumed).toEqual([
+      { kind: 'resume', execution: API, childSessionId: 'child-1', cliSessionId: 'cli-42' },
+    ])
+    await h.fiber.dispose()
+    expect(disposed).toBe(true)
+  })
+
   it('holds the reattached child\'s write handle until plugin dispose (0.1.5 handle-based persistence)', async () => {
     // The 0.1.2 coordinator/reservation pair is gone: the backend routes a
     // live session's events into the per-id writer only while a WRITE handle
@@ -427,10 +451,10 @@ describe('LocalAgentRegistry delegation facade', () => {
       await h.fiber.dispose()
     })
 
-    it('rejects a parent session without a live agent', async () => {
+    it('reports a missing Agent factory when the parent cannot be restored', async () => {
       const h = await mountFacade()
       await expect(runMember(h.registry, 'child-fresh', { create: {} }))
-        .rejects.toThrow(/no live agent/)
+        .rejects.toThrow(/no agent factory/)
       expectNothingStaged(h.registry)
       expect(h.requests).toHaveLength(0)
     })

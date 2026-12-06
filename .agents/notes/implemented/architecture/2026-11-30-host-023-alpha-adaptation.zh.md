@@ -16,7 +16,7 @@ Status: implemented
 
 当前工作目录优先读取 `workingDirectory`；官方目录选择器本身保留原始 header cwd 回退。DeepSeek 请求凭据交给官方账号与鉴权服务处理。移动端准入使用 Connection 服务和官方入口地址。恢复 preset 时导入官方 registry 根导出并折叠 `agentPresetProjectionDefinition`。alpha.1 根入口被无关传递依赖破坏时，回退到该包已经发布的纯 projection 编译文件，绝不静默退回 `default`；seam 台账请求的官方 `./session` 导出落地后移除这条回退。alpha.1/2 保留 executor 解析，alpha.3/4 使用 `ToolStep.capture()`。工具枚举先探测 `getAll()`，再回退到旧的 `schemas()`。headless Agent 只在 registry 配置了默认 preset 时加入组合，并把这个 ID 显式传给 `mount()`；registry 已启用但没有默认值时保持全局组合不变。Collaboration 测试区分请求首次接纳与之后的 `returnClaims()` 重放，每个请求 ID 都保留首次接纳时的作者身份。
 
-在 alpha.4 中，`dsh-session` 保留事件与 Session 接口，`dsh-session-store` 提供具体 Session、Store、插件记录辅助函数和 surface 折叠。创建与恢复通过 `SessionData` 和 `sessions.prepare()`，随后 `enter()`、`announce()`。真实 Store 组合挂载 `PersistedSessionDataService`；离线持久化测试通过 `sessionData.create()` 创建唯一写入者。已经拥有写入句柄的成员镜像使用数组 SessionData，不再取得第二个持久化写入者。公共函数参数使用 Session 接口，避免具体类的私有成员名义类型约束。导入这些新运行时入口的包把最低宿主版本前移到 alpha.4；其余包把 alpha.4 记为验证版本，但不宣称所有旧组合都重新通过验收。
+在 alpha.4 中，`dsh-session` 保留事件与 Session 接口，`dsh-session-store` 提供具体 Session、Store、插件记录辅助函数和 surface 折叠。创建与恢复通过 `SessionData` 和 `sessions.prepare()`，随后 `enter()`、`announce()`。真实 Store 组合挂载 `PersistedSessionDataService`；离线持久化测试通过 `sessionData.create()` 创建唯一写入者。已经拥有写入句柄的成员镜像使用数组 SessionData，不再取得第二个持久化写入者。重启后有记录但无存活 Agent 的父会话通过 `agents.resume()` 恢复；并发成员入口共享一次恢复，官方句柄由插件负责释放。公共函数参数使用 Session 接口，避免具体类的私有成员名义类型约束。导入这些新运行时入口的包把最低宿主版本前移到 alpha.4；其余包把 alpha.4 记为验证版本，但不宣称所有旧组合都重新通过验收。
 
 Datasets、collaboration 和多宿主探针把模型与原生文件调用迁到 `models`、`desktopFiles`，授权字符串同步修改。Remote 分享测试使用官方 `offeredEndpoints` 提供器，既有查看者权限模型不因接口迁移改变。
 
@@ -74,4 +74,4 @@ alpha.4 评审使用 `dsh-v0.2.3-alpha.4`（`da0d9842537f`），其安装与完�
 
 生产离线副本中扫描到 6,738 条旧社区记录；候选存储中的 85 个会话共转换 6,689 条，524 份选中的 v4 日志均通过 alpha.3 重开验收。三份历史会话（49 条记录）因官方迁移器拒绝其历史结构（v0 inbox/历史事件处理和 v3 step 关系）而保留原始字节，不计入已恢复数量。所有原始文件均保留在备份中。
 
-此后取得的当前 3080 存储快照经过逐文件哈希校验，共 1,370 个文件、451,149,899 字节。675 份选中的日志包括 527 份当前 v4 文件和 148 份历史 v0/v3 文件。社区转换检查在当前 v4 文件中没有发现仍待转换的旧社区事件，全部 527 份均通过 alpha.4 重开。官方 alpha.4 只读迁移检查未能接受其余 148 份历史文件，失败包括不支持的 v0 inbox/preset 结构、v2 system-head 时间顺序、v3 turn/step 关系、两条旧社区事件和一处序号缺口。它们保留在快照中的原始字节，不计入可恢复范围。生产 Session 字节、profile、宿主检出和 3080 进程均未修改。生产宿主切换仍以停机后的新备份和对这些历史会话的明确处置决定为前置条件。
+此后取得的当前 3080 存储快照经过逐文件哈希校验，共 1,370 个文件、451,149,899 字节。675 份选中的日志包括 527 份当前 v4 文件和 148 份历史 v0/v3 文件。社区转换检查在当前 v4 文件中没有发现仍待转换的旧社区事件，全部 527 份均通过 alpha.4 重开。官方 alpha.4 只读迁移检查未能接受其余 148 份历史文件，当前 alpha.3 读取器也拒绝同一批文件，因此这不是 alpha.4 新增的回退。失败包括不支持的 v0 inbox/preset 结构、v2 system-head 时间顺序、v3 turn/step 关系、两条旧社区事件和一处序号缺口。它们保留在快照中的原始字节，不计入可恢复范围。生产 Session 字节、profile、宿主检出和 3080 进程均未修改。生产宿主切换仍以停机后的新备份和对这些历史会话的明确处置决定为前置条件。

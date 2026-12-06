@@ -31,6 +31,7 @@ async function setup() {
   const read = vi.fn(() => ({ paused: false, messages: [] }))
   const cancel = vi.fn(() => true)
   ctx.provide('localAgent', { enqueueMemberInput: sent, readMemberInbox: read, cancel,
+    memberParentSession: () => 'parent', ensureParentLive: vi.fn(async () => ({})),
     liveStreams: { follow: async function* () {} },
   } as never)
   await ctx.plugin(Gateway)

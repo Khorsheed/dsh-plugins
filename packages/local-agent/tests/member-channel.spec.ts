@@ -287,7 +287,7 @@ describe('MemberChannel delivery chain', () => {
     const outcome = await h.channel.handle({ token: h.tokenA, to: CHILD_B, text: 'hi' })
 
     expect(outcome.ok).toBe(true)
-    if (outcome.ok) expect(outcome.receipt).toMatch(/^error: .*no live agent/)
+    if (outcome.ok) expect(outcome.receipt).toMatch(/^error: .*no agent factory/)
     expect(h.requests).toHaveLength(0)
   })
 

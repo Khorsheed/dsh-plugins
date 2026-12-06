@@ -571,16 +571,20 @@ export default class LocalAgentGateway extends TypertRemoteService {
    */
   @Remote({ name: 'promptMember', resources: { session: (childSessionId: string) => SessionId(childSessionId) } })
   async promptMember(childSessionId: string, text: string, requestId?: string): Promise<LocalAgentPromptResult> {
-    try { return { ok: true, requestId: this.ctx.localAgent.enqueueMemberInput(childSessionId, text, requestId ?? randomUUID(), executionAuthority(this.ctx.invocation, childSessionId, 'localAgentGateway/promptMember', { childSessionId, text, ...requestId === undefined ? {} : { requestId } })) } }
-    catch (error) { return { ok: false, error: String(error) } }
+    try {
+      const parentSessionId = this.ctx.localAgent.memberParentSession(childSessionId)
+      await this.ctx.localAgent.ensureParentLive(parentSessionId)
+      return { ok: true, requestId: this.ctx.localAgent.enqueueMemberInput(childSessionId, text, requestId ?? randomUUID(), executionAuthority(this.ctx.invocation, childSessionId, 'localAgentGateway/promptMember', { childSessionId, text, ...requestId === undefined ? {} : { requestId } })) }
+    } catch (error) { return { ok: false, error: String(error) } }
   }
 
   @Remote({ name: 'memberInbox', resources: { session: (childSessionId: string) => SessionId(childSessionId) } })
   memberInbox(childSessionId: string): LocalAgentMemberInbox { return this.ctx.localAgent.readMemberInbox(childSessionId) }
 
   @Remote({ name: 'controlMemberInbox', resources: { session: (childSessionId: string) => SessionId(childSessionId) } })
-  controlMemberInbox(childSessionId: string, action: 'pause' | 'resume' | 'cancel', requestId?: string): LocalAgentPromptResult {
+  async controlMemberInbox(childSessionId: string, action: 'pause' | 'resume' | 'cancel', requestId?: string): Promise<LocalAgentPromptResult> {
     try {
+      if (action === 'resume') await this.ctx.localAgent.ensureParentLive(this.ctx.localAgent.memberParentSession(childSessionId))
       this.ctx.localAgent.readMemberInbox(childSessionId)
       const inbox = this.ctx.localAgent.memberInbox
       if (action === 'pause') inbox.pause(childSessionId)

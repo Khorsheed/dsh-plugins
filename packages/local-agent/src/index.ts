@@ -1437,6 +1437,11 @@ export class LocalAgentRegistry {
     },
   })
 
+  /** The recorded parent identity for a member's authorized restore. */
+  memberParentSession(childSessionId: string): string {
+    return this.requireInboxMember(childSessionId).parentSessionId
+  }
+
   private requireInboxMember(childSessionId: string): LocalAgentDelegationRecord {
     const record = this.getDelegation(childSessionId)
     if (record === undefined) throw new Error('localAgent: no delegation recorded for this member')
@@ -1716,6 +1721,7 @@ export class LocalAgentRegistry {
    * {@link syncChildSession}, and closes with the cache on dispose.
    */
   private readonly reattachDisposers = new Map<string, () => void>()
+  private readonly parentRestores = new Map<string, Promise<Agent>>()
   /**
    * The registry-owned WRITE handle per child session id (a resolved-value
    * cache: the PROMISE is stored so concurrent acquirers share one open).
@@ -2842,7 +2848,7 @@ export class LocalAgentRegistry {
   private async prepareMemberNow(parentSessionId: string, provider: string, childSessionId: string, options: LocalAgentMemberCreate & { signal?: AbortSignal }): Promise<string> {
     options.signal?.throwIfAborted()
     if (options.exec !== undefined) throw new Error('Member preparation requires a live local harness')
-    const parent = this.requireLiveParent(parentSessionId)
+    const parent = await this.ensureParentLive(parentSessionId)
     this.requireProvider(this.requireSubagents(), provider)
     const harness = this.harnessForProvider(provider)
     if (harness?.prepareMember === undefined) throw new Error('Harness has no native member preparation capability')
@@ -2904,7 +2910,7 @@ export class LocalAgentRegistry {
       if (prepared?.phase !== 'ready' || prepared.binding.parentSessionId !== parentSessionId || prepared.binding.provider !== provider) throw new Error('Prepared member is unavailable or belongs to another parent/provider')
       if (options.model !== undefined || options.effort !== undefined || options.cwd !== undefined || options.scope !== undefined || options.exec !== undefined || options.configurationLock !== undefined) throw new Error('Prepared member start inherits its fixed creation identity')
       this.requireProvider(this.requireSubagents(), provider)
-      this.requireLiveParent(parentSessionId)
+      await this.ensureParentLive(parentSessionId)
       if (this.preparations.has(prepared.binding.childSessionId)) throw new Error('Member preparation is still in progress')
       this.preparedMembers.write({ ...prepared, phase: 'starting' })
       options = { ...options, ...prepared.binding, preparedMemberId: prepared.binding.childSessionId }
@@ -2912,7 +2918,7 @@ export class LocalAgentRegistry {
     }
     const subagents = this.requireSubagents()
     this.requireProvider(subagents, provider)
-    const parent = this.requireLiveParent(parentSessionId)
+    const parent = await this.ensureParentLive(parentSessionId)
     // The durable child identity is caller-minted here: host 0.2.1 activations
     // forbid a provider run id that names a live Session (the manager rejects
     // it as DUPLICATE_CHILD), so the provider's returned run carries a
@@ -2985,7 +2991,7 @@ export class LocalAgentRegistry {
   ): Promise<SubagentRun> {
     const { cliSessionId } = this.checkResume(parentSessionId, provider, childSessionId)
     const subagents = this.requireSubagents()
-    const parent = this.requireLiveParent(parentSessionId)
+    const parent = await this.ensureParentLive(parentSessionId)
     return this.resumeStaged(subagents, parent, parentSessionId, provider, childSessionId, cliSessionId, prompt, options, execution)
   }
 
@@ -3804,6 +3810,26 @@ export class LocalAgentRegistry {
   private requireProvider(subagents: SubagentRuntime, provider: string): void {
     if (subagents.getProvider(provider) === undefined) {
       throw new Error(`localAgent: subagent provider ${JSON.stringify(provider)} is not registered`)
+    }
+  }
+
+  /** Restore a missing parent through the official registry, sharing concurrent restores. */
+  async ensureParentLive(parentSessionId: string): Promise<Agent> {
+    const agents = this.ctx.get('agents')
+    if (agents === undefined) return this.requireLiveParent(parentSessionId)
+    const live = agents.get(SessionId(parentSessionId))
+    if (live !== undefined) return live
+    const existing = this.parentRestores.get(parentSessionId)
+    if (existing !== undefined) return await existing
+    const restore = agents.resume({ resumeSessionId: SessionId(parentSessionId) }).then((handle) => {
+      this.ctx.effect(() => () => handle.dispose())
+      return handle.agent
+    })
+    this.parentRestores.set(parentSessionId, restore)
+    try { return await restore }
+    catch (error) {
+      if (this.parentRestores.get(parentSessionId) === restore) this.parentRestores.delete(parentSessionId)
+      throw error
     }
   }
 
