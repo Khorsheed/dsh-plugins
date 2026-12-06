@@ -459,6 +459,19 @@ describe('QuizView handwriting answers', () => {
       getSelection.mockRestore()
     }
 
+    const selection = { anchorNode: sidebarTitle.firstChild, isCollapsed: false, removeAllRanges: vi.fn(() => { selection.isCollapsed = true }) }
+    const readSelection = vi.spyOn(window, 'getSelection').mockReturnValue(selection as unknown as Selection)
+    try {
+      fireEvent(document, new Event('selectionchange'))
+      expect(selection.removeAllRanges).toHaveBeenCalledOnce()
+      selection.anchorNode = document.body
+      selection.isCollapsed = false
+      fireEvent(document, new Event('selectionchange'))
+      expect(selection.removeAllRanges).toHaveBeenCalledOnce()
+    } finally {
+      readSelection.mockRestore()
+    }
+
     fireEvent.click(within(third).getByRole('button', { name: '手写' }))
     fireEvent.click(within(second).getByRole('button', { name: '键盘' }))
     await waitFor(() => { expect(within(second).queryByRole('img', { name: '手写区域' })).toBeNull() })
@@ -466,6 +479,14 @@ describe('QuizView handwriting answers', () => {
     fireEvent.click(within(third).getByRole('button', { name: '键盘' }))
     await waitFor(() => { expect(body.getAttribute('data-handwriting')).toBeNull() })
     expect(sidebar.getAttribute('data-library-handwriting')).toBeNull()
+    const after = { removeAllRanges: vi.fn() }
+    const readAfter = vi.spyOn(window, 'getSelection').mockReturnValue(after as unknown as Selection)
+    try {
+      fireEvent(document, new Event('selectionchange'))
+      expect(after.removeAllRanges).not.toHaveBeenCalled()
+    } finally {
+      readAfter.mockRestore()
+    }
     expect(fireEvent(sidebarTitle, gesture('selectstart'))).toBe(true)
     expect(fireEvent(second, gesture('selectstart'))).toBe(true)
     expect(fireEvent(second, gesture('gesturestart'))).toBe(true)
@@ -485,6 +506,8 @@ describe('QuizView handwriting answers', () => {
     await waitFor(() => { expect(body.getAttribute('data-handwriting')).toBeNull() })
     fireEvent.click(screen.getByText('改答案'))
     await waitFor(() => { expect(body.getAttribute('data-handwriting')).toBe('true') })
+    expect(within(card).getByRole('img', { name: '手写区域' }).querySelectorAll('path')).toHaveLength(1)
+    expect(within(card).getByText('960 × 600 · 1 笔')).toBeTruthy()
   })
 
   it.each(['writable', 'full'])('keeps the latest pen settings on a different quiz with %s site storage', async storage => {
