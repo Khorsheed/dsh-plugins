@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import type { SessionTrend } from '../src/types.ts'
+import { render, screen, within } from '@testing-library/react'
 import { Context } from '@deepseek-ai/cordis'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
@@ -67,6 +68,26 @@ describe('official whole-log statistics', () => {
     const note = screen.getByRole('note').textContent!
     expect(note).toContain('trend.officialTotals')
     for (const value of ['8', '13', '125', '50', '1.2', '0.3']) expect(note).toContain(value)
+  })
+
+  it('distinguishes unreported usage from explicit zero counts', () => {
+    const data: SessionTrend = {
+      turns: [], backfill: { state: 'complete' },
+      requests: [{ seq: 1, scopeId: 'main', startedAt: 0, status: 'ok', responseSummary: { kind: 'text' } }],
+      official: {
+        session: { turns: 1, steps: 1, llmMs: 1_200, toolMs: 250, ttftMs: 100, ttftSteps: 1, decodeMs: 1_000, decodeTokens: 50 },
+        tokenUsage: { uncachedInputTokens: 0, outputTokens: 0 },
+      },
+    }
+    const view = render(<Trend data={data} turnSeq={null} selectedSeq={null} scopeId="main" scopeLabel="main" onSelect={() => {}} t={(key, params) => `${key} ${JSON.stringify(params ?? {})}`} />)
+    expect(within(view.container).getByRole('note').textContent).toContain('trend.officialTotalsUnreported')
+    view.rerender(<Trend
+      data={{ ...data, requests: [{ ...data.requests[0]!, usage: { inputTokens: 0, outputTokens: 0 } }] }}
+      turnSeq={null} selectedSeq={null} scopeId="main" scopeLabel="main" onSelect={() => {}}
+      t={(key, params) => `${key} ${JSON.stringify(params ?? {})}`}
+    />)
+    expect(within(view.container).getByRole('note').textContent).toContain('trend.officialTotals ')
+    expect(within(view.container).getByRole('note').textContent).not.toContain('trend.officialTotalsUnreported')
   })
 
   it('keeps the original trend when optional host services or projections are unavailable', async () => {

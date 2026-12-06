@@ -273,6 +273,14 @@ describe('InspectorPanel · token tab', () => {
     expect(screen.getAllByText(new RegExp(zh['lens.layerAdded'])).length).toBeGreaterThan(0)
   })
 
+  it('labels missing provider usage instead of presenting it as a zero count', async () => {
+    const { usage: _usage, ...withoutUsage } = REQ101
+    bench({ requests: { 101: withoutUsage } })
+    await waitFor(() => expect(screen.getByText('#101 · read:a.ts')).toBeTruthy())
+    expect(screen.getAllByText(zh['usage.unreported']).length).toBeGreaterThanOrEqual(2)
+    expect(screen.getByText('输出 未上报 · 首字 0.4s')).toBeTruthy()
+  })
+
   it('keeps history collapsed and added open; rows expand to verbatim text', async () => {
     bench()
     await waitFor(() => expect(screen.getByText('#101 · read:a.ts')).toBeTruthy())

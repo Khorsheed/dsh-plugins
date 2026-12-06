@@ -134,6 +134,11 @@ export function Trend({
   const placed = new Set<number>()
   const gapsBefore = (n: number | undefined) => n === undefined ? [] : gaps.filter(gap => !placed.has(gap.from) && gapShown(gap).to < n).map(gap => { placed.add(gap.from); return gapCell(gap) })
   const divider = (turn: number, c: TrendRequest) => <button key={c.seq} type="button" className={css.trendCompaction} title={t('trend.compaction')} aria-label={t('trend.compaction')} onClick={() => onSelect(turn, c.seq, c.scopeId)} />
+  const officialUsage = data.official?.tokenUsage
+  const usageUnreported = officialUsage !== undefined
+    && officialUsage.uncachedInputTokens === 0 && officialUsage.outputTokens === 0
+    && (officialUsage.cacheReadTokens ?? 0) === 0 && (officialUsage.cacheWriteTokens ?? 0) === 0
+    && requests.length > 0 && requests.every(request => request.usage === undefined)
 
   return (
     <section aria-label={t('lens.trendScope', { scope: scopeLabel })}>
@@ -159,7 +164,7 @@ export function Trend({
                       data-selected={r.seq === selectedSeq}
                       aria-pressed={r.seq === selectedSeq}
                       aria-label={`${t('turn.label', { seq: String(turnNumber(turn) ?? turn.turnSeq) })} #${requestNumberText(r)} · ${hit ?? '—'}%`}
-                      title={`#${requestNumberText(r)} · ${total} tok · ${hit ?? '—'}%`}
+                      title={`#${requestNumberText(r)} · ${r.usage === undefined ? t('usage.unreported') : `${total} tok`} · ${hit ?? '—'}%`}
                       onClick={() => onSelect(turn.turnSeq, r.seq, r.scopeId)}
                     >
                       <span className={css.trendBar} data-unknown={hit === null} data-clipped={total > max} data-sub={r.spawnedFrom !== undefined || undefined} aria-hidden="true" style={{ height: `${Math.max(3, Math.min(1, total / max) * 40)}px` }}>
@@ -192,7 +197,7 @@ export function Trend({
         }}
       />}
       {requests.length === 0 && <span className={css.trendLabel}>{t('lens.trendEmpty')}</span>}
-      {data.official !== undefined && <span className={css.trendLabel} role="note">{t('trend.officialTotals', {
+      {data.official !== undefined && <span className={css.trendLabel} role="note">{t(usageUnreported ? 'trend.officialTotalsUnreported' : 'trend.officialTotals', {
         turns: data.official.session?.turns ?? '—',
         steps: data.official.session?.steps ?? '—',
         input: fmtK((data.official.tokenUsage?.uncachedInputTokens ?? 0) + (data.official.tokenUsage?.cacheReadTokens ?? 0) + (data.official.tokenUsage?.cacheWriteTokens ?? 0)),

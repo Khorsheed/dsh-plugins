@@ -54,6 +54,8 @@ Installation and release must select the artifact built for the exact host tag. 
 
 The MCP migration retains two execution paths until per-tool policy can move without losing control. No other whole package retirement is implied by this compatibility work.
 
+Context Lens does not infer provider token counts. When no request carries usage and the official whole-log total is zero, the panel says not reported; an explicitly reported zero stays zero.
+
 ## Deferred
 
 The next independent capability reviews are: an IM adapter over the official message core with Room's notification policy; low-privilege SSH experiments and evidence collection over `ctx.environments`; Office/document tool integration with the web preview fallback; optional cloud transcription with an explicit privacy choice; and Schedule observation delivery for eval/lab evidence. None is presented as delivered here. SSH does not inherit a Session sandbox or remote process supervision, and SDK migration does not gain wire-level cancellation.
