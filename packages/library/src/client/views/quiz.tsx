@@ -191,8 +191,14 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
     const prevent = (event: Event): void => { event.preventDefault() }
     const pointerDown = (event: PointerEvent): void => { if (event.pointerType === 'pen') clearSelection() }
     const touchMove = (event: TouchEvent): void => { if (event.touches.length > 1) event.preventDefault() }
+    const selectionChange = (): void => {
+      const selection = body.ownerDocument.defaultView?.getSelection()
+      if (selection === null || selection === undefined || selection.isCollapsed) return
+      if (selection.anchorNode !== null && surface.contains(selection.anchorNode)) selection.removeAllRanges()
+    }
     surface.setAttribute('data-library-handwriting', 'true')
     clearSelection()
+    body.ownerDocument.addEventListener('selectionchange', selectionChange, true)
     surface.addEventListener('selectstart', prevent, true)
     surface.addEventListener('gesturestart', prevent, true)
     surface.addEventListener('gesturechange', prevent, true)
@@ -200,6 +206,7 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
     surface.addEventListener('touchmove', touchMove, { capture: true, passive: false })
     return () => {
       surface.removeAttribute('data-library-handwriting')
+      body.ownerDocument.removeEventListener('selectionchange', selectionChange, true)
       surface.removeEventListener('selectstart', prevent, true)
       surface.removeEventListener('gesturestart', prevent, true)
       surface.removeEventListener('gesturechange', prevent, true)
