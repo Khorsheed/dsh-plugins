@@ -14,6 +14,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
 import { Button, IconChevronLeftOutlineMedium, SegmentedControl } from '@deepseek-ai/dsh-client-ui-primitives'
+import { holdInteraction } from '@khorsheed/dsh-client-ui-agent-nav/src/client/index.ts'
 import type { EffectiveChapterPhase, NovelChapterResult } from '../types.ts'
 import type { NovelSurfaceProps } from './contract.ts'
 import { PendingList } from './PendingList.tsx'
@@ -277,6 +278,8 @@ function BodyEditor({ id, canvasId, view, open, tabbed, onOpenChange, onSave, on
   const latestPosition = useRef<EditorPosition>({ start: 0, end: 0, scrollTop: 0 })
   const positionId = view.chapter?.id ?? view.chapter?.n ?? 0
   const text = draft ?? stored() ?? view.body ?? ''
+  const dirty = open && text !== (view.body ?? '')
+  useEffect(() => dirty ? holdInteraction() : undefined, [dirty])
   useEffect(() => { if (open) setNote(null) }, [open])
   const keep = (value: string | null): void => {
     try { if (value === null) window.localStorage.removeItem(draftKey(view)); else window.localStorage.setItem(draftKey(view), value) } catch { /* a private window keeps nothing; the edit still works */ }

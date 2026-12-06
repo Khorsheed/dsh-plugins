@@ -27,6 +27,7 @@
 ```
 
 - `kind`：拥有这个位置的右栏 tab kind；`params`：该 kind 的地址；`id`：每次落地唯一（跟随器按 id 只处理一次，日志按 id 关联）；`label`：卡片上给人看的字。
+- 自动打开分两种资格：明确打开 / 交付物带顶层 `follow: "always"`；需要用户处理的结果带 `card.awaiting: true`。两者都没有的去向是**普通进度**，只留卡片和写入通知。`always` 也不绕过下面的实时、窄屏、忙碌、每回合一次等保护。
 - 为什么是一行文字：工具结果只有内容块，没有不进模型的旁路字段；自造会话事件类型在登记它的包卸载后会让整份历史打不开。一行文字在哪里都无害。
 - 宿主侧（工具）不能在运行时 import 源码面库（宿主面不打包），所以各包用一个小的内联 `nav-line.ts` 写这一行，**测试里用 `readDestinations` 钉住格式**（见 `packages/canvas/tests/nav-line.spec.ts`）。
 - 落点 = 刚做的那件事：建了第 3 章就是第 3 章，不是章节列表、不是项目页。
@@ -44,16 +45,19 @@
 |---|---|---|
 | 1 | 这个 id 没处理过 | skip `seen` |
 | 2 | 实时：调用的 `tool/call` 和结果都是事件窗口的 `append` | skip `replay`（翻历史、刷新、重连都不跳） |
-| 3 | 结果属于屏幕上的会话 | badge `offscreen` |
-| 4 | 房间里不是成员的写入 | badge `member` |
-| 5 | 窗口宽 ≥ 820px | badge `narrow` |
-| 6 | 20 秒内没在面板里操作（`interactionHandlers`） | badge `busy` |
-| 7 | 本回合还没跳过 | badge `turn-once` |
+| 3 | 明确交付（`follow: "always"`）或等待用户处理（`card.awaiting: true`） | badge `informational`（普通进度只留卡片） |
+| 4 | 结果属于屏幕上的会话 | badge `offscreen` |
+| 5 | 房间里不是成员的写入 | badge `member` |
+| 6 | 窗口宽 ≥ 820px | badge `narrow` |
+| 7 | 20 秒内没在面板里操作（`interactionHandlers`），或没有 `holdInteraction()` 声明的任务期保护 | badge `busy` |
+| 8 | 本回合还没跳过 | badge `turn-once` |
 | — | 全满足 | follow `watched` |
 
 「实时」的判据来自宿主：会话事件窗口（`sessions.binding(id).eventSource`）把实时事件发布为 `append`，打开会话 / 重连 / 向前翻页发布为 `replace` / `prepend`。跟随器只看 `append`，所以不依赖工具行是否渲染（回合结束后宿主会把工具行折进「已调用工具」）。
 
 badge 由各包决定样子（画布：标签条小点）。卡片永远在，点了就去。
+
+持续任务不能只靠 20 秒空闲窗口：试玩、未交卷试卷、写作草稿、剪辑播放 / 提议核对、资产盘点等用 `holdInteraction()` 声明任务期保护，任务结束或卸载时调用返回的停止函数；主动把工作交给模型前先停止。任何插件都不得自动收起或关闭会话列表等全局导航区域，布局由用户控制。
 
 ### 卡片壳（固定）
 
@@ -88,8 +92,8 @@ badge 由各包决定样子（画布：标签条小点）。卡片永远在，�
 ## 接入一个模式插件
 
 1. 面板：在 `SidebarRightTabParamsMap` 声明 kind 的地址类型；面板体读 `tab.navigation.params` + `revision`，每个 revision 应用一次。提供一个 `go(params)`（打开 tab + 落位），所有外部入口（卡片、桌面行、跟随器）都走它。
-2. 工具：写入类工具回答末尾加去向行（内联 `nav-line.ts` + 钉格式的测试）。
-3. 客户端：`startNavFollower(followerHostOf(ctx.get), { kinds, open: go, badge })`；面板根节点 `{...interactionHandlers}`。
+2. 工具：写入类工具回答末尾加去向行（内联 `nav-line.ts` + 钉格式的测试）；明确打开 / 交付物声明 `follow: 'always'`，待用户处理的结果声明 `card.awaiting`，普通进度不加自动打开资格。
+3. 客户端：`startNavFollower(followerHostOf(ctx.get), { kinds, open: go, badge })`；面板根节点 `{...interactionHandlers}`；持续任务用 `holdInteraction()`，不要在面板挂载时自动收起其他布局区域。
 4. 卡片：`registerDestinationCards`；要提示用户处理时在去向行带 `card` 数据，面板里结束这个状态的操作调用 `updateCards`。不写任何卡片界面、回合尾折叠或从回答文字找位置。
 5. 刷新：`subscribeWrites(kind)` + 30 秒可见兜底；不为发现模型写入而轮询。
 6. `package.json` devDependencies 加 `"@khorsheed/dsh-client-ui-agent-nav": "workspace:*"`，`scripts/check-plugin-independence.ts` 的 `ALLOWED_EDGES` 加这条边。
@@ -100,9 +104,10 @@ badge 由各包决定样子（画布：标签条小点）。卡片永远在，�
 |---|---|
 | 固定卡片壳（11-02） | 插件不再画卡片：小说的四种卡片正文、游戏回合卡界面、各包协作间消息条的样式都删了；卡片状态只来自插件交的数据（去向行的 `card` + `updateCards`），只在实时到达的卡片上显示；`check:plugins` 校验卡片登记与工具对得上 |
 | 统一收尾（11-01） | 各包只剩统一机制：画布三个写入工具、小说（计划 / 正文 / 大纲 / 对账正文）、图书馆七个工具、游戏（工具行；回合卡作为壳里的正文，`turnTail: false`）、剪辑四个工具、阅读器两个工具都用同一个卡片壳；删掉了各包自己的卡片 / 回合尾折叠 / 回答文字解析、图书馆站点页的「等着跳」与宿主侧旧揭示代码、小说已退役的章节页和规划页；为发现模型写入的轮询（画布 4 秒、小说计划卡 10 秒、阅读器笔记 5 秒、游戏 6 / 8 秒、剪辑 3 / 8 / 15 秒、图书馆提示）都换成写入通知 + 30 秒兜底；游戏成员在协作间的发布 / 提议发 `room/desk-wrote`。剩下的轮询只跟后台任务进度 |
-| canvas、canvas-novel | 已接入（P1）。章节一律落在「章节」页签里的第 N 章 |
-| library | 已接入（P2）。项目、书、路线（落到要「采用」的那本书）、讲义、测验、拍页各落确切位置；记卡片不跳（右栏「已记下」提示是入口）；5 秒揭示轮询和 `RevealedProject` 已删；站点页的等待已删：点「开始 / 出题」把事情交给模型时调 `releaseInteraction()`，讲义 / 测验写好由跟随器直接打开；未交卷的试卷每 10 秒续一次面板忙碌标记，新题只留卡片，交卷 / 离开后停止；记卡片的去向是只给卡片的 `library-record`，它的写入通知触发「已记下」提示 |
-| game | 已接入（P2）。`game_publish` 去掉 `show`，去向按版本改动推出（单个元素 / 元素列表 / 试玩；候选一律试玩）；`game_open` 落试玩；试玩运行中每 5 秒 `markInteraction`，视为面板忙（全页生效，也会挡住其他面板的自动跳）；不设小点（回合卡已列出改动）；旧的 820px 例外取消，统一按窄屏规则 |
-| video-studio | 已接入（P2）。工程 / 素材 / 文稿里的提议组（滚动并闪烁）/ 导出 可寻址；去掉 `requestPanelProject`；单会话打开也跟随。没有标签小点；会话里四个工具都有卡片 |
+| canvas、canvas-novel | 已接入（P1）。章节一律落在「章节」页签里的第 N 章；明确打开、正文 / 成稿用 `follow: 'always'`，计划 / 大纲等待确认用 `awaiting`，评论 / 对账只给卡片；写作草稿持续 `holdInteraction()`；不再自动收起左侧会话列表 |
+| library | 已接入（P2）。项目、书、路线（落到要「采用」的那本书）、讲义、测验、拍页各落确切位置；项目 / 书 / 讲义用 `follow: 'always'`，路线 / 测验 / 订正用 `awaiting`，拍页和记忆卡只给卡片；记卡片不跳（右栏「已记下」提示是入口）；5 秒揭示轮询和 `RevealedProject` 已删；站点页的等待已删：点「开始 / 出题」把事情交给模型时调 `releaseInteraction()`，讲义 / 测验写好由跟随器直接打开；未交卷的试卷用 `holdInteraction()`，新题只留卡片，交卷 / 离开后停止；记卡片的去向是只给卡片的 `library-record`，它的写入通知触发「已记下」提示 |
+| game | 已接入（P2）。`game_publish` 去掉 `show`，去向按版本改动推出（单个元素 / 元素列表 / 试玩；候选一律试玩）；`game_open` 和首个可玩版本用 `follow: 'always'`，候选版本用 `awaiting`，后续例行发布只给回合卡；试玩、参数调整、元素 / 策划详情用 `holdInteraction()`（全页生效，也会挡住其他面板的自动跳）；不设小点（回合卡已列出改动）；旧的 820px 例外取消，统一按窄屏规则 |
+| video-studio | 已接入（P2）。工程 / 素材 / 文稿里的提议组（滚动并闪烁）/ 导出 可寻址；工程打开用 `follow: 'always'`，提议组用 `awaiting`，素材导入和导出排队只给卡片；播放和提议核对的任务期保护用 `holdInteraction()`；去掉 `requestPanelProject`。没有标签小点；会话里四个工具都有卡片 |
+| asset-manager | 已接入。盘点草稿用 `awaiting`，重复快照和配置保存只给卡片；盘点和账户编辑用 `holdInteraction()`；会话里 `asset_import` / `asset_profile` 都有卡片 |
 | room 桌面行 | 已接入（P3，11-01）。跟随由跟随器的 `events` 读各包自己的 `room/desk-*` 实时事件（`deskDestinationsOf`），同一条 `decideFollow` 带角色判定：协调者的打开跟随，成员的只亮点（画布：标签条小点）；画布协调者的「写了…」不动（写在房间已经显示的画布上）。四份 `shouldFollow` / 20 秒窗口已删，消息条只放门。画布「写了…」的门按 `deskWritePlace` 落位：写了章节到那一章正文，只动一张卡 / 一篇成稿到那一项，动了多张卡到「设定」并按下临时筛选「本轮改动」（`CanvasNavParams.cards`）；小说桌面条目带章号（旧事件从标题读） |
 | reader | 已接入（P3），只给卡片：`reader_note`（结论 / 讨论）落到文章的「笔记」页签，`reader_translate` 落到文章正文；`'reader'` 地址 `{ entryId, tab? }`，面板每个 revision 应用一次；会话里两个工具都有卡片；跟随器以 cardsOnly 运行（从不自动跳，只发写入通知） |

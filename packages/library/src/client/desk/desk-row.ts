@@ -121,10 +121,10 @@ export const deskRowDefinition = {
  * @param event - one appended session event.
  */
 export function deskDestinationsOf(kind: string, event: { readonly type: string; readonly seq?: number; readonly time?: number; readonly data?: unknown }): Array<{
-  destination: { id: string; kind: string; params: Record<string, unknown>; label: string }
+  destination: { id: string; kind: string; params: Record<string, unknown>; label: string; follow?: 'always' }
   role: 'coordinator' | 'member'
 }> {
   const row = deskRowOf({ ...event, seq: event.seq ?? 0, time: event.time ?? 0 } as Parameters<typeof deskRowOf>[0])
   if (row === null) return []
-  return [{ destination: { id: `desk:${DESK_OWNER}:${row.seq}`, kind, params: row.resourceId === undefined ? { view: 'project', projectId: row.projectId } : { view: 'book', projectId: row.projectId, resourceId: row.resourceId }, label: row.resourceTitle ?? row.projectName }, role: row.role }]
+  return [{ destination: { id: `desk:${DESK_OWNER}:${row.seq}`, kind, params: row.resourceId === undefined ? { view: 'project', projectId: row.projectId } : { view: 'book', projectId: row.projectId, resourceId: row.resourceId }, label: row.resourceTitle ?? row.projectName, follow: 'always' as const }, role: row.role }]
 }

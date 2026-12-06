@@ -42,6 +42,6 @@ export interface CanvasCardData {
  * @param label - what the person reads on the card.
  * @param card - the card's status and door, when the write asks the person for something.
  */
-export function withCanvasDestination(answer: string, id: string, params: CanvasDestinationParams, label: string, card?: CanvasCardData): string {
-  return `${answer}\n${NAV_MARK}${JSON.stringify({ id, kind: 'canvas', params, label, ...(card === undefined ? {} : { card }) })}`
+export function withCanvasDestination(answer: string, id: string, params: CanvasDestinationParams, label: string, card?: CanvasCardData, follow = false): string {
+  return `${answer}\n${NAV_MARK}${JSON.stringify({ id, kind: 'canvas', params, label, ...(follow ? { follow: 'always' } : {}), ...(card === undefined ? {} : { card }) })}`
 }

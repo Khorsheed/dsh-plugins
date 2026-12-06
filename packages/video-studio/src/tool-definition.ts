@@ -26,8 +26,8 @@ const text = {
  * The answer with where it landed in the 剪辑 panel — outside a room only (in a
  * room the desk row brings the project).
  */
-function landed(exec: ExecLike, answer: string, what: string, params: VideoDestinationParams, label: string, card?: VideoCardData): string {
-  return deskOf(exec.agent) !== undefined ? answer : withVideoDestination(answer, what, params, label, card)
+function landed(exec: ExecLike, answer: string, what: string, params: VideoDestinationParams, label: string, card?: VideoCardData, follow = false): string {
+  return deskOf(exec.agent) !== undefined ? answer : withVideoDestination(answer, what, params, label, card, follow)
 }
 
 function fail(tool: string, error: unknown): string {
@@ -101,7 +101,7 @@ export function defineVideoTools(svc: VideoStudioService) {
           const p = await svc.createProject({ name: args.name ?? '', showId: args.showId ?? null })
           if (sid) await svc.bind(sid, p.id)
           return landed(exec, `已建工程 ${p.id}「${p.name}」并绑定到${desk?.role === 'coordinator' ? '房间' : '当前会话'}。${toRoom(desk, { projectId: p.id, title: p.name, created: true })}下一步用 video_import 导入素材。`,
-            'open', { projectId: p.id }, `剪辑工程「${p.name}」`)
+            'open', { projectId: p.id }, `剪辑工程「${p.name}」`, undefined, true)
         }
         if (args.action === 'open') {
           if (!args.projectId) return 'open 需要 projectId'
@@ -110,7 +110,7 @@ export function defineVideoTools(svc: VideoStudioService) {
           const read = await svc.readForModel(args.projectId, { from: 0, to: 120 })
           if (desk === undefined) {
             const shown = await svc.mustProject(args.projectId)
-            return withVideoDestination(read, 'open', { projectId: shown.id }, `剪辑工程「${shown.name}」`)
+            return withVideoDestination(read, 'open', { projectId: shown.id }, `剪辑工程「${shown.name}」`, undefined, true)
           }
           const opened = await svc.mustProject(args.projectId)
           return `${toRoom(desk, { projectId: opened.id, title: opened.name, created: false })}\n${read}`

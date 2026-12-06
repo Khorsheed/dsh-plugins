@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChipRow, PanelHeader, PanelRoot, UnderlineTabs, browserOnHost, type PanelAction } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import { formatClock } from '../core/timeline.ts'
-import { interactionHandlers, subscribeWrites } from '@khorsheed/dsh-client-ui-agent-nav/src/client/index.ts'
+import { holdInteraction, interactionHandlers, subscribeWrites } from '@khorsheed/dsh-client-ui-agent-nav/src/client/index.ts'
 import { VIDEO_KIND, type VideoNavParams } from './definition.tsx'
 import type {
   EffectiveSetting, GlobalConfig, SettingValue, Job, MediaFile, ModelStatus, Overview, Project, ProjectView, SettingKey, Show, Speaker,
@@ -329,6 +329,8 @@ function ProjectScreen({ p, projectId }: { p: VideoPaneProps; projectId: string 
   const [notice, report, clear] = useNotice()
   const player = usePlayer()
   const v = view.data
+  const reviewing = tab === 'transcript' && v !== undefined && pendingCount(v.project) > 0
+  useEffect(() => reviewing || player.playing !== null ? holdInteraction() : undefined, [reviewing, player.playing])
   /** Run a mutation that answers the new view. */
   const act = (fn: () => Promise<RemoteResult<ProjectView>>) => value(fn()).then(() => view.reload(), report)
 
@@ -362,8 +364,12 @@ function ProjectScreen({ p, projectId }: { p: VideoPaneProps; projectId: string 
   )
 }
 
+function pendingCount(p: Project): number {
+  return new Set(p.edits.filter((e) => e.state === 'proposed').map((e) => e.group)).size
+}
+
 function pendingBadge(p: Project): string | undefined {
-  const n = new Set(p.edits.filter((e) => e.state === 'proposed').map((e) => e.group)).size
+  const n = pendingCount(p)
   return n ? String(n) : undefined
 }
 

@@ -47,9 +47,10 @@ export const SETTLED_CARD: VideoCardData = { status: '已处理', awaiting: fals
  * @param label - what the person reads on the card.
  * @param card - the card's status and door, when the write asks the person for something.
  */
-export function withVideoDestination(answer: string, what: string, params: VideoDestinationParams, label: string, card?: VideoCardData): string {
+export function withVideoDestination(answer: string, what: string, params: VideoDestinationParams, label: string, card?: VideoCardData, follow = false): string {
   const destination = {
     id: `${VIDEO_NAV_KIND}:${params.projectId}:${what}:${Date.now()}`, kind: VIDEO_NAV_KIND, params, label,
+    ...(follow ? { follow: 'always' } : {}),
     ...(card === undefined ? {} : { card }),
   }
   return `${answer}\n${NAV_MARK}${JSON.stringify(destination)}`

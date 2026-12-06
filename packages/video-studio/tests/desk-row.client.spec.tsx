@@ -61,7 +61,7 @@ describe('DeskOpenRow', () => {
     expect(screen.getByText('bill 打开了剪辑工程「#23 老周」')).toBeTruthy()
     expect(openProject).not.toHaveBeenCalled()
     expect(deskDestinationsOf('video-studio', event(1, payload('coordinator')))).toEqual([{
-      destination: { id: `desk:${OWNER}:1`, kind: 'video-studio', params: { projectId: 'p_1' }, label: '#23 老周' }, role: 'coordinator',
+      destination: { id: `desk:${OWNER}:1`, kind: 'video-studio', params: { projectId: 'p_1' }, label: '#23 老周', follow: 'always' }, role: 'coordinator',
     }])
     expect(deskDestinationsOf('video-studio', event(2, payload('member')))[0]?.role).toBe('member')
     expect(deskDestinationsOf('video-studio', event(3, payload('member', { owner: '@khorsheed/dsh-canvas' })))).toEqual([])

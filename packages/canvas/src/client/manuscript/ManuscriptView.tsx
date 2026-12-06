@@ -26,6 +26,7 @@ import {
   type ClipboardEvent as ReactClipboardEvent, type ReactNode,
 } from 'react'
 import { Button, Modal, Tag, Toast, type MarkdownLabels, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
+import { holdInteraction } from '@khorsheed/dsh-client-ui-agent-nav/src/client/index.ts'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -116,6 +117,7 @@ export function ManuscriptView(props: CanvasManuscriptViewProps): ReactNode {
 
   const readonly = sessionId === undefined || (open !== null && open.board.archivedAt !== null)
   const manuscript = open?.board.manuscripts.find(row => row.id === manuscriptId) ?? null
+  useEffect(() => editing !== null ? holdInteraction() : undefined, [editing !== null])
 
   const showToast = useCallback((text: string) => {
     toastSeqRef.current += 1

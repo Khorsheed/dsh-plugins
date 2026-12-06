@@ -26,8 +26,6 @@ import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 // Type-only: pulls the right-Sidebar SlotMap seat ('sidebar.right.pane.tab')
 // and the tab-params map this package merges into.
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
-// Type-only: pulls ui-layout's ILayout (the wide-mode suggestion's face).
-import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {
   BoardAddCommentRequest, BoardArchiveRequest, BoardWorkspaceRequest,
   BoardAttachImageOutcome, BoardAttachImageRequest, BoardBindRequest, BoardBindResult, BoardCreateRequest,
@@ -235,14 +233,6 @@ export interface CanvasTabInjected
    * target); called on mount and on every switch.
    */
   focusCanvas: (sessionId: SessionId, request: BoardFocusRequest) => Promise<RemoteResult<BoardFocusResult>>
-  /**
-   * The one-shot layout suggestion, fired once per session when the tab
-   * first shows: collapse the session list (M3.1 — the fullscreen suggestion
-   * is gone: the host's fullscreen hides the right panel's resize handle, so
-   * it can never be the default). The user's own controls own the layout
-   * from then on (never re-forced).
-   */
-  suggestWideMode: (sessionId: SessionId) => void
   hooks: {
     /** The freshness feed (open canvas, board rev), bound by the slot renderer. */
     selection: CanvasSelectionSource

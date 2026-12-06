@@ -5,9 +5,9 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { destinationLine } from '../src/destination.ts'
-import { BUSY_MS, decideFollow, markInteraction, navRegistry, notifyWritten, releaseInteraction, startNavFollower, subscribeWrites, type NavFollowerHost } from '../src/client/follow.ts'
+import { BUSY_MS, decideFollow, holdInteraction, markInteraction, navRegistry, notifyWritten, releaseInteraction, startNavFollower, subscribeWrites, type NavFollowerHost } from '../src/client/follow.ts'
 
-const base = { live: true, onScreen: true, idleMs: undefined, narrow: false, seen: false, turnFollowed: false }
+const base = { live: true, onScreen: true, idleMs: undefined, narrow: false, seen: false, turnFollowed: false, follow: 'always' as const }
 
 describe('decideFollow', () => {
   it('follows a watched call and names the first failing check otherwise', () => {
@@ -21,6 +21,13 @@ describe('decideFollow', () => {
     expect(decideFollow({ ...base, idleMs: BUSY_MS - 1 })).toEqual({ decision: 'badge', reason: 'busy' })
     expect(decideFollow({ ...base, idleMs: BUSY_MS })).toEqual({ decision: 'follow', reason: 'watched' })
     expect(decideFollow({ ...base, turnFollowed: true })).toEqual({ decision: 'badge', reason: 'turn-once' })
+  })
+
+  it('follows delivered and awaiting destinations, but leaves informational writes as cards', () => {
+    const { follow: _follow, ...update } = base
+    expect(decideFollow(update)).toEqual({ decision: 'badge', reason: 'informational' })
+    expect(decideFollow({ ...update, awaiting: true })).toEqual({ decision: 'follow', reason: 'watched' })
+    expect(decideFollow({ ...update, cardsOnly: true, awaiting: true })).toEqual({ decision: 'badge', reason: 'cards-only' })
   })
 })
 
@@ -58,7 +65,9 @@ function fakeHost(sessionId = 's1') {
   }
 }
 
-const dest = (id: string, kind = 'canvas') => destinationLine({ id, kind, params: { canvasId: 'c1' }, label: id })
+const dest = (id: string, kind = 'canvas', follow: 'always' | null = 'always') => destinationLine({
+  id, kind, params: { canvasId: 'c1' }, label: id, ...(follow === null ? {} : { follow }),
+})
 
 describe('startNavFollower', () => {
   beforeEach(() => {
@@ -90,6 +99,20 @@ describe('startNavFollower', () => {
       '[nav] dest=d2 kind=canvas decision=badge reason=turn-once session=s1',
       '[nav] dest=d1 kind=canvas decision=skip reason=seen session=s1',
     ])
+  })
+
+  it('keeps an informational write as a card and follows an awaiting write', () => {
+    const fake = fakeHost()
+    const open = vi.fn()
+    const badge = vi.fn()
+    startNavFollower(fake.host, { kinds: ['canvas'], open, badge, log: () => {}, width: () => 1400 })
+    fake.call('i')
+    fake.result('i', dest('info', 'canvas', null))
+    expect(open).not.toHaveBeenCalled()
+    expect(badge.mock.calls.map(c => c[0].id)).toEqual(['info'])
+    fake.call('a', 2)
+    fake.result('a', destinationLine({ id: 'awaiting', kind: 'canvas', params: { canvasId: 'c1' }, label: '待处理', card: { awaiting: true } }), 2)
+    expect(open.mock.calls.map(c => c[0].id)).toEqual(['awaiting'])
   })
 
   it('a new Turn may follow again', () => {
@@ -138,7 +161,7 @@ describe('startNavFollower', () => {
     const open = vi.fn()
     const badge = vi.fn()
     const events = (event: { type: string; seq?: number; data?: unknown }) => event.type !== 'room/desk-opened' ? [] : [{
-      destination: { id: `desk:${event.seq}`, kind: 'canvas', params: { canvasId: 'c1' }, label: '画布' },
+      destination: { id: `desk:${event.seq}`, kind: 'canvas', params: { canvasId: 'c1' }, label: '画布', follow: 'always' as const },
       role: (event.data as { role: 'coordinator' | 'member' }).role,
     }]
     startNavFollower(fake.host, { kinds: ['canvas'], open, badge, events, log: () => {}, width: () => 1400 })
@@ -191,5 +214,23 @@ describe('writes, cards-only, and the hand-off', () => {
     markInteraction()
     releaseInteraction()
     expect(navRegistry().lastInteraction).toBeUndefined()
+  })
+
+  it('renews an active hold until it stops', () => {
+    vi.useFakeTimers()
+    let stop = () => {}
+    try {
+      stop = holdInteraction()
+      const first = navRegistry().lastInteraction
+      vi.advanceTimersByTime(BUSY_MS)
+      const renewed = navRegistry().lastInteraction
+      expect(renewed).toBeGreaterThan(first!)
+      stop()
+      vi.advanceTimersByTime(BUSY_MS)
+      expect(navRegistry().lastInteraction).toBe(renewed)
+    } finally {
+      stop()
+      vi.useRealTimers()
+    }
   })
 })

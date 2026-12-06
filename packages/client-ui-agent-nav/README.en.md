@@ -11,9 +11,9 @@ A build-time shared source library (not published, `private: true`). It register
 It provides:
 
 - **The destination line**: a write tool ends its answer with one `⟦dsh-nav⟧{…}` line naming the panel and place its result lives in (say "canvas · chapters · chapter 3 · on its plan"). `readDestinations` reads it; `stripDestinations` hides it on cards.
-- **The one follow rule** `decideFollow`: the sidebar moves by itself only when you are on that session, watched the call land, have not touched a panel in 20 seconds, the window is wide enough, and nothing moved it earlier in the turn; otherwise it shows a dot and the card waits for your click.
+- **The one follow rule** `decideFollow`: only an explicit open / delivery (`follow: 'always'`) or something awaiting your action (`card.awaiting`) can open automatically; informational writes leave a card. The session and call must be live on screen, no task hold may be active, the window must be wide enough, and the turn must not already have moved the sidebar.
 - **The follower** `startNavFollower`: watches the on-screen session's live events and opens or marks by that rule, logging one `[nav] dest=… decision=… reason=…` line per decision.
-- **`interactionHandlers`**: spread onto a panel root so "you are working here" reaches the follower.
+- **`interactionHandlers` and `holdInteraction()`**: recognize individual panel actions and keep your place during play, quizzes, editing, playback or review.
 
 ```ts
 import { followerHostOf, startNavFollower, interactionHandlers } from '@khorsheed/dsh-client-ui-agent-nav/src/client/index.ts'

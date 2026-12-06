@@ -123,7 +123,7 @@ export function gameToolDefinitions(store: GameService): ToolDefinition[] {
    */
   const opened = (desk: GameDesk | undefined, project: { id: string; title: string }, answer: string): string => desk !== undefined
     ? answer
-    : withGameDestination(answer, `game:${project.id}:open:${Date.now()}`, { projectId: project.id, view: 'play' }, `游戏《${project.title}》`)
+    : withGameDestination(answer, `game:${project.id}:open:${Date.now()}`, { projectId: project.id, view: 'play' }, `游戏《${project.title}》`, undefined, true)
 
   const listText = async (sessionId: string | undefined): Promise<string> => {
     const projects = await store.listProjects()
@@ -352,7 +352,7 @@ export function gameToolDefinitions(store: GameService): ToolDefinition[] {
           ? answer
           : withGameDestination(answer, `game:${landed.projectId}:v${cut.version}`, { projectId: landed.projectId, ...landed.target }, landed.label,
             // A candidate waits for the person: the card says so while live; the play area's 确认 / 退回 hand what came of it.
-            outcome.candidate !== null ? { status: '等你确认上线', awaiting: true, door: '去试玩确认 →' } : undefined)
+            outcome.candidate !== null ? { status: '等你确认上线', awaiting: true, door: '去试玩确认 →' } : undefined, landed.follow)
         if (outcome.deployed !== null) return named(`完成：v${outcome.deployed.version} 通过检查${outcome.record.passed > 0 ? `（${outcome.record.passed} 个用例）` : ''}，已进试玩区，可以请用户试玩了。${where}${tail}`)
         if (outcome.candidate !== null) return named(`完成：v${outcome.candidate.version} 通过检查，作为候选等用户在右栏确认（自动上线关着或是换风格的版本）；确认后才进试玩区。${where}${tail}`)
         return `检查通过，但这个会话是只读模式，没有生成版本。${tail}`

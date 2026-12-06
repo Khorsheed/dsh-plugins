@@ -11,9 +11,9 @@
 它提供：
 
 - **去向行**：写入类工具在回答末尾加一行 `⟦dsh-nav⟧{…}`，说明刚写的东西在哪个面板、哪个位置（比如「画布 · 章节 · 第 3 章 · 看计划」）。`readDestinations` 读出它，`stripDestinations` 在卡片上把它藏起来。
-- **唯一的跟随规则** `decideFollow`：只有你在看这个会话、亲眼看着这次调用完成、20 秒内没在面板里操作、窗口不窄、这个回合还没跳过时，侧栏才自己过去；否则只亮小点，等你点卡片。
+- **唯一的跟随规则** `decideFollow`：只有明确打开 / 交付物（`follow: 'always'`）或待你处理（`card.awaiting`）的结果才可能自动打开，普通进度只留卡片；同时还要满足你在看这个会话、亲眼看着调用完成、没有任务期保护、窗口不窄、这个回合还没跳过。
 - **跟随器** `startNavFollower`：监听屏幕上那个会话的实时事件，按上面的规则打开或标记；每次判断打一行 `[nav] dest=… decision=… reason=…` 日志。
-- **`interactionHandlers`**：挂在面板根节点上，让「你正在面板里操作」被跟随器看见。
+- **`interactionHandlers` 和 `holdInteraction()`**：既识别一次面板操作，也能在试玩、答题、编辑、播放、核对期间持续保护你的工作位置。
 
 ```ts
 import { followerHostOf, startNavFollower, interactionHandlers } from '@khorsheed/dsh-client-ui-agent-nav/src/client/index.ts'

@@ -119,7 +119,7 @@ describe('DeskOpenRow', () => {
     expect(openCanvas).not.toHaveBeenCalled()
     const opened = (role: string) => event(1, { version: 1, owner: '@khorsheed/dsh-canvas', member: 'bill', role, data: { canvasId: 'canvas_r', title: '雨夜', created: false } })
     expect(deskDestinationsOf('canvas', opened('coordinator'))).toEqual([{
-      destination: { id: 'desk:@khorsheed/dsh-canvas:1', kind: 'canvas', params: { canvasId: 'canvas_r' }, label: '雨夜' }, role: 'coordinator',
+      destination: { id: 'desk:@khorsheed/dsh-canvas:1', kind: 'canvas', params: { canvasId: 'canvas_r' }, label: '雨夜', follow: 'always' }, role: 'coordinator',
     }])
     expect(deskDestinationsOf('canvas', opened('member'))[0]?.role).toBe('member')
     const wrote = { type: 'room/desk-wrote', seq: 2, time: Date.now(), data: { version: 1, owner: '@khorsheed/dsh-canvas', member: 'bill', role: 'coordinator', data: { canvasId: 'canvas_r', title: '雨夜', items: [{ action: 'added', cardId: 'c1', title: 'x' }] } } }

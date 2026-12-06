@@ -16,7 +16,7 @@ import { artStyleLabel, artStyleName } from '../project.ts'
 import type { ProjectView, SessionGameState, WorkingChanges } from '../types.ts'
 import { exportHtml } from '../vfs.ts'
 import { failureOf, type GameNavParams, type GameTabProps, type ViewProps } from './contract.ts'
-import { interactionHandlers, subscribeWrites } from '@khorsheed/dsh-client-ui-agent-nav/src/client/index.ts'
+import { holdInteraction, interactionHandlers, subscribeWrites } from '@khorsheed/dsh-client-ui-agent-nav/src/client/index.ts'
 import { DesignView } from './DesignView.tsx'
 import { ElementsView } from './ElementsView.tsx'
 import { PlayView } from './PlayView.tsx'
@@ -73,6 +73,8 @@ export function GameTab(props: GameTabProps): ReactNode {
     setOpenChapter(navParams.chapterId ?? null)
     setRev(n => n + 1)
   }, [navRevision, navParams])
+  const inspecting = (view === 'elements' && openElement !== null) || (view === 'design' && openChapter !== null)
+  useEffect(() => inspecting ? holdInteraction() : undefined, [inspecting])
   useEffect(() => {
     let live = true
     void api.state(sessionId).then(result => {

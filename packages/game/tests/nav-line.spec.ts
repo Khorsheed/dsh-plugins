@@ -16,4 +16,9 @@ describe('game destination line', () => {
       { id: 'game:p1:v3', kind: 'game', params: { projectId: 'p1', view: 'elements', elementId: 'anubis' }, label: 'v3：改了阿努比斯' },
     ])
   })
+
+  it('marks an explicit open as eligible to follow', () => {
+    const answer = withGameDestination('已打开', 'game:p1:open:1', { projectId: 'p1', view: 'play' }, '游戏', undefined, true)
+    expect(readDestinations(answer)[0]?.follow).toBe('always')
+  })
 })

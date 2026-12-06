@@ -34,6 +34,8 @@ export interface Destination {
   readonly params: Readonly<Record<string, unknown>>
   /** What the person reads on the card: `第 3 章《雨夜》计划`. */
   readonly label: string
+  /** An explicit open or delivered result: eligible to follow even without `card.awaiting`. Every shared guard still applies. */
+  readonly follow?: 'always'
   /**
    * What the card says besides the label, handed over by the plugin with the
    * write (proposal 2026-10-30-agent-sidebar-navigation: the shell is fixed,
@@ -98,7 +100,11 @@ function parse(json: string): Destination | undefined {
   const params = record(row['params'])
   if (typeof id !== 'string' || id === '' || typeof kind !== 'string' || kind === '' || params === null) return undefined
   const card = cardOf(row['card'])
-  return { id, kind, params, label: typeof label === 'string' ? label : '', ...(card === undefined ? {} : { card }) }
+  return {
+    id, kind, params, label: typeof label === 'string' ? label : '',
+    ...(row['follow'] === 'always' ? { follow: 'always' as const } : {}),
+    ...(card === undefined ? {} : { card }),
+  }
 }
 
 /** A destination's card data, keeping only well-formed fields. */

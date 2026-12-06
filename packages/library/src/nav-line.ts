@@ -63,6 +63,7 @@ export interface LibraryDestination {
   readonly id: string
   readonly params: LibraryNavParams
   readonly label: string
+  readonly follow?: 'always'
   readonly card?: LibraryCardData
 }
 
@@ -74,6 +75,7 @@ export interface LibraryDestination {
 export function libraryDestinationLine(destination: LibraryDestination): string {
   return `${NAV_MARK}${JSON.stringify({
     id: destination.id, kind: destination.kind ?? 'library', params: destination.params, label: destination.label,
+    ...(destination.follow === undefined ? {} : { follow: destination.follow }),
     ...(destination.card === undefined ? {} : { card: destination.card }),
   })}`
 }

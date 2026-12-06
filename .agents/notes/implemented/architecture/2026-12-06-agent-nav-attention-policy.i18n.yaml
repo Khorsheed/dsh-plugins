@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record: the git blob hash of each side as of the
+# last confirmed-consistent state. Both languages carry equal authority; after
+# editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-12-06-agent-nav-attention-policy.md
+.agents/notes/implemented/architecture/2026-12-06-agent-nav-attention-policy.md: ba75ab2806e9ac009141b00938f344f3cb3c2c7e
+.agents/notes/implemented/architecture/2026-12-06-agent-nav-attention-policy.zh.md: 4df5467dea94861d5767a10de6b13934cb2f010d

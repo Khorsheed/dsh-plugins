@@ -105,7 +105,7 @@ describe('QuizView automatic navigation guard', () => {
   const follow = () => {
     const lastInteraction = navRegistry().lastInteraction
     return decideFollow({
-      live: true, onScreen: true, narrow: false, seen: false, turnFollowed: false,
+      live: true, onScreen: true, narrow: false, seen: false, turnFollowed: false, follow: 'always',
       idleMs: lastInteraction === undefined ? undefined : Date.now() - lastInteraction,
     })
   }

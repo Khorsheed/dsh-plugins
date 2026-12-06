@@ -385,7 +385,7 @@ describe('publishing takes the user to the result', () => {
     const first = await publish()
     expect(stripDestinations(first)).toContain('用户在右栏游戏页签的「试玩」能看到')
     expect(first).not.toContain('右栏会打开')
-    expect(readDestinations(first)).toEqual([{ id: `game:${project.id}:v1`, kind: 'game', params: { projectId: project.id, view: 'play' }, label: 'v1 已上线' }])
+    expect(readDestinations(first)).toEqual([{ id: `game:${project.id}:v1`, kind: 'game', params: { projectId: project.id, view: 'play' }, label: 'v1 已上线', follow: 'always' }])
 
     // Only one element changed: its page, named in the label.
     await put(join(project.root, 'elements/a.json'), JSON.stringify([{ id: 'fox', name: '九尾狐', type: '角色', hp: 3 }, { id: 'bi', name: '毕方', type: '角色' }]))

@@ -14,6 +14,7 @@ export interface AssetDestination {
   readonly id: string
   readonly params: AssetNavParams
   readonly label: string
+  readonly follow?: 'always'
   readonly card?: { readonly status?: string; readonly awaiting?: boolean; readonly door?: string }
 }
 
@@ -23,6 +24,7 @@ export function assetDestinationLine(destination: AssetDestination): string {
     kind: 'asset-manager',
     params: destination.params,
     label: destination.label,
+    ...(destination.follow === undefined ? {} : { follow: destination.follow }),
     ...(destination.card === undefined ? {} : { card: destination.card }),
   })}`
 }

@@ -154,13 +154,13 @@ export const deskWroteDefinition = {
  * @param event - one appended session event.
  */
 export function deskDestinationsOf(kind: string, event: { readonly type: string; readonly seq?: number; readonly time?: number; readonly data?: unknown }): Array<{
-  destination: { id: string; kind: string; params: Record<string, unknown>; label: string }
+  destination: { id: string; kind: string; params: Record<string, unknown>; label: string; follow?: 'always' }
   role: 'coordinator' | 'member'
 }> {
   const full = { ...event, seq: event.seq ?? 0, time: event.time ?? 0 }
   const opened = deskRowOf(full as Parameters<typeof deskRowOf>[0])
   if (opened !== null) {
-    return [{ destination: { id: `desk:${DESK_OWNER}:${opened.seq}`, kind, params: { canvasId: opened.canvasId }, label: opened.title }, role: opened.role }]
+    return [{ destination: { id: `desk:${DESK_OWNER}:${opened.seq}`, kind, params: { canvasId: opened.canvasId }, label: opened.title, follow: 'always' as const }, role: opened.role }]
   }
   const wrote = deskWriteOf(full)
   if (wrote === null || wrote.role !== 'member') return []
