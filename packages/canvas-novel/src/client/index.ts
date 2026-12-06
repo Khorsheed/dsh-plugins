@@ -36,9 +36,9 @@
  *
  * @module @khorsheed/dsh-canvas-novel/client
  */
-import { createElement, type ComponentType } from 'react'
+import { createElement, type ReactNode } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
-import type { DirectoryFlowOwnerProps } from '@deepseek-ai/dsh-client-ui-workspace/client'
+import type { PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls the ctx.locale service merge.
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 // Type-only: pulls the ctx.slots service merge.
@@ -53,7 +53,8 @@ import { TimelineView } from './TimelineView.tsx'
 import { CardSection } from './CardSection.tsx'
 import { ChapterBook } from './ChapterBook.tsx'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { ALIGN_PAGE, RECYCLE_PAGE, STORY_LOG_PAGE, type NovelFace, type NovelRemote } from './contract.ts'
+import { ALIGN_PAGE, RECYCLE_PAGE, STORY_LOG_PAGE, type NovelFace, type NovelRemote, type NovelSurfaceProps } from './contract.ts'
+import { createDirectoryFlow } from './directory-flow.ts'
 import { AlignPage } from './AlignPage.tsx'
 import { RecycleBinPage } from './ChapterDeletion.tsx'
 import { en, NS, zh } from './locales.ts'
@@ -237,18 +238,9 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     }
     return wrapped
   }
-  let directoryComponent: ComponentType<DirectoryFlowOwnerProps> | undefined
-  const directoryFlow = (): ComponentType<DirectoryFlowOwnerProps> | undefined => {
-    if (ctx.slots.entries('sidebar.workspaces.directoryFlow').length === 0) return undefined
-    directoryComponent ??= (owner) => {
-      const entry = ctx.slots.entries('sidebar.workspaces.directoryFlow')[0]
-      if (entry === undefined) return null
-      const injected = typeof entry.inject === 'function' ? entry.inject() : entry.inject
-      const component = entry.component as unknown as ComponentType<DirectoryFlowOwnerProps & Record<string, unknown>>
-      return createElement(component, { ...injected, ...owner })
-    }
-    return directoryComponent
-  }
+  const directoryFlow = (renderFactorySlot?: PropsRenderFactories['renderFactorySlot']) => renderFactorySlot === undefined
+    ? undefined
+    : createDirectoryFlow(ctx, renderFactorySlot)
   let chapterComment: { canvasId: string; n: number; open: (sessionId: SessionId) => void } | undefined
   const registerChapterComment = (canvasId: string, n: number, open: (sessionId: SessionId) => void): (() => void) => {
     const current = { canvasId, n, open }
@@ -292,6 +284,10 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     watchChapterFeedback,
     registerChapterComment,
   }
+  const Book = (props: NovelSurfaceProps & PropsRenderFactories): ReactNode => createElement(ChapterBook, {
+    ...props,
+    ...directoryFlow === undefined ? {} : { directoryFlow: () => directoryFlow(props.renderFactorySlot) },
+  })
   // The seats are declared by @khorsheed/dsh-canvas, outside this type graph.
   const seats = ctx.slots as unknown as {
     inject: (key: string, callback: () => () => void) => () => void
@@ -352,7 +348,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     key: NOVEL_GENRE_ID,
     locale: NS,
     inject: () => face,
-  }, ChapterBook)), 'canvas-novel: book')
+  }, Book)), 'canvas-novel: book')
   ctx.effect(() => seats.inject('canvas.card.section', () => seats.register({
     name: 'canvas.card.section',
     id: NOVEL_GENRE_ID,
