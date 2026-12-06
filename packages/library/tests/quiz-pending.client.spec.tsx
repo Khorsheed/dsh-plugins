@@ -414,6 +414,63 @@ const reviewedSitting: LibrarySitting = {
 }
 
 describe('QuizView handwriting answers', () => {
+  it('suppresses palm selection and zoom only while a handwriting editor is active', async () => {
+    mount()
+    await screen.findByText('q2 的题干')
+    const second = document.querySelector('[data-question="q2"]')!
+    const third = document.querySelector('[data-question="q3"]')!
+    const body = second.parentElement!
+    const gesture = (type: string, touches?: number): Event => {
+      const event = new Event(type, { bubbles: true, cancelable: true })
+      if (touches !== undefined) Object.defineProperty(event, 'touches', { value: { length: touches } })
+      return event
+    }
+    expect(fireEvent(third, gesture('selectstart'))).toBe(true)
+
+    fireEvent.click(within(second).getByRole('button', { name: '手写' }))
+    await waitFor(() => { expect(body.getAttribute('data-handwriting')).toBe('true') })
+    expect(fireEvent(third, gesture('selectstart'))).toBe(false)
+    expect(fireEvent(third, gesture('gesturestart'))).toBe(false)
+    expect(fireEvent(third, gesture('gesturechange'))).toBe(false)
+    expect(fireEvent(third, gesture('touchmove', 1))).toBe(true)
+    expect(fireEvent(third, gesture('touchmove', 2))).toBe(false)
+    expect(fireEvent(document.body, gesture('selectstart'))).toBe(true)
+
+    const removeAllRanges = vi.fn()
+    const getSelection = vi.spyOn(window, 'getSelection').mockReturnValue({ removeAllRanges } as unknown as Selection)
+    try {
+      fireEvent.pointerDown(third, { pointerType: 'pen', pointerId: 9 })
+      expect(removeAllRanges).toHaveBeenCalledOnce()
+    } finally {
+      getSelection.mockRestore()
+    }
+
+    fireEvent.click(within(third).getByRole('button', { name: '手写' }))
+    fireEvent.click(within(second).getByRole('button', { name: '键盘' }))
+    await waitFor(() => { expect(within(second).queryByRole('img', { name: '手写区域' })).toBeNull() })
+    expect(body.getAttribute('data-handwriting')).toBe('true')
+    fireEvent.click(within(third).getByRole('button', { name: '键盘' }))
+    await waitFor(() => { expect(body.getAttribute('data-handwriting')).toBeNull() })
+    expect(fireEvent(second, gesture('selectstart'))).toBe(true)
+    expect(fireEvent(second, gesture('gesturestart'))).toBe(true)
+    expect(fireEvent(second, gesture('touchmove', 2))).toBe(true)
+  })
+
+  it('releases the palm guard on submission and restores it when the answer reopens', async () => {
+    mount([QUESTIONS[1]!])
+    await screen.findByText('q2 的题干')
+    const card = document.querySelector('[data-question="q2"]')!
+    const body = card.parentElement!
+    fireEvent.click(within(card).getByRole('button', { name: '手写' }))
+    await waitFor(() => { expect(body.getAttribute('data-handwriting')).toBe('true') })
+    draw(within(card).getByRole('img', { name: '手写区域' }) as SVGSVGElement)
+    fireEvent.click(within(card).getByRole('button', { name: '提交', exact: true }))
+    await screen.findByText('改答案')
+    await waitFor(() => { expect(body.getAttribute('data-handwriting')).toBeNull() })
+    fireEvent.click(screen.getByText('改答案'))
+    await waitFor(() => { expect(body.getAttribute('data-handwriting')).toBe('true') })
+  })
+
   it.each(['writable', 'full'])('keeps the latest pen settings on a different quiz with %s site storage', async storage => {
     saveHandwritingPreferences({})
     const stored = localStorage.getItem(HANDWRITING_PREFERENCES_KEY)

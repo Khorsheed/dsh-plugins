@@ -13,7 +13,7 @@
  *
  * @module @khorsheed/dsh-library/client/views/quiz
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { PanelHeader } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import { HandwritingEditor } from '@khorsheed/dsh-client-ui-handwriting/src/client/HandwritingEditor.tsx'
 import { createHandwritingDocument, normalizeHandwritingDocument, type HandwritingDocument } from '@khorsheed/dsh-client-ui-handwriting/src/model.ts'
@@ -173,7 +173,39 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
   const [nudged, setNudged] = useState(false)
   const shown = pending.slice(0, PENDING_SHOWN)
   const drafted = pending.filter(item => item.drafted).slice(0, PENDING_SHOWN)
+  const [handwritingModes, setHandwritingModes] = useState<ReadonlySet<string>>(() => new Set())
+  const changeHandwritingMode = useCallback((id: string, active: boolean): void => {
+    setHandwritingModes(current => {
+      if (current.has(id) === active) return current
+      const next = new Set(current)
+      if (active) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }, [])
+  const handwritingActive = handwritingModes.size > 0
   const bodyRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const body = bodyRef.current
+    if (!handwritingActive || body === null) return
+    const clearSelection = (): void => { body.ownerDocument.defaultView?.getSelection()?.removeAllRanges() }
+    const prevent = (event: Event): void => { event.preventDefault() }
+    const pointerDown = (event: PointerEvent): void => { if (event.pointerType === 'pen') clearSelection() }
+    const touchMove = (event: TouchEvent): void => { if (event.touches.length > 1) event.preventDefault() }
+    clearSelection()
+    body.addEventListener('selectstart', prevent, true)
+    body.addEventListener('gesturestart', prevent, true)
+    body.addEventListener('gesturechange', prevent, true)
+    body.addEventListener('pointerdown', pointerDown, true)
+    body.addEventListener('touchmove', touchMove, { capture: true, passive: false })
+    return () => {
+      body.removeEventListener('selectstart', prevent, true)
+      body.removeEventListener('gesturestart', prevent, true)
+      body.removeEventListener('gesturechange', prevent, true)
+      body.removeEventListener('pointerdown', pointerDown, true)
+      body.removeEventListener('touchmove', touchMove, true)
+    }
+  }, [handwritingActive])
   const jumpTo = (id: string): void => {
     const card = [...(bodyRef.current?.querySelectorAll<HTMLElement>('[data-question]') ?? [])].find(el => el.dataset.question === id)
     if (card === undefined) return
@@ -416,7 +448,7 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
         backLabel={t('action.back')}
         moreLabel={t('action.more')}
       />
-      <div className={css.body} ref={bodyRef}>
+      <div className={css.body} ref={bodyRef} data-handwriting={handwritingActive ? 'true' : undefined}>
         <StateLine loaded={loaded} t={t} />
         {quiz !== undefined && (
           <div className={css.progress} aria-hidden="true"><i style={{ width: `${total === 0 ? 0 : Math.round((done / total) * 100)}%` }} /></div>
@@ -440,6 +472,7 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
             onReopen={handedOver ? undefined : () => { reopen(question.id) }}
             pending={nudged && answers[question.id] === undefined}
             onExplain={() => explain(question, at + 1)}
+            onHandwritingMode={changeHandwritingMode}
           />
         ))}
         {notice !== undefined && <div className={css.notice}>{notice}</div>}
@@ -482,7 +515,7 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
 const noVoiceSubscribe = () => () => undefined
 const noVoiceRemote = () => undefined
 
-function QuestionCard({ p, profile, question, number, answered, draft, handwritingDraft, onDraft, onHandwritingDraft, onAnswer, onSubmitText, onSubmitHandwriting, onReviewHandwriting, onReopen, pending, onExplain }: {
+function QuestionCard({ p, profile, question, number, answered, draft, handwritingDraft, onDraft, onHandwritingDraft, onAnswer, onSubmitText, onSubmitHandwriting, onReviewHandwriting, onReopen, pending, onExplain, onHandwritingMode }: {
   p: ViewProps['p']
   profile: LibraryProfile
   question: LibraryQuizQuestion
@@ -502,10 +535,16 @@ function QuestionCard({ p, profile, question, number, answered, draft, handwriti
   pending: boolean
   /** Put a 讲讲这题 draft into the conversation input; false without a conversation. */
   onExplain: () => boolean
+  onHandwritingMode: (id: string, active: boolean) => void
 }): ReactNode {
   const { t } = p
   const [explained, setExplained] = useState<'primed' | 'failed' | undefined>()
   const [mode, setMode] = useState<'keyboard' | 'handwriting'>(answered?.handwriting !== undefined || handwritingDraft !== undefined ? 'handwriting' : 'keyboard')
+  const editingHandwriting = mode === 'handwriting' && answered === undefined
+  useEffect(() => {
+    onHandwritingMode(question.id, editingHandwriting)
+    return () => { onHandwritingMode(question.id, false) }
+  }, [editingHandwriting, onHandwritingMode, question.id])
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | undefined>()
   const correct = question.kind === 'choice' ? choiceIndex(question.options ?? [], question.answer) : -1
