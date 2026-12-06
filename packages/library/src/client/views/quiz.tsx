@@ -186,22 +186,25 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
   useEffect(() => {
     const body = bodyRef.current
     if (!handwritingActive || body === null) return
+    const surface = body.closest<HTMLElement>('[data-sidebar-right-session]') ?? body.parentElement ?? body
     const clearSelection = (): void => { body.ownerDocument.defaultView?.getSelection()?.removeAllRanges() }
     const prevent = (event: Event): void => { event.preventDefault() }
     const pointerDown = (event: PointerEvent): void => { if (event.pointerType === 'pen') clearSelection() }
     const touchMove = (event: TouchEvent): void => { if (event.touches.length > 1) event.preventDefault() }
+    surface.setAttribute('data-library-handwriting', 'true')
     clearSelection()
-    body.addEventListener('selectstart', prevent, true)
-    body.addEventListener('gesturestart', prevent, true)
-    body.addEventListener('gesturechange', prevent, true)
-    body.addEventListener('pointerdown', pointerDown, true)
-    body.addEventListener('touchmove', touchMove, { capture: true, passive: false })
+    surface.addEventListener('selectstart', prevent, true)
+    surface.addEventListener('gesturestart', prevent, true)
+    surface.addEventListener('gesturechange', prevent, true)
+    surface.addEventListener('pointerdown', pointerDown, true)
+    surface.addEventListener('touchmove', touchMove, { capture: true, passive: false })
     return () => {
-      body.removeEventListener('selectstart', prevent, true)
-      body.removeEventListener('gesturestart', prevent, true)
-      body.removeEventListener('gesturechange', prevent, true)
-      body.removeEventListener('pointerdown', pointerDown, true)
-      body.removeEventListener('touchmove', touchMove, true)
+      surface.removeAttribute('data-library-handwriting')
+      surface.removeEventListener('selectstart', prevent, true)
+      surface.removeEventListener('gesturestart', prevent, true)
+      surface.removeEventListener('gesturechange', prevent, true)
+      surface.removeEventListener('pointerdown', pointerDown, true)
+      surface.removeEventListener('touchmove', touchMove, true)
     }
   }, [handwritingActive])
   const jumpTo = (id: string): void => {

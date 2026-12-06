@@ -46,13 +46,13 @@ describe('HandwritingEditor', () => {
     expect(screen.queryByText('笔画橡皮擦')).toBeNull()
   })
 
-  it('explains all three erasers, defaults to standard and offers three sizes only where meaningful', () => {
+  it('explains all three erasers and offers presets plus continuous sizing where meaningful', () => {
     render(<Harness />)
     fireEvent.click(screen.getByRole('button', { name: '橡皮' }))
     fireEvent.click(screen.getByRole('button', { name: '橡皮', pressed: true }))
     expect(screen.getByText('沿拖动轨迹连续擦除一小段')).not.toBeNull()
     expect(document.querySelector('[data-eraser-preview="standard"]')).not.toBeNull()
-    expect(screen.queryByRole('slider', { name: '橡皮大小' })).toBeNull()
+    expect((screen.getByRole('slider', { name: '橡皮大小' }) as HTMLInputElement).value).toBe('16')
     fireEvent.click(screen.getByRole('button', { name: '大', exact: true }))
     expect(screen.getByRole('button', { name: '大', pressed: true })).not.toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '精细橡皮擦' }))
@@ -61,9 +61,13 @@ describe('HandwritingEditor', () => {
     const cursor = document.querySelector('[data-eraser-cursor]')!
     expect(cursor.getAttribute('r')).toBe('28')
     expect(cursor.getAttribute('visibility')).toBe('visible')
+    fireEvent.change(screen.getByRole('slider', { name: '橡皮大小' }), { target: { value: '23' } })
+    expect(cursor.getAttribute('r')).toBe('23')
+    expect(screen.getByRole('button', { name: '大', pressed: false })).not.toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '笔画橡皮擦' }))
     expect(screen.getByText('轻触一下，即可擦除整个连续笔画')).not.toBeNull()
     expect(screen.queryByRole('button', { name: '大', exact: true })).toBeNull()
+    expect(screen.queryByRole('slider', { name: '橡皮大小' })).toBeNull()
     expect(document.querySelector('[data-eraser-cursor]')).toBeNull()
   })
 

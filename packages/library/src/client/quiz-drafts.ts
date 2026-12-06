@@ -57,7 +57,7 @@ export function loadQuizDraft(quizId: string): QuizDraft | undefined {
       ...(answer.handwriting === undefined ? {} : { handwriting: normalizeHandwritingDocument(answer.handwriting) }),
     }]))
     const handwritings = parsed.handwritings === undefined ? undefined : Object.fromEntries(Object.entries(parsed.handwritings).map(([id, document]) => [id, normalizeHandwritingDocument(document)]))
-    return { ...parsed, answers, ...(handwritings === undefined ? {} : { handwritings }) }
+    return { ...parsed, answers, handedOver: parsed.handedOver === true && Object.keys(answers).length > 0, ...(handwritings === undefined ? {} : { handwritings }) }
   } catch {
     return undefined
   }
