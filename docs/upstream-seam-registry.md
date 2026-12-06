@@ -234,3 +234,5 @@
 - **建议的官方改动**：为 `dsh-session-persistence-jsonl` 增加公开 `./zstd` 导出（types 指向 `lib/types/zstd.d.ts`、default 指向 `lib/types/zstd.js`），或从包根导出扫描与逐帧解压函数；发布物要包含对应实现，不能只导出源码文件。
 - **退役条件**：公开、可独立加载的帧接口发布，并由多帧日志、旧文件名和断裂尾部测试证明后，删除本地帧扫描，只保留官方调用。
 - **状态**：绕行中（@khorsheed/dsh-local-agent-dsh）；上游未修改。
+
+- 2026-12-06 全量核对（`0.2.3-alpha.3 → 0.2.3-alpha.4`，区间 737 个非合并提交）：S8/S10/S12/S13/S14/S15/S17/S19/S20/S21/S22/S23/S25/S26 的退役条件均未满足，S5/S7 也未变化。S2 新增的官方 `workspace-changes` 可补足 live Git 工作树内的 shell 改动，但快照外与非 Git 路径不覆盖，摘要与 diff 又只随 live Session 保存，故持久 bash 写入采集与冷历史回读保留，file-preview 可接入官方实时数据而非整包退役。S12 的 `foldSurface` 虽迁至 `dsh-session-store`，投影计划仍不加入 surface，恢复角色绕行保留。新能力可独立接入：聊天选区交互（`uiConversation.interactions`）、用户消息动作槽、会话活动来源、普通会话自动续跑、IM 与运行时机器人、工具远程执行环境、Office/文档、SessionData/SessionQuery。聊天选区只关闭通用选区提案的会话区部分，文档预览与来源锚点仍未开放；`sessionActivities` 不是会话列表 running 租约，直接 `api-session/status` 的贡献仍需保留。四类去向与退役边界见 [alpha.4 能力盘点](../.agents/notes/proposed/architecture/2026-12-06-host-023-alpha4-capability-review.md)。

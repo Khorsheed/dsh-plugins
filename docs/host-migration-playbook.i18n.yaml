@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/host-migration-playbook.en.md
-docs/host-migration-playbook.en.md: 3ba455108b13a5b567d151ffd22cd3a1192b97d3
-docs/host-migration-playbook.md: 91d40d1d578a9a6897c85b7ab57ef6c33ae215e3
+docs/host-migration-playbook.en.md: ab10af1d2d77e7c4906317ec5bd2c2f58de1a212
+docs/host-migration-playbook.md: 25d183f11b73cd81e3545674d97e362959b890a8
