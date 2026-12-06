@@ -38,7 +38,7 @@ const QUESTIONS = [
   question('q3', 'free'),
 ]
 
-function mount(questions: readonly LibraryQuizQuestion[] = QUESTIONS, options: { attempts?: LibraryAttempt[]; sitting?: LibrarySitting; quizId?: string } = {}) {
+function mount(questions: readonly LibraryQuizQuestion[] = QUESTIONS, options: { attempts?: LibraryAttempt[]; sitting?: LibrarySitting; quizId?: string; sidebar?: boolean } = {}) {
   const quizId = options.quizId ?? 'quiz-1'
   const primeConversation = vi.fn(() => { releaseInteraction(); return true })
   const actions = { pop: vi.fn(), replace: vi.fn() }
@@ -68,7 +68,8 @@ function mount(questions: readonly LibraryQuizQuestion[] = QUESTIONS, options: {
     finishSitting,
     putAttempt,
   } as unknown as ViewProps['p']
-  const view = render(<QuizView p={p} projectId="p1" resourceId={undefined} quizId={quizId} />)
+  const paper = <QuizView p={p} projectId="p1" resourceId={undefined} quizId={quizId} />
+  const view = render(options.sidebar === true ? <div data-sidebar-right-session="test"><span>图书馆</span>{paper}</div> : paper)
   return { primeConversation, actions, savePhoto, sendPhoto, saveSittingAnswer, finishSitting, putAttempt, unmount: view.unmount }
 }
 
@@ -267,6 +268,14 @@ describe('QuizTab handed-over paper', () => {
     expect(actions.push).toHaveBeenCalledWith({ view: 'quiz', projectId: 'p1', resourceId: 'r1', quizId: 'quiz-1' })
   })
 
+  it('does not show an empty-answer handover flag as a handed-over paper', async () => {
+    saveQuizDraft('quiz-1', { answers: {}, drafts: {}, handedOver: true, at: '2026-01-02T00:00:00.000Z' })
+    mountTab()
+    await screen.findByText('新考卷 · 3 题 · 未作答')
+    expect(screen.queryByText('考卷 · 3 题 · 已交卷，待判分')).toBeNull()
+    expect(screen.queryByRole('button', { name: '查看已交试卷', exact: true })).toBeNull()
+  })
+
   it('shows the paper as awaiting grading instead of unanswered and opens it read-only', async () => {
     saveQuizDraft('quiz-1', {
       answers: { q1: { given: '乙选项', pass: true }, q2: { given: '甲' }, q3: { given: '乙' } },
@@ -415,21 +424,26 @@ const reviewedSitting: LibrarySitting = {
 
 describe('QuizView handwriting answers', () => {
   it('suppresses palm selection and zoom only while a handwriting editor is active', async () => {
-    mount()
+    mount(QUESTIONS, { sidebar: true })
     await screen.findByText('q2 的题干')
     const second = document.querySelector('[data-question="q2"]')!
     const third = document.querySelector('[data-question="q3"]')!
     const body = second.parentElement!
+    const sidebarTitle = screen.getByText('图书馆')
+    const sidebar = sidebarTitle.parentElement!
     const gesture = (type: string, touches?: number): Event => {
       const event = new Event(type, { bubbles: true, cancelable: true })
       if (touches !== undefined) Object.defineProperty(event, 'touches', { value: { length: touches } })
       return event
     }
     expect(fireEvent(third, gesture('selectstart'))).toBe(true)
+    expect(fireEvent(sidebarTitle, gesture('selectstart'))).toBe(true)
 
     fireEvent.click(within(second).getByRole('button', { name: '手写' }))
     await waitFor(() => { expect(body.getAttribute('data-handwriting')).toBe('true') })
+    expect(sidebar.getAttribute('data-library-handwriting')).toBe('true')
     expect(fireEvent(third, gesture('selectstart'))).toBe(false)
+    expect(fireEvent(sidebarTitle, gesture('selectstart'))).toBe(false)
     expect(fireEvent(third, gesture('gesturestart'))).toBe(false)
     expect(fireEvent(third, gesture('gesturechange'))).toBe(false)
     expect(fireEvent(third, gesture('touchmove', 1))).toBe(true)
@@ -451,6 +465,8 @@ describe('QuizView handwriting answers', () => {
     expect(body.getAttribute('data-handwriting')).toBe('true')
     fireEvent.click(within(third).getByRole('button', { name: '键盘' }))
     await waitFor(() => { expect(body.getAttribute('data-handwriting')).toBeNull() })
+    expect(sidebar.getAttribute('data-library-handwriting')).toBeNull()
+    expect(fireEvent(sidebarTitle, gesture('selectstart'))).toBe(true)
     expect(fireEvent(second, gesture('selectstart'))).toBe(true)
     expect(fireEvent(second, gesture('gesturestart'))).toBe(true)
     expect(fireEvent(second, gesture('touchmove', 2))).toBe(true)
@@ -506,6 +522,21 @@ describe('QuizView handwriting answers', () => {
       saveHandwritingPreferences({})
     }
     expect(JSON.parse(localStorage.getItem(HANDWRITING_PREFERENCES_KEY)!).tools.pen).toMatchObject({ size: 9, pressure: 0.55 })
+  })
+
+  it('ignores an empty-answer handover flag and lets the handwritten question submit', async () => {
+    saveQuizDraft('quiz-1', { answers: {}, drafts: {}, handedOver: true, at: '2026-01-02T00:00:00.000Z' })
+    expect(loadQuizDraft('quiz-1')?.handedOver).toBe(false)
+    const { savePhoto, saveSittingAnswer } = mount([QUESTIONS[1]!])
+    await screen.findByText('q2 的题干')
+    const card = document.querySelector('[data-question="q2"]')!
+    fireEvent.click(within(card).getByRole('button', { name: '手写' }))
+    draw(within(card).getByRole('img', { name: '手写区域' }) as SVGSVGElement)
+    const submit = within(card).getByRole('button', { name: '提交', exact: true }) as HTMLButtonElement
+    expect(submit.disabled).toBe(false)
+    fireEvent.click(submit)
+    await waitFor(() => { expect(saveSittingAnswer).toHaveBeenCalledOnce() })
+    expect(savePhoto).toHaveBeenCalledOnce()
   })
 
   it('saves pressure-adjusted pen input without sending, then reviews one question only on demand', async () => {

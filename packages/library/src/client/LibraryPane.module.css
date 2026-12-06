@@ -81,7 +81,8 @@
   overflow-wrap: anywhere;
 }
 
-.body[data-handwriting='true'] {
+.body[data-handwriting='true'],
+:global([data-library-handwriting='true']) {
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;

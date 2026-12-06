@@ -549,11 +549,18 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
             ))}</div>
             <p className={css.toolHint}>{ERASER_DESCRIPTIONS[eraserMode]}</p>
             {eraserMode !== 'stroke' && (
-              <div className={css.choices} aria-label={`${labels.eraser}大小`}>{ERASER_RADII.map((radius, index) => (
-                <button key={radius} type="button" data-active={eraserRadius === radius || undefined} aria-pressed={eraserRadius === radius} onClick={() => { setEraserRadius(radius); saveHandwritingPreferences({ eraserRadius: radius }) }}>
-                  {[labels.small, labels.medium, labels.large][index]}
-                </button>
-              ))}</div>
+              <>
+                <div className={css.settingRow}><span>{labels.eraser}大小</span><b>{eraserRadius} px</b></div>
+                <div className={css.choices} aria-label={`${labels.eraser}大小`}>{ERASER_RADII.map((radius, index) => (
+                  <button key={radius} type="button" data-active={eraserRadius === radius || undefined} aria-pressed={eraserRadius === radius} onClick={() => { setEraserRadius(radius); saveHandwritingPreferences({ eraserRadius: radius }) }}>
+                    {[labels.small, labels.medium, labels.large][index]}
+                  </button>
+                ))}</div>
+                <div className={css.nibRange}>
+                  <svg className={css.nibRangeTrack} viewBox="0 0 240 28" preserveAspectRatio="none" aria-hidden="true"><path d="M0 13 L240 5 V23 L0 15 Z" fill="currentColor" /></svg>
+                  <input aria-label={`${labels.eraser}大小`} type="range" min={4} max={100} step={1} value={eraserRadius} onChange={event => { const radius = Number(event.target.value); setEraserRadius(radius); saveHandwritingPreferences({ eraserRadius: radius }) }} />
+                </div>
+              </>
             )}
             <label>{labels.onlyMarker}<input type="checkbox" checked={onlyMarker} onChange={event => { setOnlyMarker(event.target.checked); saveHandwritingPreferences({ onlyMarker: event.target.checked }) }} /></label>
             <button type="button" className={css.danger} onClick={() => { emit({ ...document, strokes: [] }); setPopover(undefined) }}>{labels.clear}</button>
