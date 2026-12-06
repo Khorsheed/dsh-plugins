@@ -165,16 +165,6 @@
   outline: none;
 }
 
-.select {
-  /* The native arrow sat flush with the edge: draw our own chevron with
-     the same inset the text has. */
-  appearance: none;
-  padding-right: 32px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%238f959e' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 12px center;
-  background-size: 12px 12px;
-}
 
 .input::placeholder,
 .textarea::placeholder {
@@ -268,83 +258,56 @@
   transform: rotate(180deg);
 }
 
-/* The picker menu: the official Menu surface (--dsw-specific-menu, r12,
-   prominent elevation) with the settings cards' item language — a leading
-   默认 item, a trailing check on the current one. */
-.modelMenu {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  right: 0;
-  z-index: 10;
-  display: flex;
-  flex-direction: column;
-  min-width: 160px;
-  max-height: 240px;
-  overflow-y: auto;
-  padding: 4px;
-  border: 1px solid var(--dsw-alias-border-l2-darkmode-thin, var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.24)));
-  border-radius: 12px;
-  background: var(--dsw-specific-menu, var(--dsw-alias-bg-layer-2, var(--dsw-alias-bg-layer-1, #ffffff)));
-  /* rc.1's menu material is translucent (~0.5 alpha); pair it with the host's
-     backdrop blur or the page bleeds through. */
-  backdrop-filter: var(--dsw-menu-backdrop-filter, blur(20px));
-  box-shadow: var(--dsw-elevation-prominent, var(--dsw-shadow-lv3, 0 12px 40px rgba(0, 0, 0, 0.24)));
+.menuAnchor,
+.modelMenuAnchor {
+  display: block;
+  width: 100%;
 }
 
-.modelItem,
-.modelItemCurrent,
-.modelItemDefault {
+.menuTrigger {
   display: flex;
   align-items: center;
   gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 34px;
   padding: 6px 10px;
-  border: none;
+  border: 1px solid var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.24));
   border-radius: 8px;
-  background: transparent;
+  background: var(--dsw-alias-bg-layer-1, #ffffff);
   color: var(--dsw-alias-label-primary, #1f2329);
-  font-size: 12px;
-  line-height: 18px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
   text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
   cursor: pointer;
 }
 
-.modelItem:hover,
-.modelItemCurrent:hover,
-.modelItemDefault:hover {
-  background: var(--dsw-alias-interactive-bg-hover, rgba(38, 49, 72, 0.06));
+.menuTrigger:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(127, 127, 127, 0.1));
 }
 
-.modelItemCurrent {
-  font-weight: 560;
+.menuTrigger:focus-visible {
+  outline: none;
+  border-color: var(--dsw-alias-border-l4, rgba(127, 127, 127, 0.4));
+  box-shadow: 0 0 0 1px var(--dsw-alias-border-l4, rgba(127, 127, 127, 0.4));
 }
 
-.modelItemLabel {
-  flex: 1;
+.menuTrigger:disabled {
+  cursor: default;
+  opacity: .55;
+}
+
+.menuTriggerLabel {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* The trailing check seat: fixed width so a row's text never shifts when the
-   check appears. */
-.modelItemCheck {
+.menuTriggerChevron {
   flex: none;
-  width: 14px;
-  text-align: center;
-  color: var(--dsw-alias-label-secondary, rgba(90, 90, 90, 0.9));
-}
-
-/* The leading 默认 item: the menu's follow-default row, caption-colored and
-   separated from the model vocabulary by a hairline. */
-.modelItemDefault {
-  color: var(--dsw-alias-label-secondary, rgba(90, 90, 90, 0.9));
-  border-radius: 8px 8px 0 0;
-  box-shadow: 0 1px 0 var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.24));
-  margin-bottom: 2px;
-  padding-bottom: 7px;
+  margin-left: auto;
 }
 
 /* The 称呼 row: the name input plus the 🎲 dice (a random game-flavored name

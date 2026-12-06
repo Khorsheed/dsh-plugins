@@ -470,10 +470,10 @@ describe('MembersView', () => {
 
     // The legacy fallback keeps its default item, but selects the saved model.
     fireEvent.click(screen.getByRole('button', { name: '选择模型' }))
-    const items = screen.getAllByRole('menuitemradio')
+    const items = screen.getAllByRole('menuitem')
     expect(items[0].textContent).toBe('默认（跟随该 provider 默认：kimi-k2）')
-    expect(items[0].getAttribute('aria-checked')).toBe('false')
-    expect(items.slice(1).map(item => item.textContent)).toEqual(['kimi-k2✓', 'kimi-k1'])
+    expect(items[0].className).not.toContain('selected')
+    expect(items.slice(1).map(item => item.textContent)).toEqual(['kimi-k2', 'kimi-k1'])
   })
 
   it('picking a menu model fills the field and the invite submits it', async () => {
@@ -483,7 +483,7 @@ describe('MembersView', () => {
     await screen.findByText('Kimi Code', { selector: 'option' })
     await waitFor(() => { expect(face.modelSurface).toHaveBeenCalledWith('kimi') })
     fireEvent.click(screen.getByRole('button', { name: '选择模型' }))
-    fireEvent.click(screen.getByRole('menuitemradio', { name: 'kimi-k2' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'kimi-k2' }))
     expect((screen.getByLabelText('默认模型') as HTMLInputElement).value).toBe('kimi-k2')
 
     fireEvent.change(screen.getByPlaceholderText('ada'), { target: { value: 'dora' } })
@@ -523,9 +523,9 @@ describe('MembersView', () => {
     await screen.findByText('Kimi Code', { selector: 'option' })
     await waitFor(() => { expect(face.modelSurface).toHaveBeenCalledWith('kimi') })
     fireEvent.click(screen.getByRole('button', { name: '选择模型' }))
-    fireEvent.click(screen.getByRole('menuitemradio', { name: 'kimi-k1' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'kimi-k1' }))
     fireEvent.click(screen.getByRole('button', { name: '选择模型' }))
-    fireEvent.click(screen.getByRole('menuitemradio', { name: '默认（跟随该 provider 默认：kimi-k2）' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '默认（跟随该 provider 默认：kimi-k2）' }))
     expect((screen.getByLabelText('默认模型') as HTMLInputElement).value).toBe('')
 
     fireEvent.change(screen.getByPlaceholderText('ada'), { target: { value: 'dora' } })
@@ -899,8 +899,8 @@ describe('MembersView', () => {
     const dialog = await screen.findByRole('dialog')
     expect(dialog.textContent).toContain('原生 DSH · 这个会话本身')
     expect(within(dialog).queryByText('工作目录（可选）')).toBeNull()
-    const model = within(dialog).getByRole('combobox', { name: '模型' }) as HTMLSelectElement
-    expect(model.value).toBe('p1\u0000m1')
+    const model = within(dialog).getByRole('combobox', { name: '模型' })
+    expect(model.textContent).toContain('Model One')
     fireEvent.change(within(dialog).getByDisplayValue('main'), { target: { value: 'boss' } })
     fireEvent.click(within(dialog).getByRole('button', { name: '保存' }))
     await waitFor(() => { expect(face.updateMember).toHaveBeenCalledWith('main', { rename: 'boss' }) })
@@ -943,11 +943,11 @@ describe('MembersView', () => {
     // The menu rides the member's own choices (memberModel, not harnessModel).
     await waitFor(() => { expect(screen.getByRole('button', { name: '选择模型' })).toBeTruthy() })
     fireEvent.click(screen.getByRole('button', { name: '选择模型' }))
-    const items = screen.getAllByRole('menuitemradio')
+    const items = screen.getAllByRole('menuitem')
     // The leading 默认 item means "clear the override, follow settings" here;
     // the prefilled effective model reads checked.
     expect(items[0].textContent).toBe('默认（用默认模型）')
-    expect(items.slice(1).map(item => item.textContent)).toEqual(['kimi-k2✓', 'kimi-k1'])
+    expect(items.slice(1).map(item => item.textContent)).toEqual(['kimi-k2', 'kimi-k1'])
     expect(dialog.querySelector('datalist')).toBeNull()
   })
 

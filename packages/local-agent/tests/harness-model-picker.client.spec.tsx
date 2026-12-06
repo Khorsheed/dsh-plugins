@@ -120,9 +120,7 @@ describe('harness model picker', () => {
   })
 
   const toggleFormSelect = (summary: HTMLElement): void => {
-    const details = summary.closest('details')!
-    details.open = !details.open
-    fireEvent(details, new Event('toggle'))
+    fireEvent.click(summary)
   }
 
   it('as form fields: anchored model and effort menus, whose blank effort is the model default', async () => {
@@ -141,17 +139,18 @@ describe('harness model picker', () => {
     const model = await screen.findByRole('combobox', { name: zh['configuration.model'] })
     await waitFor(() => { expect(model.getAttribute('aria-disabled')).toBe('false') })
     toggleFormSelect(screen.getByRole('combobox', { name: zh['configuration.effort'] }))
-    expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual([`${zh['configuration.effortDefault']}（Low）`, 'Low', 'Max✓'])
-    fireEvent.click(screen.getByRole('option', { name: 'Low', exact: true }))
+    expect(document.querySelector('[data-match-anchor-width]')).not.toBeNull()
+    expect(screen.getAllByRole('menuitem').map(option => option.textContent)).toEqual([`${zh['configuration.effortDefault']}（Low）`, 'Low', 'Max'])
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Low', exact: true }))
     expect(effortChange).toHaveBeenLastCalledWith('low')
     toggleFormSelect(model)
     const search = screen.getByRole('searchbox', { name: zh['configuration.search'] })
     fireEvent.change(search, { target: { value: 'small' } })
-    expect(screen.getAllByRole('option')).toHaveLength(1)
+    expect(screen.getAllByRole('menuitem')).toHaveLength(1)
     fireEvent.click(screen.getByRole('button', { name: zh['configuration.clearSearch'] }))
-    expect(screen.getAllByRole('option')).toHaveLength(2)
+    expect(screen.getAllByRole('menuitem')).toHaveLength(2)
     expect(document.activeElement).toBe(search)
-    fireEvent.click(screen.getByRole('option', { name: /Small/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /Small/ }))
     expect(change).toHaveBeenLastCalledWith('small')
     expect(effortChange).toHaveBeenLastCalledWith('')
     toggleFormSelect(model)
@@ -171,10 +170,10 @@ describe('harness model picker', () => {
     const effort = await screen.findByRole('combobox', { name: zh['configuration.effort'] })
     await waitFor(() => { expect(effort.getAttribute('aria-disabled')).toBe('false') })
     toggleFormSelect(screen.getByRole('combobox', { name: zh['configuration.model'] }))
-    expect(screen.getByRole('option', { name: /Full Native Label/ }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByRole('menuitem', { name: /Full Native Label/ }).className).toContain('selected')
     fireEvent.pointerDown(effort)
     toggleFormSelect(effort)
-    expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual([`${zh['configuration.effortDefault']}（High）✓`, 'Low', 'High'])
+    expect(screen.getAllByRole('menuitem').map(option => option.textContent)).toEqual([`${zh['configuration.effortDefault']}（High）`, 'Low', 'High'])
     expect(screen.queryByText(zh['configuration.effortUnknown'])).toBeNull()
   })
 

@@ -32,8 +32,8 @@ import type { LocalAgentUi } from '@khorsheed/dsh-local-agent/client'
  * inherits the room session's cwd (shown as the placeholder); edit mode diffs
  * name/cwd/instructions/model.
  */
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
-import { Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { useEffect, useMemo, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
+import { Menu, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {
   MembersViewProps, RoomInviteOutcome, RoomInviteValues, RoomModelDirectory, RoomModelSelection, RoomMutationOutcome, RoomWorkspaceSource,
 } from './slots.ts'
@@ -257,7 +257,6 @@ export function InviteDialog({
   /** The model row's surface: menu vocabulary + the default an unset field displays. */
   const [surface, setSurface] = useState<LocalAgentModelInfo | undefined>(undefined)
   const [modelMenuOpen, setModelMenuOpen] = useState(false)
-  const modelFieldRef = useRef<HTMLDivElement | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   /** Saving waits on 「会让 N 项后台工作失去联系」: N, until 继续 or 取消. */
@@ -301,17 +300,6 @@ export function InviteDialog({
     event.preventDefault()
     setModelMenuOpen(false)
   }
-
-  // Click-outside closes the model menu (the settings cards' pattern).
-  useEffect(() => {
-    if (!modelMenuOpen) return
-    const onPointerDown = (event: MouseEvent): void => {
-      if (modelFieldRef.current?.contains(event.target as Node) === true) return
-      setModelMenuOpen(false)
-    }
-    document.addEventListener('mousedown', onPointerDown)
-    return () => { document.removeEventListener('mousedown', onPointerDown) }
-  }, [modelMenuOpen])
 
   const authenticated = (providers ?? []).filter(entry => entry.authenticated)
   const chosen = provider === '' ? (authenticated[0]?.provider ?? '') : provider
@@ -390,52 +378,40 @@ export function InviteDialog({
     <label className={css.field}>
       <span className={css.label}>{t('invite.model')}</span>
       {modelChoices.length > 0 ? (
-        <div className={css.modelField} ref={modelFieldRef}>
-          <input
-            className={css.modelInput}
-            value={model}
-            placeholder={modelPlaceholder}
-            aria-label={t('invite.model')}
-            onChange={event => { setModel(event.target.value) }}
-          />
-          <button
-            type="button"
-            className={css.modelMenuButton}
-            aria-label={t('invite.modelMenu')}
-            aria-haspopup="menu"
-            aria-expanded={modelMenuOpen}
-            onClick={() => { setModelMenuOpen(open => !open) }}
-          >
-            <IconChevronDownOutlineMedium className={modelMenuOpen ? `${css.modelMenuChevron} ${css.modelMenuChevronOpen}` : css.modelMenuChevron} />
-          </button>
-          {modelMenuOpen && (
-            <div className={css.modelMenu} role="menu" aria-label={t('invite.modelMenu')}>
+        <Menu
+          className={css.modelMenuAnchor}
+          open={modelMenuOpen}
+          onClose={() => { setModelMenuOpen(false) }}
+          onSelect={(next) => { setModel(next); setModelMenuOpen(false) }}
+          items={[{ id: '', label: modelDefaultItem }, ...modelChoices.map(choice => ({ id: choice, label: choice }))]}
+          selectedId={model.trim()}
+          portal
+          align="start"
+          autoFocus
+          minWidthFromAnchor
+          maxVisibleRows={8}
+          anchor={(
+            <span className={css.modelField}>
+              <input
+                className={css.modelInput}
+                value={model}
+                placeholder={modelPlaceholder}
+                aria-label={t('invite.model')}
+                onChange={event => { setModel(event.target.value) }}
+              />
               <button
                 type="button"
-                role="menuitemradio"
-                aria-checked={model.trim() === ''}
-                className={model.trim() === '' ? `${css.modelItemDefault} ${css.modelItemCurrent}` : css.modelItemDefault}
-                onClick={() => { setModel(''); setModelMenuOpen(false) }}
+                className={css.modelMenuButton}
+                aria-label={t('invite.modelMenu')}
+                aria-haspopup="menu"
+                aria-expanded={modelMenuOpen}
+                onClick={() => { setModelMenuOpen(open => !open) }}
               >
-                <span className={css.modelItemLabel}>{modelDefaultItem}</span>
-                <span className={css.modelItemCheck} aria-hidden>{model.trim() === '' ? '✓' : ''}</span>
+                <IconChevronDownOutlineMedium className={modelMenuOpen ? `${css.modelMenuChevron} ${css.modelMenuChevronOpen}` : css.modelMenuChevron} />
               </button>
-              {modelChoices.map(choice => (
-                <button
-                  key={choice}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={choice === model.trim()}
-                  className={choice === model.trim() ? css.modelItemCurrent : css.modelItem}
-                  onClick={() => { setModel(choice); setModelMenuOpen(false) }}
-                >
-                  <span className={css.modelItemLabel}>{choice}</span>
-                  <span className={css.modelItemCheck} aria-hidden>{choice === model.trim() ? '✓' : ''}</span>
-                </button>
-              ))}
-            </div>
+            </span>
           )}
-        </div>
+        />
       ) : (
         <input
           className={css.input}
@@ -835,8 +811,8 @@ function sameSelection(a: RoomModelSelection | null, b: RoomModelSelection | nul
 
 /**
  * The room's own agent's model fields: the session directory's models (grouped
- * by provider) and the picked model's effort levels, as two selects in the
- * invite picker's form classes.
+ * by provider) and the picked model's effort levels, as two menu-backed
+ * select controls in the invite picker's form classes.
  */
 function MainModelFields({ snapshot, value, onChange, disabled, classes, t }: {
   readonly snapshot: NonNullable<ReturnType<RoomModelDirectory['store']['getSnapshot']>>
@@ -849,41 +825,67 @@ function MainModelFields({ snapshot, value, onChange, disabled, classes, t }: {
   const key = (provider: string, model: string): string => `${provider}\u0000${model}`
   const model = value === null ? undefined : snapshot.groups.find(group => group.id === value.provider)?.models.find(entry => entry.id === value.model)
   const efforts = model?.reasoning?.efforts ?? []
+  const [modelOpen, setModelOpen] = useState(false)
+  const [effortOpen, setEffortOpen] = useState(false)
+  const modelItems = snapshot.groups.flatMap(group => [
+    { type: 'label' as const, id: `provider:${group.id}`, text: group.name },
+    ...group.models.map(entry => ({ id: key(group.id, entry.id), label: entry.name })),
+  ])
+  if (value !== null && model === undefined) modelItems.unshift({ id: key(value.provider, value.model), label: value.model })
   return (
     <div className={classes.row}>
       <label className={classes.field}>
         <span className={classes.label}>{t('invite.mainModel')}</span>
-        <select
-          className={classes.select}
-          disabled={disabled}
-          value={value === null ? '' : key(value.provider, value.model)}
-          onChange={(event) => {
-            const [provider = '', id = ''] = event.target.value.split('\u0000')
+        <Menu
+          className={css.menuAnchor}
+          open={modelOpen}
+          onClose={() => { setModelOpen(false) }}
+          onSelect={(nextValue) => {
+            const [provider = '', id = ''] = nextValue.split('\u0000')
             const next = snapshot.groups.find(group => group.id === provider)?.models.find(entry => entry.id === id)
             const fallback = next?.reasoning?.defaultEffort ?? next?.reasoning?.efforts[0]?.id
             const kept = value?.reasoningEffort !== undefined && next?.reasoning?.efforts.some(effort => effort.id === value.reasoningEffort) === true ? value.reasoningEffort : fallback
             onChange({ provider, model: id, ...kept === undefined ? {} : { reasoningEffort: kept } })
+            setModelOpen(false)
           }}
-        >
-          {value !== null && model === undefined && <option value={key(value.provider, value.model)}>{value.model}</option>}
-          {snapshot.groups.map(group => (
-            <optgroup key={group.id} label={group.name}>
-              {group.models.map(entry => <option key={entry.id} value={key(group.id, entry.id)}>{entry.name}</option>)}
-            </optgroup>
-          ))}
-        </select>
+          items={modelItems}
+          selectedId={value === null ? undefined : key(value.provider, value.model)}
+          portal
+          align="start"
+          autoFocus
+          minWidthFromAnchor
+          maxVisibleRows={8}
+          anchor={(
+            <button type="button" role="combobox" className={`${css.menuTrigger} ${classes.select ?? ''}`} disabled={disabled}
+              aria-label={t('invite.mainModel')} aria-haspopup="menu" aria-expanded={modelOpen} onClick={() => { setModelOpen(!modelOpen) }}>
+              <span className={css.menuTriggerLabel}>{model?.name ?? value?.model}</span>
+              <IconChevronDownOutlineMedium className={css.menuTriggerChevron} />
+            </button>
+          )}
+        />
       </label>
       <label className={classes.field}>
         <span className={classes.label}>{t('invite.mainEffort')}</span>
-        <select
-          className={classes.select}
-          disabled={disabled || efforts.length === 0 || value === null}
-          value={value?.reasoningEffort ?? ''}
-          onChange={(event) => { if (value !== null) onChange({ ...value, reasoningEffort: event.target.value }) }}
-        >
-          {efforts.length === 0 && <option value="">{t('invite.mainEffortNone')}</option>}
-          {efforts.map(effort => <option key={effort.id} value={effort.id}>{effort.name}</option>)}
-        </select>
+        <Menu
+          className={css.menuAnchor}
+          open={effortOpen}
+          onClose={() => { setEffortOpen(false) }}
+          onSelect={(effort) => { if (value !== null) onChange({ ...value, reasoningEffort: effort }); setEffortOpen(false) }}
+          items={efforts.map(effort => ({ id: effort.id, label: effort.name }))}
+          selectedId={value?.reasoningEffort}
+          portal
+          align="start"
+          autoFocus
+          minWidthFromAnchor
+          maxVisibleRows={8}
+          anchor={(
+            <button type="button" role="combobox" className={`${css.menuTrigger} ${classes.select ?? ''}`} disabled={disabled || efforts.length === 0 || value === null}
+              aria-label={t('invite.mainEffort')} aria-haspopup="menu" aria-expanded={effortOpen} onClick={() => { setEffortOpen(!effortOpen) }}>
+              <span className={css.menuTriggerLabel}>{efforts.find(effort => effort.id === value?.reasoningEffort)?.name ?? t('invite.mainEffortNone')}</span>
+              <IconChevronDownOutlineMedium className={css.menuTriggerChevron} />
+            </button>
+          )}
+        />
       </label>
     </div>
   )

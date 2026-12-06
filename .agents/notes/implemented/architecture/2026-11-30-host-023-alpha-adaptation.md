@@ -20,6 +20,8 @@ On alpha.4, `dsh-session` retains event and Session interfaces; `dsh-session-sto
 
 Datasets, collaboration, and the multi-host probe move model and native-file calls to `models` and `desktopFiles`, with the corresponding authorization strings. Remote share fixtures use the official `offeredEndpoints` provider. These migrations do not change the existing viewer permission model.
 
+Member model and reasoning-effort fields use the host's shared `Menu` with Portal placement for external CLI, native DSH, and legacy fallback controls. Provider directories, model search, custom model entry, and effort linkage stay intact; native selects and locally positioned dropdowns are no longer used for these fields.
+
 Durable Zstandard logs use structural frame ranges, not decompression from every magic-looking suffix: Node 24.22 accepts concatenated frames, and joining those results would duplicate events. The JSONL root does not expose an independent frame API, so S26 tracks the remaining public-entry request. Tests distinguish the official snapshot from business-read normalization, compose SystemPrompt with the real projection registry, use branded tool IDs, and return PTC `output`.
 
 ### Durable plugin records

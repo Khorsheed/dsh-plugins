@@ -20,6 +20,8 @@ Status: implemented
 
 Datasets、collaboration 和多宿主探针把模型与原生文件调用迁到 `models`、`desktopFiles`，授权字符串同步修改。Remote 分享测试使用官方 `offeredEndpoints` 提供器，既有查看者权限模型不因接口迁移改变。
 
+成员模型与推理强度控件统一使用宿主通用 Menu 的 Portal 弹层，覆盖外部 CLI、原生 DSH 和旧回退。各 provider 的模型目录、搜索、自定义模型输入和推理联动保留；这些字段不再使用原生 select 或自绘定位弹层。
+
 持久化 Zstandard 日志按真实帧区间读取，而不是从每个看似 magic 的后缀解压：Node 24.22 已支持拼接帧，把每次结果再拼接会重复事件。JSONL 包根没有独立的帧接口，剩余公开入口需求记入 S26。测试区分官方快照与业务读取还原，SystemPrompt 使用真实 projection registry 组合，工具 ID 使用品牌构造函数，PTC 返回 `output`。
 
 ### 持久化插件记录

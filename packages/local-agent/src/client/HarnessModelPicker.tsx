@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { LocalAgentModelDirectory } from '../types.ts'
-import { ModelConfigurationFields, ModelCustomInput, ModelSearchInput, type ConfigurationTranslate } from './ModelConfigurationFields.tsx'
+import { Menu } from '@deepseek-ai/dsh-client-ui-primitives'
+import { ModelConfigurationFields, ModelCustomInput, type ConfigurationTranslate } from './ModelConfigurationFields.tsx'
 import css from './MemberConfiguration.module.css'
 import { useConfigurationMenu } from './use-configuration-menu.ts'
 import { IconChevronDownOutlineMedium } from './icons.tsx'
@@ -102,40 +103,45 @@ function FormSelect({ label, value, selectedValue = value, placeholder, options,
   readonly customInput?: boolean | undefined
   readonly t: ConfigurationTranslate
 }) {
-  const menu = useConfigurationMenu('below')
+  const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const { setOpen } = menu
-  useEffect(() => { if (disabled) setOpen(false) }, [disabled, setOpen])
+  useEffect(() => { if (disabled) { setOpen(false); setQuery('') } }, [disabled])
   const needle = query.trim().toLowerCase()
   const shown = searchLabel === undefined || needle === '' ? options : options.filter(option => `${option.label} ${option.value}`.toLowerCase().includes(needle))
   return <label className={classes.field}>
     <span className={classes.label}>{label}</span>
-    <details ref={menu.root} className={`${css.root} ${css.settings} ${css.formSelect} ${classes.select ?? ''}`} open={menu.open} onToggle={event => {
-      const next = event.currentTarget.open
-      if (disabled) {
-        event.currentTarget.open = false
-        setOpen(false)
-      } else {
-        setOpen(next)
-        if (!next) setQuery('')
-      }
-    }}>
-      <summary role="combobox" aria-label={label} aria-expanded={menu.open} aria-haspopup="listbox" aria-disabled={disabled}>
-        <span className={css.triggerLabel}>{value || placeholder}</span>
-        <IconChevronDownOutlineMedium size={14} className={css.triggerChevron} />
-      </summary>
-      {menu.open && <div ref={menu.panel} className={css.panel} style={menu.style}>
-        {searchLabel !== undefined && <ModelSearchInput value={query} onChange={setQuery} t={t} />}
-        <div className={css.candidates} role="listbox" aria-label={label}>
-          {shown.map(option => <button key={option.value} type="button" role="option" aria-selected={option.value === selectedValue} onClick={() => { onChange(option.value); setOpen(false); setQuery('') }}>
-            <span className={css.optionLabel}><strong>{option.label}</strong>{option.value === selectedValue && <span aria-hidden="true" className={css.check}>✓</span>}</span>
-            {option.description !== undefined && <small>{option.description}</small>}
-          </button>)}
-          {shown.length === 0 && <span>{t('configuration.empty')}</span>}
-        </div>
-        {customInput === true && <ModelCustomInput onSelect={next => { onChange(next); setOpen(false); setQuery('') }} t={t} />}
-      </div>}
-    </details>
+    <Menu
+      className={`${css.formSelect} ${css.menuAnchor}`}
+      open={open}
+      onClose={() => { setOpen(false); setQuery('') }}
+      onSelect={next => { onChange(next); setOpen(false); setQuery('') }}
+      items={shown.map(option => ({ id: option.value, label: <span className={css.optionCopy}><span>{option.label}</span>{option.description !== undefined && <small>{option.description}</small>}</span> }))}
+      selectedId={selectedValue}
+      portal
+      align="start"
+      autoFocus
+      minWidthFromAnchor
+      maxVisibleRows={8}
+      search={searchLabel === undefined ? undefined : { label: searchLabel, value: query, onChange: setQuery, emptyMessage: t('configuration.empty'), clearLabel: t('configuration.clearSearch') }}
+      anchor={(
+        <button
+          type="button"
+          role="combobox"
+          className={`${css.menuTrigger} ${classes.select ?? ''}`}
+          aria-label={label}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-disabled={disabled}
+          disabled={disabled}
+          onClick={() => { setOpen(!open); if (open) setQuery('') }}
+        >
+          <span className={css.triggerLabel}>{value || placeholder}</span>
+          <IconChevronDownOutlineMedium size={14} className={css.triggerChevron} />
+        </button>
+      )}
+    >
+      {customInput === true && <div className={css.formCustom}><ModelCustomInput onSelect={next => { onChange(next); setOpen(false); setQuery('') }} t={t} /></div>}
+    </Menu>
   </label>
 }
 
