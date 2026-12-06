@@ -630,7 +630,7 @@ export function WorktreesTab({
               chrome={paneChrome(selectedPath)}
               labels={structuredLabels(t)}
               t={previewTranslator(t)}
-              {...(diff === null ? {} : { diffView: <DiffView diff={diff.diff} t={t} /> })}
+              {...(diff === null ? {} : { diffView: <DiffView diff={diff.diff} onRefresh={actions.refresh} onShowContent={() => actions.setDetailView('content')} t={t} /> })}
               view={detailView}
               onViewChange={actions.setDetailView}
               {...(repoImage === null || repoImage === undefined

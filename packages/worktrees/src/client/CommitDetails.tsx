@@ -154,7 +154,7 @@ export function CommitDetails({
               chrome={paneChrome(selectedPath)}
               labels={labels}
               t={previewTranslator(t)}
-              {...(diff === null ? {} : { diffView: <DiffView diff={diff.diff} t={t} /> })}
+              {...(diff === null ? {} : { diffView: <DiffView diff={diff.diff} onShowContent={() => onViewChange('content')} t={t} /> })}
               view={detailView}
               onViewChange={onViewChange}
               onBack={onBack}

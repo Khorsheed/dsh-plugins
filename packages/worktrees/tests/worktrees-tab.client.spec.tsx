@@ -12,6 +12,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { useSyncExternalStore } from 'react'
 import type { WorktreesTabProps } from '../src/client/contract.ts'
 import { WorktreesTab } from '../src/client/WorktreesTab.tsx'
+import { DiffView } from '../src/client/DiffView.tsx'
+import { zh } from '../src/client/locales.ts'
 import { createWorktreesStore } from '../src/client/store.ts'
 import { forgetViewMemory } from '../src/client/scroll-memory.ts'
 import type { ChangesResult, FileDiffResult, ReadFileResult, SessionSummary, WorktreeInfo } from '../src/types.ts'
@@ -324,4 +326,19 @@ it('opens Forge only when the official panel supplies an entry', async () => {
   render(<WorktreesTab {...props} />)
   fireEvent.click(screen.getByRole('button', { name: 'action.openForge' }))
   expect(openForge).toHaveBeenCalledOnce()
+})
+
+describe('DiffView empty state', () => {
+  it('distinguishes no diff from no selection and offers the next actions', () => {
+    const onRefresh = vi.fn()
+    const onShowContent = vi.fn()
+    const t = (key: keyof typeof zh): string => zh[key]
+    render(<DiffView diff={null} onRefresh={onRefresh} onShowContent={onShowContent} t={t} />)
+    expect(screen.getByText(zh['detail.noDiff'])).toBeTruthy()
+    expect(screen.queryByText(zh['detail.noSelection'])).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: zh['action.reload'] }))
+    expect(onRefresh).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByRole('button', { name: zh['detail.content'] }))
+    expect(onShowContent).toHaveBeenCalledOnce()
+  })
 })

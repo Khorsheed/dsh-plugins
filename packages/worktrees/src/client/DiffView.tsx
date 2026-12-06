@@ -60,12 +60,16 @@ function parseDiff(diff: string): { rows: DiffLine[]; added: number; removed: nu
 export interface DiffViewProps {
   /** Unified diff text, or null (no diff). */
   diff: string | null
+  /** Refresh the change list after a commit or worktree switch. */
+  onRefresh?: (() => void) | undefined
+  /** Read the selected file when this range has no diff. */
+  onShowContent?: (() => void) | undefined
   /** Locale-bound translator. */
   t: TranslateNS<'worktrees'>
 }
 
 /** The diff view. */
-export function DiffView({ diff, t }: DiffViewProps): ReactNode {
+export function DiffView({ diff, onRefresh, onShowContent, t }: DiffViewProps): ReactNode {
   const [expanded, setExpanded] = useState(false)
   const [copied, setCopied] = useState(false)
 
@@ -74,7 +78,15 @@ export function DiffView({ diff, t }: DiffViewProps): ReactNode {
     return parseDiff(diff)
   }, [diff])
 
-  if (parsed === null) return <div className={css.empty}>{t('detail.noSelection')}</div>
+  if (parsed === null) return (
+    <div className={css.empty}>
+      <span>{t('detail.noDiff')}</span>
+      <div className={css.emptyActions}>
+        {onRefresh !== undefined && <button type="button" className={css.emptyAction} onClick={onRefresh}>{t('action.reload')}</button>}
+        {onShowContent !== undefined && <button type="button" className={css.emptyAction} onClick={onShowContent}>{t('detail.content')}</button>}
+      </div>
+    </div>
+  )
 
   const shown = expanded ? parsed.rows : parsed.rows.slice(0, MAX_LINES)
   const collapsed = !expanded && parsed.rows.length > MAX_LINES

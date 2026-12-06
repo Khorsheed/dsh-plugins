@@ -56,6 +56,8 @@ The MCP migration retains two execution paths until per-tool policy can move wit
 
 Context Lens does not infer provider token counts. When no request carries usage and the official whole-log total is zero, the panel says not reported; an explicitly reported zero stays zero.
 
+Acceptance also fixed three UI issues: files without a diff no longer ask the user to select a file, model errors sit under their own field with one chevron, and Canvas directory flows receive `renderFactorySlot` from existing framework props instead of a hand-assembled incomplete prop set. Worktrees has 122 passing tests, Local Agent 644, Room 790, and Canvas Novel 344. Browser checks cover a real diff, the model notice, the directory picker, and zero console errors.
+
 ## Deferred
 
 The next independent capability reviews are: an IM adapter over the official message core with Room's notification policy; low-privilege SSH experiments and evidence collection over `ctx.environments`; Office/document tool integration with the web preview fallback; optional cloud transcription with an explicit privacy choice; and Schedule observation delivery for eval/lab evidence. None is presented as delivered here. SSH does not inherit a Session sandbox or remote process supervision, and SDK migration does not gain wire-level cancellation.

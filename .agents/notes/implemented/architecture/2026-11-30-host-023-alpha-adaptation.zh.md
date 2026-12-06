@@ -56,6 +56,8 @@ MCP 在单工具策略可以无损迁移之前保留两条执行路径。本次�
 
 Context Lens 不推测模型 token 用量。没有任何请求上报用量且官方全日志总量为零时，面板明确显示「未上报」；真实上报的零值仍显示为零。
 
+体验验收还修正了三类界面问题：无 diff 文件不再提示「选择一个文件」，模型错误提示收在所属字段下方且仅保留一个箭头；Canvas 目录选择器由现有框架 props 传入 `renderFactorySlot`，不再手工缺失组装。Worktrees 122 项、Local Agent 644 项、Room 790 项、Canvas Novel 344 项测试通过；浏览器验收覆盖实际 diff、模型提示、目录选择器和零控制台错误。
+
 ## Deferred
 
 后续独立评审的能力包括：基于官方消息核心、保留 Room 通知策略的 IM 适配器；基于 `ctx.environments` 的低权限 SSH 实验与证据采集；保留 Web 预览回退的 Office/文档工具接入；明确隐私选择的可选云端语音识别；用 Schedule 观测投递传递 eval/lab 证据。这些都不属于已交付内容。SSH 不继承 Session 沙箱和远端进程监督，SDK 迁移也没有获得 wire 级取消能力。

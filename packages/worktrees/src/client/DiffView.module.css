@@ -95,9 +95,37 @@
 }
 
 .empty {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   padding: 16px 12px;
   color: var(--dsw-alias-label-tertiary);
   font-size: 12px;
+}
+
+.emptyActions {
+  display: flex;
+  gap: 12px;
+}
+
+.emptyAction {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.emptyAction:hover {
+  color: var(--dsw-alias-label-primary);
+}
+
+.emptyAction:focus-visible {
+  outline: 2px solid var(--dsw-alias-label-secondary);
+  outline-offset: 2px;
 }
 
 .more {
