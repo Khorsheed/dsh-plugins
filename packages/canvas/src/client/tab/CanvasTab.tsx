@@ -60,7 +60,7 @@ import {
   genrePageOf, GenreSeatsContext, manuscriptsOwned, type GenreSeats,
 } from '../genre-seats.tsx'
 import type { CanvasCardScope, CanvasNavParams } from '../slots.ts'
-import { interactionHandlers, subscribeWrites } from '@khorsheed/dsh-client-ui-agent-nav/src/client/index.ts'
+import { holdInteraction, interactionHandlers, subscribeWrites } from '@khorsheed/dsh-client-ui-agent-nav/src/client/index.ts'
 import { CANVAS_KIND } from '../definition.ts'
 import { ManuscriptList, ManuscriptView } from '../manuscript/ManuscriptView.tsx'
 import { TypeView } from '../type/TypeView.tsx'
@@ -138,7 +138,7 @@ export function CanvasTab(props: CanvasTabProps): ReactNode {
     t, listCanvases, createCanvas, bindCanvas, readBoard, putCard, patchCard, markSeen, addComment,
     archiveCanvas, setWorkspace, deleteCanvas, deleteCard, setCategories: writeCategories, setLayout: writeLayout, openCanvas: showCanvas,
     openCardDetail, openCardDraft, openManuscript, openTypePage, openCategoriesPage, backToBoard, activateTab, closeTab, focusCanvas,
-    talkAvailable, quoteToConversation, refreshBoards, suggestWideMode, images, useImageRev,
+    talkAvailable, quoteToConversation, refreshBoards, images, useImageRev,
     useSelection, renderSlot, listGenres, selectGenre, openPage,
   } = props
   const sessionId = props.sessionId
@@ -381,6 +381,8 @@ export function CanvasTab(props: CanvasTabProps): ReactNode {
   const setDraftContent = useCallback((id: string, content: DraftContent) => {
     setDrafts(current => ({ ...current, [id]: content }))
   }, [])
+  const drafting = Object.values(drafts).some(dirtyOf)
+  useEffect(() => drafting ? holdInteraction() : undefined, [drafting])
 
   /** The first save writes exactly one content value, then returns to the board. */
   const saveDraft = useCallback(async (canvasId: string, kind: CardCategoryId, content: DraftContent): Promise<boolean> => {
@@ -410,18 +412,6 @@ export function CanvasTab(props: CanvasTabProps): ReactNode {
       },
     }
   }, [openId, openBoard, openCardDraft, t])
-
-  /* ---------------------------------------------------------------- wide mode */
-
-  // The one-shot layout suggestion fires once per session (the face dedupes):
-  // the user's own controls own the layout from then on.
-  const wideFiredRef = useRef(false)
-  useEffect(() => {
-    if (sharedId !== undefined) return
-    if (wideFiredRef.current || sessionId === undefined) return
-    wideFiredRef.current = true
-    suggestWideMode(sessionId)
-  }, [sessionId, suggestWideMode, sharedId])
 
   /* ---------------------------------------------------------------- loading */
 

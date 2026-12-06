@@ -35,7 +35,7 @@ export function libraryNotesTool(kit: ToolKit): ToolDefinition {
         next: written.notes.revisions === 1
           ? 'Tell the learner in one line that the 讲义 are ready on this station\'s lesson page in the 图书馆 tab (the card in the conversation goes there), then wait — they read first and ask.'
           : 'Tell the learner in one line what changed in the 讲义.',
-      }, { view: 'lesson', projectId, resourceId, nodeId }, '这一站的讲义') as unknown as JsonValue
+      }, { view: 'lesson', projectId, resourceId, nodeId }, '这一站的讲义', undefined, undefined, true) as unknown as JsonValue
     },
   })
 }

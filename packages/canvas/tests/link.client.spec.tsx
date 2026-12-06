@@ -193,7 +193,6 @@ interface Harness {
     talkAvailable: ReturnType<typeof vi.fn>
     quoteToConversation: ReturnType<typeof vi.fn>
     refreshBoards: ReturnType<typeof vi.fn>
-    suggestWideMode: ReturnType<typeof vi.fn>
   }
   readonly props: CanvasTabProps
   /** The fake host's boards by id (mutations apply to them). */
@@ -309,7 +308,6 @@ function makeHarness(options: {
     talkAvailable: vi.fn((): boolean => options.chatAvailable ?? true),
     quoteToConversation: vi.fn((): boolean => true),
     refreshBoards: vi.fn(),
-    suggestWideMode: vi.fn(),
     attachImage: vi.fn(async (): Promise<Result<BoardAttachImageOutcome>> =>
       ok({ ok: true, ref: { attachmentId: IMG_ID, mediaType: 'image/png', bytes: 3, width: 2, height: 1 } })),
     images,

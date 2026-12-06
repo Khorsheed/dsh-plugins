@@ -7,6 +7,7 @@
  */
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChipRow } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
+import { holdInteraction } from '@khorsheed/dsh-client-ui-agent-nav/src/client/index.ts'
 import { displayTokens, findOccurrences } from '../core/text.ts'
 import { formatClock, isRemoved, keptRanges, removedRanges, toOutputTime, toReferenceTime, type Range } from '../core/timeline.ts'
 import type { Edit, Project, ProjectView, Segment, Speaker, Token } from '../types.ts'
@@ -121,6 +122,7 @@ export function TranscriptTab({ p, v, act, report }: { p: VideoPaneProps; v: Pro
     () => setPlaying(false),
   ), [project.id])
   useEffect(() => () => player.dispose(), [player])
+  useEffect(() => playing ? holdInteraction() : undefined, [playing])
   useEffect(() => {
     player.setRanges(mode === 'edited' ? kept : [{ start: 0, end: v.durationSec }])
   }, [player, mode, kept, v.durationSec])

@@ -343,7 +343,6 @@ function makeBench(boards: CanvasBoard[] = [board()]): Bench {
     talkAvailable: vi.fn((): boolean => false),
     quoteToConversation: vi.fn((): boolean => true),
     refreshBoards: vi.fn(),
-    suggestWideMode: vi.fn(),
     images,
     // The production wiring, verb for verb (src/client/index.ts).
     openCanvas: (canvasId: string) => { store.openCanvas(canvasId) },

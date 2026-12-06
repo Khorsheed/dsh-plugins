@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { assetAccountBaseValue, assetDraftSummary } from '../analysis.ts'
 import { assetDraftFxProjectedTotal } from '../draft-fx.ts'
 import { PanelHeader, PanelRoot, UnderlineTabs } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
-import { interactionHandlers, notifyWritten, subscribeWrites, updateCards } from '@khorsheed/dsh-client-ui-agent-nav/src/client/index.ts'
+import { holdInteraction, interactionHandlers, notifyWritten, subscribeWrites, updateCards } from '@khorsheed/dsh-client-ui-agent-nav/src/client/index.ts'
 import type { AssetDashboard, AssetDimension, AssetDraftFxConversion, AssetDraftWarning, AssetImportDraft, AssetPositionDraft, AssetValuationDashboard } from '../types.ts'
 import type { AssetNavParams } from '../nav-line.ts'
 import type { AssetPanelProps } from './contract.ts'
@@ -484,6 +484,8 @@ function PortfolioView({ p, portfolioId }: { p: AssetPanelProps; portfolioId: st
 
 export function AssetPanel(props: AssetPanelProps): ReactNode {
   const route = props.useStore(state => state.stack[state.stack.length - 1]!)
+  const reviewing = route.view === 'draft' || route.view === 'account'
+  useEffect(() => reviewing ? holdInteraction() : undefined, [reviewing])
   const navigation = (props as { useTabInfo?: () => { tab?: { navigation?: { params?: unknown; revision?: number } } } }).useTabInfo?.().tab?.navigation
   const navRevision = navigation?.revision ?? 0
   const navParams = navigation?.params as AssetNavParams | undefined

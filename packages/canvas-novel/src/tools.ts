@@ -379,11 +379,11 @@ export function novelToolDefinitions(store: NovelService): ToolDefinition[] {
           const count = body === undefined ? chapter.wordCount : body.replace(/\s+/g, '').length
           return withChapterDestination(`${attached}已写入第 ${chapter.n} 章《${chapter.title}》正文（画布 ${workId}${count === undefined ? '' : ` · ${count} 字`}）。`
             + `\n正文在画布「章节」页签的第 ${chapter.n} 章（会话里有卡片直达）。回复里汇报三行（字数 / 动用了哪几条伏笔操作 / 有没有偏离计划），然后接着对账这一章，不用等用户点头。`,
-          workId, chapter.n, chapter.title, 'body', String(count ?? Date.now()))
+          workId, chapter.n, chapter.title, 'body', String(count ?? Date.now()), undefined, true)
         }
         if (plan === undefined) {
           return withChapterDestination(`${attached}已建第 ${chapter.n} 章《${chapter.title}》（画布 ${workId} · 规划中 · ${chapter.file}）。`,
-            workId, chapter.n, chapter.title, 'plan', String(Date.now()))
+            workId, chapter.n, chapter.title, 'plan', String(Date.now()), undefined, true)
         }
         const [outline, entries, chapters] = await Promise.all([
           store.readOutline(workId), store.readEntries(workId), store.listChapters({ workId }),

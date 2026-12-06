@@ -593,7 +593,7 @@ export function canvasMainSessionToolDefinitions(board: CanvasBoardService): Too
         announceDeskWrite(desk, { canvasId: resolved.canvasId, title: after.board.title }, items)
         return answer
       }
-      return writeDestination(answer, resolved.canvasId, after.board, items)
+      return writeDestination(answer, resolved.canvasId, after.board, items, args.op === 'card' || args.op === 'manuscript')
     },
   })
 
@@ -604,20 +604,21 @@ export function canvasMainSessionToolDefinitions(board: CanvasBoardService): Too
   const writeDestination = (
     answer: string, canvasId: string, after: CanvasBoard,
     items: ReadonlyArray<{ readonly title: string; readonly cardId?: string; readonly manuscriptId?: string }>,
+    follow = false,
   ): string => {
     const only = items.length === 1 ? items[0]! : undefined
     if (only?.cardId !== undefined) {
       const card = after.cards.find(row => row.id === only.cardId)
       return withCanvasDestination(answer, `canvas:${canvasId}:card:${only.cardId}:${card?.updatedAt ?? ''}`,
-        { canvasId, card: only.cardId, heading: only.title }, only.title || after.title)
+        { canvasId, card: only.cardId, heading: only.title }, only.title || after.title, undefined, follow)
     }
     if (only?.manuscriptId !== undefined) {
       const manuscript = after.manuscripts.find(row => row.id === only.manuscriptId)
       return withCanvasDestination(answer, `canvas:${canvasId}:manuscript:${only.manuscriptId}:${manuscript?.version ?? ''}`,
-        { canvasId, manuscript: only.manuscriptId, heading: only.title }, only.title || after.title)
+        { canvasId, manuscript: only.manuscriptId, heading: only.title }, only.title || after.title, undefined, follow)
     }
     if (items.length === 0) return answer
-    return withCanvasDestination(answer, `canvas:${canvasId}:board:${after.cards.length}:${Date.now()}`, { canvasId, face: 'board' }, after.title)
+    return withCanvasDestination(answer, `canvas:${canvasId}:board:${after.cards.length}:${Date.now()}`, { canvasId, face: 'board' }, after.title, undefined, follow)
   }
 
   /** Run one write by its op (a failure throws, so nothing is told to the room). */
@@ -884,7 +885,7 @@ export function canvasMainSessionToolDefinitions(board: CanvasBoardService): Too
       // destination (in a room the desk row above brings it instead).
       const landed = (answer: string, canvasId: string, title: string): string => desk !== undefined
         ? answer
-        : withCanvasDestination(answer, `canvas:${canvasId}:open:${Date.now()}`, { canvasId }, `画布《${title}》`)
+        : withCanvasDestination(answer, `canvas:${canvasId}:open:${Date.now()}`, { canvasId }, `画布《${title}》`, undefined, true)
       const { items } = await board.listCanvases()
       const live = items.filter(item => item.archivedAt === null)
 

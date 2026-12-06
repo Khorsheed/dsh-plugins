@@ -15,10 +15,8 @@
  * It mounts the canvas Remote through the official `ctx.remote.$mount`
  * channel, registers the page type on the keyed `sidebar.right.pane.tab` seat,
  * mirrors the active inner tab onto that tab's dock chip
- * (`sidebar.right.pane.tab.title`), reports the open canvas to the host
- * (`focusCanvas`, so the MAIN session's canvas tools target it), and fires the
- * wide-mode suggestion once per session (collapse the session list, through the
- * probed layout face — the user's own controls own it from then on). Every seat
+ * (`sidebar.right.pane.tab.title`) and reports the open canvas to the host
+ * (`focusCanvas`, so the MAIN session's canvas tools target it). Every seat
  * is probed, never assumed: registrations ride `ctx.slots.inject`, and with no
  * `remote.canvas` mounted the tab still registers and reports the missing half
  * instead of throwing through boot.
@@ -200,9 +198,6 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       },
     }), 'canvas: destination follower')
   }
-  /** Sessions already handed the wide-mode suggestion (one shot each). */
-  const wideSuggested = new Set<string>()
-
   // Read lazily and through `ctx.get`: a composition without the host half
   // yields undefined, and the view reports that instead of the plugin
   // pending forever on an inject it cannot satisfy.
@@ -361,23 +356,6 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     boundCanvas: sessionId => requireRemote().boundCanvas(sessionId),
     // Focus reports the tool target and does not mutate the board or binding.
     focusCanvas: (sessionId, request) => requireRemote().focusCanvas(sessionId, request),
-    // The one-shot layout suggestion (M3.1): ONLY the session-list collapse
-    // — the fullscreen suggestion is gone (the host's fullscreen hides the
-    // right panel's resize handle, so it can never be a default suggestion;
-    // the user adjusts the width by hand and the layout remembers). Gated on
-    // the frame's collapsed marker: never a blind toggle, never re-forced.
-    suggestWideMode: (sessionId) => {
-      if (wideSuggested.has(String(sessionId))) return
-      wideSuggested.add(String(sessionId))
-      try {
-        const layout = ctx.get('layout') as { toggleSidebar?: () => void } | undefined
-        if (layout === undefined) return
-        const frame = document.querySelector('[data-side]')
-        if (frame !== null && !frame.hasAttribute('data-sidebar-collapsed')) layout.toggleSidebar?.()
-      } catch {
-        // A suggestion, never a failure: the user can widen the panel by hand.
-      }
-    },
     hooks: { selection: selection.source, imageRev: images.source },
   })
   const tabFace = (sessionId: SessionId | undefined): CanvasTabInjected => tabFaceFor(selectionFor(sessionId))

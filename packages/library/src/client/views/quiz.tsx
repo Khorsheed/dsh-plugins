@@ -28,7 +28,7 @@ import { MathText, splitBareMath, splitMath, Tex } from '../math.tsx'
 import { Highlight, outcome, StateLine, useLoad, value, type ViewProps } from '../ui.tsx'
 import { IconCheckOutlineMedium } from '../icons.tsx'
 import { IconChatOutlineMedium, IconFlagOutlineMedium } from '../icons-local.tsx'
-import { BUSY_MS, markInteraction } from '@khorsheed/dsh-client-ui-agent-nav/src/client/follow.ts'
+import { BUSY_MS, holdInteraction, markInteraction } from '@khorsheed/dsh-client-ui-agent-nav/src/client/follow.ts'
 import css from '../LibraryPane.module.css'
 
 /** How many unsubmitted question numbers the 交卷 hint lists before it trails off. */
@@ -159,9 +159,7 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
   }, [initialDraft, loaded.data, assessment, quizId, attempts])
   useEffect(() => {
     if (quiz === undefined || handedOver || settledResult !== undefined) return
-    markInteraction()
-    const timer = window.setInterval(() => { markInteraction() }, ANSWERING_MARK_MS)
-    return () => { window.clearInterval(timer) }
+    return holdInteraction(ANSWERING_MARK_MS)
   }, [quiz?.id, handedOver, settledResult])
   const total = quiz?.questions.length ?? 0
   const done = quiz === undefined ? 0 : quiz.questions.filter(item => answers[item.id] !== undefined).length

@@ -632,10 +632,11 @@ export class GameService {
     readonly target: GamePlace
     readonly label: string
     readonly where: string
+    readonly follow: boolean
   } | undefined> {
     const row = await this.boundProject(sessionId)
     if (row === undefined) return undefined
-    const { target, names } = candidate ? { target: { view: 'play' } as GamePlace, names: [] as string[] } : await this.changedBy(row.root, version)
+    const { target, names, first } = candidate ? { target: { view: 'play' } as GamePlace, names: [] as string[], first: false } : await this.changedBy(row.root, version)
     const words = (note ?? '').trim()
     const label = words !== '' ? words
       : candidate ? `v${version} 候选版本`
@@ -643,7 +644,7 @@ export class GameService {
       : `v${version} 已上线`
     const element = target.elementId === undefined ? undefined : names.length === 1 ? names[0] : target.elementId
     const where = target.view === 'play' ? '「试玩」' : target.view === 'versions' ? '「版本」' : element === undefined ? '「元素」列表' : `「元素」里的「${element}」`
-    return { projectId: row.id, target, label: label.slice(0, 120), where }
+    return { projectId: row.id, target, label: label.slice(0, 120), where, follow: first }
   }
 
   /**
@@ -653,10 +654,10 @@ export class GameService {
    * win: one element opens on it, several on the grid. With no element
    * touched it is play (code, a first version).
    */
-  private async changedBy(root: string, version: number): Promise<{ target: GamePlace; names: string[] }> {
+  private async changedBy(root: string, version: number): Promise<{ target: GamePlace; names: string[]; first: boolean }> {
     const earlier = (await this.readVersions(root)).map(v => v.version).filter(v => v < version)
-    const play = { target: { view: 'play' } as GamePlace, names: [] as string[] }
-    if (earlier.length === 0) return play
+    const play = { target: { view: 'play' } as GamePlace, names: [] as string[], first: false }
+    if (earlier.length === 0) return { ...play, first: true }
     const prev = Math.max(...earlier)
     const dir = (v: number): string => join(root, STATE_DIR, 'versions', String(v))
     if (!await stat(dir(prev)).then(() => true, () => false)) return play
@@ -666,9 +667,9 @@ export class GameService {
     const files = [...new Set([...a.keys(), ...b.keys()])].filter(path => a.get(path) !== b.get(path))
     const touched = touchedElements(before, after, files)
     const names = touched.map(([, e]) => e.name)
-    if (touched.length === 0) return { target: { view: 'play' }, names }
-    if (touched.length === 1) return { target: { view: 'elements', elementId: touched[0]![0] }, names }
-    return { target: { view: 'elements' }, names }
+    if (touched.length === 0) return { target: { view: 'play' }, names, first: false }
+    if (touched.length === 1) return { target: { view: 'elements', elementId: touched[0]![0] }, names, first: false }
+    return { target: { view: 'elements' }, names, first: false }
   }
 
   async sessionState(sessionId: string): Promise<SessionGameState> {

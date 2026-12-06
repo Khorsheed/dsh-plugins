@@ -13,7 +13,7 @@ import { LookCanvas } from './looks.tsx'
 import { clearSaves, PlayFrame, type HighlightList, type PickAnswer, type PlayReport } from './PlayFrame.tsx'
 import { pickChip } from './refs.ts'
 import type { PickRef, PreviewState } from '../vfs.ts'
-import { markInteraction, updateCards } from '@khorsheed/dsh-client-ui-agent-nav/src/client/index.ts'
+import { holdInteraction, updateCards } from '@khorsheed/dsh-client-ui-agent-nav/src/client/index.ts'
 import css from './GameTab.module.css'
 
 /** While a game runs, how often it counts as a touch (well inside the follower's 20 s busy window). */
@@ -66,16 +66,6 @@ export function PlayView(props: PlayViewProps): ReactNode {
   // Playing is opt-in (2026-10-10): a big game should not start, and cost, on
   // every visit. A new version stops the old run and shows its poster.
   const [playing, setPlaying] = useState(false)
-  // A running game is never navigated away from (the agent's request waits as a notice).
-  // A running game is the person working here (its input stays inside the
-  // frame, out of the panel's capture handlers): no destination moves the
-  // sidebar under it.
-  useEffect(() => {
-    if (!playing) return
-    markInteraction()
-    const timer = setInterval(() => { markInteraction() }, PLAYING_MARK_MS)
-    return () => { clearInterval(timer) }
-  }, [playing])
   const [poster, setPoster] = useState<string | null>(null)
   useEffect(() => { setPlaying(false); setPicking(false); setPicked(null); setPreviews([]); setPreviewTo(null) }, [version, which])
   const previewLabel = (p: PreviewState): string => p.label !== '' ? p.label : `${p.scene} · ${p.state}`
@@ -122,6 +112,8 @@ export function PlayView(props: PlayViewProps): ReactNode {
   useEffect(() => { setLocal({}) }, [project.paramOverrides])
   const values = useMemo(() => Object.fromEntries(params.map(p => [p.key, local[p.key] ?? project.paramOverrides[p.key] ?? p.value])), [params, local, project.paramOverrides])
   const tuned = params.filter(p => values[p.key] !== p.value)
+  // Game input and uncommitted tuning both keep the person's place here.
+  useEffect(() => playing || tuned.length > 0 ? holdInteraction(PLAYING_MARK_MS) : undefined, [playing, tuned.length])
 
   const commit = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
   useEffect(() => {

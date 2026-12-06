@@ -30,7 +30,7 @@ export type FollowDecision = 'follow' | 'badge' | 'skip'
 
 /** Why. */
 export type FollowReason =
-  | 'watched' | 'seen' | 'replay' | 'cards-only' | 'offscreen' | 'member' | 'narrow' | 'busy' | 'turn-once'
+  | 'watched' | 'seen' | 'replay' | 'cards-only' | 'informational' | 'offscreen' | 'member' | 'narrow' | 'busy' | 'turn-once'
 
 /** A panel touched this recently is being worked in: the Sidebar does not move under the person. */
 export const BUSY_MS = 20_000
@@ -56,6 +56,10 @@ export interface FollowInput {
   readonly turnFollowed: boolean
   /** The owner never moves the Sidebar by itself (the reader: cards only). */
   readonly cardsOnly?: boolean
+  /** An explicit open or delivered result, as declared by the destination. */
+  readonly follow?: 'always'
+  /** The destination asks the person to handle it next. */
+  readonly awaiting?: boolean
 }
 
 /**
@@ -67,6 +71,7 @@ export function decideFollow(input: FollowInput): { decision: FollowDecision; re
   if (input.seen) return { decision: 'skip', reason: 'seen' }
   if (!input.live) return { decision: 'skip', reason: 'replay' }
   if (input.cardsOnly === true) return { decision: 'badge', reason: 'cards-only' }
+  if (input.follow !== 'always' && input.awaiting !== true) return { decision: 'badge', reason: 'informational' }
   if (!input.onScreen) return { decision: 'badge', reason: 'offscreen' }
   if (input.role === 'member') return { decision: 'badge', reason: 'member' }
   if (input.narrow) return { decision: 'badge', reason: 'narrow' }
@@ -126,6 +131,13 @@ export function markInteraction(now: number = Date.now()): void {
  */
 export function releaseInteraction(): void {
   navRegistry().lastInteraction = undefined
+}
+
+/** Keep an active task's panel busy until the returned stop function runs. Stop it before a deliberate hand-off. */
+export function holdInteraction(intervalMs = BUSY_MS / 2): () => void {
+  markInteraction()
+  const timer = setInterval(() => { markInteraction() }, intervalMs)
+  return () => { clearInterval(timer) }
 }
 
 /**
@@ -327,6 +339,8 @@ export function startNavFollower(host: NavFollowerHost, options: NavFollowerOpti
       seen: registry.seen.has(destination.id),
       turnFollowed: turn !== undefined && registry.turnFollowed.get(sessionId) === turn,
       cardsOnly: options.cardsOnly === true,
+      ...(destination.follow === undefined ? {} : { follow: destination.follow }),
+      awaiting: destination.card?.awaiting === true,
     })
     log(`[nav] dest=${destination.id} kind=${destination.kind} decision=${decision} reason=${reason} session=${sessionId}${role === undefined ? '' : ` role=${role}`}`)
     if (decision === 'skip') return

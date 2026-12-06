@@ -38,6 +38,6 @@ export interface GameCardData {
  * @param label - what the person reads on the card.
  * @param card - the card's status and door, when the write waits for the person.
  */
-export function withGameDestination(answer: string, id: string, params: GamePlace, label: string, card?: GameCardData): string {
-  return `${answer}\n${NAV_MARK}${JSON.stringify({ id, kind: 'game', params, label, ...(card === undefined ? {} : { card }) })}`
+export function withGameDestination(answer: string, id: string, params: GamePlace, label: string, card?: GameCardData, follow = false): string {
+  return `${answer}\n${NAV_MARK}${JSON.stringify({ id, kind: 'game', params, label, ...(follow ? { follow: 'always' } : {}), ...(card === undefined ? {} : { card }) })}`
 }

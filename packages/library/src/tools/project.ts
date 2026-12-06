@@ -49,7 +49,7 @@ export function libraryProjectTool(kit: ToolKit): ToolDefinition {
         const edited = await service.updateProject({ id: editId, patch: patch as { name?: string; goal?: string; template?: LibraryTemplate } })
         if (edited.ok) {
           await autoBind(exec, { projectId: edited.project.id })
-          return landed(exec, edited, { view: 'project', projectId: edited.project.id }, `项目「${edited.project.name}」`) as unknown as JsonValue
+          return landed(exec, edited, { view: 'project', projectId: edited.project.id }, `项目「${edited.project.name}」`, undefined, undefined, true) as unknown as JsonValue
         }
         if (typeof args.name !== 'string' || args.name.trim() === '') throw new Error(edited.message)
         const created = unwrap(await service.createProject({
@@ -59,7 +59,7 @@ export function libraryProjectTool(kit: ToolKit): ToolDefinition {
         }))
         await autoBind(exec, { projectId: created.project.id })
         return landed(exec, { ...created, note: `no project ${JSON.stringify(editId)} existed — created a new one instead (ids are minted (p_…), never chosen by the caller; omit projectId to create)` },
-          { view: 'project', projectId: created.project.id }, `项目「${created.project.name}」`) as unknown as JsonValue
+          { view: 'project', projectId: created.project.id }, `项目「${created.project.name}」`, undefined, undefined, true) as unknown as JsonValue
       }
       if (typeof args.name !== 'string' || args.name.trim() === '') {
         throw new Error('creating a project takes name (+ template: "language" | "subject" | "custom", goal?) — e.g. { name: "数学", template: "subject" }')
@@ -70,7 +70,7 @@ export function libraryProjectTool(kit: ToolKit): ToolDefinition {
         ...(typeof args.goal === 'string' ? { goal: args.goal } : {}),
       }))
       await autoBind(exec, { projectId: created.project.id })
-      return landed(exec, created, { view: 'project', projectId: created.project.id }, `项目「${created.project.name}」`) as unknown as JsonValue
+      return landed(exec, created, { view: 'project', projectId: created.project.id }, `项目「${created.project.name}」`, undefined, undefined, true) as unknown as JsonValue
     },
   })
 }

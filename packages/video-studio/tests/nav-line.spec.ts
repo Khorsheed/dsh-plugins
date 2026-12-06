@@ -18,6 +18,10 @@ describe('video destination line', () => {
       kind: 'video-studio', label: '粗剪提议', params: { projectId: 'p_1', tab: 'transcript', groupId: 'g_1' },
     })])
   })
+  it('marks an explicit project open as eligible to follow', () => {
+    const answer = withVideoDestination('已打开', 'open', { projectId: 'p_1' }, '剪辑工程', undefined, true)
+    expect(readDestinations(answer)[0]?.follow).toBe('always')
+  })
   it('hands the card data with it: a proposal waits for the person, a settled one does not', () => {
     const waiting = withVideoDestination('已提议 g_2', 'group:g_2', { projectId: 'p_1', tab: 'transcript', groupId: 'g_2' }, '剪掉「然后」', PROPOSAL_CARD)
     expect(readDestinations(waiting)[0]?.card).toEqual({ status: '等你过一遍', awaiting: true, door: '去文稿处理 →' })

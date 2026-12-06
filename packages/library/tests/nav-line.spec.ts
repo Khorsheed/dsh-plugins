@@ -14,13 +14,13 @@ import { openLibraryDestination } from '../src/client/destination.ts'
 describe('library destination line', () => {
   it('renders after the answer JSON, which no longer carries it', () => {
     expect(NAV_MARK).toBe(REFERENCE_MARK)
-    const value = landed(undefined, { ok: true, notes: { revisions: 1 } }, { view: 'lesson', projectId: 'p1', resourceId: 'r1', nodeId: 'n2' }, '这一站的讲义')
+    const value = landed(undefined, { ok: true, notes: { revisions: 1 } }, { view: 'lesson', projectId: 'p1', resourceId: 'r1', nodeId: 'n2' }, '这一站的讲义', undefined, undefined, true)
     const [block] = jsonOutput().render(undefined, value)
     const [json, line] = block!.text.split('\n')
     expect(JSON.parse(json!)).toEqual({ ok: true, notes: { revisions: 1 } })
     expect(line!.startsWith(NAV_MARK)).toBe(true)
     expect(readDestinations(block!.text)).toEqual([expect.objectContaining({
-      kind: 'library', label: '这一站的讲义', params: { view: 'lesson', projectId: 'p1', resourceId: 'r1', nodeId: 'n2' },
+      kind: 'library', label: '这一站的讲义', params: { view: 'lesson', projectId: 'p1', resourceId: 'r1', nodeId: 'n2' }, follow: 'always',
     })])
   })
 

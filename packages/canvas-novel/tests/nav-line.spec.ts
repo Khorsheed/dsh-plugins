@@ -19,4 +19,9 @@ describe('novel destination line', () => {
     }])
     expect(withoutDestinations(answer)).toBe('已建第 3 章《雨夜》（画布 c1 · 规划中 · 第3章.md）。')
   })
+
+  it('marks a delivered chapter body as eligible to follow', () => {
+    const answer = withChapterDestination('已写入正文', 'c1', 3, '雨夜', 'body', '1200', undefined, true)
+    expect(readDestinations(answer)[0]?.follow).toBe('always')
+  })
 })

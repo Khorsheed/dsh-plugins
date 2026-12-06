@@ -7,8 +7,8 @@
  * / import), the board gestures (new card, ghost ✓/✗, checkbox multi-select,
  * talk quotes, follow-up, their full-hide degrade), the drill (body click →
  * detail page → back, the tri-state source save), the new-card draft (the
- * ⏎-or-⌘⏎ save that returns to the board, the one discard question), focus reporting, the
- * once-per-session wide-mode suggestion, and the read-only degrade.
+ * ⏎-or-⌘⏎ save that returns to the board, the one discard question), focus reporting,
+ * and the read-only degrade.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -108,7 +108,6 @@ interface Harness {
     talkAvailable: ReturnType<typeof vi.fn>
     quoteToConversation: ReturnType<typeof vi.fn>
     refreshBoards: ReturnType<typeof vi.fn>
-    suggestWideMode: ReturnType<typeof vi.fn>
     deleteCanvas: ReturnType<typeof vi.fn>
     deleteCard: ReturnType<typeof vi.fn>
   }
@@ -228,7 +227,6 @@ function makeHarness(options: {
     talkAvailable: vi.fn((): boolean => options.chatAvailable ?? true),
     quoteToConversation: vi.fn((): boolean => true),
     refreshBoards: vi.fn(),
-    suggestWideMode: vi.fn(),
     attachImage: vi.fn(async (): Promise<Result<BoardAttachImageOutcome>> =>
       ok({ ok: true, ref: { attachmentId: IMG_ID, mediaType: 'image/png', bytes: 3, width: 2, height: 1 } })),
     images,
@@ -731,17 +729,7 @@ describe('CanvasTab — freshness from the main session', () => {
   })
 })
 
-describe('CanvasTab — wide mode and read-only', () => {
-  it('fires the wide-mode suggestion exactly once per mount', async () => {
-    const { mocks, props } = makeHarness({ boards: [board(CANVAS_ID, [card('c_1')])] })
-    render(<CanvasTab {...props} />)
-    await screen.findByText('卡片 c_1')
-    await waitFor(() => {
-      expect(mocks.suggestWideMode).toHaveBeenCalledTimes(1)
-    })
-    expect(mocks.suggestWideMode).toHaveBeenCalledWith('s1')
-  })
-
+describe('CanvasTab — read-only', () => {
   it('is read-only without a session: every mutating control stays away', async () => {
     const { props } = makeHarness({ sessionId: 'none', boards: [board(CANVAS_ID, [card('c_1')])] })
     render(<CanvasTab {...props} />)

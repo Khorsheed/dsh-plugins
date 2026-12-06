@@ -17,4 +17,9 @@ describe('canvas destination line', () => {
       { id: 'canvas:c1:card:card_1:1', kind: 'canvas', params: { canvasId: 'c1', card: 'card_1', heading: '林雪' }, label: '林雪' },
     ])
   })
+
+  it('marks an explicit open as eligible to follow', () => {
+    const answer = withCanvasDestination('已打开', 'canvas:c1:open:1', { canvasId: 'c1' }, '画布', undefined, true)
+    expect(readDestinations(answer)[0]?.follow).toBe('always')
+  })
 })

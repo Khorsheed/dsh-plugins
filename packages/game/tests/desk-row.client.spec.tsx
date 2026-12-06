@@ -65,7 +65,7 @@ describe('DeskOpenRow', () => {
     expect(screen.getByText('codex 切到了游戏项目《灯塔》')).toBeTruthy()
     expect(openProject).not.toHaveBeenCalled()
     expect(deskDestinationsOf('game', event(1, payload()))).toEqual([{
-      destination: { id: 'desk:@khorsheed/dsh-game:1', kind: 'game', params: { projectId: 'g_1', view: 'play' }, label: '灯塔' }, role: 'coordinator',
+      destination: { id: 'desk:@khorsheed/dsh-game:1', kind: 'game', params: { projectId: 'g_1', view: 'play' }, label: '灯塔', follow: 'always' }, role: 'coordinator',
     }])
     expect(deskDestinationsOf('game', event(2, payload({ role: 'member' })))[0]?.role).toBe('member')
     expect(deskDestinationsOf('game', event(3, payload({ owner: '@khorsheed/dsh-canvas' })))).toEqual([])

@@ -29,6 +29,12 @@ describe('destination line', () => {
     expect(readDestinations(text).map(row => row.id)).toEqual([chapter.id, other.id])
   })
 
+  it('keeps an explicit follow declaration and ignores an unknown one', () => {
+    const delivered = { ...chapter, follow: 'always' as const }
+    expect(readDestinations(destinationLine(delivered))).toEqual([delivered])
+    expect(readDestinations(`${NAV_MARK}{"id":"a","kind":"k","params":{},"follow":"sometimes"}`)).toEqual([{ id: 'a', kind: 'k', params: {}, label: '' }])
+  })
+
   it('defaults a missing label to empty', () => {
     expect(readDestinations(`${NAV_MARK}{"id":"a","kind":"k","params":{}}`)).toEqual([{ id: 'a', kind: 'k', params: {}, label: '' }])
   })
