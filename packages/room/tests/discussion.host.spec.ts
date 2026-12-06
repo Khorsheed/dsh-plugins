@@ -1,13 +1,16 @@
 import { roomEvents } from '../src/records.ts'
 import { randomUUID } from 'node:crypto'
 import { Context } from '@deepseek-ai/cordis'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import type { SubagentRun } from '@deepseek-ai/dsh-subagent'
 import { describe, expect, it, vi } from 'vitest'
 import RoomService, { type RoomDiscussionProvenance } from '../src/index.ts'
 import type { LocalAgentFacade } from '../src/adapter.ts'
 import { stubAgents } from './agents-stub.ts'
 import { withRunEntry } from './run-entry-shim.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 async function boot() {
   const ctx = new Context()
@@ -23,6 +26,7 @@ async function boot() {
   }
   ctx.provide('localAgent', withRunEntry(facade, ctx) as never)
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(RoomService)
   const sessionId = SessionId(`discussion-${randomUUID()}`)
   await agents.create({ sessionId, meta: { cwd: '/home/user/project' } })

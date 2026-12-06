@@ -1,8 +1,10 @@
-import { appendPluginRecord, pluginRecordOf, type Session } from '@deepseek-ai/dsh-session'
+import { type Session } from '@deepseek-ai/dsh-session'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { readExperiment } from './design/experiment-store.ts'
 import type { RunReport } from './run/run.ts'
 import { EVAL_LIFECYCLE_RECORD, evalLifecycleNoticeOf, type EvalLifecycleStage } from './lifecycle-record.ts'
+import { appendPluginRecord, pluginRecordOf } from '@deepseek-ai/dsh-session-store'
+
 
 export { EVAL_LIFECYCLE_RECORD, evalLifecycleNoticeOf } from './lifecycle-record.ts'
 export type { EvalLifecycleNotice, EvalLifecycleStage } from './lifecycle-record.ts'

@@ -27,6 +27,8 @@ import { expectValidReleasedLog } from './expect-valid-log.ts'
 import { mirrorSnapshot, snapshotExecution, SNAPSHOT_NOW, until } from './mirror-snapshot.ts'
 import { KIMI_UNRECORDED } from '../src/index.ts'
 import { MEMBER_BRIDGE_SERVER_KEY } from '../src/member-bridge-config.ts'
+import { createSession, createSessionStoreFixture } from '../../../build/session-test.ts'
+
 
 /** One scripted turn: streamed chunks, the terminal stop reason, or a hang. */
 interface FakeTurn {
@@ -313,13 +315,10 @@ function mount(options: {
       return execHandle
     },
   })
-  ctx.provide('sessions', {
-    create: (id: string) => Session.create(SessionId(id)),
-    // strictPersistence: any session reads as live, like the production
-    // wiring — the mirror must persist through the core sync, never the
-    // one-shot handle flow below.
-    get: options.strictPersistence === true ? () => ({}) : () => undefined,
-  })
+  // strictPersistence: any session reads as live, like the production
+  // wiring — the mirror must persist through the core sync, never the
+  // one-shot handle flow below.
+  ctx.provide('sessions', createSessionStoreFixture(options.strictPersistence === true ? () => ({}) as Session : undefined))
   if (options.strictPersistence === true) {
     // The production coordinator's contiguous-seq contract: a redundant
     // full-list append always fails. With the child live, the mirror must
@@ -412,7 +411,7 @@ describe('acpStopReasonToHarness', () => {
 describe('kimi live driver rounds', () => {
   it('flushes the final turn boundary before reporting a settled result', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-final-durability'))
+    const child = createSession(SessionId('child-final-durability'))
     let durable: ReturnType<Session['snapshotEvents']> = []
     Object.assign(m.ctx.sessions, { get: () => child })
     Object.assign(m.ctx.localAgent, {
@@ -443,7 +442,7 @@ describe('kimi live driver rounds', () => {
     })
     m.queueChild(fake)
     const run = await m.driver.startRound(request() as never, {
-      ...roundSpec(m, Session.create(SessionId('configured-resume')), { resume: { cliSessionId: 'prior', turn: 2 } }),
+      ...roundSpec(m, createSession(SessionId('configured-resume')), { resume: { cliSessionId: 'prior', turn: 2 } }),
       configuration: { model: 'b', effort: 'low' },
     })
     await run.result
@@ -459,7 +458,7 @@ describe('kimi live driver rounds', () => {
     const fake = new FakeAcpServer()
     m.queueChild(fake)
     await expect(m.driver.startRound(request() as never, {
-      ...roundSpec(m, Session.create(SessionId('unverified-configuration'))), configuration: { model: 'b', effort: 'high' },
+      ...roundSpec(m, createSession(SessionId('unverified-configuration'))), configuration: { model: 'b', effort: 'high' },
     })).rejects.toThrow('no verified model selection')
     expect(fake.requests.some(request => request.method === 'session/prompt')).toBe(false)
     expect(m.spawns).toHaveLength(1)
@@ -467,7 +466,7 @@ describe('kimi live driver rounds', () => {
   })
   it('keeps native model configuration current between rounds and ignores another session', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-kimi-catalog'))
+    const child = createSession(SessionId('child-kimi-catalog'))
     const configOptions = (value: string) => [{ id: 'route', category: 'model', type: 'select', currentValue: value, options: [{ value, name: value }] }]
     const fake = new FakeAcpServer({ configOptions: configOptions('one') })
     m.queueChild(fake)
@@ -484,7 +483,7 @@ describe('kimi live driver rounds', () => {
     const m = mount({ config: { snapshotMinIntervalMs: 0 } })
     const liveStreams = new LocalAgentStreams()
     Object.assign(m.ctx.localAgent, { liveStreams })
-    const child = Session.create(SessionId('child-kimi-generations'))
+    const child = createSession(SessionId('child-kimi-generations'))
     const fake = new FakeAcpServer({ turn: () => ({ hang: true }) })
     m.queueChild(fake)
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -531,7 +530,7 @@ describe('kimi live driver rounds', () => {
     const liveStreams = new LocalAgentStreams()
     const settled = vi.fn()
     Object.assign(m.ctx.localAgent, { liveStreams, recordRoundSettled: settled })
-    const child = Session.create(SessionId('child-late-flush-kimi'))
+    const child = createSession(SessionId('child-late-flush-kimi'))
     m.queueChild(new FakeAcpServer({ turn: () => {
       setTimeout(() => { writeKimiWire(m.homeDir, 'acp-session-1', '建个文件', 'hello') }, 1_500)
       return { chunks: ['hello'] }
@@ -552,7 +551,7 @@ describe('kimi live driver rounds', () => {
     const m = mount({ config: { snapshotMinIntervalMs: 0 }, timeouts: { ...DEFAULT_TIMEOUTS, settleFoldWaitMs: 10_000 } })
     const liveStreams = new LocalAgentStreams()
     Object.assign(m.ctx.localAgent, { liveStreams, recordRoundSettled: vi.fn() })
-    const child = Session.create(SessionId('child-record-ahead-kimi'))
+    const child = createSession(SessionId('child-record-ahead-kimi'))
     const dir = join(m.homeDir, 'sessions', 'wd_test', 'session_acp-session-1', 'agents', 'main')
     const head = [
       { type: 'turn.prompt', input: [{ type: 'text', text: '继续' }] },
@@ -580,7 +579,7 @@ describe('kimi live driver rounds', () => {
 
   it('a compaction round sends /compact, holds until kimi\'s background compaction ends, and records one event', async () => {
     const m = mount({ config: { snapshotMinIntervalMs: 0 } })
-    const child = Session.create(SessionId('child-compact-kimi'))
+    const child = createSession(SessionId('child-compact-kimi'))
     const dir = join(m.homeDir, 'sessions', 'wd_test', 'session_acp-session-1', 'agents', 'main')
     const row = (value: object): string => JSON.stringify(value)
     const before = [
@@ -621,7 +620,7 @@ describe('kimi live driver rounds', () => {
 
   it('a round records the occupancy kimi reports and a compaction kimi ran on its own', async () => {
     const m = mount({ config: { snapshotMinIntervalMs: 0 } })
-    const child = Session.create(SessionId('child-context-kimi'))
+    const child = createSession(SessionId('child-context-kimi'))
     const dir = join(m.homeDir, 'sessions', 'wd_test', 'session_acp-session-1', 'agents', 'main')
     const row = (value: object): string => JSON.stringify(value)
     m.queueChild(new FakeAcpServer({ turn: () => {
@@ -659,7 +658,7 @@ describe('kimi live driver rounds', () => {
     const published = vi.spyOn(liveStreams, 'publish')
     const settled = vi.fn()
     Object.assign(m.ctx.localAgent, { liveStreams, recordRoundSettled: settled })
-    const child = Session.create(SessionId('child-transient-kimi'))
+    const child = createSession(SessionId('child-transient-kimi'))
     m.queueChild(new FakeAcpServer({ turn: () => { writeKimiWire(m.homeDir, 'acp-session-1', '建个文件', 'hello'); return { chunks: ['hello'] } } }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     expect((await run.result).stopReason).toBe('completed')
@@ -687,7 +686,7 @@ describe('kimi live driver rounds', () => {
       memberBridgeSocketPath: () => '/member.sock',
       memberBridgeCommand: () => ({ command: 'node', args: ['bridge.js'] }),
     })
-    const child = Session.create(SessionId('child-kimi-1'))
+    const child = createSession(SessionId('child-kimi-1'))
     const sessionIds: string[] = []
     m.queueChild(new FakeAcpServer({ turn: () => ({ chunks: ['第一', '条回复'] }) }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child, { onCliSessionId: id => { sessionIds.push(id) } }))
@@ -713,7 +712,7 @@ describe('kimi live driver rounds', () => {
 
   it('a round spoken in several segments between tool calls returns them as paragraphs', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-kimi-segments'))
+    const child = createSession(SessionId('child-kimi-segments'))
     const say = (text: string) => ({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } })
     m.queueChild(new FakeAcpServer({ turn: () => ({ updates: [
       say('我先看一下'), say('目录。'),
@@ -741,7 +740,7 @@ describe('kimi live driver rounds', () => {
 
   it('settle reconciliation mirrors the wire.jsonl fold and advances the shared offset', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-kimi-2'))
+    const child = createSession(SessionId('child-kimi-2'))
     const fake = new FakeAcpServer({
       turn: params => {
         // The ACP runtime wrote its wire.jsonl by turn end.
@@ -772,7 +771,7 @@ describe('kimi live driver rounds', () => {
     // observedModel merge (and the `settled` event) fires on prod's live path
     // too — the gap that left delegations.jsonl without observedModel.
     const m = mount()
-    const child = Session.create(SessionId('child-kimi-obs'))
+    const child = createSession(SessionId('child-kimi-obs'))
     const fake = new FakeAcpServer({
       turn: (params) => {
         writeKimiWire(m.homeDir, 'acp-session-1', String((params['prompt'] as { text: string }[])[0]!.text), '文件建好了', 'kimi-k2-thinking')
@@ -789,7 +788,7 @@ describe('kimi live driver rounds', () => {
 
   it('a background task that ended mid-round rides the settle report as a folded result (A④)', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-kimi-folded'))
+    const child = createSession(SessionId('child-kimi-folded'))
     const fake = new FakeAcpServer({
       turn: (params) => {
         writeKimiWire(m.homeDir, 'acp-session-1', String((params['prompt'] as { text: string }[])[0]!.text), '写好了')
@@ -815,7 +814,7 @@ describe('kimi live driver rounds', () => {
     // Absence is recorded, never guessed: the `settled` event fires (the
     // parked progress route closes on it) without an observedModel field.
     const m = mount()
-    const child = Session.create(SessionId('child-kimi-no-obs'))
+    const child = createSession(SessionId('child-kimi-no-obs'))
     m.queueChild(new FakeAcpServer({ turn: () => ({ chunks: ['ok'] }) }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     expect((await run.result).stopReason).toBe('completed')
@@ -827,7 +826,7 @@ describe('kimi live driver rounds', () => {
 
   it('reuses the resident runtime and session for the resume round', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-kimi-3'))
+    const child = createSession(SessionId('child-kimi-3'))
     child.append('turn/start', { turn: 1 })
     m.queueChild(new FakeAcpServer({ turn: () => ({ chunks: ['ok'] }) }))
     const first = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -843,7 +842,7 @@ describe('kimi live driver rounds', () => {
 
   it('re-spawns and session/loads the recorded session after a crash', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-kimi-4'))
+    const child = createSession(SessionId('child-kimi-4'))
     child.append('turn/start', { turn: 1 })
     const first = new FakeAcpServer({ turn: () => ({ chunks: ['第一条'] }) })
     m.queueChild(first)
@@ -863,7 +862,7 @@ describe('kimi live driver rounds', () => {
 
   it('does not treat session/load replay as the resumed round answer or live output', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-kimi-replay'))
+    const child = createSession(SessionId('child-kimi-replay'))
     m.queueChild(new FakeAcpServer({ loadChunks: ['OLD ANSWER'], turn: () => ({ chunks: ['NEW ANSWER'] }) }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child, { resume: { cliSessionId: 'acp-session-1', turn: 2 } }))
     expect((await run.result).output).toEqual([{ type: 'text', text: 'NEW ANSWER' }])
@@ -873,7 +872,7 @@ describe('kimi live driver rounds', () => {
 
   it('a legacy prefixed record id loads idempotently (no double prefix)', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-kimi-4p'))
+    const child = createSession(SessionId('child-kimi-4p'))
     child.append('turn/start', { turn: 1 })
     m.queueChild(new FakeAcpServer({ turn: () => ({ chunks: ['续上'] }) }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child, { resume: { cliSessionId: 'session_acp-session-9', turn: 2 } }))
@@ -885,7 +884,7 @@ describe('kimi live driver rounds', () => {
 
   it('cancels via session/cancel — the process survives and stays reusable', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-kimi-5'))
+    const child = createSession(SessionId('child-kimi-5'))
     const fake = new FakeAcpServer({ turn: () => ({ hang: true }) })
     m.queueChild(fake)
     const controller = new AbortController()
@@ -905,7 +904,7 @@ describe('kimi live driver rounds', () => {
 
   it('stop-then-rephrase: the next prompt waits for the cancelled turn to converge', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-kimi-6'))
+    const child = createSession(SessionId('child-kimi-6'))
     child.append('turn/start', { turn: 1 })
     const fake = new FakeAcpServer({ turn: params => (params['prompt'] as { text: string }[])[0]!.text === '换个说法' ? { chunks: ['第二条'] } : { hang: true } })
     m.queueChild(fake)
@@ -927,7 +926,7 @@ describe('kimi live driver rounds', () => {
 
   it('auto-answers permission requests: first allow option, cancelled when none', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-kimi-7'))
+    const child = createSession(SessionId('child-kimi-7'))
     const fake = new FakeAcpServer({ turn: () => ({ chunks: ['完成'] }) })
     m.queueChild(fake)
     const pending = m.driver.startRound(request() as never, roundSpec(m, child))
@@ -947,7 +946,7 @@ describe('kimi live driver rounds', () => {
     const onStreams = new LocalAgentStreams()
     const onPublished = vi.spyOn(onStreams, 'publish')
     Object.assign(on.ctx.localAgent, { liveStreams: onStreams })
-    const onChild = Session.create(SessionId('child-kimi-8b'))
+    const onChild = createSession(SessionId('child-kimi-8b'))
     const fake = new FakeAcpServer({ turn: () => ({ hang: true }) })
     on.queueChild(fake)
     const onRun = await on.driver.startRound(request() as never, roundSpec(on, onChild))
@@ -979,7 +978,7 @@ describe('kimi live driver rounds', () => {
 
   it('token granularity: each streamed item finalizes at its own reserved step (no duplicate fold)', async () => {
     const m = mount({ config: { snapshotMinIntervalMs: 0, snapshotMinChars: 0 } })
-    const child = Session.create(SessionId('child-kimi-token-final'))
+    const child = createSession(SessionId('child-kimi-token-final'))
     const fake = new FakeAcpServer({ turn: () => ({ hang: true }) })
     m.queueChild(fake)
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -1032,7 +1031,7 @@ describe('kimi live driver rounds', () => {
     const liveStreams = new LocalAgentStreams()
     const published = vi.spyOn(liveStreams, 'publish')
     Object.assign(m.ctx.localAgent, { liveStreams })
-    const child = Session.create(SessionId('child-kimi-token-grouped'))
+    const child = createSession(SessionId('child-kimi-token-grouped'))
     const fake = new FakeAcpServer({ turn: () => ({ hang: true }) })
     m.queueChild(fake)
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -1078,7 +1077,7 @@ describe('kimi live driver rounds', () => {
 
   it('token granularity: a cancelled round completes the stream as interrupted (legitimate 已停止)', async () => {
     const m = mount({ config: {} })
-    const child = Session.create(SessionId('child-kimi-token-abort'))
+    const child = createSession(SessionId('child-kimi-token-abort'))
     m.queueChild(new FakeAcpServer({ turn: () => ({ hang: true }) }))
     const controller = new AbortController()
     const run = await m.driver.startRound(request({ signal: controller.signal }) as never, roundSpec(m, child))
@@ -1101,7 +1100,7 @@ describe('kimi live driver rounds', () => {
       config: {},
       timeouts: { initializeMs: 5_000, requestMs: 5_000, convergeMs: 50, channelRetryMs: 60_000, mirrorThrottleMs: 0, settleFoldWaitMs: 0 },
     })
-    const child = Session.create(SessionId('child-kimi-token-toolfirst'))
+    const child = createSession(SessionId('child-kimi-token-toolfirst'))
     const wireDir = join(m.homeDir, 'sessions', 'wd_test', 'session_acp-session-1', 'agents', 'main')
     mkdirSync(wireDir, { recursive: true })
     const fake = new FakeAcpServer({
@@ -1156,7 +1155,7 @@ describe('kimi live driver rounds', () => {
     // the whole wire step at one of them, and later writes filled the rest —
     // the log read 1, 3, 7, 8, 2, 3, … and the released reader rejected it.
     const m = mount({ config: {} })
-    const child = Session.create(SessionId('child-kimi-parallel-tools'))
+    const child = createSession(SessionId('child-kimi-parallel-tools'))
     const wireDir = join(m.homeDir, 'sessions', 'wd_test', 'session_acp-session-1', 'agents', 'main')
     mkdirSync(wireDir, { recursive: true })
     const prompt = JSON.stringify({ type: 'turn.prompt', input: [{ type: 'text', text: '看看场景' }], origin: { kind: 'user' } })
@@ -1223,7 +1222,7 @@ describe('kimi live driver rounds', () => {
     // "tool_x"; settle re-wrote both calls as interrupted orphans AFTER the
     // answer, and the chat folded the answer into the process.
     const m = mount({ config: {} })
-    const child = Session.create(SessionId('child-kimi-prefixed-id'))
+    const child = createSession(SessionId('child-kimi-prefixed-id'))
     const wireDir = join(m.homeDir, 'sessions', 'wd_test', 'session_acp-session-1', 'agents', 'main')
     mkdirSync(wireDir, { recursive: true })
     const prompt = JSON.stringify({ type: 'turn.prompt', input: [{ type: 'text', text: '建项目' }], origin: { kind: 'user' } })
@@ -1266,7 +1265,7 @@ describe('kimi live driver rounds', () => {
     // the dead call was written as an interrupted, failed call — in a round
     // that completed.
     const m = mount({ config: {} })
-    const child = Session.create(SessionId('child-kimi-retried-attempt'))
+    const child = createSession(SessionId('child-kimi-retried-attempt'))
     const wireDir = join(m.homeDir, 'sessions', 'wd_test', 'session_acp-session-1', 'agents', 'main')
     mkdirSync(wireDir, { recursive: true })
     const prompt = JSON.stringify({ type: 'turn.prompt', input: [{ type: 'text', text: '对账' }], origin: { kind: 'user' } })
@@ -1319,7 +1318,7 @@ describe('kimi live driver rounds', () => {
 
   it('token granularity: a round whose stream stayed under the throttle still folds every wire item 1:1', async () => {
     const m = mount({ config: {} })
-    const child = Session.create(SessionId('child-kimi-token-nostream'))
+    const child = createSession(SessionId('child-kimi-token-nostream'))
     const wireDir = join(m.homeDir, 'sessions', 'wd_test', 'session_acp-session-1', 'agents', 'main')
     mkdirSync(wireDir, { recursive: true })
     const fake = new FakeAcpServer({
@@ -1356,7 +1355,7 @@ describe('kimi live driver rounds', () => {
 
   it('settles error when session/new fails (auth) and reclaims the runtime', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-kimi-9'))
+    const child = createSession(SessionId('child-kimi-9'))
     m.queueChild(new FakeAcpServer({ failSessionNew: 'Authentication required' }))
     await expect(m.driver.startRound(request() as never, roundSpec(m, child))).rejects.toThrow('Authentication required')
     await vi.waitFor(() => { expect(m.driver.liveCount).toBe(0) })
@@ -1373,7 +1372,7 @@ describe('kimi live driver final-step usage (room 75844e33 turn 12)', () => {
     // step.end within 8 ms, as the prompt resolved; the reply landed with no
     // usage and the record became the round's unattached rest.
     const m = mount({ config: { snapshotMinIntervalMs: 0 }, timeouts: { ...DEFAULT_TIMEOUTS, settleFoldWaitMs: 10_000 } })
-    const child = Session.create(SessionId('child-kimi-final-usage'))
+    const child = createSession(SessionId('child-kimi-final-usage'))
     const wireDir = join(m.homeDir, 'sessions', 'wd_test', 'session_acp-session-1', 'agents', 'main')
     mkdirSync(wireDir, { recursive: true })
     const loop = (event: Record<string, unknown>) => JSON.stringify({ type: 'context.append_loop_event', event: { turnId: 0, ...event } })
@@ -1437,7 +1436,7 @@ describe('kimi live driver final-step usage (room 75844e33 turn 12)', () => {
     const liveStreams = new LocalAgentStreams()
     const published = vi.spyOn(liveStreams, 'publish')
     Object.assign(m.ctx.localAgent, { liveStreams })
-    const child = Session.create(SessionId('child-kimi-split-call'))
+    const child = createSession(SessionId('child-kimi-split-call'))
     const wireDir = join(m.homeDir, 'sessions', 'wd_test', 'session_acp-session-1', 'agents', 'main')
     mkdirSync(wireDir, { recursive: true })
     const loop = (event: Record<string, unknown>) => JSON.stringify({ type: 'context.append_loop_event', event: { turnId: 0, ...event } })
@@ -1496,7 +1495,7 @@ describe('kimi live driver final-step usage (room 75844e33 turn 12)', () => {
     // text, without usage of its own — exactly the event the next lost usage
     // must be traceable to.
     const m = mount({ config: { snapshotMinIntervalMs: 0 } })
-    const child = Session.create(SessionId('child-kimi-usage-diag'))
+    const child = createSession(SessionId('child-kimi-usage-diag'))
     m.queueChild(new FakeAcpServer({ turn: () => ({ chunks: ['只有实时文本'] }) }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     expect((await run.result).stopReason).toBe('completed')
@@ -1509,7 +1508,7 @@ describe('kimi live driver final-step usage (room 75844e33 turn 12)', () => {
 describe('kimi live driver lifecycle', () => {
   it('reclaims the idle runtime (stdin EOF, no SIGTERM when it cooperates)', async () => {
     const m = mount({ config: { liveIdleMs: 30 } })
-    const child = Session.create(SessionId('child-kimi-10'))
+    const child = createSession(SessionId('child-kimi-10'))
     const fake = new FakeAcpServer({ turn: () => ({ chunks: ['done'] }) })
     m.queueChild(fake)
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -1521,7 +1520,7 @@ describe('kimi live driver lifecycle', () => {
 
   it('cancel during the handshake window settles aborted and reclaims without tripping the breaker', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-kimi-11'))
+    const child = createSession(SessionId('child-kimi-11'))
     const fake = new FakeAcpServer({ silent: ['initialize'] })
     m.queueChild(fake)
     const controller = new AbortController()
@@ -1538,7 +1537,7 @@ describe('kimi live driver lifecycle', () => {
 
   it('trips the breaker when kimi acp lacks loadSession (crash recovery impossible)', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-kimi-12'))
+    const child = createSession(SessionId('child-kimi-12'))
     m.queueChild(new FakeAcpServer({ noLoadSession: true }))
     await expect(m.driver.startRound(request() as never, roundSpec(m, child))).rejects.toThrow('loadSession')
     expect(m.driver.disabled).toBe(true)
@@ -1546,8 +1545,8 @@ describe('kimi live driver lifecycle', () => {
 
   it('disposeAll reclaims every runtime (no zombies on profile restart)', async () => {
     const m = mount()
-    const first = Session.create(SessionId('child-kimi-13a'))
-    const second = Session.create(SessionId('child-kimi-13b'))
+    const first = createSession(SessionId('child-kimi-13a'))
+    const second = createSession(SessionId('child-kimi-13b'))
     m.queueChild(new FakeAcpServer({ turn: () => ({ chunks: ['a'] }) }))
     m.queueChild(new FakeAcpServer({ turn: () => ({ chunks: ['b'] }) }))
     const runA = await m.driver.startRound(request() as never, roundSpec(m, first))
@@ -1597,7 +1596,7 @@ describe('kimi live driver review fixes', () => {
   it('respawns onto a rotated endpoint credential and loads the same session', async () => {
     let endpoint = { baseUrl: 'https://relay-old.example/coding', apiKey: 'sk-old' }
     const m = mount({ config: { endpoint: async () => endpoint } })
-    const child = Session.create(SessionId('child-kimi-credential-rotation'))
+    const child = createSession(SessionId('child-kimi-credential-rotation'))
     const firstFake = new FakeAcpServer({ turn: () => ({ chunks: ['第一条'] }) })
     m.queueChild(firstFake)
     const first = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -1620,7 +1619,7 @@ describe('kimi live driver review fixes', () => {
 
   it('reports auth-shaped session failures to the registry mark with their scope', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-kimi-fix1'))
+    const child = createSession(SessionId('child-kimi-fix1'))
     const authMarks: string[][] = []
     const registry = m.ctx.localAgent as unknown as { reportAuthFailure?: (h: string, d: string, scope?: string) => void }
     registry.reportAuthFailure = (h, d, scope) => { authMarks.push([h, d, scope ?? '']) }
@@ -1632,7 +1631,7 @@ describe('kimi live driver review fixes', () => {
 
   it('keeps a prompt authentication failure in the result and child turn', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-kimi-auth-diagnostic'))
+    const child = createSession(SessionId('child-kimi-auth-diagnostic'))
     const authMarks: string[][] = []
     const registry = m.ctx.localAgent as unknown as { reportAuthFailure?: (h: string, d: string, scope?: string) => void }
     registry.reportAuthFailure = (h, d, scope) => { authMarks.push([h, d, scope ?? '']) }
@@ -1650,7 +1649,7 @@ describe('kimi live driver review fixes', () => {
 
   it('an end_turn with no answer is an error, never a silent success', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-kimi-fix2'))
+    const child = createSession(SessionId('child-kimi-fix2'))
     m.queueChild(new FakeAcpServer({ turn: () => ({ chunks: [], stopReason: 'end_turn' }) }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     expect((await run.result).stopReason).toBe('error')
@@ -1663,7 +1662,7 @@ describe('kimi live driver review fixes', () => {
       strictPersistence: true,
       timeouts: { initializeMs: 5_000, requestMs: 5_000, convergeMs: 50, channelRetryMs: 60_000, mirrorThrottleMs: 0, settleFoldWaitMs: 0 },
     })
-    const child = Session.create(SessionId('child-kimi-livepersist'))
+    const child = createSession(SessionId('child-kimi-livepersist'))
     // The ACP runtime flushes the wire incrementally: the prompt line first.
     const wireDir = join(m.homeDir, 'sessions', 'wd_test', 'session_acp-session-1', 'agents', 'main')
     mkdirSync(wireDir, { recursive: true })
@@ -1713,7 +1712,7 @@ describe('kimi live driver review fixes', () => {
 
   it('the settle fold waits out a wire flush that lands after the prompt response', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-kimi-flushrace'))
+    const child = createSession(SessionId('child-kimi-flushrace'))
     const wireDir = join(m.homeDir, 'sessions', 'wd_test', 'session_acp-session-1', 'agents', 'main')
     mkdirSync(wireDir, { recursive: true })
     const fake = new FakeAcpServer({
@@ -1739,7 +1738,7 @@ describe('kimi live driver review fixes', () => {
 describe('kimi live driver drain (settings handoff)', () => {
   it('refuses new rounds immediately once draining (no queueing behind in-flight work)', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-kimi-drain1'))
+    const child = createSession(SessionId('child-kimi-drain1'))
     m.queueChild(new FakeAcpServer({ turn: () => ({ chunks: ['done'] }) }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     await run.result
@@ -1753,7 +1752,7 @@ describe('kimi live driver drain (settings handoff)', () => {
 
   it('lets the in-flight round finish undisturbed, then reclaims the runtime', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-kimi-drain2'))
+    const child = createSession(SessionId('child-kimi-drain2'))
     const fake = new FakeAcpServer({ turn: () => ({ hang: true }) })
     m.queueChild(fake)
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -1773,7 +1772,7 @@ describe('kimi live driver drain (settings handoff)', () => {
 
   it('a round queued before the drain dequeues into the refusal (provider falls back to exec)', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-kimi-drain3'))
+    const child = createSession(SessionId('child-kimi-drain3'))
     const fake = new FakeAcpServer({
       turn: params => (params['prompt'] as { text: string }[])[0]!.text === '第二轮' ? { chunks: ['不该发生'] } : { hang: true },
     })
@@ -1793,7 +1792,7 @@ describe('kimi live driver drain (settings handoff)', () => {
 
   it('a resume round rides the same generation and folds incrementally', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-kimi-drain4'))
+    const child = createSession(SessionId('child-kimi-drain4'))
     child.append('turn/start', { turn: 1 })
     m.queueChild(new FakeAcpServer({ turn: () => ({ chunks: ['一', '二'] }) }))
     const first = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -1844,7 +1843,7 @@ describe('kimi live driver model key', () => {
   it('set: the scoped default_model is pinned before the runtime spawns (kimi acp takes no -m)', async () => {
     const m = mount({ config: { model: () => 'card-model' } })
     writeFileSync(join(m.homeDir, 'config.toml'), 'default_model = "scoped-model"\n')
-    const child = Session.create(SessionId('child-kimi-model'))
+    const child = createSession(SessionId('child-kimi-model'))
     m.queueChild(new FakeAcpServer({ turn: () => ({ chunks: ['ok'] }) }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     await run.result
@@ -1857,7 +1856,7 @@ describe('kimi live driver model key', () => {
   it('unset: the scoped config is left exactly as it was', async () => {
     const m = mount()
     writeFileSync(join(m.homeDir, 'config.toml'), 'default_model = "scoped-model"\n')
-    const child = Session.create(SessionId('child-kimi-model-off'))
+    const child = createSession(SessionId('child-kimi-model-off'))
     m.queueChild(new FakeAcpServer({ turn: () => ({ chunks: ['ok'] }) }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     await run.result
@@ -1868,7 +1867,7 @@ describe('kimi live driver model key', () => {
     // No config.toml at all: the write reports false and the round proceeds
     // on whatever the CLI resolves for itself.
     const m = mount({ config: { model: () => 'card-model' } })
-    const child = Session.create(SessionId('child-kimi-model-noconfig'))
+    const child = createSession(SessionId('child-kimi-model-noconfig'))
     m.queueChild(new FakeAcpServer({ turn: () => ({ chunks: ['ok'] }) }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     expect((await run.result).stopReason).toBe('completed')
@@ -1880,7 +1879,7 @@ describe('kimi live driver member model', () => {
     let current: string | undefined = 'model-a'
     const m = mount({ config: { model: () => current } })
     writeFileSync(join(m.homeDir, 'config.toml'), 'default_model = "scoped-model"\n')
-    const child = Session.create(SessionId('child-kimi-switch'))
+    const child = createSession(SessionId('child-kimi-switch'))
     const first = new FakeAcpServer({ turn: () => ({ chunks: ['一'] }) })
     m.queueChild(first)
     const run1 = await m.driver.startRound(request() as never, roundSpec(m, child, { onCliSessionId: () => {} }))
@@ -1906,7 +1905,7 @@ describe('kimi live driver member model', () => {
   it('a runtime bound to the resolved model is reused untouched', async () => {
     const m = mount({ config: { model: () => 'model-a' } })
     writeFileSync(join(m.homeDir, 'config.toml'), 'default_model = "scoped-model"\n')
-    const child = Session.create(SessionId('child-kimi-same-model'))
+    const child = createSession(SessionId('child-kimi-same-model'))
     m.queueChild(new FakeAcpServer({ turn: () => ({ chunks: ['ok'] }) }))
     const run1 = await m.driver.startRound(request() as never, roundSpec(m, child))
     await run1.result
@@ -1920,7 +1919,7 @@ describe('kimi live driver member model', () => {
 
   it('retireRuntime reclaims only that member\'s runtime; the next round respawns lazily', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-kimi-retire'))
+    const child = createSession(SessionId('child-kimi-retire'))
     const first = new FakeAcpServer({ turn: () => ({ chunks: ['ok'] }) })
     m.queueChild(first)
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -1954,7 +1953,7 @@ describe('kimi live driver member model', () => {
       memberBridgeCommand: () => ({ command: 'node', args: ['member-bridge.js'] }),
       memberToolsStale: stale,
     })
-    const child = Session.create(SessionId('child-kimi-tools'))
+    const child = createSession(SessionId('child-kimi-tools'))
     const first = new FakeAcpServer({ turn: (params) => {
       const text = JSON.stringify(params['prompt'])
       return text.includes('慢') ? { hang: true } : { chunks: ['ok'] }
@@ -1998,7 +1997,7 @@ describe('kimi live driver member model', () => {
 describe('kimi live driver member reload (the room\'s 重新载入)', () => {
   it('an idle member reloads now: a fresh process session/loads the same session, with no prompt', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-kimi-reload'))
+    const child = createSession(SessionId('child-kimi-reload'))
     const first = new FakeAcpServer({ turn: () => ({ chunks: ['ok'] }) })
     m.queueChild(first)
     await (await m.driver.startRound(request() as never, roundSpec(m, child, { onCliSessionId: () => {} }))).result
@@ -2025,7 +2024,7 @@ describe('kimi live driver member reload (the room\'s 重新载入)', () => {
 
   it('a running member reloads after its round ends, never during it', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-kimi-reload-run'))
+    const child = createSession(SessionId('child-kimi-reload-run'))
     const first = new FakeAcpServer({ turn: (params) => JSON.stringify(params['prompt']).includes('慢') ? { hang: true } : { chunks: ['ok'] } })
     m.queueChild(first)
     await (await m.driver.startRound(request() as never, roundSpec(m, child))).result
@@ -2056,7 +2055,7 @@ describe('kimi live driver member reload (the room\'s 重新载入)', () => {
 
   it('立即载入: a member with no process gets one that session/loads its recorded session, with no prompt', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-kimi-start'))
+    const child = createSession(SessionId('child-kimi-start'))
     expect(m.driver.canStartMember('child-kimi-start')).toBe(true)
     const server = new FakeAcpServer({ turn: () => ({ chunks: ['back'] }) })
     m.queueChild(server)
@@ -2075,7 +2074,7 @@ describe('kimi live driver member reload (the room\'s 重新载入)', () => {
 
   it('立即载入 never starts a member that is running a round', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-kimi-start-run'))
+    const child = createSession(SessionId('child-kimi-start-run'))
     const server = new FakeAcpServer({ turn: () => ({ hang: true }) })
     m.queueChild(server)
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -2099,7 +2098,7 @@ describe('kimi live driver member reload (the room\'s 重新载入)', () => {
       memberToolsStale: async () => 'it was served the mode-tools placeholder (socket refused)',
       noteMemberToolsRespawn,
     })
-    const child = Session.create(SessionId('child-kimi-note'))
+    const child = createSession(SessionId('child-kimi-note'))
     m.queueChild(new FakeAcpServer({ turn: () => ({ chunks: ['ok'] }) }))
     await (await m.driver.startRound(request() as never, roundSpec(m, child))).result
     m.queueChild(new FakeAcpServer({ turn: () => ({ chunks: ['back'] }) }))
@@ -2121,7 +2120,7 @@ describe('kimi live driver transcript completeness', () => {
 
   it('a non-text agent_message_chunk folds a visible placeholder instead of vanishing', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-kimi-nontext'))
+    const child = createSession(SessionId('child-kimi-nontext'))
     const fake = new FakeAcpServer({
       turn: () => {
         queueMicrotask(() => {
@@ -2141,7 +2140,7 @@ describe('kimi live driver transcript completeness', () => {
 
   it('folds ACP plan updates as the host todo list, never as a step after the answer', async () => {
     const m = mount({ config: { snapshotMinIntervalMs: 0, snapshotMinChars: 0 } })
-    const child = Session.create(SessionId('child-kimi-plan-token'))
+    const child = createSession(SessionId('child-kimi-plan-token'))
     const fake = new FakeAcpServer({ turn: () => ({ hang: true }) })
     m.queueChild(fake)
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -2168,7 +2167,7 @@ describe('kimi live driver transcript completeness', () => {
 
   it('default live output retains ACP plans that have no wire copy', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-kimi-plan-event'))
+    const child = createSession(SessionId('child-kimi-plan-event'))
     const fake = new FakeAcpServer({
       turn: (params) => {
         queueMicrotask(() => {
@@ -2192,7 +2191,7 @@ describe('kimi live driver transcript completeness', () => {
 
 it('prepares native protocol without a prompt, then reuses it for the first real turn', async () => {
   const m = mount()
-  const child = Session.create(SessionId('prepared-member'))
+  const child = createSession(SessionId('prepared-member'))
   const fake = new FakeAcpServer()
   m.queueChild(fake)
   const spec = roundSpec(m, child)
@@ -2211,7 +2210,7 @@ describe('kimi mirror snapshot (live)', () => {
     vi.useFakeTimers({ toFake: ['Date'], now: SNAPSHOT_NOW })
     const m = mount({ config: {} })
     try {
-      const child = Session.create(SessionId('child-kimi-live-snapshot'))
+      const child = createSession(SessionId('child-kimi-live-snapshot'))
       const execution = snapshotExecution(child, KIMI_UNRECORDED)
       m.queueChild(new FakeAcpServer({ turn: () => ({ hang: true }) }))
       const controller = new AbortController()
@@ -2240,7 +2239,7 @@ describe('kimi mirror snapshot (live)', () => {
     vi.useFakeTimers({ toFake: ['Date'], now: SNAPSHOT_NOW })
     const m = mount({ config: {}, timeouts: { ...DEFAULT_TIMEOUTS, mirrorThrottleMs: 0, settleFoldWaitMs: 5_000 } })
     try {
-      const child = Session.create(SessionId('child-kimi-live-split-snapshot'))
+      const child = createSession(SessionId('child-kimi-live-split-snapshot'))
       const execution = snapshotExecution(child, KIMI_UNRECORDED)
       const wireDir = join(m.homeDir, 'sessions', 'wd_test', 'session_acp-session-1', 'agents', 'main')
       mkdirSync(wireDir, { recursive: true })
@@ -2292,7 +2291,7 @@ describe('kimi mirror snapshot (live)', () => {
       timeouts: { ...DEFAULT_TIMEOUTS, settleFoldWaitMs: 0, selfTurnPollMs: 20, selfTurnObserveMs: 20 },
     })
     try {
-      const child = Session.create(SessionId('child-kimi-self-snapshot'))
+      const child = createSession(SessionId('child-kimi-self-snapshot'))
       const wire = join(m.homeDir, 'sessions', 'wd_test', 'session_acp-session-1', 'agents', 'main', 'wire.jsonl')
       const rows = (...list: Record<string, unknown>[]): string => list.map(row => JSON.stringify(row)).join('\n') + '\n'
       const loop = (event: Record<string, unknown>) => ({ type: 'context.append_loop_event', time: SNAPSHOT_NOW, event })
@@ -2389,7 +2388,7 @@ describe('kimi session lock left by a dead process', () => {
     const path = writeLock(m, lockBody(dead, hostname()))
     const server = new FakeAcpServer({ failSessionLoad: kimiLockGate(m), turn: () => ({ chunks: ['回来了'] }) })
     m.queueChild(server)
-    const child = Session.create(SessionId('child-kimi-stale-lock'))
+    const child = createSession(SessionId('child-kimi-stale-lock'))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child, { resume: RESUME }))
     expect((await run.result).stopReason).toBe('completed')
     expect(existsSync(path)).toBe(false)
@@ -2406,7 +2405,7 @@ describe('kimi session lock left by a dead process', () => {
     writeLock(m, lockBody(4242, 'this-host'))
     const server = new FakeAcpServer({ failSessionLoad: kimiLockGate(m) })
     m.queueChild(server)
-    await m.driver.prepare(roundSpec(m, Session.create(SessionId('child-kimi-lock-race')), { resume: RESUME }), new AbortController().signal)
+    await m.driver.prepare(roundSpec(m, createSession(SessionId('child-kimi-lock-race')), { resume: RESUME }), new AbortController().signal)
     expect(server.requests.map(r => r.method)).toEqual(['initialize', 'session/load', 'session/load'])
     expect(existsSync(join(lockDir(m), `${SESSION}.lock`))).toBe(false)
     await m.driver.disposeAll()
@@ -2417,7 +2416,7 @@ describe('kimi session lock left by a dead process', () => {
     const m = mount({ config: { sessionLock: { processCommand: async () => KIMI_COMMAND } } })
     const path = writeLock(m, lockBody(process.pid, hostname()))
     m.queueChild(new FakeAcpServer({ failSessionLoad: kimiLockGate(m) }))
-    const child = Session.create(SessionId('child-kimi-live-lock'))
+    const child = createSession(SessionId('child-kimi-live-lock'))
     const failure = await m.driver.startRound(request() as never, roundSpec(m, child, { resume: RESUME })).catch((error: unknown) => error as Error)
     expect(failure).toBeInstanceOf(KimiSessionOccupiedError)
     expect(failure.message).toContain(OCCUPIED)
@@ -2437,7 +2436,7 @@ describe('kimi session lock left by a dead process', () => {
     const path = writeLock(m, lockBody(dead, 'Macmini'))
     const server = new FakeAcpServer({ failSessionLoad: kimiLockGate(m) })
     m.queueChild(server)
-    await m.driver.prepare(roundSpec(m, Session.create(SessionId('child-kimi-drifted-dead')), { resume: RESUME }), new AbortController().signal)
+    await m.driver.prepare(roundSpec(m, createSession(SessionId('child-kimi-drifted-dead')), { resume: RESUME }), new AbortController().signal)
     expect(existsSync(path)).toBe(false)
     expect(server.requests.map(r => r.method)).toEqual(['initialize', 'session/load'])
     await m.driver.disposeAll()
@@ -2447,7 +2446,7 @@ describe('kimi session lock left by a dead process', () => {
     const m = mount({ config: { sessionLock: { pidAlive: () => true, processCommand: async () => KIMI_COMMAND } } })
     const path = writeLock(m, lockBody(4242, 'Macmini'))
     m.queueChild(new FakeAcpServer({ failSessionLoad: kimiLockGate(m) }))
-    const failure = await m.driver.prepare(roundSpec(m, Session.create(SessionId('child-kimi-drifted-live')), { resume: RESUME }), new AbortController().signal)
+    const failure = await m.driver.prepare(roundSpec(m, createSession(SessionId('child-kimi-drifted-live')), { resume: RESUME }), new AbortController().signal)
       .catch((error: unknown) => error as Error)
     expect(failure).toBeInstanceOf(KimiSessionOccupiedError)
     expect((failure as KimiSessionOccupiedError).beforePrompt).toBe(true)
@@ -2465,7 +2464,7 @@ describe('kimi session lock left by a dead process', () => {
     const path = writeLock(m, lockBody(process.pid, 'Macmini'))
     const server = new FakeAcpServer({ failSessionLoad: kimiLockGate(m) })
     m.queueChild(server)
-    await m.driver.prepare(roundSpec(m, Session.create(SessionId('child-kimi-pid-reuse')), { resume: RESUME }), new AbortController().signal)
+    await m.driver.prepare(roundSpec(m, createSession(SessionId('child-kimi-pid-reuse')), { resume: RESUME }), new AbortController().signal)
     expect(existsSync(path)).toBe(false)
     expect(warns.some(warn => warn.includes('pid reused') && warn.includes('host Macmini'))).toBe(true)
     await m.driver.disposeAll()
@@ -2475,7 +2474,7 @@ describe('kimi session lock left by a dead process', () => {
     const m = mount({ config: { sessionLock: { pidAlive: () => false } } })
     const path = writeLock(m, '{not json')
     m.queueChild(new FakeAcpServer({ failSessionLoad: kimiLockGate(m) }))
-    const failure = await m.driver.prepare(roundSpec(m, Session.create(SessionId('child-kimi-garbled-lock')), { resume: RESUME }), new AbortController().signal)
+    const failure = await m.driver.prepare(roundSpec(m, createSession(SessionId('child-kimi-garbled-lock')), { resume: RESUME }), new AbortController().signal)
       .catch((error: unknown) => error as Error)
     expect(failure.message).toContain(OCCUPIED)
     expect(failure.message).toContain('lock file could not be read')
@@ -2487,7 +2486,7 @@ describe('kimi session lock left by a dead process', () => {
   it('any ACP error surfaces its data.details instead of the bare "Internal error"', async () => {
     const m = mount()
     m.queueChild(new FakeAcpServer({ failSessionLoad: () => ({ code: -32603, message: 'Internal error', data: { details: 'Session session_acp-session-7 was not found.' } }) }))
-    const failure = await m.driver.prepare(roundSpec(m, Session.create(SessionId('child-kimi-details')), { resume: RESUME }), new AbortController().signal)
+    const failure = await m.driver.prepare(roundSpec(m, createSession(SessionId('child-kimi-details')), { resume: RESUME }), new AbortController().signal)
       .catch((error: unknown) => error as Error)
     expect(failure).toBeInstanceOf(AcpRequestError)
     expect(failure.message).toBe('subagent-kimi live: Session session_acp-session-7 was not found.')
@@ -2499,7 +2498,7 @@ describe('kimi session lock left by a dead process', () => {
     const m = mount({ config: { sessionLock: { processCommand: async () => KIMI_COMMAND } } })
     const path = writeLock(m, lockBody(process.pid, hostname()))
     m.queueChild(new FakeAcpServer({ failSessionLoad: kimiLockGate(m) }))
-    const child = Session.create(SessionId('child-kimi-after-failure'))
+    const child = createSession(SessionId('child-kimi-after-failure'))
     await expect(m.driver.startRound(request() as never, roundSpec(m, child, { resume: RESUME }))).rejects.toBeInstanceOf(KimiSessionOccupiedError)
     expect(m.driver.disabled).toBe(false)
     expect(m.driver.canStartMember('child-kimi-after-failure')).toBe(true)
@@ -2518,7 +2517,7 @@ describe('kimi session lock left by a dead process', () => {
     const m = mount({ config: { sessionLock: { pidAlive: () => false } } })
     const server = new FakeAcpServer({ ignoreEof: true })
     m.queueChild(server)
-    await m.driver.prepare(roundSpec(m, Session.create(SessionId('child-kimi-forced')), { resume: RESUME }), new AbortController().signal)
+    await m.driver.prepare(roundSpec(m, createSession(SessionId('child-kimi-forced')), { resume: RESUME }), new AbortController().signal)
     // The signalled process skipped its exit handler: its lock stays behind.
     const path = writeLock(m, lockBody(4242, 'this-host'))
     await m.driver.disposeAll()
@@ -2554,7 +2553,7 @@ describe('kimi live driver: turns kimi opens on its own (background task complet
     writeFileSync(join(dir, 'wire.jsonl'), head)
     const fake = new FakeAcpServer({ turn: () => ({ chunks: ['好的'] }) })
     m.queueChild(fake)
-    const child = Session.create(SessionId('child-kimi-self-wait'))
+    const child = createSession(SessionId('child-kimi-self-wait'))
     const run = await m.driver.startRound(request({ prompt: '下一步' }) as never, roundSpec(m, child))
     await new Promise(resolve => setTimeout(resolve, 200))
     // The round is open (the member reads busy) but nothing went to kimi.
@@ -2575,7 +2574,7 @@ describe('kimi live driver: turns kimi opens on its own (background task complet
     const fake = new FakeAcpServer({ turn: () => ({ chunks: ['不该发出'] }) })
     m.queueChild(fake)
     const abort = new AbortController()
-    const run = await m.driver.startRound(request({ signal: abort.signal }) as never, roundSpec(m, Session.create(SessionId('child-kimi-self-cancel'))))
+    const run = await m.driver.startRound(request({ signal: abort.signal }) as never, roundSpec(m, createSession(SessionId('child-kimi-self-cancel'))))
     await new Promise(resolve => setTimeout(resolve, 100))
     abort.abort()
     expect((await run.result).stopReason).toBe('aborted')
@@ -2595,7 +2594,7 @@ describe('kimi live driver: turns kimi opens on its own (background task complet
       return { chunks: [] }
     } })
     m.queueChild(fake)
-    const run = await m.driver.startRound(request() as never, roundSpec(m, Session.create(SessionId('child-kimi-self-bound'))))
+    const run = await m.driver.startRound(request() as never, roundSpec(m, createSession(SessionId('child-kimi-self-bound'))))
     expect(await run.result).toMatchObject({ stopReason: 'completed', output: [{ type: 'text', text: '建好了' }] })
     expect(prompts(fake)).toHaveLength(1)
     await m.driver.disposeAll()
@@ -2624,7 +2623,7 @@ describe('kimi live driver: turns kimi opens on its own (background task complet
     m.queueChild(fake)
     const warnings: string[] = []
     Object.assign(m.ctx.logger, { warn: (message: string) => { warnings.push(message) } })
-    const run = await m.driver.startRound(request({ prompt: '部署到3080吧' }) as never, roundSpec(m, Session.create(SessionId('child-kimi-collision'))))
+    const run = await m.driver.startRound(request({ prompt: '部署到3080吧' }) as never, roundSpec(m, createSession(SessionId('child-kimi-collision'))))
     const result = await run.result
     expect(result.stopReason).toBe('completed')
     expect(result.output).toEqual([{ type: 'text', text: '部署完成\n\n已重启' }])
@@ -2642,7 +2641,7 @@ describe('kimi live driver: turns kimi opens on its own (background task complet
       return { chunks: [] }
     } })
     m.queueChild(fake)
-    const run = await m.driver.startRound(request() as never, roundSpec(m, Session.create(SessionId('child-kimi-collision-failed'))))
+    const run = await m.driver.startRound(request() as never, roundSpec(m, createSession(SessionId('child-kimi-collision-failed'))))
     expect((await run.result).stopReason).toBe('error')
     expect(prompts(fake)).toHaveLength(1)
     await m.driver.disposeAll()
@@ -2663,7 +2662,7 @@ describe('kimi live driver: turns kimi opens on its own (background task complet
       return { chunks: [] }
     } })
     m.queueChild(fake)
-    const run = await m.driver.startRound(request() as never, roundSpec(m, Session.create(SessionId('child-kimi-no-self'))))
+    const run = await m.driver.startRound(request() as never, roundSpec(m, createSession(SessionId('child-kimi-no-self'))))
     const result = await run.result
     expect(result.stopReason).toBe('error')
     expect(promptedAfter).toBeLessThan(1_000)
@@ -2688,7 +2687,7 @@ describe('kimi live driver: background tasks keep the resident process (keep-ali
         onReclaimedWithTasks: (key, taskIds) => { reclaimed.push({ key, taskIds }) },
       },
     })
-    const child = Session.create(SessionId(id))
+    const child = createSession(SessionId(id))
     const fake = new FakeAcpServer({ turn: () => ({ chunks: ['后台跑着'] }) })
     m.queueChild(fake)
     await (await m.driver.startRound(request() as never, roundSpec(m, child))).result
@@ -2790,7 +2789,7 @@ describe('kimi live driver: background tasks keep the resident process (keep-ali
   it('the default read: kimi\'s running task files keep the process', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], shouldAdvanceTime: true })
     const m = mount({ config: { liveIdleMs: IDLE, keepAliveCapMs: CAP } })
-    const child = Session.create(SessionId('child-keep-8'))
+    const child = createSession(SessionId('child-keep-8'))
     m.queueChild(new FakeAcpServer({ turn: () => { writeKimiWire(m.homeDir, 'acp-session-1', '部署', '完成后我会继续汇报'); return { chunks: ['完成后我会继续汇报'] } } }))
     await (await m.driver.startRound(request() as never, roundSpec(m, child))).result
     const tasks = join(m.homeDir, 'sessions', 'wd_test', 'session_acp-session-1', 'agents', 'main', 'tasks')
@@ -2848,7 +2847,7 @@ describe('kimi live driver: a self-opened round becomes its own execution (membe
   /** One finished round that started a background task: the member is idle, its process resident. */
   async function idleWithTask(id: string, running = { ids: ['bash-1'] }) {
     const m = mount({ timeouts: FAST, config: { backgroundWork: async () => ({ runningTaskIds: [...running.ids], selfTurnOpen: false }) } })
-    const child = Session.create(SessionId(id))
+    const child = createSession(SessionId(id))
     const fake = new FakeAcpServer({ turn: () => {
       mkdirSync(join(wireOf(m), '..'), { recursive: true })
       writeFileSync(wireOf(m), rows(userPrompt('部署到3080吧'), { type: 'task.started', info: { taskId: 'bash-1', parentToolCallId: 'call-bg', status: 'running' } }, ...step(0, 1, '完成后我会继续汇报'), ended(0)))

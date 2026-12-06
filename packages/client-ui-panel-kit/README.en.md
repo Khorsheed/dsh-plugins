@@ -23,7 +23,7 @@ Every visible string and accessible name comes from the caller; colors use only 
 
 ## Compatibility
 
-Needs DSH 0.2.3-alpha.3 or later; verified on 0.2.3-alpha.3.
+Needs DSH 0.2.3-alpha.4 or later; verified on 0.2.3-alpha.4.
 
 ## For developers
 

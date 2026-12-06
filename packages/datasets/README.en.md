@@ -42,7 +42,7 @@ The in-session dataset tools only appear in eval mode; not seeing them in other 
 
 ## Compatibility
 
-Needs DSH 0.2.3-alpha.3 or later; verified on 0.2.3-alpha.3. How it degrades when a host capability is missing is in the [reference](https://github.com/Khorsheed/dsh-plugins/blob/main/packages/datasets/docs/reference.en.md#compatibility-details).
+Needs DSH 0.2.3-alpha.4 or later; verified on 0.2.3-alpha.4. How it degrades when a host capability is missing is in the [reference](https://github.com/Khorsheed/dsh-plugins/blob/main/packages/datasets/docs/reference.en.md#compatibility-details).
 
 ## For developers
 

@@ -8,10 +8,12 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { describe, expect, it } from 'vitest'
 import { mirrorKimiSessionDelta, roundToolCalls } from '../src/session-mirror.ts'
 import type { KimiTranscriptLine } from '../src/session-view.ts'
+import { createSession } from '../../../build/session-test.ts'
+
 
 function ctx(): Context {
   const context = new Context()
@@ -69,14 +71,14 @@ describe('kimi round tool-call accounting', () => {
 
   it('the mirror reports the round\'s count from the wire log', async () => {
     const home = wireHome()
-    const child = Session.create(SessionId('child-kimi-tools'))
+    const child = createSession(SessionId('child-kimi-tools'))
     const delta = await mirrorKimiSessionDelta(ctx(), child, home, 's1', 0, { turn: 1 })
     expect(delta.toolCalls).toEqual({ count: 2, byName: { Bash: 2 } })
   })
 
   it('a settle pass a live poll already drained still reports the round count', async () => {
     const home = wireHome()
-    const child = Session.create(SessionId('child-kimi-tools-2'))
+    const child = createSession(SessionId('child-kimi-tools-2'))
     // First pass mirrors everything; the second starts past the whole log, so
     // its DELTA is empty — the accounting must still come back, because it is
     // read off the round's turn, not off the window.
@@ -88,7 +90,7 @@ describe('kimi round tool-call accounting', () => {
 
   it('a resume round reports its OWN calls, never the first round\'s', async () => {
     const home = wireHome()
-    const child = Session.create(SessionId('child-kimi-tools-3'))
+    const child = createSession(SessionId('child-kimi-tools-3'))
     const delta = await mirrorKimiSessionDelta(ctx(), child, home, 's1', 0, { turn: 2 })
     expect(delta.toolCalls).toEqual({ count: 1, byName: { Read: 1 } })
   })

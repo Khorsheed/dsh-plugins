@@ -11,12 +11,14 @@
  */
 import { Readable } from 'node:stream'
 import { Context } from '@deepseek-ai/cordis'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import type { SubprocessHandle } from '@deepseek-ai/dsh-subprocess'
 import type { SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
 import { describe, expect, it } from 'vitest'
 import { fakeSessionPersistence } from './fake-persistence.ts'
 import { CodexCliProvider } from '../src/codex-cli-provider.ts'
+import { createSession } from '../../../build/session-test.ts'
+
 
 /** A stub child that emits a minimal `--json` run and exits 0. */
 function stubChild(): SubprocessHandle {
@@ -100,7 +102,7 @@ describe('codex exec argv: non-git delegation cwd', () => {
       acquireResumeLock: () => true,
       releaseResumeLock: () => {},
     })
-    const child = Session.create(SessionId('child-run-1'))
+    const child = createSession(SessionId('child-run-1'))
     ctx.provide('sessions', { get: (id: SessionId) => (id === SessionId('child-run-1') ? child : undefined) } as never)
     ctx.provide('sessionPersistence', fakeSessionPersistence() as never)
     const provider = new CodexCliProvider(ctx)

@@ -20,6 +20,7 @@
     "src/gateway.ts",
     "src/session-directory.ts",
     "src/session-records.ts",
+    "src/session-lifecycle.ts",
     "src/append-record.ts",
     "src/model-directory-scope.ts",
     "src/member-channel.ts",

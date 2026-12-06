@@ -6,10 +6,13 @@ import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import CommandRuntime from '@deepseek-ai/dsh-commands'
-import SessionStore from '@deepseek-ai/dsh-session'
+
 import * as localAgent from '@khorsheed/dsh-local-agent'
 import { DELEGATIONS_FILENAME, LOCAL_AGENT_SERVICE } from '@khorsheed/dsh-local-agent'
 import type { LocalAgentHarness } from '@khorsheed/dsh-local-agent'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 /** A harness delegating through the named provider. */
 function harness(provider: string | undefined): LocalAgentHarness {
@@ -34,6 +37,7 @@ interface Mounted {
 async function mountRegistry(homesRoot: string): Promise<Mounted> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(CommandRuntime)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)

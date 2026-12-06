@@ -11,9 +11,14 @@ const [{ HistoryController }, { WebController }] = await Promise.all([
 ])
 import { Context } from '@deepseek-ai/cordis'
 import CommandRuntime from '@deepseek-ai/dsh-commands'
-import SessionStore, { Session, SESSION_FORMAT_VERSION, SessionId } from '@deepseek-ai/dsh-session'
+import { SESSION_FORMAT_VERSION, SessionId } from '@deepseek-ai/dsh-session'
 import * as localAgent from '@khorsheed/dsh-local-agent'
 import { LOCAL_AGENT_SERVICE } from '@khorsheed/dsh-local-agent'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createSession } from '../../../build/session-test.ts'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 /**
  * A handle-based sessionPersistence fake (the host 0.1.5 API) with REAL
@@ -107,6 +112,7 @@ interface Mounted {
 async function mount(persistence: ReturnType<typeof fakePersistence>): Promise<Mounted> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(CommandRuntime)
   const warns: string[] = []
   ctx.logger.exporter({
@@ -126,7 +132,7 @@ describe('LocalAgentRegistry.syncChildSession', () => {
   it('persists a live child session’s events through the cached write handle, creating the stored session', async () => {
     const persistence = fakePersistence()
     const { ctx, registry } = await mount(persistence)
-    const child = ctx.sessions.create(SessionId('child-1'))
+    const child = (await createLiveSession(ctx, SessionId('child-1')))
     child.append('subagent/descriptor', { version: 2, mode: 'one-shot', provider: 'fake', label: 'fake' })
     child.append('turn/start', { turn: 1 })
 
@@ -144,7 +150,7 @@ describe('LocalAgentRegistry.syncChildSession', () => {
   it('is idempotent: a repeat sync with no new events appends nothing', async () => {
     const persistence = fakePersistence()
     const { ctx, registry } = await mount(persistence)
-    const child = ctx.sessions.create(SessionId('child-1'))
+    const child = (await createLiveSession(ctx, SessionId('child-1')))
     child.append('turn/start', { turn: 1 })
 
     await registry.syncChildSession(child)
@@ -171,7 +177,7 @@ describe('LocalAgentRegistry.syncChildSession', () => {
       beforeFlush: async () => { events.push('flush:start'); await gate; events.push('flush:end') },
       onClose: () => { events.push('close') },
     })
-    const cold = Session.create(SessionId('child-1'))
+    const cold = createSession(SessionId('child-1'))
     cold.append('turn/start', { turn: 1 })
     cold.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
     persistence.stored.set('child-1', [...cold.snapshotEvents()])
@@ -246,7 +252,7 @@ describe('LocalAgentRegistry.syncChildSession', () => {
     // The in-the-wild shape: the host restarted mid-round, so the stored log
     // ends inside turn 1; the next round's turn/start must not follow it.
     const persistence = fakePersistence()
-    const cold = Session.create(SessionId('child-1'))
+    const cold = createSession(SessionId('child-1'))
     cold.append('turn/start', { turn: 1 })
     cold.append('step/start', { turn: 1, step: 1 })
     persistence.stored.set('child-1', [...cold.snapshotEvents()])
@@ -263,7 +269,7 @@ describe('LocalAgentRegistry.syncChildSession', () => {
 
   it('keeps an already-open official history follower contiguous across cold member restoration', async () => {
     const persistence = fakePersistence()
-    const cold = Session.create(SessionId('child-1'))
+    const cold = createSession(SessionId('child-1'))
     cold.append('turn/start', { turn: 1 })
     cold.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
     const events = cold.snapshotEvents()
@@ -315,7 +321,7 @@ describe('LocalAgentRegistry.syncChildSession', () => {
   it('downgrades a sync failure to a warn, never throws, and keeps the handle for the next sync', async () => {
     const persistence = fakePersistence()
     const { ctx, registry, warns } = await mount(persistence)
-    const child = ctx.sessions.create(SessionId('child-1'))
+    const child = (await createLiveSession(ctx, SessionId('child-1')))
     child.append('turn/start', { turn: 1 })
 
     persistence.failAppendWith.current = new Error('disk full')
@@ -337,7 +343,7 @@ describe('persistChildSession', () => {
   it('delegates a live session to the core’s syncChildSession', async () => {
     const persistence = fakePersistence()
     const { ctx, registry } = await mount(persistence)
-    const child = ctx.sessions.create(SessionId('child-1'))
+    const child = (await createLiveSession(ctx, SessionId('child-1')))
     child.append('turn/start', { turn: 1 })
     let synced: string | undefined
     const original = registry.syncChildSession.bind(registry)
@@ -356,7 +362,7 @@ describe('persistChildSession', () => {
     const persistence = fakePersistence()
     const { ctx } = await mount(persistence)
     // NOT entered into the live store: the standalone (test/ad-hoc) path.
-    const child = Session.create(SessionId('child-detached'))
+    const child = createSession(SessionId('child-detached'))
     child.append('turn/start', { turn: 1 })
 
     await localAgent.persistChildSession(ctx, child)
@@ -375,6 +381,7 @@ describe('linked-plugin stream vocabulary', () => {
   it('does not depend on a private source event catalog', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(CommandRuntime)
     ctx.provide('loader', { import: async () => { throw new Error('private source catalogs are not a public capability') } } as never)
     const fiber = await ctx.plugin(localAgent, { homesRoot: mkdtempSync(join(tmpdir(), 'stream-catalog-')) })

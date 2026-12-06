@@ -43,6 +43,7 @@ import {
   subagentDelegationLabel,
   closeMirrorTurn,
   openMirrorTurn,
+  createMemberSession,
 } from '@khorsheed/dsh-local-agent'
 import type { DelegationExecTarget, LocalAgentToolCalls, LocalAgentAppliedConfiguration, RoomMemberMessageGate } from '@khorsheed/dsh-local-agent/types'
 import { MEMBER_BRIDGE_SOCKET_ENV, MEMBER_BRIDGE_TOKEN_ENV } from '@khorsheed/dsh-local-agent/types'
@@ -307,13 +308,11 @@ export class KimiCliProvider implements SubagentProvider {
       if (sessions === undefined) {
         throw new Error('the sessions service is not mounted')
       }
-      childSession = sessions.get(runId) ?? sessions.create(runId, {
-        meta: {
-          cwd,
-          parentSession: request.parent.session.id,
-          origin: 'subagent',
-          delegationDepth: (request.parent.session.header.delegationDepth ?? 0) + 1,
-        },
+      childSession = sessions.get(runId) ?? await createMemberSession(sessions, runId, {
+        cwd,
+        parentSession: request.parent.session.id,
+        origin: 'subagent',
+        delegationDepth: (request.parent.session.header.delegationDepth ?? 0) + 1,
       })
       // The durable one-shot descriptor marks this child as session-backed;
       // without it the 子代理 projection cannot classify the session and the

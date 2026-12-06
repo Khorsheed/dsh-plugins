@@ -13,12 +13,12 @@ describe.skipIf(harnessHome === undefined)('official worktree composition', () =
     const { harness, repository, testAgent } = await import(pathToFileURL(join(harnessHome!, 'packages/experimental/worktree/tests/harness.ts')).href) as {
       harness(root: string): Promise<Context>
       repository(): Promise<string>
-      testAgent(ctx: Context, cwd: string, name?: string): Agent
+      testAgent(ctx: Context, cwd: string, name?: string): Promise<Agent>
     }
     const root = await repository()
     const ctx = await harness(root)
     try {
-      const agent = testAgent(ctx, root, 'official-create-composition')
+      const agent = await testAgent(ctx, root, 'official-create-composition')
       const service = new WorktreesService('main', { official: () => ctx.worktrees })
       const created = await service.createWorktree(agent.id, root, join(root, '.agents/worktrees', 'community'), 'community', agent)
       expect(created.path).toBe(join(root, '.agents/worktrees', 'community'))

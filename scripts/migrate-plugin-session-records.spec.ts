@@ -11,11 +11,14 @@ import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { migratePluginSessionLogs } from './migrate-plugin-session-records.ts'
 
+
 const require = createRequire(import.meta.url)
 const harness = process.env.DSH_HARNESS
 const home = harness ?? join(process.env.HOME ?? '', 'code/deepseek-harness')
 const { Context: ContextClass } = require(join(home, 'vendor/cordis/lib/index.js')) as { Context: new () => Context }
-const { default: SessionStore, SessionId } = require(join(home, 'packages/core/session/lib/index.js')) as typeof import('@deepseek/dsh-session')
+const { default: SessionStore } = require(join(home, 'packages/core/session-store/lib/index.js')) as typeof import('@deepseek/dsh-session-store')
+const { SessionId, buildSessionHeader } = require(join(home, 'packages/core/session/lib/index.js')) as typeof import('@deepseek/dsh-session')
+const { default: PersistedSessionDataService } = require(join(home, 'packages/session/session-data-persisted/lib/index.js')) as typeof import('@deepseek/dsh-session-data-persisted')
 const JsonlSessionPersistence = require(join(home, 'packages/session/session-persistence-jsonl/lib/index.js')) as typeof import('@deepseek/dsh-session-persistence-jsonl')
 const directories: string[] = []
 afterEach(async () => {
@@ -29,25 +32,34 @@ async function seed(compression: 'none' | 'zstd'): Promise<{ root: string; event
   const persistence = ctx.plugin(JsonlSessionPersistence, { root, compression })
   await persistence.await()
   const sessions = await ctx.plugin(SessionStore)
-  const session = ctx.sessions.create(SessionId('legacy-room'))
-  session.append('room/created', { version: 1 } as never)
-  session.append('room/member-added', { name: 'ada', kind: 'cli', invitedBy: 'human' } as never)
-  session.append('room/dispatch', { targets: ['ada'], text: 'hello' } as never)
-  session.append('local-agent/context', { provider: 'fake', usedTokens: 7, contextWindow: 100 } as never)
-  session.append('turn/start', { turn: 1 })
-  const original = session.append('user/message', { id: 'original', content: [], role: 'user', source: { kind: 'user' } } as never, { surfaceOp: 'append' })
-  session.append('user/message', { id: 'replacement', content: [], role: 'user', source: { kind: 'user' } } as never, {
-    surfaceOp: { op: 'replace', startSeq: original.seq, endSeq: original.seq },
-    sourceEventSeqs: [original.seq - 1, original.seq],
-  })
-  session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
-  const handle = await ctx.sessionPersistence.create(session.header)
-  await handle.append(session.snapshotEvents())
-  await handle.flush()
-  await handle.close()
-  await sessions.dispose()
-  await persistence.dispose()
-  return { root, events: session.snapshotEvents() }
+  await ctx.plugin(PersistedSessionDataService)
+  const data = await ctx.sessionData.create(buildSessionHeader(SessionId('legacy-room')), { seed: [] })
+  const session = ctx.sessions.prepare(data, { mode: 'create' })
+  await data.flush()
+  const detach = ctx.sessions.enter(session)
+  let events: readonly SessionEvent[] = []
+  try {
+    ctx.sessions.announce(session)
+    session.append('room/created', { version: 1 } as never)
+    session.append('room/member-added', { name: 'ada', kind: 'cli', invitedBy: 'human' } as never)
+    session.append('room/dispatch', { targets: ['ada'], text: 'hello' } as never)
+    session.append('local-agent/context', { provider: 'fake', usedTokens: 7, contextWindow: 100 } as never)
+    session.append('turn/start', { turn: 1 })
+    const original = session.append('user/message', { id: 'original', content: [], role: 'user', source: { kind: 'user' } } as never, { surfaceOp: 'append' })
+    session.append('user/message', { id: 'replacement', content: [], role: 'user', source: { kind: 'user' } } as never, {
+      surfaceOp: { op: 'replace', startSeq: original.seq, endSeq: original.seq },
+      sourceEventSeqs: [original.seq - 1, original.seq],
+    })
+    session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+    await ctx.sessions.flush(session)
+    events = session.snapshotEvents()
+  } finally {
+    detach()
+    await data.close()
+    await sessions.dispose()
+    await persistence.dispose()
+  }
+  return { root, events }
 }
 
 async function readEvents(root: string, compression: 'none' | 'zstd'): Promise<readonly SessionEvent[]> {

@@ -2,13 +2,17 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { Context } from '@deepseek-ai/cordis'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import * as SessionStats from '@deepseek-ai/dsh-session-stats'
 import TokenMeter from '@deepseek-ai/dsh-token-meter'
 import { createAssistantMessage } from '@deepseek-ai/dsh-llm'
 import { InspectorService } from '../src/service.ts'
 import { Trend } from '../src/client/Trend.tsx'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 const contexts: Context[] = []
 afterEach(async () => {
@@ -23,7 +27,8 @@ describe('official whole-log statistics', () => {
     await ctx.plugin(SessionStats)
     await ctx.plugin(TokenMeter)
     await ctx.plugin(SessionStore)
-    const session = ctx.sessions.create(SessionId('official-stats'))
+    await ctx.plugin(PersistedSessionDataService)
+    const session = (await createLiveSession(ctx, SessionId('official-stats')))
     session.append('turn/start', { turn: 1 })
     session.append('step/start', { turn: 1, step: 1 })
     session.append('assistant/message', {
@@ -70,9 +75,10 @@ describe('official whole-log statistics', () => {
     const service = new InspectorService(ctx)
     expect((await service.getSessionTrend('without-sessions')).official).toBeUndefined()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(PersistedSessionDataService)
     const warnings: string[] = []
     const degraded = new InspectorService(ctx, {}, { logger: { warn: message => { warnings.push(message) } } })
-    const session = ctx.sessions.create(SessionId('projection-failure'))
+    const session = (await createLiveSession(ctx, SessionId('projection-failure')))
     ctx.provide('sessionProjections', { snapshot: () => { throw new Error('projection unavailable') } })
     expect((await degraded.getSessionTrend(session.id)).official).toBeUndefined()
     expect(warnings.filter(message => message.includes('keeping the request trend'))).toHaveLength(1)

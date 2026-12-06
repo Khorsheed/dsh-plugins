@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import SessionStore from '@deepseek-ai/dsh-session'
+
 import type { Session, SessionEventMap, SessionId } from '@deepseek-ai/dsh-session'
 import { createAssistantMessage, createSystemMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { deepFreeze } from '@deepseek-ai/dsh-util-values'
@@ -16,6 +16,10 @@ import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
 import type { PromptAssembly } from '@deepseek-ai/dsh-system-prompt'
 import { InspectorService } from '../src/service.ts'
 import { InspectorStore } from '../src/store.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 // The subagent package owns this event; the test declares the merge so
 // Session.append accepts it (the production code reads it structurally).
@@ -34,6 +38,7 @@ declare module '@deepseek-ai/dsh-session/types' {
 async function mount(): Promise<Context> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   return ctx
 }
 
@@ -74,7 +79,7 @@ describe('llm/stream lane', () => {
   it('captures a full turn through real session events and the waterfall tee', async () => {
     const ctx = await mount()
     const service = new InspectorService(ctx)
-    const session = ctx.sessions.create()
+    const session = (await createLiveSession(ctx, ))
 
     session.append('turn/start', { turn: 1 })
     const user = createUserMessage({ content: [{ type: 'text', text: '把第一章跑完' }], source: { kind: 'user' } })
@@ -119,7 +124,7 @@ describe('llm/stream lane', () => {
     const ctx = await mount()
     const warnings: string[] = []
     const service = new InspectorService(ctx, {}, { logger: { warn: message => warnings.push(message) } })
-    const session = ctx.sessions.create()
+    const session = (await createLiveSession(ctx, ))
     session.append('turn/start', { turn: 1 })
     const store = (service as unknown as { store: InspectorStore }).store
     const original = store.observeChunk
@@ -140,7 +145,7 @@ describe('llm/stream lane', () => {
     const ctx = await mount()
     const warnings: string[] = []
     const service = new InspectorService(ctx, {}, { logger: { warn: message => warnings.push(message) } })
-    const session = ctx.sessions.create()
+    const session = (await createLiveSession(ctx, ))
     const store = (service as unknown as { store: InspectorStore }).store
     store.beginRequest = () => {
       throw new Error('store broken')
@@ -190,7 +195,7 @@ describe('scope admission (the dsh-scope rule this design leans on)', () => {
 
     // The unscoped capture recorded the rendered assembly for attribution: a
     // request whose system message equals it splits into named sections.
-    const session = ctx.sessions.create()
+    const session = (await createLiveSession(ctx, ))
     session.append('turn/start', { turn: 1 })
     const options = frozenOptions(session, 'You are an AI agent powered by DeepSeek Harness.\n\n你是写作者')
     const stream = ctx.waterfall({}, 'llm/stream', options, () => fakeStream()) as AsyncIterable<StreamChunk>
@@ -208,7 +213,7 @@ describe('scope admission (the dsh-scope rule this design leans on)', () => {
     const ctx = await mount()
     const service = new InspectorService(ctx)
     const scope = await mintScope(ctx, { name: 'agent' })
-    const session = scope.ctx.sessions.create()
+    const session = (await createLiveSession(scope.ctx, ))
     session.append('turn/start', { turn: 1 })
     session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
     const { turns } = await service.listTurns(String(session.id))
@@ -221,7 +226,7 @@ describe('session/event lane', () => {
   it('opens a subagent scope from the catalog event and fails it on an error result', async () => {
     const ctx = await mount()
     const service = new InspectorService(ctx)
-    const session = ctx.sessions.create()
+    const session = (await createLiveSession(ctx, ))
     session.append('turn/start', { turn: 1 })
     const catalog: SessionEventMap['subagent/catalog'] = {
       version: 0,

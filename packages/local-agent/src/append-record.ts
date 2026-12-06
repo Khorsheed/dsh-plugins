@@ -1,6 +1,7 @@
-import { appendPluginRecord } from '@deepseek-ai/dsh-session'
 import type { PluginRecordMap, Session, SessionEvent, SessionEventMap, SessionEventType } from '@deepseek-ai/dsh-session'
 import { localAgentEventOf } from './session-records.ts'
+import { appendPluginRecord } from '@deepseek-ai/dsh-session-store'
+
 
 type LocalAgentEventType = Extract<SessionEventType, `local-agent/${string}`>
 

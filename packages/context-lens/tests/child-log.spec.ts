@@ -8,11 +8,15 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { Context } from '@deepseek-ai/cordis'
-import SessionStore from '@deepseek-ai/dsh-session'
+
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import { createToolResultMessage, type ToolCallId } from '@deepseek-ai/dsh-llm'
 import { InspectorService } from '../src/service.ts'
 import type { SessionLogHandle, SessionLogReader, SessionLogRow } from '../src/log-lane.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 // The subagent package owns this event; the test declares the merge so
 // Session.append accepts it (the production code reads it structurally).
@@ -63,6 +67,7 @@ async function mount(persistence: SessionLogReader, warnings?: string[]): Promis
 }> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   const service = new InspectorService(ctx, {}, {
     persistence,
     ...warnings === undefined ? {} : { logger: { warn: message => warnings.push(message) } },
@@ -71,8 +76,8 @@ async function mount(persistence: SessionLogReader, warnings?: string[]): Promis
 }
 
 /** The parent-side delegation trace: call → catalog → ok result → turn end. */
-function delegate(service: InspectorService, childId: string, failed: boolean): string {
-  const session = service.ctx.sessions.create()
+async function delegate(service: InspectorService, childId: string, failed: boolean): Promise<string> {
+  const session = await createLiveSession(service.ctx)
   session.append('turn/start', { turn: 1 })
   session.append('tool/call', {
     turn: 1,
@@ -105,7 +110,7 @@ describe('child-log lane', () => {
   it('reconstructs the child’s requests from the fixture log', async () => {
     const reader = new FixtureReader(structuredClone(fixtureRows), undefined, 'child-fixture')
     const { service } = await mount(reader)
-    const rootId = delegate(service, 'child-fixture', false)
+    const rootId = await delegate(service, 'child-fixture', false)
 
     const overview = await service.getTurn(rootId, 1)
     const child = overview?.scopes.find(scope => scope.kind === 'subagent')
@@ -165,7 +170,7 @@ describe('child-log lane', () => {
     ctx.provide('localAgent', {
       memberModelTiming: () => { throw new Error('localAgent: unknown harness kimi-cli') },
     })
-    const rootId = delegate(service, 'child-fixture', false)
+    const rootId = await delegate(service, 'child-fixture', false)
 
     const overview = await service.getTurn(rootId, 1)
     const child = overview?.scopes.find(scope => scope.kind === 'subagent')
@@ -178,7 +183,7 @@ describe('child-log lane', () => {
   it('keeps member requests bodiless and rebuilds one body when it is read', async () => {
     const reader = new FixtureReader(structuredClone(fixtureRows), undefined, 'child-fixture')
     const { service } = await mount(reader)
-    const rootId = delegate(service, 'child-fixture', false)
+    const rootId = await delegate(service, 'child-fixture', false)
     const child = (await service.getTurn(rootId, 1))?.scopes.find(scope => scope.kind === 'subagent')
     const store = (service as unknown as { store: { totalChars: number; dehydrateRequest(id: string, seq: number): void } }).store
     // Listed: structure only — the store holds responses and results, none of the copied context.
@@ -201,7 +206,7 @@ describe('child-log lane', () => {
     const cut = fixtureRows.findIndex(r => r.type === 'tool/result')
     const rows = structuredClone(fixtureRows.slice(0, cut))
     const { service } = await mount(new FixtureReader(rows, undefined, 'child-late'))
-    const rootId = delegate(service, 'child-late', false)
+    const rootId = await delegate(service, 'child-late', false)
     const first = await service.getTurn(rootId, 1)
     const seq = first!.scopes.find(s => s.kind === 'subagent')!.requests[0]!.seq
     expect((await service.getRequest(rootId, seq))?.response?.toolCalls[0]?.execution?.status).toBe('running')
@@ -221,7 +226,7 @@ describe('child-log lane', () => {
     const rows = structuredClone(fixtureRows)
     const reader = new FixtureReader(rows, undefined, 'child-inc')
     const { service } = await mount(reader)
-    const rootId = delegate(service, 'child-inc', false)
+    const rootId = await delegate(service, 'child-inc', false)
 
     const first = await service.getTurn(rootId, 1)
     expect(first?.scopes.find(scope => scope.kind === 'subagent')?.requests).toHaveLength(3)
@@ -260,7 +265,7 @@ describe('child-log lane', () => {
     notFound.name = 'SessionPersistenceNotFoundError'
     const reader = new FixtureReader([], notFound, 'child-missing')
     const { service } = await mount(reader)
-    const rootId = delegate(service, 'child-missing', true)
+    const rootId = await delegate(service, 'child-missing', true)
 
     const overview = await service.getTurn(rootId, 1)
     const child = overview?.scopes.find(scope => scope.kind === 'subagent')
@@ -275,7 +280,7 @@ describe('child-log lane', () => {
     const warnings: string[] = []
     const reader = new FixtureReader([], new Error('unknown event type "future/event"'), 'child-broken')
     const { service } = await mount(reader, warnings)
-    const rootId = delegate(service, 'child-broken', false)
+    const rootId = await delegate(service, 'child-broken', false)
 
     await service.getTurn(rootId, 1)
     await service.getTurn(rootId, 1)

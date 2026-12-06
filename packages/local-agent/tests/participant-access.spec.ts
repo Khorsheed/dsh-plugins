@@ -4,12 +4,15 @@ import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
 import TypertGateway from '@deepseek-ai/dsh-api-gateway'
 import RemoteAccess from '@deepseek-ai/dsh-api-remote-access'
 import { Peer } from '@deepseek-ai/dsh-client-connection'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { createViewerAccessPolicy } from '@deepseek-ai/dsh-experimental-liveshare/src/host/viewer-access-policy.ts'
 import { shareViewerPrincipal } from '@deepseek-ai/dsh-experimental-liveshare/src/host/viewer-principal.ts'
 import { sharedToolNames } from '@deepseek-ai/dsh-experimental-liveshare/src/host/shared-tools.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Gateway from '../src/gateway.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 const roots: Context[] = []
 afterEach(async () => { await Promise.all(roots.splice(0).map(ctx => ctx.fiber.dispose())) })
@@ -22,6 +25,7 @@ async function setup() {
   await ctx.plugin(RemoteAccess)
   await ctx.plugin(TypertGateway)
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   ctx.typert.resources.register('session', { field: 'sessionId' })
   const sent = vi.fn((_id: string, _text: string, requestId: string) => requestId)
   const read = vi.fn(() => ({ paused: false, messages: [] }))
@@ -41,7 +45,7 @@ async function setup() {
     viewerAdmitted: (_shareId, identity) => admitted.has(identity.subjectId),
     sourceConfined: () => true,
     forks: { find: () => undefined, listForShare: () => [], allowsPrompt: () => ({ ok: false, code: 'fork-unknown-child' }) } as never,
-    workspaces: () => [], offeredPlugins: () => [{ plugin: 'local-agent', endpoints }],
+    workspaces: () => [], offeredEndpoints: () => [{ plugin: 'local-agent', endpoints }],
   })
   ctx.remoteAccess.registerPolicy('share-viewer', policy)
   const peers = Object.fromEntries(['alice', 'bob', 'viewer'].map(name => [name, new Peer(ctx, {

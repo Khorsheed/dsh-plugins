@@ -3,7 +3,7 @@ import { attach, provideAttachedSessions } from './attached-sessions.ts'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { Context } from '@deepseek-ai/cordis'
 import { FsVersion, type FsInfo, type FsTarget, type FileSystem } from '@deepseek-ai/dsh-fs'
-import type { Session } from '@deepseek-ai/dsh-session'
+
 import { FilePreviewService } from '@khorsheed/dsh-file-preview'
 import { macAppName, openExternalNative } from '../src/open-external.ts'
 

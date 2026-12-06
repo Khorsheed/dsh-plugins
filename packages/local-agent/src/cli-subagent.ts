@@ -38,6 +38,7 @@
  * @module @khorsheed/dsh-local-agent/cli-subagent
  */
 import { appendLocalAgentEvent } from './append-record.ts'
+import { createMemberSession } from './session-lifecycle.ts'
 import { localAgentEvents } from './session-records.ts'
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
@@ -238,13 +239,11 @@ async function openNow(ctx: Context, member: Session, identity: CliSubagentIdent
   const label = cliSubagentLabel(identity)
   const cwd = sessionWorkingDirectory(ctx, member)
   if (session === undefined) {
-    session = sessions.create(id, {
-      meta: {
-        ...cwd === undefined ? {} : { cwd },
-        parentSession: member.id,
-        origin: 'subagent',
-        delegationDepth: (member.header.delegationDepth ?? 0) + 1,
-      },
+    session = await createMemberSession(sessions, id, {
+      ...cwd === undefined ? {} : { cwd },
+      parentSession: member.id,
+      origin: 'subagent',
+      delegationDepth: (member.header.delegationDepth ?? 0) + 1,
     })
     created = true
   }

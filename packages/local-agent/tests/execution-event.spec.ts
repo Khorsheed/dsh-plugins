@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import SessionStore, { KNOWN_SESSION_EVENT_TYPES, SESSION_FORMAT_VERSION, Session, SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
+import { KNOWN_SESSION_EVENT_TYPES, SESSION_FORMAT_VERSION, Session, SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import { assertReleasedV4Relationships } from '@deepseek-ai/dsh-session-format-v3-to-v4'
 import { guardChildLog, type QuarantineEntry } from '../src/child-log-guard.ts'
@@ -11,6 +11,10 @@ import { mirrorAssistantMessage } from '../src/mirror-step.ts'
 import { appendLocalAgentEvent } from '../src/append-record.ts'
 import { localAgentEventOf, localAgentEvents } from '../src/session-records.ts'
 import type { LocalAgentExecutionEndEvent, LocalAgentExecutionStartEvent } from '../src/index.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createSession } from '../../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 const TYPE = 'local-agent/execution'
 
@@ -28,7 +32,7 @@ const end: LocalAgentExecutionEndEvent = {
 const assistant = () => mirrorAssistantMessage([{ kind: 'text', text: 'ok' }], { provider: 'codex-local', model: 'm' })
 
 function memberLog(): SessionEvent[] {
-  const session = Session.create(SessionId('member-log'))
+  const session = createSession(SessionId('member-log'))
   appendLocalAgentEvent(session, TYPE, start)
   session.append('turn/start', { turn: 1 })
   session.append('step/start', { turn: 1, step: 1 })
@@ -56,6 +60,7 @@ async function readBack(rows: SessionEvent[]): Promise<readonly SessionEvent[]> 
   const dir = await mkdtemp(join(tmpdir(), 'local-agent-execution-'))
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   const fiber = await ctx.plugin(JsonlSessionPersistence, { root: dir, compression: 'none' })
   try {
     const id = SessionId('member-child')
@@ -76,7 +81,7 @@ async function readBack(rows: SessionEvent[]): Promise<readonly SessionEvent[]> 
 
 describe('local-agent/execution plugin records', () => {
   it('writes official ignorable records and restores the established in-memory event', () => {
-    const session = Session.create(SessionId('member-log'))
+    const session = createSession(SessionId('member-log'))
     appendLocalAgentEvent(session, TYPE, start)
     expect(session.snapshotEvents()[0]).toMatchObject({ type: `plugin:${TYPE}`, ignorable: true, data: start })
     expect(localAgentEvents(session)[0]).toMatchObject({ type: TYPE, data: start })
@@ -96,11 +101,11 @@ describe('local-agent/execution plugin records', () => {
   })
 
   it('the released-log check accepts start before turn/start and end after turn/end', () => {
-    expect(validate(Session.create(SessionId('v')), memberLog())).toBeUndefined()
+    expect(validate(createSession(SessionId('v')), memberLog())).toBeUndefined()
   })
 
   it('the child-log guard writes both records without diverting either, end after turn/end included', () => {
-    const child = Session.create(SessionId('guarded'))
+    const child = createSession(SessionId('guarded'))
     const diverted: QuarantineEntry[] = []
     guardChildLog(child, { quarantine: entry => diverted.push(entry), validate })
     appendLocalAgentEvent(child, TYPE, start)

@@ -23,6 +23,8 @@ import {
 import { parseDshSessionLogFilename } from '../src/session-log.ts'
 import { expectValidReleasedLog } from './expect-valid-log.ts'
 import { fakeSessionPersistence } from './fake-persistence.ts'
+import { createSession } from '../../../build/session-test.ts'
+
 
 /** A context whose sessionPersistence is absent (the mirror tolerates it). */
 function fakeCtx(): Context {
@@ -146,7 +148,7 @@ function writeSubDshSession(
 
 /** A child session pre-loaded with `rounds` turn boundaries, as the provider leaves it. */
 function childWithRounds(id: string, rounds: number): Session {
-  const child = Session.create(SessionId(id))
+  const child = createSession(SessionId(id))
   for (let turn = 1; turn <= rounds; turn += 1) {
     child.append('turn/start', { turn })
     child.append('turn/end', { turn, reason: { kind: 'completed' } })
@@ -434,7 +436,7 @@ describe('mirrorDshSession', () => {
       stepLine('step/start', 1, 1), search, assistantLine(1, '回复'), stepLine('step/end', 1, 1),
     ]
     writeSubDshSession(home, 'child-search', rows)
-    const child = Session.create(SessionId('child-search'))
+    const child = createSession(SessionId('child-search'))
     child.append('turn/start', { turn: 1 })
     const first = await mirrorDshSession(fakeCtx(), child, home, 'child-search')
     expect(first.total).toBe(4)
@@ -444,7 +446,7 @@ describe('mirrorDshSession', () => {
     await mirrorDshSession(fakeCtx(), child, home, 'child-search')
     expect(child.snapshotEvents().filter(event => event.type === 'web/deepseek-search-llm-request')).toHaveLength(1)
 
-    const live = Session.create(SessionId('child-search-live'))
+    const live = createSession(SessionId('child-search-live'))
     live.append('turn/start', { turn: 1 })
     mirrorDshLiveEvent(live, rows[2] as never)
     expect(mirrorDshLiveEvent(live, search as never)).toBeUndefined()
@@ -525,7 +527,7 @@ describe('mirrorDshSession', () => {
 
 describe('mirrorDshLiveEvent', () => {
   it('applies the file mirror\'s exact filter and verbatim append to one live event', () => {
-    const child = Session.create(SessionId('child-live-fold'))
+    const child = createSession(SessionId('child-live-fold'))
     // The caller task crosses; scaffolding user messages stay behind.
     expect(mirrorDshLiveEvent(child, userLine('实时任务', 'user') as never)).toBe('实时任务')
     expect(mirrorDshLiveEvent(child, userLine('脚手架', 'plugin') as never)).toBeUndefined()
@@ -549,7 +551,7 @@ describe('mirrorDshLiveEvent', () => {
   })
 
   it('mirrors an interrupted step as an OPEN pair (start without end — mid-round, nothing synthesized yet)', () => {
-    const child = Session.create(SessionId('child-live-open-step'))
+    const child = createSession(SessionId('child-live-open-step'))
     mirrorDshLiveEvent(child, stepLine('step/start', 1, 1) as never)
     mirrorDshLiveEvent(child, assistantLine(1, '被打断的回复') as never)
     // The sub-dsh was interrupted before step/end: the open step crosses
@@ -561,7 +563,7 @@ describe('mirrorDshLiveEvent', () => {
   })
 
   it('never crosses an assistant/attempt (no surface content — host 0.1.5 retired per-chunk events)', () => {
-    const child = Session.create(SessionId('child-live-fold-attempt'))
+    const child = createSession(SessionId('child-live-fold-attempt'))
     const attempt = {
       type: 'assistant/attempt',
       seq: 0,
@@ -574,7 +576,7 @@ describe('mirrorDshLiveEvent', () => {
 
   it('keeps the file mirror\'s offset consistent after live-appended events (no double mirror)', async () => {
     const home = tempHome()
-    const child = Session.create(SessionId('child-live-parity'))
+    const child = createSession(SessionId('child-live-parity'))
     child.append('turn/start', { turn: 1 })
     // The live transport mirrored the task, the first reply, AND the step
     // boundary pair event-by-event.
@@ -617,7 +619,7 @@ describe('mirrorDshLiveEvent', () => {
 
   it('preserves auxiliary search request records without disturbing incremental progress', async () => {
     const home = tempHome()
-    const child = Session.create(SessionId('child-search-request'))
+    const child = createSession(SessionId('child-search-request'))
     child.append('turn/start', { turn: 1 })
     writeSubDshSession(home, 'child-search-request', [
       { type: 'session', version: 0, id: 'x' },
@@ -683,7 +685,7 @@ function toolCallLine(turn: number, step: number, callId: string, name: string, 
 
 /** A child session the provider left mid-round: its current turn still open. */
 function childWithOpenTurn(id: string, turn: number): Session {
-  const child = Session.create(SessionId(id))
+  const child = createSession(SessionId(id))
   for (let done = 1; done < turn; done += 1) {
     child.append('turn/start', { turn: done })
     child.append('turn/end', { turn: done, reason: { kind: 'completed' } })
@@ -793,7 +795,7 @@ describe('the mirrored interrupted tail (released-log validity)', () => {
     ])
     // The child carries round 1 complete (as the first delegation left it);
     // the resume round's turn is open.
-    const child = Session.create(SessionId('child-resume-tail'))
+    const child = createSession(SessionId('child-resume-tail'))
     child.append('turn/start', { turn: 1 })
     await mirrorDshSession(fakeCtx(), child, home, 'child-resume-tail')
     // Round 1 mirrored clean — nothing open, nothing to close.

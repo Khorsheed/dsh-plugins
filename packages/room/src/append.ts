@@ -1,6 +1,7 @@
-import { appendPluginRecord } from '@deepseek-ai/dsh-session'
 import type { Session, SessionEvent, SessionEventInput, SessionEventMap, SessionEventType, SessionSeq, SurfaceEventType, SurfaceIntent } from '@deepseek-ai/dsh-session'
 import { ROOM_EVENT_TYPES, roomEventOf, type RoomRecordData } from './records.ts'
+import { appendPluginRecord } from '@deepseek-ai/dsh-session-store'
+
 
 /** Append through the host's plugin-record boundary, leaving core events on Session.append. */
 export function appendRoomEvent<T extends SessionEventType>(

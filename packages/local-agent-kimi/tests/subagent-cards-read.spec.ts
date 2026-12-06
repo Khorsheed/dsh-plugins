@@ -11,13 +11,17 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
-import SessionStore, { SessionId, type Session } from '@deepseek-ai/dsh-session'
+import { SessionId, type Session } from '@deepseek-ai/dsh-session'
 import { grandchildIdsOf, openMirrorTurn, subagentCallsOf } from '@khorsheed/dsh-local-agent'
 import { afterEach, describe, expect, it } from 'vitest'
 import { KimiSubagentMirror } from '../src/subagent-mirror.ts'
 import {
   completed, FIXTURE_SESSION, memberPrompt, readThenAnswer, spawned, started, totalOf, usage, writeMainWire, writeSubWire,
 } from './subagent-fixtures.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 const MEMBER = 'member-kimi'
 const mirrors: KimiSubagentMirror[] = []
@@ -26,10 +30,11 @@ afterEach(() => { for (const mirror of mirrors.splice(0)) mirror.dispose() })
 async function stage(): Promise<{ ctx: Context; member: Session; homeDir: string; mirror: KimiSubagentMirror }> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   const homeDir = mkdtempSync(join(tmpdir(), 'kimi-subagent-cards-'))
-  const member = ctx.sessions.create(SessionId(MEMBER), {
+  const member = (await createLiveSession(ctx, SessionId(MEMBER), {
     meta: { cwd: '/home/user/work', parentSession: SessionId('room-parent'), origin: 'subagent', delegationDepth: 1 },
-  } as never)
+  } as never))
   member.append('local-agent/execution' as never, {
     phase: 'start', executionId: 'member-exec-1', caller: 'room', callerRef: 'run-1', operation: 'prompt',
     task: { sessionId: 'room-parent', id: 'task-1' }, parentSessionId: 'room-parent', admittedAt: 1,

@@ -13,11 +13,15 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import CommandRuntime from '@deepseek-ai/dsh-commands'
-import SessionStore, { SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
+import { SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import * as localAgent from '../src/index.ts'
 import { LOCAL_AGENT_SERVICE, addUsage, executionOfToolCall, executionReadingsOf, selfExecutionOfTask, subagentReadingsFor } from '../src/index.ts'
 import type { LocalAgentBackgroundTasksRequest, LocalAgentExecutionCause } from '../src/index.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 let seq = 0
 const ev = (type: string, data: unknown): SessionEvent => ({ type, data, seq: seq++, time: 0 }) as never
@@ -163,6 +167,7 @@ describe('LocalAgentRegistry.readExecution', () => {
   async function mount(root: string) {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(CommandRuntime)
     const persistence = ctx.plugin(JsonlSessionPersistence, { root, compression: 'none' })
     await persistence.await()
@@ -176,7 +181,7 @@ describe('LocalAgentRegistry.readExecution', () => {
   it('reads a live log (re-read when it moves) and, in another process, the cold stored one; unknown ids read undefined', async () => {
     const root = mkdtempSync(join(tmpdir(), 'exec-read-store-'))
     const { ctx, registry } = await mount(root)
-    const child = ctx.sessions.create(SessionId('member-1'), { meta: { cwd: '/home/user/work' } } as never)
+    const child = (await createLiveSession(ctx, SessionId('member-1'), { meta: { cwd: '/home/user/work' } } as never))
     appendLocalAgentEvent(child, 'local-agent/execution', { phase: 'start', executionId: 'e1', caller: 'room', operation: 'prompt', parentSessionId: 'room-1', admittedAt: 1 })
     child.append('turn/start', { turn: 1 } as never)
     expect(await registry.readExecution('member-1', 'e1')).toMatchObject({ turns: [1], calls: 0 })
@@ -194,14 +199,14 @@ describe('LocalAgentRegistry.readExecution', () => {
   it('includes the member CLI\'s own subagents (M6): the catalog\'s grandchildren, live and cold, apart from the member\'s calls', async () => {
     const root = mkdtempSync(join(tmpdir(), 'exec-read-sub-'))
     const { ctx, registry } = await mount(root)
-    const member = ctx.sessions.create(SessionId('member-1'), { meta: { cwd: '/home/user/work' } } as never)
+    const member = (await createLiveSession(ctx, SessionId('member-1'), { meta: { cwd: '/home/user/work' } } as never))
     appendLocalAgentEvent(member, 'local-agent/execution', { phase: 'start', executionId: 'e1', caller: 'room', operation: 'prompt', parentSessionId: 'room-1', admittedAt: 1 })
     localAgent.openMirrorTurn(member, 1, 'live')
     localAgent.appendMirrorStep(member, 1, 1, { blocks: [{ kind: 'text', text: '派个子智能体' }], usage: { inputTokens: 100, outputTokens: 10 } }, { provider: 'kimi-cli', model: 'k' })
     // No subagent yet: the reading is exactly the member's own.
     expect(await registry.readExecution('member-1', 'e1')).not.toHaveProperty('subagents')
     // The member's subagent: a grandchild under it, one catalog row, an execution naming e1.
-    const grandchild = ctx.sessions.create(SessionId('member-1.sub.agent-0'), { meta: { parentSession: SessionId('member-1'), origin: 'subagent', delegationDepth: 2 } } as never)
+    const grandchild = (await createLiveSession(ctx, SessionId('member-1.sub.agent-0'), { meta: { parentSession: SessionId('member-1'), origin: 'subagent', delegationDepth: 2 } } as never))
     member.append('subagent/catalog', { version: 0, childId: grandchild.header.id, childCreatedAt: grandchild.header.createdAt, mode: 'one-shot', label: 'explore: 看目录' } as never)
     // A host subagent's row (not `<member>.sub.`) is never read as a CLI subagent.
     member.append('subagent/catalog', { version: 0, childId: 'other-child', childCreatedAt: 1, mode: 'one-shot' } as never)
@@ -248,7 +253,7 @@ describe('LocalAgentRegistry.readExecution', () => {
     registry.register({ name: 'plain', displayName: 'Plain', homeEnvVar: 'PLAIN_HOME', delegationProvider: 'plain-cli', records: { listSessions: async () => [] } } as never)
     registry.recordDelegation({ childSessionId: 'member-1', provider: 'fake-cli', parentSessionId: 'room-1', cliSessionId: 'cli-1', cwd: '/home/user/work' })
     registry.recordDelegation({ childSessionId: 'member-2', provider: 'plain-cli', parentSessionId: 'room-1', cliSessionId: 'cli-2', cwd: '/home/user/work' })
-    const child = ctx.sessions.create(SessionId('member-1'), { meta: { cwd: '/home/user/work' } } as never)
+    const child = (await createLiveSession(ctx, SessionId('member-1'), { meta: { cwd: '/home/user/work' } } as never))
     appendLocalAgentEvent(child, 'local-agent/execution', { phase: 'start', executionId: 'e1', caller: 'room', operation: 'prompt', parentSessionId: 'room-1', admittedAt: 1 })
     child.append('turn/start', { turn: 1 } as never)
     child.append('assistant/message', { turn: 1, step: 1, message: { role: 'assistant', content: [{ type: 'tool-call', id: 'call-a', name: 'Bash', arguments: '{}' }] }, stream: [] } as never, { surfaceOp: 'append' } as never)

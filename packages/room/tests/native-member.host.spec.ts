@@ -8,11 +8,15 @@
 import { appendRoomEvent } from '../src/append.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import type { UserMessage } from '@deepseek-ai/dsh-llm'
 import RoomService from '../src/index.ts'
 import { createRoom } from './promote.ts'
 import { withRunEntry } from './run-entry-shim.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 /** A live agent whose turn "answers" with a scripted assistant text. */
 function scriptedAgent(id: SessionId, reply: () => string) {
@@ -40,7 +44,7 @@ async function boot() {
       created.push(request)
       if (request.meta?.['parentSession'] === undefined) {
         // The room itself: a real session, a passive agent.
-        const session = ctx.sessions.create(request.sessionId, { meta: request.meta ?? {} })
+        const session = (await createLiveSession(ctx, request.sessionId, { meta: request.meta ?? {} }))
         const agent = { id: session.id, session, followup: vi.fn(), whenIdle: vi.fn(async () => {}) }
         live.set(session.id, agent)
         return { agent, dispose: async () => {} }
@@ -63,6 +67,7 @@ async function boot() {
   } as never)
   ctx.provide('localAgent', withRunEntry({ start: vi.fn(), resume: vi.fn(), cancel: vi.fn(() => false) }, ctx) as never)
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(RoomService)
   const service = ctx.get('room') as RoomService
   const sessionId = await createRoom(ctx, service)

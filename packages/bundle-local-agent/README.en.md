@@ -92,7 +92,7 @@ With several agents on one job, the hard part is seeing what each one is actuall
 
 ## Compatibility
 
-Needs DSH 0.2.3-alpha.3 or later. This is the highest host floor in the current member set; each member keeps its own documented degradation boundaries.
+Needs DSH 0.2.3-alpha.4 or later. This is the highest host floor in the current member set; each member keeps its own documented degradation boundaries.
 
 ## For developers
 

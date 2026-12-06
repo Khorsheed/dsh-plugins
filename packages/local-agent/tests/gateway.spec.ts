@@ -7,11 +7,15 @@ import AgentRegistry from '@deepseek-ai/dsh-agent'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import CommandRuntime from '@deepseek-ai/dsh-commands'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import type { SubagentActivationSpec, SubagentResult, SubagentRun, SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
 import * as localAgent from '@khorsheed/dsh-local-agent'
 import { LOCAL_AGENT_SERVICE, type LocalAgentHarness } from '@khorsheed/dsh-local-agent'
 import LocalAgentGateway from '../src/gateway.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 function tempHome(prefix: string): string {
   return mkdtempSync(join(tmpdir(), prefix))
@@ -33,6 +37,7 @@ function harness(over: Partial<LocalAgentHarness> = {}): LocalAgentHarness {
 async function mount(config: localAgent.Config): Promise<{ ctx: Context; gateway: LocalAgentGateway }> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(CommandRuntime)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
@@ -160,7 +165,7 @@ describe('LocalAgentGateway', () => {
         { id: 's2', workDir: '/project-b' },
       ] },
     }))
-    const session = ctx.sessions.create(SessionId('gw-session'), { meta: { cwd: '/project-a' } })
+    const session = (await createLiveSession(ctx, SessionId('gw-session'), { meta: { cwd: '/project-a' } }))
     const records = await gateway.sessions('fake', session.id)
     expect(records).toEqual([{ id: 's1', workDir: '/project-a' }])
   })
@@ -211,6 +216,7 @@ describe('LocalAgentGateway member channel', () => {
   } = {}): Promise<MemberHarness> {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(CommandRuntime)
     await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
@@ -264,7 +270,7 @@ describe('LocalAgentGateway member channel', () => {
       ...options.observedModel === undefined ? {} : { observedModel: options.observedModel },
     })
     // A live child session keeps resume off the reattach path (no persistence fake needed).
-    ctx.sessions.create(SessionId(CHILD))
+    await createLiveSession(ctx, SessionId(CHILD))
     return h
   }
 

@@ -9,12 +9,16 @@ import AgentRegistry from '@deepseek-ai/dsh-agent'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import CommandRuntime from '@deepseek-ai/dsh-commands'
-import SessionStore, { SESSION_FORMAT_VERSION, SessionId } from '@deepseek-ai/dsh-session'
+import { SESSION_FORMAT_VERSION, SessionId } from '@deepseek-ai/dsh-session'
 import type { SubagentActivationSpec, SubagentRun, SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
 import * as localAgent from '@khorsheed/dsh-local-agent'
 import { LOCAL_AGENT_SERVICE, type LocalAgentHarness } from '@khorsheed/dsh-local-agent'
 import type { LocalAgentMemberMessage, RoomMemberMessageReceipt } from '@khorsheed/dsh-local-agent'
 import { MemberChannel } from '../src/member-channel.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 const PROVIDER = 'fake-cli'
 const PARENT = 'parent-1'
@@ -50,6 +54,7 @@ interface ChannelHarness {
 async function mountChannel(): Promise<ChannelHarness> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(CommandRuntime)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
@@ -93,7 +98,7 @@ async function mountChannel(): Promise<ChannelHarness> {
   }
   registry.register(harness)
   registry.recordDelegation({ childSessionId: CHILD_B, provider: PROVIDER, parentSessionId: PARENT, cliSessionId: 'cli-b' })
-  ctx.sessions.create(SessionId(CHILD_B))
+  await createLiveSession(ctx, SessionId(CHILD_B))
   const tokenA = registry.registerMemberRun({ childSessionId: CHILD_A, parentSessionId: PARENT, provider: PROVIDER })
   // The chain logic under test needs no listener; handle() stands alone.
   const channel = new MemberChannel(ctx, registry, join(homesRoot, 'test.sock'))
@@ -308,7 +313,6 @@ describe('LocalAgentRegistry.memberToolsStale', () => {
     expect(await h.registry.memberToolsStale(h.tokenA)).toBeUndefined()
   })
 })
-
 
 
 describe('MemberChannel socket lifecycle', () => {

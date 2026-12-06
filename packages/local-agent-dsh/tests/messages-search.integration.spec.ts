@@ -3,13 +3,15 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { DeepSeekSearchProvider } from '@deepseek-ai/dsh-web-search-deepseek'
 import { describe, expect, it } from 'vitest'
 import { messagesSearchLaunchEnv } from '../src/model-launch.ts'
 import { messagesSearchLayer } from '../src/provision.ts'
 import { mirrorDshSession } from '../src/session-mirror.ts'
 import { expectValidReleasedLog } from './expect-valid-log.ts'
+import { createSession } from '../../../build/session-test.ts'
+
 
 function fakeCtx(): Context {
   return { get: () => undefined, logger: { warn: () => undefined } } as unknown as Context
@@ -45,7 +47,7 @@ describe('explicit Messages search through the official provider', () => {
       const ctx = new Context()
       ctx.provide('credentials', { resolve: async (ref: string) => ref === 'MESSAGES_SEARCH_KEY' ? { value: 'fixture-search-key' } : undefined })
       const env = await messagesSearchLaunchEnv(ctx, { messagesSearch: config })
-      const native = Session.create(SessionId('messages-native'))
+      const native = createSession(SessionId('messages-native'))
       native.append('turn/start', { turn: 1 })
       const provider = new DeepSeekSearchProvider(() => ({
         baseURL: config.baseURL,
@@ -65,7 +67,7 @@ describe('explicit Messages search through the official provider', () => {
         JSON.stringify({ type: 'session', version: 0, id: 'messages-native' }),
         ...native.snapshotEvents().map(event => JSON.stringify(event)),
       ].join('\n') + '\n')
-      const child = Session.create(SessionId('messages-child'))
+      const child = createSession(SessionId('messages-child'))
       child.append('turn/start', { turn: 1 })
       const mirrored = await mirrorDshSession(fakeCtx(), child, home, 'messages-native')
       child.append('turn/end', { turn: 1, reason: { kind: 'completed' } })

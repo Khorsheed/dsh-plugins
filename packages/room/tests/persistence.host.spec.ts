@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
-import SessionStore, { SESSION_FORMAT_VERSION, SessionId } from '@deepseek-ai/dsh-session'
+import { SESSION_FORMAT_VERSION, SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
 // Host 0.2.1: the package dropped its default export; the namespace object
 // (name + Config + apply) is the plugin shape cordis mounts.
@@ -19,6 +19,9 @@ import { ROOM_KIND, ROOM_PLUGIN, roomSource } from '../src/dispatch.ts'
 import { replay } from '../src/journal.ts'
 import { stubAgents } from './agents-stub.ts'
 import { createRoom } from './promote.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 /** A hand-written log covering every room event type (the control's payload). */
 function roomLogFixture(): SessionEvent[] {
@@ -52,6 +55,7 @@ async function makeFixture(mountRoom: boolean): Promise<Fixture> {
   const ctx = new Context()
   stubAgents(ctx)
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   const fiber = await ctx.plugin(JsonlSessionPersistence, { root: dir, compression: 'none' })
   if (mountRoom) await ctx.plugin(RoomService)
   return {
@@ -157,6 +161,7 @@ describe('room journal persistence', () => {
       const ctxA = new Context()
       stubAgents(ctxA)
       await ctxA.plugin(SessionStore)
+      await ctxA.plugin(PersistedSessionDataService)
       const fiberA = await ctxA.plugin(JsonlSessionPersistence, { root: dir, compression: 'none' })
       await ctxA.plugin(RoomService)
       const serviceA = ctxA.get('room') as RoomService
@@ -170,25 +175,18 @@ describe('room journal persistence', () => {
       const ctxB = new Context()
       const agents = stubAgents(ctxB, {
         resume: async ({ resumeSessionId }) => {
-          // The 0.1.5 handle-based reattach (mirrors agentLoop.resume).
-          const handle = await ctxB.sessionPersistence.open(resumeSessionId, 'write')
-          const cold = await handle.read(0)
-          const session = ctxB.sessions.prepare(resumeSessionId, {
-            seed: [...cold.events],
-            meta: structuredClone(handle.header),
-            inheritedEventCount: handle.inheritedEventCount,
-            eventState: cold.eventState,
-          })
-          // The seeded constructor's session/end-seed marker lands before
-          // enter() installs publication hooks — push it through the handle.
-          const unstored = session.snapshotEvents().slice(cold.events.length)
-          if (unstored.length > 0) await handle.append(unstored)
+          const data = await ctxB.sessionData.open(resumeSessionId, { mode: 'write' })
+          const cold = data.snapshotEvents()
+          const session = ctxB.sessions.prepare(data, { mode: 'restore' })
+          const unstored = session.snapshotEvents().slice(cold.length)
+          if (unstored.length > 0) await data.flush()
           ctxB.sessions.enter(session)
           ctxB.sessions.announce(session)
-          return { agent: { id: resumeSessionId, session }, dispose: async () => { await handle.close() } }
+          return { agent: { id: resumeSessionId, session }, dispose: async () => { await data.close() } }
         },
       })
       await ctxB.plugin(SessionStore)
+      await ctxB.plugin(PersistedSessionDataService)
       const fiberB = await ctxB.plugin(JsonlSessionPersistence, { root: dir, compression: 'none' })
       await ctxB.plugin(RoomService)
       try {
@@ -242,6 +240,7 @@ describe('linked Room event vocabulary', () => {
     const ctx = new Context()
     stubAgents(ctx)
     await ctx.plugin(SessionStore)
+    await ctx.plugin(PersistedSessionDataService)
     ctx.provide('loader', { import: async () => { throw new Error('private source catalogs are not a public capability') } } as never)
     const fiber = await ctx.plugin(RoomService)
     try { expect(ctx.get('room')).toBeDefined() }

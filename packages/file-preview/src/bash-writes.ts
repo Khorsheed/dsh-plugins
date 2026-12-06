@@ -15,9 +15,11 @@
 import { homedir } from 'node:os'
 import { resolve as resolvePath } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
-import { appendPluginRecord, pluginRecordOf } from '@deepseek-ai/dsh-session'
+
 import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
 import type { FileSystem } from '@deepseek-ai/dsh-fs'
+import { appendPluginRecord, pluginRecordOf } from '@deepseek-ai/dsh-session-store'
+
 
 /** Cap on write candidates extracted from one command (bounds stat load). */
 const MAX_CANDIDATES_PER_COMMAND = 8

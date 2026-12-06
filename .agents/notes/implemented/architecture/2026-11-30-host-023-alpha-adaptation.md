@@ -6,15 +6,19 @@ English | [中文](2026-11-30-host-023-alpha-adaptation.zh.md)
 
 ## Problem
 
-The three 0.2.3 alpha host tags share some APIs but not one runtime surface. Alpha.1 and alpha.2 use React 18 and the tool-executor packages; alpha.3 uses React 19 and the tool-registry packages. Their Cordis lines also differ. A browser bundle or dependency lock accepted on one tag is not evidence for another.
+The 0.2.3 alpha host tags share some APIs but not one runtime surface. Alpha.1 and alpha.2 use React 18 and the tool-executor packages; alpha.3 and alpha.4 use React 19 and the tool-registry packages. Alpha.4 also splits Session interfaces from their runtime implementation. Their Cordis lines differ. A browser bundle or dependency lock accepted on one tag is not evidence for another.
 
 The hosts also reject the community's old custom Session event vocabulary on cold reads. Room, Local Agent, and Canvas must retain their business history without changing the released core log or putting log-only records into the model surface.
 
 ## Decision
 
-Keep three exact, independently installed baselines. Alpha.1 uses Cordis 4.1.0 and the 1.1.0 Loader/Include/Group trio; alpha.2 uses Cordis 4.2.0-alpha.1 and 1.2.0-alpha.1; alpha.3 uses Cordis 4.2.0-alpha.2 and 1.2.0-alpha.2. The Node floor is ^24.22.3 || >=26.13.1. All three browser builds expose CSS through `meta.stylesheets`; only alpha.3 adopts React 19 and the Native/PTC tool registries. Each tag has its own lockfile, build, and acceptance result.
+Keep an exact, independently installed baseline for every adopted tag. Alpha.1 uses Cordis 4.1.0 and the 1.1.0 Loader/Include/Group trio; alpha.2 uses Cordis 4.2.0-alpha.1 and 1.2.0-alpha.1; alpha.3 uses Cordis 4.2.0-alpha.2 and 1.2.0-alpha.2; alpha.4 uses Cordis 4.2.0-alpha.3, the 1.2.0-alpha.3 trio, Cosmokit 1.10.0-alpha.3, and Schemastery 3.20.0-alpha.3. The Node floor is ^24.22.3 || >=26.13.1. All four browser builds expose CSS through `meta.stylesheets`; alpha.3/4 adopt React 19 and the Native/PTC tool registries. Each tag has its own lockfile, build, and acceptance result.
 
-Read the current working directory through `workingDirectory`, falling back to the original header cwd where the public selector already does so. Delegate DeepSeek request credentials through the official account/auth services. Mobile admission uses the Connection service and official entry URLs. Preset restoration imports the official registry root and folds `agentPresetProjectionDefinition`. When alpha.1's root fails on unrelated transitive imports, the loader falls back to the compiled pure projection already shipped in that package, never to a silent `default`; the upstream `./session` export requested in the seam registry will retire that bridge. Alpha.1/2 retain executor resolution while alpha.3 uses `ToolStep.capture()`. Tool enumeration probes `getAll()` before the older `schemas()` face. A headless Agent joins a preset only when its registry has a default id, passed explicitly to `mount()`; an enabled registry without a default leaves the global composition unchanged. Collaboration tests distinguish request admission from later `returnClaims()` replay: each request id keeps its first accepted author.
+Read the current working directory through `workingDirectory`, falling back to the original header cwd where the public selector already does so. Delegate DeepSeek request credentials through the official account/auth services. Mobile admission uses the Connection service and official entry URLs. Preset restoration imports the official registry root and folds `agentPresetProjectionDefinition`. When alpha.1's root fails on unrelated transitive imports, the loader falls back to the compiled pure projection already shipped in that package, never to a silent `default`; the upstream `./session` export requested in the seam registry will retire that bridge. Alpha.1/2 retain executor resolution while alpha.3/4 use `ToolStep.capture()`. Tool enumeration probes `getAll()` before the older `schemas()` face. A headless Agent joins a preset only when its registry has a default id, passed explicitly to `mount()`; an enabled registry without a default leaves the global composition unchanged. Collaboration tests distinguish request admission from later `returnClaims()` replay: each request id keeps its first accepted author.
+
+On alpha.4, `dsh-session` retains event and Session interfaces; `dsh-session-store` supplies concrete Sessions, the Store, plugin-record helpers, and surface folding. Creation and restoration flow through `SessionData` and `sessions.prepare()`, followed by `enter()` and `announce()`. Real Stores mount `PersistedSessionDataService`; offline persistence tests create their sole writer through `sessionData.create()`. Member mirrors that already own their writer use array-backed SessionData and never acquire a second persistence writer. Public function parameters stay on the Session interface rather than the concrete class's private-member identity. Packages importing these new runtime entries require alpha.4; the other packages record alpha.4 as their verified host without claiming every older integration was re-accepted.
+
+Datasets, collaboration, and the multi-host probe move model and native-file calls to `models` and `desktopFiles`, with the corresponding authorization strings. Remote share fixtures use the official `offeredEndpoints` provider. These migrations do not change the existing viewer permission model.
 
 Durable Zstandard logs use structural frame ranges, not decompression from every magic-looking suffix: Node 24.22 accepts concatenated frames, and joining those results would duplicate events. The JSONL root does not expose an independent frame API, so S26 tracks the remaining public-entry request. Tests distinguish the official snapshot from business-read normalization, compose SystemPrompt with the real projection registry, use branded tool IDs, and return PTC `output`.
 
@@ -34,7 +38,7 @@ Capability Catalog migrates eligible MCP servers to the official manager, includ
 
 ## Alternatives considered
 
-**One artifact and one lockfile for every alpha.** Rejected: React and tool-registry identities differ, and the Cordis dependency graph is part of the observed runtime, not an implementation detail.
+**One artifact and one lockfile for every alpha.** Rejected: React, tool-registry, Session-runtime, and Cordis identities differ; each dependency graph is part of the observed runtime, not an implementation detail.
 
 **Import the registry's `src/session.ts` subpath to avoid its dependencies.** Rejected after runtime and generator checks: Node does not strip TypeScript under `node_modules`, and the alpha.2 analyzer rejects a non-relative `.ts` import. The supported root export works with the matching official Loader.
 
@@ -46,7 +50,7 @@ Capability Catalog migrates eligible MCP servers to the official manager, includ
 
 ## Consequences
 
-Installation and release must select the artifact built for the exact host tag. A green alpha.1 or alpha.2 result cannot certify alpha.3, and alpha.3 cannot certify either earlier line. Existing custom logs need the explicit migration before a strict host can reopen them; core logs need no conversion.
+Installation and release must select the artifact built for the exact host tag. A green alpha.1 or alpha.2 result cannot certify alpha.3/4, and alpha.3 or alpha.4 cannot certify either earlier line or each other. Existing custom logs need the explicit migration before a strict host can reopen them; core logs need no conversion.
 
 The MCP migration retains two execution paths until per-tool policy can move without losing control. No other whole package retirement is implied by this compatibility work.
 
@@ -59,5 +63,9 @@ Context Lens will be compared with the real Trajectory before any reduction. Sid
 ## Testing
 
 Each tag requires its own clean build, complete workspace tests, script and convention gates, real host compositions, and packed-artifact checks. The fixtures exercise real JSONL and Zstandard logs, cold recovery, preset restoration, MCP stdio execution and credential rotation, and browser module/style loading. No result is inferred from another tag or from TypeScript compilation alone.
+
+The alpha.4 review uses `dsh-v0.2.3-alpha.4` at `da0d9842537f`; its installation and complete host build pass. The recursive community build and full workspace test suite pass, including real Session/member lifecycle, all four provider families, Room, and official worktree creation. Script tests report 419 passed and 2 skipped. The shared Session test helper passes strict standalone TypeScript checking. Offline migration tests preserve both JSONL and concatenated Zstandard frames, and all 43 publishable bundle tarballs pass verification. Hygiene and plugin-independence checks pass.
+
+No 3080 deployment, npm publication, or live multi-host federation is claimed. The `basic` mirror check remains red on pre-existing source/test differences outside this migration, and peer checking still reports `use-sync-external-store@1.2.0` declaring React <=18 while React 19 is installed. No mirror sync or unrelated dependency rewrite was made to conceal those results.
 
 The production offline copy contained 6,738 legacy community records. 6,689 across 85 sessions were converted in the candidate store, and all 524 selected v4 logs reopened with alpha.3. Three historical sessions (49 records) remain byte-preserved because official migration rejects their historical structure (v0 inbox/history handling and a v3 step relationship); they are not counted as recovered. Every original file remains in the backup.

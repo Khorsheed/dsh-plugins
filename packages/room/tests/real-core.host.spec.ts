@@ -17,8 +17,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import CommandRuntime from '@deepseek-ai/dsh-commands'
 import type { TokenUsage } from '@deepseek-ai/dsh-llm'
-import SessionStore, { KNOWN_SESSION_EVENT_TYPES, SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
-import * as sessionModule from '@deepseek-ai/dsh-session'
+import { KNOWN_SESSION_EVENT_TYPES, SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
+import * as sessionStoreModule from '@deepseek-ai/dsh-session-store'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import { assertReleasedV4Relationships } from '@deepseek-ai/dsh-session-format-v3-to-v4'
 import type { SubagentActivationSpec, SubagentResult, SubagentRun, SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
@@ -31,6 +31,10 @@ import { executionRows } from '../src/client/executions.ts'
 import { interruptedRounds } from '../src/restart-continue.ts'
 import { stubAgents } from './agents-stub.ts'
 import { createRoom } from './promote.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 const PROVIDER = 'fake-cli'
 const EXEC = 'local-agent/execution'
@@ -109,7 +113,7 @@ async function providerStart(registry: LocalAgentRegistry, ctx: Context, request
   const prompt = request.prompt.map(block => (block as { text?: string }).text ?? '').join('')
   return registry.withMemberConfigurationRound({ childSessionId, provider: PROVIDER, parentSessionId, cwd: current.cwd }, async () => {
     const child = ctx.sessions.get(SessionId(childSessionId))
-      ?? ctx.sessions.create(SessionId(childSessionId), { meta: { cwd: current.cwd, parentSession: SessionId(parentSessionId), origin: 'subagent', delegationDepth: 1 } } as never)
+      ?? (await createLiveSession(ctx, SessionId(childSessionId), { meta: { cwd: current.cwd, parentSession: SessionId(parentSessionId), origin: 'subagent', delegationDepth: 1 } } as never))
     if (intent.kind === 'fresh') appendRoomEvent(child, 'subagent/descriptor', { version: 1, mode: 'one-shot', provider: PROVIDER, label: 'Fake' } as never)
     const turn = roomEvents(child).filter(event => event.type === 'turn/start').length + 1
     openMirrorTurn(child, turn, 'exec')
@@ -136,6 +140,7 @@ async function providerStart(registry: LocalAgentRegistry, ctx: Context, request
 async function mount(options: { prepareMember?: () => Promise<void>; cwd?: string } = {}) {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(CommandRuntime)
   const store = mkdtempSync(join(tmpdir(), 'room-real-core-store-'))
   const persistence = ctx.plugin(JsonlSessionPersistence, { root: store, compression: 'none' })
@@ -177,17 +182,15 @@ async function crashAndRestart(bench: Bench, childSessionId: string): Promise<{ 
 
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(CommandRuntime)
   const persistence = ctx.plugin(JsonlSessionPersistence, { root: bench.store, compression: 'none' })
   await persistence.await()
-  const handle = await ctx.sessionPersistence.open(bench.sessionId, 'write')
-  const cold = await handle.read(0)
-  const room = ctx.sessions.prepare(bench.sessionId, {
-    seed: [...cold.events], meta: structuredClone(handle.header),
-    inheritedEventCount: handle.inheritedEventCount, eventState: cold.eventState,
-  })
-  const unstored = room.snapshotEvents().slice(cold.events.length)
-  if (unstored.length > 0) await handle.append(unstored)
+  const data = await ctx.sessionData.open(bench.sessionId, { mode: 'write' })
+  const cold = data.snapshotEvents()
+  const room = ctx.sessions.prepare(data, { mode: 'restore' })
+  const unstored = room.snapshotEvents().slice(cold.length)
+  if (unstored.length > 0) await data.flush()
   ctx.sessions.enter(room)
   ctx.sessions.announce(room)
   const parent = { id: bench.sessionId, session: room }
@@ -195,21 +198,21 @@ async function crashAndRestart(bench: Bench, childSessionId: string): Promise<{ 
   const rounds: Round[] = []
   const core = await mountCore(ctx, bench.homes, rounds)
   core.registry.recordDelegation({ childSessionId, provider: PROVIDER, parentSessionId: bench.sessionId, cliSessionId: 'native', cwd: '/home/user/work' })
-  const sessionSource = join(process.env.DSH_HARNESS!, 'packages/core/session/src/index.ts')
-  expect(room).toBeInstanceOf(sessionModule.Session)
+  const sessionStoreSource = join(process.env.DSH_HARNESS!, 'packages/core/session-store/src/index.ts')
+  expect(room).toBeInstanceOf(sessionStoreModule.Session)
   vi.resetModules()
-  vi.doMock(sessionSource, () => sessionModule)
-  vi.doMock('@deepseek-ai/dsh-session', () => sessionModule)
-  expect((await import(sessionSource)).Session).toBe(sessionModule.Session)
+  vi.doMock(sessionStoreSource, () => sessionStoreModule)
+  vi.doMock('@deepseek-ai/dsh-session-store', () => sessionStoreModule)
+  expect((await import(sessionStoreSource)).Session).toBe(sessionStoreModule.Session)
   const { default: RestartedRoomService } = await import('../src/index.ts')
-  vi.doUnmock(sessionSource)
-  vi.doUnmock('@deepseek-ai/dsh-session')
+  vi.doUnmock(sessionStoreSource)
+  vi.doUnmock('@deepseek-ai/dsh-session-store')
   const fiber = ctx.plugin(RestartedRoomService)
   await fiber.await()
   mounted.push(async () => {
     await fiber.dispose()
     await core.dispose()
-    await handle.close()
+    await data.close()
     await persistence.dispose()
   })
   const stored = async (id: string): Promise<readonly SessionEvent[]> => {

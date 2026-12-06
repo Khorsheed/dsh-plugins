@@ -7,7 +7,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ToolCallId } from '@deepseek-ai/dsh-llm/types'
 import { PtcRuntime } from '@deepseek-ai/dsh-ptc-runtime'
 import type { PtcRunRequest, PtcRunResult, PtcRunSpec } from '@deepseek-ai/dsh-ptc-runtime'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
@@ -20,6 +20,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { foldFilePreview, foldFilePreviewByTurn } from '@khorsheed/dsh-file-preview/src/fold.ts'
+import { createSession } from '../../../build/session-test.ts'
+
 
 const parser = Object.assign(parsePatch, { applyHunks })
 
@@ -71,7 +73,7 @@ describe.each(['native', 'ptc'] as const)('%s apply_patch integration', mode => 
       await ctx.plugin(ToolFs, { applyPatch: true })
       if (mode === 'ptc') await ctx.plugin(ApplyPatchRuntime)
       await ctx.plugin(mode === 'native' ? NativeToolRegistry : PtcToolRegistry)
-      const session = Session.create(SessionId(`file-preview-patch-${mode}`))
+      const session = createSession(SessionId(`file-preview-patch-${mode}`))
       const agent = { ctx, session } as Agent
       const name = mode === 'native' ? 'apply_patch' : 'run_code'
       const args = mode === 'native' ? { input: PATCH } : { code: 'apply the file patch', description: 'Exercise all patch operations' }

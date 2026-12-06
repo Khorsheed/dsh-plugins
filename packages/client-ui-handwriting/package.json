@@ -57,9 +57,9 @@
       "component": "source-plane-library"
     },
     "compat": {
-      "minHost": "0.2.3-alpha.3",
-      "verifiedHost": "0.2.3-alpha.3",
-      "notes": "React 19 and this member set require host 0.2.3-alpha.3. A source-plane handwriting kernel, not a plugin. Consumers inline it into their own client bundles; it registers no slot, service, locale or row. Web Pointer Events provide Apple Pencil pressure; touch contacts are not painted as strokes. Image bytes and persistence belong to consumers. Physical-pencil latency and palm rejection still require device acceptance."
+      "minHost": "0.2.3-alpha.4",
+      "verifiedHost": "0.2.3-alpha.4",
+      "notes": "React 19 and this member set require host 0.2.3-alpha.4. A source-plane handwriting kernel, not a plugin. Consumers inline it into their own client bundles; it registers no slot, service, locale or row. Web Pointer Events provide Apple Pencil pressure; touch contacts are not painted as strokes. Image bytes and persistence belong to consumers. Physical-pencil latency and palm rejection still require device acceptance."
     }
   }
 }

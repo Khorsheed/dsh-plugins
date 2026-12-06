@@ -8,11 +8,15 @@ import AgentRegistry from '@deepseek-ai/dsh-agent'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import CommandRuntime from '@deepseek-ai/dsh-commands'
-import SessionStore, { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { Session, SessionId } from '@deepseek-ai/dsh-session'
 import * as localAgent from '@khorsheed/dsh-local-agent'
 import { LOCAL_AGENT_SERVICE, type LocalAgentHarness } from '@khorsheed/dsh-local-agent'
 import type { CommandExecution } from '@deepseek-ai/dsh-commands'
 import type { SubagentResult, SubagentRun } from '@deepseek-ai/dsh-subagent'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 /** One temporary directory removed by the OS temp cleaner; tests own its files. */
 function tempDir(prefix: string): string {
@@ -44,11 +48,12 @@ function harness(over: Partial<LocalAgentHarness> = {}): LocalAgentHarness {
 async function harnessMount(config: localAgent.Config): Promise<{ ctx: Context; agent: Agent; session: Session }> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(CommandRuntime)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(localAgent, config)
-  const session = ctx.sessions.create(SessionId('local-agent'))
+  const session = (await createLiveSession(ctx, SessionId('local-agent')))
   const agent: Agent = {
     id: session.id,
     options: {},

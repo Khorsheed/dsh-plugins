@@ -19,7 +19,7 @@ import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import CommandRuntime from '@deepseek-ai/dsh-commands'
 import type { TokenUsage } from '@deepseek-ai/dsh-llm'
-import SessionStore, { KNOWN_SESSION_EVENT_TYPES, Session, SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
+import { KNOWN_SESSION_EVENT_TYPES, Session, SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import { assertReleasedV4Relationships } from '@deepseek-ai/dsh-session-format-v3-to-v4'
 import type { SubagentActivationSpec, SubagentResult, SubagentRun, SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
@@ -29,6 +29,11 @@ import type { LocalAgentDelegationIntent, LocalAgentExecutionEndEvent, LocalAgen
 import { ExecutionRecorder } from '../src/execution-records.ts'
 import { appendMirrorStep, closeMirrorTurn, openMirrorTurn } from '../src/mirror-step.ts'
 import { toolCallExecution } from '../src/tool-factory.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createSession } from '../../../build/session-test.ts'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 const PROVIDER = 'fake-cli'
 const PARENT = 'parent-exec'
@@ -82,6 +87,7 @@ afterEach(async () => {
 async function mount(): Promise<Harness> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(CommandRuntime)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
@@ -118,7 +124,7 @@ async function mount(): Promise<Harness> {
     const childSessionId = intent.kind === 'resume' ? intent.childSessionId : intent.childSessionId!
     return registry.withMemberConfigurationRound({ childSessionId, provider: PROVIDER, parentSessionId: PARENT, cwd: '/home/user/work' }, async () => {
       const child = ctx.sessions.get(SessionId(childSessionId))
-        ?? ctx.sessions.create(SessionId(childSessionId), { meta: { cwd: '/home/user/work', parentSession: SessionId(PARENT), origin: 'subagent', delegationDepth: 1 } } as never)
+        ?? (await createLiveSession(ctx, SessionId(childSessionId), { meta: { cwd: '/home/user/work', parentSession: SessionId(PARENT), origin: 'subagent', delegationDepth: 1 } } as never))
       if (intent.kind === 'fresh') {
         child.append('subagent/descriptor', { version: 1, mode: 'one-shot', provider: PROVIDER, label: 'Fake' } as never)
       }
@@ -381,7 +387,7 @@ describe('local-agent/execution records (batch 5 S1)', () => {
 describe('execution recorder', () => {
   it('a prompt round whose settle report never comes ends without a total once the wait runs out', () => {
     vi.useFakeTimers()
-    const child = Session.create(SessionId('recorder-child'))
+    const child = createSession(SessionId('recorder-child'))
     const recorder = new ExecutionRecorder({ session: () => child, persist: () => {}, settleWaitMs: 1_000, onError: (error) => { throw error } })
     const open = recorder.admit({ childSessionId: 'recorder-child', parentSessionId: PARENT, operation: 'prompt' })
     openMirrorTurn(child, 1, 'live')
@@ -398,7 +404,7 @@ describe('execution recorder', () => {
     let late: Session | undefined
     const recorder = new ExecutionRecorder({ session: id => id === 'late' ? late : undefined, persist: () => {}, settleWaitMs: 1_000, onError: (error) => { throw error } })
     const open = recorder.admit({ childSessionId: 'late', parentSessionId: PARENT, operation: 'prompt', unrecorded: UNRECORDED })
-    late = Session.create(SessionId('late'))
+    late = createSession(SessionId('late'))
     late.append('turn/start', { turn: 1 } as never)
     late.append('turn/end', { turn: 1, reason: { kind: 'completed' } } as never)
     open.settle('done')
@@ -410,7 +416,7 @@ describe('execution recorder', () => {
   })
 
   it('a compaction execution: one fact for done/failed/cancelled, none for a prompt round or an uncertain end', () => {
-    const child = Session.create(SessionId('compact-child'))
+    const child = createSession(SessionId('compact-child'))
     const recorder = new ExecutionRecorder({ session: () => child, persist: () => {}, settleWaitMs: 0, onError: (error) => { throw error } })
     const facts = (): localAgent.LocalAgentCompactionEvent[] => localAgentEvents(child)
       .filter(event => event.type === 'local-agent/compaction').map(event => event.data as localAgent.LocalAgentCompactionEvent)
@@ -421,7 +427,7 @@ describe('execution recorder', () => {
   })
 
   it('an execution a restart left open closes with the operator\'s finding once reconciled (batch 5 S7)', () => {
-    const child = Session.create(SessionId('reconciled-child'))
+    const child = createSession(SessionId('reconciled-child'))
     const findings = new Map<string, { outcome: 'done' | 'failed' | 'cancelled'; at: number }>()
     const recorder = new ExecutionRecorder({ session: () => child, persist: () => {}, settleWaitMs: 0, onError: (error) => { throw error },
       reconciled: (_child, executionId) => findings.get(executionId) })
@@ -451,7 +457,7 @@ describe('execution recorder', () => {
   })
 
   it('a self-opened round a restart cut off closes uncertain, without the reconciled mark (member-self-started-rounds A②)', () => {
-    const child = Session.create(SessionId('self-cut-child'))
+    const child = createSession(SessionId('self-cut-child'))
     const recorder = new ExecutionRecorder({ session: () => child, persist: () => {}, settleWaitMs: 0, onError: (error) => { throw error },
       reconciled: (_child, executionId) => executionId === 'self-1' ? { outcome: 'uncertain', at: 40, reconciled: false } : undefined })
     appendLocalAgentEvent(child, TYPE, { phase: 'start', executionId: 'self-1', caller: 'cli', operation: 'prompt', parentSessionId: PARENT, admittedAt: 1,
@@ -471,7 +477,7 @@ describe('execution recorder', () => {
 
 describe('the family tool\'s execution facts', () => {
   it('caller tool, the call id, cause tool-call, and the calling turn as the task', () => {
-    const parent = Session.create(SessionId('tool-parent'))
+    const parent = createSession(SessionId('tool-parent'))
     parent.append('turn/start', { turn: 1 } as never)
     parent.append('turn/end', { turn: 1, reason: { kind: 'completed' } } as never)
     parent.append('turn/start', { turn: 2 } as never)

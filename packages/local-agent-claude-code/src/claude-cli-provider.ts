@@ -50,6 +50,7 @@ import {
   appendRequestHeaderIfChanged,
   closeMirrorTurn,
   openMirrorTurn,
+  createMemberSession,
   type MirrorSource,
   resolveChildCwd,
   sessionWorkingDirectory,
@@ -322,13 +323,11 @@ export class ClaudeCliProvider implements SubagentProvider {
       if (sessions === undefined) {
         throw new Error('the sessions service is not mounted')
       }
-      childSession = sessions.get(runId) ?? sessions.create(runId, {
-        meta: {
-          cwd,
-          parentSession: request.parent.session.id,
-          origin: 'subagent',
-          delegationDepth: (request.parent.session.header.delegationDepth ?? 0) + 1,
-        },
+      childSession = sessions.get(runId) ?? await createMemberSession(sessions, runId, {
+        cwd,
+        parentSession: request.parent.session.id,
+        origin: 'subagent',
+        delegationDepth: (request.parent.session.header.delegationDepth ?? 0) + 1,
       })
       const harness = this.ctx.localAgent.get('claude-code')
       // Host 0.2.1 no longer resolves a descriptor onto the request (the

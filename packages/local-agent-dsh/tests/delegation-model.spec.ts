@@ -10,10 +10,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { Context } from '@deepseek-ai/cordis'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import type { SubprocessHandle } from '@deepseek-ai/dsh-subprocess'
 import { describe, expect, it, vi } from 'vitest'
 import { DshCliProvider } from '../src/dsh-cli-provider.ts'
+import { createSession, createSessionStoreFixture } from '../../../build/session-test.ts'
+
 
 /** A stub child that prints the final answer, then exits 0. */
 function stubChild(): SubprocessHandle {
@@ -64,7 +66,7 @@ function mount(intent: unknown, options: { record?: unknown; live?: unknown; con
   const ctx = new Context()
   const specs: Array<{ argv: readonly string[]; env: Readonly<Record<string, string>> }> = []
   const recorded: Array<Record<string, unknown>> = []
-  const liveChild = Session.create(SessionId(CHILD))
+  const liveChild = createSession(SessionId(CHILD))
   liveChild.append('turn/start', { turn: 1 })
   liveChild.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
   ctx.provide('localAgent', {
@@ -93,10 +95,7 @@ function mount(intent: unknown, options: { record?: unknown; live?: unknown; con
     },
   })
   ctx.provide('credentials', { resolve: async () => ({ value: 'sk-test', source: 'env' }) })
-  ctx.provide('sessions', {
-    create: (id: string) => Session.create(SessionId(id)),
-    get: (id: string) => (id === CHILD ? liveChild : undefined),
-  })
+  ctx.provide('sessions', createSessionStoreFixture(id => id === CHILD ? liveChild : undefined))
   ctx.provide('logger', { warn: () => {}, info: () => {} })
   // `cliLaunch` keeps the round from replicating the test process.
   return { provider: new DshCliProvider(ctx, { cliLaunch: ['dsh'] } as never, options.live as never, options.configModel, options.overrides), specs, recorded, homes }

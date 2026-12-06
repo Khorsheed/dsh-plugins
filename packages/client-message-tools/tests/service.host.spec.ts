@@ -1,10 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { createUserMessage, ReasoningEffortId, type UserMessage } from '@deepseek-ai/dsh-llm'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import type { AssistantMessage } from '@deepseek-ai/dsh-llm/message'
 import MessageToolsService from '../src/index.ts'
 import { MESSAGE_TOOLS_PLUGIN, RESTORED_ASSISTANT_NOTICE, WITHDRAWN_NOTICE } from '../src/marker.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 /** The REAL composition: a cordis root, the real SessionStore plugin, and the package's own service plugin. */
 async function boot(agent?: { followup: (message: UserMessage) => void }) {
@@ -12,6 +16,7 @@ async function boot(agent?: { followup: (message: UserMessage) => void }) {
   // The agents registry is an external service to this package; stub its face.
   ctx.provide('agents', { get: () => agent } as never)
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(MessageToolsService)
   return { ctx, service: ctx.get('messageTools') as MessageToolsService }
 }
@@ -59,7 +64,7 @@ function appendStep(ctx: Context, turn: number, route: { provider: string; model
 describe('MessageToolsService (real composition)', () => {
   it('withdraw replaces the span with the placeholder and reports the receipt', async () => {
     const { ctx, service } = await boot()
-    ctx.sessions.create(SESSION, { meta: {} })
+    await createLiveSession(ctx, SESSION, { meta: {} })
     const first = appendUser(ctx, 'first')
     appendAssistant(ctx, 1, 1, 'reply one')
     const second = appendUser(ctx, 'second')
@@ -81,7 +86,7 @@ describe('MessageToolsService (real composition)', () => {
 
   it('rejects an unknown session and an already-withdrawn target', async () => {
     const { ctx, service } = await boot()
-    ctx.sessions.create(SESSION, { meta: {} })
+    await createLiveSession(ctx, SESSION, { meta: {} })
     const only = appendUser(ctx, 'only')
     expect(await service.withdraw({ sessionId: SessionId('nope'), targetSeq: 0 }))
       .toEqual({ ok: false, error: { code: 'session-not-found' } })
@@ -92,7 +97,7 @@ describe('MessageToolsService (real composition)', () => {
 
   it('restore tail-replays the withdrawn span in original order, framing assistant text', async () => {
     const { ctx, service } = await boot()
-    ctx.sessions.create(SESSION, { meta: {} })
+    await createLiveSession(ctx, SESSION, { meta: {} })
     const first = appendUser(ctx, '问')
     appendAssistant(ctx, 1, 1, '答')
     await service.withdraw({ sessionId: SESSION, targetSeq: first })
@@ -113,7 +118,7 @@ describe('MessageToolsService (real composition)', () => {
 
   it('restore folds earlier withdrawal and restore chains without duplicating the live surface', async () => {
     const { ctx, service } = await boot()
-    ctx.sessions.create(SESSION, { meta: {} })
+    await createLiveSession(ctx, SESSION, { meta: {} })
     const first = appendUser(ctx, '前一条')
     const target = appendUser(ctx, '问')
     appendAssistant(ctx, 1, 1, '答')
@@ -134,7 +139,7 @@ describe('MessageToolsService (real composition)', () => {
 
   it('restore keeps a provider-refused draft out of the model surface', async () => {
     const { ctx, service } = await boot()
-    ctx.sessions.create(SESSION, { meta: {} })
+    await createLiveSession(ctx, SESSION, { meta: {} })
     const first = appendUser(ctx, 'Show the handling of a refused response.')
     ctx.sessions.get(SESSION)!.append('assistant/attempt', {
       turn: 1,
@@ -168,7 +173,7 @@ describe('MessageToolsService (real composition)', () => {
 
   it('restore rejects a message still on the surface', async () => {
     const { ctx, service } = await boot()
-    ctx.sessions.create(SESSION, { meta: {} })
+    await createLiveSession(ctx, SESSION, { meta: {} })
     const only = appendUser(ctx, 'only')
     expect(await service.restore({ sessionId: SessionId('nope'), targetSeq: only }))
       .toEqual({ ok: false, error: { code: 'session-not-found' } })
@@ -179,7 +184,7 @@ describe('MessageToolsService (real composition)', () => {
   it('edit replaces in place and triggers regeneration through agent.followup', async () => {
     const followup = vi.fn()
     const { ctx, service } = await boot({ followup })
-    ctx.sessions.create(SESSION, { meta: {} })
+    await createLiveSession(ctx, SESSION, { meta: {} })
     const target = appendUser(ctx, '原文')
     appendAssistant(ctx, 1, 1, '答')
 
@@ -195,7 +200,7 @@ describe('MessageToolsService (real composition)', () => {
 
   it('edit reports triggered:false without a live agent and rejects blank text', async () => {
     const { ctx, service } = await boot()
-    ctx.sessions.create(SESSION, { meta: {} })
+    await createLiveSession(ctx, SESSION, { meta: {} })
     const target = appendUser(ctx, '原文')
     expect(await service.edit({ sessionId: SESSION, targetSeq: target, text: '  ' }))
       .toEqual({ ok: false, error: { code: 'empty-text' } })
@@ -207,7 +212,7 @@ describe('MessageToolsService (real composition)', () => {
 
   it('editModel restores each historical message\'s own provider, model and effort without writing events', async () => {
     const { ctx, service } = await boot()
-    ctx.sessions.create(SESSION, { meta: {} })
+    await createLiveSession(ctx, SESSION, { meta: {} })
     const first = appendUser(ctx, 'first')
     appendStep(ctx, 1, { provider: 'moonshot', model: 'k3', effort: 'high' })
     const second = appendUser(ctx, 'second')
@@ -223,7 +228,7 @@ describe('MessageToolsService (real composition)', () => {
 
   it('editModel reads the containing step in the host\'s real event order, not a later step', async () => {
     const { ctx, service } = await boot()
-    ctx.sessions.create(SESSION, { meta: {} })
+    await createLiveSession(ctx, SESSION, { meta: {} })
     const session = ctx.sessions.get(SESSION)!
     session.append('turn/start', { turn: 1 })
     session.append('step/start', { turn: 1, step: 1 })
@@ -243,7 +248,7 @@ describe('MessageToolsService (real composition)', () => {
 
   it('editModel restores a failed single step whose request header follows the user message', async () => {
     const { ctx, service } = await boot()
-    ctx.sessions.create(SESSION, { meta: {} })
+    await createLiveSession(ctx, SESSION, { meta: {} })
     const session = ctx.sessions.get(SESSION)!
     session.append('turn/start', { turn: 1 })
     session.append('step/start', { turn: 1, step: 1 })
@@ -258,7 +263,7 @@ describe('MessageToolsService (real composition)', () => {
 
   it('editModel reuses a matching unchanged header on a later turn', async () => {
     const { ctx, service } = await boot()
-    ctx.sessions.create(SESSION, { meta: {} })
+    await createLiveSession(ctx, SESSION, { meta: {} })
     appendUser(ctx, 'first')
     appendStep(ctx, 1, { provider: 'moonshot', model: 'k3', effort: 'high' })
     const second = appendUser(ctx, 'second')
@@ -270,7 +275,7 @@ describe('MessageToolsService (real composition)', () => {
 
   it('editModel accepts a recorded request header even when its step produced no assistant message', async () => {
     const { ctx, service } = await boot()
-    ctx.sessions.create(SESSION, { meta: {} })
+    await createLiveSession(ctx, SESSION, { meta: {} })
     const target = appendUser(ctx, 'failed attempt')
     appendStep(ctx, 1, { provider: 'deepseek', model: 'v4', effort: 'low' }, { assistant: false })
 
@@ -280,7 +285,7 @@ describe('MessageToolsService (real composition)', () => {
 
   it('editModel returns null without native step evidence or for a target outside the live surface', async () => {
     const { ctx, service } = await boot()
-    ctx.sessions.create(SESSION, { meta: {} })
+    await createLiveSession(ctx, SESSION, { meta: {} })
     const external = appendUser(ctx, 'external CLI coordinator')
     const session = ctx.sessions.get(SESSION)!
     session.append('turn/start', { turn: 1 })

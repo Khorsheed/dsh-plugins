@@ -9,11 +9,15 @@ import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import CommandRuntime from '@deepseek-ai/dsh-commands'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
-import SessionStore, { SESSION_FORMAT_VERSION, SessionId } from '@deepseek-ai/dsh-session'
+import { SESSION_FORMAT_VERSION, SessionId } from '@deepseek-ai/dsh-session'
 import type { SubagentActivationSpec, SubagentResult, SubagentRun, SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
 import * as localAgent from '@khorsheed/dsh-local-agent'
 import { LOCAL_AGENT_SERVICE, RUN_PROGRESS_HEARTBEAT_MS } from '@khorsheed/dsh-local-agent'
 import type { LocalAgentDelegationIntent, LocalAgentExecutionRequest, LocalAgentMemberCreate, LocalAgentRunProgress } from '@khorsheed/dsh-local-agent'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 const PROVIDER = 'fake-cli'
 const PARENT = 'parent-1'
@@ -93,6 +97,7 @@ interface FacadeHarness {
 async function mountFacade(homesRoot = mkdtempSync(join(tmpdir(), 'facade-homes-'))): Promise<FacadeHarness> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(CommandRuntime)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
@@ -282,7 +287,7 @@ describe('LocalAgentRegistry delegation facade', () => {
       parentSessionId: PARENT,
       cliSessionId: 'cli-42',
     })
-    h.ctx.sessions.create(SessionId('child-1'))
+    await createLiveSession(h.ctx, SessionId('child-1'))
 
     await runMember(h.registry, 'child-1')
 
@@ -439,7 +444,7 @@ describe('LocalAgentRegistry delegation facade', () => {
       h.registry.recordDelegation({
         childSessionId: 'child-1', provider: PROVIDER, parentSessionId: PARENT, cliSessionId: 'cli-42',
       })
-      h.ctx.sessions.create(SessionId('child-1'))
+      await createLiveSession(h.ctx, SessionId('child-1'))
       h.setStartHandler(() => {
         // Models a rejection before provider.start (e.g. capability check):
         // the intent was staged but never consumed.
@@ -710,7 +715,7 @@ describe('LocalAgentRegistry delegation facade', () => {
       h.registry.recordDelegation({
         childSessionId: 'child-1', provider: PROVIDER, parentSessionId: PARENT, cliSessionId: 'cli-42',
       })
-      h.ctx.sessions.create(SessionId('child-1'))
+      await createLiveSession(h.ctx, SessionId('child-1'))
 
       await runMember(h.registry, 'child-1', { reattach: false })
 

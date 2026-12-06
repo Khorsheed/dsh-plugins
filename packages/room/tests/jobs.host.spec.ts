@@ -7,13 +7,17 @@ import { appendRoomEvent } from '../src/append.ts'
 import { roomEvents } from '../src/records.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import type { SubagentResult, SubagentRun } from '@deepseek-ai/dsh-subagent'
 import RoomService from '../src/index.ts'
 import { resolveTaskRef } from '../src/jobs.ts'
 import { MERGED_BACKLOG_TEXT, RESTART_STOPPED_TEXT, SUPERSEDED_BACKLOG_TEXT } from '../src/dispatch.ts'
 import { createRoom } from './promote.ts'
 import { withRunEntry } from './run-entry-shim.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -30,7 +34,7 @@ async function boot(taskAnswer?: { answer: string; probability: number }) {
   ctx.provide('agents', {
     get: () => agent,
     create: vi.fn(async (request: { sessionId: SessionId; meta?: Record<string, unknown> }) => {
-      const session = ctx.sessions.create(request.sessionId, { meta: request.meta ?? {} })
+      const session = (await createLiveSession(ctx, request.sessionId, { meta: request.meta ?? {} }))
       return { agent: { id: session.id, session }, dispose: async () => {} }
     }),
   } as never)
@@ -59,6 +63,7 @@ async function boot(taskAnswer?: { answer: string; probability: number }) {
   const stub = withRunEntry(facade, ctx)
   ctx.provide('localAgent', stub as never)
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(RoomService)
   const service = ctx.get('room') as RoomService
   const sessionId = await createRoom(ctx, service)

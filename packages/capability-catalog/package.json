@@ -60,9 +60,9 @@
       "platform": "web"
     },
     "compat": {
-      "minHost": "0.2.3-alpha.3",
-      "notes": "React 19 and this member set require host 0.2.3-alpha.3. Older hosts retain the legacy MCP connector. On 0.2.2-rc.2, enabled unfiltered servers use the official manager; per-tool filtering retains the legacy bridge and its text-only limitation.",
-      "verifiedHost": "0.2.3-alpha.3"
+      "minHost": "0.2.3-alpha.4",
+      "notes": "React 19 and this member set require host 0.2.3-alpha.4. Older hosts retain the legacy MCP connector. On 0.2.2-rc.2, enabled unfiltered servers use the official manager; per-tool filtering retains the legacy bridge and its text-only limitation.",
+      "verifiedHost": "0.2.3-alpha.4"
     },
     "runtimeDependencies": [
       "js-yaml"
@@ -78,7 +78,7 @@
   },
   "license": "MIT",
   "engines": {
-    "dsh": ">=0.2.3-alpha.3 <0.3.0-0"
+    "dsh": ">=0.2.3-alpha.4 <0.3.0-0"
   },
   "dependencies": {
     "@deepseek-ai/dsh-agent-preset-registry": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1",

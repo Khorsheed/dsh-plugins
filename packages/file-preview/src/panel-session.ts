@@ -9,9 +9,12 @@
  * keep the older ordinary-session lookup.
  */
 import type { Context } from '@deepseek-ai/cordis'
-import { Session } from '@deepseek-ai/dsh-session'
+import { checkSessionLog, type Session as SessionInterface } from '@deepseek-ai/dsh-session'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-session-query'
+import { ArraySessionData } from '@deepseek-ai/dsh-session-data'
+import { Session as SessionClass } from '@deepseek-ai/dsh-session-store'
+
 
 /**
  * Resolve the session a panel call names.
@@ -20,15 +23,16 @@ import type {} from '@deepseek-ai/dsh-session-query'
  * @returns the session.
  * @throws the host lookup's refusal, or when no session has that id.
  */
-export async function panelSession(ctx: Context, sessionId: SessionId): Promise<Session> {
+export async function panelSession(ctx: Context, sessionId: SessionId): Promise<SessionInterface> {
   const attached = ctx.get('sessions')?.get(sessionId)
   if (attached !== undefined) return attached
   const query = ctx.get('sessionQuery')
   if (query !== undefined) {
     using observation = await query.observeSession(sessionId, { projectionMode: 'none' })
-    return Session.create(sessionId, observation.events, observation.header, observation.inheritedEventCount)
+    const data = new ArraySessionData(checkSessionLog(sessionId, observation.header, observation.events, observation.inheritedEventCount, 'snapshot'))
+    return SessionClass.fromData(data, { mode: 'create' })
   }
-  const resolved = await ctx.get('typert')?.lookups.get('session')?.resolve(sessionId) as Session | undefined
+  const resolved = await ctx.get('typert')?.lookups.get('session')?.resolve(sessionId) as SessionInterface | undefined
   if (resolved === undefined) throw new Error(`session "${sessionId}" not found`)
   return resolved
 }

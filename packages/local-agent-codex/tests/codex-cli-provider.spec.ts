@@ -13,6 +13,8 @@ import { fakeSessionPersistence } from './fake-persistence.ts'
 import { expectValidReleasedLog } from './expect-valid-log.ts'
 import { MIRROR_INTERRUPTED_TOOL_RESULT } from '@khorsheed/dsh-local-agent'
 import { appendCodexTranscriptLine, CodexStreamParser, parseCodexJsonStream, CodexCliProvider, startCodexCliRun } from '../src/codex-cli-provider.ts'
+import { createSession, createSessionStoreFixture } from '../../../build/session-test.ts'
+
 
 /** The NDJSON event stream a real `codex exec --json` emits for one run. */
 const jsonStream = [
@@ -179,7 +181,7 @@ describe('codex json stream parsing', () => {
     expect(parser.lines[0]).toMatchObject({ kind: 'text', generation: { startedAt: 200, endedAt: 500 } })
     expect(parser.lines[1]).toMatchObject({ kind: 'tool', generation: { startedAt: 500, endedAt: 1000 } })
 
-    const child = Session.create(SessionId('child-codex-model-stream'))
+    const child = createSession(SessionId('child-codex-model-stream'))
     child.append('turn/start', { turn: 1 })
     appendCodexTranscriptLine(child, 1, 1, parser.lines[1]!, undefined)
     expect(child.snapshotEvents().find(event => event.type === 'assistant/message')?.data.stream).toEqual([
@@ -205,7 +207,7 @@ describe('codex json stream parsing', () => {
 
 describe('codex transcript fold (released-log contract)', () => {
   it('a tool line folds the native lifecycle in one step — advertisement, call, result', () => {
-    const child = Session.create(SessionId('child-fold-tool'))
+    const child = createSession(SessionId('child-fold-tool'))
     child.append('turn/start', { turn: 1 })
     appendCodexTranscriptLine(child, 1, 1, { kind: 'tool', id: 'call-1', name: 'Bash', args: 'ls -la', result: 'a.txt', timing: { startedAt: 1000, endedAt: 1450, source: 'observed' } }, undefined)
     expect(child.snapshotEvents().map(event => event.type)).toEqual([
@@ -234,7 +236,7 @@ describe('codex transcript fold (released-log contract)', () => {
   })
 
   it('a tool line whose result never arrived folds the synthesized interrupted result', () => {
-    const child = Session.create(SessionId('child-fold-interrupted'))
+    const child = createSession(SessionId('child-fold-interrupted'))
     child.append('turn/start', { turn: 1 })
     appendCodexTranscriptLine(child, 1, 1, { kind: 'tool', id: 'call-2', name: 'WebSearch' }, undefined)
     const result = child.snapshotEvents().find(event => event.type === 'tool/result')!
@@ -252,7 +254,7 @@ describe('codex transcript fold (released-log contract)', () => {
 
 describe('codex-cli-provider run settlement', () => {
   it('settles completed, closes the turn, and appends the response with usage', async () => {
-    const child = Session.create(SessionId('child-run-1'))
+    const child = createSession(SessionId('child-run-1'))
     const ctx = new Context()
     const persistence = fakeSessionPersistence()
     const append = persistence.append
@@ -322,7 +324,7 @@ describe('codex-cli-provider run settlement', () => {
     // to the core's syncChildSession, which writes through the core's cached
     // per-child write handle. The stub emulates that flow against the fake so
     // the landing content stays assertable.
-    const child = Session.create(SessionId('child-sync-codex'))
+    const child = createSession(SessionId('child-sync-codex'))
     const ctx = new Context()
     const persistence = fakeSessionPersistence()
     ctx.provide('sessionPersistence', persistence)
@@ -383,7 +385,7 @@ describe('codex-cli-provider run settlement', () => {
   })
 
   it('mirrors the NDJSON stream live during the run and settles without duplicates', async () => {
-    const child = Session.create(SessionId('child-live-codex'))
+    const child = createSession(SessionId('child-live-codex'))
     const ctx = new Context()
     const persistence = fakeSessionPersistence()
     const append = persistence.append
@@ -507,7 +509,7 @@ describe('codex-cli-provider run settlement', () => {
 
   it('settles error and closes the turn with an error reason', async () => {
     const done = Promise.resolve({ exitCode: 1, signal: null })
-    const child = Session.create(SessionId('child-run-error'))
+    const child = createSession(SessionId('child-run-error'))
     const handle: SubprocessHandle = {
       pid: 4243,
       stdin: undefined,
@@ -600,7 +602,7 @@ describe('codex-cli-provider run settlement', () => {
 
   it('settles error when the CLI exits 0 with an empty stream (silent failure, not success)', async () => {
     const done = Promise.resolve({ exitCode: 0, signal: null })
-    const child = Session.create(SessionId('child-empty-codex'))
+    const child = createSession(SessionId('child-empty-codex'))
     const ctx = new Context()
     const persistence = fakeSessionPersistence()
     const append = persistence.append
@@ -651,18 +653,13 @@ describe('codex-cli-provider child session record', () => {
     const ctx = new Context()
     interface CreatedRecord {
       id: SessionId
-      meta: { cwd?: string; parentSession?: SessionId; origin?: string; delegationDepth?: number }
+      header: Session['header']
       session: Session
     }
     const created: CreatedRecord[] = []
-    ctx.provide('sessions', {
-      get: () => undefined,
-      create: (id: SessionId, options: { meta?: CreatedRecord['meta'] }) => {
-        const session = Session.create(id)
-        created.push({ id, meta: options.meta ?? {}, session })
-        return session
-      },
-    } as never)
+    ctx.provide('sessions', createSessionStoreFixture({
+      onCreate: session => { created.push({ id: session.id, header: session.header, session }) },
+    }))
     ctx.provide('localAgent', {
       homeDir: () => '/tmp/codex-home',
       get: () => ({ displayName: 'Codex' }),
@@ -680,7 +677,7 @@ describe('codex-cli-provider child session record', () => {
     // A real parent Session: the provider appends the parent-side
     // subagent/catalog discovery row to it — the row the official runtime
     // only appends for in-process children (run.localAgent).
-    const parent = Session.create(SessionId('parent-1'), [], {
+    const parent = createSession(SessionId('parent-1'), [], {
       id: SessionId('parent-1'),
       version: SESSION_FORMAT_VERSION,
       createdAt: 1,
@@ -697,7 +694,7 @@ describe('codex-cli-provider child session record', () => {
 
     await expect(provider.start(request)).rejects.toThrow(/not spawned/)
     expect(created).toHaveLength(1)
-    expect(created[0]!.meta).toEqual({
+    expect(created[0]!.header).toMatchObject({
       cwd: '/tmp',
       parentSession: SessionId('parent-1'),
       origin: 'subagent',
@@ -722,7 +719,7 @@ describe('codex-cli-provider child session record', () => {
 describe('codex-cli-provider resume round', () => {
   it('spawns codex exec --json resume <thread_id> into the existing child session with the next turn', async () => {
     const ctx = new Context()
-    const child = Session.create(SessionId('child-run-1'))
+    const child = createSession(SessionId('child-run-1'))
     child.append('subagent/descriptor', {
       version: 2, mode: 'one-shot', provider: 'codex-local', label: 'Codex: 建个文件',
     })
@@ -788,7 +785,7 @@ describe('codex-cli-provider resume round', () => {
 
   it('fails loud when the resume target child session is not live', async () => {
     const ctx = new Context()
-    ctx.provide('sessions', { get: () => undefined } as never)
+    ctx.provide('sessions', createSessionStoreFixture())
     ctx.provide('localAgent', {
       homeDir: () => '/tmp/codex-home',
       takeDelegationIntent: () => ({
@@ -818,7 +815,7 @@ describe('codex-cli-provider resume round', () => {
 describe('codex-cli-provider resume lock', () => {
   it('rejects a concurrent second resume of the same child with no CLI spawn', async () => {
     const ctx = new Context()
-    const child = Session.create(SessionId('child-run-1'))
+    const child = createSession(SessionId('child-run-1'))
     child.append('subagent/descriptor', {
       version: 2, mode: 'one-shot', provider: 'codex-local', label: 'Codex: 建个文件',
     })
@@ -984,7 +981,7 @@ describe('codex-cli-provider abort path', () => {
   }
 
   it('settles the result immediately on abort and mirrors the partial NDJSON after the kill', async () => {
-    const child = Session.create(SessionId('child-abort-codex'))
+    const child = createSession(SessionId('child-abort-codex'))
     const ctx = new Context()
     const persistence = fakeSessionPersistence()
     const append = persistence.append
@@ -1061,7 +1058,7 @@ describe('codex-cli-provider abort path', () => {
 
   it('a killed run\'s late-recovered rollout usage is dropped when its carrier already mirrored (host 0.1.5)', async () => {
     const home = homeWithRollout('t-abort')
-    const child = Session.create(SessionId('child-abort-rollout'))
+    const child = createSession(SessionId('child-abort-rollout'))
     const ctx = new Context()
     const persistence = fakeSessionPersistence()
     const append = persistence.append
@@ -1111,7 +1108,7 @@ describe('codex-cli-provider abort path', () => {
 
   it('reaches the same usage via the time window when a kill truncated the stream before thread.started', async () => {
     const home = homeWithRollout('t-window')
-    const child = Session.create(SessionId('child-abort-window'))
+    const child = createSession(SessionId('child-abort-window'))
     const ctx = new Context()
     const persistence = fakeSessionPersistence()
     const append = persistence.append
@@ -1247,14 +1244,11 @@ describe('codex-cli-provider observed model and cwd', () => {
     const records = vi.fn()
     const settled = vi.fn()
     const spawnSpecs: { argv: readonly string[]; cwd: string }[] = []
-    const liveChild = Session.create(SessionId('child-1'))
+    const liveChild = createSession(SessionId('child-1'))
     liveChild.append('subagent/descriptor', { version: 2, mode: 'one-shot', provider: 'codex-local', label: '任务' })
     liveChild.append('turn/start', { turn: 1 })
     liveChild.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
-    ctx.provide('sessions', {
-      create: (id: SessionId) => Session.create(id),
-      get: (id: SessionId) => (id === SessionId('child-1') ? liveChild : undefined),
-    } as never)
+    ctx.provide('sessions', createSessionStoreFixture(id => id === SessionId('child-1') ? liveChild : undefined))
     ctx.provide('localAgent', {
       homeDir: () => homeDir,
       get: () => ({ displayName: 'Codex' }),

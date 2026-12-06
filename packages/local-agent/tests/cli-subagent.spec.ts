@@ -19,7 +19,7 @@ import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import CommandRuntime from '@deepseek-ai/dsh-commands'
 import type { TokenUsage } from '@deepseek-ai/dsh-llm'
-import SessionStore, { KNOWN_SESSION_EVENT_TYPES, Session, SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
+import { KNOWN_SESSION_EVENT_TYPES, Session, SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SessionQueryEngine from '@deepseek-ai/dsh-session-query'
@@ -30,6 +30,10 @@ import * as localAgent from '../src/index.ts'
 import { LOCAL_AGENT_SERVICE, cliSubagentSessionId, establishSubagentCatalogChild, openCliSubagent } from '../src/index.ts'
 import type { CliSubagentHandle, LocalAgentDelegationIntent, LocalAgentExecutionEndEvent, LocalAgentExecutionStartEvent } from '../src/index.ts'
 import { appendMirrorStep, closeMirrorTurn, openMirrorTurn } from '../src/mirror-step.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 const PROVIDER = 'fake-cli'
 const PARENT = 'room-parent'
@@ -63,6 +67,7 @@ afterEach(async () => {
 async function mount(dirs: { root?: string; homes?: string } = {}): Promise<Harness & { dispose(): Promise<void>; root: string }> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(CommandRuntime)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
@@ -106,7 +111,7 @@ async function mount(dirs: { root?: string; homes?: string } = {}): Promise<Harn
     const childSessionId = intent.kind === 'resume' ? intent.childSessionId : intent.childSessionId!
     return registry.withMemberConfigurationRound({ childSessionId, provider: PROVIDER, parentSessionId: PARENT, cwd: '/home/user/work' }, async () => {
       const child = ctx.sessions.get(SessionId(childSessionId))
-        ?? ctx.sessions.create(SessionId(childSessionId), { meta: { cwd: '/home/user/work', parentSession: SessionId(PARENT), origin: 'subagent', delegationDepth: 1 } } as never)
+        ?? (await createLiveSession(ctx, SessionId(childSessionId), { meta: { cwd: '/home/user/work', parentSession: SessionId(PARENT), origin: 'subagent', delegationDepth: 1 } } as never))
       if (intent.kind === 'fresh') child.append('subagent/descriptor', { version: 1, mode: 'one-shot', provider: PROVIDER, label: 'Fake' } as never)
       const turn = localAgentEvents(child).filter(event => event.type === 'turn/start').length + 1
       const result = (async () => {
@@ -345,8 +350,9 @@ describe('CLI subagents as grandchild sessions (M2)', () => {
   it('a failed first start retried with a recreated child keeps one catalog row', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
-    const room = ctx.sessions.create(SessionId('room'))
-    const first = ctx.sessions.create(SessionId('member'))
+    await ctx.plugin(PersistedSessionDataService)
+    const room = (await createLiveSession(ctx, SessionId('room')))
+    const first = (await createLiveSession(ctx, SessionId('member')))
     establishSubagentCatalogChild(room, first.header, 'Kimi Code: kimi')
     const retry = { ...first.header, createdAt: first.header.createdAt + 1 }
     establishSubagentCatalogChild(room, retry, 'Kimi Code: kimi')
@@ -361,13 +367,14 @@ describe('CLI subagents as grandchild sessions (M2)', () => {
     // the module degrades to in-memory writes (nothing to persist through).
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(PersistedSessionDataService)
     ctx.provide('workingDirectory', { ensure: async () => '/home/user/work' } as never)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(SubagentRuntime)
     await ctx.plugin(SessionQueryEngine)
-    const room = ctx.sessions.create(SessionId('room'), { meta: { cwd: '/home/user/work' } } as never)
-    const member = ctx.sessions.create(SessionId('member'), { meta: { cwd: '/home/user/work', parentSession: room.id, origin: 'subagent', delegationDepth: 1 } } as never)
+    const room = (await createLiveSession(ctx, SessionId('room'), { meta: { cwd: '/home/user/work' } } as never))
+    const member = (await createLiveSession(ctx, SessionId('member'), { meta: { cwd: '/home/user/work', parentSession: room.id, origin: 'subagent', delegationDepth: 1 } } as never))
     member.append('subagent/descriptor', { version: 3, mode: 'one-shot', provider: PROVIDER, label: 'Fake' } as never)
     establishSubagentCatalogChild(room, member.header, 'Fake')
     const handle = await openCliSubagent(ctx, member, { provider: PROVIDER, key: 'agent-0', name: 'explore', description: '看文件' })

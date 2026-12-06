@@ -21,6 +21,8 @@ import { DshCliProvider } from '../src/dsh-cli-provider.ts'
 import { DshLiveDriver } from '../src/live-driver.ts'
 import { DSH_INTERRUPTED_TOOL_RESULT } from '../src/session-mirror.ts'
 import { expectValidReleasedLog } from './expect-valid-log.ts'
+import { createSession, createSessionStoreFixture } from '../../../build/session-test.ts'
+
 
 /** One scripted turn: the events to push and the closing idle reason. */
 interface FakeTurn {
@@ -299,13 +301,10 @@ function mount(options: {
     },
   })
   ctx.provide('credentials', { resolve: async () => ({ value: options.credential?.() ?? 'sk-test', source: 'env' }) })
-  ctx.provide('sessions', {
-    create: (id: string) => Session.create(SessionId(id)),
-    // strictPersistence: any session reads as live, like the production
-    // wiring — the mirror must persist through the core sync, never the
-    // one-shot handle flow below.
-    get: options.strictPersistence === true ? () => ({}) : () => undefined,
-  })
+  // strictPersistence: any session reads as live, like the production
+  // wiring — the mirror must persist through the core sync, never the
+  // one-shot handle flow below.
+  ctx.provide('sessions', createSessionStoreFixture(options.strictPersistence === true ? () => ({}) as Session : undefined))
   if (options.strictPersistence === true) {
     // The production coordinator's contiguous-seq contract: a redundant
     // full-list append always fails. With the child live, the mirror must
@@ -362,7 +361,7 @@ describe('dsh live driver rounds', () => {
         return () => { handlers.delete(executionId) }
       },
     })
-    const child = Session.create(SessionId('child-steer'))
+    const child = createSession(SessionId('child-steer'))
     const fake = new FakeServeChild({ turn: () => ({ reason: null }) })
     m.queueChild(fake)
     const run = await m.driver.startRound(request() as never, roundSpec(m, child, { executionId: 'exec-steer' }))
@@ -386,7 +385,7 @@ describe('dsh live driver rounds', () => {
 
   it('flushes the final turn boundary before reporting a settled result', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-final-durability'))
+    const child = createSession(SessionId('child-final-durability'))
     let durable: ReturnType<Session['snapshotEvents']> = []
     Object.assign(m.ctx.sessions, { get: () => child })
     Object.assign(m.ctx.localAgent, {
@@ -410,7 +409,7 @@ describe('dsh live driver rounds', () => {
     const m = mount()
     const liveStreams = new LocalAgentStreams()
     Object.assign(m.ctx.localAgent, { liveStreams })
-    const child = Session.create(SessionId('child-dsh-stream'))
+    const child = createSession(SessionId('child-dsh-stream'))
     const fake = new FakeServeChild({ turn: () => ({ reason: null }) })
     m.queueChild(fake)
     const controller = new AbortController()
@@ -447,7 +446,7 @@ describe('dsh live driver rounds', () => {
     // sub-dsh's step crossed open with an advertised call started and a second
     // one never started, and no step/end ever arrives.
     const m = mount()
-    const child = Session.create(SessionId('child-dsh-interrupted-tail'))
+    const child = createSession(SessionId('child-dsh-interrupted-tail'))
     const fake = new FakeServeChild({ turn: () => ({ reason: null }) })
     m.queueChild(fake)
     const controller = new AbortController()
@@ -483,7 +482,7 @@ describe('dsh live driver rounds', () => {
 
   it('spawns the resident serve process, drives a fresh turn, and mirrors events live', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-live-1'))
+    const child = createSession(SessionId('child-live-1'))
     m.queueChild(new FakeServeChild({ turn: () => ({ events: answerEvents(1, '建个文件', '第一条回复') }) }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     const result = await run.result
@@ -519,7 +518,7 @@ describe('dsh live driver rounds', () => {
 
   it('keeps native reasoning in the member transcript while returning only the answer', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-reasoning-answer'))
+    const child = createSession(SessionId('child-reasoning-answer'))
     const events = answerEvents(1, 'Short answer', 'Visible answer')
     const assistant = events.find(event => event.type === 'assistant/message')!
     const data = assistant.data as { message: { content: unknown[] } }
@@ -538,7 +537,7 @@ describe('dsh live driver rounds', () => {
     // registry's observation channel — the gap that left prod's live-driven
     // delegations without observedModel.
     const m = mount()
-    const child = Session.create(SessionId('child-live-obs'))
+    const child = createSession(SessionId('child-live-obs'))
     m.queueChild(new FakeServeChild({
       turn: () => {
         // The serve side flushed its session log before the idle
@@ -584,7 +583,7 @@ describe('dsh live driver rounds', () => {
 
   it('a settled round whose session log named no model still reports, with the observation absent', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-live-no-obs'))
+    const child = createSession(SessionId('child-live-no-obs'))
     m.queueChild(new FakeServeChild({ turn: () => ({ events: answerEvents(1, '建个文件', '第一条回复') }) }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     expect((await run.result).stopReason).toBe('completed')
@@ -596,7 +595,7 @@ describe('dsh live driver rounds', () => {
 
   it('keeps the parent turn/start ahead of events even when the ack and events arrive in one chunk', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-live-1b'))
+    const child = createSession(SessionId('child-live-1b'))
     m.queueChild(new FakeServeChild({
       batchWithAck: true,
       turn: () => ({ events: answerEvents(1, '建个文件', '同块回复') }),
@@ -613,7 +612,7 @@ describe('dsh live driver rounds', () => {
 
   it('reuses the resident runtime for the resume round (one process, two turns)', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-live-2'))
+    const child = createSession(SessionId('child-live-2'))
     m.queueChild(new FakeServeChild({
       turn: params => ({
         events: answerEvents(params['resume'] === true ? 2 : 1, 'task', params['resume'] === true ? '第二条' : '第一条'),
@@ -635,7 +634,7 @@ describe('dsh live driver rounds', () => {
 
   it('cancels via a runtime interrupt — the process survives and stays reusable', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-live-3'))
+    const child = createSession(SessionId('child-live-3'))
     // The turn never closes on its own; the interrupt is what settles the wait.
     const fake = new FakeServeChild({ turn: () => ({ events: [{ type: 'turn/start', data: { turn: 1 } }], reason: null }) })
     m.queueChild(fake)
@@ -659,7 +658,7 @@ describe('dsh live driver rounds', () => {
 
   it('preserves a native SERVER failure through settlement', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-live-4-SERVER'))
+    const child = createSession(SessionId('child-live-4-SERVER'))
     const error = { code: 'SERVER', message: 'provider down' }
     m.queueChild(new FakeServeChild({
       turn: () => ({ events: answerEvents(1, 't', ''), reason: { kind: 'error', error } }),
@@ -673,7 +672,7 @@ describe('dsh live driver rounds', () => {
 
   it('settles CONTENT_REFUSED as refusal without returning the refused draft', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-live-4-CONTENT_REFUSED'))
+    const child = createSession(SessionId('child-live-4-CONTENT_REFUSED'))
     const error = { code: 'CONTENT_REFUSED', message: 'DeepSeek refused to answer under its content safety review' }
     m.queueChild(new FakeServeChild({
       turn: () => ({ events: answerEvents(1, 't', 'refused draft'), reason: { kind: 'error', error } }),
@@ -694,7 +693,7 @@ describe('dsh live driver rounds', () => {
       ...answerEvents(1, 't', 'hello'),
     ] as Partial<SessionEvent>[]
     const off = mount()
-    const offChild = Session.create(SessionId('child-live-5a'))
+    const offChild = createSession(SessionId('child-live-5a'))
     off.queueChild(new FakeServeChild({ turn: () => ({ events }) }))
     const offRun = await off.driver.startRound(request() as never, roundSpec(off, offChild))
     await offRun.result
@@ -702,7 +701,7 @@ describe('dsh live driver rounds', () => {
     await off.driver.disposeAll()
 
     const on = mount({ config: { liveMirrorGranularity: 'token' } })
-    const onChild = Session.create(SessionId('child-live-5b'))
+    const onChild = createSession(SessionId('child-live-5b'))
     on.queueChild(new FakeServeChild({ turn: () => ({ events }) }))
     const onRun = await on.driver.startRound(request() as never, roundSpec(on, onChild))
     await onRun.result
@@ -716,7 +715,7 @@ describe('dsh live driver rounds', () => {
 describe('dsh live driver lifecycle', () => {
   it('reclaims the runtime after the idle timeout (wire shutdown, no SIGTERM when it cooperates)', async () => {
     const m = mount({ config: { liveIdleMs: 30 } })
-    const child = Session.create(SessionId('child-live-6'))
+    const child = createSession(SessionId('child-live-6'))
     const fake = new FakeServeChild({ turn: () => ({ events: answerEvents(1, 't', 'done') }) })
     m.queueChild(fake)
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -728,7 +727,7 @@ describe('dsh live driver lifecycle', () => {
 
   it('terminates a runtime that ignores the shutdown request', async () => {
     const m = mount({ config: { liveIdleMs: 30 } })
-    const child = Session.create(SessionId('child-live-7'))
+    const child = createSession(SessionId('child-live-7'))
     const fake = new FakeServeChild({ turn: () => ({ events: answerEvents(1, 't', 'done') }), silent: ['shutdown'] })
     m.queueChild(fake)
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -739,7 +738,7 @@ describe('dsh live driver lifecycle', () => {
 
   it('re-spawns and resumes after a mid-life crash (the session id survives on disk)', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-live-8'))
+    const child = createSession(SessionId('child-live-8'))
     const first = new FakeServeChild({ turn: () => ({ events: answerEvents(1, 't', '第一条') }) })
     m.queueChild(first)
     const firstRun = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -758,7 +757,7 @@ describe('dsh live driver lifecycle', () => {
 
   it('settles the round error when the runtime dies mid-turn', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-live-9'))
+    const child = createSession(SessionId('child-live-9'))
     m.queueChild(new FakeServeChild({ crashAfterTurnStart: true }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     expect((await run.result).stopReason).toBe('error')
@@ -767,7 +766,7 @@ describe('dsh live driver lifecycle', () => {
 
   it('reclaims the runtime when the turn accept fails', async () => {
     const m = mount({ timeouts: { initializeMs: 1_000, requestMs: 30, convergeMs: 30 } })
-    const child = Session.create(SessionId('child-live-10'))
+    const child = createSession(SessionId('child-live-10'))
     const fake = new FakeServeChild({ silent: ['turn/start'] })
     m.queueChild(fake)
     await expect(m.driver.startRound(request() as never, roundSpec(m, child))).rejects.toThrow('timed out')
@@ -780,8 +779,8 @@ describe('dsh live driver lifecycle', () => {
 
   it('disposeAll reclaims every runtime (no zombies on profile restart)', async () => {
     const m = mount()
-    const first = Session.create(SessionId('child-live-11a'))
-    const second = Session.create(SessionId('child-live-11b'))
+    const first = createSession(SessionId('child-live-11a'))
+    const second = createSession(SessionId('child-live-11b'))
     m.queueChild(new FakeServeChild({ turn: () => ({ events: answerEvents(1, 't', 'a') }) }))
     m.queueChild(new FakeServeChild({ turn: () => ({ events: answerEvents(1, 't', 'b') }) }))
     const runA = await m.driver.startRound(request() as never, roundSpec(m, first))
@@ -836,7 +835,7 @@ describe('dsh-cli-provider live dispatch', () => {
 describe('B1: cancel in the slow spawn/handshake/accept windows', () => {
   it('cancel during the handshake window settles aborted fast, reclaims the half-spawn, and does not trip the breaker', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-b1-1'))
+    const child = createSession(SessionId('child-b1-1'))
     // The serve process boots but never answers initialize (slow cold boot).
     const fake = new FakeServeChild({ silent: ['initialize'] })
     m.queueChild(fake)
@@ -863,7 +862,7 @@ describe('B1: cancel in the slow spawn/handshake/accept windows', () => {
 
   it('cancel during the accept window interrupts (the turn may exist sub-side) and settles aborted', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-b1-2'))
+    const child = createSession(SessionId('child-b1-2'))
     // Handshake answers; turn/start never does (a wedged accept).
     const fake = new FakeServeChild({ silent: ['turn/start'] })
     m.queueChild(fake)
@@ -885,7 +884,7 @@ describe('B1: cancel in the slow spawn/handshake/accept windows', () => {
 describe('B2: stop-then-rephrase never mis-settles the next round', () => {
   it('a cancelled round’s late unwind idle (and events) are tagged out of the resumed round', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-b2'))
+    const child = createSession(SessionId('child-b2'))
     child.append('turn/start', { turn: 1 })
     // Round 1's turn never closes on its own; the test drives the unwind by hand.
     const fake = new FakeServeChild({ turn: () => ({ events: [], reason: null }) })
@@ -918,7 +917,7 @@ describe('B2: stop-then-rephrase never mis-settles the next round', () => {
 describe('follow-up hardening (S1–S6)', () => {
   it('S3: malformed and shapeless notifications degrade to warns, the round still completes', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-s3'))
+    const child = createSession(SessionId('child-s3'))
     const fake = new FakeServeChild({
       turn: params => ({ events: answerEvents(params['turn'] as number, 't', '扛住') }),
     })
@@ -937,7 +936,7 @@ describe('follow-up hardening (S1–S6)', () => {
 
   it('S4: a multi-byte UTF-8 sequence split across chunks survives intact', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-s4'))
+    const child = createSession(SessionId('child-s4'))
     const fake = new FakeServeChild({ turn: () => ({ events: [], reason: null }) })
     m.queueChild(fake)
     const pending = m.driver.startRound(request() as never, roundSpec(m, child))
@@ -965,7 +964,7 @@ describe('follow-up hardening (S1–S6)', () => {
 
   it('S1: disposeAll during an in-flight handshake reclaims the half-spawned runtime', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-s1'))
+    const child = createSession(SessionId('child-s1'))
     const fake = new FakeServeChild({ silent: ['initialize'] })
     m.queueChild(fake)
     const pending = m.driver.startRound(request() as never, roundSpec(m, child))
@@ -980,7 +979,7 @@ describe('follow-up hardening (S1–S6)', () => {
 
   it('S2: concurrent rounds for one member are serialized (single spawn, sink never overwritten)', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-s2'))
+    const child = createSession(SessionId('child-s2'))
     // Round 1's turn never closes on its own; the test closes it by hand.
     const fake = new FakeServeChild({ turn: () => ({ events: [], reason: null }) })
     m.queueChild(fake)
@@ -1004,7 +1003,7 @@ describe('follow-up hardening (S1–S6)', () => {
 
   it('S5: a tripped breaker retries live after the cooldown instead of sticking to exec', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-s5'))
+    const child = createSession(SessionId('child-s5'))
     m.queueChild(new FakeServeChild({ silent: ['initialize'] }))
     const driver = new DshLiveDriver(m.ctx, {}, { initializeMs: 30, requestMs: 30, convergeMs: 30, channelRetryMs: 60 })
     await expect(driver.startRound(request() as never, roundSpec(m, child))).rejects.toThrow()
@@ -1019,7 +1018,7 @@ describe('follow-up hardening (S1–S6)', () => {
 
   it('S6: an accept failure leaves no dangling turn/start and reclaims the runtime', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-s6'))
+    const child = createSession(SessionId('child-s6'))
     const fake = new FakeServeChild({ silent: ['turn/start'] })
     m.queueChild(fake)
     const driver = new DshLiveDriver(m.ctx, {}, { initializeMs: 1_000, requestMs: 40, convergeMs: 40, channelRetryMs: 1_000 })
@@ -1036,7 +1035,7 @@ describe('follow-up hardening (S1–S6)', () => {
 describe('dsh live driver persistence (live sessions sync through the core)', () => {
   it('a live-backed child folds each event once, persisting only through the core sync (never the redundant full-list append)', async () => {
     const m = mount({ strictPersistence: true })
-    const child = Session.create(SessionId('child-dsh-livepersist'))
+    const child = createSession(SessionId('child-dsh-livepersist'))
     m.queueChild(new FakeServeChild({ turn: () => ({ events: answerEvents(1, '建个文件', '文件建好了') }) }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     expect((await run.result).stopReason).toBe('completed')
@@ -1056,7 +1055,7 @@ describe('dsh live driver persistence (live sessions sync through the core)', ()
 describe('dsh live driver drain (settings handoff)', () => {
   it('refuses new rounds immediately once draining (no queueing behind in-flight work)', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-dsh-drain1'))
+    const child = createSession(SessionId('child-dsh-drain1'))
     m.queueChild(new FakeServeChild({ turn: () => ({ events: answerEvents(1, 't', 'done') }) }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     await run.result
@@ -1070,7 +1069,7 @@ describe('dsh live driver drain (settings handoff)', () => {
 
   it('lets the in-flight round finish undisturbed, then reclaims the runtime', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-dsh-drain2'))
+    const child = createSession(SessionId('child-dsh-drain2'))
     // The turn never closes on its own; the test closes it by hand.
     const fake = new FakeServeChild({ turn: () => ({ events: answerEvents(1, 't', '慢慢做'), reason: null }) })
     m.queueChild(fake)
@@ -1091,7 +1090,7 @@ describe('dsh live driver drain (settings handoff)', () => {
 
   it('a round queued before the drain dequeues into the refusal (provider falls back to exec)', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-dsh-drain3'))
+    const child = createSession(SessionId('child-dsh-drain3'))
     const fake = new FakeServeChild({ turn: () => ({ events: [], reason: null }) })
     m.queueChild(fake)
     const first = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -1109,7 +1108,7 @@ describe('dsh live driver drain (settings handoff)', () => {
 
   it('legacy granularity changes leave incremental rounds on the same generation', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-dsh-drain4'))
+    const child = createSession(SessionId('child-dsh-drain4'))
     m.queueChild(new FakeServeChild({
       turn: params => params['resume'] === true
         ? {
@@ -1171,7 +1170,7 @@ describe('dsh live driver member-aware model', () => {
     let key = 'first-key'
     const m = mount({ credential: () => key })
     m.ctx.provide('settings', { describe: () => [{ ns: 'llm-pi-ai', value: { providers: { 'kimi-coding': { apiKeyEnv: 'KIMI_KEY' } } } }] })
-    const child = Session.create(SessionId('child-key-rotation'))
+    const child = createSession(SessionId('child-key-rotation'))
     const script = { turn: (params: Record<string, unknown>) => ({ events: answerEvents(Number(params.turn), 'hello', 'answer') }) }
     m.queueChild(new FakeServeChild(script))
     m.queueChild(new FakeServeChild(script))
@@ -1198,7 +1197,7 @@ describe('dsh live driver member-aware model', () => {
 
   it('unset: the serve argv carries no --model (the sub-dsh inherits the host default)', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-dsh-model-off'))
+    const child = createSession(SessionId('child-dsh-model-off'))
     m.queueChild(new FakeServeChild({ turn: () => ({ events: answerEvents(1, '建个文件', '完成') }) }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     await run.result
@@ -1209,7 +1208,7 @@ describe('dsh live driver member-aware model', () => {
 
   it('the spawn resolver binds --model for the member (override → settings)', async () => {
     const m = mount({ config: { modelFor: () => 'deepseek-official/deepseek-chat' } })
-    const child = Session.create(SessionId('child-dsh-model-cfg'))
+    const child = createSession(SessionId('child-dsh-model-cfg'))
     m.queueChild(new FakeServeChild({ turn: () => ({ events: answerEvents(1, '建个文件', '完成') }) }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     await run.result
@@ -1220,7 +1219,7 @@ describe('dsh live driver member-aware model', () => {
 
   it('a round start model binds the spawn argv, outranking the spawn resolver', async () => {
     const m = mount({ config: { modelFor: () => 'deepseek-official/config-model' } })
-    const child = Session.create(SessionId('child-dsh-start-model'))
+    const child = createSession(SessionId('child-dsh-start-model'))
     m.queueChild(new FakeServeChild({ turn: () => ({ events: answerEvents(1, '建个文件', '完成') }) }))
     const run = await m.driver.startRound(request() as never, {
       ...roundSpec(m, child),
@@ -1234,7 +1233,7 @@ describe('dsh live driver member-aware model', () => {
 
   it('a round naming the bound model keeps the resident runtime (no respawn)', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-dsh-same-model'))
+    const child = createSession(SessionId('child-dsh-same-model'))
     m.queueChild(new FakeServeChild({
       turn: params => params['resume'] === true
         ? { events: answerEvents(2, '继续', '第二条') }
@@ -1255,7 +1254,7 @@ describe('dsh live driver member-aware model', () => {
 
   it('a round naming a DIFFERENT model retires the resident runtime and respawns onto it', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-dsh-switch-model'))
+    const child = createSession(SessionId('child-dsh-switch-model'))
     m.queueChild(new FakeServeChild({ turn: () => ({ events: answerEvents(1, '建个文件', '第一条') }) }))
     const first = await m.driver.startRound(request() as never, { ...roundSpec(m, child), startModel: 'model-a' })
     await first.result
@@ -1279,7 +1278,7 @@ describe('dsh live driver member-aware model', () => {
 
   it('retireRuntime reclaims the member runtime so the next round respawns', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-dsh-retire'))
+    const child = createSession(SessionId('child-dsh-retire'))
     m.queueChild(new FakeServeChild({ turn: () => ({ events: answerEvents(1, '建个文件', '第一条') }) }))
     const first = await m.driver.startRound(request() as never, { ...roundSpec(m, child), startModel: 'model-a' })
     await first.result
@@ -1303,7 +1302,7 @@ describe('dsh live driver member-aware model', () => {
 
 it('prepares native protocol without a prompt, then reuses it for the first real turn', async () => {
   const m = mount()
-  const child = Session.create(SessionId('prepared-member'))
+  const child = createSession(SessionId('prepared-member'))
   const fake = new FakeServeChild()
   m.queueChild(fake)
   const spec = roundSpec(m, child)

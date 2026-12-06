@@ -98,7 +98,7 @@ export function permissionBindings(grant: PermissionGrant, directory: ResourceDi
   const participating = new Set([...direct, ...(directory.relatedSessions?.([...direct]) ?? [])])
   const readable = new Set([...participating, ...grant.sharedSessions])
   if (workspaces.length || grant.sharedSessions.length) {
-    add('conversation-catalog', global, ['session/list', 'session/search', 'session/control', 'session/modelCatalog', 'session/canOpenWorkspacePath', 'commands/list', 'llm/listConfigurableProviders', 'llm/listProviders', 'agentPresets/list', 'permissionPresets/catalog'])
+    add('conversation-catalog', global, ['session/list', 'session/search', 'session/control', 'models/catalog', 'desktopFiles/canOpen', 'commands/list', 'llm/listConfigurableProviders', 'llm/listProviders', 'agentPresets/list', 'permissionPresets/catalog'])
     add('workspace-navigation', global, ['workspace/follow'])
     const parents = grant.sharedSessions.length ? directory.workspacesOfSessions?.(grant.sharedSessions) ?? [] : []
     for (const id of new Set([...workspaces, ...parents])) add('workspace-navigation', { kind: 'workspace', id }, ['workspace/follow'])

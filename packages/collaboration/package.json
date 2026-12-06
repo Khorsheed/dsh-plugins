@@ -40,7 +40,7 @@
     "locale/*.json"
   ],
   "engines": {
-    "dsh": ">=0.2.3-alpha.3 <0.3.0-0"
+    "dsh": ">=0.2.3-alpha.4 <0.3.0-0"
   },
   "dsh": {
     "runtimeDependencies": [
@@ -59,8 +59,8 @@
       ]
     },
     "compat": {
-      "minHost": "0.2.3-alpha.3",
-      "notes": "React 19 and this member set require host 0.2.3-alpha.3. Browser acceptance uses loopback HTTP entries and root-mounted native targets. Same-window switching, account-bound membership, scoped conversations, native management grants and Room/local-agent continuation are implemented. Single-use guest invitations have been verified between separate local DSH hosts. Existing account-based integrations require a deployment-provided adapter. Existing official Liveshare invitations remain a separate optional path. Room child access requires the same working directory as the granted parent. Workspace file previews support regular files on local macOS and Linux filesystems. Direct image previews support PNG, JPEG, GIF, WebP and AVIF. The 0.2.2-rc.5 Electron worker path passes real share/reconnect acceptance. Full Desktop shell UI, public/TLS entry routing, path-mounted targets and production Relay remain unverified."
+      "minHost": "0.2.3-alpha.4",
+      "notes": "React 19 and this member set require host 0.2.3-alpha.4. Browser acceptance uses loopback HTTP entries and root-mounted native targets. Same-window switching, account-bound membership, scoped conversations, native management grants and Room/local-agent continuation are implemented. Single-use guest invitations have been verified between separate local DSH hosts. Existing account-based integrations require a deployment-provided adapter. Existing official Liveshare invitations remain a separate optional path. Room child access requires the same working directory as the granted parent. Workspace file previews support regular files on local macOS and Linux filesystems. Direct image previews support PNG, JPEG, GIF, WebP and AVIF. The 0.2.2-rc.5 Electron worker path passes real share/reconnect acceptance. Full Desktop shell UI, public/TLS entry routing, path-mounted targets and production Relay remain unverified."
     }
   },
   "scripts": {

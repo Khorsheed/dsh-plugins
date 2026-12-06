@@ -9,6 +9,8 @@ import { KNOWN_SESSION_EVENT_TYPES, Session, SessionId, type SessionEvent } from
 import { assertReleasedV4Relationships } from '@deepseek-ai/dsh-session-format-v3-to-v4'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { guardChildLog, type QuarantineEntry } from '../src/child-log-guard.ts'
+import { createSession } from '../../../build/session-test.ts'
+
 
 const validate = (session: Session, events: readonly SessionEvent[]): string | undefined => {
   try {
@@ -24,7 +26,7 @@ const validate = (session: Session, events: readonly SessionEvent[]): string | u
 }
 
 function guarded(id: string): { child: Session; diverted: QuarantineEntry[] } {
-  const child = Session.create(SessionId(id))
+  const child = createSession(SessionId(id))
   const diverted: QuarantineEntry[] = []
   guardChildLog(child, { quarantine: entry => diverted.push(entry), validate })
   return { child, diverted }
@@ -126,7 +128,7 @@ describe('member child-log write guard', () => {
   })
 
   it('passes a well-formed round through unchanged', () => {
-    const plain = Session.create(SessionId('plain'))
+    const plain = createSession(SessionId('plain'))
     const { child, diverted } = guarded('plain-guarded')
     const hello = createUserMessage({ content: [{ type: 'text', text: 'hi' }], source: { kind: 'user' } })
     for (const session of [plain, child]) {
@@ -142,7 +144,7 @@ describe('member child-log write guard', () => {
   })
 
   it('never diverts a round because the log was already invalid before the guard', () => {
-    const child = Session.create(SessionId('pre-broken'))
+    const child = createSession(SessionId('pre-broken'))
     // An unrepaired history: step 3 with no step 2, written before any guard.
     child.append('turn/start', { turn: 1 })
     child.append('step/start', { turn: 1, step: 3 })

@@ -6,7 +6,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ToolCallId } from '@deepseek-ai/dsh-llm/types'
 import { PtcRuntime } from '@deepseek-ai/dsh-ptc-runtime'
 import type { PtcRunRequest, PtcRunResult, PtcRunSpec } from '@deepseek-ai/dsh-ptc-runtime'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
@@ -18,6 +18,8 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { createSession } from '../../../build/session-test.ts'
+
 
 class ReadRuntime extends PtcRuntime {
   readonly language = 'typescript'
@@ -49,7 +51,7 @@ describe.each(['native', 'ptc'] as const)('%s tool registry composition', mode =
       await ctx.plugin(ToolFs, { applyPatch: false })
       if (mode === 'ptc') await ctx.plugin(ReadRuntime)
       await ctx.plugin(mode === 'native' ? NativeToolRegistry : PtcToolRegistry)
-      const session = Session.create(SessionId(`headless-${mode}`))
+      const session = createSession(SessionId(`headless-${mode}`))
       const agent = { ctx, session } as Agent
       const name = mode === 'native' ? 'read' : 'run_code'
       const args = mode === 'native'

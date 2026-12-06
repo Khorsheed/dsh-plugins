@@ -10,7 +10,7 @@
  * trail.
  * @module @khorsheed/dsh-client-message-tools/marker
  */
-import { isReplacementSurfaceEvent } from '@deepseek-ai/dsh-session/surface'
+import { isReplacementSurfaceEvent } from '@deepseek-ai/dsh-session/types'
 import type { ContextFormed, MessageSource } from '@deepseek-ai/dsh-llm/message'
 import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
 

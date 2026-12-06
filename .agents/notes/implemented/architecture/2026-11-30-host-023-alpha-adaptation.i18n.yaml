@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-11-30-host-023-alpha-adaptation.md
-.agents/notes/implemented/architecture/2026-11-30-host-023-alpha-adaptation.md: b437fc4460f0eb04ecd86ea4d3828fa1b9dff172
-.agents/notes/implemented/architecture/2026-11-30-host-023-alpha-adaptation.zh.md: 8175468eaea5d8c6af231175c90b7452f4ad34d9
+.agents/notes/implemented/architecture/2026-11-30-host-023-alpha-adaptation.md: aa6a4c7b99621cdfd81c0125ea5225c454812182
+.agents/notes/implemented/architecture/2026-11-30-host-023-alpha-adaptation.zh.md: b025aabc96152e0d3946ae4ffc6a047f24f0558a

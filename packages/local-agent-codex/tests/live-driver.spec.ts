@@ -22,6 +22,8 @@ import { CodexLiveDriver, codexAppServerItemToLine } from '../src/live-driver.ts
 import { expectValidReleasedLog } from './expect-valid-log.ts'
 import { mirrorSnapshot, snapshotExecution, SNAPSHOT_NOW, until } from './mirror-snapshot.ts'
 import { CODEX_UNRECORDED } from '../src/index.ts'
+import { createSession, createSessionStoreFixture } from '../../../build/session-test.ts'
+
 
 /** One scripted turn: items to complete, optional deltas, terminal status. */
 interface FakeTurn {
@@ -296,10 +298,7 @@ function mount(options: {
       return execHandle
     },
   })
-  ctx.provide('sessions', {
-    create: (id: string) => Session.create(SessionId(id)),
-    get: () => undefined,
-  })
+  ctx.provide('sessions', createSessionStoreFixture())
   ctx.provide('logger', { warn: () => {}, info: () => {} })
   const driver = new CodexLiveDriver(ctx, options.config ?? { sandbox: 'workspace-write' }, options.timeouts)
   return {
@@ -391,7 +390,7 @@ describe('codex live driver rounds', () => {
         return () => { handlers.delete(executionId) }
       },
     })
-    const child = Session.create(SessionId('child-steer'))
+    const child = createSession(SessionId('child-steer'))
     const fake = new FakeAppServer({ turn: () => ({ hang: true }) })
     m.queueChild(fake)
     const run = await m.driver.startRound(request() as never, roundSpec(m, child, { executionId: 'exec-steer' }))
@@ -412,7 +411,7 @@ describe('codex live driver rounds', () => {
 
   it('flushes the final turn boundary before reporting a settled result', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-final-durability'))
+    const child = createSession(SessionId('child-final-durability'))
     let durable: ReturnType<Session['snapshotEvents']> = []
     Object.assign(m.ctx.sessions, { get: () => child })
     Object.assign(m.ctx.localAgent, {
@@ -434,7 +433,7 @@ describe('codex live driver rounds', () => {
 
   it('spawns the resident app-server, creates a persisted thread, drives a turn, and mirrors items live', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-codex-1'))
+    const child = createSession(SessionId('child-codex-1'))
     const threadIds: string[] = []
     m.queueChild(new FakeAppServer({
       turn: () => ({ items: answerItems('第一条回复'), usage: { inputTokens: 10, cachedInputTokens: 6, outputTokens: 4 } }),
@@ -484,7 +483,7 @@ describe('codex live driver rounds', () => {
 
   it('records app-server tool execution times from started and completed notifications', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-codex-tool-timing'))
+    const child = createSession(SessionId('child-codex-tool-timing'))
     const fake = new FakeAppServer({ turn: () => ({ hang: true }) })
     m.queueChild(fake)
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -517,7 +516,7 @@ describe('codex live driver rounds', () => {
 
   it('writes each API call as one step carrying its own usage once, and the cumulative total on the settled report', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-codex-percall'))
+    const child = createSession(SessionId('child-codex-percall'))
     const fake = new FakeAppServer({ turn: () => ({ hang: true }) })
     m.queueChild(fake)
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -563,7 +562,7 @@ describe('codex live driver rounds', () => {
 
   it('a repeated usage reading (same thread total) is no call boundary — mid-call or carried over from the previous round', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-codex-repeat-reading'))
+    const child = createSession(SessionId('child-codex-repeat-reading'))
     const fake = new FakeAppServer({ turn: () => ({ hang: true }) })
     m.queueChild(fake)
     const breakdown = (input: number, output: number) => ({ inputTokens: input, cachedInputTokens: 0, outputTokens: output, reasoningOutputTokens: 0, totalTokens: input + output })
@@ -604,7 +603,7 @@ describe('codex live driver rounds', () => {
 
   it('settles a resumed thread\'s round with its own spend, not the thread\'s running total', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-codex-resumed'))
+    const child = createSession(SessionId('child-codex-resumed'))
     const fake = new FakeAppServer({ turn: () => ({ hang: true }) })
     m.queueChild(fake)
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -635,7 +634,7 @@ describe('codex live driver rounds', () => {
 
   it('a compaction round compacts the thread, holds the member until its turn completes, and records one event', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-codex-compact'))
+    const child = createSession(SessionId('child-codex-compact'))
     const fake = new FakeAppServer({ turn: () => ({}) })
     m.queueChild(fake)
     const run = await m.driver.startRound(request({ prompt: '/compact' }) as never, { ...roundSpec(m, child, { resume: { cliSessionId: 'thread-9', turn: 2 } }), operation: 'compact' })
@@ -669,7 +668,7 @@ describe('codex live driver rounds', () => {
 
   it('a round records the thread occupancy and a compaction codex ran on its own', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-codex-context'))
+    const child = createSession(SessionId('child-codex-context'))
     m.queueChild(new FakeAppServer({ turn: () => ({
       items: [{ type: 'contextCompaction' }, { type: 'agentMessage', text: '好的', phase: 'final_answer' }],
       usage: { inputTokens: 42_000, cachedInputTokens: 30_000, outputTokens: 20 },
@@ -698,7 +697,7 @@ describe('codex live driver rounds', () => {
     // the same read-back the exec settle mirror does. The gap left prod's
     // live-driven delegations without observedModel.
     const m = mount()
-    const child = Session.create(SessionId('child-codex-obs'))
+    const child = createSession(SessionId('child-codex-obs'))
     m.queueChild(new FakeAppServer({
       turn: () => {
         // The resident runtime wrote its rollout by turn end (codex writes
@@ -737,7 +736,7 @@ describe('codex live driver rounds', () => {
 
   it('a settled round whose rollout named no model still reports, with the observation absent', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-codex-no-obs'))
+    const child = createSession(SessionId('child-codex-no-obs'))
     m.queueChild(new FakeAppServer({ turn: () => ({ items: answerItems('第一条回复') }) }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     expect((await run.result).stopReason).toBe('completed')
@@ -749,7 +748,7 @@ describe('codex live driver rounds', () => {
 
   it('reuses the resident runtime and thread for the resume round', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-codex-2'))
+    const child = createSession(SessionId('child-codex-2'))
     m.queueChild(new FakeAppServer({
       turn: params => ({
         items: [{ type: 'agentMessage', text: `第${String((params['input'] as unknown[]).length)}条`, phase: 'final_answer' }],
@@ -774,7 +773,7 @@ describe('codex live driver rounds', () => {
     const m = mount()
     const liveStreams = new LocalAgentStreams()
     Object.assign(m.ctx.localAgent, { liveStreams })
-    const child = Session.create(SessionId('child-codex-abort-resume'))
+    const child = createSession(SessionId('child-codex-abort-resume'))
     m.queueChild(new FakeAppServer({
       turn: params => ((params['input'] as { text?: string }[])[0]?.text?.includes('继续') === true
         ? { hang: true }
@@ -808,7 +807,7 @@ describe('codex live driver rounds', () => {
 
   it('re-spawns and thread/resumes the recorded thread after a crash', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-codex-3'))
+    const child = createSession(SessionId('child-codex-3'))
     const first = new FakeAppServer({ turn: () => ({ items: answerItems('第一条') }) })
     m.queueChild(first)
     const firstRun = await m.driver.startRound(request() as never, roundSpec(m, child, { onThreadId: () => {} }))
@@ -828,7 +827,7 @@ describe('codex live driver rounds', () => {
 
   it('cancels via turn/interrupt with the thread/turn id — the process survives', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-codex-4'))
+    const child = createSession(SessionId('child-codex-4'))
     const fake = new FakeAppServer({ turn: () => ({ hang: true }) })
     m.queueChild(fake)
     const controller = new AbortController()
@@ -849,13 +848,13 @@ describe('codex live driver rounds', () => {
 
   it('settles error on a failed turn and aborted on an interrupted turn', async () => {
     const m = mount()
-    const failed = Session.create(SessionId('child-codex-5a'))
+    const failed = createSession(SessionId('child-codex-5a'))
     m.queueChild(new FakeAppServer({ turn: () => ({ status: 'failed', errorMessage: 'model exploded', items: [] }) }))
     const failedRun = await m.driver.startRound(request() as never, roundSpec(m, failed))
     expect((await failedRun.result).stopReason).toBe('error')
 
     const m2 = mount()
-    const interrupted = Session.create(SessionId('child-codex-5b'))
+    const interrupted = createSession(SessionId('child-codex-5b'))
     m2.queueChild(new FakeAppServer({ turn: () => ({ status: 'interrupted', items: [] }) }))
     const interruptedRun = await m2.driver.startRound(request() as never, roundSpec(m2, interrupted))
     expect((await interruptedRun.result).stopReason).toBe('aborted')
@@ -865,7 +864,7 @@ describe('codex live driver rounds', () => {
 
   it('stop-then-rephrase: the cancelled turn’s late completion never settles the resumed round', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-codex-6'))
+    const child = createSession(SessionId('child-codex-6'))
     const fake = new FakeAppServer({ turn: () => ({ hang: true }) })
     m.queueChild(fake)
     const controller = new AbortController()
@@ -891,7 +890,7 @@ describe('codex live driver rounds', () => {
 
   it('auto-answers approval requests unattended (decline/cancel), never granting', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-codex-7'))
+    const child = createSession(SessionId('child-codex-7'))
     const fake = new FakeAppServer({
       turn: () => ({ items: answerItems('完成') }),
     })
@@ -911,7 +910,7 @@ describe('codex live driver rounds', () => {
     const m = mount({ config: { sandbox: 'workspace-write' } })
     const liveStreams = new LocalAgentStreams()
     Object.assign(m.ctx.localAgent, { liveStreams })
-    const child = Session.create(SessionId('child-sparse-live'))
+    const child = createSession(SessionId('child-sparse-live'))
     const fake = new FakeAppServer({ turn: () => ({ hang: true }) })
     m.queueChild(fake)
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -941,7 +940,7 @@ describe('codex live driver rounds', () => {
     const deltas: [string, string][] = [['item-x', 'hel'], ['item-x', 'lo']]
     // Zero thresholds: every delta lands a snapshot immediately.
     const on = mount({ config: { sandbox: 'workspace-write', snapshotMinIntervalMs: 0, snapshotMinChars: 0 } })
-    const onChild = Session.create(SessionId('child-codex-8b'))
+    const onChild = createSession(SessionId('child-codex-8b'))
     on.queueChild(new FakeAppServer({
       turn: () => ({
         deltas,
@@ -975,7 +974,7 @@ describe('codex live driver rounds', () => {
 
   it('token granularity: a call\'s streamed items share its step and finalize once (no duplicate fold)', async () => {
     const m = mount({ config: { sandbox: 'workspace-write', snapshotMinIntervalMs: 0, snapshotMinChars: 0 } })
-    const child = Session.create(SessionId('child-codex-token-final'))
+    const child = createSession(SessionId('child-codex-token-final'))
     m.queueChild(new FakeAppServer({
       turn: () => ({
         reasoningDeltas: [['item-r', '想一下']],
@@ -1019,7 +1018,7 @@ describe('codex live driver rounds', () => {
 
   it('token granularity: a cancelled round completes the stream as interrupted (legitimate 已停止)', async () => {
     const m = mount({ config: { sandbox: 'workspace-write' } })
-    const child = Session.create(SessionId('child-codex-token-abort'))
+    const child = createSession(SessionId('child-codex-token-abort'))
     const fake = new FakeAppServer({ turn: () => ({ hang: true }) })
     m.queueChild(fake)
     const controller = new AbortController()
@@ -1040,7 +1039,7 @@ describe('codex live driver rounds', () => {
 
   it('token granularity: a tool-first call writes its tool cards and answer in one step, in arrival order', async () => {
     const m = mount({ config: { sandbox: 'workspace-write' } })
-    const child = Session.create(SessionId('child-codex-token-toolfirst'))
+    const child = createSession(SessionId('child-codex-token-toolfirst'))
     const fake = new FakeAppServer({ turn: () => ({ hang: true }) })
     m.queueChild(fake)
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -1077,7 +1076,7 @@ describe('codex live driver rounds', () => {
     const liveStreams = new LocalAgentStreams()
     const published = vi.spyOn(liveStreams, 'publish')
     Object.assign(m.ctx.localAgent, { liveStreams })
-    const child = Session.create(SessionId('child-codex-interleave'))
+    const child = createSession(SessionId('child-codex-interleave'))
     const fake = new FakeAppServer({ turn: () => ({ hang: true }) })
     m.queueChild(fake)
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -1114,7 +1113,7 @@ describe('codex live driver rounds', () => {
 
   it('token granularity: a stream-less round folds every item (no reservation, no snapshots)', async () => {
     const m = mount({ config: { sandbox: 'workspace-write' } })
-    const child = Session.create(SessionId('child-codex-token-nostream'))
+    const child = createSession(SessionId('child-codex-token-nostream'))
     // Items only, no deltas: reasoning + tool + final answer.
     m.queueChild(new FakeAppServer({ turn: () => ({ items: answerItems('静默答案') }) }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -1135,7 +1134,7 @@ describe('codex live driver rounds', () => {
 describe('codex live driver lifecycle', () => {
   it('reclaims the idle runtime (stdin EOF, no SIGTERM when it cooperates)', async () => {
     const m = mount({ config: { sandbox: 'workspace-write', liveIdleMs: 30 } })
-    const child = Session.create(SessionId('child-codex-9'))
+    const child = createSession(SessionId('child-codex-9'))
     const fake = new FakeAppServer({ turn: () => ({ items: answerItems('done') }) })
     m.queueChild(fake)
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -1147,7 +1146,7 @@ describe('codex live driver lifecycle', () => {
 
   it('cancel during the handshake window settles aborted and reclaims without tripping the breaker', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-codex-10'))
+    const child = createSession(SessionId('child-codex-10'))
     const fake = new FakeAppServer({ silent: ['initialize'] })
     m.queueChild(fake)
     const controller = new AbortController()
@@ -1164,8 +1163,8 @@ describe('codex live driver lifecycle', () => {
 
   it('disposeAll reclaims every runtime (no zombies on profile restart)', async () => {
     const m = mount()
-    const first = Session.create(SessionId('child-codex-11a'))
-    const second = Session.create(SessionId('child-codex-11b'))
+    const first = createSession(SessionId('child-codex-11a'))
+    const second = createSession(SessionId('child-codex-11b'))
     m.queueChild(new FakeAppServer({ turn: () => ({ items: answerItems('a') }) }))
     m.queueChild(new FakeAppServer({ turn: () => ({ items: answerItems('b') }) }))
     const runA = await m.driver.startRound(request() as never, roundSpec(m, first))
@@ -1214,7 +1213,7 @@ describe('codex provider live dispatch', () => {
 describe('codex live driver review fixes', () => {
   it('cancel inside the accept window still interrupts — the turn id came from the early turn/started', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-codex-fix1'))
+    const child = createSession(SessionId('child-codex-fix1'))
     // turn/started lands BEFORE the turn/start response; turn never closes.
     const fake = new FakeAppServer({ startedBeforeAck: true, turn: () => ({ hang: true }) })
     m.queueChild(fake)
@@ -1229,7 +1228,7 @@ describe('codex live driver review fixes', () => {
 
   it('an aborted round still mirrors its unwritten call and the observed usage (partial-work contract)', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-codex-fix2'))
+    const child = createSession(SessionId('child-codex-fix2'))
     // Items stream, usage lands, but turn/completed never comes (cancelled).
     const fake = new FakeAppServer({ turn: () => ({ hang: true }) })
     m.queueChild(fake)
@@ -1266,7 +1265,7 @@ describe('codex live driver review fixes', () => {
   it('respawns onto a rotated endpoint credential and resumes the same thread', async () => {
     let endpoint = { baseUrl: 'https://relay-old.example/v1', apiKey: 'sk-old' }
     const m = mount({ config: { sandbox: 'workspace-write', endpoint: async () => endpoint } })
-    const child = Session.create(SessionId('child-codex-credential-rotation'))
+    const child = createSession(SessionId('child-codex-credential-rotation'))
     const firstFake = new FakeAppServer({ turn: () => ({ items: answerItems('第一条') }) })
     m.queueChild(firstFake)
     const first = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -1290,7 +1289,7 @@ describe('codex live driver review fixes', () => {
 
   it('reports auth-shaped turn failures to the registry mark with their scope and diagnostic', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-codex-fix3'))
+    const child = createSession(SessionId('child-codex-fix3'))
     const authMarks: string[][] = []
     const registry = m.ctx.localAgent as unknown as { reportAuthFailure?: (h: string, d: string, scope?: string) => void }
     registry.reportAuthFailure = (h, d, scope) => { authMarks.push([h, d, scope ?? '']) }
@@ -1311,7 +1310,7 @@ describe('codex live driver review fixes', () => {
 
   it('serializes a resume round behind the in-flight fresh round (single spawn)', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-codex-fix4'))
+    const child = createSession(SessionId('child-codex-fix4'))
     const fake = new FakeAppServer({ turn: () => ({ hang: true }) })
     m.queueChild(fake)
     const first = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -1332,7 +1331,7 @@ describe('codex live driver review fixes', () => {
 describe('codex live driver drain (settings handoff)', () => {
   it('refuses new rounds immediately once draining (no queueing behind in-flight work)', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-codex-drain1'))
+    const child = createSession(SessionId('child-codex-drain1'))
     m.queueChild(new FakeAppServer({ turn: () => ({ items: answerItems('done') }) }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     await run.result
@@ -1346,7 +1345,7 @@ describe('codex live driver drain (settings handoff)', () => {
 
   it('lets the in-flight round finish undisturbed, then reclaims the runtime', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-codex-drain2'))
+    const child = createSession(SessionId('child-codex-drain2'))
     const fake = new FakeAppServer({ turn: () => ({ hang: true }) })
     m.queueChild(fake)
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -1366,7 +1365,7 @@ describe('codex live driver drain (settings handoff)', () => {
 
   it('a round queued before the drain dequeues into the refusal (provider falls back to exec)', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-codex-drain3'))
+    const child = createSession(SessionId('child-codex-drain3'))
     const fake = new FakeAppServer({ turn: () => ({ hang: true }) })
     m.queueChild(fake)
     const first = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -1384,7 +1383,7 @@ describe('codex live driver drain (settings handoff)', () => {
 
   it('a resume round rides the same generation and folds incrementally', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-codex-drain4'))
+    const child = createSession(SessionId('child-codex-drain4'))
     child.append('turn/start', { turn: 1 })
     const deltas: [string, string][] = [['item-x', 'hel'], ['item-x', 'lo']]
     m.queueChild(new FakeAppServer({ turn: () => ({ deltas, items: answerItems('hello') }) }))
@@ -1435,7 +1434,7 @@ describe('codex provider live resolver', () => {
 describe('codex live driver model key', () => {
   it('retires a process when effort defaults change or an explicit selection is cleared', async () => {
     const m = mount()
-    const child = Session.create(SessionId('changed-effort-default'))
+    const child = createSession(SessionId('changed-effort-default'))
     for (let i = 0; i < 3; i++) m.queueChild(new FakeAppServer({ turn: () => ({ items: answerItems('ok') }) }))
     for (const configuration of [{ model: 'same', effort: 'high' }, { model: 'same', effort: 'low' }, {}]) {
       const run = await m.driver.startRound(request() as never, { ...roundSpec(m, child), configuration })
@@ -1448,7 +1447,7 @@ describe('codex live driver model key', () => {
 
   it('sends the admitted model and effort to native turn/start even when resuming a thread', async () => {
     const m = mount({ config: { sandbox: 'workspace-write', model: () => 'different-setting' } })
-    const child = Session.create(SessionId('child-admitted-config'))
+    const child = createSession(SessionId('child-admitted-config'))
     m.queueChild(new FakeAppServer({ turn: () => ({ items: [{ type: 'agentMessage', text: 'ok', phase: 'final_answer' }] }) }))
     const run = await m.driver.startRound(request() as never, {
       ...roundSpec(m, child, { resume: { cliSessionId: 'persisted-thread', turn: 2 } }),
@@ -1463,7 +1462,7 @@ describe('codex live driver model key', () => {
 
   it('unset: the app-server argv is exactly the pre-key shape', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-model-off'))
+    const child = createSession(SessionId('child-model-off'))
     m.queueChild(new FakeAppServer({ turn: () => ({ items: [{ type: 'agentMessage', text: '好', phase: 'final_answer' }] }) }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     await run.result
@@ -1473,7 +1472,7 @@ describe('codex live driver model key', () => {
 
   it('set: the resident app-server starts with -c model=… (it has no -m)', async () => {
     const m = mount({ config: { sandbox: 'workspace-write', model: () => 'gpt-5.2' } })
-    const child = Session.create(SessionId('child-model-on'))
+    const child = createSession(SessionId('child-model-on'))
     m.queueChild(new FakeAppServer({ turn: () => ({ items: [{ type: 'agentMessage', text: '好', phase: 'final_answer' }] }) }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     await run.result
@@ -1485,7 +1484,7 @@ describe('codex live driver model key', () => {
 describe('codex live driver member-aware model', () => {
   it('a round start model binds the spawn argv, outranking the spawn resolver', async () => {
     const m = mount({ config: { sandbox: 'workspace-write', model: () => 'gpt-5.2' } })
-    const child = Session.create(SessionId('child-start-model'))
+    const child = createSession(SessionId('child-start-model'))
     m.queueChild(new FakeAppServer({ turn: () => ({ items: [{ type: 'agentMessage', text: '好', phase: 'final_answer' }] }) }))
     const run = await m.driver.startRound(request() as never, {
       ...roundSpec(m, child),
@@ -1499,7 +1498,7 @@ describe('codex live driver member-aware model', () => {
 
   it('a round naming the bound model keeps the resident runtime (no respawn)', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-same-model'))
+    const child = createSession(SessionId('child-same-model'))
     for (const answer of ['一', '二']) {
       m.queueChild(new FakeAppServer({ turn: () => ({ items: [{ type: 'agentMessage', text: answer, phase: 'final_answer' }] }) }))
     }
@@ -1515,7 +1514,7 @@ describe('codex live driver member-aware model', () => {
 
   it('a round naming a DIFFERENT model retires the resident runtime and respawns onto it', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-switch-model'))
+    const child = createSession(SessionId('child-switch-model'))
     for (const answer of ['一', '二']) {
       m.queueChild(new FakeAppServer({ turn: () => ({ items: [{ type: 'agentMessage', text: answer, phase: 'final_answer' }] }) }))
     }
@@ -1535,7 +1534,7 @@ describe('codex live driver member-aware model', () => {
 
   it('retireRuntime reclaims the member runtime so the next round respawns', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-retire'))
+    const child = createSession(SessionId('child-retire'))
     for (const answer of ['一', '二']) {
       m.queueChild(new FakeAppServer({ turn: () => ({ items: [{ type: 'agentMessage', text: answer, phase: 'final_answer' }] }) }))
     }
@@ -1562,7 +1561,7 @@ describe('codex live driver member-aware model', () => {
       memberBridgeCommand: () => ({ command: 'node', args: ['member-bridge.js'] }),
       memberToolsStale: stale,
     })
-    const child = Session.create(SessionId('child-tools'))
+    const child = createSession(SessionId('child-tools'))
     for (const answer of ['一', '二', '三']) {
       m.queueChild(new FakeAppServer({ turn: () => ({ items: [{ type: 'agentMessage', text: answer, phase: 'final_answer' }] }) }))
     }
@@ -1582,7 +1581,7 @@ describe('codex live driver member-aware model', () => {
 
   it('reloads an idle member on request: a fresh app-server resumes the thread, no turn', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-reload'))
+    const child = createSession(SessionId('child-reload'))
     const first = new FakeAppServer({ turn: () => ({ items: [{ type: 'agentMessage', text: '一', phase: 'final_answer' }] }) })
     m.queueChild(first)
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -1606,7 +1605,7 @@ describe('codex live driver member-aware model', () => {
   })
   it('立即载入: a member with no process gets an app-server that resumes its recorded thread, no turn', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-start'))
+    const child = createSession(SessionId('child-start'))
     expect(m.driver.canStartMember('child-start')).toBe(true)
     const server = new FakeAppServer()
     m.queueChild(server)
@@ -1625,7 +1624,7 @@ describe('codex live driver member-aware model', () => {
 
 it('prepares native protocol without a prompt, then reuses it for the first real turn', async () => {
   const m = mount()
-  const child = Session.create(SessionId('prepared-member'))
+  const child = createSession(SessionId('prepared-member'))
   const fake = new FakeAppServer()
   m.queueChild(fake)
   const spec = roundSpec(m, child)
@@ -1648,7 +1647,7 @@ describe('codex mirror snapshot (live)', () => {
     const m = mount({ config: { sandbox: 'workspace-write', snapshotMinIntervalMs: 0 } })
     try {
       Object.assign(m.ctx.localAgent, { liveStreams })
-      const child = Session.create(SessionId('child-codex-live-snapshot'))
+      const child = createSession(SessionId('child-codex-live-snapshot'))
       const execution = snapshotExecution(child, CODEX_UNRECORDED)
       const fake = new FakeAppServer({ turn: () => ({ hang: true }) })
       m.queueChild(fake)
@@ -1694,7 +1693,7 @@ describe('codex mirror snapshot (live)', () => {
     vi.useFakeTimers({ toFake: ['Date'], now: SNAPSHOT_NOW })
     const m = mount({ config: { sandbox: 'workspace-write', snapshotMinIntervalMs: 0 } })
     try {
-      const child = Session.create(SessionId('child-codex-live-abort-snapshot'))
+      const child = createSession(SessionId('child-codex-live-abort-snapshot'))
       const execution = snapshotExecution(child, CODEX_UNRECORDED)
       const fake = new FakeAppServer({ turn: () => ({ hang: true }) })
       m.queueChild(fake)

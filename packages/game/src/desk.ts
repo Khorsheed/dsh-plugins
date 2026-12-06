@@ -22,7 +22,9 @@
  * exactly the single-session behavior.
  * @module @khorsheed/dsh-game/desk
  */
-import { appendPluginRecord, type Session } from '@deepseek-ai/dsh-session'
+import { type Session } from '@deepseek-ai/dsh-session'
+import { appendPluginRecord } from '@deepseek-ai/dsh-session-store'
+
 
 /** The desk mark's key on a member's stand-in agent (local-agent's preset tool host). */
 const DESK = Symbol.for('dsh.agent.desk')

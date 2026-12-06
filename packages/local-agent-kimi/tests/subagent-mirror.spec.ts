@@ -14,7 +14,7 @@ import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { Context } from '@deepseek-ai/cordis'
 import type { TokenUsage } from '@deepseek-ai/dsh-llm'
-import SessionStore, { Session, SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
+import { Session, SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
 import type { SubprocessHandle } from '@deepseek-ai/dsh-subprocess'
 import type { SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
 import { localAgentEvents, addUsage, cliSubagentSessionId, executionReadingsOf, openMirrorTurn } from '@khorsheed/dsh-local-agent'
@@ -40,6 +40,10 @@ import {
   writeMainWire,
   writeSubWire,
 } from './subagent-fixtures.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 const MEMBER = 'member-kimi'
 
@@ -58,10 +62,11 @@ afterEach(() => { for (const mirror of mirrors.splice(0)) mirror.dispose() })
 async function stage(): Promise<Stage> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   const homeDir = mkdtempSync(join(tmpdir(), 'kimi-subagents-'))
-  const member = ctx.sessions.create(SessionId(MEMBER), {
+  const member = (await createLiveSession(ctx, SessionId(MEMBER), {
     meta: { cwd: '/home/user/work', parentSession: SessionId('room-parent'), origin: 'subagent', delegationDepth: 1 },
-  } as never)
+  } as never))
   member.append('local-agent/execution' as never, {
     phase: 'start', executionId: 'member-exec-1', caller: 'room', callerRef: 'run-1', operation: 'prompt',
     task: { sessionId: 'room-parent', id: 'task-1' }, parentSessionId: 'room-parent', admittedAt: 1,
@@ -370,10 +375,11 @@ describe('kimi exec round mirrors the member\'s subagents', () => {
     const run = async (withSubagent: boolean): Promise<{ member: Session; ctx: Context }> => {
       const ctx = new Context()
       await ctx.plugin(SessionStore)
+      await ctx.plugin(PersistedSessionDataService)
       const homeDir = mkdtempSync(join(tmpdir(), 'kimi-exec-subagents-'))
-      const member = ctx.sessions.create(SessionId(MEMBER), {
+      const member = (await createLiveSession(ctx, SessionId(MEMBER), {
         meta: { cwd: '/home/user/work', parentSession: SessionId('room-parent'), origin: 'subagent', delegationDepth: 1 },
-      } as never)
+      } as never))
       const loop = (time: number, event: Record<string, unknown>) => ({ type: 'context.append_loop_event', time, event })
       writeMainWire(homeDir, [
         memberPrompt('派活'),

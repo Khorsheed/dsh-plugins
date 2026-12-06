@@ -18,7 +18,7 @@ import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import CommandRuntime from '@deepseek-ai/dsh-commands'
 import type { TokenUsage } from '@deepseek-ai/dsh-llm'
-import SessionStore, { Session, SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
+import { Session, SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import type { SubagentActivationSpec, SubagentResult, SubagentRun, SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
@@ -31,6 +31,11 @@ import { LOCAL_AGENT_SERVICE } from '../src/index.ts'
 import type { LocalAgentDelegationIntent, LocalAgentExecutionEndEvent, LocalAgentExecutionStartEvent } from '../src/index.ts'
 import { appendMirrorStep, closeMirrorTurn, openMirrorTurn } from '../src/mirror-step.ts'
 import { mountSubagentDelegationTool } from '../src/tool-factory.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createSession } from '../../../build/session-test.ts'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 const PROVIDER = 'fake-cli'
 const PARENT = 'parent-run'
@@ -58,6 +63,7 @@ afterEach(async () => {
 async function mount(homes = mkdtempSync(join(tmpdir(), 'run-entry-homes-')), store = mkdtempSync(join(tmpdir(), 'run-entry-store-'))) {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(CommandRuntime)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
@@ -88,7 +94,7 @@ async function mount(homes = mkdtempSync(join(tmpdir(), 'run-entry-homes-')), st
       reconcile: async () => ({ active: false, matches: 'current', resolved: { model: 'm' } }),
     }) },
   } as never)
-  const parentSession = Session.create(SessionId(PARENT))
+  const parentSession = createSession(SessionId(PARENT))
   const agent = { id: SessionId(PARENT), session: parentSession } as unknown as Agent
   ctx.agents.enter(agent, undefined)
   await ctx.plugin({ name: 'fake-tool', inject: ['tools', 'subagents', 'localAgent'], apply: (inner: Context) => mountSubagentDelegationTool(inner, { provider: PROVIDER, toolName: TOOL }, 'test-owner') })
@@ -99,7 +105,7 @@ async function mount(homes = mkdtempSync(join(tmpdir(), 'run-entry-homes-')), st
     const prompt = request.prompt.map(block => (block as { text?: string }).text ?? '').join('')
     return registry.withMemberConfigurationRound({ childSessionId, provider: PROVIDER, parentSessionId: PARENT, cwd: '/home/user/work' }, async () => {
       const child = ctx.sessions.get(SessionId(childSessionId))
-        ?? ctx.sessions.create(SessionId(childSessionId), { meta: { cwd: '/home/user/work', parentSession: SessionId(PARENT), origin: 'subagent', delegationDepth: 1 } } as never)
+        ?? (await createLiveSession(ctx, SessionId(childSessionId), { meta: { cwd: '/home/user/work', parentSession: SessionId(PARENT), origin: 'subagent', delegationDepth: 1 } } as never))
       if (intent.kind === 'fresh') child.append('subagent/descriptor', { version: 1, mode: 'one-shot', provider: PROVIDER, label: 'Fake' } as never)
       running += 1
       maxRunning = Math.max(maxRunning, running)

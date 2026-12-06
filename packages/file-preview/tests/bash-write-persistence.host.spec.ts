@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import SessionStore, { appendPluginRecord, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import type { FileSystem } from '@deepseek-ai/dsh-fs'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ToolCallId } from '@deepseek-ai/dsh-llm/types'
@@ -11,6 +11,11 @@ import { createAssistantMessage, createToolResultMessage } from '@deepseek-ai/ds
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import { BashWriteCollector, BASH_WRITE_RECORD, readBashWrites } from '../src/bash-writes.ts'
 import { FilePreviewService } from '../src/index.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { appendPluginRecord } from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 const contexts: Context[] = []
 const dirs: string[] = []
@@ -50,8 +55,9 @@ async function fixture(root?: string) {
   const ctx = new Context()
   contexts.push(ctx)
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   if (root !== undefined) await ctx.plugin(JsonlSessionPersistence, { root, compression: 'none' })
-  const session = ctx.sessions.create(SessionId('bash-write-session'))
+  const session = (await createLiveSession(ctx, SessionId('bash-write-session')))
   const handle = root === undefined ? undefined : await ctx.sessionPersistence.create(session.header)
   session.append('turn/start', { turn: 1 })
   session.append('step/start', { turn: 1, step: 1 })
@@ -90,6 +96,7 @@ describe('durable bash writes', () => {
     const reopened = new Context()
     contexts.push(reopened)
     await reopened.plugin(SessionStore)
+    await reopened.plugin(PersistedSessionDataService)
     await reopened.plugin(JsonlSessionPersistence, { root, compression: 'none' })
     const reader = await reopened.sessionPersistence.open(session.id, 'read')
     const events = (await reader.read(0)).events

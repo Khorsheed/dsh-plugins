@@ -43,7 +43,7 @@ The library only appears in "学习模式" (learning mode) sessions. Its tools o
 
 ## Compatibility
 
-Needs DSH 0.2.3-alpha.3 or later; verified on 0.2.3-alpha.3. Quiz state follows live changes when available and falls back to timed refresh on older hosts or after a sync failure. Voice input needs DSH 0.2.2-rc.2 or later with an enabled speech provider (the official voice-input bundle or the local transcribe engine); without it, answering falls back to keyboard/handwriting and no microphone appears.
+Needs DSH 0.2.3-alpha.4 or later; verified on 0.2.3-alpha.4. Quiz state follows live changes when available and falls back to timed refresh on older hosts or after a sync failure. Voice input needs DSH 0.2.2-rc.2 or later with an enabled speech provider (the official voice-input bundle or the local transcribe engine); without it, answering falls back to keyboard/handwriting and no microphone appears.
 
 ## For developers
 

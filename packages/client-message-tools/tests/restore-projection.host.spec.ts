@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { MessageSource } from '@deepseek-ai/dsh-llm/message'
-import SessionStore, { SessionId, SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
+import { SessionId, SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
 import type { SessionMessageProjection, SessionMessageProjectionContext } from '@deepseek-ai/dsh-session'
 import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
 import MessageToolsService from '../src/index.ts'
@@ -10,6 +10,10 @@ import { RESTORED_ASSISTANT_NOTICE, editReplacementSource, restoreAssistantSourc
 import {
   registerRestoreProjection, restoreAssistantProjection, restoreProjectionFoldSupported,
 } from '../src/restore-projection.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 let seqCounter = 0
 
@@ -205,9 +209,10 @@ describe('registerRestoreProjection', () => {
     const ctx = new Context()
     ctx.provide('agents', { get: () => undefined } as never)
     await ctx.plugin(SessionStore)
+    await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(MessageToolsService)
     expect(ctx.sessions.messageProjections).toEqual([])
-    ctx.sessions.create(SessionId('s1'), { meta: {} })
+    await createLiveSession(ctx, SessionId('s1'), { meta: {} })
     const session = ctx.sessions.get(SessionId('s1'))!
     session.append('user/message', createUserMessage({
       content: [{ type: 'text', text: '问' }],

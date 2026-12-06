@@ -6,10 +6,14 @@ import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { Agent, AgentHandle, CreateAgentOptions, Inbox, ResumeAgentOptions } from '@deepseek-ai/dsh-agent'
 import AgentDefaultModelConfig from '@deepseek-ai/dsh-agent-default-model'
 import { createAssistantMessage } from '@deepseek-ai/dsh-llm'
-import SessionStore from '@deepseek-ai/dsh-session'
+
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { Session, UserMessage } from '@deepseek-ai/dsh-session'
 import { apply, Config, internals } from '../src/index.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 const originalInternals = { ...internals }
 afterEach(() => { Object.assign(internals, originalInternals) })
@@ -79,6 +83,7 @@ async function bench(script: Script): Promise<{
   const ctx = new Context()
   const trace: FactoryTrace = { creates: [], resumes: [] }
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(AgentDefaultModelConfig, { provider: 'test-provider', model: 'test-model' })
@@ -118,9 +123,9 @@ async function makeHandle(
   options: CreateAgentOptions | ResumeAgentOptions,
   script: Script,
 ): Promise<AgentHandle> {
-  const session = ctx.sessions.create(sessionId, {
+  const session = (await createLiveSession(ctx, sessionId, {
     ...(options.meta === undefined || options.meta === null ? {} : { meta: options.meta }),
-  })
+  }))
   let idle = Promise.resolve()
   const agent = {} as Agent
   const agentCtx = (options.setup === undefined ? ctx : ctx.extend({ agent }))

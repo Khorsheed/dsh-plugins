@@ -17,14 +17,14 @@ jobs:
 
       # The harness checkout seeds dev-time type/test resolution and typert
       # generation (AGENTS.md build contract). This branch targets the React 19
-      # alpha.3 line. alpha.1/alpha.2 use the separate React 18 compatibility
+      # alpha.4 line. alpha.1/alpha.2 use the separate React 18 compatibility
       # worktree and their own dependency lock and browser artifacts; production
       # stays on its accepted baseline until the corresponding acceptance passes.
       - name: Clone deepseek-harness (type/test seed)
         uses: actions/checkout@v4
         with:
           repository: deepseek-ai/deepseek-harness
-          ref: dsh-v0.2.3-alpha.3
+          ref: dsh-v0.2.3-alpha.4
           path: deepseek-harness
           fetch-depth: 1
 

@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import { Session } from '@deepseek-ai/dsh-session'
+import { Session } from '@deepseek-ai/dsh-session-store'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { panelSession } from '../src/panel-session.ts'
+import { createSession } from '../../../build/session-test.ts'
+
 
 function host(lookup: (id: string) => Promise<unknown>) {
   const ctx = new Context()
@@ -19,7 +21,7 @@ describe('panelSession', () => {
   })
 
   it('restores a detached subagent read through sessionQuery without the routing lookup', async () => {
-    const cold = Session.create(SessionId('child-cold'))
+    const cold = createSession(SessionId('child-cold'))
     const resolve = vi.fn(async () => { throw new Error('session "child-cold" is owned by subagent routing') })
     const { ctx } = host(resolve)
     let disposed = false

@@ -46,7 +46,7 @@ Create a new session in **Asset Management**. Correct individual fields or choos
 
 ## Compatibility
 
-Requires DSH 0.2.3-alpha.3 or newer; verified on 0.2.3-alpha.3. Missing storage or attachment capabilities degrade explicitly without preventing host startup. If session activity is unavailable, only the activity indicator is hidden; asset tracking remains available. Existing ledgers load without migration, with edit events appended incrementally. Stock credentials resolve through the host reference `ASSET_MANAGER_ALPHA_VANTAGE_API_KEY`, with paste-and-verify and removal in the sidebar plus a same-named environment fallback. Screenshots and FX conversion still work without it. Daily automatic valuation is off by default.
+Requires DSH 0.2.3-alpha.4 or newer; verified on 0.2.3-alpha.4. Missing storage or attachment capabilities degrade explicitly without preventing host startup. If session activity is unavailable, only the activity indicator is hidden; asset tracking remains available. Existing ledgers load without migration, with edit events appended incrementally. Stock credentials resolve through the host reference `ASSET_MANAGER_ALPHA_VANTAGE_API_KEY`, with paste-and-verify and removal in the sidebar plus a same-named environment fallback. Screenshots and FX conversion still work without it. Daily automatic valuation is off by default.
 
 ## Changelog
 

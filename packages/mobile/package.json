@@ -5,7 +5,7 @@
   "type": "module",
   "license": "MIT",
   "engines": {
-    "dsh": ">=0.2.3-alpha.3 <0.3.0-0"
+    "dsh": ">=0.2.3-alpha.4 <0.3.0-0"
   },
   "keywords": [
     "dsh-plugin",
@@ -60,8 +60,8 @@
       ]
     },
     "compat": {
-      "minHost": "0.2.3-alpha.3",
-      "notes": "React 19 and this member set require host 0.2.3-alpha.3. Mobile layout and iOS shell under validation; device pairing and push are not provided. The one-click Quick Tunnel entry needs a local cloudflared binary; without it the connect section falls back to static-origin configuration. On hosts before 0.2.2-rc.3, the two original Workspace directory flows remain available; the reusable workspace.picker directory flow registers only when the host declares it."
+      "minHost": "0.2.3-alpha.4",
+      "notes": "React 19 and this member set require host 0.2.3-alpha.4. Mobile layout and iOS shell under validation; device pairing and push are not provided. The one-click Quick Tunnel entry needs a local cloudflared binary; without it the connect section falls back to static-origin configuration. On hosts before 0.2.2-rc.3, the two original Workspace directory flows remain available; the reusable workspace.picker directory flow registers only when the host declares it."
     }
   },
   "peerDependencies": {

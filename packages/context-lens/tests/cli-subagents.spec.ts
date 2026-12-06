@@ -15,10 +15,13 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import SessionStore from '@deepseek-ai/dsh-session'
+
 import { InspectorService } from '../src/service.ts'
 import type { SessionLogHandle, SessionLogReader, SessionLogRow } from '../src/log-lane.ts'
 import type { AgentScopeOverview } from '../src/types.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 interface Fixture {
   readonly childSessionId: string
@@ -63,6 +66,7 @@ class LogReader implements SessionLogReader {
 async function mount(): Promise<{ service: InspectorService; reader: LogReader }> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   const reader = new LogReader()
   return { service: new InspectorService(ctx, {}, { persistence: reader, logger: { warn: () => {} } }), reader }
 }

@@ -57,7 +57,7 @@
   ],
   "license": "MIT",
   "engines": {
-    "dsh": ">=0.2.3-alpha.3 <0.3.0-0"
+    "dsh": ">=0.2.3-alpha.4 <0.3.0-0"
   },
   "dependencies": {
     "zod": "^4.4.3"
@@ -160,9 +160,9 @@
       "platform": "web"
     },
     "compat": {
-      "minHost": "0.2.3-alpha.3",
-      "verifiedHost": "0.2.3-alpha.3",
-      "notes": "React 19 and this member set require host 0.2.3-alpha.3. Selection comments open only from the optional quote plugin's menu. The idea list stays anchored below the chapter's Ideas button and closes on outside click or Escape. Multiple open batches are independent. Batches archive only after the actual request is sent, a verified chapter write lands, and the turn ends normally."
+      "minHost": "0.2.3-alpha.4",
+      "verifiedHost": "0.2.3-alpha.4",
+      "notes": "React 19 and this member set require host 0.2.3-alpha.4. Selection comments open only from the optional quote plugin's menu. The idea list stays anchored below the chapter's Ideas button and closes on outside click or Escape. Multiple open batches are independent. Batches archive only after the actual request is sent, a verified chapter write lands, and the turn ends normally."
     },
     "references": [
       "@khorsheed/dsh-canvas",

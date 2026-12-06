@@ -10,6 +10,8 @@ import { fakeSessionPersistence } from './fake-persistence.ts'
 import { expectValidReleasedLog } from './expect-valid-log.ts'
 import { MIRROR_INTERRUPTED_TOOL_RESULT } from '@khorsheed/dsh-local-agent'
 import { appendClaudeTranscriptGroup, claudeVersionFromInit, parseClaudeStreamJson, startClaudeCliRun, ClaudeCliProvider, ClaudeStreamParser, REDACTED_THINKING_TEXT } from '../src/claude-cli-provider.ts'
+import { createSession, createSessionStoreFixture } from '../../../build/session-test.ts'
+
 
 /** The stream a real `claude -p --verbose --output-format stream-json` emits. */
 const streamJson = [
@@ -155,7 +157,7 @@ describe('claude stream-json parsing', () => {
       },
     })
     if (tool?.kind !== 'tool') throw new Error('tool missing')
-    const child = Session.create(SessionId('child-claude-timing'))
+    const child = createSession(SessionId('child-claude-timing'))
     child.append('turn/start', { turn: 1 })
     appendClaudeTranscriptGroup(child, 1, 1, [tool], undefined)
     const result = child.snapshotEvents().find(event => event.type === 'tool/result')
@@ -177,7 +179,7 @@ describe('claude stream-json parsing', () => {
       JSON.stringify({ type: 'user', timestamp: '2026-08-16T00:00:00.300Z', message: { content: [{ type: 'tool_result', tool_use_id: 'tu1', content: 'ok' }] } }),
       JSON.stringify({ type: 'assistant', timestamp: '2026-08-16T00:00:00.600Z', message: { id: 'm2', content: [{ type: 'text', text: 'done' }] } }),
     ].join('\n'))
-    const child = Session.create(SessionId('child-claude-model-stream'))
+    const child = createSession(SessionId('child-claude-model-stream'))
     child.append('turn/start', { turn: 1 })
     for (const [index, line] of parsed.lines.entries()) appendClaudeTranscriptGroup(child, 1, index + 1, [line], undefined)
     const assistants = child.snapshotEvents().filter(event => event.type === 'assistant/message')
@@ -378,7 +380,7 @@ describe('claude stream fold content completeness', () => {
 
 describe('claude-cli-provider run settlement', () => {
   it('settles completed, closes the turn, and appends the response with usage', async () => {
-    const child = Session.create(SessionId('child-run-1'))
+    const child = createSession(SessionId('child-run-1'))
     const ctx = new Context()
     const persistence = fakeSessionPersistence()
     const append = persistence.append
@@ -459,7 +461,7 @@ describe('claude-cli-provider run settlement', () => {
   })
 
   it('mirrors the stream-json live during the run and settles without duplicates', async () => {
-    const child = Session.create(SessionId('child-live-claude'))
+    const child = createSession(SessionId('child-live-claude'))
     const ctx = new Context()
     const persistence = fakeSessionPersistence()
     const append = persistence.append
@@ -558,7 +560,7 @@ describe('claude-cli-provider run settlement', () => {
   })
 
   it('per-call inline usage rides each call\'s own line — the round total never lands in the log', async () => {
-    const child = Session.create(SessionId('child-live-claude-percall'))
+    const child = createSession(SessionId('child-live-claude-percall'))
     const ctx = new Context()
     const persistence = fakeSessionPersistence()
     ctx.provide('sessionPersistence', persistence)
@@ -631,7 +633,7 @@ describe('claude-cli-provider run settlement', () => {
   })
 
   it('per-block assistant events of ONE call fold into ONE step with a mixed message and a single usage', async () => {
-    const child = Session.create(SessionId('child-live-claude-group'))
+    const child = createSession(SessionId('child-live-claude-group'))
     const ctx = new Context()
     ctx.provide('sessionPersistence', fakeSessionPersistence())
 
@@ -709,7 +711,7 @@ describe('claude-cli-provider run settlement', () => {
     // bare tool/call (the released-log reader pairs every call against an
     // advertised, resolved lifecycle). The fold holds at the line; the result
     // merges into it in place, and the next pass folds the whole lifecycle.
-    const child = Session.create(SessionId('child-live-claude-hold'))
+    const child = createSession(SessionId('child-live-claude-hold'))
     const ctx = new Context()
     ctx.provide('sessionPersistence', fakeSessionPersistence())
     ctx.provide('localAgent', { reportRunProgress: () => {} } as never)
@@ -784,7 +786,7 @@ describe('claude-cli-provider run settlement', () => {
 
   it('settles error and closes the turn with an error reason', async () => {
     const done = Promise.resolve({ exitCode: 1, signal: null })
-    const child = Session.create(SessionId('child-run-error'))
+    const child = createSession(SessionId('child-run-error'))
     const handle: SubprocessHandle = {
       pid: 4243,
       stdin: undefined,
@@ -850,7 +852,7 @@ describe('claude-cli-provider run settlement', () => {
 
   it('settles error when the CLI exits 0 with no parsed answer (silent failure, not success)', async () => {
     const done = Promise.resolve({ exitCode: 0, signal: null })
-    const child = Session.create(SessionId('child-empty-claude'))
+    const child = createSession(SessionId('child-empty-claude'))
     const ctx = new Context()
     const persistence = fakeSessionPersistence()
     const append = persistence.append
@@ -890,14 +892,7 @@ describe('claude-cli-provider child session record', () => {
   it('appends the parent-side subagent/catalog row where the child descriptor lands', async () => {
     const ctx = new Context()
     const created: Session[] = []
-    ctx.provide('sessions', {
-      get: () => undefined,
-      create: (id: SessionId) => {
-        const session = Session.create(id)
-        created.push(session)
-        return session
-      },
-    } as never)
+    ctx.provide('sessions', createSessionStoreFixture({ onCreate: session => { created.push(session) } }))
     ctx.provide('localAgent', {
       homeDir: () => '/tmp/claude-home',
       get: () => ({ displayName: 'Claude Code' }),
@@ -915,7 +910,7 @@ describe('claude-cli-provider child session record', () => {
     // A real parent Session: the provider appends the parent-side
     // subagent/catalog discovery row to it — the row the official runtime
     // only appends for in-process children (run.localAgent).
-    const parent = Session.create(SessionId('parent-1'), [], {
+    const parent = createSession(SessionId('parent-1'), [], {
       id: SessionId('parent-1'),
       version: SESSION_FORMAT_VERSION,
       createdAt: 1,
@@ -948,7 +943,7 @@ describe('claude-cli-provider child session record', () => {
 describe('claude-cli-provider resume round', () => {
   it('spawns claude -p --resume <session_id> into the existing child session with the next turn', async () => {
     const ctx = new Context()
-    const child = Session.create(SessionId('child-run-1'))
+    const child = createSession(SessionId('child-run-1'))
     child.append('subagent/descriptor', {
       version: 2, mode: 'one-shot', provider: 'claude-local', label: 'Claude Code: 建个文件',
     })
@@ -1047,7 +1042,7 @@ describe('claude-cli-provider resume round', () => {
 describe('claude-cli-provider resume lock', () => {
   it('rejects a concurrent second resume of the same child with no CLI spawn', async () => {
     const ctx = new Context()
-    const child = Session.create(SessionId('child-run-1'))
+    const child = createSession(SessionId('child-run-1'))
     child.append('subagent/descriptor', {
       version: 2, mode: 'one-shot', provider: 'claude-local', label: 'Claude Code: 建个文件',
     })
@@ -1172,7 +1167,7 @@ describe('claude-cli-provider abort path', () => {
   }
 
   it('settles the result immediately on abort and mirrors the partial stream-json after the kill', async () => {
-    const child = Session.create(SessionId('child-abort-claude'))
+    const child = createSession(SessionId('child-abort-claude'))
     const ctx = new Context()
     const persistence = fakeSessionPersistence()
     const append = persistence.append
@@ -1296,14 +1291,11 @@ describe('claude-cli-provider observed model and cwd', () => {
     const records = vi.fn()
     const settled = vi.fn()
     const spawnSpecs: { argv: readonly string[]; cwd: string }[] = []
-    const liveChild = Session.create(SessionId('child-1'))
+    const liveChild = createSession(SessionId('child-1'))
     liveChild.append('subagent/descriptor', { version: 2, mode: 'one-shot', provider: 'claude-local', label: '任务' })
     liveChild.append('turn/start', { turn: 1 })
     liveChild.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
-    ctx.provide('sessions', {
-      create: (id: SessionId) => Session.create(id),
-      get: (id: SessionId) => (id === SessionId('child-1') ? liveChild : undefined),
-    } as never)
+    ctx.provide('sessions', createSessionStoreFixture(id => id === SessionId('child-1') ? liveChild : undefined))
     ctx.provide('localAgent', {
       homeDir: () => '/tmp/claude-home',
       get: () => ({ displayName: 'Claude Code' }),

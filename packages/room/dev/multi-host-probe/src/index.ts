@@ -74,7 +74,7 @@ async function start(ctx: Context): Promise<void> {
   const traces: object[] = []
   const actions = ['room/isRoom', 'room/getState', 'game/state', 'game/liveVersion', 'game/projectCards', 'game/bundle', 'game/workingFile', 'game/changes', 'game/setOnePager', 'game/setAutoConfirm', 'game/writeChapter', 'game/turnReport', 'game/versionBundle']
   const sessionActions = ['session/follow', 'session/page', 'session/observeEvent', 'session/observeProjections', 'session/observeState']
-  const nativeGlobals = config.pageMode ? ['commands/list', 'llm/listConfigurableProviders', 'llm/listProviders', 'session/canOpenWorkspacePath', 'session/control', 'session/list', 'session/modelCatalog', 'workspace/follow'] : []
+  const nativeGlobals = config.pageMode ? ['commands/list', 'llm/listConfigurableProviders', 'llm/listProviders', 'desktopFiles/canOpen', 'session/control', 'session/list', 'models/catalog', 'workspace/follow'] : []
   const nativeSession = config.pageMode ? ['session/control', 'session/list', 'session/state', 'session/events', 'session/projections', 'session/wait', 'workspace/follow', 'skills/list', 'toolResults/watch', 'event:api-session/activity', 'event:api-session/added', 'event:api-session/error', 'event:api-session/removed', 'event:api-session/status'] : []
   const catalog = config.catalogMode ? await seedCatalog(ctx, config, sessionId) : undefined
   // Sharing the parent does not implicitly authorize its child histories.

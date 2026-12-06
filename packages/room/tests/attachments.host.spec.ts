@@ -6,10 +6,14 @@
 import { roomEvents } from '../src/records.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import SessionStore from '@deepseek-ai/dsh-session'
+
 import RoomService, { withAttachmentPaths } from '../src/index.ts'
 import { createRoom } from './promote.ts'
 import { withRunEntry } from './run-entry-shim.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 async function boot() {
   const ctx = new Context()
@@ -17,7 +21,7 @@ async function boot() {
   ctx.provide('agents', {
     get: () => agent,
     create: vi.fn(async (request: { sessionId: never; meta?: Record<string, unknown> }) => {
-      const session = ctx.sessions.create(request.sessionId, { meta: request.meta ?? {} })
+      const session = (await createLiveSession(ctx, request.sessionId, { meta: request.meta ?? {} }))
       return { agent: { id: session.id, session }, dispose: async () => {} }
     }),
   } as never)
@@ -36,6 +40,7 @@ async function boot() {
     fileHostPath: () => '/home/user/.dsh/attachments/brief.pdf',
   } as never)
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(RoomService)
   const service = ctx.get('room') as RoomService
   const sessionId = await createRoom(ctx, service)

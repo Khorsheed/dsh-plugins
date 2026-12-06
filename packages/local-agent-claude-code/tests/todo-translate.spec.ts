@@ -14,6 +14,8 @@ import { fakeSessionPersistence } from './fake-persistence.ts'
 import { expectValidReleasedLog } from './expect-valid-log.ts'
 import { tasksContributor } from '@khorsheed/dsh-local-agent/src/client/member-dock.ts'
 import { parseClaudeStreamJson, startClaudeCliRun, todosFromTodoWrite } from '../src/claude-cli-provider.ts'
+import { createSession } from '../../../build/session-test.ts'
+
 
 /** Claude's documented TodoWrite input shape. */
 function todoWriteInput(todos: readonly { content: string; status: string; activeForm?: string }[]): object {
@@ -180,7 +182,7 @@ async function runRound(
 
 describe('todo/write mirroring into the member child session', () => {
   it('appends one snapshot per distinct TodoWrite state, live+settle idempotent', async () => {
-    const child = Session.create(SessionId('child-todo'))
+    const child = createSession(SessionId('child-todo'))
     const { ctx } = fakeCtx()
     await runRound(child, ctx, roundStream(V1), 1)
 
@@ -205,7 +207,7 @@ describe('todo/write mirroring into the member child session', () => {
   })
 
   it('multi-round: round 2 TodoWrite replaces the list; an unchanged list re-appends nothing', async () => {
-    const child = Session.create(SessionId('child-todo-2'))
+    const child = createSession(SessionId('child-todo-2'))
     const { ctx } = fakeCtx()
     await runRound(child, ctx, roundStream(V1), 1)
     await runRound(child, ctx, roundStream(V2), 2)
@@ -221,7 +223,7 @@ describe('todo/write mirroring into the member child session', () => {
   })
 
   it('a round without TodoWrite leaves the earlier list standing', async () => {
-    const child = Session.create(SessionId('child-todo-3'))
+    const child = createSession(SessionId('child-todo-3'))
     const { ctx } = fakeCtx()
     await runRound(child, ctx, roundStream(V1), 1)
     await runRound(child, ctx, roundStream(undefined), 2)
@@ -229,7 +231,7 @@ describe('todo/write mirroring into the member child session', () => {
   })
 
   it('a shape-skewed TodoWrite folds to text and warns', async () => {
-    const child = Session.create(SessionId('child-todo-4'))
+    const child = createSession(SessionId('child-todo-4'))
     const { ctx, warns } = fakeCtx()
     const skewed = assistantEvent([{ type: 'tool_use', id: 'tu1', name: 'TodoWrite', input: { todos: 'nope' } }])
     await runRound(child, ctx, `${skewed}\n${roundStream(undefined)}`, 1)

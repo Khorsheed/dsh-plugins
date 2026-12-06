@@ -10,11 +10,13 @@ import {
   mirrorStreamRecords,
   recordContextOccupancy,
 } from '../src/mirror-step.ts'
+import { createSession } from '../../../build/session-test.ts'
+
 
 const source = { provider: 'test-local', model: 'test-model' }
 
 function child(): Session {
-  const session = Session.create(SessionId('child-mirror-step'))
+  const session = createSession(SessionId('child-mirror-step'))
   session.append('turn/start', { turn: 1 })
   return session
 }

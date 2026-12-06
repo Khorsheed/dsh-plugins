@@ -61,9 +61,9 @@
       "patch": "./cordis.patch.yml"
     },
     "compat": {
-      "minHost": "0.2.3-alpha.3",
-      "notes": "React 19 and this member set require host 0.2.3-alpha.3. Live output uses the local-agent transient Remote and public Conversation nodes, with incremental durable recovery checkpoints; native final messages retain their existing transcript and usage semantics. End-to-end latency acceptance is tracked by the room coordinator proposal. Native live turns accept steering user frames with priority next; one-shot exec rounds remain FIFO only.",
-      "verifiedHost": "0.2.3-alpha.3"
+      "minHost": "0.2.3-alpha.4",
+      "notes": "React 19 and this member set require host 0.2.3-alpha.4. Live output uses the local-agent transient Remote and public Conversation nodes, with incremental durable recovery checkpoints; native final messages retain their existing transcript and usage semantics. End-to-end latency acceptance is tracked by the room coordinator proposal. Native live turns accept steering user frames with priority next; one-shot exec rounds remain FIFO only.",
+      "verifiedHost": "0.2.3-alpha.4"
     }
   },
   "files": [
@@ -73,7 +73,7 @@
   ],
   "license": "MIT",
   "engines": {
-    "dsh": ">=0.2.3-alpha.3 <0.3.0-0"
+    "dsh": ">=0.2.3-alpha.4 <0.3.0-0"
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "^3.18.4",
@@ -117,17 +117,20 @@
   "devDependencies": {
     "@deepseek-ai/cordis": "^4.0.1",
     "@deepseek-ai/cordis-plugin-loader": "^1.0.2",
-    "@deepseek-ai/dsh-api-session-controller": "^0.2.0-rc.1",
     "@deepseek-ai/dsh-api-remotes": "^0.2.0-rc.1",
+    "@deepseek-ai/dsh-api-session-controller": "^0.2.0-rc.1",
     "@deepseek-ai/dsh-client-locale": "^0.2.0-rc.1",
     "@deepseek-ai/dsh-client-test-runtime": "^0.2.0-rc.1",
     "@deepseek-ai/dsh-client-ui-plugin-manager": "^0.2.0-rc.1",
-    "@deepseek-ai/dsh-client-ui-renderer": "^0.2.0-rc.1",
     "@deepseek-ai/dsh-client-ui-primitives": "^0.2.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-renderer": "^0.2.0-rc.1",
     "@deepseek-ai/dsh-client-ui-settings": "^0.2.0-rc.1",
     "@deepseek-ai/dsh-client-ui-slots": "^0.2.0-rc.1",
     "@deepseek-ai/dsh-llm": "^0.2.0-rc.1",
     "@deepseek-ai/dsh-loader-smoke": "^0.2.0-rc.1",
+    "@deepseek-ai/dsh-session-data": "^0.2.3-alpha.4",
+    "@deepseek-ai/dsh-session-data-persisted": "^0.2.3-alpha.4",
+    "@deepseek-ai/dsh-session-store": "^0.2.3-alpha.4",
     "@deepseek-ai/dsh-settings": "^0.2.0-rc.1",
     "@deepseek-ai/dsh-subagent": "^0.2.0-rc.1",
     "@deepseek-ai/dsh-subprocess": "^0.2.0-rc.1",

@@ -5,7 +5,7 @@
  */
 import { Readable } from 'node:stream'
 import { Context } from '@deepseek-ai/cordis'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import type { SubprocessHandle } from '@deepseek-ai/dsh-subprocess'
 import type { SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
 import { describe, expect, it, vi } from 'vitest'
@@ -14,6 +14,8 @@ import { expectValidReleasedLog } from './expect-valid-log.ts'
 import { fakeSessionPersistence } from './fake-persistence.ts'
 import { mirrorSnapshot, snapshotExecution, SNAPSHOT_NOW, until } from './mirror-snapshot.ts'
 import { CLAUDE_CODE_UNRECORDED } from '../src/index.ts'
+import { createSession } from '../../../build/session-test.ts'
+
 
 const at = (ms: number): string => new Date(Date.parse('2026-08-16T00:00:00.000Z') + ms).toISOString()
 const usage1 = { input_tokens: 3, output_tokens: 40, cache_read_input_tokens: 100, cache_creation_input_tokens: 0 }
@@ -69,7 +71,7 @@ describe('claude mirror snapshot (exec)', () => {
   it('one fixed stream-json → the exact child-session event sequence', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: SNAPSHOT_NOW })
     try {
-      const child = Session.create(SessionId('child-claude-snapshot'))
+      const child = createSession(SessionId('child-claude-snapshot'))
       const execution = snapshotExecution(child, CLAUDE_CODE_UNRECORDED)
       const ctx = new Context()
       ctx.provide('sessionPersistence', fakeSessionPersistence())

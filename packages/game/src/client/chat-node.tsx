@@ -13,7 +13,7 @@ import { useState, type ReactNode } from 'react'
 import type { ChatConversationViewNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { ConversationNodeContext, ConversationNodeDefinition } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import { isAppendSurfaceEvent } from '@deepseek-ai/dsh-session/surface'
+import { isAppendSurfaceEvent } from '@deepseek-ai/dsh-session/types'
 // Type-only: ui-chat's SlotMap merge ('conversation.chat.node').
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type {} from './locales.ts'

@@ -7,10 +7,14 @@ import { appendRoomEvent } from '../src/append.ts'
 import { roomEvents } from '../src/records.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import RoomService, { parseQuestions } from '../src/index.ts'
 import { createRoom } from './promote.ts'
 import { withRunEntry } from './run-entry-shim.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 async function boot() {
   const ctx = new Context()
@@ -18,12 +22,13 @@ async function boot() {
   ctx.provide('agents', {
     get: () => agent,
     create: vi.fn(async (request: { sessionId: SessionId; meta?: Record<string, unknown> }) => {
-      const session = ctx.sessions.create(request.sessionId, { meta: request.meta ?? {} })
+      const session = (await createLiveSession(ctx, request.sessionId, { meta: request.meta ?? {} }))
       return { agent: { id: session.id, session }, dispose: async () => {} }
     }),
   } as never)
   ctx.provide('localAgent', withRunEntry({ start: vi.fn(), resume: vi.fn(), cancel: vi.fn() }, ctx) as never)
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(RoomService)
   const service = ctx.get('room') as RoomService
   const sessionId = await createRoom(ctx, service)
@@ -112,7 +117,7 @@ describe('member questions', () => {
     const bench = await boot()
     const room = bench.ctx.sessions.get(bench.sessionId)!
     appendRoomEvent(room, 'room/run-state', { member: 'gm', state: 'running', startedAt: 7, runId: 'run-7' })
-    const child = bench.ctx.sessions.create(SessionId('child-gm'), { meta: {} })
+    const child = (await createLiveSession(bench.ctx, SessionId('child-gm'), { meta: {} }))
     appendRoomEvent(child, 'turn/start', { turn: 1 } as never)
     appendRoomEvent(child, 'assistant/message', { turn: 1, step: 1, message: { role: 'assistant', content: [{ type: 'text', text: '第一批你想先刻画哪一组？' }] } } as never, { surfaceOp: 'append' } as never)
     void bench.service.receiveMemberCommand(bench.run, { name: 'ask_user_question', arguments: { questions: QUESTIONS } })

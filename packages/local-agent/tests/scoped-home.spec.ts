@@ -7,7 +7,7 @@ import AgentRegistry from '@deepseek-ai/dsh-agent'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import CommandRuntime from '@deepseek-ai/dsh-commands'
-import SessionStore, { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { Session, SessionId } from '@deepseek-ai/dsh-session'
 import * as localAgent from '@khorsheed/dsh-local-agent'
 import {
   DELEGATIONS_FILENAME,
@@ -18,6 +18,10 @@ import {
 } from '@khorsheed/dsh-local-agent'
 import type { CommandExecution } from '@deepseek-ai/dsh-commands'
 import type { LocalAgentHarness } from '@khorsheed/dsh-local-agent'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 /**
  * T29 — named scoped homes: one harness, several sibling directories under the
@@ -52,11 +56,12 @@ interface Mounted {
 async function mount(homesRoot: string): Promise<Mounted> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(CommandRuntime)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(localAgent, { homesRoot })
-  const session = ctx.sessions.create(SessionId('scoped-home'))
+  const session = (await createLiveSession(ctx, SessionId('scoped-home')))
   const agent: Agent = {
     id: session.id,
     options: {},

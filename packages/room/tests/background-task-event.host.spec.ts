@@ -6,11 +6,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import SessionStore, { SESSION_FORMAT_VERSION, Session, SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
+import { SESSION_FORMAT_VERSION, SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import type { RoomBackgroundTaskEvent } from '../src/index.ts'
 import { ROOM_EVENT_TYPES } from '../src/index.ts'
 import { replay } from '../src/journal.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createSession } from '../../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 const TYPE = 'room/background-task'
 
@@ -20,7 +24,7 @@ const lost: RoomBackgroundTaskEvent = {
 }
 
 function roomLog(withFact = true): SessionEvent[] {
-  const session = Session.create(SessionId('room-log'))
+  const session = createSession(SessionId('room-log'))
   appendRoomEvent(session, 'room/created', { version: 1 })
   appendRoomEvent(session, 'room/member-added', { name: 'kimi-canvas', id: 'm-kimi', kind: 'cli', provider: 'kimi', invitedBy: 'human' })
   appendRoomEvent(session, 'room/run-state', { member: 'kimi-canvas', runId: 'run-a', state: 'done', startedAt: 1, elapsedMs: 2 })
@@ -36,6 +40,7 @@ async function readBack(rows: SessionEvent[]): Promise<readonly SessionEvent[]> 
   const dir = await mkdtemp(join(tmpdir(), 'room-background-task-'))
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   const fiber = await ctx.plugin(JsonlSessionPersistence, { root: dir, compression: 'none' })
   try {
     const id = SessionId('room-stored')
@@ -57,7 +62,7 @@ async function readBack(rows: SessionEvent[]): Promise<readonly SessionEvent[]> 
 describe('room/background-task plugin records', () => {
   it('writes an ignorable official record and presents the established event in memory', () => {
     expect(ROOM_EVENT_TYPES).toContain(TYPE)
-    const session = Session.create(SessionId('room-log'))
+    const session = createSession(SessionId('room-log'))
     appendRoomEvent(session, TYPE, lost)
     expect(session.snapshotEvents()[0]).toMatchObject({ type: `plugin:${TYPE}`, ignorable: true, data: lost })
     expect(roomEvents(session)[0]).toMatchObject({ type: TYPE, data: lost })

@@ -15,11 +15,15 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { boundContextSummary, createUserMessage } from '@deepseek-ai/dsh-llm'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 // Host 0.2.1: the package dropped its default export; the namespace object
 // (name + Config + apply) is the plugin shape cordis mounts.
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import { WORKTREES_KIND, WORKTREES_PLUGIN, isWorktreesSource } from '../src/remote.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 const dirs: string[] = []
 afterEach(async () => {
@@ -61,8 +65,9 @@ describe('V4 durable producer source (real JSONL persistence)', () => {
     dirs.push(root)
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(JsonlSessionPersistence, { root, compression: 'none' })
-    ctx.sessions.create(ID, { meta: {} })
+    await createLiveSession(ctx, ID, { meta: {} })
     const session = ctx.sessions.get(ID)!
     const handle = await ctx.sessionPersistence.create(session.header)
     // The exact shape directAgent appends (producer kind + notice form).
@@ -91,6 +96,7 @@ describe('V4 durable producer source (real JSONL persistence)', () => {
     const reopened = new Context()
     try {
       await reopened.plugin(SessionStore)
+      await reopened.plugin(PersistedSessionDataService)
       await reopened.plugin(JsonlSessionPersistence, { root, compression: 'none' })
       const reader = await reopened.sessionPersistence.open(ID, 'read')
       try {

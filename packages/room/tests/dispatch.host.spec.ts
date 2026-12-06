@@ -13,7 +13,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'room-test-participant': { kind: 'room-test-participant'; subject: string }
   }
 }
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { agentEvents, type Agent } from '@deepseek-ai/dsh-agent'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { ContentBlock, UserMessage } from '@deepseek-ai/dsh-llm'
@@ -77,7 +77,7 @@ async function bootRoom(options: { liveAgent?: boolean } = {}): Promise<Bench> {
     // Rooms mint through the factory: the session via the real store, as
     // the agent factory would.
     create: vi.fn(async (request: { sessionId: SessionId; meta?: Record<string, unknown> }) => {
-      const session = ctx.sessions.create(request.sessionId, { meta: request.meta ?? {} })
+      const session = (await createLiveSession(ctx, request.sessionId, { meta: request.meta ?? {} }))
       return { agent: { id: session.id, session }, dispose: async () => {} }
     }),
   } as never)
@@ -89,6 +89,7 @@ async function bootRoom(options: { liveAgent?: boolean } = {}): Promise<Bench> {
   const localAgentStub: Record<string, unknown> = withRunEntry({ ...facade, participantExecutionVersion: 1 }, ctx)
   ctx.provide('localAgent', localAgentStub as never)
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(RoomService)
   const service = ctx.get('room') as RoomService
   const sessionId = await createRoom(ctx, service)
@@ -118,7 +119,7 @@ describe('DispatchEngine (real composition)', () => {
   it('a first task starts a fresh delegation, journals the handle, the speech, and the run edges', async () => {
     const bench = await bootRoom()
     // A live child with one round: the done edge reports the round reached.
-    bench.ctx.sessions.create(SessionId('child-1')).append('turn/start', { turn: 1 })
+    ;(await createLiveSession(bench.ctx, SessionId('child-1'))).append('turn/start', { turn: 1 })
     bench.facade.start.mockImplementation(async () => settledRun('child-1', '骨架已搭'))
     await bench.service.invite({
       sessionId: bench.sessionId, provider: 'kimi', name: 'ada', instructions: '后端', firstTask: '搭骨架',
@@ -176,7 +177,7 @@ describe('DispatchEngine (real composition)', () => {
 
   it('a run claims only the child rounds written inside its own range, never an earlier run\'s', async () => {
     const bench = await bootRoom()
-    const child = bench.ctx.sessions.create(SessionId('child-1'))
+    const child = (await createLiveSession(bench.ctx, SessionId('child-1')))
     bench.facade.start.mockImplementation(async () => {
       appendRoomEvent(child, 'turn/start', { turn: 1 })
       return settledRun('child-1', '骨架已搭')
@@ -272,7 +273,7 @@ describe('DispatchEngine (real composition)', () => {
     bench.facade.start.mockImplementation(async () => settledRun('child-1', '方案 A'))
     bench.facade.resume.mockImplementation(async () => {
       // The member session records the compaction (local-agent's event).
-      const child = bench.ctx.sessions.get(SessionId('child-1')) ?? bench.ctx.sessions.create(SessionId('child-1'), { meta: {} })
+      const child = bench.ctx.sessions.get(SessionId('child-1')) ?? (await createLiveSession(bench.ctx, SessionId('child-1'), { meta: {} }))
       appendRoomEvent(child, 'local-agent/compaction' as never, {
         source: 'manual', outcome: 'completed', provider: 'kimi-cli', summary: '用户在写《潜梦者》', beforeTokens: 560_000, afterTokens: 41_000,
         usage: { inputTokens: 1_103, outputTokens: 154, cacheReadTokens: 19_712 }, startedAt: 1, endedAt: 2, boundarySeq: 0,
@@ -306,7 +307,7 @@ describe('DispatchEngine (real composition)', () => {
 
   it('/compact reads only the compaction written inside its own run; the core\'s unrecorded fact says the member reports none', async () => {
     const bench = await bootRoom()
-    const child = bench.ctx.sessions.create(SessionId('child-1'), { meta: {} })
+    const child = (await createLiveSession(bench.ctx, SessionId('child-1'), { meta: {} }))
     bench.facade.start.mockImplementation(async () => settledRun('child-1', '方案 A'))
     await bench.service.invite({ sessionId: bench.sessionId, provider: 'claude-code', name: 'ada', firstTask: '出方案' })
     await bench.service.engine.idle()
@@ -335,7 +336,7 @@ describe('DispatchEngine (real composition)', () => {
 
   it('/compact whose run holds no compaction fact is not guessed to be unreported', async () => {
     const bench = await bootRoom()
-    bench.ctx.sessions.create(SessionId('child-1'), { meta: {} })
+    await createLiveSession(bench.ctx, SessionId('child-1'), { meta: {} })
     bench.facade.start.mockImplementation(async () => settledRun('child-1', '方案 A'))
     await bench.service.invite({ sessionId: bench.sessionId, provider: 'claude-code', name: 'ada', firstTask: '出方案' })
     await bench.service.engine.idle()
@@ -702,7 +703,7 @@ describe('DispatchEngine (real composition)', () => {
   it('a round another caller starts on a room member shows in the room: busy card, reply, terminal edge', async () => {
     const bench = await bootRoom()
     await preparedMemberOf(bench)
-    const child = bench.ctx.sessions.create(SessionId('child-ada'))
+    const child = (await createLiveSession(bench.ctx, SessionId('child-ada')))
     // The room's own agent continues ada with the host `subagent` tool: the
     // core records the execution in ada's session (user decision ④).
     appendRoomEvent(child, 'local-agent/execution', { phase: 'start', executionId: 'exec-tool', caller: 'tool', callerRef: 'call-1', operation: 'prompt',
@@ -771,7 +772,7 @@ describe('DispatchEngine (real composition)', () => {
     const started = billRun(bench)
     const room = bench.ctx.sessions.get(bench.sessionId)!
     const resumesBefore = bench.facade.resume.mock.calls.length
-    const child = bench.ctx.sessions.get(SessionId('child-bill')) ?? bench.ctx.sessions.create(SessionId('child-bill'))
+    const child = bench.ctx.sessions.get(SessionId('child-bill')) ?? (await createLiveSession(bench.ctx, SessionId('child-bill')))
     appendRoomEvent(child, 'local-agent/execution', { phase: 'start', executionId: 'exec-self', caller: 'cli', operation: 'prompt',
       cause: { kind: 'self', reason: 'background-task', taskId: 'bash-build', taskStatus: 'completed', startedBy: started.executionId },
       parentSessionId: bench.sessionId, admittedAt: Date.now() } as never)
@@ -820,7 +821,7 @@ describe('DispatchEngine (real composition)', () => {
     const started = billRun(bench)
     const resumesBefore = bench.facade.resume.mock.calls.length
     const dispatchesBefore = roomEvents(bench.ctx.sessions.get(bench.sessionId)!).filter(event => event.type === 'room/dispatch').length
-    const child = bench.ctx.sessions.get(SessionId('child-bill')) ?? bench.ctx.sessions.create(SessionId('child-bill'))
+    const child = bench.ctx.sessions.get(SessionId('child-bill')) ?? (await createLiveSession(bench.ctx, SessionId('child-bill')))
     selfRound(child, bench.sessionId, 'exec-self', started.executionId, '构建失败：缺依赖', 'failed')
     await tick()
     await bench.service.engine.idle()
@@ -835,7 +836,7 @@ describe('DispatchEngine (real composition)', () => {
   it('a self-opened round after work from the members page (or the host subagent tool) reports nothing in the room', async () => {
     const bench = await bootRoom()
     await preparedMemberOf(bench)
-    const child = bench.ctx.sessions.create(SessionId('child-ada'))
+    const child = (await createLiveSession(bench.ctx, SessionId('child-ada')))
     // The members-page composer's round started the task.
     appendRoomEvent(child, 'local-agent/execution', { phase: 'start', executionId: 'exec-page', caller: 'composer', operation: 'prompt',
       cause: { kind: 'human', sessionId: bench.sessionId, via: 'member-composer' }, parentSessionId: bench.sessionId, admittedAt: Date.now() } as never)
@@ -965,7 +966,7 @@ describe('DispatchEngine (real composition)', () => {
     const room = bench.ctx.sessions.get(bench.sessionId)!
     const dispatchesBefore = roomEvents(room).filter(event => event.type === 'room/dispatch').length
     // Not a room: not loaded, not read.
-    bench.ctx.sessions.create(SessionId('plain-session'), { meta: {} } as never)
+    await createLiveSession(bench.ctx, SessionId('plain-session'), { meta: {} } as never)
     reclaimedEvent(bench, ['bash-deploy'], 'plain-session')
     await new Promise(resolve => setTimeout(resolve, 20))
     expect(read).not.toHaveBeenCalled()
@@ -1381,6 +1382,10 @@ describe('DispatchEngine (real composition)', () => {
   })
 })
 import { createRoom } from './promote.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 describe('coordinator routing and durable deliveries', () => {
   async function preparedMember(bench: Bench, name = 'ada') {
@@ -2236,7 +2241,7 @@ describe('restart recovery through the core ledger (restart-recovery consolidati
     stub.seedLedgerRow('child-ada', { id: 'exec-1', key: id, caller: 'room', status: 'done' })
     // #2 was admitted and finished in the core, but the room never wrote its edges.
     stub.seedLedgerRow('child-ada', { id: 'exec-2', key: nextId, caller: 'room', status: 'done' })
-    const child = bench.ctx.sessions.create(SessionId('child-ada'))
+    const child = (await createLiveSession(bench.ctx, SessionId('child-ada')))
     child.append('local-agent/execution', { phase: 'start', executionId: 'exec-1', operation: 'prompt', caller: 'room', parentSessionId: bench.sessionId, admittedAt: Date.now() } as never)
     child.append('turn/start', { turn: 74 })
     appendRoomEvent(child, 'assistant/message', { turn: 74, step: 1, message: { role: 'assistant', content: [{ type: 'text', text: '核对过，湖心镇扩建已经完成' }], source: { kind: 'model' }, id: 'reply-1' } } as never, { surfaceOp: 'append' } as never)

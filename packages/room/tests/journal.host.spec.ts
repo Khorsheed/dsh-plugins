@@ -1,7 +1,7 @@
 import { roomEvents } from '../src/records.ts'
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
 import RoomService from '../src/index.ts'
 import {
@@ -9,6 +9,10 @@ import {
 } from '../src/journal.ts'
 import { stubAgents } from './agents-stub.ts'
 import { createRoom } from './promote.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 /** The REAL composition: a cordis root, the real SessionStore plugin, and the package's own service plugin. */
 async function boot() {
@@ -16,6 +20,7 @@ async function boot() {
   // The agents registry is an external service to this package; stub its face.
   stubAgents(ctx)
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(RoomService)
   return { ctx, service: ctx.get('room') as RoomService }
 }
@@ -42,7 +47,7 @@ describe('RoomService journal (real composition)', () => {
 
   it('isRoom is false for a plain session and for an unknown session id', async () => {
     const { ctx, service } = await boot()
-    const plain = ctx.sessions.create(SessionId('plain'), { meta: {} })
+    const plain = (await createLiveSession(ctx, SessionId('plain'), { meta: {} }))
     expect(await service.isRoom({ sessionId: plain.id })).toBe(false)
     expect(await service.isRoom({ sessionId: SessionId('nope') })).toBe(false)
   })

@@ -2,7 +2,7 @@ import { appendRoomEvent } from '../src/append.ts'
 import { roomEvents } from '../src/records.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import type { Session } from '@deepseek-ai/dsh-session'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import RoomService from '../src/index.ts'
@@ -10,6 +10,10 @@ import { roomInviteTool, roomMessageTool, roomReadTool } from '../src/tool-defin
 import { stubAgents } from './agents-stub.ts'
 import { createRoom } from './promote.ts'
 import { withRunEntry } from './run-entry-shim.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 /** The REAL composition; tools come from the factories (registration moved to the `./tool` row). */
 async function boot() {
@@ -32,6 +36,7 @@ async function boot() {
   const tools = { register: vi.fn((_tool: ToolDefinition) => () => {}) }
   ctx.provide('tools', tools as never)
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(RoomService)
   const service = ctx.get('room') as RoomService
   // The split, pinned: mounting the core registers NO model tool — the
@@ -92,7 +97,7 @@ describe('room_invite tool (real composition)', () => {
     expect(await call(tool, { provider: 'kimi-cli', name: 'ada', instructions: '后端' }, execFor(undefined)))
       .toContain('requires a calling agent')
     // The promotion entry model: inviting into a plain session makes it a room.
-    const plain = ctx.sessions.create(SessionId('plain'), { meta: {} })
+    const plain = (await createLiveSession(ctx, SessionId('plain'), { meta: {} }))
     const text = await call(tool, { provider: 'kimi-cli', name: 'ada', instructions: '后端' }, execFor(plain))
     expect(text).toContain('joined')
     expect(roomEvents(plain).filter(event => event.type.startsWith('room/')).map(event => event.type))
@@ -138,7 +143,7 @@ describe('room_invite tool (real composition)', () => {
 
   it('room_read in a plain session lists what an invite needs instead of failing', async () => {
     const { ctx, service } = await boot()
-    const plain = ctx.sessions.create(SessionId('plain-read'), { meta: {} })
+    const plain = (await createLiveSession(ctx, SessionId('plain-read'), { meta: {} }))
     const read = JSON.parse(await service.readRoomContext(plain.id)) as { room: boolean; providers: { provider: string }[] }
     expect(read.room).toBe(false)
     expect(read.providers.map(entry => entry.provider)).toEqual(expect.arrayContaining(['kimi-cli', 'codex-cli']))
@@ -152,7 +157,7 @@ describe('room_invite tool (real composition)', () => {
       sources: () => [machine],
       request: async (_: string, task: object) => { requests.push(task); return { sessionId: 'peer-session', reply: '' } },
     })
-    const plain = ctx.sessions.create(SessionId('plain-machine'), { meta: {} })
+    const plain = (await createLiveSession(ctx, SessionId('plain-machine'), { meta: {} }))
     expect(JSON.parse(await service.readRoomContext(plain.id)).machines).toEqual([machine])
     const bad = await service.invite({sessionId:plain.id,provider:'kimi-cli',name:'reader',machineId:machine.id})
     expect(bad).toMatchObject({ok:false,error:{code:'machine-unavailable'}})
@@ -168,7 +173,7 @@ describe('room_invite tool (real composition)', () => {
       id: 'peer', name: 'Mac', workspaceId: 'desk', workspace: 'Desk', canInvite: true,
       providers: [{ provider: 'codex-cli', displayName: 'Codex', authenticated: true }],
     }], request, sendHelp: async () => {} } as never)
-    const room = ctx.sessions.create(SessionId('paired-team'), { meta: {} })
+    const room = (await createLiveSession(ctx, SessionId('paired-team'), { meta: {} }))
     for (const name of ['ReaderA', 'ReaderB']) {
       expect(await service.invite({ sessionId: room.id, name, machineId: 'peer', provider: 'codex-cli', firstTask: 'Read it' }))
         .toMatchObject({ ok: true, value: { roomSessionId: 'remote-room' } })
@@ -232,7 +237,7 @@ describe('room_message tool (real composition)', () => {
     // The promotion gate: messaging from a plain session turns it into a room
     // (main is seated by the promotion — it is the sender, so addressing
     // itself is refused, but the promotion stands).
-    const plain = ctx.sessions.create(SessionId('plain'), { meta: {} })
+    const plain = (await createLiveSession(ctx, SessionId('plain'), { meta: {} }))
     const text = await call(messageTool, { member: 'dsh', text: '给自己记一笔' }, execFor(plain))
     expect(text).toContain('cannot message yourself')
     expect(roomEvents(plain).some(event => event.type === 'room/created')).toBe(true)

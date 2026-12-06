@@ -29,7 +29,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { createUserMessage, type UserMessage } from '@deepseek-ai/dsh-llm'
-import SessionStore, { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { Session, SessionId } from '@deepseek-ai/dsh-session'
 // Host 0.2.1: the package dropped its default export; the namespace object
 // (name + Config + apply) is the plugin shape cordis mounts.
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
@@ -40,6 +40,11 @@ import {
   editTriggerSource,
 } from '../src/marker.ts'
 import { restoreAssistantProjection } from '../src/restore-projection.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { restoreSession } from '../../../build/session-test.ts'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 const dirs: string[] = []
 afterEach(async () => {
@@ -53,6 +58,7 @@ async function boot(root: string): Promise<Context> {
   // (no live agent — edit reports triggered:false, no followup persists).
   ctx.provide('agents', { get: () => undefined } as never)
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(JsonlSessionPersistence, { root, compression: 'none' })
   await ctx.plugin(MessageToolsService)
   return ctx
@@ -85,6 +91,7 @@ async function readBack(root: string, id: SessionId): Promise<{
 }> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(JsonlSessionPersistence, { root, compression: 'none' })
   const handle = await ctx.sessionPersistence.open(id, 'read')
   try {
@@ -112,7 +119,7 @@ describe('V4 durable producer sources (real JSONL persistence)', () => {
     // replay) and op 'restore-assistant' (framed assistant replay). The V4
     // read validates lifecycle relationships, so the assistant message sits
     // inside a real open turn/step (the in-memory Session never checks).
-    ctx.sessions.create(withdrawSession, { meta: {} })
+    await createLiveSession(ctx, withdrawSession, { meta: {} })
     const first = await ctx.sessionPersistence.create(ctx.sessions.get(withdrawSession)!.header)
     const service = ctx.get('messageTools') as MessageToolsService
     const session1 = ctx.sessions.get(withdrawSession)!
@@ -126,7 +133,7 @@ describe('V4 durable producer sources (real JSONL persistence)', () => {
     // Session 2: edit — op 'edit' on the replacement; the trigger follows
     // through agent.followup in production, so this composition appends the
     // same trigger shape directly (no live agent here).
-    ctx.sessions.create(editSession, { meta: {} })
+    await createLiveSession(ctx, editSession, { meta: {} })
     const second = await ctx.sessionPersistence.create(ctx.sessions.get(editSession)!.header)
     appendUser(ctx, editSession, '原文')
     expect(await service.edit({ sessionId: editSession, targetSeq: 0, text: '编辑后' }))
@@ -157,7 +164,7 @@ describe('V4 durable producer sources (real JSONL persistence)', () => {
 
       // Restart re-derivation, dormant-projection channel (rc.1 fold): the
       // replayed span derives as the framed user-role channel.
-      const restored = Session.fromRestore(
+      const restored = restoreSession(
         withdrawSession, [...withdrawn.events], withdrawn.header, withdrawn.inheritedEventCount, 'detached',
       )
       const derived = restored.deriveMessages()
@@ -200,7 +207,7 @@ describe('V4 durable producer sources (real JSONL persistence)', () => {
     dirs.push(root)
     const id = SessionId('probe-refusal')
     const ctx = await boot(root)
-    ctx.sessions.create(id, { meta: {} })
+    await createLiveSession(ctx, id, { meta: {} })
     const handle = await ctx.sessionPersistence.create(ctx.sessions.get(id)!.header)
     // The in-memory Session admission accepts any non-empty user/message
     // kind (the append itself succeeds); the V4 durable write is the refusal
@@ -219,6 +226,7 @@ describe('V4 durable producer sources (real JSONL persistence)', () => {
     // materialized a log, so a read open answers not-found.
     const readBackCtx = new Context()
     await readBackCtx.plugin(SessionStore)
+    await readBackCtx.plugin(PersistedSessionDataService)
     await readBackCtx.plugin(JsonlSessionPersistence, { root, compression: 'none' })
     try {
       await expect(readBackCtx.sessionPersistence.open(id, 'read')).rejects.toThrow()

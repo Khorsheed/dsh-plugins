@@ -4,7 +4,7 @@
  * unit tests drive it directly; the service only validates and appends.
  * @module @khorsheed/dsh-client-message-tools/withdraw
  */
-import { isAppendSurfaceEvent } from '@deepseek-ai/dsh-session/surface'
+import { isAppendSurfaceEvent } from '@deepseek-ai/dsh-session/types'
 import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
 import {
   RESTORED_ASSISTANT_NOTICE,

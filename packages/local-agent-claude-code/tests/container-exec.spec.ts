@@ -7,11 +7,13 @@
  */
 import { Readable } from 'node:stream'
 import { Context } from '@deepseek-ai/cordis'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import type { SubprocessHandle, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
 import type { SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
 import { describe, expect, it, vi } from 'vitest'
 import { ClaudeCliProvider } from '../src/claude-cli-provider.ts'
+import { createSession, createSessionStoreFixture } from '../../../build/session-test.ts'
+
 
 /** A stub child that emits a minimal stream-json run and exits 0. */
 function stubChild(): SubprocessHandle {
@@ -59,13 +61,10 @@ function request(): SubagentStartRequest {
 function mount(intent: unknown): { provider: ClaudeCliProvider; specs: SubprocessSpawnSpec[]; recordDelegation: ReturnType<typeof vi.fn> } {
   const ctx = new Context()
   const specs: SubprocessSpawnSpec[] = []
-  const liveChild = Session.create(SessionId(CHILD))
+  const liveChild = createSession(SessionId(CHILD))
   liveChild.append('turn/start', { turn: 1 })
   liveChild.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
-  ctx.provide('sessions', {
-    create: (id: SessionId) => Session.create(id),
-    get: (id: SessionId) => (id === SessionId(CHILD) ? liveChild : undefined),
-  } as never)
+  ctx.provide('sessions', createSessionStoreFixture(id => id === SessionId(CHILD) ? liveChild : undefined))
   ctx.provide('localAgent', {
     homeDir: () => HOME,
     get: () => ({ displayName: 'Claude Code' }),

@@ -15,6 +15,8 @@ async function mirrorKimiSession(...args: Parameters<typeof mirrorKimiSessionDel
 }
 import { expectValidReleasedLog } from './expect-valid-log.ts'
 import { fakeSessionPersistence } from './fake-persistence.ts'
+import { createSession } from '../../../build/session-test.ts'
+
 
 function tempHome(prefix: string): string {
   return mkdtempSync(join(tmpdir(), prefix))
@@ -76,7 +78,7 @@ describe('session-mirror', () => {
       { type: 'context.append_loop_event', event: { type: 'content.part', part: { type: 'text', text: `answer ${index}` } } },
     ])
     const { home } = wireHome('model-switch', wire)
-    const child = Session.create(SessionId('model-switch'))
+    const child = createSession(SessionId('model-switch'))
     const ctx = new Context()
     ctx.provide('sessionPersistence', fakeSessionPersistence())
     await mirrorKimiSession(ctx, child, home)
@@ -108,7 +110,7 @@ describe('session-mirror', () => {
       { type: 'context.append_loop_event', event: { type: 'step.end', turnId: 1, step: 2 } },
     ]
     const { home } = wireHome('closed-turn-backlog', wire)
-    const child = Session.create(SessionId('closed-turn-backlog'))
+    const child = createSession(SessionId('closed-turn-backlog'))
     const ctx = new Context()
     ctx.provide('sessionPersistence', fakeSessionPersistence())
     // Turn 1 was shown live but never folded, and is closed; turn 2 is open.
@@ -144,7 +146,7 @@ describe('session-mirror', () => {
     ]
     // Round 1 settles before the background task finishes: only its lines exist then.
     const { home, dir } = wireHome('injected-round', wire.slice(0, 4))
-    const child = Session.create(SessionId('injected-round'))
+    const child = createSession(SessionId('injected-round'))
     const ctx = new Context()
     ctx.provide('sessionPersistence', fakeSessionPersistence())
     child.append('turn/start', { turn: 1 })
@@ -193,7 +195,7 @@ describe('session-mirror', () => {
       { type: 'context.append_loop_event', event: { type: 'step.end', turnId: '2', step: 1 } },
     ]
     const { home, dir } = wireHome('self-round', wire.slice(0, 5))
-    const child = Session.create(SessionId('self-round'))
+    const child = createSession(SessionId('self-round'))
     const ctx = new Context()
     ctx.provide('sessionPersistence', fakeSessionPersistence())
     child.append('turn/start', { turn: 1 })
@@ -239,7 +241,7 @@ describe('session-mirror', () => {
       { type: 'context.append_loop_event', event: { type: 'content.part', turnId: '1', step: 1, part: { type: 'text', text: '后台结果' } } },
     ]
     const { home } = wireHome('through-turn', wire)
-    const child = Session.create(SessionId('through-turn'))
+    const child = createSession(SessionId('through-turn'))
     const ctx = new Context()
     ctx.provide('sessionPersistence', fakeSessionPersistence())
     child.append('turn/start', { turn: 1 })
@@ -262,7 +264,7 @@ describe('session-mirror', () => {
       { type: 'context.append_loop_event', event: { type: 'content.part', turnId: 0, step: 1, part: { type: 'think', think: '在想' } } },
     ]
     const { home } = wireHome('held-usage', wire)
-    const child = Session.create(SessionId('held-usage'))
+    const child = createSession(SessionId('held-usage'))
     const ctx = new Context()
     ctx.provide('sessionPersistence', fakeSessionPersistence())
     child.append('turn/start', { turn: 1 })
@@ -290,7 +292,7 @@ describe('session-mirror', () => {
       { type: 'usage.record', usage: { inputOther: 1006, inputCacheRead: 194816, output: 541 } },
     ]
     const { home, dir } = wireHome('boundary-usage', wire)
-    const child = Session.create(SessionId('boundary-usage'))
+    const child = createSession(SessionId('boundary-usage'))
     const ctx = new Context()
     ctx.provide('sessionPersistence', fakeSessionPersistence())
     child.append('turn/start', { turn: 1 })
@@ -308,7 +310,7 @@ describe('session-mirror', () => {
 
   it('folds in write order and vacates each written step for the live previews (dense, strictly sequential log)', async () => {
     const { home } = wireHome('vacate-order', fullWire)
-    const child = Session.create(SessionId('vacate-order'))
+    const child = createSession(SessionId('vacate-order'))
     const ctx = new Context()
     ctx.provide('sessionPersistence', fakeSessionPersistence())
     child.append('turn/start', { turn: 1 })
@@ -336,7 +338,7 @@ describe('session-mirror', () => {
       { type: 'context.append_loop_event', time: 1000, event: { type: 'tool.call', toolCallId: 'tc1', name: 'Write' } },
       { type: 'context.append_loop_event', time: 1350, event: { type: 'tool.result', toolCallId: 'tc1', result: { output: 'ok' } } },
     ])
-    const child = Session.create(SessionId('timed-tool'))
+    const child = createSession(SessionId('timed-tool'))
     const ctx = new Context()
     ctx.provide('sessionPersistence', fakeSessionPersistence())
     child.append('turn/start', { turn: 1 })
@@ -358,7 +360,7 @@ describe('session-mirror', () => {
       { type: 'context.append_loop_event', time: 1300, event: { type: 'tool.result', toolCallId: 'tc1', result: { output: 'ok' } } },
       { type: 'context.append_loop_event', time: 1300, event: { type: 'step.end', turnId: 0, step: 1, llmFirstTokenLatencyMs: 50 } },
     ])
-    const child = Session.create(SessionId('timed-stream'))
+    const child = createSession(SessionId('timed-stream'))
     const ctx = new Context()
     ctx.provide('sessionPersistence', fakeSessionPersistence())
     child.append('turn/start', { turn: 1 })
@@ -375,7 +377,7 @@ describe('session-mirror', () => {
 
   it('mirrors user prompts and folds assistant activity into messages', async () => {
     const { home } = wireHome('s1', fullWire)
-    const child = Session.create(SessionId('child-1'))
+    const child = createSession(SessionId('child-1'))
     const ctx = new Context()
     const persistence = fakeSessionPersistence()
     const append = persistence.append
@@ -433,7 +435,7 @@ describe('session-mirror', () => {
       { type: 'context.append_loop_event', event: { type: 'tool.call', toolCall: { name: 'Write', args: { path: '/tmp/a.txt' } }, toolCallId: 'tc1' } },
     ]
     const { home, dir } = wireHome('s1', pendingWire)
-    const child = Session.create(SessionId('child-late'))
+    const child = createSession(SessionId('child-late'))
     const ctx = new Context()
     ctx.provide('sessionPersistence', fakeSessionPersistence())
     child.append('turn/start', { turn: 1 })
@@ -483,7 +485,7 @@ describe('session-mirror', () => {
       { type: 'context.append_loop_event', event: { type: 'tool.call', toolCall: { name: 'Write' }, toolCallId: 'tc2' } },
     ]
     const { home } = wireHome('s2', pendingWire)
-    const child = Session.create(SessionId('child-interrupted-tool'))
+    const child = createSession(SessionId('child-interrupted-tool'))
     const ctx = new Context()
     ctx.provide('sessionPersistence', fakeSessionPersistence())
     child.append('turn/start', { turn: 1 })
@@ -508,7 +510,7 @@ describe('session-mirror', () => {
       { type: 'usage.record', model: 'kimi-code/k3', usage: { inputOther: 100, output: 25, inputCacheRead: 40, inputCacheCreation: 0 }, usageScope: 'turn', time: 1 },
     ]
     const { home } = wireHome('usage', wire)
-    const child = Session.create(SessionId('child-usage'))
+    const child = createSession(SessionId('child-usage'))
     child.append('turn/start', { turn: 1 })
     await mirrorKimiSession(new Context(), child, home)
 
@@ -534,7 +536,7 @@ describe('session-mirror', () => {
       { type: 'context.append_loop_event', event: { type: 'step.end', turnId: 0, step: 1 } },
     ]
     const { home } = wireHome('step-fold', wire)
-    const child = Session.create(SessionId('child-step-fold'))
+    const child = createSession(SessionId('child-step-fold'))
     const ctx = new Context()
     ctx.provide('sessionPersistence', fakeSessionPersistence())
     child.append('turn/start', { turn: 1 })
@@ -572,7 +574,7 @@ describe('session-mirror', () => {
       { type: 'context.append_loop_event', event: { type: 'content.part', turnId: 0, step: 1, part: { type: 'think', think: 'Simple task.' } } },
     ]
     const { home, dir } = wireHome('step-hold', wire)
-    const child = Session.create(SessionId('child-step-hold'))
+    const child = createSession(SessionId('child-step-hold'))
     const ctx = new Context()
     ctx.provide('sessionPersistence', fakeSessionPersistence())
     child.append('turn/start', { turn: 1 })
@@ -607,7 +609,7 @@ describe('session-mirror', () => {
       { type: 'context.append_loop_event', event: { type: 'step.end', turnId: 0, step: 1 } },
     ]
     const { home, dir } = wireHome('step-tool-hold', wire)
-    const child = Session.create(SessionId('child-step-tool-hold'))
+    const child = createSession(SessionId('child-step-tool-hold'))
     const ctx = new Context()
     ctx.provide('sessionPersistence', fakeSessionPersistence())
     child.append('turn/start', { turn: 1 })
@@ -644,7 +646,7 @@ describe('session-mirror', () => {
       { type: 'context.append_loop_event', event: { type: 'step.end', turnId: 0, step: 1 } },
     ]
     const { home } = wireHome('step-settle', wire)
-    const child = Session.create(SessionId('child-step-settle'))
+    const child = createSession(SessionId('child-step-settle'))
     const ctx = new Context()
     ctx.provide('sessionPersistence', fakeSessionPersistence())
     child.append('turn/start', { turn: 1 })
@@ -674,7 +676,7 @@ describe('session-mirror', () => {
       { type: 'context.append_message', message: { role: 'user', content: [{ type: 'text', text: '新任务' }] } },
     ))
 
-    const child = Session.create(SessionId('child-2'))
+    const child = createSession(SessionId('child-2'))
     await mirrorKimiSession(new Context(), child, home)
 
     const user = localAgentEvents(child).find(event => event.type === 'user/message')
@@ -683,7 +685,7 @@ describe('session-mirror', () => {
 
   it('mirrors a named session id instead of the newest', async () => {
     const { home } = wireHome('named', fullWire)
-    const child = Session.create(SessionId('child-3'))
+    const child = createSession(SessionId('child-3'))
     await mirrorKimiSession(new Context(), child, home, 'named')
 
     const user = localAgentEvents(child).find(event => event.type === 'user/message')
@@ -692,7 +694,7 @@ describe('session-mirror', () => {
 
   it('resolves a session id that already carries the ACP directory prefix (never double-prefixes)', async () => {
     const { home } = wireHome('named', fullWire)
-    const child = Session.create(SessionId('child-3p'))
+    const child = createSession(SessionId('child-3p'))
     await mirrorKimiSession(new Context(), child, home, 'session_named')
 
     const user = localAgentEvents(child).find(event => event.type === 'user/message')
@@ -701,7 +703,7 @@ describe('session-mirror', () => {
 
   it('skips a wire user line the turn already carries (round-start append), but folds a different prompt text', async () => {
     const { home } = wireHome('dedupe', fullWire)
-    const child = Session.create(SessionId('child-dedupe'))
+    const child = createSession(SessionId('child-dedupe'))
     // The live driver's round-start append: same turn, same text.
     child.append('turn/start', { turn: 1 })
     child.append('user/message', createUserMessage({
@@ -712,7 +714,7 @@ describe('session-mirror', () => {
     expect(localAgentEvents(child).filter(event => event.type === 'user/message')).toHaveLength(1)
 
     // A pre-existing message with DIFFERENT text does not suppress the fold.
-    const child2 = Session.create(SessionId('child-dedupe2'))
+    const child2 = createSession(SessionId('child-dedupe2'))
     child2.append('turn/start', { turn: 1 })
     child2.append('user/message', createUserMessage({
       content: [{ type: 'text', text: '别的问题' }],
@@ -736,7 +738,7 @@ describe('session-mirror', () => {
     mkdirSync(join(target, 'agents', 'main'), { recursive: true })
     writeFileSync(join(target, 'agents', 'main', 'wire.jsonl'), readFileSync(join(dir, 'agents', 'main', 'wire.jsonl')))
 
-    const child = Session.create(SessionId('child-6'))
+    const child = createSession(SessionId('child-6'))
     await mirrorKimiSession(new Context(), child, home, 'named-later')
 
     const user = localAgentEvents(child).find(event => event.type === 'user/message')
@@ -745,7 +747,7 @@ describe('session-mirror', () => {
 
   it('leaves the session untouched when no kimi session exists', async () => {
     const home = tempHome('kimi-mirror-empty-')
-    const child = Session.create(SessionId('child-4'))
+    const child = createSession(SessionId('child-4'))
     await mirrorKimiSession(new Context(), child, home)
     expect(localAgentEvents(child)).toEqual([])
   })
@@ -754,7 +756,7 @@ describe('session-mirror', () => {
     const home = tempHome('kimi-mirror-notranscript-')
     const dir = join(home, 'sessions', 'wd_x', 'session_s1')
     mkdirSync(join(dir, 'agents', 'main'), { recursive: true })
-    const child = Session.create(SessionId('child-5'))
+    const child = createSession(SessionId('child-5'))
     await mirrorKimiSession(new Context(), child, home)
     expect(localAgentEvents(child)).toEqual([])
   })
@@ -777,7 +779,7 @@ describe('session-mirror resume deltas', () => {
     mkdirSync(join(dir, 'agents', 'main'), { recursive: true })
     const wirePath = join(dir, 'agents', 'main', 'wire.jsonl')
 
-    const child = Session.create(SessionId('child-resume'))
+    const child = createSession(SessionId('child-resume'))
     const ctx = new Context()
     const persistence = fakeSessionPersistence()
     const append = persistence.append
@@ -834,7 +836,7 @@ describe('session-mirror resume deltas', () => {
     // delegation record, which is only written when the stderr hint parses.
     // The mirror bookkeeping must survive without a record.
     const { home } = wireHome('s1', fullWire)
-    const child = Session.create(SessionId('child-offset'))
+    const child = createSession(SessionId('child-offset'))
     const ctx = new Context()
     const persistence = fakeSessionPersistence()
     const append = persistence.append

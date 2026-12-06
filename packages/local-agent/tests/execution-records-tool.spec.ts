@@ -20,7 +20,7 @@ import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import CommandRuntime from '@deepseek-ai/dsh-commands'
 import type { TokenUsage } from '@deepseek-ai/dsh-llm'
-import SessionStore, { KNOWN_SESSION_EVENT_TYPES, Session, SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
+import { KNOWN_SESSION_EVENT_TYPES, SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import { assertReleasedV4Relationships } from '@deepseek-ai/dsh-session-format-v3-to-v4'
 import SubagentRuntime, { NO_START_CAPABILITIES, subprocessRunHandle } from '@deepseek-ai/dsh-subagent'
@@ -35,6 +35,11 @@ import type { LocalAgentDelegationIntent, LocalAgentExecutionEndEvent, LocalAgen
 import { ExecutionRecorder } from '../src/execution-records.ts'
 import { appendMirrorStep, closeMirrorTurn, openMirrorTurn } from '../src/mirror-step.ts'
 import { mountSubagentDelegationTool } from '../src/tool-factory.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createSession } from '../../../build/session-test.ts'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 const PROVIDER = 'fake-cli'
 const PARENT = 'host-parent'
@@ -74,6 +79,7 @@ afterEach(async () => {
 async function mount() {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(CommandRuntime)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
@@ -109,7 +115,7 @@ async function mount() {
       const childSessionId = intent.childSessionId!
       return registry.withMemberConfigurationRound({ childSessionId, provider: PROVIDER, parentSessionId: PARENT, cwd: '/home/user/work' }, async () => {
         const child = ctx.sessions.get(SessionId(childSessionId))
-          ?? ctx.sessions.create(SessionId(childSessionId), { meta: { cwd: '/home/user/work', parentSession: SessionId(PARENT), origin: 'subagent', delegationDepth: 1 } } as never)
+          ?? (await createLiveSession(ctx, SessionId(childSessionId), { meta: { cwd: '/home/user/work', parentSession: SessionId(PARENT), origin: 'subagent', delegationDepth: 1 } } as never))
         if (intent.kind === 'fresh') child.append('subagent/descriptor', { version: 1, mode: 'one-shot', provider: PROVIDER, label: 'Fake' } as never)
         const turn = localAgentEvents(child).filter(event => event.type === 'turn/start').length + 1
         openMirrorTurn(child, turn, 'exec')
@@ -130,7 +136,7 @@ async function mount() {
   await ctx.plugin({ name: 'fake-tool', inject: ['tools', 'subagents', 'localAgent'], apply: (inner: Context) => mountSubagentDelegationTool(inner, { provider: PROVIDER, toolName: TOOL }, 'test-owner') })
 
   // The calling host session: a real log, as the agent loop writes it.
-  const parentSession = Session.create(SessionId(PARENT))
+  const parentSession = createSession(SessionId(PARENT))
   const agent = { id: SessionId(PARENT), session: parentSession } as unknown as Agent
   ctx.agents.enter(agent, undefined)
 
@@ -197,7 +203,7 @@ describe('plugin unload while an end waits for its settle report', () => {
   it('flush writes the end exactly once, and neither the timer nor a late report writes it again or throws', () => {
     vi.useFakeTimers()
     try {
-      const child = Session.create(SessionId('unload-child'))
+      const child = createSession(SessionId('unload-child'))
       const persisted: number[] = []
       const recorder = new ExecutionRecorder({
         session: () => child, persist: () => { persisted.push(localAgentEvents(child).length) },
@@ -230,7 +236,7 @@ describe('plugin unload while an end waits for its settle report', () => {
   it('the real plugin dispose flushes a parked end', async () => {
     const h = await mount()
     // A round whose provider never reports its settle: the end parks.
-    const child = Session.create(SessionId('parked-child'))
+    const child = createSession(SessionId('parked-child'))
     h.ctx.sessions.enter(child)
     h.ctx.sessions.announce(child)
     const parked = (h.registry as unknown as { executions: ExecutionRecorder }).executions

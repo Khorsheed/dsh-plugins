@@ -10,7 +10,7 @@ import { appendRoomEvent } from '../src/append.ts'
 import { roomEvents } from '../src/records.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
 import type { SubagentResult, SubagentRun } from '@deepseek-ai/dsh-subagent'
 import RoomService from '../src/index.ts'
@@ -22,6 +22,10 @@ import { OBSOLETE_RESTART_REPORT_TEXT, RESTART_STOPPED_TEXT, RESTART_UNKNOWN_TEX
 import { withRunEntry } from './run-entry-shim.ts'
 import { createRoom } from './promote.ts'
 import { seedRestartIncident, type IncidentCast } from './fixtures/restart-incident.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 export interface Bench {
   ctx: Context
@@ -37,7 +41,7 @@ async function bootRoom(): Promise<Bench> {
   ctx.provide('agents', {
     get: () => agent,
     create: vi.fn(async (request: { sessionId: SessionId; meta?: Record<string, unknown> }) => {
-      const session = ctx.sessions.create(request.sessionId, { meta: request.meta ?? {} })
+      const session = (await createLiveSession(ctx, request.sessionId, { meta: request.meta ?? {} }))
       return { agent: { id: session.id, session }, dispose: async () => {} }
     }),
   } as never)
@@ -45,6 +49,7 @@ async function bootRoom(): Promise<Bench> {
   const stub = withRunEntry({ ...facade } as Record<string, unknown>, ctx)
   ctx.provide('localAgent', stub as never)
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(RoomService)
   const service = ctx.get('room') as RoomService
   const sessionId = await createRoom(ctx, service)
@@ -158,7 +163,7 @@ describe('the dispatcher hears only the continued round\'s normal report (R3)', 
     appendRoomEvent(room, 'room/delivery-state', { id: secondId, dispatchSeq: second.seq, memberId: cast.mapper.id, state: 'running' })
     appendRoomEvent(room, 'room/run-state', { member: cast.mapper.name, runId: secondId, state: 'running', startedAt: Date.now() - 3_000, childSessionId: SessionId(cast.mapper.child), executionId: 'exec-twice' })
     bench.stub.seedLedgerRow(cast.mapper.child, { id: 'exec-twice', key: secondId, caller: 'room', status: 'done' })
-    const child = bench.ctx.sessions.create(SessionId(cast.mapper.child))
+    const child = (await createLiveSession(bench.ctx, SessionId(cast.mapper.child)))
     child.append('local-agent/execution', { phase: 'start', executionId: 'exec-twice', operation: 'prompt', caller: 'room', parentSessionId: bench.sessionId, admittedAt: Date.now() } as never)
     child.append('turn/start', { turn: 9 })
     appendRoomEvent(child, 'assistant/message', { turn: 9, step: 1, message: { role: 'assistant', id: 'reply-twice', content: [{ type: 'text', text: '第二次续跑也完成了' }] } } as never, { surfaceOp: 'append' } as never)

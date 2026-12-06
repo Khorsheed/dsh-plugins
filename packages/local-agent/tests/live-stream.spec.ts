@@ -1,7 +1,9 @@
 import { localAgentEvents } from '../src/session-records.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { LocalAgentStreams, LiveStreamPublisher } from '../src/live-stream.ts'
+import { createSession } from '../../../build/session-test.ts'
+
 
 afterEach(() => { vi.useRealTimers() })
 const item = (text: string) => ({ id: '1:1', turn: 1, step: 1, kind: 'text' as const, text, receivedAt: 1 })
@@ -42,7 +44,7 @@ describe('transient member stream', () => {
   })
 
   it('withdraws an item\'s preview when its own step opens, so the text never shows twice', async () => {
-    const session = Session.create(SessionId('stream-preview'))
+    const session = createSession(SessionId('stream-preview'))
     const bus = new LocalAgentStreams()
     const writer = new LiveStreamPublisher(bus, session, 1, () => {}, error => { throw error })
     writer.preview(7, 'text', '第二段', { itemId: 'm1' })
@@ -57,7 +59,7 @@ describe('transient member stream', () => {
 
   it('checkpoints suffix bytes on a separate cadence and cancels late writes at finalization', async () => {
     vi.useFakeTimers()
-    const session = Session.create(SessionId('stream-checkpoint'))
+    const session = createSession(SessionId('stream-checkpoint'))
     const bus = new LocalAgentStreams()
     const persist = vi.fn()
     const writer = new LiveStreamPublisher(bus, session, 1, persist, error => { throw error })
@@ -82,7 +84,7 @@ describe('transient member stream', () => {
   })
 
   it('keeps native subitems distinct, timestamps arrival before flushing, and closes every anchor', async () => {
-    const session = Session.create(SessionId('stream-blocks'))
+    const session = createSession(SessionId('stream-blocks'))
     const bus = new LocalAgentStreams()
     const writer = new LiveStreamPublisher(bus, session, 1, () => {}, error => { throw error })
     writer.update(1, 'think', 'Reasoning', { itemId: 'block-0', receivedAt: 10 })
@@ -101,7 +103,7 @@ describe('transient member stream', () => {
   })
 
   it('retains an unfinished subitem on producer failure instead of falsely closing it', () => {
-    const session = Session.create(SessionId('stream-block-crash'))
+    const session = createSession(SessionId('stream-block-crash'))
     const bus = new LocalAgentStreams()
     const writer = new LiveStreamPublisher(bus, session, 1, () => {}, error => { throw error })
     writer.update(1, 'text', 'Partial', { itemId: 'block' })
@@ -113,7 +115,7 @@ describe('transient member stream', () => {
   })
 
   it('keeps the last partial checkpoint when a producer closes without a final message', () => {
-    const session = Session.create(SessionId('stream-crash'))
+    const session = createSession(SessionId('stream-crash'))
     const bus = new LocalAgentStreams()
     const writer = new LiveStreamPublisher(bus, session, 1, () => {}, error => { throw error })
     writer.update(2, 'think', '开头')

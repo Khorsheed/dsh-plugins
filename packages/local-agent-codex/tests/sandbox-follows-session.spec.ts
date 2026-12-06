@@ -6,9 +6,11 @@
 import { describe, expect, it } from 'vitest'
 import { Session, SessionId } from '@deepseek-ai/dsh-session'
 import { CodexCliProvider, sessionSandboxMode } from '../src/codex-cli-provider.ts'
+import { createSession } from '../../../build/session-test.ts'
+
 
 function withMode(id: string, mode?: string): Session {
-  const session = Session.create(SessionId(id))
+  const session = createSession(SessionId(id))
   if (mode !== undefined) session.append('sandbox/mode' as never, { mode } as never)
   return session
 }

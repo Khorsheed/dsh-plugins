@@ -1,15 +1,17 @@
 import { appendLocalAgentEvent } from '../src/append-record.ts'
 import { describe, expect, it } from 'vitest'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { createAssistantMessage } from '@deepseek-ai/dsh-llm'
 import { ConversationNodeAssembler } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ConversationViewNode } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ChatConversationViewNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import { memberLiveDefinition } from '../src/client/live-node.ts'
+import { createSession } from '../../../build/session-test.ts'
+
 
 describe('member live Conversation definition', () => {
   it.each([undefined, 'native-block'])('renders checkpoints and closes native or subitem anchors on live and replay paths (%s)', (itemId) => {
-    const session = Session.create(SessionId('member-live-node'))
+    const session = createSession(SessionId('member-live-node'))
     session.append('turn/start', { turn: 1 })
     session.append('step/start', { turn: 1, step: 1 })
     const data = { id: itemId === undefined ? '1:1' : `1:1:${itemId}`, sessionId: 'member-live-node', turn: 1, step: 1, kind: 'text' as const, text: 'hello', receivedAt: 0 }

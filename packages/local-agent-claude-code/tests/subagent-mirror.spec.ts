@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { Context } from '@deepseek-ai/cordis'
-import SessionStore, { Session, SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
+import { Session, SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
 import type { SubprocessHandle } from '@deepseek-ai/dsh-subprocess'
 import type { SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
 import { localAgentEvents, cliSubagentSessionId, MIRROR_INTERRUPTED_TOOL_RESULT, openMirrorTurn } from '@khorsheed/dsh-local-agent'
@@ -34,6 +34,10 @@ import {
   usageOf,
   writeMeta,
 } from './subagent-fixtures.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 const MEMBER = 'member-claude'
 
@@ -51,10 +55,11 @@ afterEach(() => { for (const mirror of mirrors.splice(0)) mirror.dispose() })
 async function stage(): Promise<Stage> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   const homeDir = mkdtempSync(join(tmpdir(), 'claude-subagents-'))
-  const member = ctx.sessions.create(SessionId(MEMBER), {
+  const member = (await createLiveSession(ctx, SessionId(MEMBER), {
     meta: { cwd: '/home/user/work', parentSession: SessionId('room-parent'), origin: 'subagent', delegationDepth: 1 },
-  } as never)
+  } as never))
   openMirrorTurn(member, 1, 'live')
   return {
     ctx,
@@ -319,14 +324,15 @@ describe('claude exec round mirrors the member\'s subagents at settle', () => {
     const run = async (withHome: boolean): Promise<{ member: Session; ctx: Context; homeDir: string }> => {
       const ctx = new Context()
       await ctx.plugin(SessionStore)
+      await ctx.plugin(PersistedSessionDataService)
       ctx.provide('sessionPersistence', fakeSessionPersistence())
       const homeDir = mkdtempSync(join(tmpdir(), 'claude-subagents-exec-'))
       const transcript = twoCallTranscript('aexec', '看目录', '结论')
       writeMeta(homeDir, 'aexec', { toolUseId: 'tu-exec', agentType: 'Explore', description: '看目录' })
       appendTranscript(homeDir, 'aexec', [...transcript.first, ...transcript.second])
-      const member = ctx.sessions.create(SessionId(MEMBER), {
+      const member = (await createLiveSession(ctx, SessionId(MEMBER), {
         meta: { cwd: '/home/user/work', parentSession: SessionId('room-parent'), origin: 'subagent', delegationDepth: 1 },
-      } as never)
+      } as never))
       const result = await (await startClaudeCliRun({
         prompt: [{ type: 'text', text: '做事' }],
         parent: { session: { header: { cwd: '/home/user/work' } } },

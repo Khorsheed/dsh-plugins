@@ -1,0 +1,106 @@
+import { randomUUID } from 'node:crypto'
+import type { Context } from '@deepseek-ai/cordis'
+import { buildSessionHeader, checkSessionLog, SessionId } from '@deepseek-ai/dsh-session'
+import type {
+  Session,
+  SessionConstructionOptions,
+  SessionEvent,
+  SessionHeader,
+  SessionHeaderMeta,
+  SessionLogOffset,
+  SessionMessageProjection,
+  SessionSeedEventState,
+  SessionStore,
+} from '@deepseek-ai/dsh-session'
+import { ArraySessionData } from '@deepseek-ai/dsh-session-data'
+import type { SessionData } from '@deepseek-ai/dsh-session-data'
+import { Session as SessionClass } from '@deepseek-ai/dsh-session-store'
+
+/** Create an independent Session fixture through the current data-backed constructor. */
+export function createSession(
+  id: SessionId,
+  seed?: readonly SessionEvent[],
+  header?: SessionHeader,
+  inheritedEventCount?: SessionLogOffset,
+  projections?: readonly SessionMessageProjection[],
+): Session {
+  const data = new ArraySessionData(checkSessionLog(id, header, seed, inheritedEventCount, 'snapshot'))
+  return SessionClass.fromData(data, { mode: 'create', ...projections === undefined ? {} : { projections } })
+}
+
+/** Restore an independent Session fixture through the current data-backed constructor. */
+export function restoreSession(
+  id: SessionId,
+  seed: readonly SessionEvent[],
+  header: SessionHeader,
+  inheritedEventCount: SessionLogOffset,
+  eventState: SessionSeedEventState,
+  projections?: readonly SessionMessageProjection[],
+): Session {
+  const data = new ArraySessionData(checkSessionLog(id, header, seed, inheritedEventCount, eventState))
+  return SessionClass.fromData(data, { mode: 'restore', ...projections === undefined ? {} : { projections } })
+}
+
+/** A provider-focused in-memory Store over current SessionData, without persistence or event dispatch. */
+export function createSessionStoreFixture(options: {
+  readonly get?: (id: SessionId) => Session | undefined
+  readonly onCreate?: (session: Session) => void
+} | ((id: SessionId) => Session | undefined) = {}): SessionStore {
+  const sessions = new Map<SessionId, Session>()
+  const get = typeof options === 'function' ? options : options.get
+  const onCreate = typeof options === 'function' ? undefined : options.onCreate
+  return {
+    messageProjections: [],
+    registerMessageProjection: () => async () => {},
+    prepare(data: SessionData, construction: SessionConstructionOptions): Session {
+      const session = SessionClass.fromData(data, construction)
+      onCreate?.(session)
+      return session
+    },
+    enter(session: Session): () => void {
+      if (sessions.has(session.id)) throw new Error(`session "${session.id}" already exists`)
+      sessions.set(session.id, session)
+      return () => {
+        if (sessions.get(session.id) === session) sessions.delete(session.id)
+      }
+    },
+    announce: () => {},
+    flush: async () => false,
+    get: id => sessions.get(id) ?? get?.(id),
+    list: () => [...sessions.values()],
+  }
+}
+
+export interface LiveSessionFixtureOptions {
+  readonly meta?: SessionHeaderMeta
+  readonly seed?: readonly SessionEvent[]
+  readonly inheritedEventCount?: SessionLogOffset
+}
+
+async function createArrayLiveSession(ctx: Context, id: SessionId, options: LiveSessionFixtureOptions) {
+  const data = new ArraySessionData(checkSessionLog(id, buildSessionHeader(id, options.meta), options.seed, options.inheritedEventCount, 'snapshot'))
+  const session = ctx.sessions.prepare(data, { mode: 'create' })
+  await data.flush()
+  const detach = ctx.sessions.enter(session)
+  try {
+    ctx.sessions.announce(session)
+  } catch (error) {
+    detach()
+    await data.close()
+    throw error
+  }
+  ctx.effect(() => () => {
+    void data.close()
+    detach()
+  })
+  return session
+}
+
+/** Create and publish a live Session fixture through the official Store and SessionData lifecycle. */
+export async function createLiveSession(
+  ctx: Context,
+  id: SessionId = SessionId(randomUUID()),
+  options: LiveSessionFixtureOptions = {},
+): Promise<Session> {
+  return createArrayLiveSession(ctx, id, options)
+}

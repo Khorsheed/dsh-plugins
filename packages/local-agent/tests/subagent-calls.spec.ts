@@ -9,9 +9,13 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import type { TokenUsage } from '@deepseek-ai/dsh-llm'
-import SessionStore, { SessionId, type Session } from '@deepseek-ai/dsh-session'
+import { SessionId, type Session } from '@deepseek-ai/dsh-session'
 import { openCliSubagent } from '../src/cli-subagent.ts'
 import { grandchildIdsOf, subagentCallsOf, SUBAGENT_STEP_LIMIT, toolArgumentSummary } from '../src/subagent-calls.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 const SOURCE = { provider: 'fake-cli', model: 'sub-model' }
 const usage = (inputTokens: number, outputTokens: number, cacheReadTokens?: number): TokenUsage =>
@@ -20,7 +24,8 @@ const usage = (inputTokens: number, outputTokens: number, cacheReadTokens?: numb
 async function member(): Promise<{ ctx: Context; member: Session }> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
-  const session = ctx.sessions.create(SessionId('child-1'), { meta: { cwd: '/home/user/work', parentSession: SessionId('room-1'), origin: 'subagent', delegationDepth: 1 } } as never)
+  await ctx.plugin(PersistedSessionDataService)
+  const session = (await createLiveSession(ctx, SessionId('child-1'), { meta: { cwd: '/home/user/work', parentSession: SessionId('room-1'), origin: 'subagent', delegationDepth: 1 } } as never))
   return { ctx, member: session }
 }
 

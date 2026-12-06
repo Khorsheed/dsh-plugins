@@ -13,13 +13,17 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { Context } from '@deepseek-ai/cordis'
-import SessionStore from '@deepseek-ai/dsh-session'
+
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import { createSystemMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { deepFreeze } from '@deepseek-ai/dsh-util-values'
 import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
 import { InspectorService } from '../src/service.ts'
 import { reconstructSession, type SessionLogHandle, type SessionLogReader, type SessionLogRow } from '../src/log-lane.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 const fixtureRows = JSON.parse(
   readFileSync(new URL('./fixtures/main-session.json', import.meta.url), 'utf8'),
@@ -49,6 +53,7 @@ class MainLogReader implements SessionLogReader {
 async function mount(reader: SessionLogReader, config = {}): Promise<{ ctx: Context; service: InspectorService }> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   const service = new InspectorService(ctx, config, { persistence: reader })
   return { ctx, service }
 }
@@ -110,7 +115,7 @@ describe('backfill (no live content)', () => {
       data.header.config = { ...data.header.config, model: `model-${++n}`, reasoningEffort: n === 1 ? 'high' : 'low', maxTokens: n * 1024, temperature: 0 }
     }
     const { ctx, service } = await mount(new MainLogReader(rows))
-    ctx.sessions.create(FIXTURE_SESSION as SessionId)
+    await createLiveSession(ctx, FIXTURE_SESSION as SessionId)
     const overview = await service.getTurn(FIXTURE_SESSION, 1)
     const requests = overview!.scopes.find(s => s.kind === 'main')!.requests
     expect(requests[0]?.config).toMatchObject({ model: 'model-1', reasoningEffort: 'high', maxTokens: 1024, temperature: 0 })
@@ -123,7 +128,7 @@ describe('backfill (no live content)', () => {
   it('rebuilds the pre-mount turns at log fidelity on the first query', async () => {
     const reader = new MainLogReader()
     const { ctx, service } = await mount(reader)
-    ctx.sessions.create(FIXTURE_SESSION as SessionId)
+    await createLiveSession(ctx, FIXTURE_SESSION as SessionId)
 
     const { turns } = await service.listTurns(FIXTURE_SESSION)
     expect(turns.map(turn => turn.turnSeq)).toEqual([1, 2, 3, 4])
@@ -173,7 +178,7 @@ describe('backfill (no live content)', () => {
   it('reconstructs turn 3’s header change: new tools flagged, the tool-change row classified', async () => {
     const reader = new MainLogReader()
     const { ctx, service } = await mount(reader)
-    ctx.sessions.create(FIXTURE_SESSION as SessionId)
+    await createLiveSession(ctx, FIXTURE_SESSION as SessionId)
     const overview = await service.getTurn(FIXTURE_SESSION, 3)
     const main = overview?.scopes.find(scope => scope.kind === 'main')
     // The header change at seq 47 lands mid-turn: the request built from the
@@ -190,7 +195,7 @@ describe('backfill (no live content)', () => {
   it('stubs the failed delegation scope (0 requests) and refreshes it honestly', async () => {
     const reader = new MainLogReader()
     const { ctx, service } = await mount(reader)
-    ctx.sessions.create(FIXTURE_SESSION as SessionId)
+    await createLiveSession(ctx, FIXTURE_SESSION as SessionId)
     const overview = await service.getTurn(FIXTURE_SESSION, 4)
     const child = overview?.scopes.find(scope => scope.kind === 'subagent')
     expect(child).toMatchObject({
@@ -209,7 +214,7 @@ describe('merge with the live lane', () => {
   it('live turn wins whole-turn and no duplicate appears across the boundary', async () => {
     const reader = new MainLogReader()
     const { ctx, service } = await mount(reader)
-    ctx.sessions.create(FIXTURE_SESSION as SessionId)
+    await createLiveSession(ctx, FIXTURE_SESSION as SessionId)
     // The live lane captures turn 5 BEFORE the first panel query.
     await liveTurn(ctx, FIXTURE_SESSION, 5, '现场的问题')
 
@@ -232,7 +237,7 @@ describe('merge with the live lane', () => {
   it('never re-runs the backfill (one read per session) and keeps seqs stable', async () => {
     const reader = new MainLogReader()
     const { ctx, service } = await mount(reader)
-    ctx.sessions.create(FIXTURE_SESSION as SessionId)
+    await createLiveSession(ctx, FIXTURE_SESSION as SessionId)
     const first = await service.listTurns(FIXTURE_SESSION)
     const second = await service.listTurns(FIXTURE_SESSION)
     expect(reader.opens.filter(id => id === FIXTURE_SESSION)).toHaveLength(1)
@@ -246,7 +251,7 @@ describe('budget discipline', () => {
   it('fills backwards from the mount point, newest first, behind live turns', async () => {
     const reader = new MainLogReader()
     const { ctx, service } = await mount(reader, { maxTurnsPerSession: 3 })
-    ctx.sessions.create(FIXTURE_SESSION as SessionId)
+    await createLiveSession(ctx, FIXTURE_SESSION as SessionId)
     await liveTurn(ctx, FIXTURE_SESSION, 5, '现场的问题')
 
     const { turns } = await service.listTurns(FIXTURE_SESSION)
@@ -258,7 +263,7 @@ describe('budget discipline', () => {
   it('backfills nothing when live turns already fill the budget (and never evicts them)', async () => {
     const reader = new MainLogReader()
     const { ctx, service } = await mount(reader, { maxTurnsPerSession: 2 })
-    ctx.sessions.create(FIXTURE_SESSION as SessionId)
+    await createLiveSession(ctx, FIXTURE_SESSION as SessionId)
     await liveTurn(ctx, FIXTURE_SESSION, 5, '现场一')
     await liveTurn(ctx, FIXTURE_SESSION, 6, '现场二')
 

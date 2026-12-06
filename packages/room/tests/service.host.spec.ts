@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { preloadPresetDerivationHost } from '../src/agent-setup.ts'
 import { randomUUID } from 'node:crypto'
 import { Context } from '@deepseek-ai/cordis'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import type { SubagentRun } from '@deepseek-ai/dsh-subagent'
 import RoomService from '../src/index.ts'
 import { coordinatorMember } from '../src/journal.ts'
@@ -12,6 +12,10 @@ import type { LocalAgentFacade } from '../src/adapter.ts'
 import { stubAgents } from './agents-stub.ts'
 import { createRoom } from './promote.ts'
 import { withRunEntry } from './run-entry-shim.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 interface BenchOptions {
   /** false: no localAgent service at all (facade probe misses). */
@@ -47,6 +51,7 @@ async function boot(options: BenchOptions = {}) {
   const localAgent = options.localAgent ?? (options.facade === false ? undefined : facade)
   if (localAgent !== undefined) ctx.provide('localAgent', withRunEntry(localAgent, ctx) as never)
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(RoomService)
   return { ctx, service: ctx.get('room') as RoomService, facade, agents }
 }
@@ -77,7 +82,7 @@ describe('RoomService Remote surface (real composition)', () => {
     const state = await service.getState({ sessionId })
     expect(state).toEqual({ ok: true, value: { members: [MAIN_MEMBER], relays: [], tasks: [], runs: [], restartFacts: { bootedAt: expect.any(Number) }, settings: { memberMessages: 'free', hopLimit: 10, paused: false, reportTiming: 'judge', autoTaskFiling: true, reportThreshold: 0.5, reportWaitMinutes: 3, helpReminderMinutes: 30, autoContinueAfterRestart: true } } })
 
-    const plain = ctx.sessions.create(SessionId('plain'), { meta: {} })
+    const plain = (await createLiveSession(ctx, SessionId('plain'), { meta: {} }))
     expect(await service.getState({ sessionId: plain.id }))
       .toEqual({ ok: false, error: { code: 'not-a-room' } })
     expect(await service.getState({ sessionId: SessionId('nope') }))
@@ -483,7 +488,7 @@ describe('RoomService Remote surface (real composition)', () => {
 
   it('receiveMemberMessage throws on a non-room parent session (the bridge falls back to direct delivery)', async () => {
     const { ctx, service } = await bootRoom()
-    const plain = ctx.sessions.create(SessionId('plain'), { meta: {} })
+    const plain = (await createLiveSession(ctx, SessionId('plain'), { meta: {} }))
     await expect(service.receiveMemberMessage({
       from: 'ada', to: 'bill', content: 'x', parentSessionId: plain.id,
     })).rejects.toThrow('not a room')
@@ -677,9 +682,9 @@ describe('RoomService Remote surface (real composition)', () => {
 
   it('only cancels descendants of the displayed room, including grandchildren', async () => {
     const { ctx, service, sessionId, facade } = await bootRoom()
-    const child = ctx.sessions.create(SessionId('native-child'), { meta: { parentSession: sessionId } })
-    const grandchild = ctx.sessions.create(SessionId('native-grandchild'), { meta: { parentSession: child.id } })
-    const foreign = ctx.sessions.create(SessionId('foreign-child'), { meta: { parentSession: SessionId('elsewhere') } })
+    const child = (await createLiveSession(ctx, SessionId('native-child'), { meta: { parentSession: sessionId } }))
+    const grandchild = (await createLiveSession(ctx, SessionId('native-grandchild'), { meta: { parentSession: child.id } }))
+    const foreign = (await createLiveSession(ctx, SessionId('foreign-child'), { meta: { parentSession: SessionId('elsewhere') } }))
     vi.mocked(facade.cancel).mockReturnValue(true)
     expect(await service.cancelChild({ sessionId, childSessionId: foreign.id })).toEqual({ ok: true, value: { cancelled: false } })
     expect(await service.cancelChild({ sessionId, childSessionId: sessionId })).toEqual({ ok: true, value: { cancelled: false } })

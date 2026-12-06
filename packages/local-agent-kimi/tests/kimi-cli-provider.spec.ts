@@ -9,6 +9,8 @@ import type { SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
 import { describe, expect, it, vi } from 'vitest'
 import { KimiCliProvider, startKimiCliRun } from '../src/kimi-cli-provider.ts'
 import { fakeSessionPersistence } from './fake-persistence.ts'
+import { createSession, createSessionStoreFixture } from '../../../build/session-test.ts'
+
 
 /** A stub child that prints the reply and its resume hint, then exits 0. */
 function stubChild(sessionId: string): { handle: SubprocessHandle; done: Promise<unknown> } {
@@ -55,7 +57,7 @@ function wireHome(sessionId: string): string {
 describe('kimi-cli-provider run settlement', () => {
   it('settles completed and mirrors the transcript after the child exits', async () => {
     const homeDir = wireHome('run-1')
-    const child = Session.create(SessionId('child-run-1'))
+    const child = createSession(SessionId('child-run-1'))
     const ctx = new Context()
     const persistence = fakeSessionPersistence()
     const append = persistence.append
@@ -92,7 +94,7 @@ describe('kimi-cli-provider run settlement', () => {
 
   it('reports the settle-time mirror as a mirror progress event', async () => {
     const homeDir = wireHome('run-progress-1')
-    const child = Session.create(SessionId('child-run-progress-1'))
+    const child = createSession(SessionId('child-run-progress-1'))
     const ctx = new Context()
     ctx.provide('sessionPersistence', fakeSessionPersistence())
     const reportRunProgress = vi.fn()
@@ -137,7 +139,7 @@ describe('kimi-cli-provider run settlement', () => {
     const textLine = JSON.stringify({ type: 'context.append_loop_event', event: { type: 'content.part', part: { type: 'text', text: '任务完成。' } } })
     writeFileSync(wire, `${userLine}\n${thinkLine}\n`)
 
-    const child = Session.create(SessionId('child-live-1'))
+    const child = createSession(SessionId('child-live-1'))
     const ctx = new Context()
     ctx.provide('sessionPersistence', fakeSessionPersistence())
     const offsets = new Map<string, number>()
@@ -225,7 +227,7 @@ describe('kimi-cli-provider run settlement', () => {
 
   it('settles error and closes the turn with an error reason', async () => {
     const done = Promise.resolve({ exitCode: 1, signal: null })
-    const child = Session.create(SessionId('child-kimi-error'))
+    const child = createSession(SessionId('child-kimi-error'))
     const handle: SubprocessHandle = {
       pid: 4243,
       stdin: undefined,
@@ -288,7 +290,7 @@ describe('kimi-cli-provider run settlement', () => {
 
   it('settles error when the CLI exits 0 with no printed answer (silent failure, not success)', async () => {
     const done = Promise.resolve({ exitCode: 0, signal: null })
-    const child = Session.create(SessionId('child-empty-kimi'))
+    const child = createSession(SessionId('child-empty-kimi'))
     const ctx = new Context()
     const persistence = fakeSessionPersistence()
     const append = persistence.append
@@ -333,18 +335,13 @@ describe('kimi-cli-provider child session record', () => {
     // service globally; the record degrades to a plain run when absent.
     interface CreatedRecord {
       id: SessionId
-      meta: { cwd?: string; parentSession?: SessionId; origin?: string; delegationDepth?: number }
+      header: Session['header']
       session: Session
     }
     const created: CreatedRecord[] = []
-    ctx.provide('sessions', {
-      get: () => undefined,
-      create: (id: SessionId, options: { meta?: CreatedRecord['meta'] }) => {
-        const session = Session.create(id)
-        created.push({ id, meta: options.meta ?? {}, session })
-        return session
-      },
-    } as never)
+    ctx.provide('sessions', createSessionStoreFixture({
+      onCreate: session => { created.push({ id: session.id, header: session.header, session }) },
+    }))
     ctx.provide('localAgent', {
       homeDir: () => '/tmp/kimi-home',
       get: () => ({ displayName: 'Kimi Code' }),
@@ -364,7 +361,7 @@ describe('kimi-cli-provider child session record', () => {
     // A real parent Session: the provider appends the parent-side
     // subagent/catalog discovery row to it — the row the official runtime
     // only appends for in-process children (run.localAgent).
-    const parent = Session.create(SessionId('parent-1'), [], {
+    const parent = createSession(SessionId('parent-1'), [], {
       id: SessionId('parent-1'),
       version: SESSION_FORMAT_VERSION,
       createdAt: 1,
@@ -383,7 +380,7 @@ describe('kimi-cli-provider child session record', () => {
     expect(created).toHaveLength(1)
     // The meta the provider passes is what the real store folds into the
     // durable header that the 子代理 enumeration keys on.
-    expect(created[0]!.meta).toEqual({
+    expect(created[0]!.header).toMatchObject({
       cwd: '/tmp',
       parentSession: SessionId('parent-1'),
       origin: 'subagent',
@@ -436,7 +433,7 @@ describe('kimi-cli-provider resume round', () => {
   it('spawns kimi -S session_<id> -p into the existing child session with the next turn', async () => {
     const ctx = new Context()
     // Round 1 already created the child session with one completed turn.
-    const child = Session.create(SessionId('child-run-1'))
+    const child = createSession(SessionId('child-run-1'))
     child.append('subagent/descriptor', {
       version: 2, mode: 'one-shot', provider: 'kimi-cli', label: 'Kimi Code: 建个文件',
     })
@@ -476,7 +473,7 @@ describe('kimi-cli-provider resume round', () => {
     ctx.provide('logger', { warn: () => {}, info: () => {} } as never)
 
     const provider = new KimiCliProvider(ctx)
-    const parent = Session.create(SessionId('parent-1'), [], {
+    const parent = createSession(SessionId('parent-1'), [], {
       id: SessionId('parent-1'),
       version: SESSION_FORMAT_VERSION,
       createdAt: 1,
@@ -517,7 +514,7 @@ describe('kimi-cli-provider resume round', () => {
 
   it('does not double-prefix a record id that already carries the ACP directory prefix', async () => {
     const ctx = new Context()
-    const child = Session.create(SessionId('child-run-legacy'))
+    const child = createSession(SessionId('child-run-legacy'))
     child.append('subagent/descriptor', {
       version: 2, mode: 'one-shot', provider: 'kimi-cli', label: 'Kimi Code: 建个文件',
     })
@@ -603,7 +600,7 @@ describe('kimi-cli-provider resume round', () => {
 
   it('rejects a concurrent second resume of the same child with no CLI spawn', async () => {
     const ctx = new Context()
-    const child = Session.create(SessionId('child-run-1'))
+    const child = createSession(SessionId('child-run-1'))
     child.append('subagent/descriptor', {
       version: 2, mode: 'one-shot', provider: 'kimi-cli', label: 'Kimi Code: 建个文件',
     })
@@ -688,7 +685,7 @@ describe('kimi-cli-provider resume round', () => {
 
   it('releases the resume lock on the settle path so a later resume succeeds', async () => {
     const ctx = new Context()
-    const child = Session.create(SessionId('child-run-1'))
+    const child = createSession(SessionId('child-run-1'))
     child.append('subagent/descriptor', {
       version: 2, mode: 'one-shot', provider: 'kimi-cli', label: 'Kimi Code: 建个文件',
     })
@@ -791,7 +788,7 @@ describe('kimi-cli-provider abort path', () => {
 
   it('settles the result immediately on abort and mirrors the partial content after the kill', async () => {
     const homeDir = wireHome('run-1')
-    const child = Session.create(SessionId('child-abort-1'))
+    const child = createSession(SessionId('child-abort-1'))
     const ctx = new Context()
     const persistence = fakeSessionPersistence()
     const append = persistence.append
@@ -914,14 +911,11 @@ describe('kimi-cli-provider observed model and cwd', () => {
     const records = vi.fn()
     const settled = vi.fn()
     const spawnSpecs: { argv: readonly string[]; cwd: string }[] = []
-    const liveChild = Session.create(SessionId('child-1'))
+    const liveChild = createSession(SessionId('child-1'))
     liveChild.append('subagent/descriptor', { version: 2, mode: 'one-shot', provider: 'kimi-cli', label: '任务' })
     liveChild.append('turn/start', { turn: 1 })
     liveChild.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
-    ctx.provide('sessions', {
-      create: (id: SessionId) => Session.create(id),
-      get: (id: SessionId) => (id === SessionId('child-1') ? liveChild : undefined),
-    } as never)
+    ctx.provide('sessions', createSessionStoreFixture(id => id === SessionId('child-1') ? liveChild : undefined))
     ctx.provide('localAgent', {
       homeDir: () => options.homeDir,
       get: () => ({ displayName: 'kimi' }),
@@ -930,6 +924,7 @@ describe('kimi-cli-provider observed model and cwd', () => {
       getDelegation: () => options.recorded,
       recordRoundSettled: settled,
       reportRunProgress: () => {},
+      syncChildSession: async () => {},
       acquireResumeLock: () => true,
       releaseResumeLock: () => {},
       setKimiMirroredLines: () => {},

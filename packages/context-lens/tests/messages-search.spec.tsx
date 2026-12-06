@@ -2,13 +2,17 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
 import { Context } from '@deepseek-ai/cordis'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { InspectorService } from '../src/service.ts'
 import { foldLogRows, messagesSearchRequestOf, openCursor, reconstructSession, type SessionLogRow } from '../src/log-lane.ts'
 import { InspectorStore } from '../src/store.ts'
 import { SearchFacts } from '../src/client/SearchFacts.tsx'
 import { zh } from '../src/client/locales.ts'
 import type { InspectorTabProps } from '../src/client/contract.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 const data = {
   endpoint: 'https://search.example/anthropic/v1/messages',
@@ -37,8 +41,9 @@ describe('Messages search facts', () => {
   it('captures a real live Session event without manufacturing a model request or usage', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(PersistedSessionDataService)
     const service = new InspectorService(ctx)
-    const session = ctx.sessions.create(SessionId('search-live'))
+    const session = (await createLiveSession(ctx, SessionId('search-live')))
     session.append('turn/start', { turn: 1 })
     session.append('web/deepseek-search-llm-request', data as never)
     session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })

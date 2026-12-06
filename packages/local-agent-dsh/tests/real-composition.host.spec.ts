@@ -20,10 +20,12 @@ import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import SubagentRuntime from '@deepseek-ai/dsh-subagent'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import * as localAgentCore from '@khorsheed/dsh-local-agent'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as localAgentDsh from '../src/index.ts'
+import { createSession } from '../../../build/session-test.ts'
+
 
 const disposers: Array<() => Promise<void>> = []
 
@@ -70,7 +72,7 @@ async function boot(rowConfig: Record<string, unknown>): Promise<{
   // the workingDirectory stub's rejection stands in for the provider's own
   // 0.2.0-era 'no working directory' start error.
   const id = SessionId('parent-1')
-  const parent = { id, session: Session.create(id) } as unknown as Agent
+  const parent = { id, session: createSession(id) } as unknown as Agent
   ctx.agents.enter(parent, undefined)
   return { ctx, parent }
 }

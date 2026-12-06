@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { describe, expect, it, vi } from 'vitest'
 import { mirrorKimiSessionDelta } from '../src/session-mirror.ts'
 import { expectValidReleasedLog } from './expect-valid-log.ts'
@@ -15,6 +15,8 @@ import { fakeSessionPersistence } from './fake-persistence.ts'
 import { mirrorSnapshot, snapshotExecution, SNAPSHOT_NOW } from './mirror-snapshot.ts'
 import { KIMI_UNRECORDED } from '../src/index.ts'
 import { openMirrorTurn } from '@khorsheed/dsh-local-agent'
+import { createSession } from '../../../build/session-test.ts'
+
 
 const loop = (time: number, event: Record<string, unknown>) => ({ type: 'context.append_loop_event', time, event })
 
@@ -45,7 +47,7 @@ describe('kimi mirror snapshot (wire fold)', () => {
       const dir = join(home, 'sessions', 'wd_tmp_abc', 'session_snap', 'agents', 'main')
       mkdirSync(dir, { recursive: true })
       writeFileSync(join(dir, 'wire.jsonl'), wire.map(line => JSON.stringify(line)).join('\n') + '\n')
-      const child = Session.create(SessionId('child-kimi-snapshot'))
+      const child = createSession(SessionId('child-kimi-snapshot'))
       const execution = snapshotExecution(child, KIMI_UNRECORDED)
       const ctx = new Context()
       ctx.provide('sessionPersistence', fakeSessionPersistence())

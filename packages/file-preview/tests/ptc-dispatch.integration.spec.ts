@@ -6,7 +6,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ToolCallId } from '@deepseek-ai/dsh-llm/types'
 import { PtcRuntime } from '@deepseek-ai/dsh-ptc-runtime'
 import type { PtcRunRequest, PtcRunResult, PtcRunSpec } from '@deepseek-ai/dsh-ptc-runtime'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import * as ToolFs from '@deepseek-ai/dsh-tool-fs'
@@ -18,6 +18,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { diffsFromResultMeta, foldFilePreview, foldFilePreviewByTurn, lineCount } from '@khorsheed/dsh-file-preview/src/fold.ts'
+import { createSession } from '../../../build/session-test.ts'
+
 
 class WriteEditRuntime extends PtcRuntime {
   readonly language = 'typescript'
@@ -51,7 +53,7 @@ describe('official PTC dispatch integration', () => {
       await ctx.plugin(ToolFs)
       await ctx.plugin(WriteEditRuntime)
       await ctx.plugin(PtcToolExecutor)
-      const session = Session.create(SessionId('file-preview-ptc'))
+      const session = createSession(SessionId('file-preview-ptc'))
       const agent = { ctx, session } as Agent
       const callId = brandString<ToolCallId>('file-preview-ptc-run')
       const args = { code: 'create then edit new.md', description: 'Exercise real PTC file tools' }

@@ -5,7 +5,9 @@ import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SubagentRuntime, { NO_START_CAPABILITIES } from '@deepseek-ai/dsh-subagent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { SubagentResult } from '@deepseek-ai/dsh-subagent'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import { createSession } from '../../../build/session-test.ts'
+
 
 const contexts: Context[] = []
 afterEach(async () => {
@@ -19,7 +21,7 @@ async function boot() {
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(SubagentRuntime)
-  const session = Session.create(SessionId('parent-runtime'))
+  const session = createSession(SessionId('parent-runtime'))
   const parent = { id: session.id, session } as unknown as Agent
   ctx.agents.enter(parent, undefined)
   return { ctx, parent }

@@ -18,6 +18,7 @@
  */
 
 import { localAgentEventOf, localAgentEvents } from './session-records.ts'
+import { createMemberSession, sessionDataFromLog } from './session-lifecycle.ts'
 import { attachMemberWorkspace } from './member-workspace.ts'
 import { sessionWorkingDirectory } from './session-directory.ts'
 export { sessionWorkingDirectory } from './session-directory.ts'
@@ -42,6 +43,7 @@ import * as sessionModule from '@deepseek-ai/dsh-session'
 import { SessionId } from '@deepseek-ai/dsh-session'
 export { localAgentEventOf, localAgentEvents } from './session-records.ts'
 export { appendLocalAgentEvent } from './append-record.ts'
+export { createMemberSession, sessionDataFromLog } from './session-lifecycle.ts'
 // The host's released-log check, the exact relationship rules every stored
 // read enforces: the member write guard verifies each corrected event with it.
 // Probed, never required — a host that does not expose it keeps the guard's
@@ -2867,7 +2869,7 @@ export class LocalAgentRegistry {
         await this.reattachChildSession(childSessionId)
         childSession = sessions.get(SessionId(childSessionId))
       }
-      childSession ??= sessions.create(SessionId(childSessionId), { meta: { cwd, parentSession: parent.session.id, origin: 'subagent', delegationDepth: (parent.session.header.delegationDepth ?? 0) + 1 } })
+      childSession ??= await createMemberSession(sessions, SessionId(childSessionId), { cwd, parentSession: parent.session.id, origin: 'subagent', delegationDepth: (parent.session.header.delegationDepth ?? 0) + 1 })
     }
     if (childSession.header.parentSession !== parent.session.id || childSession.header.cwd !== cwd) throw new Error('Prepared transcript identity does not match its parent')
     this.guardChildSession(childSession)
@@ -3866,12 +3868,11 @@ export class LocalAgentRegistry {
       // step/end, an `interrupted` turn/end) appended through the handle.
       const closers = sessionModule.interruptedTurnClosers(cold.events)
       if (closers.length > 0) await handle.append(closers)
-      const session = sessions.prepare(SessionId(childSessionId), {
-        seed: [...cold.events, ...closers],
-        meta: structuredClone(handle.header),
-        inheritedEventCount: handle.inheritedEventCount,
-        eventState: cold.eventState,
-      })
+      const data = sessionDataFromLog(
+        SessionId(childSessionId), structuredClone(handle.header), [...cold.events, ...closers], handle.inheritedEventCount, cold.eventState,
+      )
+      const session = sessions.prepare(data, { mode: 'restore' })
+      await data.flush()
       // The seeded constructor appends its `session/end-seed` marker BEFORE
       // enter() installs the publication hooks, so live routing never sees it
       // — push the unstored suffix through the handle directly (the agent

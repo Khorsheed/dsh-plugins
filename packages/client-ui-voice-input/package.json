@@ -55,9 +55,9 @@
       "component": "source-plane-library"
     },
     "compat": {
-      "minHost": "0.2.3-alpha.3",
-      "verifiedHost": "0.2.3-alpha.3",
-      "notes": "React 19 and this member set require host 0.2.3-alpha.3. A source-plane voice-input kernel, not a plugin. Consumers inline it into their own client bundles and inject the host's experimental speech Remote (remote.speech, available since 0.2.2-rc.2); without it the controller reports unavailable and consumers hide every voice affordance. Recognition runs on the Host machine through whichever provider the user enabled; the browser only captures audio. No host package is imported — the wire face is declared structurally."
+      "minHost": "0.2.3-alpha.4",
+      "verifiedHost": "0.2.3-alpha.4",
+      "notes": "React 19 and this member set require host 0.2.3-alpha.4. A source-plane voice-input kernel, not a plugin. Consumers inline it into their own client bundles and inject the host's experimental speech Remote (remote.speech, available since 0.2.2-rc.2); without it the controller reports unavailable and consumers hide every voice affordance. Recognition runs on the Host machine through whichever provider the user enabled; the browser only captures audio. No host package is imported — the wire face is declared structurally."
     }
   }
 }

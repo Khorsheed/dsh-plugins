@@ -85,7 +85,7 @@ const ABSENT_HOST_DESCRIPTION: HostDescriptionSource = {
  * the connection generation's opening frame (upstream e14d354e83), so the
  * source is derived from `connection.generation` there. The derived snapshot
  * carries `home` but no `canOpenPath` — that capability became the
- * `session.canOpenWorkspacePath` RPC probe (the official open-in-app control
+ * `desktopFiles.canOpen` RPC probe (the official open-in-app control
  * reads the same verb). The probe runs once on the first subscription and is
  * folded into the snapshot; while it is unanswered, or when it fails or the
  * verb is absent, `canOpenPath` stays missing and the native-picker buttons
@@ -359,13 +359,13 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   const remote = ctx.get('remote.datasets') as DatasetsRemote
   const connection = ctx.get('connection') as ConnectionHandle
   // One host-facts source per mount (the probe's answer is shared by every
-  // session's view). `remote.session` is read at call time, never injected.
+  // session's view). `remote.desktopFiles` is read at call time, never injected.
   const hostDescription = hostDescriptionSourceOf(connection, async () => {
-    const session = (ctx.get.bind(ctx) as (name: string) => unknown)('remote.session') as {
-      canOpenWorkspacePath?: () => Promise<{ ok: boolean; value?: unknown }>
+    const desktopFiles = (ctx.get.bind(ctx) as (name: string) => unknown)('remote.desktopFiles') as {
+      canOpen?: () => Promise<{ ok: boolean; value?: unknown }>
     } | undefined
-    if (session?.canOpenWorkspacePath === undefined) return undefined
-    const result = await session.canOpenWorkspacePath()
+    if (desktopFiles?.canOpen === undefined) return undefined
+    const result = await desktopFiles.canOpen()
     return result.ok ? result.value === true : undefined
   })
 

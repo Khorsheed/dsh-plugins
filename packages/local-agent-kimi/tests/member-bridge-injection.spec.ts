@@ -3,13 +3,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { Context } from '@deepseek-ai/cordis'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import type { SubprocessHandle, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
 import type { SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
 import { describe, expect, it, vi } from 'vitest'
 import { KimiCliProvider } from '../src/kimi-cli-provider.ts'
 import { injectMemberBridge, MEMBER_BRIDGE_SERVER_KEY } from '../src/member-bridge-config.ts'
 import { fakeSessionPersistence } from './fake-persistence.ts'
+import { createSession } from '../../../build/session-test.ts'
+
 
 /** A stub child that prints a reply and exits 0 on a later tick. */
 function stubChild(pid: number): SubprocessHandle {
@@ -190,7 +192,7 @@ describe('kimi-cli-provider member bridge injection', () => {
   it('injects the bridge for resume rounds too', async () => {
     const homeDir = mkdtempSync(join(tmpdir(), 'kimi-member-'))
     const ctx = new Context()
-    const child = Session.create(SessionId('child-run-1'))
+    const child = createSession(SessionId('child-run-1'))
     ctx.provide('sessions', { get: (id: SessionId) => (id === SessionId('child-run-1') ? child : undefined) } as never)
     ctx.provide('sessionPersistence', fakeSessionPersistence() as never)
     const registry = {

@@ -11,12 +11,14 @@ import SubagentRuntime from '@deepseek-ai/dsh-subagent'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { buildSessionHeader, SessionId } from '@deepseek-ai/dsh-session'
 import type { SubagentResult } from '@deepseek-ai/dsh-subagent'
 import { LOCAL_AGENT_SERVICE, LocalAgentRegistry } from '../src/index.ts'
 import type { SubagentToolConfig } from '../src/tool-factory.ts'
 import { mountSubagentDelegationTool } from '../src/tool-factory.ts'
 import { mountScriptedProvider } from './scripted-provider.ts'
+import { createSession } from '../../../build/session-test.ts'
+
 
 const testToolSignal = new AbortController().signal
 
@@ -44,7 +46,7 @@ function toolPlugin(config: SubagentToolConfig) {
 /** A minimal parent Agent passed through to the provider request. */
 function fakeAgent(id = 'parent-1'): Agent {
   const sessionId = SessionId(id)
-  return { id: sessionId, session: Session.create(sessionId) } as unknown as Agent
+  return { id: sessionId, session: createSession(sessionId) } as unknown as Agent
 }
 
 /**
@@ -219,8 +221,8 @@ describe('dsh-local-agent tool-factory', () => {
       open: async (id: string, access: string) => {
         opened.push(`${id}:${access}`)
         return {
-          read: async () => ({ events: [] }),
-          header: {},
+          read: async () => ({ events: [], eventState: 'detached' }),
+          header: buildSessionHeader(SessionId(id)),
           inheritedEventCount: 0,
           append: async () => {},
           flush: async () => {},

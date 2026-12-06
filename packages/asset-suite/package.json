@@ -66,9 +66,9 @@
       "@khorsheed/dsh-asset-manager"
     ],
     "compat": {
-      "minHost": "0.2.3-alpha.3",
-      "verifiedHost": "0.2.3-alpha.3",
-      "notes": "React 19 and this member set require host 0.2.3-alpha.3. Pure composition: the bundle mounts the asset-manager core row and the dsh-assets preset row. The preset grants asset tools, its prompt, and on-demand official web tools only to asset-management sessions."
+      "minHost": "0.2.3-alpha.4",
+      "verifiedHost": "0.2.3-alpha.4",
+      "notes": "React 19 and this member set require host 0.2.3-alpha.4. Pure composition: the bundle mounts the asset-manager core row and the dsh-assets preset row. The preset grants asset tools, its prompt, and on-demand official web tools only to asset-management sessions."
     }
   }
 }

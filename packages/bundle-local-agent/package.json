@@ -88,9 +88,9 @@
       "@khorsheed/dsh-context-lens"
     ],
     "compat": {
-      "minHost": "0.2.3-alpha.3",
-      "verifiedHost": "0.2.3-alpha.3",
-      "notes": "Pure composition: the bundle mounts the members' canonical rows and registers nothing of its own, so the floor is the members' highest — the React 19 client line, local-agent-dsh and local-agent-dsh-headless require 0.2.3-alpha.3. Individual member behaviors are documented in each member's own dsh.compat."
+      "minHost": "0.2.3-alpha.4",
+      "verifiedHost": "0.2.3-alpha.4",
+      "notes": "Pure composition: the bundle mounts the members' canonical rows and registers nothing of its own, so the floor is the members' highest — the React 19 client line, local-agent-dsh and local-agent-dsh-headless require 0.2.3-alpha.4. Individual member behaviors are documented in each member's own dsh.compat."
     }
   }
 }

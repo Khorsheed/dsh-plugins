@@ -12,13 +12,17 @@ import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import CommandRuntime from '@deepseek-ai/dsh-commands'
-import SessionStore, { SESSION_FORMAT_VERSION, SessionId } from '@deepseek-ai/dsh-session'
+import { SESSION_FORMAT_VERSION, SessionId } from '@deepseek-ai/dsh-session'
 import * as localAgent from '@khorsheed/dsh-local-agent'
 import { LOCAL_AGENT_SERVICE, type LocalAgentHarness, type LocalAgentMemberReload } from '@khorsheed/dsh-local-agent'
 import { MemberChannel } from '../src/member-channel.ts'
 import { PresetToolHost } from '../src/preset-tool-host.ts'
 import { MemberToolsTracker, RELOAD_LIST_WINDOW_MS } from '../src/member-tools.ts'
 import type { MemberConfigurationAdapter } from '../src/member-control.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 const PROVIDER = 'fake-cli'
 const PARENT = 'room-1'
@@ -55,6 +59,7 @@ async function mount(options: {
 } = {}) {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(CommandRuntime)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
@@ -91,7 +96,7 @@ async function mount(options: {
     ...options.configuration === undefined ? {} : { modelBroker: { modelInfo: () => ({ choices: [], switchable: true }), configurationAdapter: () => options.configuration! } },
   } as never)
   registry.recordDelegation({ childSessionId: CHILD, provider: PROVIDER, parentSessionId: PARENT, cliSessionId: 'cli-a', cwd: '/home/user/game' })
-  const session = options.live === false ? undefined : ctx.sessions.create(SessionId(CHILD))
+  const session = options.live === false ? undefined : (await createLiveSession(ctx, SessionId(CHILD)))
   const definitions = new Map<string, object>([
     ...GAME.map(name => [name, { name, [ORIGIN]: { channel: 'plugin', owner: '@khorsheed/dsh-gamedev' } }] as const),
     ['room_read', { name: 'room_read', [ORIGIN]: { channel: 'plugin', owner: '@khorsheed/dsh-room' } }],

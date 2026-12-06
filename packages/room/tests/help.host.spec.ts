@@ -8,12 +8,16 @@ import { appendRoomEvent } from '../src/append.ts'
 import { roomEvents } from '../src/records.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import RoomService from '../src/index.ts'
 import type { RoomHelpTask } from '../src/machine-member.ts'
 import { mentionedSessions, readHelpSource, turnAnswer } from '../src/help.ts'
 import { createRoom } from './promote.ts'
 import { withRunEntry } from './run-entry-shim.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 /** A `dsh-session:` mention the way the host composer writes one. */
 const mention = (title: string, id: string): string => `@[${title}](dsh-session:${Buffer.from(JSON.stringify(id)).toString('base64url')})`
@@ -28,7 +32,7 @@ async function boot(options: { busy?: boolean } = {}) {
   ctx.provide('agents', {
     get: () => roomAgent,
     create: vi.fn(async (request: { sessionId: SessionId; meta?: Record<string, unknown> }) => {
-      const session = ctx.sessions.create(request.sessionId, { meta: request.meta ?? {} })
+      const session = (await createLiveSession(ctx, request.sessionId, { meta: request.meta ?? {} }))
       return { agent: { id: session.id, session }, dispose: async () => {} }
     }),
   } as never)
@@ -65,6 +69,8 @@ async function boot(options: { busy?: boolean } = {}) {
   } as never)
 
   await ctx.plugin(SessionStore)
+
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(RoomService)
   const service = ctx.get('room') as RoomService
   const sessionId = await createRoom(ctx, service)
@@ -268,7 +274,7 @@ describe('asking another room', () => {
     ctx.provide('agents', {
       get: () => roomAgent,
       create: vi.fn(async (request: { sessionId: SessionId; meta?: Record<string, unknown> }) => {
-        const session = ctx.sessions.create(request.sessionId, { meta: request.meta ?? {} })
+        const session = (await createLiveSession(ctx, request.sessionId, { meta: request.meta ?? {} }))
         return { agent: { id: session.id, session }, dispose: async () => {} }
       }),
     } as never)
@@ -282,6 +288,7 @@ describe('asking another room', () => {
     }
     ctx.provide('localAgent', withRunEntry({ start: vi.fn(run), resume: vi.fn(run), cancel: vi.fn(() => true) }, ctx) as never)
     await ctx.plugin(SessionStore)
+    await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(RoomService)
     const service = ctx.get('room') as RoomService
     const asking = await createRoom(ctx, service)

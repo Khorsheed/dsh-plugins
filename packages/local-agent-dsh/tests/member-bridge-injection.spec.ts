@@ -4,11 +4,13 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Readable } from 'node:stream'
 import { Context } from '@deepseek-ai/cordis'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import type { SubprocessHandle } from '@deepseek-ai/dsh-subprocess'
 import type { SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
 import { describe, expect, it, vi } from 'vitest'
 import { DshCliProvider } from '../src/dsh-cli-provider.ts'
+import { createSession } from '../../../build/session-test.ts'
+
 
 /** A stub child that prints the final answer, then exits 0. */
 function stubChild(pid: number): SubprocessHandle {
@@ -114,7 +116,7 @@ describe('dsh-cli-provider member bridge injection', () => {
       takeDelegationIntent: () => ({ kind: 'resume', childSessionId: 'child-run-1', cliSessionId: 'child-run-1' }),
     }
     const { ctx, envs } = mount(registry)
-    const child = Session.create(SessionId('child-run-1'))
+    const child = createSession(SessionId('child-run-1'))
     ctx.provide('sessions', { get: (id: SessionId) => (id === SessionId('child-run-1') ? child : undefined) } as never)
     const provider = new DshCliProvider(ctx, {})
 

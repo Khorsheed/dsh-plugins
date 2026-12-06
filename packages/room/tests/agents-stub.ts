@@ -8,6 +8,8 @@
 import { vi } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session'
+import { createLiveSession } from '../../build/session-test.ts'
+
 
 export interface AgentsStubOptions {
   /** false: get() never answers (no live agent), even for created sessions. */
@@ -22,7 +24,7 @@ export function stubAgents(ctx: Context, options: AgentsStubOptions = {}) {
   const stub = {
     get: vi.fn((id: SessionId) => options.live === false ? undefined : live.get(id)),
     create: vi.fn(async (request: { sessionId: SessionId; meta?: Record<string, unknown> }) => {
-      const session = ctx.sessions.create(request.sessionId, { meta: request.meta ?? {} })
+      const session = (await createLiveSession(ctx, request.sessionId, { meta: request.meta ?? {} }))
       // Mimic the 0.1.5 agent factory: the agent loop holds the session's
       // write handle, which is what routes live appends into durable storage.
       const persistence = ctx.get('sessionPersistence') as { create(header: unknown): Promise<unknown> } | undefined

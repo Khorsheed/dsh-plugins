@@ -9,7 +9,7 @@
   },
   "license": "MIT",
   "engines": {
-    "dsh": ">=0.2.3-alpha.3 <0.3.0-0"
+    "dsh": ">=0.2.3-alpha.4 <0.3.0-0"
   },
   "type": "module",
   "main": "lib/index.js",
@@ -56,9 +56,9 @@
       ]
     },
     "compat": {
-      "minHost": "0.2.3-alpha.3",
-      "verifiedHost": "0.2.3-alpha.3",
-      "notes": "React 19 and this member set require host 0.2.3-alpha.3. Subagent rows open the host's subagentchat right-Sidebar resource when the composition provides it. Older hosts and compositions without that resource fall back to uiWorkspace.openSession, preserving the conversation-page route."
+      "minHost": "0.2.3-alpha.4",
+      "verifiedHost": "0.2.3-alpha.4",
+      "notes": "React 19 and this member set require host 0.2.3-alpha.4. Subagent rows open the host's subagentchat right-Sidebar resource when the composition provides it. Older hosts and compositions without that resource fall back to uiWorkspace.openSession, preserving the conversation-page route."
     }
   },
   "peerDependencies": {

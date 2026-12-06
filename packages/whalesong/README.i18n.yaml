@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/whalesong/README.en.md
-packages/whalesong/README.en.md: a15b382815d7aa08539abf62c34a37ceebe65ee3
-packages/whalesong/README.md: 5c76e6b88e35210066572a12b707df7970f18c78
+packages/whalesong/README.en.md: 3a1994f0672492de0eb70f53b5c55f7fa635f66d
+packages/whalesong/README.md: b45bb4cb3bc11f8a4bcdcd6040f4a85e44e7a662

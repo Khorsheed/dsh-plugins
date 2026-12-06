@@ -24,7 +24,7 @@ All strings come from the caller's own dictionary; the package owns no locale.
 
 ## Compatibility
 
-Needs DSH 0.2.3-alpha.3 or later; verified on 0.2.3-alpha.3.
+Needs DSH 0.2.3-alpha.4 or later; verified on 0.2.3-alpha.4.
 
 ## For developers
 

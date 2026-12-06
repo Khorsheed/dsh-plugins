@@ -1,11 +1,13 @@
 import { Readable } from 'node:stream'
 import { Context } from '@deepseek-ai/cordis'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import type { SubprocessHandle } from '@deepseek-ai/dsh-subprocess'
 import type { SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
 import { describe, expect, it, vi } from 'vitest'
 import { fakeSessionPersistence } from './fake-persistence.ts'
 import { ClaudeCliProvider } from '../src/claude-cli-provider.ts'
+import { createSession } from '../../../build/session-test.ts'
+
 
 /** A stub child that emits a minimal stream-json run and exits 0. */
 function stubChild(pid: number): SubprocessHandle {
@@ -126,7 +128,7 @@ describe('claude-cli-provider member bridge injection', () => {
       releaseResumeLock: () => {},
     }
     const { ctx, spawned } = mount(registry)
-    const child = Session.create(SessionId('child-run-1'))
+    const child = createSession(SessionId('child-run-1'))
     ctx.provide('sessions', { get: (id: SessionId) => (id === SessionId('child-run-1') ? child : undefined) } as never)
     ctx.provide('sessionPersistence', fakeSessionPersistence() as never)
     const provider = new ClaudeCliProvider(ctx, 'skip')

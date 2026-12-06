@@ -17,6 +17,8 @@ import type { BrowserChecker } from '../src/checks.ts'
 import { deskOf } from '../src/desk.ts'
 import { GameService } from '../src/store.ts'
 import { gameToolDefinitions } from '../src/tools.ts'
+import { createSession } from '../../../build/session-test.ts'
+
 
 const checker: BrowserChecker = { run: async () => ({ failures: [], passed: 1 }), dispose: async () => {} }
 const DESK = Symbol.for('dsh.agent.desk')
@@ -33,7 +35,7 @@ async function put(path: string, text: string): Promise<void> {
 /** A real Session in the test workspace, with a compact event projection for assertions. */
 function session(id: string): Session & { readonly appended: readonly { type: string; data: unknown; ignorable?: true }[] } {
   const sessionId = SessionId(id)
-  const live = Session.create(sessionId, undefined, { version: SESSION_FORMAT_VERSION, id: sessionId, createdAt: 1, isSeeded: false, cwd: workspace })
+  const live = createSession(sessionId, undefined, { version: SESSION_FORMAT_VERSION, id: sessionId, createdAt: 1, isSeeded: false, cwd: workspace })
   return Object.defineProperty(live, 'appended', {
     get: () => live.snapshotEvents().map(event => ({
       type: event.type, data: event.data, ...event.ignorable === true ? { ignorable: true as const } : {},

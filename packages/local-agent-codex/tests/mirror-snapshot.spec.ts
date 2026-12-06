@@ -5,7 +5,7 @@
  */
 import { Readable } from 'node:stream'
 import { Context } from '@deepseek-ai/cordis'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import type { SubprocessHandle } from '@deepseek-ai/dsh-subprocess'
 import type { SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
 import { describe, expect, it, vi } from 'vitest'
@@ -14,6 +14,8 @@ import { expectValidReleasedLog } from './expect-valid-log.ts'
 import { fakeSessionPersistence } from './fake-persistence.ts'
 import { mirrorSnapshot, snapshotExecution, SNAPSHOT_NOW, until } from './mirror-snapshot.ts'
 import { CODEX_UNRECORDED } from '../src/index.ts'
+import { createSession } from '../../../build/session-test.ts'
+
 
 /** Every shape the exec mirror writes: reasoning, a tool, a failed tool, a reply, an unfinished tool at settle. */
 const fixture = [
@@ -53,7 +55,7 @@ describe('codex mirror snapshot (exec)', () => {
   it('one fixed exec --json stream → the exact child-session event sequence', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: SNAPSHOT_NOW })
     try {
-      const child = Session.create(SessionId('child-codex-snapshot'))
+      const child = createSession(SessionId('child-codex-snapshot'))
       const execution = snapshotExecution(child, CODEX_UNRECORDED)
       const ctx = new Context()
       ctx.provide('sessionPersistence', fakeSessionPersistence())

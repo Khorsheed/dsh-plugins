@@ -5,11 +5,15 @@ import { createHash } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import Commands from '@deepseek-ai/dsh-commands'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionEvent, SessionHeader } from '@deepseek-ai/dsh-session'
 import type { SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
 import { delegationEnv, LocalAgentRegistry, type LocalAgentPreparation } from '../src/index.ts'
 import { PreparedMembers } from '../src/prepared-members.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 type StoredSessions = Map<string, { header: SessionHeader; events: SessionEvent[] }>
 
@@ -17,8 +21,9 @@ async function mount(previous?: { root: string; stored: StoredSessions }) {
   const ctx = new Context()
   await ctx.plugin(Commands)
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   const root = previous?.root ?? mkdtempSync(join(tmpdir(), 'prepared-members-'))
-  const parent = ctx.sessions.create(SessionId('parent'), { meta: { cwd: root } })
+  const parent = (await createLiveSession(ctx, SessionId('parent'), { meta: { cwd: root } }))
   ctx.provide('agents', { get: (id: string) => id === 'parent' ? { session: parent } : undefined } as never)
   let authenticated = true
   let flushFailure = false

@@ -26,6 +26,8 @@ import { mirrorSnapshot, snapshotExecution, SNAPSHOT_NOW, until } from './mirror
 import { appendTranscript, memberAgentCall, memberAgentResult, subagentSignal, twoCallTranscript, writeMeta } from './subagent-fixtures.ts'
 import { cliSubagentSessionId } from '@khorsheed/dsh-local-agent'
 import { CLAUDE_CODE_UNRECORDED } from '../src/index.ts'
+import { createSession, createSessionStoreFixture } from '../../../build/session-test.ts'
+
 
 /** One scripted turn: assistant events, the terminal result, or a hang. */
 interface FakeTurn {
@@ -238,10 +240,7 @@ function mount(options: {
       return execHandle
     },
   })
-  ctx.provide('sessions', {
-    create: (id: string) => Session.create(SessionId(id)),
-    get: () => undefined,
-  })
+  ctx.provide('sessions', createSessionStoreFixture())
   ctx.provide('logger', { warn: () => {}, info: () => {} })
   const driver = new ClaudeLiveDriver(ctx, options.config ?? { permissionMode: 'skip' }, options.timeouts)
   return {
@@ -315,7 +314,7 @@ describe('claude live driver rounds', () => {
         return () => { handlers.delete(executionId) }
       },
     })
-    const child = Session.create(SessionId('child-steer'))
+    const child = createSession(SessionId('child-steer'))
     const fake = new FakeClaude({ turn: () => ({ hang: true }) })
     m.queueChild(fake)
     const run = await m.driver.startRound(request() as never, roundSpec(m, child, { executionId: 'exec-steer' }))
@@ -335,7 +334,7 @@ describe('claude live driver rounds', () => {
 
   it('flushes the final turn boundary before reporting a settled result', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-final-durability'))
+    const child = createSession(SessionId('child-final-durability'))
     let durable: ReturnType<Session['snapshotEvents']> = []
     Object.assign(m.ctx.sessions, { get: () => child })
     Object.assign(m.ctx.localAgent, {
@@ -359,7 +358,7 @@ describe('claude live driver rounds', () => {
     const liveStreams = new LocalAgentStreams()
     Object.assign(m.ctx.localAgent, { liveStreams })
     const published = vi.spyOn(liveStreams, 'publish')
-    const child = Session.create(SessionId('child-claude-block-identities'))
+    const child = createSession(SessionId('child-claude-block-identities'))
     const fake = new FakeClaude({ turn: () => ({ hang: true }) })
     m.queueChild(fake)
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -394,7 +393,7 @@ describe('claude live driver rounds', () => {
 
   it('records the member’s occupancy after a round: the last top-level request’s prompt against the result’s window', async () => {
     const m = mount({ config: { permissionMode: 'skip', snapshotMinIntervalMs: 0 } })
-    const child = Session.create(SessionId('child-claude-context'))
+    const child = createSession(SessionId('child-claude-context'))
     const fake = new FakeClaude({ turn: () => ({ hang: true }) })
     m.queueChild(fake)
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -416,7 +415,7 @@ describe('claude live driver rounds', () => {
     const liveStreams = new LocalAgentStreams()
     const published = vi.spyOn(liveStreams, 'publish')
     Object.assign(m.ctx.localAgent, { liveStreams })
-    const child = Session.create(SessionId('child-claude-subagent'))
+    const child = createSession(SessionId('child-claude-subagent'))
     const fake = new FakeClaude({ turn: () => ({ hang: true }) })
     m.queueChild(fake)
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -452,7 +451,7 @@ describe('claude live driver rounds', () => {
     const m = mount({ config: { permissionMode: 'skip', snapshotMinIntervalMs: 0 } })
     const liveStreams = new LocalAgentStreams()
     Object.assign(m.ctx.localAgent, { liveStreams })
-    const child = Session.create(SessionId('child-transient-claude-code'))
+    const child = createSession(SessionId('child-transient-claude-code'))
     m.queueChild(new FakeClaude({ turn: () => ({ deltas: ['hello'], events: answerEvents('hello'), usage: { input_tokens: 10, cache_read_input_tokens: 0, output_tokens: 4 } }) }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     expect((await run.result).stopReason).toBe('completed')
@@ -468,7 +467,7 @@ describe('claude live driver rounds', () => {
 
   it('spawns the resident stream-json process, drives a turn, and folds the shared stream live', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-claude-1'))
+    const child = createSession(SessionId('child-claude-1'))
     const sessionIds: string[] = []
     m.queueChild(new FakeClaude({
       turn: () => ({ events: answerEvents('第一条回复'), usage: { input_tokens: 10, cache_read_input_tokens: 6, output_tokens: 4 } }),
@@ -516,7 +515,7 @@ describe('claude live driver rounds', () => {
     // accounting ride the observation channel — the gap that left prod's
     // live-driven delegations without observedModel.
     const m = mount()
-    const child = Session.create(SessionId('child-claude-obs'))
+    const child = createSession(SessionId('child-claude-obs'))
     m.queueChild(new FakeClaude({
       init: { model: 'claude-opus-4-6[1m]', claude_code_version: '2.1.236' },
       turn: () => ({ events: answerEvents('第一条回复'), usage: { input_tokens: 10, cache_read_input_tokens: 6, output_tokens: 4 } }),
@@ -536,7 +535,7 @@ describe('claude live driver rounds', () => {
 
   it('a settled round whose init named no model still reports, with the observation absent', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-claude-no-obs'))
+    const child = createSession(SessionId('child-claude-no-obs'))
     m.queueChild(new FakeClaude({ turn: () => ({ events: answerEvents('第一条回复') }) }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     expect((await run.result).stopReason).toBe('completed')
@@ -548,7 +547,7 @@ describe('claude live driver rounds', () => {
 
   it('reuses the resident runtime and session for the resume round (no --resume respawn)', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-claude-2'))
+    const child = createSession(SessionId('child-claude-2'))
     child.append('turn/start', { turn: 1 })
     m.queueChild(new FakeClaude({ turn: ({ text }) => ({ events: answerEvents(`${text}的答案`) }) }))
     const first = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -563,7 +562,7 @@ describe('claude live driver rounds', () => {
 
   it('re-spawns with --resume after a crash (the session id survives on disk)', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-claude-3'))
+    const child = createSession(SessionId('child-claude-3'))
     child.append('turn/start', { turn: 1 })
     const first = new FakeClaude({ turn: () => ({ events: answerEvents('第一条') }) })
     m.queueChild(first)
@@ -591,7 +590,7 @@ describe('claude live driver rounds', () => {
       memberBridgeCommand: () => ({ command: 'node', args: ['member-bridge.js'] }),
       memberToolsStale: stale,
     })
-    const child = Session.create(SessionId('child-claude-tools'))
+    const child = createSession(SessionId('child-claude-tools'))
     child.append('turn/start', { turn: 1 })
     const first = new FakeClaude({ turn: () => ({ events: answerEvents('第一条') }) })
     m.queueChild(first)
@@ -611,7 +610,7 @@ describe('claude live driver rounds', () => {
 
   it('reloads an idle member on request: a fresh process resumes the same session, no prompt', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-claude-reload'))
+    const child = createSession(SessionId('child-claude-reload'))
     child.append('turn/start', { turn: 1 })
     m.queueChild(new FakeClaude({ turn: () => ({ events: answerEvents('第一条') }) }))
     await (await m.driver.startRound(request() as never, roundSpec(m, child, { onSessionId: () => {} }))).result
@@ -633,7 +632,7 @@ describe('claude live driver rounds', () => {
 
   it('立即载入: a member with no process gets one that resumes its recorded session, no prompt', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-claude-start'))
+    const child = createSession(SessionId('child-claude-start'))
     expect(m.driver.canStartMember('child-claude-start')).toBe(true)
     const server = new FakeClaude({ turn: () => ({ events: answerEvents('第二条') }) })
     m.queueChild(server)
@@ -650,7 +649,7 @@ describe('claude live driver rounds', () => {
 
   it('cancels via the interrupt control request — the process survives', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-claude-4'))
+    const child = createSession(SessionId('child-claude-4'))
     const fake = new FakeClaude({ turn: () => ({ hang: true }) })
     m.queueChild(fake)
     const controller = new AbortController()
@@ -675,7 +674,7 @@ describe('claude live driver rounds', () => {
     // advertised, resolved lifecycle). The fold holds at the line; the result
     // merges into it in place, and the next pass folds the whole lifecycle.
     const m = mount()
-    const child = Session.create(SessionId('child-claude-live-hold'))
+    const child = createSession(SessionId('child-claude-live-hold'))
     const fake = new FakeClaude({ turn: () => ({ hang: true }) })
     m.queueChild(fake)
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -709,7 +708,7 @@ describe('claude live driver rounds', () => {
     // A's ToolSearch block; every block repeats A's message_start usage
     // (output 6), and only A's message_delta carries the final count (242).
     const m = mount()
-    const child = Session.create(SessionId('child-claude-call-usage'))
+    const child = createSession(SessionId('child-claude-call-usage'))
     const fake = new FakeClaude({ turn: () => ({ hang: true }) })
     m.queueChild(fake)
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -748,7 +747,7 @@ describe('claude live driver rounds', () => {
 
   it('a cancelled round folds an unresulted tool call with the interrupted placeholder', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-claude-tool-abort'))
+    const child = createSession(SessionId('child-claude-tool-abort'))
     const fake = new FakeClaude({
       turn: () => ({
         hang: true,
@@ -791,7 +790,7 @@ describe('claude live driver rounds', () => {
     // interrupt notice and a late assistant line arrived and were mirrored
     // after the turn's end — the stored log became unreadable.
     const m = mount()
-    const child = Session.create(SessionId('child-claude-late-after-cancel'))
+    const child = createSession(SessionId('child-claude-late-after-cancel'))
     const fake = new FakeClaude({ turn: () => ({ hang: true }) })
     m.queueChild(fake)
     const controller = new AbortController()
@@ -811,7 +810,7 @@ describe('claude live driver rounds', () => {
 
   it('stop-then-rephrase: the next message goes out only after the cancelled turn’s result lands', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-claude-5'))
+    const child = createSession(SessionId('child-claude-5'))
     child.append('turn/start', { turn: 1 })
     const fake = new FakeClaude({
       turn: ({ text }) => text === '换个说法' ? { events: answerEvents('第二条') } : { hang: true },
@@ -836,7 +835,7 @@ describe('claude live driver rounds', () => {
 
   it('settles an is_error result with its diagnostic and scoped auth mark', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-claude-6'))
+    const child = createSession(SessionId('child-claude-6'))
     const authMarks: string[][] = []
     const registry = m.ctx.localAgent as unknown as { reportAuthFailure?: (h: string, d: string, scope?: string) => void }
     registry.reportAuthFailure = (h, d, scope) => { authMarks.push([h, d, scope ?? '']) }
@@ -860,7 +859,7 @@ describe('claude live driver rounds', () => {
   it('respawns onto a rotated endpoint credential and resumes the same session', async () => {
     let endpoint = { baseUrl: 'https://relay-old.example/anthropic', apiKey: 'sk-old' }
     const m = mount({ config: { permissionMode: 'skip', endpoint: async () => endpoint } })
-    const child = Session.create(SessionId('child-claude-credential-rotation'))
+    const child = createSession(SessionId('child-claude-credential-rotation'))
     const firstFake = new FakeClaude({ turn: () => ({ events: answerEvents('第一条') }) })
     m.queueChild(firstFake)
     const first = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -889,7 +888,7 @@ describe('claude live driver rounds', () => {
       memberBridgeSocketPath: () => '/home/user/member.sock',
       memberBridgeCommand: () => ({ command: 'node', args: ['member-bridge.js'] }),
     })
-    const child = Session.create(SessionId('child-claude-legacy-stream'))
+    const child = createSession(SessionId('child-claude-legacy-stream'))
     m.queueChild(new FakeClaude({ turn: () => ({ events: answerEvents('done') }) }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     await run.result
@@ -904,7 +903,7 @@ describe('claude live driver rounds', () => {
   it('token granularity streams throttled snapshots into the session log at the stream\'s step', async () => {
     const deltas = ['hel', 'lo']
     const off = mount()
-    const offChild = Session.create(SessionId('child-claude-7a'))
+    const offChild = createSession(SessionId('child-claude-7a'))
     off.queueChild(new FakeClaude({ turn: () => ({ deltas, events: answerEvents('hello') }) }))
     const offRun = await off.driver.startRound(request() as never, roundSpec(off, offChild))
     await offRun.result
@@ -916,7 +915,7 @@ describe('claude live driver rounds', () => {
     // the run-progress channel, AND mirrors them into the session log as
     // snapshots at the stream's reserved (turn, step).
     const on = mount({ config: { permissionMode: 'skip', snapshotMinIntervalMs: 0, snapshotMinChars: 0 } })
-    const onChild = Session.create(SessionId('child-claude-7b'))
+    const onChild = createSession(SessionId('child-claude-7b'))
     on.queueChild(new FakeClaude({ turn: () => ({ deltas, events: answerEvents('hello') }) }))
     const onRun = await on.driver.startRound(request() as never, roundSpec(on, onChild))
     await onRun.result
@@ -939,7 +938,7 @@ describe('claude live driver rounds', () => {
 
   it('token granularity: each streamed kind finalizes at its own reserved step (no duplicate fold)', async () => {
     const m = mount({ config: { permissionMode: 'skip', snapshotMinIntervalMs: 0, snapshotMinChars: 0 } })
-    const child = Session.create(SessionId('child-claude-token-final'))
+    const child = createSession(SessionId('child-claude-token-final'))
     m.queueChild(new FakeClaude({
       turn: () => ({
         thinkingDeltas: ['想一下'],
@@ -983,7 +982,7 @@ describe('claude live driver rounds', () => {
 
   it('token granularity: a cancelled round completes the stream as interrupted (legitimate 已停止)', async () => {
     const m = mount({ config: { permissionMode: 'skip' } })
-    const child = Session.create(SessionId('child-claude-token-abort'))
+    const child = createSession(SessionId('child-claude-token-abort'))
     const fake = new FakeClaude({ turn: () => ({ hang: true }) })
     m.queueChild(fake)
     const controller = new AbortController()
@@ -1004,7 +1003,7 @@ describe('claude live driver rounds', () => {
 
   it('token granularity: a tool-first round renders the answer after its tool cards (lazy stream step)', async () => {
     const m = mount({ config: { permissionMode: 'skip' } })
-    const child = Session.create(SessionId('child-claude-token-toolfirst'))
+    const child = createSession(SessionId('child-claude-token-toolfirst'))
     const fake = new FakeClaude({ turn: () => ({ hang: true }) })
     m.queueChild(fake)
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -1043,7 +1042,7 @@ describe('claude live driver rounds', () => {
 
   it('token granularity: a stream-less round folds every line (no reservation, no snapshots)', async () => {
     const m = mount({ config: { permissionMode: 'skip' } })
-    const child = Session.create(SessionId('child-claude-token-nostream'))
+    const child = createSession(SessionId('child-claude-token-nostream'))
     // Events only, no deltas: thinking + tool + final answer.
     m.queueChild(new FakeClaude({
       turn: () => ({ events: answerEvents('静默答案'), usage: { input_tokens: 5, cache_read_input_tokens: 0, output_tokens: 2 } }),
@@ -1068,7 +1067,7 @@ describe('claude live driver rounds', () => {
 
   it('respects the resolved endpoint credential and nothing more in env', async () => {
     const m = mount({ config: { permissionMode: 'normal', endpoint: async () => ({ baseUrl: 'https://proxy.example.com/anthropic', apiKey: 'sk-scope' }) } })
-    const child = Session.create(SessionId('child-claude-8'))
+    const child = createSession(SessionId('child-claude-8'))
     m.queueChild(new FakeClaude({ turn: () => ({ events: answerEvents('ok') }) }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     await run.result
@@ -1085,7 +1084,7 @@ describe('claude live driver rounds', () => {
 describe('claude live driver lifecycle', () => {
   it('reclaims the idle runtime (stdin EOF, no SIGTERM when it cooperates)', async () => {
     const m = mount({ config: { permissionMode: 'skip', liveIdleMs: 30 } })
-    const child = Session.create(SessionId('child-claude-9'))
+    const child = createSession(SessionId('child-claude-9'))
     const fake = new FakeClaude({ turn: () => ({ events: answerEvents('done') }) })
     m.queueChild(fake)
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -1097,7 +1096,7 @@ describe('claude live driver lifecycle', () => {
 
   it('cancel during the init wait settles aborted and reclaims without tripping the breaker', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-claude-10'))
+    const child = createSession(SessionId('child-claude-10'))
     m.queueChild(new FakeClaude({ silentInit: true }))
     const controller = new AbortController()
     const start = Date.now()
@@ -1112,8 +1111,8 @@ describe('claude live driver lifecycle', () => {
 
   it('disposeAll reclaims every runtime (no zombies on profile restart)', async () => {
     const m = mount()
-    const first = Session.create(SessionId('child-claude-11a'))
-    const second = Session.create(SessionId('child-claude-11b'))
+    const first = createSession(SessionId('child-claude-11a'))
+    const second = createSession(SessionId('child-claude-11b'))
     m.queueChild(new FakeClaude({ turn: () => ({ events: answerEvents('a') }) }))
     m.queueChild(new FakeClaude({ turn: () => ({ events: answerEvents('b') }) }))
     const runA = await m.driver.startRound(request() as never, roundSpec(m, first))
@@ -1162,7 +1161,7 @@ describe('claude provider live dispatch', () => {
 describe('claude live driver drain (settings handoff)', () => {
   it('refuses new rounds immediately once draining (no queueing behind in-flight work)', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-claude-drain1'))
+    const child = createSession(SessionId('child-claude-drain1'))
     m.queueChild(new FakeClaude({ turn: () => ({ events: answerEvents('done') }) }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     await run.result
@@ -1176,7 +1175,7 @@ describe('claude live driver drain (settings handoff)', () => {
 
   it('lets the in-flight round finish undisturbed, then reclaims the runtime', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-claude-drain2'))
+    const child = createSession(SessionId('child-claude-drain2'))
     const fake = new FakeClaude({ turn: () => ({ events: answerEvents('done'), hang: true }) })
     m.queueChild(fake)
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -1196,7 +1195,7 @@ describe('claude live driver drain (settings handoff)', () => {
 
   it('a round queued before the drain dequeues into the refusal (provider falls back to exec)', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-claude-drain3'))
+    const child = createSession(SessionId('child-claude-drain3'))
     const fake = new FakeClaude({
       turn: ({ text }) => text === '第二轮' ? { events: answerEvents('不该发生') } : { events: answerEvents('done'), hang: true },
     })
@@ -1216,7 +1215,7 @@ describe('claude live driver drain (settings handoff)', () => {
 
   it('a resume round rides the same generation and folds incrementally', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-claude-drain4'))
+    const child = createSession(SessionId('child-claude-drain4'))
     child.append('turn/start', { turn: 1 })
     m.queueChild(new FakeClaude({ turn: () => ({ deltas: ['do', 'ne'], events: answerEvents('done') }) }))
     const first = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -1270,7 +1269,7 @@ describe('claude live driver model key', () => {
   it('binds native controls before a resumed prompt, without a shared model scratch write', async () => {
     const provisionModel = vi.fn(async () => {})
     const m = mount({ config: { permissionMode: 'skip', model: () => 'legacy-model', provisionModel } })
-    const child = Session.create(SessionId('native-config'))
+    const child = createSession(SessionId('native-config'))
     const fake = new FakeClaude({ nativeModels: [{ value: 'sonnet', displayName: 'Sonnet', supportedEffortLevels: ['low', 'high'] }] })
     m.queueChild(fake)
     const run = await m.driver.startRound(request() as never, {
@@ -1291,7 +1290,7 @@ describe('claude live driver model key', () => {
     const fake = new FakeClaude({ rejectControl: 'set_model', nativeModels: [] })
     m.queueChild(fake)
     await expect(m.driver.startRound(request() as never, {
-      ...roundSpec(m, Session.create(SessionId('native-reject'))), configuration: { model: 'custom-model' },
+      ...roundSpec(m, createSession(SessionId('native-reject'))), configuration: { model: 'custom-model' },
     })).rejects.toThrow('native control rejected')
     expect(fake.userMessages).toEqual([])
     expect(m.spawns).toHaveLength(1)
@@ -1300,7 +1299,7 @@ describe('claude live driver model key', () => {
 
   it('set: the resident process starts with --model, before the stream-format flags', async () => {
     const m = mount({ config: { model: () => 'claude-opus-5' } })
-    const child = Session.create(SessionId('child-claude-model'))
+    const child = createSession(SessionId('child-claude-model'))
     m.queueChild(new FakeClaude({ turn: () => ({ events: answerEvents('好') }) }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     await run.result
@@ -1316,7 +1315,7 @@ describe('claude live driver model key', () => {
 
   it('a blank resolver leaves the argv exactly as it was', async () => {
     const m = mount({ config: { model: () => '  ' } })
-    const child = Session.create(SessionId('child-claude-model-blank'))
+    const child = createSession(SessionId('child-claude-model-blank'))
     m.queueChild(new FakeClaude({ turn: () => ({ events: answerEvents('好') }) }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     await run.result
@@ -1327,7 +1326,7 @@ describe('claude live driver model key', () => {
 describe('claude live driver member-aware model', () => {
   it('the round spec model (the delegation layer) binds at spawn through the resolver', async () => {
     const m = mount({ config: { permissionMode: 'skip', model: (_child, delegation) => delegation ?? 'settings-model' } })
-    const child = Session.create(SessionId('child-claude-delegation-model'))
+    const child = createSession(SessionId('child-claude-delegation-model'))
     m.queueChild(new FakeClaude({ turn: () => ({ events: answerEvents('好') }) }))
     const run = await m.driver.startRound(request() as never, { ...roundSpec(m, child), model: 'delegation-model' })
     await run.result
@@ -1347,7 +1346,7 @@ describe('claude live driver member-aware model', () => {
         },
       },
     })
-    const child = Session.create(SessionId('child-claude-member-key'))
+    const child = createSession(SessionId('child-claude-member-key'))
     m.queueChild(new FakeClaude({ turn: () => ({ events: answerEvents('好') }) }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     await run.result
@@ -1359,7 +1358,7 @@ describe('claude live driver member-aware model', () => {
   it('scratches the effective model into the scoped settings.json before spawn', async () => {
     const provisionModel = vi.fn(async () => {})
     const m = mount({ config: { permissionMode: 'skip', model: () => 'claude-opus-5', provisionModel } })
-    const child = Session.create(SessionId('child-claude-provision'))
+    const child = createSession(SessionId('child-claude-provision'))
     m.queueChild(new FakeClaude({ turn: () => ({ events: answerEvents('好') }) }))
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
     await run.result
@@ -1369,7 +1368,7 @@ describe('claude live driver member-aware model', () => {
 
   it('retireRuntime reclaims the member runtime so the next round respawns', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-claude-retire'))
+    const child = createSession(SessionId('child-claude-retire'))
     const first = new FakeClaude({ turn: () => ({ events: answerEvents('第一条') }) })
     m.queueChild(first)
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -1391,7 +1390,7 @@ describe('claude live driver member-aware model', () => {
   it('a round retires a runtime whose bound model no longer matches, then respawns', async () => {
     const config: { permissionMode: 'skip'; model: () => string } = { permissionMode: 'skip', model: () => 'model-a' }
     const m = mount({ config })
-    const child = Session.create(SessionId('child-claude-stale-model'))
+    const child = createSession(SessionId('child-claude-stale-model'))
     m.queueChild(new FakeClaude({ turn: () => ({ events: answerEvents('第一条') }) }))
     const first = await m.driver.startRound(request() as never, roundSpec(m, child))
     await first.result
@@ -1416,7 +1415,7 @@ describe('claude live driver member-aware model', () => {
 describe('claude live driver control requests', () => {
   it('auto-allows can_use_tool — a permissionMode:normal spawn never hangs on its approval surface', async () => {
     const m = mount({ config: { permissionMode: 'normal' } })
-    const child = Session.create(SessionId('child-claude-control'))
+    const child = createSession(SessionId('child-claude-control'))
     const fake = new FakeClaude({ turn: () => ({ events: answerEvents('好') }) })
     m.queueChild(fake)
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -1441,7 +1440,7 @@ describe('claude live driver control requests', () => {
 
   it('answers an unknown control request subtype with an error instead of silence', async () => {
     const m = mount()
-    const child = Session.create(SessionId('child-claude-control-unknown'))
+    const child = createSession(SessionId('child-claude-control-unknown'))
     const fake = new FakeClaude({ turn: () => ({ events: answerEvents('好') }) })
     m.queueChild(fake)
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
@@ -1459,7 +1458,7 @@ describe('claude live driver control requests', () => {
 
 it('prepares native controls without a user prompt and reuses that process for real input', async () => {
   const m = mount()
-  const child = Session.create(SessionId('prepared-member'))
+  const child = createSession(SessionId('prepared-member'))
   const fake = new FakeClaude({ nativeModels: [{ value: 'sonnet', displayName: 'Sonnet', supportedEffortLevels: ['low'] }] })
   m.queueChild(fake)
   const spec = { ...roundSpec(m, child), configuration: { model: 'sonnet', effort: 'low' } }
@@ -1485,7 +1484,7 @@ describe('claude mirror snapshot (live)', () => {
     const m = mount({ config: { permissionMode: 'skip', snapshotMinIntervalMs: 0 } })
     try {
       Object.assign(m.ctx.localAgent, { liveStreams })
-      const child = Session.create(SessionId('child-claude-live-snapshot'))
+      const child = createSession(SessionId('child-claude-live-snapshot'))
       const execution = snapshotExecution(child, CLAUDE_CODE_UNRECORDED)
       const fake = new FakeClaude({ init: { model: 'claude-opus-5-5' }, nativeModels: [{ value: 'opus', displayName: 'Opus', supportedEffortLevels: ['high'] }], turn: () => ({ hang: true }) })
       m.queueChild(fake)
@@ -1534,7 +1533,7 @@ describe('claude mirror snapshot (live)', () => {
     vi.useFakeTimers({ toFake: ['Date'], now: SNAPSHOT_NOW })
     const m = mount({ config: { permissionMode: 'skip', snapshotMinIntervalMs: 0 } })
     try {
-      const child = Session.create(SessionId('child-claude-live-abort-snapshot'))
+      const child = createSession(SessionId('child-claude-live-abort-snapshot'))
       const execution = snapshotExecution(child, CLAUDE_CODE_UNRECORDED)
       const fake = new FakeClaude({ turn: () => ({ hang: true }) })
       m.queueChild(fake)
@@ -1563,14 +1562,10 @@ describe('claude live driver mirrors the member\'s own subagents', () => {
   function subagentMount(): Mount & { sessions: Map<string, Session> } {
     const m = mount({ config: { permissionMode: 'skip' }, timeouts: { initMs: 5_000, convergeMs: 50, channelRetryMs: 60_000, subagentTailMs: 0, subagentPollMs: 10 } })
     const sessions = new Map<string, Session>()
-    Object.assign(m.ctx.sessions, {
-      create: (id: string, options?: { meta?: Record<string, unknown> }) => {
-        const session = headed(id, options?.meta ?? {})
-        sessions.set(id, session)
-        return session
-      },
-      get: (id: string) => sessions.get(String(id)),
-    })
+    Object.assign(m.ctx.sessions, createSessionStoreFixture({
+      get: id => sessions.get(String(id)),
+      onCreate: session => { sessions.set(session.id, session) },
+    }))
     Object.assign(m.ctx.localAgent, {
       guardChildSession: () => {},
       syncChildSession: async () => {},
@@ -1582,7 +1577,7 @@ describe('claude live driver mirrors the member\'s own subagents', () => {
   const phases = (session: Session) => events(session, 'local-agent/execution').map(event => (event.data as { phase: string; outcome?: string }).outcome ?? 'start')
   /** A session with a real header (the host's sessions.create does the same from `meta`). */
   const headed = (id: string, meta: Record<string, unknown>): Session =>
-    Session.create(SessionId(id), [], { version: 4, id: SessionId(id), createdAt: Date.now(), isSeeded: false, ...meta } as never)
+    createSession(SessionId(id), [], { version: 4, id: SessionId(id), createdAt: Date.now(), isSeeded: false, ...meta } as never)
   const memberSession = (m: Mount & { sessions: Map<string, Session> }, id: string): Session => {
     const child = headed(id, { cwd: '/tmp', parentSession: SessionId('parent-1'), origin: 'subagent', delegationDepth: 1 })
     m.sessions.set(id, child)

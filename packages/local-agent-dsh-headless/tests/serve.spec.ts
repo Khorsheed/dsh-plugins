@@ -12,9 +12,13 @@ import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { AssistantStreamFrame, Agent, AgentHandle, CreateAgentOptions, Inbox, ResumeAgentOptions } from '@deepseek-ai/dsh-agent'
 import AgentDefaultModelConfig from '@deepseek-ai/dsh-agent-default-model'
 import { createAssistantMessage } from '@deepseek-ai/dsh-llm'
-import SessionStore from '@deepseek-ai/dsh-session'
+
 import type { Session, UserMessage } from '@deepseek-ai/dsh-session'
 import { runServe, type ServeIo } from '../src/serve.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 /** A minimal Inbox stub (host 0.1.5 made Inbox an interface, not a class). */
 function stubInbox(): Inbox {
@@ -65,6 +69,7 @@ async function bench(script: Script): Promise<ServeBench> {
   const ctx = new Context()
   const trace: ServeBench['trace'] = { creates: [], resumes: [], cancels: [], disposed: [] }
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(AgentDefaultModelConfig, { provider: 'test-provider', model: 'test-model' })
@@ -131,9 +136,9 @@ async function makeHandle(
   script: Script,
   trace: ServeBench['trace'],
 ): Promise<AgentHandle> {
-  const session = ctx.sessions.create(sessionId, {
+  const session = (await createLiveSession(ctx, sessionId, {
     ...(options.meta === undefined || options.meta === null ? {} : { meta: options.meta }),
-  })
+  }))
   let idle = Promise.resolve()
   const agent = {} as Agent
   const agentCtx = (options.setup === undefined ? ctx : ctx.extend({ agent }))
@@ -276,6 +281,7 @@ describe('headless serve mode', () => {
   it('fails the turn/start request when the resume target does not exist', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
     await ctx.plugin(AgentDefaultModelConfig, { provider: 'p', model: 'm' })

@@ -109,7 +109,7 @@ describe.skipIf(harness === undefined || !existsSync(join(harness, 'packages/exp
     const session = resolved.agent.session
     expect(session).toBeDefined()
     const { createAssistantMessage } = createRequire(pathToFileURL(join(harness!, 'apps/web/tests/scaffold.ts')))('@deepseek-ai/dsh-llm') as typeof import('@deepseek-ai/dsh-llm')
-    const catalog = await scaffold.ctx.sessionController.modelCatalog()
+    const catalog = await scaffold.ctx.modelController.catalog()
     const group = catalog.groups[0]!
     const model = group.models[0]!
     session!.append('turn/start', { turn: 2 })

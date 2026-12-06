@@ -16,10 +16,8 @@ import type { MessageSource } from '@deepseek-ai/dsh-llm/message'
 import type {} from '@deepseek-ai/dsh-session'
 // Value: the branded seq constructor the probe events require.
 import { SessionSeq } from '@deepseek-ai/dsh-session'
-// Namespace: foldSurface/deriveEventMessage are 0.1.6 additions — a named
-// import would fail module linking on a 0.1.5 host, so the probe reaches them
-// through the namespace object (absent members read as undefined).
 import * as sessionApi from '@deepseek-ai/dsh-session'
+import { foldSurface } from '@deepseek-ai/dsh-session-store'
 import type { SessionMessageProjection } from '@deepseek-ai/dsh-session'
 import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
 import {
@@ -90,7 +88,7 @@ function probeEvent(seq: number, text: string, source: MessageSource): SessionEv
  * @returns true when a registered user/message projection is safe.
  */
 export function restoreProjectionFoldSupported(
-  fold: typeof sessionApi.foldSurface | undefined = sessionApi.foldSurface,
+  fold: typeof foldSurface | undefined = foldSurface,
   derive: typeof sessionApi.deriveEventMessage | undefined = sessionApi.deriveEventMessage,
 ): boolean {
   try {

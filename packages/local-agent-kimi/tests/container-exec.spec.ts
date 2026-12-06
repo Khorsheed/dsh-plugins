@@ -10,11 +10,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { Context } from '@deepseek-ai/cordis'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import type { SubprocessHandle, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
 import type { SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
 import { describe, expect, it, vi } from 'vitest'
 import { KimiCliProvider } from '../src/kimi-cli-provider.ts'
+import { createSession, createSessionStoreFixture } from '../../../build/session-test.ts'
+
 
 /** A stub child that prints a reply and exits 0 on a later tick. */
 function stubChild(): SubprocessHandle {
@@ -63,13 +65,10 @@ function mount(intent: unknown): {
   const homeDir = mkdtempSync(join(tmpdir(), 'kimi-container-'))
   const ctx = new Context()
   const specs: SubprocessSpawnSpec[] = []
-  const liveChild = Session.create(SessionId(CHILD))
+  const liveChild = createSession(SessionId(CHILD))
   liveChild.append('turn/start', { turn: 1 })
   liveChild.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
-  ctx.provide('sessions', {
-    create: (id: SessionId) => Session.create(id),
-    get: (id: SessionId) => (id === SessionId(CHILD) ? liveChild : undefined),
-  } as never)
+  ctx.provide('sessions', createSessionStoreFixture(id => id === SessionId(CHILD) ? liveChild : undefined))
   ctx.provide('localAgent', {
     homeDir: () => homeDir,
     get: () => ({ displayName: 'Kimi' }),

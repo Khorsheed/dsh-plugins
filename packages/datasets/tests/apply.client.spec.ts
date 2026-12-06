@@ -64,8 +64,8 @@ async function bench(options: {
   legacyCurrent?: boolean
   /** A whole session list, for the parent-chain cases; overrides `preset`. */
   rows?: Record<string, unknown>
-  /** The 0.1.2+ `session.canOpenWorkspacePath` probe; omitted = no `remote.session` namespace. */
-  canOpenWorkspacePath?: () => Promise<{ ok: boolean; value?: unknown }>
+  /** The 0.1.2+ `session.canOpen` probe; omitted = no `remote.desktopFiles` namespace. */
+  canOpen?: () => Promise<{ ok: boolean; value?: unknown }>
   /** Declare the host 0.2.0 global-panel pair (`main` + `sidebar.panellist`). */
   globalPanels?: boolean
 } = {}) {
@@ -111,8 +111,8 @@ async function bench(options: {
         phase: 'ready', subagentsByParent: {}, jobsBySession: {},
       })
   ctx.provide('sessions', { list } as never)
-  if (options.canOpenWorkspacePath !== undefined) {
-    ctx.provide('remote.session', { canOpenWorkspacePath: options.canOpenWorkspacePath } as never)
+  if (options.canOpen !== undefined) {
+    ctx.provide('remote.desktopFiles', { canOpen: options.canOpen } as never)
   }
   if (options.composition !== undefined) {
     ctx.provide('remote.pluginInventory', {
@@ -328,9 +328,9 @@ describe('datasets client apply', () => {
     expect(face.hooks.hostDescription.getSnapshot()).toEqual({ home: '/h' })
   })
 
-  it('folds the canOpenWorkspacePath probe into the 0.1.2+ host facts, once, with a stable snapshot (T95)', async () => {
+  it('folds the canOpen probe into the 0.1.2+ host facts, once, with a stable snapshot (T95)', async () => {
     const probe = vi.fn(async () => ({ ok: true, value: true }))
-    const { ctx, slots } = await bench({ connectionSeat: 'alpha', canOpenWorkspacePath: probe })
+    const { ctx, slots } = await bench({ connectionSeat: 'alpha', canOpen: probe })
     await ctx.plugin({ inject: [...inject], apply }).await()
     await settled()
     const entry = slots.entries('conversation.view')[0]!
@@ -356,7 +356,7 @@ describe('datasets client apply', () => {
       async () => { throw new Error('offline') },
       async () => ({ ok: true, value: false }),
     ]) {
-      const { ctx, slots } = await bench({ connectionSeat: 'alpha', canOpenWorkspacePath: answer })
+      const { ctx, slots } = await bench({ connectionSeat: 'alpha', canOpen: answer })
       await ctx.plugin({ inject: [...inject], apply }).await()
       await settled()
       const entry = slots.entries('conversation.view')[0]!

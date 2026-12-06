@@ -17,6 +17,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { DshCliProvider, dshLaunchArgv, startDshCliRun } from '../src/dsh-cli-provider.ts'
 import { DSH_INTERRUPTED_TOOL_RESULT } from '../src/session-mirror.ts'
 import { expectValidReleasedLog } from './expect-valid-log.ts'
+import { createSession, createSessionStoreFixture } from '../../../build/session-test.ts'
+
 
 /** A stub child that prints the final answer, then exits 0. */
 function stubChild(): { handle: SubprocessHandle; done: Promise<unknown> } {
@@ -98,10 +100,7 @@ function mount(options: {
   ctx.provide('credentials', {
     resolve: async () => (options.key === undefined ? undefined : { value: options.key, source: 'env' }),
   })
-  ctx.provide('sessions', {
-    create: (id: string) => options.liveChild ?? Session.create(SessionId(id)),
-    get: () => options.liveChild,
-  })
+  ctx.provide('sessions', createSessionStoreFixture(() => options.liveChild))
   ctx.provide('logger', { warn: () => {}, info: () => {} })
   return { ctx, homeDir, capture, records, locks, reports }
 }
@@ -190,7 +189,7 @@ describe('dsh-cli-provider fresh run', () => {
     // A real parent Session: the provider appends the parent-side
     // subagent/catalog discovery row to it — the 0.2.1 manager writes it only
     // for parent-delivered children, and the family runs caller delivery.
-    const parent = Session.create(SessionId('parent-1'), [], {
+    const parent = createSession(SessionId('parent-1'), [], {
       id: SessionId('parent-1'),
       version: SESSION_FORMAT_VERSION,
       createdAt: 1,
@@ -220,7 +219,7 @@ describe('dsh-cli-provider fresh run', () => {
 
   it('mirrors the sub-dsh session live during the run and settles without duplicates', async () => {
     const homeDir = mkdtempSync(join(tmpdir(), 'dsh-live-'))
-    const child = Session.create(SessionId('child-live-dsh'))
+    const child = createSession(SessionId('child-live-dsh'))
     const ctx = new Context()
     const warnings: string[] = []
     ctx.provide('logger', { warn: (message: string) => { warnings.push(message) } })
@@ -308,7 +307,7 @@ describe('dsh-cli-provider fresh run', () => {
 
   it('closes the copied open tail of an interrupted sub-session before turn/end (the in-the-wild reload failure)', async () => {
     const homeDir = mkdtempSync(join(tmpdir(), 'dsh-interrupted-'))
-    const child = Session.create(SessionId('child-interrupted-dsh'))
+    const child = createSession(SessionId('child-interrupted-dsh'))
     const ctx = new Context()
     ctx.provide('credentials', { resolve: async () => ({ value: 'sk-test', source: 'env' }) })
     ctx.provide('localAgent', { recordRoundSettled: () => {}, reportRunProgress: () => {} } as never)
@@ -402,7 +401,7 @@ describe('dsh-cli-provider fresh run', () => {
 
   it('reads CONTENT_REFUSED from the native turn log and never returns the refused draft', async () => {
     const homeDir = mkdtempSync(join(tmpdir(), 'dsh-refused-'))
-    const child = Session.create(SessionId('sub-refused-1'))
+    const child = createSession(SessionId('sub-refused-1'))
     const ctx = new Context()
     ctx.provide('credentials', { resolve: async () => ({ value: 'sk-test', source: 'env' }) })
     ctx.provide('localAgent', { recordRoundSettled: () => {}, reportRunProgress: () => {} } as never)
@@ -474,7 +473,7 @@ describe('dsh-cli-provider fresh run', () => {
 
 describe('dsh-cli-provider resume run', () => {
   it('spawns --resume with the recorded sub-dsh id, locks the child, and closes the next turn', async () => {
-    const liveChild = Session.create(SessionId('child-1'))
+    const liveChild = createSession(SessionId('child-1'))
     // Round 1 as the provider left it: a closed turn (the resume round opens
     // turn 2 over it — an open round-1 tail would fail the cold read first).
     liveChild.append('turn/start', { turn: 1 })
@@ -513,7 +512,7 @@ describe('dsh-cli-provider resume run', () => {
   })
 
   it('rejects a second concurrent resume of the same child', async () => {
-    const liveChild = Session.create(SessionId('child-2'))
+    const liveChild = createSession(SessionId('child-2'))
     liveChild.append('turn/start', { turn: 1 })
     const { ctx } = mount({
       key: 'sk-test',
@@ -643,7 +642,7 @@ describe('dsh-cli-provider observed model and cwd', () => {
   /** Mount a minimal exec run: real session log on disk, spy on the observation channel. */
   async function mountObservation(withModel: boolean) {
     const homeDir = mkdtempSync(join(tmpdir(), 'dsh-obs-'))
-    const child = Session.create(SessionId('child-obs-dsh'))
+    const child = createSession(SessionId('child-obs-dsh'))
     const ctx = new Context()
     ctx.provide('credentials', { resolve: async () => ({ value: 'sk-test', source: 'env' }) })
     const settled = vi.fn()
@@ -693,7 +692,7 @@ describe('dsh-cli-provider observed model and cwd', () => {
 
   it('rejects a resume whose cwd differs from the recorded first-round cwd', async () => {
     const ctx = new Context()
-    const liveChild = Session.create(SessionId('child-1'))
+    const liveChild = createSession(SessionId('child-1'))
     liveChild.append('turn/start', { turn: 1 })
     ctx.provide('sessions', { get: (id: SessionId) => (id === SessionId('child-1') ? liveChild : undefined) } as never)
     ctx.provide('credentials', { resolve: async () => ({ value: 'sk-test', source: 'env' }) })

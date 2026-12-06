@@ -105,9 +105,10 @@ describe('local-agent-codex apply', () => {
     // The records adapter is exercised end-to-end by the records spec.
     expect(registered[0]?.records).toBeDefined()
     // The scoped home is provisioned with the file-credential config.
-    await new Promise(resolve => setTimeout(resolve, 10))
     const { readFile } = await import('node:fs/promises')
-    await expect(readFile(join(home, 'config.toml'), 'utf8')).resolves.toContain('cli_auth_credentials_store = "file"')
+    await vi.waitFor(async () => {
+      await expect(readFile(join(home, 'config.toml'), 'utf8')).resolves.toContain('cli_auth_credentials_store = "file"')
+    })
   })
 
   it('serves the settings from the row config (the YAML value rules)', () => {

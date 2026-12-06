@@ -13,7 +13,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { Context } from '@deepseek-ai/cordis'
-import SessionStore from '@deepseek-ai/dsh-session'
+
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import { createToolResultMessage, type ToolCallId } from '@deepseek-ai/dsh-llm'
 import { InspectorService } from '../src/service.ts'
@@ -21,6 +21,10 @@ import { InspectorStore, type RequestSnapshot } from '../src/store.ts'
 import type { ScopedRefusal } from '../src/types.ts'
 import type { CapturedMessage } from '../src/messages.ts'
 import type { LogTurn, SessionLogHandle, SessionLogReader, SessionLogRow } from '../src/log-lane.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession } from '../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+
 
 // The subagent package owns this event; the test declares the merge so
 // Session.append accepts it (the production code reads it structurally).
@@ -374,8 +378,8 @@ class GateReader implements SessionLogReader {
 }
 
 /** One turn with two catalog'd one-shot delegations (child-a bound first, then child-b). */
-function delegateTwo(service: InspectorService): string {
-  const session = service.ctx.sessions.create()
+async function delegateTwo(service: InspectorService): Promise<string> {
+  const session = await createLiveSession(service.ctx)
   session.append('turn/start', { turn: 1 })
   session.append('tool/call', {
     turn: 1,
@@ -428,8 +432,9 @@ describe('the child-log gate', () => {
     })
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(PersistedSessionDataService)
     const service = new InspectorService(ctx, {}, { persistence: reader, generation: 'gen-fixture' })
-    const rootId = delegateTwo(service)
+    const rootId = await delegateTwo(service)
 
     const overview = await service.getTurn(rootId, 1, { scopes: ['main', 'child-a'] })
     expect(reader.opens.filter(id => id === 'child-a')).toEqual(['child-a'])
@@ -478,8 +483,9 @@ describe('the child-log gate', () => {
     })
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(PersistedSessionDataService)
     const service = new InspectorService(ctx, {}, { persistence: reader, generation: 'gen-fixture' })
-    const rootId = delegateTwo(service)
+    const rootId = await delegateTwo(service)
 
     const filtered = await service.getTurn(rootId, 1, { scopes: ['main', 'child-a'] })
     expect(reader.opens.filter(id => id === 'child-b')).toEqual([])
