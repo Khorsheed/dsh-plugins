@@ -38,6 +38,8 @@
 .customModel input { flex: 1; box-sizing: border-box; min-width: 0; padding: 6px 8px; border: 1px solid var(--dsw-alias-border-l2, rgba(127,127,127,.2)); border-radius: 7px; background: transparent; color: inherit; font: inherit; }
 .customModel input:focus-visible { outline: 2px solid var(--dsw-alias-label-secondary, #81858c); outline-offset: 1px; }
 .customModel button { flex: 0 0 auto; }
+.formField { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.formNotice { font-size: 12px; line-height: 18px; font-weight: 400; color: var(--dsw-alias-label-secondary, #81858c); overflow-wrap: anywhere; }
 .formSelect { width: 100%; padding: 0; background-image: none; }
 .formSelect > summary { width: 100%; max-width: none; min-height: 32px; box-sizing: border-box; padding: 6px 10px; border: 0; border-radius: 7px; }
 .formSelect:focus-within { border-color: var(--dsw-alias-border-l4, rgba(127,127,127,.4)); box-shadow: 0 0 0 1px var(--dsw-alias-border-l4, rgba(127,127,127,.4)); }

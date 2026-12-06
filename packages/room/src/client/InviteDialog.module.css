@@ -139,6 +139,7 @@
 
 .fieldPair .select {
   min-width: 0;
+  background-image: none;
 }
 
 /* Field labels match the official panel section header (client-ui-agent-team

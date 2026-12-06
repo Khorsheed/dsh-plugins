@@ -177,4 +177,16 @@ describe('harness model picker', () => {
     expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual([`${zh['configuration.effortDefault']}（High）✓`, 'Low', 'High'])
     expect(screen.queryByText(zh['configuration.effortUnknown'])).toBeNull()
   })
+
+  it('places a directory failure under the model field, not the effort field', async () => {
+    const face: ModelDirectoryFace = { read: async () => null, follow: async function* () { throw new Error('Member feed disconnected') } }
+    render(<HarnessModelPicker face={face} value="alias" onChange={() => {}} effort={{ value: '', onChange: () => {} }} fields={{}} t={t} />)
+    const alert = await screen.findByRole('alert')
+    const model = screen.getByRole('combobox', { name: zh['configuration.model'] })
+    const effort = screen.getByRole('combobox', { name: zh['configuration.effort'] })
+    expect(alert.textContent).toBe('Member feed disconnected')
+    expect(alert.parentElement?.contains(model)).toBe(true)
+    expect(alert.parentElement?.contains(effort)).toBe(false)
+    expect(alert.className).toContain('formNotice')
+  })
 })

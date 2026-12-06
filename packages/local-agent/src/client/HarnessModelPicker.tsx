@@ -163,12 +163,14 @@ export function ModelFormFields({ directory, error, value, onChange, effort, dis
     if (effort !== undefined && effort.value !== '' && !nextOptions.some(option => option.value === effort.value)) effort.onChange('')
   }
   return <div className={classes.row}>
-    <FormSelect label={t('configuration.model')} value={currentEntry?.label ?? value} selectedValue={currentEntry?.value ?? value} placeholder={directory === undefined ? t('loading') : t('configuration.choose')} options={modelOptions} disabled={disabled || directory === undefined} onChange={pickModel} classes={classes} searchLabel={t('configuration.search')} customInput={directory?.customInput} t={t} />
-    {error !== undefined && <span role="alert">{error}</span>}
-    {effort !== undefined && <>
+    <div className={css.formField}>
+      <FormSelect label={t('configuration.model')} value={currentEntry?.label ?? value} selectedValue={currentEntry?.value ?? value} placeholder={directory === undefined ? t('loading') : t('configuration.choose')} options={modelOptions} disabled={disabled || directory === undefined} onChange={pickModel} classes={classes} searchLabel={t('configuration.search')} customInput={directory?.customInput} t={t} />
+      {error !== undefined && <span className={css.formNotice} role="alert">{error}</span>}
+    </div>
+    {effort !== undefined && <div className={css.formField}>
       <FormSelect label={t('configuration.effort')} value={options.find(option => option.value === effort.value)?.label ?? (effort.value === '' ? defaultEffort === undefined ? t('configuration.effortDefault') : `${t('configuration.effortDefault')}（${defaultEffort}）` : effort.value)} selectedValue={effort.value}
         placeholder={t('configuration.effortDefault')} options={[{ value: '', label: defaultEffort === undefined ? t('configuration.effortDefault') : `${t('configuration.effortDefault')}（${defaultEffort}）` }, ...options]} disabled={disabled || options.length === 0} onChange={effort.onChange} classes={classes} t={t} />
       {options.length === 0 && directory !== undefined && <small role="status">{t('configuration.effortUnknown')}</small>}
-    </>}
+    </div>}
   </div>
 }
