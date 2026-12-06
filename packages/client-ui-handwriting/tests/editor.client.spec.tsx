@@ -35,15 +35,36 @@ describe('HandwritingEditor', () => {
     const eraser = screen.getByRole('button', { name: '橡皮' })
     fireEvent.click(eraser)
     expect(eraser.getAttribute('aria-pressed')).toBe('true')
-    expect(screen.queryByText('整笔擦除')).toBeNull()
+    expect(screen.queryByText('笔画橡皮擦')).toBeNull()
     fireEvent.click(eraser)
-    expect(screen.getByText('整笔擦除')).not.toBeNull()
+    expect(screen.getByText('笔画橡皮擦')).not.toBeNull()
     fireEvent.click(eraser)
-    expect(screen.queryByText('整笔擦除')).toBeNull()
+    expect(screen.queryByText('笔画橡皮擦')).toBeNull()
     longPress(eraser)
-    expect(screen.getByText('整笔擦除')).not.toBeNull()
+    expect(screen.getByText('笔画橡皮擦')).not.toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '钢笔' }))
-    expect(screen.queryByText('整笔擦除')).toBeNull()
+    expect(screen.queryByText('笔画橡皮擦')).toBeNull()
+  })
+
+  it('explains all three erasers, defaults to standard and offers three sizes only where meaningful', () => {
+    render(<Harness />)
+    fireEvent.click(screen.getByRole('button', { name: '橡皮' }))
+    fireEvent.click(screen.getByRole('button', { name: '橡皮', pressed: true }))
+    expect(screen.getByText('沿拖动轨迹连续擦除一小段')).not.toBeNull()
+    expect(document.querySelector('[data-eraser-preview="standard"]')).not.toBeNull()
+    expect(screen.queryByRole('slider', { name: '橡皮大小' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '大', exact: true }))
+    expect(screen.getByRole('button', { name: '大', pressed: true })).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '精细橡皮擦' }))
+    expect(screen.getByText('只擦除橡皮圈覆盖的细小区域')).not.toBeNull()
+    fireEvent.pointerMove(screen.getByRole('img', { name: '手写区域' }), { pointerType: 'pen', pointerId: 4, clientX: 20, clientY: 30 })
+    const cursor = document.querySelector('[data-eraser-cursor]')!
+    expect(cursor.getAttribute('r')).toBe('28')
+    expect(cursor.getAttribute('visibility')).toBe('visible')
+    fireEvent.click(screen.getByRole('button', { name: '笔画橡皮擦' }))
+    expect(screen.getByText('轻触一下，即可擦除整个连续笔画')).not.toBeNull()
+    expect(screen.queryByRole('button', { name: '大', exact: true })).toBeNull()
+    expect(document.querySelector('[data-eraser-cursor]')).toBeNull()
   })
 
   it('toggles between eraser and the previous non-eraser tool on pencil double tap', () => {
@@ -125,7 +146,7 @@ describe('HandwritingEditor', () => {
   it('offers continuous nib and pressure sliders and carries preferences to a later document', async () => {
     const first = render(<Harness />)
     fireEvent.click(screen.getByRole('button', { name: '钢笔' }))
-    const slider = screen.getByRole('slider', { name: '笔尖' }) as HTMLInputElement
+    const slider = screen.getByRole('slider', { name: '笔画粗细' }) as HTMLInputElement
     expect(slider.min).toBe('1')
     expect(slider.max).toBe('32')
     fireEvent.change(slider, { target: { value: '13' } })
@@ -143,8 +164,18 @@ describe('HandwritingEditor', () => {
       expect(paper.style.backgroundColor).toBe('rgb(255, 248, 231)')
     })
     fireEvent.click(screen.getByRole('button', { name: '钢笔' }))
-    expect((screen.getByRole('slider', { name: '笔尖' }) as HTMLInputElement).value).toBe('13')
+    expect((screen.getByRole('slider', { name: '笔画粗细' }) as HTMLInputElement).value).toBe('13')
     expect((screen.getByRole('slider', { name: '压力敏感' }) as HTMLInputElement).value).toBe('0.5')
+  })
+
+  it('links three nib presets with the custom thickness slider', () => {
+    render(<Harness />)
+    fireEvent.click(screen.getByRole('button', { name: '钢笔' }))
+    fireEvent.click(screen.getByRole('button', { name: '笔画粗细 12 px' }))
+    expect((screen.getByRole('slider', { name: '笔画粗细' }) as HTMLInputElement).value).toBe('12')
+    expect(screen.getByRole('button', { name: '笔画粗细 12 px', pressed: true })).not.toBeNull()
+    fireEvent.change(screen.getByRole('slider', { name: '笔画粗细' }), { target: { value: '13' } })
+    expect(screen.getByRole('button', { name: '笔画粗细 12 px', pressed: false })).not.toBeNull()
   })
 
   it('calculates only the active stroke as the pen moves over a populated page', () => {
@@ -154,6 +185,9 @@ describe('HandwritingEditor', () => {
       points: [{ x: 20, y: 20, pressure: 0.6 }, { x: 60, y: 80, pressure: 0.6 }],
     }
     const paths = vi.spyOn(handwritingRender, 'strokePathOf')
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { frames.push(callback); return frames.length })
+    vi.stubGlobal('cancelAnimationFrame', vi.fn())
     try {
       render(<Harness initial={{ ...initial, strokes: [committed] }} />)
       const svg = screen.getByRole('img', { name: '手写区域' }) as SVGSVGElement
@@ -163,9 +197,12 @@ describe('HandwritingEditor', () => {
       paths.mockClear()
       fireEvent.pointerDown(svg, { button: 0, pointerId: 1, clientX: 10, clientY: 20 })
       fireEvent.pointerMove(svg, { pointerId: 1, clientX: 80, clientY: 100 })
-      fireEvent.pointerMove(svg, { pointerId: 1, clientX: 80, clientY: 100 })
+      fireEvent.pointerMove(svg, { pointerId: 1, clientX: 90, clientY: 110 })
+      expect(paths).toHaveBeenCalledTimes(1)
+      expect(frames).toHaveLength(1)
+      act(() => { frames.splice(0).forEach(callback => callback(0)) })
       expect(paths).toHaveBeenCalledTimes(2)
-      fireEvent.pointerUp(svg, { pointerId: 1, clientX: 80, clientY: 100 })
+      fireEvent.pointerUp(svg, { pointerId: 1, clientX: 90, clientY: 110 })
       expect(paths.mock.calls.every(([stroke]) => stroke !== committed)).toBe(true)
       expect(svg.querySelectorAll('path')).toHaveLength(2)
     } finally {
@@ -185,11 +222,30 @@ describe('HandwritingEditor', () => {
     expect(screen.getByText(/1 笔/)).not.toBeNull()
   })
 
+  it('caches the paper transform and flushes pending samples on pointer up', () => {
+    const changes: Document[] = []
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { frames.push(callback); return frames.length })
+    vi.stubGlobal('cancelAnimationFrame', vi.fn())
+    render(<HandwritingEditor document={createHandwritingDocument()} onChange={document => { changes.push(document) }} />)
+    const svg = screen.getByRole('img', { name: '手写区域' }) as SVGSVGElement
+    const rect = vi.fn(() => ({ left: 0, top: 0, width: 960, height: 600, right: 960, bottom: 600, x: 0, y: 0, toJSON: () => ({}) }))
+    Object.defineProperty(svg, 'getBoundingClientRect', { value: rect })
+    Object.defineProperty(svg, 'setPointerCapture', { value: () => undefined })
+    fireEvent.pointerDown(svg, { button: 0, pointerId: 1, clientX: 10, clientY: 20 })
+    fireEvent.pointerMove(svg, { pointerId: 1, clientX: 50, clientY: 60 })
+    fireEvent.pointerMove(svg, { pointerId: 1, clientX: 80, clientY: 100 })
+    fireEvent.pointerUp(svg, { pointerId: 1, clientX: 80, clientY: 100 })
+    expect(rect).toHaveBeenCalledTimes(1)
+    expect(changes.at(-1)?.strokes[0]?.points).toHaveLength(3)
+    expect(frames).toHaveLength(1)
+  })
+
   it('draws with a 3 px nib and 30% pressure sensitivity by default', () => {
     const changes: Document[] = []
     render(<HandwritingEditor document={createHandwritingDocument()} onChange={document => { changes.push(document) }} />)
     fireEvent.click(screen.getByRole('button', { name: '钢笔' }))
-    expect((screen.getByRole('slider', { name: '笔尖' }) as HTMLInputElement).value).toBe('3')
+    expect((screen.getByRole('slider', { name: '笔画粗细' }) as HTMLInputElement).value).toBe('3')
     expect((screen.getByRole('slider', { name: '压力敏感' }) as HTMLInputElement).value).toBe('0.3')
     fireEvent.click(screen.getByRole('button', { name: '钢笔', pressed: true }))
     const svg = screen.getByRole('img', { name: '手写区域' }) as SVGSVGElement

@@ -484,7 +484,7 @@ describe('QuizView handwriting answers', () => {
       const first = within(document.querySelector('[data-question="q2"]')!)
       fireEvent.click(first.getByRole('button', { name: '手写' }))
       fireEvent.click(first.getByRole('button', { name: '钢笔' }))
-      fireEvent.change(first.getByRole('slider', { name: '笔尖' }), { target: { value: '9' } })
+      fireEvent.change(first.getByRole('slider', { name: '笔画粗细' }), { target: { value: '9' } })
       fireEvent.change(first.getByRole('slider', { name: '压力敏感' }), { target: { value: '0.55' } })
       const afterChange = localStorage.getItem(HANDWRITING_PREFERENCES_KEY)
       if (storage === 'full') {
@@ -499,7 +499,7 @@ describe('QuizView handwriting answers', () => {
       const second = within(document.querySelector('[data-question="q4"]')!)
       fireEvent.click(second.getByRole('button', { name: '手写' }))
       fireEvent.click(second.getByRole('button', { name: '钢笔' }))
-      expect((second.getByRole('slider', { name: '笔尖' }) as HTMLInputElement).value).toBe('9')
+      expect((second.getByRole('slider', { name: '笔画粗细' }) as HTMLInputElement).value).toBe('9')
       expect((second.getByRole('slider', { name: '压力敏感' }) as HTMLInputElement).value).toBe('0.55')
     } finally {
       writes.mockRestore()

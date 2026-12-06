@@ -16,7 +16,11 @@ export interface HandwritingLabels {
   readonly page: string
   readonly image: string
   readonly precision: string
+  readonly standardEraser: string
   readonly strokeEraser: string
+  readonly small: string
+  readonly medium: string
+  readonly large: string
   readonly onlyMarker: string
   readonly clear: string
   readonly pressure: string
@@ -29,8 +33,9 @@ export interface HandwritingLabels {
 
 const DEFAULT_LABELS: HandwritingLabels = {
   pen: '钢笔', marker: '荧光笔', eraser: '橡皮', undo: '撤销', redo: '重做', page: '页面', image: '图片',
-  precision: '局部擦除', strokeEraser: '整笔擦除', onlyMarker: '仅擦荧光笔', clear: '清空页面', pressure: '压力敏感',
-  nib: '笔尖', paperColor: '纸张颜色', extend: '增加一页', palette: '替换当前颜色槽', customColor: '自定义颜色',
+  precision: '精细橡皮擦', standardEraser: '标准橡皮擦', strokeEraser: '笔画橡皮擦', small: '小', medium: '中', large: '大',
+  onlyMarker: '仅擦荧光笔', clear: '清空页面', pressure: '压力敏感',
+  nib: '笔画粗细', paperColor: '纸张颜色', extend: '增加一页', palette: '替换当前颜色槽', customColor: '自定义颜色',
 }
 
 type ToolSettings = HandwritingToolSettings
@@ -50,6 +55,13 @@ type Popover = 'pen' | 'marker' | 'eraser' | 'page' | 'palette'
 const PEN_STYLE_LABELS: Readonly<Record<HandwritingPenStyle, string>> = { pen: '钢笔', pencil: '铅笔', ballpoint: '圆珠笔' }
 const PALETTE = ['#252a33', '#4263eb', '#d64545', '#e3aa32', '#247a50', '#805ad5', '#ec7f3c', '#ffffff']
 const PAPER_COLORS = ['#ffffff', '#fff8e7', '#eef5ff', '#20242b']
+const ERASER_RADII = [8, 16, 28] as const
+const NIB_PRESETS: Readonly<Record<'pen' | 'marker', readonly number[]>> = { pen: [3, 6, 12], marker: [12, 18, 28] }
+const ERASER_DESCRIPTIONS: Readonly<Record<EraserMode, string>> = {
+  precision: '只擦除橡皮圈覆盖的细小区域',
+  standard: '沿拖动轨迹连续擦除一小段',
+  stroke: '轻触一下，即可擦除整个连续笔画',
+}
 
 function ToolIcon({ kind }: { kind: 'pen' | 'marker' | 'eraser' | 'undo' | 'redo' | 'page' | 'image' }): ReactNode {
   return (
@@ -61,6 +73,37 @@ function ToolIcon({ kind }: { kind: 'pen' | 'marker' | 'eraser' | 'undo' | 'redo
       {kind === 'redo' && <><path d="M15 5l5 5-5 5" /><path d="M20 10h-9a6 6 0 00-6 6v2" /></>}
       {kind === 'page' && <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 8h6M9 12h6M9 16h4" /></>}
       {kind === 'image' && <><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="8" cy="9" r="1.5" /><path d="M4 17l5-5 4 4 3-3 5 5" /></>}
+    </svg>
+  )
+}
+
+function EraserPreview({ mode }: { mode: EraserMode }): ReactNode {
+  const letterA = 'M28 78 L48 24 L68 78 M36 58 H60'
+  const letterSmallA = 'M84 58 C84 44 108 44 108 60 C108 74 86 78 84 64 M108 46 V78'
+  return (
+    <svg className={css.modePreview} data-eraser-preview={mode} viewBox="0 0 140 100" aria-hidden="true">
+      <g fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round">
+        <path d={letterA} />
+        <path d={letterSmallA} />
+      </g>
+      <path
+        className={css.previewErased}
+        d={mode === 'stroke' ? letterA : mode === 'precision' ? 'M43 40 L48 24' : 'M38 56 L48 24 L55 46'}
+        fill="none" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round"
+      />
+      <circle className={css.previewCircle} cx="45" cy="36" r={mode === 'precision' ? 10 : 16} />
+    </svg>
+  )
+}
+
+function PenPreview({ settings, marker }: { settings: ToolSettings; marker: boolean }): ReactNode {
+  return (
+    <svg className={css.penPreview} viewBox="0 0 224 64" aria-hidden="true">
+      <path
+        d="M12 36 C44 4 76 60 108 32 S172 8 212 32"
+        fill="none" stroke={settings.colors[settings.slot]} strokeOpacity={marker ? 0.3 : settings.penStyle === 'pencil' ? 0.68 : 0.94}
+        strokeWidth={Math.min(24, settings.size)} strokeLinecap="round"
+      />
     </svg>
   )
 }
@@ -91,7 +134,17 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
   const toolbarRef = useRef<HTMLDivElement>(null)
   const popoverRef = useRef<HTMLDivElement>(null)
   const liveRef = useRef<HandwritingStroke>(undefined)
+  const livePointsRef = useRef<HandwritingPoint[]>([])
+  const pendingPointsRef = useRef<HandwritingPoint[]>([])
+  const frameRef = useRef<number>(undefined)
+  const rectRef = useRef<DOMRect>(undefined)
   const pointerRef = useRef<number>(undefined)
+  const pointerToolRef = useRef<EditorTool>(undefined)
+  const documentRef = useRef(document)
+  documentRef.current = document
+  const eraserOptionsRef = useRef({ mode: eraserMode, radius: eraserRadius, onlyMarker })
+  eraserOptionsRef.current = { mode: eraserMode, radius: eraserRadius, onlyMarker }
+  const eraserCursorRef = useRef<SVGCircleElement>(null)
   const past = useRef<HandwritingDocument[]>([])
   const future = useRef<HandwritingDocument[]>([])
   const erased = useRef(false)
@@ -104,7 +157,8 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
 
   useEffect(() => {
     if (tool !== 'eraser') previousTool.current = tool
-  }, [tool])
+    eraserCursorRef.current?.setAttribute('visibility', 'hidden')
+  }, [tool, eraserMode])
 
   useEffect(() => {
     const id = editorId.current
@@ -133,6 +187,12 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
       setHistoryVersion(value => value + 1)
     }
   }, [props.document])
+
+  useEffect(() => () => {
+    if (frameRef.current === undefined) return
+    if (typeof window.cancelAnimationFrame === 'function') window.cancelAnimationFrame(frameRef.current)
+    else window.clearTimeout(frameRef.current)
+  }, [])
 
   useEffect(() => {
     const preferences = loadHandwritingPreferences()
@@ -177,11 +237,12 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
 
   const emit = (next: HandwritingDocument, record = true): void => {
     if (record) {
-      past.current = [...past.current.slice(-59), document]
+      past.current = [...past.current.slice(-59), documentRef.current]
       future.current = []
       setHistoryVersion(value => value + 1)
     }
     emitted.current = next
+    documentRef.current = next
     setDocument(next)
     props.onChange(next)
   }
@@ -195,7 +256,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
   const positionPopover = (kind: Popover, anchor: HTMLElement): void => {
     const rect = anchor.getBoundingClientRect()
     const left = Math.max(8, Math.min(window.innerWidth - 283, rect.left + rect.width / 2 - 24))
-    const top = Math.max(8, Math.min(window.innerHeight - 330, rect.bottom + 8))
+    const top = Math.max(8, Math.min(window.innerHeight - 520, rect.bottom + 8))
     setPopoverStyle({ left, top, arrow: Math.max(8, rect.left + rect.width / 2 - left - 5) })
     setPopover(kind)
   }
@@ -276,8 +337,73 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
 
   const pointOf = (event: ReactPointerEvent<SVGSVGElement> | PointerEvent): HandwritingPoint => {
     const svg = svgRef.current!
-    const point = pointInSvg(svg, event.clientX, event.clientY, pressureForPointer(event, active.pressure))
-    return { ...point, x: Math.max(0, Math.min(document.width, point.x)), y: Math.max(0, Math.min(document.height, point.y)) }
+    const currentDocument = documentRef.current
+    const point = pointInSvg(svg, event.clientX, event.clientY, pressureForPointer(event, active.pressure), rectRef.current ?? svg.getBoundingClientRect())
+    return { ...point, x: Math.max(0, Math.min(currentDocument.width, point.x)), y: Math.max(0, Math.min(currentDocument.height, point.y)) }
+  }
+
+  const updateEraserCursor = (event: ReactPointerEvent<SVGSVGElement>): void => {
+    const circle = eraserCursorRef.current
+    if (circle === null) return
+    if (tool !== 'eraser' || eraserMode === 'stroke' || event.pointerType === 'touch' || props.readOnly === true) {
+      circle.setAttribute('visibility', 'hidden')
+      return
+    }
+    const point = pointOf(event)
+    circle.setAttribute('cx', String(point.x))
+    circle.setAttribute('cy', String(point.y))
+    circle.setAttribute('visibility', 'visible')
+  }
+
+  const eraseAt = (point: HandwritingPoint): void => {
+    const result = eraseHandwriting(documentRef.current, point, eraserOptionsRef.current)
+    if (!result.changed) return
+    erased.current = true
+    documentRef.current = result.document
+    setDocument(result.document)
+  }
+
+  const flushPending = (): void => {
+    const pending = pendingPointsRef.current
+    if (pending.length === 0) return
+    pendingPointsRef.current = []
+    if (pointerToolRef.current === 'eraser') {
+      for (const point of pending) eraseAt(point)
+      return
+    }
+    const current = liveRef.current
+    if (current === undefined) return
+    const points = livePointsRef.current
+    let changed = false
+    for (const point of pending) {
+      if (distance(point, points[points.length - 1]!) < 2.2) continue
+      points.push(point)
+      changed = true
+    }
+    if (!changed) return
+    const next = { ...current, points }
+    liveRef.current = next
+    setLive(next)
+  }
+
+  const scheduleFlush = (): void => {
+    if (frameRef.current !== undefined) return
+    const flush = (): void => {
+      frameRef.current = undefined
+      flushPending()
+    }
+    frameRef.current = typeof window.requestAnimationFrame === 'function'
+      ? window.requestAnimationFrame(flush)
+      : window.setTimeout(flush, 16)
+  }
+
+  const cancelScheduledFlush = (): void => {
+    if (frameRef.current !== undefined) {
+      if (typeof window.cancelAnimationFrame === 'function') window.cancelAnimationFrame(frameRef.current)
+      else window.clearTimeout(frameRef.current)
+      frameRef.current = undefined
+    }
+    flushPending()
   }
 
   const onPointerDown = (event: ReactPointerEvent<SVGSVGElement>): void => {
@@ -285,52 +411,48 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
     pointerRef.current = event.pointerId
+    pointerToolRef.current = tool
+    rectRef.current = event.currentTarget.getBoundingClientRect()
+    pendingPointsRef.current = []
+    updateEraserCursor(event)
     const point = pointOf(event)
     if (tool === 'eraser') {
-      past.current = [...past.current.slice(-59), document]
+      past.current = [...past.current.slice(-59), documentRef.current]
       future.current = []
       erased.current = false
-      const result = eraseHandwriting(document, point, { mode: eraserMode, radius: eraserRadius, onlyMarker })
-      if (result.changed) { erased.current = true; setDocument(result.document) }
+      eraseAt(point)
       return
     }
+    livePointsRef.current = [point]
     const stroke: HandwritingStroke = {
       id: nextHandwritingId('s'), tool, color: active.colors[active.slot]!, size: active.size,
-      penStyle: active.penStyle, points: [point],
+      penStyle: active.penStyle, points: livePointsRef.current,
     }
     liveRef.current = stroke
     setLive(stroke)
   }
 
   const onPointerMove = (event: ReactPointerEvent<SVGSVGElement>): void => {
+    updateEraserCursor(event)
     if (pointerRef.current !== event.pointerId || props.readOnly === true) return
     event.preventDefault()
-    if (tool === 'eraser') {
-      const result = eraseHandwriting(document, pointOf(event), { mode: eraserMode, radius: eraserRadius, onlyMarker })
-      if (result.changed) { erased.current = true; setDocument(result.document) }
-      return
-    }
-    const current = liveRef.current
-    if (current === undefined) return
     const native = event.nativeEvent
     const coalesced = typeof native.getCoalescedEvents === 'function' ? native.getCoalescedEvents() : []
     const samples = coalesced.length > 0 ? coalesced : [native]
-    let points = current.points
-    for (const sample of samples) {
-      const point = pointOf(sample as PointerEvent)
-      if (distance(point, points[points.length - 1]!) >= 2.2) points = [...points, point]
-    }
-    if (points === current.points) return
-    const next = { ...current, points }
-    liveRef.current = next
-    setLive(next)
+    for (const sample of samples) pendingPointsRef.current.push(pointOf(sample as PointerEvent))
+    scheduleFlush()
   }
 
   const onPointerUp = (event: ReactPointerEvent<SVGSVGElement>): void => {
+    updateEraserCursor(event)
     if (pointerRef.current !== event.pointerId) return
+    const activeTool = pointerToolRef.current
+    cancelScheduledFlush()
     pointerRef.current = undefined
-    if (tool === 'eraser') {
-      if (erased.current) emit(document)
+    pointerToolRef.current = undefined
+    rectRef.current = undefined
+    if (activeTool === 'eraser') {
+      if (erased.current) emit(documentRef.current)
       else past.current = past.current.slice(0, -1)
       erased.current = false
       setHistoryVersion(value => value + 1)
@@ -340,10 +462,12 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     liveRef.current = undefined
     setLive(undefined)
     if (current === undefined) return
-    const points = current.points.length === 1 && current.points[0] !== undefined
-      ? [current.points[0], { ...current.points[0], x: current.points[0].x + 0.1 }]
-      : current.points
-    emit({ ...document, strokes: [...document.strokes, { ...current, points }] })
+    const sampled = [...livePointsRef.current]
+    livePointsRef.current = []
+    const points = sampled.length === 1 && sampled[0] !== undefined
+      ? [sampled[0], { ...sampled[0], x: sampled[0].x + 0.1 }]
+      : sampled
+    emit({ ...documentRef.current, strokes: [...documentRef.current.strokes, { ...current, points }] })
   }
 
   const undo = (): void => {
@@ -352,6 +476,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     past.current = past.current.slice(0, -1)
     future.current = [...future.current, document]
     emitted.current = previous
+    documentRef.current = previous
     setDocument(previous)
     props.onChange(previous)
     setHistoryVersion(value => value + 1)
@@ -363,6 +488,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     future.current = future.current.slice(0, -1)
     past.current = [...past.current, document]
     emitted.current = next
+    documentRef.current = next
     setDocument(next)
     props.onChange(next)
     setHistoryVersion(value => value + 1)
@@ -389,23 +515,46 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
 
   const renderPopover = (): ReactNode => {
     if (popover === undefined) return null
+    const eraserLabels: Readonly<Record<EraserMode, string>> = { precision: labels.precision, standard: labels.standardEraser, stroke: labels.strokeEraser }
     const style = popoverStyle === undefined ? undefined : { left: popoverStyle.left, top: popoverStyle.top, ['--arrow' as string]: `${popoverStyle.arrow}px` }
     return (
       <div ref={popoverRef} className={css.popover} style={style} data-popover={popover}>
         {(popover === 'pen' || popover === 'marker') && (
           <>
             <strong>{popover === 'pen' ? labels.pen : labels.marker}</strong>
+            <PenPreview settings={active} marker={popover === 'marker'} />
             {popover === 'pen' && <div className={css.choices}>{(['pen', 'pencil', 'ballpoint'] as const).map(value => <button key={value} type="button" data-active={active.penStyle === value || undefined} onClick={() => { currentSettings('pen', { penStyle: value }) }}>{PEN_STYLE_LABELS[value]}</button>)}</div>}
-            <label>{labels.nib}<b>{active.size} px</b><input aria-label={labels.nib} type="range" min={1} max={32} step={1} value={active.size} onChange={event => { currentSettings(activeKind, { size: Number(event.target.value) }) }} /></label>
+            <div className={css.settingRow}><span>{labels.nib}</span><b>{active.size} px</b></div>
+            <div className={`${css.choices} ${css.nibChoices}`}>{NIB_PRESETS[activeKind]!.map(size => (
+              <button key={size} type="button" data-active={active.size === size || undefined} aria-label={`${labels.nib} ${size} px`} aria-pressed={active.size === size} onClick={() => { currentSettings(activeKind, { size }) }}>
+                <span className={css.nibChoiceLine} style={{ height: `${Math.max(1, Math.min(10, size))}px` }} />
+              </button>
+            ))}</div>
+            <div className={css.nibRange}>
+              <svg className={css.nibRangeTrack} viewBox="0 0 240 28" preserveAspectRatio="none" aria-hidden="true"><path d="M0 13 L240 5 V23 L0 15 Z" fill="currentColor" /></svg>
+              <input aria-label={labels.nib} type="range" min={1} max={32} step={1} value={active.size} onChange={event => { currentSettings(activeKind, { size: Number(event.target.value) }) }} />
+            </div>
             <label>{labels.pressure}<b>{Math.round(active.pressure * 100)}%</b><input aria-label={labels.pressure} type="range" min={0} max={1} step={0.05} value={active.pressure} onChange={event => { currentSettings(activeKind, { pressure: Number(event.target.value) }) }} /></label>
             <div className={css.colorRow}>{colors}</div>
           </>
         )}
         {popover === 'eraser' && (
           <>
-            <strong>{labels.eraser}</strong>
-            <div className={css.choices}><button type="button" data-active={eraserMode === 'precision' || undefined} onClick={() => { setEraserMode('precision'); saveHandwritingPreferences({ eraserMode: 'precision' }) }}>{labels.precision}</button><button type="button" data-active={eraserMode === 'stroke' || undefined} onClick={() => { setEraserMode('stroke'); saveHandwritingPreferences({ eraserMode: 'stroke' }) }}>{labels.strokeEraser}</button></div>
-            <label>{labels.eraser}<b>{eraserRadius}</b><input aria-label={`${labels.eraser}大小`} type="range" min={4} max={100} step={1} value={eraserRadius} onChange={event => { const radius = Number(event.target.value); setEraserRadius(radius); saveHandwritingPreferences({ eraserRadius: radius }) }} /></label>
+            <strong>{eraserLabels[eraserMode]}</strong>
+            <EraserPreview mode={eraserMode} />
+            <div className={css.choices}>{(['precision', 'standard', 'stroke'] as const).map(value => (
+              <button key={value} type="button" data-active={eraserMode === value || undefined} aria-pressed={eraserMode === value} onClick={() => { setEraserMode(value); saveHandwritingPreferences({ eraserMode: value }) }}>
+                {eraserLabels[value]}
+              </button>
+            ))}</div>
+            <p className={css.toolHint}>{ERASER_DESCRIPTIONS[eraserMode]}</p>
+            {eraserMode !== 'stroke' && (
+              <div className={css.choices} aria-label={`${labels.eraser}大小`}>{ERASER_RADII.map((radius, index) => (
+                <button key={radius} type="button" data-active={eraserRadius === radius || undefined} aria-pressed={eraserRadius === radius} onClick={() => { setEraserRadius(radius); saveHandwritingPreferences({ eraserRadius: radius }) }}>
+                  {[labels.small, labels.medium, labels.large][index]}
+                </button>
+              ))}</div>
+            )}
             <label>{labels.onlyMarker}<input type="checkbox" checked={onlyMarker} onChange={event => { setOnlyMarker(event.target.checked); saveHandwritingPreferences({ onlyMarker: event.target.checked }) }} /></label>
             <button type="button" className={css.danger} onClick={() => { emit({ ...document, strokes: [] }); setPopover(undefined) }}>{labels.clear}</button>
           </>
@@ -456,6 +605,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
           <svg
             ref={svgRef} viewBox={`0 0 ${document.width} ${document.height}`} style={{ aspectRatio: `${document.width} / ${document.height}` }}
             role="img" aria-label="手写区域" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
+            onPointerLeave={() => { eraserCursorRef.current?.setAttribute('visibility', 'hidden') }}
           >
             {document.images.map(image => {
               const href = props.resolveImage?.(image.src)
@@ -463,6 +613,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
             })}
             <CommittedStrokes strokes={document.strokes} />
             {live !== undefined && <StrokePath stroke={live} />}
+            {tool === 'eraser' && eraserMode !== 'stroke' && <circle ref={eraserCursorRef} className={css.eraserCursor} data-eraser-cursor r={eraserRadius} visibility="hidden" />}
           </svg>
         </div>
       </div>
