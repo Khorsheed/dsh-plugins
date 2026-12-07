@@ -1,0 +1,7 @@
+{
+  "name": "@khorsheed/dsh-client-session-title-edit-test-bundle",
+  "private": true,
+  "dependencies": {
+    "@khorsheed/dsh-client-session-title-edit": "workspace:*"
+  }
+}

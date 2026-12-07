@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createRequire } from 'node:module'
@@ -24,7 +25,10 @@ describe.skipIf(harness === undefined)('in-place session title editing', () => {
       connectFreshWorkspace(page: Page, root: string): Promise<void>
     }
     const packageDir = fileURLToPath(new URL('..', import.meta.url))
-    const scaffold = await launchWebScaffold({ profile: { packages: [{ dir: packageDir, enabled: true }] } })
+    const directPackages = readFileSync(join(harness!, 'apps/web/tests/scaffold.ts'), 'utf8').includes('packages: { dir: string; enabled?: boolean }[]')
+    const scaffold = await launchWebScaffold(directPackages
+      ? { profile: { packages: [{ dir: packageDir, enabled: true }] } }
+      : { extraOverlayPath: join(packageDir, 'cordis.patch.yml'), extraInstallAnchors: [join(packageDir, 'tests/fixtures/title-edit-bundle/package.json')] })
     resources.scaffold = scaffold
     resources.browser = await chromium.launch()
     const page = await newEnglishPage(resources.browser)

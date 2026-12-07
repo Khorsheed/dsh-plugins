@@ -27,7 +27,7 @@
 | `@khorsheed/dsh-capability-catalog` | `packages/capability-catalog` | 0.2.1 | bundle | — | web | 0.2.3-alpha.4 | eval |
 | `@khorsheed/dsh-capture` | `packages/capture` | 0.1.4 | bundle | — | web | 0.1.5-rc.1 | — |
 | `@khorsheed/dsh-client-message-tools` | `packages/client-message-tools` | 0.3.6 | bundle | — | web | 0.2.3-alpha.4 | eval |
-| `@khorsheed/dsh-client-session-title-edit` | `packages/client-session-title-edit` | 0.2.8 | bundle | — | web | 0.2.3-alpha.4 | eval |
+| `@khorsheed/dsh-client-session-title-edit` | `packages/client-session-title-edit` | 0.2.8 | bundle | — | web | 0.1.2-rc.1 | eval |
 | `@khorsheed/dsh-client-ui-agent-nav` | `packages/client-ui-agent-nav` | 0.1.0 | composition | source-plane-library | — | 0.2.3-alpha.4 | — |
 | `@khorsheed/dsh-client-ui-content-preview` | `packages/client-ui-content-preview` | 0.1.1 | composition | source-plane-library | — | 0.2.3-alpha.4 | — |
 | `@khorsheed/dsh-client-ui-handwriting` | `packages/client-ui-handwriting` | 0.1.0 | composition | source-plane-library | — | 0.2.3-alpha.3 | — |

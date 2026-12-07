@@ -46,6 +46,10 @@ async function bench(): Promise<Bench> {
   // and the forwarded-event port; a stub form per entry is enough here.
   ctx.provide('remote', { $on: () => () => {} } as never)
   ctx.provide('configForms', { get: () => stubConfigForm().scope } as never)
+  // Older locale services also require settingsScope.
+  ctx.provide('settingsScope', {
+    bind: () => ({ getSnapshot: () => ({ value: undefined }), subscribe: () => () => {}, set: async () => {} }),
+  } as never)
   await ctx.plugin({ inject: localeInject, apply: applyLocale }).await()
   const fiber = ctx.plugin({ inject: [...inject], apply })
   await fiber.await()
