@@ -26,6 +26,8 @@ Datasets、collaboration 和多宿主探针把模型与原生文件调用迁到 
 
 Codex 在传输失败时优先保留已有的端点目录。冷缓存若已取得原生 `model/list` 结果，则以 `complete: false` 和明确的未经端点确认原因展示原生元数据；两种结果都没有时保留可重试错误。端点不可达不再导致原生强度元数据消失，同时不会由该回退推断端点可达或凭据有效。
 
+兼容性报告按数字比较 rc 与 alpha 版本及其预发布阶段，`verifiedHost` 与 `minHost` 保持独立。版本下限的变化需要实现与运行证据，不能只依据最近验收的宿主标签。
+
 持久化 Zstandard 日志按真实帧区间读取，而不是从每个看似 magic 的后缀解压：Node 24.22 已支持拼接帧，把每次结果再拼接会重复事件。JSONL 包根没有独立的帧接口，剩余公开入口需求记入 S26。测试区分官方快照与业务读取还原，SystemPrompt 使用真实 projection registry 组合，工具 ID 使用品牌构造函数，PTC 返回 `output`。
 
 ### 持久化插件记录
@@ -80,7 +82,7 @@ Context Lens 不推测模型 token 用量。没有任何请求上报用量且官
 
 每个标签都必须独立完成干净构建、全仓测试、脚本与规范检查、真实宿主组合和打包产物检查。测试夹具覆盖真实 JSONL 与 Zstandard 日志、冷恢复、preset 恢复、MCP stdio 执行与凭据轮换，以及浏览器模块和样式加载。不能由其他标签的结果或仅通过 TypeScript 编译来推断通过。
 
-alpha.4 评审使用 `dsh-v0.2.3-alpha.4`（`da0d9842537f`），其安装与完整宿主构建通过。社区递归构建与全仓测试通过，覆盖真实 Session/成员生命周期、四个 provider 家族、Room 和官方 worktree 创建。脚本测试为 419 通过、2 个既有跳过。共享 Session 测试辅助模块通过独立严格 TypeScript 检查。离线迁移测试同时覆盖 JSONL 与拼接 Zstandard 帧，43 个可发布包的 tarball 均通过验证。仓库卫生与插件独立性检查通过。
+alpha.4 评审使用 `dsh-v0.2.3-alpha.4`（`da0d9842537f`），其安装与完整宿主构建通过。社区递归构建与全仓测试通过，覆盖真实 Session/成员生命周期、四个 provider 家族、Room 和官方 worktree 创建。脚本测试为 421 通过、2 个既有跳过。共享 Session 测试辅助模块通过独立严格 TypeScript 检查。离线迁移测试同时覆盖 JSONL 与拼接 Zstandard 帧，43 个可发布包的 tarball 均通过验证。仓库卫生与插件独立性检查通过。
 
 真实 DeepSeek 请求在 Context Lens 中显示实际用量与缓存命中。Kimi CLI 2.8.1 使用端点凭据完成 Room 邀请、@ 派活、中断、宿主重启和续接。成员直接续接此前因 `parent session … has no live agent` 失败，父会话恢复修复后成功。常驻 ACP 路径产生增量 Room 绘制，并由浏览器的接收/绘制诊断确认。实验室共享用户开关此前关闭了 live，验收时已明确开启；这是一项配置问题，不记为宿主缺陷。
 

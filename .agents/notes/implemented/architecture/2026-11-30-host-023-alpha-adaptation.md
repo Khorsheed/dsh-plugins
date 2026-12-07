@@ -26,6 +26,8 @@ A native model with no explicit effort override displays its directory's `defaul
 
 Codex preserves its previous endpoint answer during a transport failure. A cold cache may instead expose a successful native `model/list` answer with `complete: false` and an explicit endpoint-unconfirmed reason; without either answer it retains the retryable error state. Native reasoning metadata therefore no longer disappears merely because the endpoint is unreachable, while endpoint reachability and credential validity are never inferred from that fallback.
 
+Compatibility reporting compares rc and alpha versions numerically, including their prerelease stages, and keeps `verifiedHost` separate from `minHost`. A floor change requires implementation and runtime evidence, not merely the host tag used for the latest acceptance.
+
 Durable Zstandard logs use structural frame ranges, not decompression from every magic-looking suffix: Node 24.22 accepts concatenated frames, and joining those results would duplicate events. The JSONL root does not expose an independent frame API, so S26 tracks the remaining public-entry request. Tests distinguish the official snapshot from business-read normalization, compose SystemPrompt with the real projection registry, use branded tool IDs, and return PTC `output`.
 
 ### Durable plugin records
@@ -80,7 +82,7 @@ A pre-deployment compatibility review must recheck the 42 floors raised by the a
 
 Each tag requires its own clean build, complete workspace tests, script and convention gates, real host compositions, and packed-artifact checks. The fixtures exercise real JSONL and Zstandard logs, cold recovery, preset restoration, MCP stdio execution and credential rotation, and browser module/style loading. No result is inferred from another tag or from TypeScript compilation alone.
 
-The alpha.4 review uses `dsh-v0.2.3-alpha.4` at `da0d9842537f`; its installation and complete host build pass. The recursive community build and full workspace test suite pass, including real Session/member lifecycle, all four provider families, Room, and official worktree creation. Script tests report 419 passed and 2 skipped. The shared Session test helper passes strict standalone TypeScript checking. Offline migration tests preserve both JSONL and concatenated Zstandard frames, and all 43 publishable bundle tarballs pass verification. Hygiene and plugin-independence checks pass.
+The alpha.4 review uses `dsh-v0.2.3-alpha.4` at `da0d9842537f`; its installation and complete host build pass. The recursive community build and full workspace test suite pass, including real Session/member lifecycle, all four provider families, Room, and official worktree creation. Script tests report 421 passed and 2 skipped. The shared Session test helper passes strict standalone TypeScript checking. Offline migration tests preserve both JSONL and concatenated Zstandard frames, and all 43 publishable bundle tarballs pass verification. Hygiene and plugin-independence checks pass.
 
 Real DeepSeek requests report usage and cache hits in Context Lens. Kimi CLI 2.8.1 completes Room invitation, @-dispatch, cancellation, host restart, and resume with endpoint authentication. A direct member resume that previously failed with `parent session … has no live agent` succeeds after the parent-restoration fix. The resident ACP path produces incremental Room paints, verified by the browser's receipt/paint diagnostics. A shared lab user setting had disabled live mode and was explicitly enabled for this acceptance; it is not treated as a host defect.
 

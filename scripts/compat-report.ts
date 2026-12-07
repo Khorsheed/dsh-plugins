@@ -24,15 +24,15 @@ import { join } from 'node:path'
 
 /** Parse `0.1.0-rc.8`-style versions into comparable tuples. */
 function parse(version) {
-  const m = /^(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?(?:\.(\d+))?$/.exec(version)
+  const m = /^(\d+)\.(\d+)\.(\d+)(?:-(rc|alpha)\.(\d+))?(?:\.(\d+))?$/.exec(version)
   if (!m) return null
-  return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? Infinity : Number(m[4]), Number(m[5] ?? 0)]
+  return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? Infinity : m[4] === 'rc' ? 0 : 1, Number(m[5] ?? 0), Number(m[6] ?? 0)]
 }
 
 function compare(a, b) {
   const pa = parse(a), pb = parse(b)
   if (pa === null || pb === null) return null
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 6; i++) {
     if (pa[i] !== pb[i]) return pa[i] < pb[i] ? -1 : 1
   }
   return 0
