@@ -60,8 +60,8 @@
       "platform": "web"
     },
     "compat": {
-      "minHost": "0.2.3-alpha.4",
-      "notes": "React 19 and this member set require host 0.2.3-alpha.4. Older hosts retain the legacy MCP connector. On 0.2.2-rc.2, enabled unfiltered servers use the official manager; per-tool filtering retains the legacy bridge and its text-only limitation.",
+      "minHost": "0.1.5-rc.1",
+      "notes": "React 18 and React 19 are supported; the floor is 0.1.5-rc.1. Older hosts retain the legacy MCP connector. On 0.2.2-rc.2, enabled unfiltered servers use the official manager; per-tool filtering retains the legacy bridge and its text-only limitation.",
       "verifiedHost": "0.2.3-alpha.4"
     },
     "runtimeDependencies": [
@@ -78,10 +78,9 @@
   },
   "license": "MIT",
   "engines": {
-    "dsh": ">=0.2.3-alpha.4 <0.3.0-0"
+    "dsh": ">=0.1.5-rc.1 <0.3.0-0"
   },
   "dependencies": {
-    "@deepseek-ai/dsh-agent-preset-registry": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1",
     "@deepseek-ai/dsh-scope": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1",
     "@deepseek-ai/dsh-settings": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1",
     "@deepseek-ai/schemastery": "^3.18.1",
@@ -92,6 +91,7 @@
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.1",
     "@deepseek-ai/dsh-mcp-manager": "^0.2.2-rc.2 || ^0.2.3-alpha.1",
+    "@deepseek-ai/dsh-agent-preset-registry": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1",
     "@deepseek-ai/dsh-agent-presets": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1",
     "@deepseek-ai/dsh-client-locale": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1",
     "@deepseek-ai/dsh-client-ui-primitives": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1",
@@ -101,9 +101,12 @@
     "@deepseek-ai/dsh-skill": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1",
     "@deepseek-ai/dsh-tools": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1",
     "@deepseek-ai/dsh-typert-protocol": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1",
-    "react": "^19.3.1"
+    "react": "^18.2.0 || ^19.3.1"
   },
   "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-agent-preset-registry": {
+      "optional": true
+    },
     "@deepseek-ai/dsh-agent-presets": {
       "optional": true
     },

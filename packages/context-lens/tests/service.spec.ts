@@ -16,8 +16,7 @@ import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
 import type { PromptAssembly } from '@deepseek-ai/dsh-system-prompt'
 import { InspectorService } from '../src/service.ts'
 import { InspectorStore } from '../src/store.ts'
-import SessionStore from '@deepseek-ai/dsh-session-store'
-import { createLiveSession } from '../../build/session-test.ts'
+import { createLiveSession, mountSessionStore } from '../../build/session-test.ts'
 import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 
 
@@ -37,7 +36,7 @@ declare module '@deepseek-ai/dsh-session/types' {
 
 async function mount(): Promise<Context> {
   const ctx = new Context()
-  await ctx.plugin(SessionStore)
+  await mountSessionStore(ctx)
   await ctx.plugin(PersistedSessionDataService)
   return ctx
 }

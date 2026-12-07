@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -6,7 +7,6 @@ import { Context } from '@deepseek-ai/cordis'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
-import * as ToolRegistryNative from '@deepseek-ai/dsh-tool-registry-native'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import CredentialsLocal from '@deepseek-ai/dsh-credentials-local'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
@@ -32,7 +32,9 @@ async function registry(): Promise<Context> {
   await ctx.plugin(SessionProjectionRegistry).await()
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
-  await ctx.plugin(ToolRegistryNative)
+  if (existsSync(join(harness, 'packages/core/tool-registry-native/package.json'))) {
+    await ctx.plugin(await import(pathToFileURL(join(harness, 'packages/core/tool-registry-native/src/index.ts')).href))
+  }
   return ctx
 }
 
@@ -59,9 +61,11 @@ async function call(ctx: Context, name: string, args: Record<string, unknown>): 
   return tool!.execute(args, { signal: AbortSignal.timeout(5_000) } as ToolRunContext)
 }
 
-describe('official MCP manager over a real stdio server', () => {
+const harness = process.env.DSH_HARNESS ?? fileURLToPath(new URL('../../../../deepseek-harness', import.meta.url))
+const hasOfficialManager = existsSync(join(harness, 'packages/mcp/mcp-manager/package.json'))
+
+describe.skipIf(!hasOfficialManager)('official MCP manager over a real stdio server', () => {
   it('migrates, executes, survives restart, and switches a tool filter without duplicates', async () => {
-    const harness = process.env.DSH_HARNESS ?? fileURLToPath(new URL('../../../../deepseek-harness', import.meta.url))
     const { managerProfile } = await import(pathToFileURL(join(harness, 'packages/mcp/mcp-manager/tests/profile-fixture.ts')).href) as {
       managerProfile(ctx: Context, options: { id: string; base: unknown }): Promise<ProfileFixture>
     }

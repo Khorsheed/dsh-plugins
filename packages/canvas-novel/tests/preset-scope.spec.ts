@@ -8,18 +8,22 @@
  * into THAT scope, and the tools onto the scope of each agent composed under
  * it whose session is bound to a 长篇小说 canvas — and nowhere else.
  */
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
 import { bindScopeParent, createScope, scopeTarget } from '@deepseek-ai/dsh-scope'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import { afterEach, describe, expect, it } from 'vitest'
 import { apply as agentApply } from '../src/agent.ts'
 import { apply as coreApply } from '../src/index.ts'
 import { FakeCanvas, provideCanvas } from './fake-canvas.ts'
 import { FakeFs } from './fake-fs.ts'
 import { DREAM } from './seed-dream.ts'
+
+const harness = process.env.DSH_HARNESS ?? fileURLToPath(new URL('../../../../deepseek-harness', import.meta.url))
 
 const disposers: Array<() => Promise<void>> = []
 
@@ -45,7 +49,11 @@ async function bootRoot(): Promise<{ root: Context; skills: ReturnType<typeof fa
   await root.plugin(SessionProjectionRegistry).await()
   await root.plugin(SystemPrompt).await()
   await root.plugin(ToolRuntime)
-  await root.plugin(NativeToolExecutor)
+  if (existsSync(join(harness, 'packages/core/tool-registry-native/package.json'))) {
+    await root.plugin(await import(pathToFileURL(join(harness, 'packages/core/tool-registry-native/src/index.ts')).href))
+  } else if (existsSync(join(harness, 'packages/core/tool-executor-native/package.json'))) {
+    await root.plugin(await import(pathToFileURL(join(harness, 'packages/core/tool-executor-native/src/index.ts')).href))
+  }
   const skills = fakeSkills()
   root.provide('skills', skills)
   const fs = new FakeFs()

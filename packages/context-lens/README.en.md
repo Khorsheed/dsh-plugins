@@ -49,7 +49,7 @@ The context lens comes with the Dev Suite, and with 「多Agent协作」 (multi-
 
 ## Compatibility
 
-Needs DSH 0.2.3-alpha.4 or later; verified on 0.2.3-alpha.4. Official whole-log totals appear when their projections are available. Messages search facts require 0.2.2-rc.5; older hosts without the event do not show this section.
+Needs DSH 0.2.0-rc.1 or later; verified on 0.2.3-alpha.4. Official whole-log totals appear when their projections are available. Messages search facts require 0.2.2-rc.5; older hosts without the event do not show this section.
 
 ## For developers
 

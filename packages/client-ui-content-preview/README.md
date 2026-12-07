@@ -24,7 +24,7 @@ import { ContentPane, buildSrcDoc, attachBridge, structuredPreview, useRenderedS
 
 ## Compatibility
 
-需要 DSH 0.2.3-alpha.4 或更新版本，已在 0.2.3-alpha.4 上验证。
+需要 DSH 0.1.5-rc.1 或更新版本，已在 0.2.3-alpha.4 上验证。宿主不提供 MarkdownDelegateProvider 时，本地链接以纯文本展示。
 
 ## 给开发者
 

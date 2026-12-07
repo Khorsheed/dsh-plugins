@@ -40,7 +40,7 @@ Worktrees comes with 开发套件 (the dev suite). Once installed, open a sessio
 
 ## Compatibility
 
-Requires DSH 0.2.3-alpha.4 or later; verified on 0.2.3-alpha.4. Official pool creation and the Forge entry start on 0.2.2-rc.2; other paths and older hosts keep the original behavior.
+Requires DSH 0.1.5-rc.1 or later; verified on 0.2.3-alpha.4. Official pool creation and the Forge entry start on 0.2.2-rc.2; other paths and older hosts keep the original behavior.
 
 ## For developers
 

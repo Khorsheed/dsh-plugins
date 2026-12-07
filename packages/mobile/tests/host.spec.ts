@@ -1,9 +1,15 @@
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it } from 'vitest'
 // Source-plane integration with the real official registry; no Host source is changed.
 import { HostConnectionService } from '@deepseek-ai/dsh-client-connection/src/rpc-host'
+import type { BrowserAuth } from '@deepseek-ai/dsh-client-connection/src/browser-auth'
 import { ConnectionAuthentication } from '@deepseek-ai/dsh-client-connection/src/authentication'
 import * as mobile from '../src/index.ts'
+
+const harness = process.env.DSH_HARNESS ?? fileURLToPath(new URL('../../../../deepseek-harness', import.meta.url))
 import { connectInfo } from '../src/connect.ts'
 import { CONNECT_PATH, DIRECTORY_PATH, HANDSHAKE_PATH, TUNNEL_PATH } from '../src/protocol.ts'
 
@@ -11,8 +17,8 @@ describe('mobile plugin on the official Connection registry', () => {
   it('unloads only its route and can reinstall without a duplicate registration', async () => {
     const ctx = new Context()
     const connectionFiber = ctx.plugin(c => {
-      new ConnectionAuthentication(c)
-      new HostConnectionService(c, [])
+      if (existsSync(join(harness, 'packages/client/connection/src/authentication.ts'))) new ConnectionAuthentication(c)
+      new HostConnectionService(c, [], { isAuthenticated: () => false, authenticateApi: () => undefined } as BrowserAuth)
     })
     await connectionFiber.await()
     const connection = ctx.get('connection') as HostConnectionService
@@ -47,8 +53,8 @@ describe('mobile plugin on the official Connection registry', () => {
   it('checks a configured public origin through current Connection admission', async () => {
     const ctx = new Context()
     const connectionFiber = ctx.plugin(c => {
-      new ConnectionAuthentication(c)
-      new HostConnectionService(c, ['phone.example.test'])
+      if (existsSync(join(harness, 'packages/client/connection/src/authentication.ts'))) new ConnectionAuthentication(c)
+      new HostConnectionService(c, ['phone.example.test'], { isAuthenticated: () => false, authenticateApi: () => undefined } as BrowserAuth)
     })
     await connectionFiber.await()
     const connection = ctx.get('connection') as HostConnectionService
@@ -65,8 +71,8 @@ describe('mobile plugin on the official Connection registry', () => {
   it('exposes the tunnel endpoint behind the same registry, guards its actions and drops it on unload', async () => {
     const ctx = new Context()
     const connectionFiber = ctx.plugin(c => {
-      new ConnectionAuthentication(c)
-      new HostConnectionService(c, [])
+      if (existsSync(join(harness, 'packages/client/connection/src/authentication.ts'))) new ConnectionAuthentication(c)
+      new HostConnectionService(c, [], { isAuthenticated: () => false, authenticateApi: () => undefined } as BrowserAuth)
     })
     await connectionFiber.await()
     const connection = ctx.get('connection') as HostConnectionService

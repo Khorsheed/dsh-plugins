@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createRequire } from 'node:module'
@@ -12,7 +13,9 @@ afterEach(async () => {
   resources.scaffold = undefined
 })
 
-describe.skipIf(harness === undefined)('Mobile composer menu surfaces', () => {
+const currentRoomRuntime = harness !== undefined && existsSync(join(harness, 'packages/session/session-store/package.json'))
+
+describe.skipIf(!currentRoomRuntime)('Mobile composer menu surfaces', () => {
   it('keeps the real Room coordinator readable, scrollable and above the composer', async () => {
     const packageRoot = process.cwd()
     const { launchWebScaffold } = await import(pathToFileURL(join(harness!, 'apps/web/tests/scaffold.ts')).href) as {

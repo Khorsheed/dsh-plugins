@@ -19,7 +19,6 @@ import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 // Type-only: pulls the ctx.settings service merge.
 import type {} from '@deepseek-ai/dsh-settings'
-import type {} from '@deepseek-ai/dsh-mcp-manager'
 import { McpManagerBridge, type McpManagerSlice, type McpOfficialCredentials, type McpOfficialSettings } from './mcp-manager-bridge.ts'
 import type {
   CapabilityCatalogSnapshot,
@@ -263,7 +262,7 @@ export class CapabilityCatalogService extends TypertRemoteService {
       if (typeof settings.update !== 'function' || typeof settings.mutate !== 'function') return
       const bridge = new McpManagerBridge(
         this.mcp,
-        officialCtx.mcpManager as McpManagerSlice,
+        officialCtx.get('mcpManager') as McpManagerSlice,
         settings,
         { schemas: () => this.toolSchemasIn(undefined) },
         officialCtx.get('credentials') as McpOfficialCredentials | undefined,

@@ -20,8 +20,7 @@ import { deepFreeze } from '@deepseek-ai/dsh-util-values'
 import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
 import { InspectorService } from '../src/service.ts'
 import { reconstructSession, type SessionLogHandle, type SessionLogReader, type SessionLogRow } from '../src/log-lane.ts'
-import SessionStore from '@deepseek-ai/dsh-session-store'
-import { createLiveSession } from '../../build/session-test.ts'
+import { createLiveSession, mountSessionStore } from '../../build/session-test.ts'
 import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 
 
@@ -52,7 +51,7 @@ class MainLogReader implements SessionLogReader {
 
 async function mount(reader: SessionLogReader, config = {}): Promise<{ ctx: Context; service: InspectorService }> {
   const ctx = new Context()
-  await ctx.plugin(SessionStore)
+  await mountSessionStore(ctx)
   await ctx.plugin(PersistedSessionDataService)
   const service = new InspectorService(ctx, config, { persistence: reader })
   return { ctx, service }

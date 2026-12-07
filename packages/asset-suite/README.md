@@ -29,7 +29,7 @@
 
 ## Compatibility
 
-需要 DSH 0.2.3-alpha.4 或更新版本，已在 0.2.3-alpha.4 上验证。套件包含 `@khorsheed/dsh-asset-manager`，其余资产管理能力均可独立卸载。
+需要 DSH 0.1.7-rc.1 或更新版本，已在 0.2.3-alpha.4 上验证。套件包含 `@khorsheed/dsh-asset-manager`，其余资产管理能力均可独立卸载。
 
 ## 变更记录
 

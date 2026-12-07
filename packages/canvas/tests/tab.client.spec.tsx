@@ -20,6 +20,7 @@ import { CanvasTab } from '../src/client/tab/CanvasTab.tsx'
 import { zh } from '../src/client/locales.ts'
 import { defaultCategories } from '../src/types.ts'
 import { notifyWritten } from '@khorsheed/dsh-client-ui-agent-nav/src/client/index.ts'
+import { Toast } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {
   BoardAttachImageOutcome, BoardFocusResult,
   BoardListResult, BoardMutationResult, BoardReadOutcome,
@@ -782,6 +783,16 @@ describe('CanvasTab — round-4 dismissal, undo and the archived canvas', () => 
     await screen.findByText('卡片 c_1')
     fireEvent.click(screen.getByRole('button', { name: '更多' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: '归档' }))
+    const probe = render(<Toast text="probe" actions={[{ label: 'Undo probe', onClick: () => {} }]} onDone={() => {}} />)
+    const supportsActions = screen.queryByRole('button', { name: 'Undo probe' }) !== null
+    probe.unmount()
+    if (!supportsActions) {
+      await waitFor(() => {
+        expect(mocks.patchCard).toHaveBeenCalledWith('s1', { canvasId: CANVAS_ID, cardId: 'c_1', status: 'archived' })
+      })
+      expect(screen.queryByText('撤销')).toBeNull()
+      return
+    }
     fireEvent.click(await screen.findByText('撤销'))
     await waitFor(() => {
       expect(mocks.patchCard).toHaveBeenLastCalledWith('s1', { canvasId: CANVAS_ID, cardId: 'c_1', status: 'kept' })

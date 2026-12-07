@@ -77,6 +77,14 @@ export interface LiveSessionFixtureOptions {
   readonly inheritedEventCount?: SessionLogOffset
 }
 
+/** Mount the concrete Store matching the selected host's Session generation. */
+export async function mountSessionStore(ctx: Context): Promise<void> {
+  const Store = typeof buildSessionHeader === 'function'
+    ? (await import('@deepseek-ai/dsh-session-store')).default
+    : (await import('@deepseek-ai/dsh-session')).SessionStore
+  await ctx.plugin(Store)
+}
+
 async function createArrayLiveSession(ctx: Context, id: SessionId, options: LiveSessionFixtureOptions) {
   const data = new ArraySessionData(checkSessionLog(id, buildSessionHeader(id, options.meta), options.seed, options.inheritedEventCount, 'snapshot'))
   const session = ctx.sessions.prepare(data, { mode: 'create' })
@@ -96,11 +104,17 @@ async function createArrayLiveSession(ctx: Context, id: SessionId, options: Live
   return session
 }
 
-/** Create and publish a live Session fixture through the official Store and SessionData lifecycle. */
+/** Create and publish a live Session through the selected host's lifecycle. */
 export async function createLiveSession(
   ctx: Context,
   id: SessionId = SessionId(randomUUID()),
   options: LiveSessionFixtureOptions = {},
 ): Promise<Session> {
+  if (typeof buildSessionHeader !== 'function') {
+    const store = ctx.sessions as unknown as {
+      create(id: SessionId, options: LiveSessionFixtureOptions): Session
+    }
+    return store.create(id, options)
+  }
   return createArrayLiveSession(ctx, id, options)
 }

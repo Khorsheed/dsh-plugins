@@ -92,6 +92,14 @@ alpha.4 评审使用 `dsh-v0.2.3-alpha.4`（`da0d9842537f`），其安装与完�
 
 标题编辑兼容审核把 `engines.dsh` 与 `compat.minHost` 恢复为 `0.1.2-rc.1`，与既有 README 一致，依赖范围同时支持 React 18 与 19。全部 62 项测试在 0.1.2 与 alpha.4 均通过，包括真实浏览器改名。验收在 scaffold 支持时直接注册包，在旧 scaffold 上使用依赖闭包锚点；locale 测试同时覆盖旧版 `settingsScope` 依赖。恢复声明来自这些实际运行结果，不是仅依据历史 README。Context Guard 同样恢复 `0.1.2-rc.1` 下限，52 项测试在两个宿主线均通过。
 
+已完成的最低版本审核将 Canvas、Capability Catalog、Content Preview、Panel Kit、Local Files、Quote、Reader、TaskPilot、Video Studio 和 Worktrees 恢复为 `0.1.5-rc.1`；Asset Manager 与 Asset Suite 为 `0.1.7-rc.1`；Agent Nav、Handwriting、Context Lens 为 `0.2.0-rc.1`；Canvas Novel 与写作套件为 `0.2.2-rc.1`；Datasets 为 `0.2.0-rc.2`、Voice Input 为 `0.2.2-rc.2`；Collaboration 为 `0.2.2-rc.3`。Library 与学习套件保留独立审核的 alpha.3 下限。依赖 SessionData/SessionStore 的 Local Agent、Room、消息工具、File Preview、Game、Eval 及其 provider 伴生包和家族/模式 bundle，以及依赖新版 Connection 认证服务的 Mobile，保留 alpha.4 下限。`verifiedHost` 不作为提高 `minHost` 的证据。
+
+实证包括：0.1.5 上 Canvas 585 项；Capability Catalog 在 0.1.5 上 318 项、alpha.4 上 320 项，覆盖真实 stdio MCP 的启用、发现、停用和凭据轮换；Content Preview 在两个宿主各 87 项；Worktrees 在 alpha.4 上 122 项，0.1.5 上 121 项并通过一个官方工作树池可选跳过；Asset Manager 在 0.1.7 构建成功并通过 57 项；Agent Nav 在 0.2.0 上 24 项、Handwriting 38 项；Canvas Novel 在 0.2.2-rc.1 上 344 项；Datasets 在 0.2.0-rc.2 上 418 项；Voice Input 16 项；Collaboration 在 0.2.2-rc.3 上 102 项。Context Lens 在 0.2.0 上 393 项并通过一个新 Store 专属跳过，真实 HTTP Remote 趋势和原有按请求计算的 token 数均保留。Local Files、Reader、TaskPilot、Video Studio、Panel Kit、Quote 在 0.1.5 上分别为 59、614、93、39、22、110 项。Mobile 在 alpha.4 上 229 项通过、三个宿主特定场景跳过，完整登录对 `connection.authentication` 的显式依赖使其必须保留 alpha.4 下限。当前宿主的完整构建和测试另行列明，不从这些旧版结果推断。
+
+跨宿主验收使用构建后的 tarball 和与宿主匹配的官方依赖，绝不让源码软链暗中选择最新协议。共享客户端构建器读取目标宿主的 `PLATFORM_MODULES`：旧宿主内联 Zod，不留下无法解析的外置依赖。Session 测试辅助模块选择真实 Store 生命周期，工具测试按实际能力选择 executor 或 registry。manifest 的 peer 范围也经宿主自己的 bundle 兼容求值，不只检查 `engines.dsh`。Mobile 保留完整登录流程所需的 `connection.authentication` 显式注入。旧 Markdown 宿主的本地链接保留为文本，旧 Toast 宿主保留归档提示但没有内联撤销动作，旧全日志 projection 继续作为 Lens 原有请求分析之外的可选补充。
+
+最终 alpha.4 递归构建与全仓测试均以退出码 0 完成。全新候选 profile 使用经过验证的 tarball 安装全部 43 个自挂载包和 headless 伴生包，并配合 alpha.4 官方依赖；真实组合 preflight 通过，浏览器页面打开且控制台无错误。提取共享 tarball 安装辅助后，0.1.5 的 Capability Catalog 浏览器场景再次通过，共 318 项通过、两个仅新版管理器场景跳过；随后恢复 alpha.4 构建并通过全部 320 项测试。另在 0.2.0-rc.2 独立构建题集并通过 418 项测试，确认实际声明的下限。全部 49 个已声明兼容下限的包，其 manifest engine 与 compat 字段一致，包括本轮未改变下限的包。
+
 未部署 3080、未发布 npm，也未验证多宿主联合运行。`basic` 镜像检查仍因迁移之外的既有源码/测试差异失败；peer 检查仍报告 `use-sync-external-store@1.2.0` 声明 React <=18，而实际安装的是 React 19。未为掩盖这些结果而同步镜像或改写无关依赖。
 
 生产离线副本中扫描到 6,738 条旧社区记录；候选存储中的 85 个会话共转换 6,689 条，524 份选中的 v4 日志均通过 alpha.3 重开验收。三份历史会话（49 条记录）因官方迁移器拒绝其历史结构（v0 inbox/历史事件处理和 v3 step 关系）而保留原始字节，不计入已恢复数量。所有原始文件均保留在备份中。

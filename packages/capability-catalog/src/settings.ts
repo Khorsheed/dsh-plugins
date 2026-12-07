@@ -21,7 +21,8 @@ import z from '@deepseek-ai/schemastery'
 /** The persisted MCP state block lives under this key of the plugin config. */
 export const MCP_SETTINGS_KEY = 'mcp'
 
-const mcpField = z.any().default({})
+const baseMcpField = z.any().default({})
+const mcpField = baseMcpField as typeof baseMcpField & { volatile?: () => typeof baseMcpField }
 
 /** Section shape: the MCP management state block (permissive) + nothing else. */
 export const CapabilityCatalogSettingsSchema = z.object({

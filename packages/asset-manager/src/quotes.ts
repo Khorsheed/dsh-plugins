@@ -123,12 +123,13 @@ export class AssetQuotes {
     const key = await this.apiKey().catch(() => undefined)
     const credentials = this.ctx.get('credentials') as CredentialProvider | undefined
     const info = credentials === undefined ? undefined : await credentials.describe(credentialRef(this.stockKeyRef)).catch(() => undefined)
+    const masked = (info as { masked?: string } | undefined)?.masked
     return {
       stocks: {
         id: key === undefined ? `${EASTMONEY_PROVIDER} / ${YAHOO_PROVIDER}` : STOCK_PROVIDER,
         available: true,
         ...(key === undefined ? { reason: '无 Key 依次尝试东方财富与 Yahoo，覆盖与限流以供应商为准' } : {}),
-        ...(info === undefined ? {} : { credential: { configured: info.configured, writable: info.writable, ...(info.masked === undefined ? {} : { masked: info.masked }) } }),
+        ...(info === undefined ? {} : { credential: { configured: info.configured, writable: info.writable, ...(masked === undefined ? {} : { masked }) } }),
       },
       fx: { id: FX_PROVIDER, available: true },
     }

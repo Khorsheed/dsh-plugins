@@ -7,10 +7,12 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import * as primitives from '@deepseek-ai/dsh-client-ui-primitives'
 import { linkFailedImages, resolveDocPath, rewriteHtmlMedia } from '../src/client/markdown-media.ts'
 import { MarkdownDocument } from '../src/client/MarkdownDocument.tsx'
 
 const labels = { code: { copyLabel: 'copy', copiedLabel: 'copied' }, footnotes: 'Footnotes' }
+const hasLocalLinkDelegate = primitives.MarkdownDelegateProvider !== undefined
 
 describe('rewriteHtmlMedia', () => {
   it('turns a README <img> into markdown image syntax, entities decoded', () => {
@@ -121,8 +123,14 @@ describe('MarkdownDocument', () => {
     render(<MarkdownDocument text="![missing shot](gone.png)" docPath="/w/README.md" labels={labels} resolveImage={async () => undefined} onOpenFile={onOpenFile} describeFailedImage={name => `图片加载失败：${name}`} version="v" />)
     await act(async () => {})
     expect(screen.queryByRole('img')).toBeNull()
-    fireEvent.click(screen.getByText('⚠ 图片加载失败：missing shot'))
-    expect(onOpenFile).toHaveBeenCalledWith('/w/gone.png', undefined)
+    const failed = screen.getByText('⚠ 图片加载失败：missing shot')
+    if (hasLocalLinkDelegate) {
+      fireEvent.click(failed)
+      expect(onOpenFile).toHaveBeenCalledWith('/w/gone.png', undefined)
+    } else {
+      expect(failed.closest('a')).toBeNull()
+      expect(onOpenFile).not.toHaveBeenCalled()
+    }
   })
 
   it('turns a remote image the browser cannot load into a link to its address', async () => {
@@ -143,7 +151,12 @@ describe('MarkdownDocument', () => {
   it('opens a local link through the surface, resolved against the document directory', () => {
     const onOpenFile = vi.fn()
     render(<MarkdownDocument text="[English](README.en.md) | 中文" docPath="/w/pkg/README.md" labels={labels} onOpenFile={onOpenFile} version="v" />)
-    fireEvent.click(screen.getByText('English'))
-    expect(onOpenFile).toHaveBeenCalledWith('/w/pkg/README.en.md', undefined)
+    if (hasLocalLinkDelegate) {
+      fireEvent.click(screen.getByText('English'))
+      expect(onOpenFile).toHaveBeenCalledWith('/w/pkg/README.en.md', undefined)
+    } else {
+      expect(screen.getByText('English | 中文').closest('a')).toBeNull()
+      expect(onOpenFile).not.toHaveBeenCalled()
+    }
   })
 })

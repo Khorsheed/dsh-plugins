@@ -1,12 +1,13 @@
+import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { load } from 'js-yaml'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
-import * as ToolRegistryNative from '@deepseek-ai/dsh-tool-registry-native'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import CredentialsLocal from '@deepseek-ai/dsh-credentials-local'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
@@ -25,7 +26,9 @@ async function registry(): Promise<Context> {
   await ctx.plugin(SessionProjectionRegistry).await()
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
-  await ctx.plugin(ToolRegistryNative)
+  if (existsSync(join(process.env.DSH_HARNESS!, 'packages/core/tool-registry-native/package.json'))) {
+    await ctx.plugin(await import(pathToFileURL(join(process.env.DSH_HARNESS!, 'packages/core/tool-registry-native/src/index.ts')).href))
+  }
   return ctx
 }
 
@@ -38,7 +41,10 @@ async function persistedCatalog(path: string): Promise<PersistedMcpState> {
   return patch.find(row => row.id === 'capability-catalog')!.config!.mcp!
 }
 
-describe('capability catalog in a real MCP manager composition', () => {
+const hasOfficialManager = process.env.DSH_HARNESS !== undefined
+  && existsSync(join(process.env.DSH_HARNESS, 'packages/mcp/mcp-manager/package.json'))
+
+describe.skipIf(!hasOfficialManager)('capability catalog in a real MCP manager composition', () => {
   it('uses official execution, rotates credentials, preserves tool filters, and removes its own entry', async () => {
     const ctx = await registry()
     const { profile, catalog, start } = await catalogMcpProfile(ctx, {

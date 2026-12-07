@@ -37,7 +37,7 @@
     "test": "vitest run"
   },
   "peerDependencies": {
-    "react": "^19.3.1"
+    "react": "^18.2.0 || ^19.3.1"
   },
   "devDependencies": {
     "@testing-library/react": "^16.1.0",
@@ -45,7 +45,7 @@
     "@types/react": "~19.3",
     "@types/react-dom": "~19.3",
     "jsdom": "^30.0.1",
-    "react": "^19.3.1",
+    "react": "^18.2.0 || ^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "^5.9.0",
     "vitest": "^3.0.0"
@@ -55,9 +55,9 @@
       "component": "source-plane-library"
     },
     "compat": {
-      "minHost": "0.2.3-alpha.4",
+      "minHost": "0.2.2-rc.2",
       "verifiedHost": "0.2.3-alpha.4",
-      "notes": "React 19 and this member set require host 0.2.3-alpha.4. A source-plane voice-input kernel, not a plugin. Consumers inline it into their own client bundles and inject the host's experimental speech Remote (remote.speech, available since 0.2.2-rc.2); without it the controller reports unavailable and consumers hide every voice affordance. Recognition runs on the Host machine through whichever provider the user enabled; the browser only captures audio. No host package is imported — the wire face is declared structurally."
+      "notes": "React 18 and React 19 are supported; the floor is 0.2.2-rc.2. A source-plane voice-input kernel, not a plugin. Consumers inline it into their own client bundles and inject the host's experimental speech Remote (remote.speech, available since 0.2.2-rc.2); without it the controller reports unavailable and consumers hide every voice affordance. Recognition runs on the Host machine through whichever provider the user enabled; the browser only captures audio. No host package is imported — the wire face is declared structurally."
     }
   }
 }

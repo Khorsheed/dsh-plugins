@@ -19,7 +19,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { InspectorService } from '../src/service.ts'
 import type { SessionLogHandle, SessionLogReader, SessionLogRow } from '../src/log-lane.ts'
 import type { AgentScopeOverview } from '../src/types.ts'
-import SessionStore from '@deepseek-ai/dsh-session-store'
+import { mountSessionStore } from '../../build/session-test.ts'
 import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 
 
@@ -65,7 +65,7 @@ class LogReader implements SessionLogReader {
 
 async function mount(): Promise<{ service: InspectorService; reader: LogReader }> {
   const ctx = new Context()
-  await ctx.plugin(SessionStore)
+  await mountSessionStore(ctx)
   await ctx.plugin(PersistedSessionDataService)
   const reader = new LogReader()
   return { service: new InspectorService(ctx, {}, { persistence: reader, logger: { warn: () => {} } }), reader }

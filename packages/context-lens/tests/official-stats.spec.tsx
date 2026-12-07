@@ -10,8 +10,7 @@ import TokenMeter from '@deepseek-ai/dsh-token-meter'
 import { createAssistantMessage } from '@deepseek-ai/dsh-llm'
 import { InspectorService } from '../src/service.ts'
 import { Trend } from '../src/client/Trend.tsx'
-import SessionStore from '@deepseek-ai/dsh-session-store'
-import { createLiveSession } from '../../../build/session-test.ts'
+import { createLiveSession, mountSessionStore } from '../../../build/session-test.ts'
 import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 
 
@@ -27,7 +26,7 @@ describe('official whole-log statistics', () => {
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SessionStats)
     await ctx.plugin(TokenMeter)
-    await ctx.plugin(SessionStore)
+    await mountSessionStore(ctx)
     await ctx.plugin(PersistedSessionDataService)
     const session = (await createLiveSession(ctx, SessionId('official-stats')))
     session.append('turn/start', { turn: 1 })
@@ -95,7 +94,7 @@ describe('official whole-log statistics', () => {
     contexts.push(ctx)
     const service = new InspectorService(ctx)
     expect((await service.getSessionTrend('without-sessions')).official).toBeUndefined()
-    await ctx.plugin(SessionStore)
+    await mountSessionStore(ctx)
     await ctx.plugin(PersistedSessionDataService)
     const warnings: string[] = []
     const degraded = new InspectorService(ctx, {}, { logger: { warn: message => { warnings.push(message) } } })

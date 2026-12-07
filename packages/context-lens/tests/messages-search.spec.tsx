@@ -9,8 +9,7 @@ import { InspectorStore } from '../src/store.ts'
 import { SearchFacts } from '../src/client/SearchFacts.tsx'
 import { zh } from '../src/client/locales.ts'
 import type { InspectorTabProps } from '../src/client/contract.ts'
-import SessionStore from '@deepseek-ai/dsh-session-store'
-import { createLiveSession } from '../../../build/session-test.ts'
+import { createLiveSession, mountSessionStore } from '../../../build/session-test.ts'
 import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 
 
@@ -40,7 +39,7 @@ afterEach(cleanup)
 describe('Messages search facts', () => {
   it('captures a real live Session event without manufacturing a model request or usage', async () => {
     const ctx = new Context()
-    await ctx.plugin(SessionStore)
+    await mountSessionStore(ctx)
     await ctx.plugin(PersistedSessionDataService)
     const service = new InspectorService(ctx)
     const session = (await createLiveSession(ctx, SessionId('search-live')))

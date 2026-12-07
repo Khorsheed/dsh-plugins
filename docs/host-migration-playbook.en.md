@@ -10,7 +10,7 @@
 
 ## Phase 1: Baseline and per-package adaptation
 
-1. **Baseline commit first**: peer/devDeps onto the new host line, cordis override, `minHost` moves — one isolated commit (see bb04c84). Every package adapts on top of it.
+1. **Baseline commit first**: peer/devDeps onto the new host line and the cordis override, in one isolated commit (see bb04c84). Advance `verifiedHost`; keep `minHost` unchanged unless implementation use and runtime tests on the declared floor prove a higher minimum. Every package adapts on top of the baseline.
 2. **Adapt package by package**, one commit per break, `!` marks breaking.
 3. **Host face before client face**: gen-typert → tsc → tsdown, never reorder (the client tsc consumes the generated remote types).
 4. `DSH_HARNESS` points at the pinned checkout for the whole wave, never the main one.
@@ -56,7 +56,7 @@
 3. `pnpm deploy:3080 --package …(everything)`. Known traps:
    - **GEN_TYPERT_ONLY without the family core TS2307s** — the deploy list must include the family core (e.g. local-agent).
    - Packages whose source layout changed need `rm -rf lib` first, or pack-dist's stale-types gate stops you.
-   - The first restart after a host-version jump is refused with "the bound dsh install anchor changed" — **rebind with `configure-launch` first** (the install anchor is the sha256 of `apps/cli/package.json`), then run the standard gate. The green credential has a 10-minute freshness window; re-record when it lapses.
+   - **A host-version jump changes the bound dsh install anchor** (the sha256 of `apps/cli/package.json`): `deploy:3080` detects this drift and automatically selects the transactional `reconfigure --on-failure restore-previous` path, reusing every field in the live launch spec and refreshing the green credential. Do not substitute an ungated restart or a manual `configure-launch`; missing required launch-spec fields stop the flow for the documented manual runbook. The credential has a 10-minute freshness window.
    - **0.2.0 added an official peer-compat gate** (2026-09-29 field note): when the host crosses a line (0.1.x→0.2.0), installed plugins whose peer ranges don't cover the new line are disabled one by one (`disabling profile plugin row` in the boot log), and the degraded composition never lets the canary go green. Two sanctioned exits: redeploy everything (preferred — the peers were already moved on main), or grant exact-version exemptions with `dsh plugin --profile web allow-version <pkg>@<ver> --dsh-version <new> --accept-risk`. **Take the FULL disabled-row list from the whole boot log** — reading only the tail missed 11 of 28 this wave and cost an hour. Exemptions pin an exact version; redeploying a newer version later leaves the exemption behind naturally.
    - **`deploy:check-links` reports stale links after every host checkout upgrade**: profile node_modules symlinks into the checkout's internal layout die with the layout change (ENOENT). Back up the path mapping as the checker says, delete them (this wave's sample is `$DSH_HOME/scratch/stale-links-*.txt`), re-check, proceed.
    - **The browser handoff needs an open tab**: the cutover canary includes a page ACK; with no tab open on the instance the system-open fallback gets ~9 s, and a missed ACK rolls the cutover back even when the target passed readiness and canary. Have someone keep 3080 open in a tab before deploying.

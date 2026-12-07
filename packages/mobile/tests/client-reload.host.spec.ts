@@ -1,4 +1,4 @@
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createRequire } from 'node:module'
@@ -11,6 +11,8 @@ declare global {
 }
 
 const harness = process.env.DSH_HARNESS
+const currentRoomRuntime = harness !== undefined && existsSync(join(harness, 'packages/session/session-store/package.json'))
+const loginProvider = harness !== undefined && existsSync(join(harness, 'packages/client/connection/src/authentication.ts'))
 const resources: { scaffold?: { close(): Promise<void> }; browser?: Browser } = {}
 afterEach(async () => {
   await resources.browser?.close()
@@ -49,6 +51,10 @@ describe.skipIf(harness === undefined)('mobile real-composition acceptance', () 
       expect(await response.json()).toEqual({ state: 'ready', origin: 'https://dsh.localhost' })
       const generated = await fetch(`${scaffold.baseUrl}/api/mobile/connect`, { method: 'POST',
         headers: { cookie: cookie!, 'content-type': 'application/json', origin: new URL(scaffold.baseUrl).origin }, body: '{}' })
+      if (!loginProvider) {
+        expect(generated.status).toBe(503)
+        return
+      }
       expect(generated.status).toBe(200)
       const body = await generated.json() as { origin: string; loginUrl: string }
       expect(body.origin).toBe('https://dsh.localhost')
@@ -65,7 +71,7 @@ describe.skipIf(harness === undefined)('mobile real-composition acceptance', () 
       resources.scaffold = undefined
     }
   }, 120_000)
-  it('replaces Room through the official watcher without duplicate or orphaned styles', async () => {
+  it.skipIf(!currentRoomRuntime)('replaces Room through the official watcher without duplicate or orphaned styles', async () => {
     const packageRoot = process.cwd()
     const { launchWebScaffold } = await import(pathToFileURL(join(harness!, 'apps/web/tests/scaffold.ts')).href) as {
       launchWebScaffold(options: object): Promise<{ authenticatedUrl: string; workspaceCwd: string; close(): Promise<void> }>

@@ -1,8 +1,10 @@
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createRequire } from 'node:module'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Browser, Page } from 'playwright'
+import { SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session'
 
 const harness = process.env.DSH_HARNESS
 const TITLE = 'Manual continuation browser test'
@@ -60,7 +62,8 @@ async function expectAtTop(page: Page, dispatchSeq: number): Promise<void> {
   }), { timeout: 10_000 }).toBe(true)
 }
 
-describe.skipIf(harness === undefined)('restart continuation navigation in the real Web composition', () => {
+describe.skipIf(harness === undefined || SESSION_FORMAT_VERSION < 4
+  || !existsSync(join(harness, 'packages/session/session-store/package.json')))('restart continuation navigation in the real Web composition', () => {
   it('renders a manual dispatch and lands on it on first and repeated round selection', async () => {
     const { launchWebScaffold } = await import(pathToFileURL(join(harness!, 'apps/web/tests/scaffold.ts')).href) as {
       launchWebScaffold(options: object): Promise<{

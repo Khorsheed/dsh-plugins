@@ -21,8 +21,7 @@ import { InspectorStore, type RequestSnapshot } from '../src/store.ts'
 import type { ScopedRefusal } from '../src/types.ts'
 import type { CapturedMessage } from '../src/messages.ts'
 import type { LogTurn, SessionLogHandle, SessionLogReader, SessionLogRow } from '../src/log-lane.ts'
-import SessionStore from '@deepseek-ai/dsh-session-store'
-import { createLiveSession } from '../../build/session-test.ts'
+import { createLiveSession, mountSessionStore } from '../../build/session-test.ts'
 import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 
 
@@ -431,7 +430,7 @@ describe('the child-log gate', () => {
       'child-b': structuredClone(childFixtureRows),
     })
     const ctx = new Context()
-    await ctx.plugin(SessionStore)
+    await mountSessionStore(ctx)
     await ctx.plugin(PersistedSessionDataService)
     const service = new InspectorService(ctx, {}, { persistence: reader, generation: 'gen-fixture' })
     const rootId = await delegateTwo(service)
@@ -482,7 +481,7 @@ describe('the child-log gate', () => {
       'child-b': childBRows,
     })
     const ctx = new Context()
-    await ctx.plugin(SessionStore)
+    await mountSessionStore(ctx)
     await ctx.plugin(PersistedSessionDataService)
     const service = new InspectorService(ctx, {}, { persistence: reader, generation: 'gen-fixture' })
     const rootId = await delegateTwo(service)

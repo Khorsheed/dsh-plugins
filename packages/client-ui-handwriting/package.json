@@ -39,7 +39,7 @@
     "perfect-freehand": "1.2.3"
   },
   "peerDependencies": {
-    "react": "^19.3.1"
+    "react": "^18.2.0 || ^19.3.1"
   },
   "devDependencies": {
     "@testing-library/react": "^16.1.0",
@@ -47,7 +47,7 @@
     "@types/react": "~19.3",
     "@types/react-dom": "~19.3",
     "jsdom": "^30.0.1",
-    "react": "^19.3.1",
+    "react": "^18.2.0 || ^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "^5.9.0",
     "vitest": "^3.0.0"
@@ -57,9 +57,9 @@
       "component": "source-plane-library"
     },
     "compat": {
-      "minHost": "0.2.3-alpha.3",
-      "verifiedHost": "0.2.3-alpha.3",
-      "notes": "React 19 and this member set require host 0.2.3-alpha.3. A source-plane handwriting kernel, not a plugin. Consumers inline it into their own client bundles; it registers no slot, service, locale or row. Web Pointer Events provide Apple Pencil pressure; touch contacts are not painted as strokes. Image bytes and persistence belong to consumers. Physical-pencil latency and palm rejection still require device acceptance."
+      "minHost": "0.2.0-rc.1",
+      "verifiedHost": "0.2.3-alpha.4",
+      "notes": "React 18 and React 19 are supported; the floor is 0.2.0-rc.1. A source-plane handwriting kernel, not a plugin. Consumers inline it into their own client bundles; it registers no slot, service, locale or row. Web Pointer Events provide Apple Pencil pressure; touch contacts are not painted as strokes. Image bytes and persistence belong to consumers. Physical-pencil latency and palm rejection still require device acceptance."
     }
   }
 }

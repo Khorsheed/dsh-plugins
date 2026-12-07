@@ -11,8 +11,9 @@
 import { randomBytes } from 'node:crypto'
 import { readFile, stat, utimes } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
-import { dirname, relative, resolve as resolvePath, sep } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { dirname, join, relative, resolve as resolvePath, sep } from 'node:path'
+import { homedir } from 'node:os'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Rolldown, type TsdownPlugin, type UserConfig } from 'tsdown'
 import { transform } from 'lightningcss'
 import { PLATFORM_MODULES } from './web/src/platform.ts'
@@ -67,8 +68,13 @@ const INLINE_PURE_FOLD = /^@deepseek-ai\/dsh-agent-preset-registry\/display$/
  */
 const SKIP_WORKSPACE_BUILD: UserConfig = { entry: '' }
 
-/** Externals resolved from the loader module table: exactly the platform seed entries. */
-export const CLIENT_EXTERNALS: readonly string[] = [...PLATFORM_MODULES]
+const hostPlatformPath = join(process.env['DSH_HARNESS'] ?? join(homedir(), 'code/deepseek-harness'), 'packages/client/web/src/platform.ts')
+const hostPlatform = existsSync(hostPlatformPath)
+  ? (await import(pathToFileURL(hostPlatformPath).href) as { readonly PLATFORM_MODULES: readonly string[] }).PLATFORM_MODULES
+  : PLATFORM_MODULES
+
+/** Externals resolved from the target host's loader module table. */
+export const CLIENT_EXTERNALS: readonly string[] = [...hostPlatform]
 
 const REPOSITORY_ROOT = fileURLToPath(new URL('../..', import.meta.url))
 

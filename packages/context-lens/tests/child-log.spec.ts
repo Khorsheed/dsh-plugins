@@ -13,8 +13,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session'
 import { createToolResultMessage, type ToolCallId } from '@deepseek-ai/dsh-llm'
 import { InspectorService } from '../src/service.ts'
 import type { SessionLogHandle, SessionLogReader, SessionLogRow } from '../src/log-lane.ts'
-import SessionStore from '@deepseek-ai/dsh-session-store'
-import { createLiveSession } from '../../build/session-test.ts'
+import { createLiveSession, mountSessionStore } from '../../build/session-test.ts'
 import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 
 
@@ -66,7 +65,7 @@ async function mount(persistence: SessionLogReader, warnings?: string[]): Promis
   service: InspectorService
 }> {
   const ctx = new Context()
-  await ctx.plugin(SessionStore)
+  await mountSessionStore(ctx)
   await ctx.plugin(PersistedSessionDataService)
   const service = new InspectorService(ctx, {}, {
     persistence,

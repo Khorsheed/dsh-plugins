@@ -36,9 +36,6 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 // implements. The skill registry is an optional peer; a runtime import would
 // make the catalog fail to boot without it.
 import type { SkillCandidate, SkillDefinition, SkillProvider, SkillProviderControl } from '@deepseek-ai/dsh-skill'
-// Type-only: the ctx.agentPresets service merge and the `agent-preset/selected`
-// event declaration (the roster itself is a real dependency).
-import type {} from '@deepseek-ai/dsh-agent-preset-registry'
 import { acquireStandingScope, type PresetRosterSlice } from './preset-scope.ts'
 import { collectSkillFiles, resolveBundleTarget, sanitizeBundlePath } from './skills.ts'
 import { isKebabId, parseSkillFrontmatter } from './frontmatter.ts'
@@ -60,6 +57,7 @@ let presetRegistryProbe: Promise<unknown> | undefined
  * @returns the module namespace, or null when neither name resolves.
  */
 export function loadPresetRegistry(): Promise<unknown> {
+  // @ts-ignore Optional on hosts before the registry rename (documented above).
   presetRegistryProbe ??= import('@deepseek-ai/dsh-agent-preset-registry')
     .catch((): unknown => import('@deepseek-ai/dsh-agent-presets'))
     .catch((): null => null)

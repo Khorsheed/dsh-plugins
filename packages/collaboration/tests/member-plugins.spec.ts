@@ -1,5 +1,6 @@
 import { mkdir, mkdtemp, writeFile, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { boot, initProfile, loadProfileDirectory, readProfilePatches, type ProfileContext } from '@deepseek-ai/dsh-app-boot'
 import PluginManager from '@deepseek-ai/dsh-plugin-manager'
 import { Peer } from '@deepseek-ai/dsh-client-connection'
@@ -11,6 +12,7 @@ import { installMemberAccess, type CollaborationMembers } from '../src/access/se
 import { emptyGrant } from '../src/access/permissions.ts'
 
 const parent = join(import.meta.dirname, '../lib/test-member-plugins')
+const harness = process.env.DSH_HARNESS ?? fileURLToPath(new URL('../../../../deepseek-harness', import.meta.url))
 afterEach(async () => { await rm(parent, { recursive: true, force: true }) })
 
 it('reads and toggles real installed bundles with separate authority, while install/remove remain denied', async () => {
@@ -25,7 +27,9 @@ it('reads and toggles real installed bundles with separate authority, while inst
   }
   await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'member-test-profile', dependencies: { 'fixture-addon': '1.0.0' }, dsh: { profile: { bundles: ['fixture-core', 'fixture-addon'] } } }))
   await writeFile(join(dir, 'cordis.yml'), '[]')
-  const profile: ProfileContext = { name: 'test', startedBundles: loadProfileDirectory('test', dir, anchor).layers.map(l => l.packageName), dir, patchPath: join(dir, 'cordis.patch.yml'), installAnchor: anchor, cwd: home, home, overlayPaths: [], telemetryDisabledEnv: undefined }
+  const profileContextSource = await readFile(join(harness, 'packages/boot/app-boot/src/profile-context.ts'), 'utf8')
+  const overlayField = profileContextSource.includes('readonly overlays:') ? { overlays: [] } : { overlayPaths: [] }
+  const profile: ProfileContext = { name: 'test', startedBundles: loadProfileDirectory('test', dir, anchor).layers.map(l => l.packageName), dir, patchPath: join(dir, 'cordis.patch.yml'), installAnchor: anchor, cwd: home, home, ...overlayField, telemetryDisabledEnv: undefined }
   const ctx = await boot('test', join(dir, 'cordis.yml'), readProfilePatches('test', profile), ctx => {
     ctx.provide('profileContext', profile); ctx.loader.builtins.manager = PluginManager
   })

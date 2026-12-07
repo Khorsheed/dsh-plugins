@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/context-lens/README.en.md
-packages/context-lens/README.en.md: 57d39566fbe978e2bc8c5cbfa3b2ab10a3509048
-packages/context-lens/README.md: 7a1d022879e309e17af833021a205dbc5bee7686
+packages/context-lens/README.en.md: f3b37713ac9b2870b293c6ee4367625ab5abc873
+packages/context-lens/README.md: 1bd64fc2ad08e8913b0861278fd88643910ae359

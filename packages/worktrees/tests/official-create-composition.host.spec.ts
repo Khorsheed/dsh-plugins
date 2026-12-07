@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -8,7 +9,9 @@ import { WorktreesService } from '../src/service.ts'
 
 const harnessHome = process.env.DSH_HARNESS
 
-describe.skipIf(harnessHome === undefined)('official worktree composition', () => {
+const officialWorktree = harnessHome !== undefined && existsSync(join(harnessHome, 'packages/experimental/worktree/package.json'))
+
+describe.skipIf(!officialWorktree)('official worktree composition', () => {
   it('creates through the real service and keeps its record, cwd, binding and result together', async () => {
     const { harness, repository, testAgent } = await import(pathToFileURL(join(harnessHome!, 'packages/experimental/worktree/tests/harness.ts')).href) as {
       harness(root: string): Promise<Context>
