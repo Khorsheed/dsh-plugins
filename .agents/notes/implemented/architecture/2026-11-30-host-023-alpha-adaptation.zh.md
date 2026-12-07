@@ -86,7 +86,7 @@ alpha.4 评审使用 `dsh-v0.2.3-alpha.4`（`da0d9842537f`），其安装与完�
 
 成员控件的后续修正已通过 Room 构建及全部 794 项测试，覆盖邀请菜单的共同行为、按 provider 分组/名称/ID 搜索原生模型、模型默认强度展示、显式强度覆盖的保存，以及独立滚动表单与固定操作区的样式契约。Local Agent 的 645 项测试通过，覆盖表单式目录选择器及既有配置界面。Codex 284 项、消息编辑器 264 项测试通过；后者包含真实浏览器布局，验证独立的文字输入面和视口内的模型菜单。真实 Codex 0.172.0 的 `model/list` 返回了 `supportedReasoningEfforts` 与 `defaultReasoningEffort`，而对应 relay 请求发生连接超时，验证了显式原生回退的必要性。Codex 目录元数据来自原生 `model/list`；系统 CLI 0.163.0 早于这个元数据契约，因此隔离验收实例使用本机已安装的 0.172.0 工具链，不修改用户的全局 CLI。
 
-隔离 alpha.4 浏览器验收确认了日间输入面的区分度、34px 菜单按钮和 14px 箭头。Provider、模式、Codex、Kimi 使用相同的宿主 Menu 几何与材质；Codex 保留自定义模型区，Kimi 保留模型映射说明。Codex 0.172.0 在端点不可达的回退中显示 GPT-6.2-Sol、默认 low 和 low/medium/high/xhigh/max/ultra 选项。原生 DeepSeek 显示当前 High，并提供 Off/Low/High/Max；草稿选择 Off 后取消，保存的 High 不变。真实历史消息编辑器展示内嵌输入面，取消后恢复原文且没有重发。浏览器控制台没有错误。
+隔离 alpha.4 浏览器验收确认了日间输入面的区分度、34px 菜单按钮和 14px 箭头。Provider、模式、Codex、Kimi 使用相同的宿主 Menu 几何与材质，表单菜单只保留目录搜索和选择，不再有临时模型 ID 输入。Kimi 保留模型映射说明。原生 DSH 也支持按模型名称/ID 搜索，清空后恢复分组目录。长邀请表单在桌面与 560px 视口下首屏即显示底部操作，滚动时保持固定。Codex 0.172.0 在端点不可达的回退中显示 GPT-6.2-Sol、默认 low 和 low/medium/high/xhigh/max/ultra 选项。原生 DeepSeek 显示当前 High，并提供 Off/Low/High/Max；草稿选择 Off 后取消，保存的 High 不变。真实历史消息编辑器展示内嵌输入面，取消后恢复原文且没有重发。浏览器控制台没有错误。
 
 未部署 3080、未发布 npm，也未验证多宿主联合运行。`basic` 镜像检查仍因迁移之外的既有源码/测试差异失败；peer 检查仍报告 `use-sync-external-store@1.2.0` 声明 React <=18，而实际安装的是 React 19。未为掩盖这些结果而同步镜像或改写无关依赖。
 
