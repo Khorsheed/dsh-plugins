@@ -22,7 +22,7 @@
 | `@khorsheed/dsh-asset-suite` | `packages/asset-suite` | 0.1.0 | bundle | — | — | 0.2.3-alpha.4 | — |
 | `@khorsheed/dsh-basic` | `packages/basic` | 0.1.2 | bundle | — | — | 0.2.3-alpha.4 | — |
 | `@khorsheed/dsh-bundle-local-agent` | `packages/bundle-local-agent` | 0.3.3 | bundle | — | — | 0.2.3-alpha.4 | — |
-| `@khorsheed/dsh-canvas` | `packages/canvas` | 0.6.0 | bundle | — | web | 0.2.3-alpha.4 | — |
+| `@khorsheed/dsh-canvas` | `packages/canvas` | 0.6.0 | bundle | — | web | 0.2.3-alpha.3 | — |
 | `@khorsheed/dsh-canvas-novel` | `packages/canvas-novel` | 0.1.0 | bundle | — | web | 0.2.3-alpha.4 | — |
 | `@khorsheed/dsh-capability-catalog` | `packages/capability-catalog` | 0.2.1 | bundle | — | web | 0.2.3-alpha.4 | eval |
 | `@khorsheed/dsh-capture` | `packages/capture` | 0.1.4 | bundle | — | web | 0.1.5-rc.1 | — |
@@ -30,7 +30,7 @@
 | `@khorsheed/dsh-client-session-title-edit` | `packages/client-session-title-edit` | 0.2.8 | bundle | — | web | 0.2.3-alpha.4 | eval |
 | `@khorsheed/dsh-client-ui-agent-nav` | `packages/client-ui-agent-nav` | 0.1.0 | composition | source-plane-library | — | 0.2.3-alpha.4 | — |
 | `@khorsheed/dsh-client-ui-content-preview` | `packages/client-ui-content-preview` | 0.1.1 | composition | source-plane-library | — | 0.2.3-alpha.4 | — |
-| `@khorsheed/dsh-client-ui-handwriting` | `packages/client-ui-handwriting` | 0.1.0 | composition | source-plane-library | — | 0.2.3-alpha.4 | — |
+| `@khorsheed/dsh-client-ui-handwriting` | `packages/client-ui-handwriting` | 0.1.0 | composition | source-plane-library | — | 0.2.3-alpha.3 | — |
 | `@khorsheed/dsh-client-ui-panel-kit` | `packages/client-ui-panel-kit` | 0.1.0 | composition | source-plane-library | — | 0.2.3-alpha.4 | — |
 | `@khorsheed/dsh-client-ui-voice-input` | `packages/client-ui-voice-input` | 0.1.0 | composition | source-plane-library | — | 0.2.3-alpha.4 | — |
 | `@khorsheed/dsh-collaboration` | `packages/collaboration` | 0.1.0 | bundle | — | web | 0.2.3-alpha.4 | — |
@@ -45,8 +45,8 @@
 | `@khorsheed/dsh-gamedev-suite` | `packages/gamedev-suite` | 0.1.3 | bundle | — | — | 0.2.3-alpha.4 | — |
 | `@khorsheed/dsh-inline-html-render` | `packages/inline-html-render` | 0.1.18 | bundle | — | web | 0.1.2-rc.1 | eval |
 | `@khorsheed/dsh-lab` | `packages/lab` | 0.2.0 | bundle | — | — | 0.2.0-rc.2 | — |
-| `@khorsheed/dsh-learning-suite` | `packages/learning-suite` | 0.1.2 | bundle | — | — | 0.2.3-alpha.4 | — |
-| `@khorsheed/dsh-library` | `packages/library` | 0.1.2 | bundle | — | web | 0.2.3-alpha.4 | — |
+| `@khorsheed/dsh-learning-suite` | `packages/learning-suite` | 0.1.2 | bundle | — | — | 0.2.3-alpha.3 | — |
+| `@khorsheed/dsh-library` | `packages/library` | 0.1.2 | bundle | — | web | 0.2.3-alpha.3 | — |
 | `@khorsheed/dsh-local-agent` | `packages/local-agent` | 0.2.3 | bundle | — | web | 0.2.3-alpha.4 | eval |
 | `@khorsheed/dsh-local-agent-claude-code` | `packages/local-agent-claude-code` | 0.2.3 | bundle | — | web | 0.2.3-alpha.4 | eval |
 | `@khorsheed/dsh-local-agent-codex` | `packages/local-agent-codex` | 0.2.3 | bundle | — | web | 0.2.3-alpha.4 | eval |

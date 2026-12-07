@@ -93,7 +93,7 @@
 
 ## Compatibility
 
-需要 DSH 0.2.3-alpha.4 或更新版本，已在 0.2.3-alpha.4 上验证。
+需要 DSH 0.2.3-alpha.3 或更新版本，已在 0.2.3-alpha.3 上验证。
 
 ## 变更记录
 
