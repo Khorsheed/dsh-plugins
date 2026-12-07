@@ -33,7 +33,7 @@ import type { LocalAgentUi } from '@khorsheed/dsh-local-agent/client'
  * name/cwd/instructions/model.
  */
 import { useEffect, useMemo, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
-import { Menu, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Menu, Modal, type MenuItem } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {
   MembersViewProps, RoomInviteOutcome, RoomInviteValues, RoomModelDirectory, RoomModelSelection, RoomMutationOutcome, RoomWorkspaceSource,
 } from './slots.ts'
@@ -531,51 +531,34 @@ export function InviteDialog({
         <div className={css.title}>{title}</div>
         <div className={css.body}>
           <div className={css.form}>
-            {mode === 'invite' && !!machines?.length && <label className={css.field}>
-              <span className={css.label}>{t('invite.machine')}</span>
-              <select className={css.select} value={machineId} onChange={e => { setMachineId(e.target.value); setCwd(machines.find(source => source.id === e.target.value)?.cwd ?? ''); setCliPreset(undefined); setProvider(''); setModel(''); setEffort('') }}>
-                <option value="">{t('invite.thisHost')}</option>
-                {machines.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
-              </select>
-            </label>}
+            {mode === 'invite' && !!machines?.length && <DialogMenu
+              label={t('invite.machine')}
+              value={machineId}
+              options={[{ id: '', label: t('invite.thisHost') }, ...machines.map(machine => ({ id: machine.id, label: machine.name }))]}
+              onChange={(next) => { setMachineId(next); setCwd(machines.find(source => source.id === next)?.cwd ?? ''); setCliPreset(undefined); setProvider(''); setModel(''); setEffort('') }}
+            />}
             {machine && !machine.canInvite && <div className={css.hint} role="status">{t('invite.remoteCatalogOnly')}</div>}
             {mode === 'invite' && (
               !localAgentAvailable ? (
                 <div className={css.hint} role="status">{t('invite.facadeMissing')}</div>
               ) : (
-                <label className={css.field}>
-                  <span className={css.label}>{t('invite.provider')}</span>
-                  <select
-                    className={css.select}
-                    value={chosen}
-                    onChange={event => { setProvider(event.target.value); setModel(''); setEffort('') }}
-                  >
-                    {localAgentAvailable && (providers ?? []).map(entry => (
-                      <option key={entry.provider} value={entry.provider} disabled={!entry.authenticated}>
-                        {entry.displayName}{entry.authenticated ? '' : t('invite.loggedOut')}
-                      </option>
-                    ))}
-                  </select>
+                <DialogMenu
+                  label={t('invite.provider')}
+                  value={chosen}
+                  options={(providers ?? []).map(entry => ({ id: entry.provider, label: `${entry.displayName}${entry.authenticated ? '' : t('invite.loggedOut')}`, disabled: !entry.authenticated }))}
+                  onChange={(next) => { setProvider(next); setModel(''); setEffort('') }}
+                >
                   {someLoggedOut && <span className={css.hint}>{t('invite.loginHint', { machine: machine?.name ?? t('invite.thisHost') })}</span>}
-                </label>
+                </DialogMenu>
               )
             )}
             {mode === 'invite' && presets !== undefined && presets.length > 0 && localAgentAvailable && (
-              <label className={css.field}>
-                <span className={css.label}>{t('invite.cliPreset')}</span>
-                <select
-                  className={css.select}
-                  aria-label={t('invite.cliPreset')}
-                  value={cliPreset}
-                  onChange={event => { setCliPreset(event.target.value) }}
-                >
-                  <option value="">{t('invite.cliPresetNone')}</option>
-                  {presets.map(entry => (
-                    <option key={entry.id} value={entry.id} disabled={entry.broken !== undefined} title={entry.broken ?? entry.description}>
-                      {entry.name ?? entry.id}
-                    </option>
-                  ))}
-                </select>
+              <DialogMenu
+                label={t('invite.cliPreset')}
+                value={cliPreset}
+                options={[{ id: '', label: t('invite.cliPresetNone') }, ...presets.map(entry => ({ id: entry.id, label: entry.name ?? entry.id, disabled: entry.broken !== undefined }))]}
+                onChange={setCliPreset}
+              >
                 <span className={css.hint}>
                   {(() => {
                     const picked = presets.find(entry => entry.id === cliPreset)
@@ -583,7 +566,7 @@ export function InviteDialog({
                     return [about, t('invite.cliPresetHint')].filter(Boolean).join(' · ')
                   })()}
                 </span>
-              </label>
+              </DialogMenu>
             )}
             {mode === 'edit' && <div className={css.editHead}>
               <MemberCard
@@ -804,6 +787,39 @@ export function InviteDialog({
 
 const noSubscribe = (): (() => void) => () => {}
 
+function DialogMenu({ label, value, options, onChange, children }: {
+  readonly label: string
+  readonly value: string
+  readonly options: readonly MenuItem[]
+  readonly onChange: (value: string) => void
+  readonly children?: ReactNode
+}): ReactNode {
+  const [open, setOpen] = useState(false)
+  return <label className={css.field}>
+    <span className={css.label}>{label}</span>
+    <Menu
+      className={css.menuAnchor}
+      open={open}
+      onClose={() => { setOpen(false) }}
+      onSelect={(next) => { onChange(next); setOpen(false) }}
+      items={options}
+      selectedId={value}
+      portal
+      align="start"
+      autoFocus
+      minWidthFromAnchor
+      maxVisibleRows={8}
+      anchor={(
+        <button type="button" role="combobox" className={`${css.menuTrigger} ${css.select}`} aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => { setOpen(!open) }}>
+          <span className={css.menuTriggerLabel}>{options.find(option => option.id === value)?.label ?? value}</span>
+          <IconChevronDownOutlineMedium className={css.menuTriggerChevron} />
+        </button>
+      )}
+    />
+    {children}
+  </label>
+}
+
 /** Same provider, model and effort. */
 function sameSelection(a: RoomModelSelection | null, b: RoomModelSelection | null): boolean {
   return a?.provider === b?.provider && a?.model === b?.model && (a?.reasoningEffort ?? '') === (b?.reasoningEffort ?? '')
@@ -825,6 +841,7 @@ function MainModelFields({ snapshot, value, onChange, disabled, classes, t }: {
   const key = (provider: string, model: string): string => `${provider}\u0000${model}`
   const model = value === null ? undefined : snapshot.groups.find(group => group.id === value.provider)?.models.find(entry => entry.id === value.model)
   const efforts = model?.reasoning?.efforts ?? []
+  const effortValue = value?.reasoningEffort ?? model?.reasoning?.defaultEffort
   const [modelOpen, setModelOpen] = useState(false)
   const [effortOpen, setEffortOpen] = useState(false)
   const modelItems = snapshot.groups.flatMap(group => [
@@ -872,7 +889,7 @@ function MainModelFields({ snapshot, value, onChange, disabled, classes, t }: {
           onClose={() => { setEffortOpen(false) }}
           onSelect={(effort) => { if (value !== null) onChange({ ...value, reasoningEffort: effort }); setEffortOpen(false) }}
           items={efforts.map(effort => ({ id: effort.id, label: effort.name }))}
-          selectedId={value?.reasoningEffort}
+          selectedId={effortValue}
           portal
           align="start"
           autoFocus
@@ -881,7 +898,7 @@ function MainModelFields({ snapshot, value, onChange, disabled, classes, t }: {
           anchor={(
             <button type="button" role="combobox" className={`${css.menuTrigger} ${classes.select ?? ''}`} disabled={disabled || efforts.length === 0 || value === null}
               aria-label={t('invite.mainEffort')} aria-haspopup="menu" aria-expanded={effortOpen} onClick={() => { setEffortOpen(!effortOpen) }}>
-              <span className={css.menuTriggerLabel}>{efforts.find(effort => effort.id === value?.reasoningEffort)?.name ?? t('invite.mainEffortNone')}</span>
+              <span className={css.menuTriggerLabel}>{efforts.find(effort => effort.id === effortValue)?.name ?? t('invite.mainEffortNone')}</span>
               <IconChevronDownOutlineMedium className={css.menuTriggerChevron} />
             </button>
           )}

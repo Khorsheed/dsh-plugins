@@ -20,7 +20,7 @@ Status: implemented
 
 Datasets、collaboration 和多宿主探针把模型与原生文件调用迁到 `models`、`desktopFiles`，授权字符串同步修改。Remote 分享测试使用官方 `offeredEndpoints` 提供器，既有查看者权限模型不因接口迁移改变。
 
-成员模型与推理强度控件统一使用宿主通用 Menu 的 Portal 弹层，覆盖外部 CLI、原生 DSH 和旧回退。各 provider 的模型目录、搜索、自定义模型输入和推理联动保留；这些字段不再使用原生 select 或自绘定位弹层。
+成员模型与推理强度控件统一使用宿主通用 Menu 的 Portal 弹层，覆盖外部 CLI、原生 DSH 和旧回退。邀请弹窗的 Provider、CLI 模式与成员来源也共用同一个按钮锚定组件，不再使用原生 select 或单独样式的选项列表。各 provider 的模型目录、搜索、自定义模型输入和推理联动保留；Codex 的自定义模型输入与 Kimi 的模型映射描述属于目录内容差异，不是两个菜单组件。原生模型没有显式强度覆盖时展示目录的 `defaultEffort`，用户选择后才写入覆盖值。输入框和菜单按钮使用宿主 layer-3 输入面与 level-4 边框，与日间弹窗背景保持区分。
 
 持久化 Zstandard 日志按真实帧区间读取，而不是从每个看似 magic 的后缀解压：Node 24.22 已支持拼接帧，把每次结果再拼接会重复事件。JSONL 包根没有独立的帧接口，剩余公开入口需求记入 S26。测试区分官方快照与业务读取还原，SystemPrompt 使用真实 projection registry 组合，工具 ID 使用品牌构造函数，PTC 返回 `output`。
 
@@ -73,6 +73,8 @@ Context Lens 不推测模型 token 用量。没有任何请求上报用量且官
 alpha.4 评审使用 `dsh-v0.2.3-alpha.4`（`da0d9842537f`），其安装与完整宿主构建通过。社区递归构建与全仓测试通过，覆盖真实 Session/成员生命周期、四个 provider 家族、Room 和官方 worktree 创建。脚本测试为 419 通过、2 个既有跳过。共享 Session 测试辅助模块通过独立严格 TypeScript 检查。离线迁移测试同时覆盖 JSONL 与拼接 Zstandard 帧，43 个可发布包的 tarball 均通过验证。仓库卫生与插件独立性检查通过。
 
 真实 DeepSeek 请求在 Context Lens 中显示实际用量与缓存命中。Kimi CLI 2.8.1 使用端点凭据完成 Room 邀请、@ 派活、中断、宿主重启和续接。成员直接续接此前因 `parent session … has no live agent` 失败，父会话恢复修复后成功。常驻 ACP 路径产生增量 Room 绘制，并由浏览器的接收/绘制诊断确认。实验室共享用户开关此前关闭了 live，验收时已明确开启；这是一项配置问题，不记为宿主缺陷。
+
+成员控件的后续修正已通过 Room 构建及全部 792 项测试，覆盖邀请菜单的共同行为、模型默认强度展示和显式强度覆盖的保存。Codex 目录元数据来自原生 `model/list`；系统 CLI 0.163.0 早于这个元数据契约，因此隔离验收实例使用本机已安装的 0.172.0 工具链，不修改用户的全局 CLI。
 
 未部署 3080、未发布 npm，也未验证多宿主联合运行。`basic` 镜像检查仍因迁移之外的既有源码/测试差异失败；peer 检查仍报告 `use-sync-external-store@1.2.0` 声明 React <=18，而实际安装的是 React 19。未为掩盖这些结果而同步镜像或改写无关依赖。
 

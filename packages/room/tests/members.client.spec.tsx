@@ -74,7 +74,7 @@ function modelInfo(over: Partial<LocalAgentModelInfo> = {}): LocalAgentModelInfo
 }
 
 /** A stubbed official per-session directory (the main-agent card's hint source). */
-function modelDirectory(): RoomModelDirectory {
+function modelDirectory(over: Partial<RoomModelDirectoryState> = {}): RoomModelDirectory {
   const store = createSnapshotStore<RoomModelDirectoryState>({
     current: { provider: 'p1', model: 'm1' },
     groups: [
@@ -82,6 +82,7 @@ function modelDirectory(): RoomModelDirectory {
     ],
     status: 'ready',
     error: null,
+    ...over,
   })
   return {
     store,
@@ -347,8 +348,9 @@ describe('MembersView', () => {
     fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     const dialog = await screen.findByRole('dialog')
     await waitFor(() => { expect(face.listProviders).toHaveBeenCalled() })
-    await screen.findByText('Kimi Code', { selector: 'option' })
-    const codex = screen.getByText(/Codex/, { selector: 'option' }) as HTMLOptionElement
+    await waitFor(() => { expect(screen.getByRole('combobox', { name: 'Provider' }).textContent).toBe('Kimi Code') })
+    fireEvent.click(screen.getByRole('combobox', { name: 'Provider' }))
+    const codex = screen.getByRole('menuitem', { name: /Codex/ }) as HTMLButtonElement
     expect(screen.queryByText('成员来源')).toBeNull()
     expect(codex.disabled).toBe(true)
     expect(dialog.textContent).toContain('置灰的 provider 凭据不可用')
@@ -383,11 +385,15 @@ describe('MembersView', () => {
     const { face } = await bench({ providers })
     fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     const source = await screen.findByLabelText('成员来源')
-    expect((source as HTMLSelectElement).value).toBe('')
-    fireEvent.change(source, { target: { value: 'peer' } })
-    await screen.findByText('Remote DSH', { selector: 'option' })
-    expect((screen.getByRole('option', { name: /Codex/ }) as HTMLOptionElement).disabled).toBe(true)
-    fireEvent.change(screen.getByRole('option', { name: '远端写作' }).closest('select')!, {target:{value:'writing'}})
+    expect(source.textContent).toContain('本机')
+    fireEvent.click(source)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Desk Mac' }))
+    fireEvent.click(screen.getByRole('combobox', { name: 'Provider' }))
+    await screen.findByRole('menuitem', { name: 'Remote DSH' })
+    expect((screen.getByRole('menuitem', { name: /Codex/ }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.keyDown(document, { key: 'Escape' })
+    fireEvent.click(screen.getByRole('combobox', { name: '模式' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '远端写作' }))
     const cwd = screen.getByRole('textbox', {name:'工作目录（可选）'}) as HTMLInputElement
     expect(cwd.value).toBe('/home/user/docs')
     fireEvent.change(cwd, { target: { value: '/home/user/other' } })
@@ -418,7 +424,8 @@ describe('MembersView', () => {
       }}>Target picker</button>,
     })
     fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
-    fireEvent.change(await screen.findByLabelText('成员来源'), { target: { value: 'peer' } })
+    fireEvent.click(await screen.findByLabelText('成员来源'))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Desk', exact: true }))
     fireEvent.click(await screen.findByRole('button', { name: 'Target picker' }))
     fireEvent.change(screen.getByRole('textbox', { name: '工作目录（可选）' }), { target: { value: '/home/user/project' } })
     fireEvent.change(screen.getByPlaceholderText('ada'), { target: { value: 'dora' } })
@@ -432,7 +439,7 @@ describe('MembersView', () => {
     const { face } = await bench()
     fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     const dialog = await screen.findByRole('dialog')
-    await screen.findByText('Kimi Code', { selector: 'option' })
+    await waitFor(() => { expect(screen.getByRole('combobox', { name: 'Provider' }).textContent).toBe('Kimi Code') })
     fireEvent.change(screen.getByPlaceholderText('ada'), { target: { value: 'dora' } })
     // The advanced drawer (folded on invite) holds the role instructions.
     fireEvent.change(dialog.querySelectorAll('textarea')[1]!, { target: { value: '前端' } })
@@ -446,7 +453,7 @@ describe('MembersView', () => {
     await bench()
     fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     const dialog = await screen.findByRole('dialog')
-    await screen.findByText('Kimi Code', { selector: 'option' })
+    await waitFor(() => { expect(screen.getByRole('combobox', { name: 'Provider' }).textContent).toBe('Kimi Code') })
     // Promoted: the 默认模型 label lives outside the folded advanced drawer.
     const details = dialog.querySelector('details') as HTMLDetailsElement
     expect(details.textContent).not.toContain('默认模型')
@@ -459,7 +466,7 @@ describe('MembersView', () => {
     const { face } = await bench({ modelSurface: modelInfo() })
     fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     const dialog = await screen.findByRole('dialog')
-    await screen.findByText('Kimi Code', { selector: 'option' })
+    await waitFor(() => { expect(screen.getByRole('combobox', { name: 'Provider' }).textContent).toBe('Kimi Code') })
     const modelInput = screen.getByLabelText('默认模型') as HTMLInputElement
     // The surface lands once the harnessModel read resolves, keyed by the
     // provider's roster harness name; a saved choice is carried into the invitation.
@@ -480,7 +487,7 @@ describe('MembersView', () => {
     const { face } = await bench({ modelSurface: modelInfo() })
     fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     await screen.findByRole('dialog')
-    await screen.findByText('Kimi Code', { selector: 'option' })
+    await waitFor(() => { expect(screen.getByRole('combobox', { name: 'Provider' }).textContent).toBe('Kimi Code') })
     await waitFor(() => { expect(face.modelSurface).toHaveBeenCalledWith('kimi') })
     fireEvent.click(screen.getByRole('button', { name: '选择模型' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'kimi-k2' }))
@@ -506,7 +513,7 @@ describe('MembersView', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     await screen.findByRole('dialog')
-    await screen.findByText('Kimi Code', { selector: 'option' })
+    await waitFor(() => { expect(screen.getByRole('combobox', { name: 'Provider' }).textContent).toBe('Kimi Code') })
     await waitFor(() => { expect(face.modelSurface).toHaveBeenCalledWith('kimi') })
     fireEvent.click(screen.getByRole('button', { name: 'stub-picker' }))
     fireEvent.change(screen.getByPlaceholderText('ada'), { target: { value: 'dora' } })
@@ -520,7 +527,7 @@ describe('MembersView', () => {
     const { face } = await bench({ modelSurface: modelInfo() })
     fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     await screen.findByRole('dialog')
-    await screen.findByText('Kimi Code', { selector: 'option' })
+    await waitFor(() => { expect(screen.getByRole('combobox', { name: 'Provider' }).textContent).toBe('Kimi Code') })
     await waitFor(() => { expect(face.modelSurface).toHaveBeenCalledWith('kimi') })
     fireEvent.click(screen.getByRole('button', { name: '选择模型' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'kimi-k1' }))
@@ -539,7 +546,7 @@ describe('MembersView', () => {
     const { face } = await bench({ modelSurface: undefined })
     fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     const dialog = await screen.findByRole('dialog')
-    await screen.findByText('Kimi Code', { selector: 'option' })
+    await waitFor(() => { expect(screen.getByRole('combobox', { name: 'Provider' }).textContent).toBe('Kimi Code') })
     const modelInput = screen.getByLabelText('默认模型') as HTMLInputElement
     await waitFor(() => { expect(face.modelSurface).toHaveBeenCalledWith('kimi') })
     expect(modelInput.placeholder).toBe('留空 = 跟随该 provider 的默认模型')
@@ -552,7 +559,7 @@ describe('MembersView', () => {
     face.invite.mockResolvedValue({ ok: false, message: '名字已被占用' })
     fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     const dialog = await screen.findByRole('dialog')
-    await screen.findByText('Kimi Code', { selector: 'option' })
+    await waitFor(() => { expect(screen.getByRole('combobox', { name: 'Provider' }).textContent).toBe('Kimi Code') })
     fireEvent.change(screen.getByPlaceholderText('ada'), { target: { value: 'ada' } })
     fireEvent.change(dialog.querySelectorAll('textarea')[1]!, { target: { value: '后端' } })
     fireEvent.click(screen.getByRole('button', { name: '邀请入队' }))
@@ -583,7 +590,7 @@ describe('MembersView', () => {
     const { face } = await bench()
     fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     await screen.findByRole('dialog')
-    await screen.findByText('Kimi Code', { selector: 'option' })
+    await waitFor(() => { expect(screen.getByRole('combobox', { name: 'Provider' }).textContent).toBe('Kimi Code') })
     fireEvent.change(screen.getByPlaceholderText('ada'), { target: { value: 'dora' } })
     fireEvent.click(screen.getByRole('button', { name: '邀请入队' }))
     await waitFor(() => {
@@ -598,13 +605,16 @@ describe('MembersView', () => {
     ] } })
     fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     await screen.findByRole('dialog')
-    await screen.findByText('Kimi Code', { selector: 'option' })
-    const mode = () => screen.getByRole('combobox', { name: '模式' }) as HTMLSelectElement
-    expect(mode().value).toBe('')
-    expect([...mode().options].map(option => option.textContent)).toEqual(['不带模式', '标准模式', '审查模式'])
+    await waitFor(() => { expect(screen.getByRole('combobox', { name: 'Provider' }).textContent).toBe('Kimi Code') })
+    fireEvent.click(screen.getByRole('combobox', { name: 'Provider' }))
     // Native dsh sub-members were retired: the provider list offers only CLIs.
-    expect([...(screen.getAllByRole('combobox')[0] as HTMLSelectElement).options].map(option => option.value)).not.toContain('__native__')
-    fireEvent.change(mode(), { target: { value: 'review' } })
+    expect(screen.getAllByRole('menuitem').map(option => option.textContent)).toEqual(['Kimi Code', 'Codex（凭据不可用）'])
+    fireEvent.keyDown(document, { key: 'Escape' })
+    const mode = () => screen.getByRole('combobox', { name: '模式' })
+    expect(mode().textContent).toContain('不带模式')
+    fireEvent.click(mode())
+    expect(screen.getAllByRole('menuitem').map(option => option.textContent)).toEqual(['不带模式', '标准模式', '审查模式'])
+    fireEvent.click(screen.getByRole('menuitem', { name: '审查模式' }))
     fireEvent.change(screen.getByPlaceholderText('ada'), { target: { value: 'rev' } })
     fireEvent.click(screen.getByRole('button', { name: '邀请入队' }))
     await waitFor(() => {
@@ -617,7 +627,7 @@ describe('MembersView', () => {
     face.browseDirectory.mockRejectedValue(new Error('no native capability'))
     fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     await screen.findByRole('dialog')
-    await screen.findByText('Kimi Code', { selector: 'option' })
+    await waitFor(() => { expect(screen.getByRole('combobox', { name: 'Provider' }).textContent).toBe('Kimi Code') })
     fireEvent.click(screen.getByRole('button', { name: '浏览…' }))
     await screen.findByText(/打不开选文件夹的窗口/)
   })
@@ -741,7 +751,7 @@ describe('MembersView', () => {
     await bench()
     fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
     const dialog = await screen.findByRole('dialog')
-    await screen.findByText('Kimi Code', { selector: 'option' })
+    await waitFor(() => { expect(screen.getByRole('combobox', { name: 'Provider' }).textContent).toBe('Kimi Code') })
     // Empty name: the placeholder identity, always idle, no action foot.
     const preview = dialog.querySelector('[data-member="新成员"]') as HTMLElement
     expect(preview).not.toBeNull()
@@ -914,6 +924,26 @@ describe('MembersView', () => {
     await waitFor(() => { expect(mainCard.textContent).toContain('原生 DSH · Model One') })
     // CLI members stay on their own memberModel surface (default: no hint).
     expect(cardOf('ada').textContent).not.toContain('Model One')
+  })
+
+  it('shows and saves the model default effort when no override was recorded', async () => {
+    const directory = modelDirectory({
+      groups: [{ id: 'p1', name: 'Provider One', models: [{
+        id: 'm1', name: 'Model One',
+        reasoning: { defaultEffort: 'off', efforts: [{ id: 'off', name: 'Off' }, { id: 'low', name: 'Low' }, { id: 'high', name: 'High' }, { id: 'max', name: 'Max' }] },
+      }] }],
+    })
+    const { face } = await bench({ modelDirectory: directory })
+    fireEvent.click(Array.from(cardOf('main').querySelectorAll('button')).find(b => b.textContent === '编辑')!)
+    const dialog = await screen.findByRole('dialog')
+    const effort = within(dialog).getByRole('combobox', { name: '推理强度' }) as HTMLButtonElement
+    expect(effort.textContent).toBe('Off')
+    expect(effort.disabled).toBe(false)
+    fireEvent.click(effort)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'High' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    await waitFor(() => { expect(directory.select).toHaveBeenCalledWith({ provider: 'p1', model: 'm1', reasoningEffort: 'high' }) })
+    expect(face.updateMember).not.toHaveBeenCalled()
   })
 
   it('the edit dialog leads with the member\'s card and shows provider and mode as fixed facts', async () => {
