@@ -946,6 +946,40 @@ describe('MembersView', () => {
     expect(face.updateMember).not.toHaveBeenCalled()
   })
 
+  it('searches native models across names, ids and provider groups', async () => {
+    const directory = modelDirectory({
+      current: { provider: 'deepseek', model: 'flash' },
+      groups: [
+        { id: 'deepseek', name: 'DeepSeek API', models: [{ id: 'flash', name: 'DeepSeek-V4.1-Flash' }, { id: 'pro', name: 'DeepSeek-V4-Pro' }] },
+        { id: 'other', name: 'Other API', models: [{ id: 'other-model', name: 'Other Model' }] },
+      ],
+    })
+    await bench({ modelDirectory: directory })
+    fireEvent.click(Array.from(cardOf('main').querySelectorAll('button')).find(b => b.textContent === '编辑')!)
+    const dialog = await screen.findByRole('dialog')
+    const model = within(dialog).getByRole('combobox', { name: '模型' })
+    fireEvent.click(model)
+    const search = screen.getByRole('searchbox', { name: '搜索模型名称或 ID' })
+    expect(screen.getAllByRole('menuitem')).toHaveLength(3)
+    fireEvent.change(search, { target: { value: 'flash' } })
+    expect(screen.getAllByRole('menuitem').map(option => option.textContent)).toEqual(['DeepSeek-V4.1-Flash'])
+    expect(screen.queryByText('Other API')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '清空搜索' }))
+    expect(screen.getAllByRole('menuitem')).toHaveLength(3)
+    expect(document.activeElement).toBe(search)
+    fireEvent.change(search, { target: { value: 'other api' } })
+    expect(screen.getAllByRole('menuitem').map(option => option.textContent)).toEqual(['Other Model'])
+    expect(screen.getByText('Other API')).not.toBeNull()
+    fireEvent.change(search, { target: { value: 'missing' } })
+    expect(screen.queryAllByRole('menuitem')).toHaveLength(0)
+    expect(screen.getByText('没有匹配的模型')).not.toBeNull()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.getByRole('dialog')).toBe(dialog)
+    fireEvent.click(model)
+    expect(screen.getAllByRole('menuitem')).toHaveLength(3)
+    expect(directory.select).not.toHaveBeenCalled()
+  })
+
   it('the edit dialog leads with the member\'s card and shows provider and mode as fixed facts', async () => {
     await bench({ providers: { ...PROVIDERS, presets: [{ id: 'dsh-video', name: '剪辑模式', isDefault: false }] } })
     fireEvent.click(Array.from(cardOf('ada').querySelectorAll('button')).find(b => b.textContent === '编辑')!)

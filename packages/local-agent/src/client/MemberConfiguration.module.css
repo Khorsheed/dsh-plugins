@@ -48,7 +48,6 @@
 .menuTrigger:disabled { cursor: default; opacity: .55; }
 .optionCopy { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .optionCopy small { color: var(--dsw-alias-label-secondary, #81858c); font-size: 12px; }
-.formCustom { padding: 4px; }
 @media (pointer: coarse) {
   .searchRow .search { min-height: 40px; }
   .searchRow .search input, .customModel input { font-size: 16px; }

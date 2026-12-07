@@ -154,9 +154,8 @@ describe('harness model picker', () => {
     expect(change).toHaveBeenLastCalledWith('small')
     expect(effortChange).toHaveBeenLastCalledWith('')
     toggleFormSelect(model)
-    fireEvent.change(screen.getByLabelText(zh['configuration.custom']), { target: { value: 'custom-outside-model' } })
-    fireEvent.click(screen.getByRole('button', { name: zh['configuration.customApply'] }))
-    expect(change).toHaveBeenLastCalledWith('custom-outside-model')
+    expect(screen.queryByLabelText(zh['configuration.custom'])).toBeNull()
+    expect(change).toHaveBeenLastCalledWith('small')
   })
 
   it('as form fields: resolves an aliased model for its effort options and selected row', async () => {

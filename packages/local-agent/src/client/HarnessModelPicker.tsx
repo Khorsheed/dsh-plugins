@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { LocalAgentModelDirectory } from '../types.ts'
 import { Menu } from '@deepseek-ai/dsh-client-ui-primitives'
-import { ModelConfigurationFields, ModelCustomInput, type ConfigurationTranslate } from './ModelConfigurationFields.tsx'
+import { ModelConfigurationFields, type ConfigurationTranslate } from './ModelConfigurationFields.tsx'
 import css from './MemberConfiguration.module.css'
 import { useConfigurationMenu } from './use-configuration-menu.ts'
 import { IconChevronDownOutlineMedium } from './icons.tsx'
@@ -90,7 +90,7 @@ interface FormOption {
   readonly description?: string | undefined
 }
 
-function FormSelect({ label, value, selectedValue = value, placeholder, options, disabled, onChange, classes, searchLabel, customInput = false, t }: {
+function FormSelect({ label, value, selectedValue = value, placeholder, options, disabled, onChange, classes, searchLabel, t }: {
   readonly label: string
   readonly value: string
   readonly selectedValue?: string | undefined
@@ -100,7 +100,6 @@ function FormSelect({ label, value, selectedValue = value, placeholder, options,
   readonly onChange: (value: string) => void
   readonly classes: NonNullable<HarnessModelPickerProps['fields']>
   readonly searchLabel?: string | undefined
-  readonly customInput?: boolean | undefined
   readonly t: ConfigurationTranslate
 }) {
   const [open, setOpen] = useState(false)
@@ -139,9 +138,7 @@ function FormSelect({ label, value, selectedValue = value, placeholder, options,
           <IconChevronDownOutlineMedium size={14} className={css.triggerChevron} />
         </button>
       )}
-    >
-      {customInput === true && <div className={css.formCustom}><ModelCustomInput onSelect={next => { onChange(next); setOpen(false); setQuery('') }} t={t} /></div>}
-    </Menu>
+    />
   </label>
 }
 
@@ -170,7 +167,7 @@ export function ModelFormFields({ directory, error, value, onChange, effort, dis
   }
   return <div className={classes.row}>
     <div className={css.formField}>
-      <FormSelect label={t('configuration.model')} value={currentEntry?.label ?? value} selectedValue={currentEntry?.value ?? value} placeholder={directory === undefined ? t('loading') : t('configuration.choose')} options={modelOptions} disabled={disabled || directory === undefined} onChange={pickModel} classes={classes} searchLabel={t('configuration.search')} customInput={directory?.customInput} t={t} />
+      <FormSelect label={t('configuration.model')} value={currentEntry?.label ?? value} selectedValue={currentEntry?.value ?? value} placeholder={directory === undefined ? t('loading') : t('configuration.choose')} options={modelOptions} disabled={disabled || directory === undefined} onChange={pickModel} classes={classes} searchLabel={t('configuration.search')} t={t} />
       {error !== undefined && <span className={css.formNotice} role="alert">{error}</span>}
     </div>
     {effort !== undefined && <div className={css.formField}>

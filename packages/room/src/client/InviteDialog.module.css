@@ -3,8 +3,8 @@
    (--dsw-alias-bg-mask-1), so nothing in the room composer or conversation
    moves; Esc / mask click close, Tab stays inside, focus returns to the
    trigger. `.card` is the Modal's dialog frame (class bumped with
-   [role='dialog'] over the primitive's own .dialog rule); `.sheet` scrolls
-   inside it. The visual language rides the official design tokens (ui-theme
+   [role='dialog'] over the primitive's own .dialog rule); `.sheet` keeps the
+   title and actions outside the scrolling body. The visual language rides the official design tokens (ui-theme
    design-platform.css, ui-primitives Modal/Button/FeedbackDialog): hierarchy
    comes from weight and spacing, the one filled action is the near-black
    button-primary-fill capsule, and the blue accent appears nowhere — dark
@@ -39,7 +39,7 @@
   flex-direction: column;
   gap: 20px;
   min-height: 0;
-  overflow-y: auto;
+  overflow: hidden;
   padding: 22px 24px;
 }
 
@@ -65,14 +65,9 @@
     padding: 18px 16px 0;
   }
 
-  /* The actions stay reachable while the long form scrolls under them. */
+  /* The fixed actions only need the phone's bottom safe area here. */
   .sheet > .buttons {
-    position: sticky;
-    bottom: 0;
-    margin-top: -8px;
-    padding: 12px 0 calc(12px + env(safe-area-inset-bottom, 0px));
-    border-top: 1px solid var(--dsw-alias-border-l1, rgba(127, 127, 127, 0.16));
-    background: var(--dsw-alias-bg-layer-1, #ffffff);
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
   }
 }
 
@@ -80,8 +75,11 @@
    Narrow viewports stack with the preview on top (column-reverse). */
 .body {
   display: flex;
+  flex: 1 1 auto;
   gap: 20px;
   min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .form {
@@ -568,8 +566,12 @@
 
 .buttons {
   display: flex;
+  flex: none;
   justify-content: flex-end;
   gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--dsw-alias-border-l1, rgba(127, 127, 127, 0.16));
+  background: var(--dsw-alias-bg-layer-1, #ffffff);
 }
 
 /* Footer actions follow the official Button (ui-primitives Button.module.css):

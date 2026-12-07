@@ -39,6 +39,12 @@ describe('InviteDialog styling', () => {
     expect(css).toContain('--room-control-fill: color-mix(in srgb, var(--dsw-alias-bg-layer-1, #ffffff) 96%, var(--dsw-alias-label-primary, #1f2329) 4%)')
   })
 
+  it('keeps the title and actions outside the independently scrolling form body', () => {
+    expect(css).toMatch(/\.sheet\s*\{[^}]*overflow:\s*hidden;/)
+    expect(css).toMatch(/\.body\s*\{[^}]*overflow-y:\s*auto;/)
+    expect(css).toMatch(/\.buttons\s*\{[^}]*flex:\s*none;/)
+  })
+
   it('the narrow layout is a bottom sheet docked to the viewport bottom', () => {
     expect(css).toMatch(/@media \(max-width: 560px\) \{[^@]*bottom: 0;[^@]*border-radius: 18px 18px 0 0/s)
   })

@@ -843,11 +843,18 @@ function MainModelFields({ snapshot, value, onChange, disabled, classes, t }: {
   const efforts = model?.reasoning?.efforts ?? []
   const effortValue = value?.reasoningEffort ?? model?.reasoning?.defaultEffort
   const [modelOpen, setModelOpen] = useState(false)
+  const [modelQuery, setModelQuery] = useState('')
   const [effortOpen, setEffortOpen] = useState(false)
-  const modelItems = snapshot.groups.flatMap(group => [
-    { type: 'label' as const, id: `provider:${group.id}`, text: group.name },
-    ...group.models.map(entry => ({ id: key(group.id, entry.id), label: entry.name })),
-  ])
+  const needle = modelQuery.trim().toLowerCase()
+  const modelItems = snapshot.groups.flatMap(group => {
+    const providerMatches = `${group.name} ${group.id}`.toLowerCase().includes(needle)
+    const models = group.models.filter(entry => providerMatches || `${entry.name} ${entry.id}`.toLowerCase().includes(needle))
+    if (models.length === 0) return []
+    return [
+      { type: 'label' as const, id: `provider:${group.id}`, text: group.name },
+      ...models.map(entry => ({ id: key(group.id, entry.id), label: entry.name })),
+    ]
+  })
   if (value !== null && model === undefined) modelItems.unshift({ id: key(value.provider, value.model), label: value.model })
   return (
     <div className={classes.row}>
@@ -856,7 +863,7 @@ function MainModelFields({ snapshot, value, onChange, disabled, classes, t }: {
         <Menu
           className={css.menuAnchor}
           open={modelOpen}
-          onClose={() => { setModelOpen(false) }}
+          onClose={() => { setModelOpen(false); setModelQuery('') }}
           onSelect={(nextValue) => {
             const [provider = '', id = ''] = nextValue.split('\u0000')
             const next = snapshot.groups.find(group => group.id === provider)?.models.find(entry => entry.id === id)
@@ -864,6 +871,7 @@ function MainModelFields({ snapshot, value, onChange, disabled, classes, t }: {
             const kept = value?.reasoningEffort !== undefined && next?.reasoning?.efforts.some(effort => effort.id === value.reasoningEffort) === true ? value.reasoningEffort : fallback
             onChange({ provider, model: id, ...kept === undefined ? {} : { reasoningEffort: kept } })
             setModelOpen(false)
+            setModelQuery('')
           }}
           items={modelItems}
           selectedId={value === null ? undefined : key(value.provider, value.model)}
@@ -872,9 +880,10 @@ function MainModelFields({ snapshot, value, onChange, disabled, classes, t }: {
           autoFocus
           minWidthFromAnchor
           maxVisibleRows={8}
+          search={{ label: t('invite.mainModelSearch'), value: modelQuery, onChange: setModelQuery, emptyMessage: t('invite.mainModelEmpty'), clearLabel: t('invite.clearSearch') }}
           anchor={(
             <button type="button" role="combobox" className={`${css.menuTrigger} ${classes.select ?? ''}`} disabled={disabled}
-              aria-label={t('invite.mainModel')} aria-haspopup="menu" aria-expanded={modelOpen} onClick={() => { setModelOpen(!modelOpen) }}>
+              aria-label={t('invite.mainModel')} aria-haspopup="menu" aria-expanded={modelOpen} onClick={() => { setModelOpen(!modelOpen); if (modelOpen) setModelQuery('') }}>
               <span className={css.menuTriggerLabel}>{model?.name ?? value?.model}</span>
               <IconChevronDownOutlineMedium className={css.menuTriggerChevron} />
             </button>
