@@ -34,7 +34,7 @@
 | `@khorsheed/dsh-client-ui-panel-kit` | `packages/client-ui-panel-kit` | 0.1.0 | composition | source-plane-library | — | 0.2.3-alpha.4 | — |
 | `@khorsheed/dsh-client-ui-voice-input` | `packages/client-ui-voice-input` | 0.1.0 | composition | source-plane-library | — | 0.2.3-alpha.4 | — |
 | `@khorsheed/dsh-collaboration` | `packages/collaboration` | 0.1.0 | bundle | — | web | 0.2.3-alpha.4 | — |
-| `@khorsheed/dsh-context-guard` | `packages/context-guard` | 0.2.8 | bundle | — | web | 0.2.3-alpha.4 | eval |
+| `@khorsheed/dsh-context-guard` | `packages/context-guard` | 0.2.8 | bundle | — | web | 0.1.2-rc.1 | eval |
 | `@khorsheed/dsh-context-lens` | `packages/context-lens` | 0.1.2 | bundle | — | web | 0.2.3-alpha.4 | — |
 | `@khorsheed/dsh-datasets` | `packages/datasets` | 0.2.0 | bundle | — | web | 0.2.3-alpha.4 | — |
 | `@khorsheed/dsh-dev-suite` | `packages/dev-suite` | 0.1.2 | bundle | — | — | 0.2.3-alpha.4 | — |

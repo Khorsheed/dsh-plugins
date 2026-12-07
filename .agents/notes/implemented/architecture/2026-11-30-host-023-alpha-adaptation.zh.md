@@ -90,7 +90,7 @@ alpha.4 评审使用 `dsh-v0.2.3-alpha.4`（`da0d9842537f`），其安装与完�
 
 隔离 alpha.4 浏览器验收确认了日间输入面的区分度、34px 菜单按钮和 14px 箭头。Provider、模式、Codex、Kimi 使用相同的宿主 Menu 几何与材质，表单菜单只保留目录搜索和选择，不再有临时模型 ID 输入。Kimi 保留模型映射说明。原生 DSH 也支持按模型名称/ID 搜索，清空后恢复分组目录。长邀请表单在桌面与 560px 视口下首屏即显示底部操作，滚动时保持固定。Codex 0.172.0 在端点不可达的回退中显示 GPT-6.2-Sol、默认 low 和 low/medium/high/xhigh/max/ultra 选项。原生 DeepSeek 显示当前 High，并提供 Off/Low/High/Max；草稿选择 Off 后取消，保存的 High 不变。真实历史消息编辑器展示内嵌输入面，取消后恢复原文且没有重发。浏览器控制台没有错误。
 
-标题编辑兼容审核把 `engines.dsh` 与 `compat.minHost` 恢复为 `0.1.2-rc.1`，与既有 README 一致，依赖范围同时支持 React 18 与 19。全部 62 项测试在 0.1.2 与 alpha.4 均通过，包括真实浏览器改名。验收在 scaffold 支持时直接注册包，在旧 scaffold 上使用依赖闭包锚点；locale 测试同时覆盖旧版 `settingsScope` 依赖。恢复声明来自这些实际运行结果，不是仅依据历史 README。
+标题编辑兼容审核把 `engines.dsh` 与 `compat.minHost` 恢复为 `0.1.2-rc.1`，与既有 README 一致，依赖范围同时支持 React 18 与 19。全部 62 项测试在 0.1.2 与 alpha.4 均通过，包括真实浏览器改名。验收在 scaffold 支持时直接注册包，在旧 scaffold 上使用依赖闭包锚点；locale 测试同时覆盖旧版 `settingsScope` 依赖。恢复声明来自这些实际运行结果，不是仅依据历史 README。Context Guard 同样恢复 `0.1.2-rc.1` 下限，52 项测试在两个宿主线均通过。
 
 未部署 3080、未发布 npm，也未验证多宿主联合运行。`basic` 镜像检查仍因迁移之外的既有源码/测试差异失败；peer 检查仍报告 `use-sync-external-store@1.2.0` 声明 React <=18，而实际安装的是 React 19。未为掩盖这些结果而同步镜像或改写无关依赖。
 
