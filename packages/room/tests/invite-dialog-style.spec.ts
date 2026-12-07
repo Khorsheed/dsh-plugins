@@ -34,8 +34,9 @@ describe('InviteDialog styling', () => {
     for (const selector of ['.input,\n.select,\n.textarea', '.modelField', '.menuTrigger']) {
       const rule = css.split('}').find(candidate => candidate.replace(/\/\*[\s\S]*?\*\//g, '').trim().startsWith(`${selector} {`))
       expect(rule).toContain('border: 0.5px solid var(--dsw-alias-border-l4')
-      expect(rule).toContain('background: var(--dsw-alias-bg-layer-3')
+      expect(rule).toContain('background: var(--room-control-fill')
     }
+    expect(css).toContain('--room-control-fill: color-mix(in srgb, var(--dsw-alias-bg-layer-1, #ffffff) 96%, var(--dsw-alias-label-primary, #1f2329) 4%)')
   })
 
   it('the narrow layout is a bottom sheet docked to the viewport bottom', () => {

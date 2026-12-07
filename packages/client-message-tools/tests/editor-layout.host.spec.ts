@@ -102,7 +102,7 @@ async function boot(): Promise<{ scaffold: TestScaffold; page: Page; sessionId: 
 }
 
 describe.skipIf(harness === undefined || !existsSync(join(harness, 'packages/experimental/deepseek-chat-import/package.json')))('message editor layout', () => {
-  it('matches the host composer metrics and keeps the current-model menu in the viewport', async () => {
+  it('keeps the host composer metrics, distinguishes the text field, and keeps the current-model menu in the viewport', async () => {
     const { scaffold, page, sessionId, errors } = await boot()
     const resolved = await scaffold.ctx.sessionController.resolveAgent(sessionId)
     if (!('agent' in resolved)) throw new Error(`imported session could not resume: ${JSON.stringify(resolved.error)}`)
@@ -145,6 +145,9 @@ describe.skipIf(harness === undefined || !existsSync(join(harness, 'packages/exp
         borderRadius: style.borderRadius,
         fontSize: style.fontSize,
         inputBorder: input ? getComputedStyle(input).border : null,
+        inputBackground: input ? getComputedStyle(input).backgroundColor : null,
+        inputRadius: input ? Number.parseFloat(getComputedStyle(input).borderRadius) : null,
+        inputWidth: input?.getBoundingClientRect().width,
         inputHeight: input?.getBoundingClientRect().height,
         inputFont: input ? getComputedStyle(input).fontSize : null,
       }
@@ -158,7 +161,10 @@ describe.skipIf(harness === undefined || !existsSync(join(harness, 'packages/exp
     expect(before.borderRadius).toBe(reference.borderRadius)
     expect(before.fontSize).toBe(reference.fontSize)
     expect(before.inputFont).toBe(messageFont)
-    expect(before.inputBorder).toMatch(/^0px/)
+    expect(before.inputBorder).not.toMatch(/^0px/)
+    expect(before.inputBackground).not.toBe(before.background)
+    expect(before.inputRadius).toBeGreaterThan(0)
+    expect(before.inputWidth).toBeCloseTo(before.editorWidth - 16, 1)
     expect(before.inputHeight).toBeGreaterThanOrEqual(36)
     expect(before.inputHeight).toBeLessThanOrEqual(40)
 

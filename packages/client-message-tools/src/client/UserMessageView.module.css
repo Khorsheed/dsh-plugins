@@ -149,8 +149,8 @@
   color: var(--dsw-alias-label-secondary, var(--dsw-alias-label-primary));
 }
 
-/* Inline editor: the host composer's single elevated card, with a borderless
-   text surface and one shared action row. Auto-grow is JS-driven, capped at
+/* Inline editor: the host composer's single elevated card, with an inset
+   text field and one shared action row. Auto-grow is JS-driven, capped at
    240px; longer text scrolls inside instead of pushing the row's anchor. */
 .editor {
   display: flex;
@@ -172,19 +172,25 @@
 .editorInput {
   display: block;
   box-sizing: border-box;
-  width: 100%;
+  width: calc(100% - 16px);
   min-height: 36px;
   max-height: 240px;
   overflow-y: auto;
-  padding: 4px 12px 0 14px;
-  border: 0;
-  border-radius: 0;
+  margin: 0 8px;
+  padding: 8px 10px;
+  border: 0.5px solid var(--dsw-alias-border-l2, transparent);
+  border-radius: var(--dsw-radius-md, 8px);
   outline: none;
   resize: none;
-  background: transparent;
+  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1, #ffffff) 96%, var(--dsw-alias-label-primary, #1f2329) 4%);
   color: inherit;
   caret-color: var(--dsw-alias-state-business-primary, currentColor);
   font: inherit;
+}
+
+.editorInput:focus-visible {
+  border-color: var(--dsw-alias-border-l4, transparent);
+  box-shadow: 0 0 0 1px var(--dsw-alias-border-l4, transparent);
 }
 
 .editorActions {

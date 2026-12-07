@@ -109,7 +109,7 @@ export class CodexModelCatalog {
     this.cache = new ModelDirectoryCache({
       load: (key, signal) => {
         const context = JSON.parse(key) as { homeDir: string; cwd: string }
-        return this.load(context.homeDir, context.cwd, signal)
+        return this.load(context.homeDir, context.cwd, signal, key)
       },
       ttlMs: deps.ttlMs ?? DEFAULT_CATALOG_TTL_MS,
       ...deps.now === undefined ? {} : { now: deps.now },
@@ -152,16 +152,17 @@ export class CodexModelCatalog {
    * - no credential resolved → empty with a "save a key first" reason;
    * - 401/403 → empty with the rejection (definitive — cached as data);
    * - another HTTP status → empty with it (the relay serves no model route);
-   * - a transport failure THROWS, so the cache keeps the last good list and
-   *   retries on schedule instead of blanking a momentarily-down endpoint
-   *   (the openproxy relay once 500'd and recovered — 2026-10-22).
+   * - a transport failure THROWS when a previous endpoint answer exists, so
+   *   the cache keeps the last good list and retries. On a cold cache, a
+   *   successful native probe supplies explicitly unconfirmed metadata;
+   *   without either answer it still THROWS and retries.
    *
    * The native probe's failure never fails the load: endpoint data alone is
    * complete (it warns once via the deps sink). The endpoint fetch gets a
    * 20s ceiling by default (mirrors claude's catalog timeout); the native
    * probe keeps its own tighter bound internally.
    */
-  private async load(homeDir: string, cwd: string, signal: AbortSignal): Promise<LocalAgentModelDirectoryData> {
+  private async load(homeDir: string, cwd: string, signal: AbortSignal, key: string): Promise<LocalAgentModelDirectoryData> {
     const endpoint = this.deps.endpoint === undefined
       ? undefined
       : await this.deps.endpoint(homeDir).catch(() => undefined)
@@ -177,7 +178,12 @@ export class CodexModelCatalog {
       }),
     ])
     if (result.kind === 'unreachable') {
-      // Not a verdict: the cache keeps the last good list and retries.
+      const previous = this.cache.read(key)
+      if (native !== undefined && previous.refreshedAt === undefined) {
+        return { ...native, complete: false, unsupported: true, reason: 'The endpoint is unreachable; showing native metadata only, without endpoint confirmation' }
+      }
+      // A previous endpoint answer outranks native-only discovery. Without
+      // either answer, the cache keeps its error state and retries.
       throw new Error(`endpoint unreachable: ${result.message}`)
     }
     if (result.kind === 'malformed') return unsupported('The endpoint answered but the model list did not parse (not /v1/models-shaped)')

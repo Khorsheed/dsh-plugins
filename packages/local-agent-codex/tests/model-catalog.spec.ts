@@ -6,7 +6,8 @@
  * `isDefault` slug). The native side is driven against a fake app-server (a
  * real node child speaking NDJSON JSON-RPC over stdio); the endpoint side is
  * an injected fetch. Also pinned: the failure folds (401/403/http/malformed
- * unsupported, unreachable keeps last good), the per-home TTL cache with one
+ * unsupported, unreachable keeps last good and exposes unconfirmed native
+ * metadata on a cold cache), the per-home TTL cache with one
  * shared in-flight probe, and native-failure demotion to a warn.
  */
 import { spawn } from 'node:child_process'
@@ -231,6 +232,22 @@ describe('codex model catalog: the endpoint is the vocabulary', () => {
     const empty = mount({ credential: { apiKey: 'sk-test' }, fetch: serving([]) })
     expect((await empty.catalog.refresh(empty.homeDir)).length).toBe(0)
     expect(empty.catalog.directory(empty.homeDir).reason).toContain('serves no models')
+  })
+
+  it('an unreachable endpoint on a cold cache keeps native efforts without claiming endpoint confirmation', async () => {
+    const m = mount({
+      credential: { apiKey: 'sk-test' },
+      fetch: (async () => { throw new Error('ECONNREFUSED') }),
+    })
+    expect((await m.catalog.refresh(m.homeDir)).length).toBeGreaterThan(0)
+    const directory = m.catalog.directory(m.homeDir)
+    expect(directory).toMatchObject({ status: 'unsupported', complete: false, defaultModel: 'gpt-5.6-sol' })
+    expect(directory.reason).toContain('unreachable')
+    expect(directory.reason).toContain('without endpoint confirmation')
+    expect(directory.entries.find(entry => entry.value === 'gpt-5.6-sol')).toMatchObject({
+      label: 'GPT-5.6-Sol',
+      reasoning: { default: 'high', options: [{ value: 'high', label: 'high', description: 'More reasoning' }] },
+    })
   })
 
   it('an unreachable endpoint keeps the last good list (the throw is not a verdict)', async () => {

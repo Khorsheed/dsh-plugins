@@ -332,6 +332,14 @@ describe('UserMessageView copy', () => {
 })
 
 describe('UserMessageView edit', () => {
+  it('gives the text field a distinct theme-aware surface and a neutral focus border', () => {
+    const stylesheet = readFileSync('src/client/UserMessageView.module.css', 'utf8')
+    const field = stylesheet.split('}').find(rule => rule.trim().startsWith('.editorInput {'))
+    expect(field).toContain('background: color-mix(in srgb, var(--dsw-alias-bg-layer-1, #ffffff) 96%, var(--dsw-alias-label-primary, #1f2329) 4%)')
+    expect(field).toContain('border: 0.5px solid var(--dsw-alias-border-l2')
+    expect(stylesheet).toMatch(/\.editorInput:focus-visible\s*\{[^}]*--dsw-alias-border-l4/)
+  })
+
   it('opens the editor backfilled with the original text and closes on cancel', () => {
     render(<UserMessageView {...props()} />)
     fireEvent.click(screen.getByRole('button', EDIT))

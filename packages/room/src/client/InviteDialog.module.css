@@ -8,7 +8,8 @@
    design-platform.css, ui-primitives Modal/Button/FeedbackDialog): hierarchy
    comes from weight and spacing, the one filled action is the near-black
    button-primary-fill capsule, and the blue accent appears nowhere — dark
-   theme follows the same aliases. Alias tokens with fallbacks. */
+   theme follows the same aliases. Alias tokens with fallbacks. Light layer 3
+   is the same white as layer 1, so controls use a 4% label-ink tint instead. */
 
 .card[role='dialog'] {
   width: 560px;
@@ -21,6 +22,7 @@
   border: 1px solid var(--dsw-alias-border-l1, rgba(127, 127, 127, 0.16));
   border-radius: 18px;
   background: var(--dsw-alias-bg-layer-1, #ffffff);
+  --room-control-fill: color-mix(in srgb, var(--dsw-alias-bg-layer-1, #ffffff) 96%, var(--dsw-alias-label-primary, #1f2329) 4%);
   box-shadow: var(--dsw-shadow-lv3, 0 12px 40px rgba(0, 0, 0, 0.24));
   /* Body-portaled now, but keep left alignment explicit: the dialog never
      inherits the members guide state's centered text. */
@@ -161,7 +163,7 @@
   font-size: 13px;
   line-height: 20px;
   color: var(--dsw-alias-label-primary, #1f2329);
-  background: var(--dsw-alias-bg-layer-3, #f7f8fa);
+  background: var(--room-control-fill, #f6f6f6);
   outline: none;
 }
 
@@ -206,7 +208,7 @@
   align-items: center;
   border: 0.5px solid var(--dsw-alias-border-l4, rgba(127, 127, 127, 0.4));
   border-radius: 8px;
-  background: var(--dsw-alias-bg-layer-3, #f7f8fa);
+  background: var(--room-control-fill, #f6f6f6);
 }
 
 .modelField:focus-within {
@@ -274,7 +276,7 @@
   padding: 6px 10px;
   border: 0.5px solid var(--dsw-alias-border-l4, rgba(127, 127, 127, 0.4));
   border-radius: 8px;
-  background: var(--dsw-alias-bg-layer-3, #f7f8fa);
+  background: var(--room-control-fill, #f6f6f6);
   color: var(--dsw-alias-label-primary, #1f2329);
   font: inherit;
   font-size: 13px;
