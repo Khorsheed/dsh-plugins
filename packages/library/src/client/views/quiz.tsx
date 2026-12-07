@@ -191,10 +191,16 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
     const prevent = (event: Event): void => { event.preventDefault() }
     const pointerDown = (event: PointerEvent): void => { if (event.pointerType === 'pen') clearSelection() }
     const touchMove = (event: TouchEvent): void => { if (event.touches.length > 1) event.preventDefault() }
+    const selectionWithin = (node: Node | null): boolean => {
+      if (node === null) return false
+      if (surface.contains(node)) return true
+      const element = node instanceof Element ? node : node.parentElement
+      return element !== null && element.closest('[data-sidebar-right-tab], [data-dockkit-tab-title]') !== null
+    }
     const selectionChange = (): void => {
       const selection = body.ownerDocument.defaultView?.getSelection()
       if (selection === null || selection === undefined || selection.isCollapsed) return
-      if (selection.anchorNode !== null && surface.contains(selection.anchorNode)) selection.removeAllRanges()
+      if (selectionWithin(selection.anchorNode) || selectionWithin(selection.focusNode)) selection.removeAllRanges()
     }
     surface.setAttribute('data-library-handwriting', 'true')
     clearSelection()

@@ -285,6 +285,29 @@ describe('HandwritingEditor', () => {
     expect((screen.getByRole('button', { name: '颜色槽 1' }) as HTMLElement).style.background).toBe('rgb(245, 245, 245)')
   })
 
+  it('adapts default ink to existing paper without recoloring history or custom colors', () => {
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false })))
+    const existing = { id: 'existing', tool: 'pen' as const, color: '#252a33', size: 3, points: [{ x: 20, y: 20, pressure: 0.7 }, { x: 60, y: 80, pressure: 0.7 }] }
+    const initial = { ...createHandwritingDocument({ paperColor: DARK_PAPER_COLOR }), strokes: [existing] }
+    const changes: Document[] = []
+    render(<HandwritingEditor document={initial} onChange={document => { changes.push(document) }} />)
+    expect((screen.getByRole('button', { name: '颜色槽 1' }) as HTMLElement).style.background).toBe('rgb(245, 245, 245)')
+    const svg = screen.getByRole('img', { name: '手写区域' }) as SVGSVGElement
+    Object.defineProperty(svg, 'getBoundingClientRect', { value: () => ({ left: 0, top: 0, width: 960, height: 600, right: 960, bottom: 600, x: 0, y: 0, toJSON: () => ({}) }) })
+    Object.defineProperty(svg, 'setPointerCapture', { value: () => undefined })
+    const draw = (pointerId: number): void => {
+      fireEvent.pointerDown(svg, { button: 0, pointerId, pointerType: 'pen', clientX: 10, clientY: 20 })
+      fireEvent.pointerMove(svg, { pointerId, pointerType: 'pen', clientX: 80, clientY: 100 })
+      fireEvent.pointerUp(svg, { pointerId, pointerType: 'pen', clientX: 80, clientY: 100 })
+    }
+    draw(1)
+    expect(changes.at(-1)?.strokes[0]?.color).toBe('#252a33')
+    expect(changes.at(-1)?.strokes[1]?.color).toBe('#f5f5f5')
+    fireEvent.click(screen.getByRole('button', { name: '颜色槽 2' }))
+    draw(2)
+    expect(changes.at(-1)?.strokes[2]?.color).toBe('#4263eb')
+  })
+
   it('applies the configured pressure sensitivity to stored points', () => {
     const changes: Document[] = []
     render(<HandwritingEditor document={createHandwritingDocument()} onChange={document => { changes.push(document) }} />)

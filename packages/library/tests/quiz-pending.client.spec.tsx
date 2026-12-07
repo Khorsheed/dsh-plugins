@@ -459,15 +459,29 @@ describe('QuizView handwriting answers', () => {
       getSelection.mockRestore()
     }
 
-    const selection = { anchorNode: sidebarTitle.firstChild, isCollapsed: false, removeAllRanges: vi.fn(() => { selection.isCollapsed = true }) }
+    const selection = { anchorNode: sidebarTitle.firstChild, focusNode: null as Node | null, isCollapsed: false, removeAllRanges: vi.fn(() => { selection.isCollapsed = true }) }
     const readSelection = vi.spyOn(window, 'getSelection').mockReturnValue(selection as unknown as Selection)
     try {
       fireEvent(document, new Event('selectionchange'))
       expect(selection.removeAllRanges).toHaveBeenCalledOnce()
       selection.anchorNode = document.body
+      selection.focusNode = sidebarTitle.firstChild
       selection.isCollapsed = false
       fireEvent(document, new Event('selectionchange'))
-      expect(selection.removeAllRanges).toHaveBeenCalledOnce()
+      expect(selection.removeAllRanges).toHaveBeenCalledTimes(2)
+      sidebarTitle.setAttribute('data-sidebar-right-tab', 'library')
+      document.body.appendChild(sidebarTitle)
+      selection.anchorNode = sidebarTitle.firstChild
+      selection.focusNode = null
+      selection.isCollapsed = false
+      fireEvent(document, new Event('selectionchange'))
+      expect(selection.removeAllRanges).toHaveBeenCalledTimes(3)
+      sidebar.appendChild(sidebarTitle)
+      selection.anchorNode = document.body
+      selection.focusNode = null
+      selection.isCollapsed = false
+      fireEvent(document, new Event('selectionchange'))
+      expect(selection.removeAllRanges).toHaveBeenCalledTimes(3)
     } finally {
       readSelection.mockRestore()
     }

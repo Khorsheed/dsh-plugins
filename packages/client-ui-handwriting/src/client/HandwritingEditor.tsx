@@ -96,12 +96,18 @@ function EraserPreview({ mode }: { mode: EraserMode }): ReactNode {
   )
 }
 
-function PenPreview({ settings, marker }: { settings: ToolSettings; marker: boolean }): ReactNode {
+function defaultInkForPaper(paperColor: string, color: string): string {
+  if (paperColor === DARK_PAPER_COLOR && color === '#252a33') return '#f5f5f5'
+  if (paperColor !== DARK_PAPER_COLOR && color === '#f5f5f5') return '#252a33'
+  return color
+}
+
+function PenPreview({ settings, marker, color }: { settings: ToolSettings; marker: boolean; color: string }): ReactNode {
   return (
     <svg className={css.penPreview} viewBox="0 0 224 64" aria-hidden="true">
       <path
         d="M12 36 C44 4 76 60 108 32 S172 8 212 32"
-        fill="none" stroke={settings.colors[settings.slot]} strokeOpacity={marker ? 0.3 : settings.penStyle === 'pencil' ? 0.68 : 0.94}
+        fill="none" stroke={color} strokeOpacity={marker ? 0.3 : settings.penStyle === 'pencil' ? 0.68 : 0.94}
         strokeWidth={Math.min(24, settings.size)} strokeLinecap="round"
       />
     </svg>
@@ -154,6 +160,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
   const [historyVersion, setHistoryVersion] = useState(0)
   const activeKind = tool === 'marker' ? 'marker' : 'pen'
   const active = settings[activeKind]
+  const activeColor = defaultInkForPaper(document.paperColor, active.colors[active.slot]!)
 
   useEffect(() => {
     if (tool !== 'eraser') previousTool.current = tool
@@ -425,7 +432,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     }
     livePointsRef.current = [point]
     const stroke: HandwritingStroke = {
-      id: nextHandwritingId('s'), tool, color: active.colors[active.slot]!, size: active.size,
+      id: nextHandwritingId('s'), tool, color: activeColor, size: active.size,
       penStyle: active.penStyle, points: livePointsRef.current,
     }
     liveRef.current = stroke
@@ -507,7 +514,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
 
   const colors = active.colors.map((color, index) => (
     <button
-      key={index} type="button" className={css.color} style={{ background: color }} data-active={active.slot === index || undefined}
+      key={index} type="button" className={css.color} style={{ background: active.slot === index ? activeColor : color }} data-active={active.slot === index || undefined}
       aria-label={`颜色槽 ${index + 1}`} aria-pressed={active.slot === index} disabled={props.readOnly}
       onClick={event => { chooseSlot(index, event.currentTarget) }} {...longPressHandlers('palette', index)}
     />
@@ -522,7 +529,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
         {(popover === 'pen' || popover === 'marker') && (
           <>
             <strong>{popover === 'pen' ? labels.pen : labels.marker}</strong>
-            <PenPreview settings={active} marker={popover === 'marker'} />
+            <PenPreview settings={active} marker={popover === 'marker'} color={activeColor} />
             {popover === 'pen' && <div className={css.choices}>{(['pen', 'pencil', 'ballpoint'] as const).map(value => <button key={value} type="button" data-active={active.penStyle === value || undefined} onClick={() => { currentSettings('pen', { penStyle: value }) }}>{PEN_STYLE_LABELS[value]}</button>)}</div>}
             <div className={css.settingRow}><span>{labels.nib}</span><b>{active.size} px</b></div>
             <div className={`${css.choices} ${css.nibChoices}`}>{NIB_PRESETS[activeKind]!.map(size => (
