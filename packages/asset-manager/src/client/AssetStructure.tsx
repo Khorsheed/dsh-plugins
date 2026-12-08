@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { assetIncludedPositions } from '../analysis.ts'
 import type { AssetAccountDraft, AssetAccountView, AssetDashboard, AssetDimension, AssetPositionDraft } from '../types.ts'
 import { IconChevronDownOutlineMedium, IconChevronRightOutlineMedium, IconClockOutlineMedium, IconEditOutlineMedium, Pill } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { AssetPanelProps } from './contract.ts'
@@ -53,16 +54,13 @@ function accountItem(view: AssetAccountView, group: string, id = 'account'): Str
 
 function positionItems(p: AssetPanelProps, view: AssetAccountView, dimension: AssetDimension): StructureItem[] {
   const account = view.latest
-  const positions = account.positions ?? []
+  const positions = assetIncludedPositions(account)
   if (positions.length === 0) {
     const group = dimension === 'class' ? account.assetClass ?? 'unknown' : dimension === 'currency' ? account.currencyExposure ?? account.valuationCurrency : dimension === 'institution' ? institutionOf(view) : dimension === 'market' ? account.market ?? 'unknown' : account.liquidity ?? 'unknown'
     return [accountItem(view, group)]
   }
-  const accountValue = accountBase(account)
-  let valuedPositions = 0
   const items = positions.map(position => {
     const base = positionBase(position)
-    if (base !== undefined) valuedPositions += base
     const group = dimension === 'class' ? position.assetClass ?? 'unknown' : dimension === 'currency' ? position.currencyExposure ?? position.currency ?? account.currencyExposure ?? account.valuationCurrency : dimension === 'institution' ? institutionOf(view) : dimension === 'market' ? position.market ?? account.market ?? 'unknown' : position.liquidity ?? account.liquidity ?? 'unknown'
     return {
       id: `${view.account.id}:${position.key}`,
@@ -74,25 +72,6 @@ function positionItems(p: AssetPanelProps, view: AssetAccountView, dimension: As
       baseText: baseText(base, position.currency ?? account.valuationCurrency),
     }
   })
-  if (accountValue !== undefined) {
-    const remainder = Math.max(0, accountValue - valuedPositions)
-    if (remainder > 0.009) {
-      const cash = account.cash !== undefined && Math.abs(account.cash - remainder) < 0.01
-      const group = dimension === 'class' ? cash ? 'cash' : 'unknown' : dimension === 'currency' ? account.currencyExposure ?? account.valuationCurrency : dimension === 'institution' ? institutionOf(view) : dimension === 'market' ? account.market ?? 'unknown' : account.liquidity ?? 'unknown'
-      const nativeRemainder = dimension === 'currency' && positions.every(position => position.value !== undefined && (position.currency ?? account.valuationCurrency) === account.valuationCurrency)
-        ? money(Math.max(0, account.totalValue - positions.reduce((sum, position) => sum + (position.value ?? 0), 0)), account.valuationCurrency)
-        : '原币待核实'
-      items.push({
-        id: `${view.account.id}:remainder`,
-        group,
-        account: view,
-        name: cash ? '账户现金' : '其他 / 待核实',
-        meta: `${account.name} · ${cash ? '现金余额' : '总额 − 已识别持仓'}`,
-        nativeText: nativeRemainder,
-        baseText: baseText(remainder, account.valuationCurrency),
-      })
-    }
-  }
   return items
 }
 
@@ -154,7 +133,7 @@ export function AssetStructure({ p, dashboard, initialDimension, initialGroup, o
           </div>)}</div>}
         </div>
       })}</div>
-      <div className={css.reviewHint}>{dimension === 'class' ? '按实际持仓与余额归类；同一账户可拆入不同类别，账户总额不重复计算。' : dimension === 'currency' ? '保留原币金额与人民币折算；每种币种的小计与明细使用同一汇率。' : dimension === 'institution' ? '机构视图展示完整账户；类别视图只展示账户中属于该类别的部分。' : '小计与展开明细来自同一账本，不重复添加账户和持仓。'}</div>
+      <div className={css.reviewHint}>{dimension === 'class' ? '按已纳入的截图账户与持仓归类；不以账户总额补算差额，汇率和行情仅用于换算。' : dimension === 'currency' ? '保留原币金额与人民币折算；每种币种的小计与明细使用同一汇率。' : dimension === 'institution' ? '机构视图展示完整账户；类别视图只展示账户中属于该类别的部分。' : '小计与展开明细来自同一账本，不重复添加账户和持仓。'}</div>
     </section>
   </>
 }

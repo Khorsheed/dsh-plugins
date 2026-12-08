@@ -106,10 +106,10 @@ export class AssetRemoteService extends TypertRemoteService<AssetRemoteConfig> {
   resolveDraft(request: { id: string; keys: readonly string[] }): Promise<AssetOutcome<{ draft: AssetImportDraft }>> { return this.core.resolveDraft(request) }
 
   @Remote('updateDraftAccount')
-  updateDraftAccount(request: { id: string; key: string; patch: Partial<Pick<AssetAccountDraft, 'accountId' | 'totalValue' | 'valueInBase' | 'valuationCurrency' | 'assetClass' | 'currencyExposure' | 'institution' | 'needsReview' | 'unitUnknown'>> }): Promise<AssetOutcome<{ draft: AssetImportDraft }>> { return this.core.updateDraftAccount(request) }
+  updateDraftAccount(request: { id: string; key: string; patch: Partial<Pick<AssetAccountDraft, 'accountId' | 'totalValue' | 'valueInBase' | 'valuationCurrency' | 'assetClass' | 'currencyExposure' | 'institution' | 'needsReview' | 'unitUnknown' | 'includedInTotal' | 'ignoreReason'>> }): Promise<AssetOutcome<{ draft: AssetImportDraft }>> { return this.core.updateDraftAccount(request) }
 
   @Remote('updateDraftPosition')
-  updateDraftPosition(request: { id: string; accountKey: string; positionKey: string; patch: Partial<Pick<NonNullable<AssetAccountDraft['positions']>[number], 'assetClass' | 'currencyExposure' | 'market' | 'liquidity' | 'needsReview' | 'code' | 'instrumentKey' | 'exchange' | 'quantity' | 'currency' | 'valuationMode' | 'value' | 'valueInBase'>> }): Promise<AssetOutcome<{ draft: AssetImportDraft }>> { return this.core.updateDraftPosition(request) }
+  updateDraftPosition(request: { id: string; accountKey: string; positionKey: string; patch: Partial<Pick<NonNullable<AssetAccountDraft['positions']>[number], 'assetClass' | 'currencyExposure' | 'market' | 'liquidity' | 'needsReview' | 'code' | 'instrumentKey' | 'exchange' | 'quantity' | 'currency' | 'valuationMode' | 'value' | 'valueInBase' | 'includedInTotal' | 'ignoreReason'>> }): Promise<AssetOutcome<{ draft: AssetImportDraft }>> { return this.core.updateDraftPosition(request) }
 
   @Remote('updateDraftCashflow')
   updateDraftCashflow(request: { id: string; cashflow: AssetCashflow }): Promise<AssetOutcome<{ draft: AssetImportDraft }>> { return this.core.updateDraftCashflow(request) }

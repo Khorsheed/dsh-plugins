@@ -1,6 +1,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { credentialRef, type CredentialProvider } from '@deepseek-ai/dsh-credentials'
 import type { AssetStore } from './store.ts'
+import { assetIncludedPositions } from './analysis.ts'
 import type { AssetAccountView, AssetFxRate, AssetQuote, AssetQuoteFailure, AssetQuoteProviderStatus, AssetQuoteSettingsView } from './types.ts'
 
 export const DEFAULT_STOCK_KEY_REF = 'ASSET_MANAGER_ALPHA_VANTAGE_API_KEY'
@@ -65,7 +66,7 @@ function dueOnWeekday(now: Date, lastRun: string | undefined, timeZone: string, 
 
 function instrumentsOf(accounts: readonly AssetAccountView[]): Instrument[] {
   const instruments = new Map<string, Instrument>()
-  for (const account of accounts) for (const position of account.latest.positions ?? []) {
+  for (const account of accounts) for (const position of assetIncludedPositions(account.latest)) {
     if (position.valuationMode !== 'market') continue
     const key = (position.instrumentKey ?? position.code)?.trim()
     const currency = (position.currency ?? account.latest.valuationCurrency).toUpperCase()
@@ -82,7 +83,7 @@ function currenciesOf(accounts: readonly AssetAccountView[]): Set<string> {
   const currencies = new Set<string>()
   for (const account of accounts) {
     if (account.latest.valuationCurrency !== 'CNY') currencies.add(account.latest.valuationCurrency)
-    for (const position of account.latest.positions ?? []) {
+    for (const position of assetIncludedPositions(account.latest)) {
       const currency = position.currency ?? account.latest.valuationCurrency
       if (currency !== 'CNY') currencies.add(currency)
     }

@@ -11,6 +11,7 @@ const account: AssetAccountView = {
     positions: [
       { key: 'cny', name: '朝朝盈2号', valueInBase: 1000, currency: 'CNY', assetClass: 'unknown' },
       { key: 'usd', name: '美元日日开', valueInBase: 650, currency: 'USD', assetClass: 'unknown' },
+      { key: 'missing', name: '无金额持仓', currency: 'GBP', includedInTotal: false, ignoreReason: 'missing-amount' },
     ],
   },
   snapshotId: 'snapshot-1', asOf: '2026-12-08', revision: 'revision-1',
@@ -33,5 +34,8 @@ describe('asset structure amounts', () => {
     expect(html).toContain('美元日日开')
     expect(html).toContain('≈ ¥650.00')
     expect(html).not.toContain('USD 650.00')
+    expect(html).not.toContain('无金额持仓')
+    expect(html).not.toContain('其他 / 待核实')
+    expect(html).not.toContain('原币待核实')
   })
 })

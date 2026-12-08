@@ -11,6 +11,7 @@ export interface AssetAttachmentRef {
 }
 
 export type AssetEntryKind = 'account' | 'position' | 'summary'
+export type AssetIgnoreReason = 'missing-amount' | 'zero-amount' | 'small-amount' | 'manual'
 
 export interface AssetClassification {
   readonly classificationConfidence?: 'high' | 'medium' | 'low' | undefined
@@ -56,6 +57,8 @@ export interface AssetPositionDraft extends AssetClassification {
   readonly liquidity?: Liquidity | undefined
   readonly holdingProfit?: number | undefined
   readonly needsReview?: boolean | undefined
+  readonly includedInTotal?: boolean | undefined
+  readonly ignoreReason?: AssetIgnoreReason | undefined
   readonly note?: string | undefined
   readonly fxConversion?: AssetFxConversion | undefined
 }
@@ -68,6 +71,8 @@ export interface AssetAccountDraft extends AssetClassification {
   readonly parentAccountId?: string | undefined
   readonly entryKind?: AssetEntryKind | undefined
   readonly includedInTotal?: boolean | undefined
+  readonly ignoreReason?: AssetIgnoreReason | undefined
+  readonly amountMissing?: boolean | undefined
   readonly name: string
   readonly accountHint?: string | undefined
   readonly institution?: string | undefined

@@ -38,8 +38,8 @@ export interface AssetPanelInjected {
   applyDraftFx: (id: string) => Answer<AssetOutcome<{ draft: AssetImportDraft; conversions: AssetDraftFxConversion[] }>>
   listOpenDrafts: (sessionId?: string) => Answer<{ drafts: AssetImportDraft[] }>
   resolveDraft: (id: string, keys: readonly string[]) => Answer<AssetOutcome<{ draft: AssetImportDraft }>>
-  updateDraftAccount: (id: string, key: string, patch: Partial<Pick<AssetAccountDraft, 'accountId' | 'totalValue' | 'valueInBase' | 'valuationCurrency' | 'assetClass' | 'currencyExposure' | 'institution' | 'needsReview' | 'unitUnknown'>>) => Answer<AssetOutcome<{ draft: AssetImportDraft }>>
-  updateDraftPosition: (id: string, accountKey: string, positionKey: string, patch: Partial<Pick<NonNullable<AssetAccountDraft['positions']>[number], 'assetClass' | 'currencyExposure' | 'market' | 'liquidity' | 'needsReview' | 'code' | 'instrumentKey' | 'exchange' | 'quantity' | 'currency' | 'valuationMode' | 'value' | 'valueInBase'>>) => Answer<AssetOutcome<{ draft: AssetImportDraft }>>
+  updateDraftAccount: (id: string, key: string, patch: Partial<Pick<AssetAccountDraft, 'accountId' | 'totalValue' | 'valueInBase' | 'valuationCurrency' | 'assetClass' | 'currencyExposure' | 'institution' | 'needsReview' | 'unitUnknown' | 'includedInTotal' | 'ignoreReason'>>) => Answer<AssetOutcome<{ draft: AssetImportDraft }>>
+  updateDraftPosition: (id: string, accountKey: string, positionKey: string, patch: Partial<Pick<NonNullable<AssetAccountDraft['positions']>[number], 'assetClass' | 'currencyExposure' | 'market' | 'liquidity' | 'needsReview' | 'code' | 'instrumentKey' | 'exchange' | 'quantity' | 'currency' | 'valuationMode' | 'value' | 'valueInBase' | 'includedInTotal' | 'ignoreReason'>>) => Answer<AssetOutcome<{ draft: AssetImportDraft }>>
   updateDraftCashflow: (id: string, cashflow: AssetCashflow) => Answer<AssetOutcome<{ draft: AssetImportDraft }>>
   confirmDraft: (id: string) => Answer<AssetOutcome<{ snapshot: AssetSnapshot }>>
   discardDraft: (id: string) => Answer<AssetOutcome<{ id: string }>>

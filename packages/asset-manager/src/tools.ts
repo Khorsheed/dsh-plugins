@@ -96,7 +96,7 @@ function accountsOf(value: unknown, attachments: Awaited<ReturnType<AssetImageRe
     const name = text(item.name)
     const totalValue = numeric(item.totalValue)
     const valuationCurrency = text(item.valuationCurrency)?.toUpperCase() ?? 'CNY'
-    if (name === undefined || totalValue === undefined || totalValue < 0) throw new Error(`accounts[${index}] needs name and a non-negative numeric totalValue (base units, never 万)`)
+    if (name === undefined || (totalValue !== undefined && totalValue < 0)) throw new Error(`accounts[${index}] needs name and an optional non-negative numeric totalValue (base units, never 万)`)
     requirePreselectedClass(item, `accounts[${index}]`)
     const indexes = Array.isArray(item.attachmentIndexes) ? item.attachmentIndexes.filter(index => typeof index === 'number') : []
     const sourceAttachments = indexes.map(index => attachments[index]).filter(ref => ref !== undefined)
@@ -106,12 +106,13 @@ function accountsOf(value: unknown, attachments: Awaited<ReturnType<AssetImageRe
       ...(text(item.portfolioId) === undefined ? {} : { portfolioId: text(item.portfolioId) }),
       ...(text(item.parentKey) === undefined ? {} : { parentKey: text(item.parentKey) }),
       entryKind: (item.entryKind === 'summary' ? 'summary' : item.entryKind === 'position' ? 'position' : 'account') as 'account' | 'position' | 'summary',
-      includedInTotal: item.includedInTotal !== false,
+      ...(item.includedInTotal === false ? { includedInTotal: false } : {}),
       name,
       ...(text(item.accountHint) === undefined ? {} : { accountHint: text(item.accountHint) }),
       ...(text(item.institution) === undefined ? {} : { institution: text(item.institution) }),
-      totalValue,
+      totalValue: totalValue ?? 0,
       valuationCurrency,
+      ...(totalValue === undefined ? { amountMissing: true } : {}),
       ...(numeric(item.valueInBase) === undefined ? {} : { valueInBase: numeric(item.valueInBase) }),
       ...(numeric(item.cash) === undefined ? {} : { cash: numeric(item.cash) }),
       ...(assetClass(item.assetClass) === undefined ? {} : { assetClass: assetClass(item.assetClass) }),
@@ -121,7 +122,7 @@ function accountsOf(value: unknown, attachments: Awaited<ReturnType<AssetImageRe
       ...(positionsOf(item.positions) === undefined ? {} : { positions: positionsOf(item.positions) }),
       ...(sourceAttachments.length === 0 ? {} : { sourceAttachments }),
       ...classificationOf(item),
-      needsReview: item.needsReview === true,
+      needsReview: item.needsReview === true || totalValue === undefined,
       unitUnknown: item.unitUnknown === true,
     }
   })
@@ -217,7 +218,7 @@ export function assetToolDefinitions(service: AssetService, images: AssetImageRe
       parameters: {
         draftId: { type: 'string', description: 'Full existing open draft id; omit for a new import.' },
         asOf: { type: 'string', required: true, description: 'Snapshot date ISO YYYY-MM-DD, from the screenshot or user.' },
-        accounts: { type: 'array', required: true, items: { type: 'object', additionalProperties: true }, description: 'Account trees: name, totalValue (base units, never 万), valuationCurrency (default CNY), optional positions. Totals include positions; aggregates use entryKind=summary,parentKey,includedInTotal=false. institution is the actual holder or omitted; accountId is known, accountHint masked. Preselect concrete assetClass on any reasonable basis, even at low confidence; unknown only with no basis, not just missing holdings/allocations. Add currencyExposure/market/liquidity, classificationReason/Source/Confidence and riskRating/Basis when supported; tentative matches need needsReview. Visible native position amounts require value+currency; CNY positions also set equal valueInBase, never base-only. Keep native/base separate for FX. Traded securities use verified instrumentKey,exchange,quantity,valuationMode=market; screenshot-only balances use balance, never derive quantity from price. attachmentIndexes is zero-based for the LATEST image message; earlier images stay linked on revision.' },
+        accounts: { type: 'array', required: true, items: { type: 'object', additionalProperties: true }, description: 'Account trees: name, totalValue when known (base units, never 万), valuationCurrency (default CNY), optional positions. Totals include positions; aggregates use entryKind=summary,parentKey,includedInTotal=false. institution is the actual holder or omitted; accountId known, accountHint masked. Preselect concrete assetClass on any reasonable basis, even at low confidence; unknown only with no basis, not just missing holdings/allocations. Add currencyExposure/market/liquidity, classificationReason/Source/Confidence and riskRating/Basis when supported; tentative matches need needsReview. Visible native amounts require value+currency; CNY also sets equal valueInBase, never base-only. Keep native/base separate for FX. Missing/zero/<1 CNY entries are suggested ignored but restorable. Traded securities use verified instrumentKey,exchange,quantity,valuationMode=market; screenshot balances use balance, never derive quantity from price. attachmentIndexes is zero-based for LATEST images; earlier images stay linked on revision.' },
         attachmentIds: { type: 'array', items: { type: 'string' }, description: 'Optional image ids; omit for the latest image message.' },
         cashflow: { type: 'object', additionalProperties: true, description: '{kind: none|net|unknown, amount, portfolioId?}; unknown when unstated.' },
       },
@@ -241,9 +242,10 @@ export function assetToolDefinitions(service: AssetService, images: AssetImageRe
         }
         const warnings = assetDraftWarnings(result.draft).filter(warning => !warning.resolved)
         const sourceCount = new Set(result.draft.accounts.flatMap(account => account.sourceAttachments ?? []).map(ref => ref.attachmentId.replace(/^sha256:/, ''))).size
-        const accountCount = result.draft.accounts.filter(account => account.entryKind !== 'summary').length
-        const summaryCount = result.draft.accounts.length - accountCount
-        return `已生成资产盘点草稿 ${result.draft.id}：${accountCount} 个账户${summaryCount === 0 ? '' : `、${summaryCount} 个汇总项`}、${sourceCount} 张来源截图，${warnings.length} 项待核对。正式资产尚未修改，请在资产管理面板核对，或使用「全部接受并保存」按当前结果入账。\n${assetDestinationLine({ id: `asset:draft:${result.draft.id}:${result.draft.updatedAt}`, params: { view: 'draft', draftId: result.draft.id }, label: '本次资产盘点', card: { status: warnings.length === 0 ? '可以确认入账' : `${warnings.length} 项待核对，可一键保存`, awaiting: true, door: '查看并确认 →' } })}`
+        const accountCount = result.draft.accounts.filter(account => account.entryKind !== 'summary' && account.includedInTotal !== false).length
+        const summaryCount = result.draft.accounts.filter(account => account.entryKind === 'summary').length
+        const ignoredCount = result.draft.accounts.reduce((sum, account) => sum + (account.entryKind !== 'summary' && account.includedInTotal === false ? 1 : 0) + (account.positions ?? []).filter(position => position.includedInTotal === false).length, 0)
+        return `已生成资产盘点草稿 ${result.draft.id}：${accountCount} 个账户${summaryCount === 0 ? '' : `、${summaryCount} 个汇总项`}${ignoredCount === 0 ? '' : `、${ignoredCount} 项建议忽略`}、${sourceCount} 张来源截图，${warnings.length} 项待核对。正式资产尚未修改，请在资产管理面板核对，或使用「全部接受并保存」按当前结果入账。\n${assetDestinationLine({ id: `asset:draft:${result.draft.id}:${result.draft.updatedAt}`, params: { view: 'draft', draftId: result.draft.id }, label: '本次资产盘点', card: { status: warnings.length === 0 ? '可以确认入账' : `${warnings.length} 项待核对，可一键保存`, awaiting: true, door: '查看并确认 →' } })}`
       },
     }),
     defineTool({

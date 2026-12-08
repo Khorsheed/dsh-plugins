@@ -17,9 +17,17 @@ import { applyAssetOperationEvents } from './operations.ts'
 export function assetDraftWarnings(draft: AssetImportDraft) {
   const warnings: { key: string; kind: 'amount' | 'unit' | 'classification' | 'instrument'; label: string; resolved: boolean }[] = []
   for (const account of draft.accounts) {
+    if (account.includedInTotal === false) continue
     if (account.needsReview === true) warnings.push({ key: `account:${account.key}:amount`, kind: 'amount', label: `${account.name}的金额`, resolved: draft.resolved.includes(`account:${account.key}:amount`) })
     if (account.unitUnknown === true) warnings.push({ key: `account:${account.key}:unit`, kind: 'unit', label: `${account.name}的币种或折算口径`, resolved: draft.resolved.includes(`account:${account.key}:unit`) })
     for (const position of account.positions ?? []) {
+      if (position.includedInTotal === false) continue
+      const instrumentKey = position.instrumentKey ?? position.code
+      const marketValued = position.valuationMode === 'market' && instrumentKey !== undefined && instrumentKey.trim() !== '' && position.quantity !== undefined && Number.isFinite(position.quantity) && position.quantity >= 0
+      if (!marketValued && position.value === undefined && position.valueInBase === undefined) {
+        const key = `position:${position.key}:amount`
+        warnings.push({ key, kind: 'amount', label: `${position.name}的金额`, resolved: draft.resolved.includes(key) })
+      }
       if (position.needsReview === true) {
         const key = `position:${position.key}:classification`
         warnings.push({ key, kind: 'classification', label: `${position.name}的资产类别`, resolved: draft.resolved.includes(key) })
@@ -53,6 +61,7 @@ export function assetDraftSummary(accounts: readonly AssetAccountDraft[]) {
     currencies.add(account.valuationCurrency)
     if (account.currencyExposure !== undefined) currencies.add(account.currencyExposure)
     for (const position of account.positions ?? []) {
+      if (position.includedInTotal === false) continue
       if (position.currency !== undefined) currencies.add(position.currency)
       if (position.currencyExposure !== undefined) currencies.add(position.currencyExposure)
     }
@@ -63,18 +72,24 @@ export function assetDraftSummary(accounts: readonly AssetAccountDraft[]) {
     grouped.set(institution, group)
   }
   const institutions = [...grouped.values()].map(group => ({ ...group, native: [...group.native.entries()].map(([currency, value]) => ({ currency, value })), percent: totalValue === 0 ? 0 : group.value / totalValue * 100 })).sort((a, b) => b.value - a.value)
-  const readyAccounts = included.filter(account => account.needsReview !== true && account.unitUnknown !== true && (account.positions ?? []).every(position => position.needsReview !== true)).length
+  const readyAccounts = included.filter(account => account.needsReview !== true && account.unitUnknown !== true && (account.positions ?? []).every(position => position.includedInTotal === false || position.needsReview !== true)).length
   return {
     totalValue,
     unconvertedAccounts: included.length - valued.length,
     shares,
     accountCount: included.length,
-    summaryCount: accounts.length - included.length,
-    positionCount: included.reduce((sum, account) => sum + (account.positions?.length ?? 0), 0),
+    summaryCount: accounts.filter(account => account.entryKind === 'summary').length,
+    ignoredAccountCount: accounts.filter(account => account.entryKind !== 'summary' && account.includedInTotal === false).length,
+    ignoredPositionCount: accounts.reduce((sum, account) => sum + (account.positions ?? []).filter(position => position.includedInTotal === false).length, 0),
+    positionCount: included.reduce((sum, account) => sum + assetIncludedPositions(account).length, 0),
     currencies: [...currencies],
     readyAccounts,
     institutions,
   }
+}
+
+export function assetIncludedPositions(account: AssetAccountDraft): readonly NonNullable<AssetAccountDraft['positions']>[number][] {
+  return (account.positions ?? []).filter(position => position.includedInTotal !== false)
 }
 
 export function assetPositionNativeValue(position: NonNullable<AssetSnapshotAccount['positions']>[number], accountCurrency: string): number | undefined {
@@ -83,6 +98,7 @@ export function assetPositionNativeValue(position: NonNullable<AssetSnapshotAcco
 }
 
 export function assetPositionBaseValue(position: NonNullable<AssetSnapshotAccount['positions']>[number]): number | undefined {
+  if (position.includedInTotal === false) return undefined
   if (position.valueInBase !== undefined) return position.valueInBase
   if (position.currency !== undefined && position.currency !== 'CNY') return undefined
   return position.value
@@ -113,23 +129,14 @@ function marketNativeValue(state: AssetState, position: NonNullable<AssetSnapsho
 
 function withCurrentFx(state: AssetState, current: Omit<AssetAccountView, 'account'>): Omit<AssetAccountView, 'account'> {
   const account = current.latest
-  const sourcePositions = account.positions ?? []
-  const positions = sourcePositions.map(position => {
+  const positions = (account.positions ?? []).map(position => {
+    if (position.includedInTotal === false) return position
     const currency = position.currency ?? account.valuationCurrency
     const native = marketNativeValue(state, position, currency)
     const conversion = cachedConversion(state, native ?? position.value, native === undefined ? position.valueInBase : undefined, currency)
     return { ...position, ...(native === undefined ? {} : { valueInBase: currentBaseValue(state, native, currency), fxConversion: undefined }), ...conversion }
   })
-  let accountFx: Partial<Pick<AssetSnapshotAccount, 'valueInBase' | 'fxConversion'>> = cachedConversion(state, account.totalValue, account.valueInBase, account.valuationCurrency)
-  const hasQuote = sourcePositions.some(position => marketNativeValue(state, position, position.currency ?? account.valuationCurrency) !== undefined)
-  const reconcilable = sourcePositions.length > 0 && sourcePositions.every(position => position.value !== undefined && (position.currency ?? account.valuationCurrency) === account.valuationCurrency)
-  if (hasQuote && reconcilable) {
-    const remainder = Math.max(0, account.totalValue - sourcePositions.reduce((sum, position) => sum + position.value!, 0))
-    const remainderBase = currentBaseValue(state, remainder, account.valuationCurrency)
-    const positionBase = positions.reduce<number | undefined>((sum, position) => sum === undefined || position.valueInBase === undefined ? undefined : sum + position.valueInBase, 0)
-    const remainderConversion = cachedConversion(state, remainder, undefined, account.valuationCurrency)
-    if (remainderBase !== undefined && positionBase !== undefined) accountFx = { valueInBase: remainderBase + positionBase, fxConversion: remainderConversion.fxConversion }
-  }
+  const accountFx = cachedConversion(state, account.totalValue, account.valueInBase, account.valuationCurrency)
   return { ...current, latest: { ...account, ...accountFx, positions } }
 }
 
@@ -190,27 +197,19 @@ function allocationFor(accounts: CurrentAccount[], dimension: AssetDimension): {
       if (dimension === 'institution') add(institution, 0, false, account.name)
       continue
     }
-    const positions = account.positions ?? []
+    const positions = assetIncludedPositions(account)
     if (positions.length === 0) {
       const classKey = account.assetClass ?? 'unknown'
       const key = dimension === 'class' ? classKey : dimension === 'currency' ? account.currencyExposure ?? account.valuationCurrency : dimension === 'institution' ? institution : dimension === 'market' ? account.market ?? 'unknown' : account.liquidity ?? 'unknown'
       add(key, accountValue, classKey !== 'unknown', account.name)
       continue
     }
-    let positionTotal = 0
     for (const position of positions) {
       const value = assetPositionBaseValue(position)
       if (value === undefined) continue
-      positionTotal += value
       const classKey = position.assetClass ?? 'unknown'
       const key = dimension === 'class' ? classKey : dimension === 'currency' ? position.currencyExposure ?? position.currency ?? account.valuationCurrency : dimension === 'institution' ? institution : dimension === 'market' ? position.market ?? account.market ?? 'unknown' : position.liquidity ?? account.liquidity ?? 'unknown'
       add(key, value, classKey !== 'unknown', position.name)
-    }
-    const remainder = Math.max(0, accountValue - positionTotal)
-    if (remainder > 0) {
-      const classKey = account.cash !== undefined && Math.abs(account.cash - remainder) < 0.01 ? 'cash' : 'unknown'
-      const key = dimension === 'class' ? classKey : dimension === 'currency' ? account.currencyExposure ?? account.valuationCurrency : dimension === 'institution' ? institution : dimension === 'market' ? account.market ?? 'unknown' : account.liquidity ?? 'unknown'
-      add(key, remainder, classKey !== 'unknown')
     }
   }
   const slices = [...totals.entries()].map(([key, value]) => ({ key, value, percent: total === 0 ? 0 : value / total * 100, ...(dimension === 'institution' ? { native: [...(native.get(key)?.entries() ?? [])].map(([currency, value]) => ({ currency, value })) } : {}) })).sort((a, b) => b.value - a.value)
@@ -242,12 +241,14 @@ function trendOf(state: AssetState, portfolioId: string | undefined): AssetTrend
   const points: AssetTrendPoint[] = []
   const snapshots = state.snapshots.filter(snapshot => snapshot.undoneAt === undefined).sort((a, b) => `${a.asOf}\0${a.createdAt}`.localeCompare(`${b.asOf}\0${b.createdAt}`))
   for (const snapshot of snapshots) {
+    const hasIgnored = snapshot.accounts.some(account => allowed.has(account.accountId) && account.includedInTotal === false)
     for (const account of snapshot.accounts) {
       if (!allowed.has(account.accountId)) continue
+      if (account.includedInTotal === false) { latest.delete(account.accountId); continue }
       const value = assetAccountBaseValue(account)
       if (value !== undefined) latest.set(account.accountId, value)
     }
-    if ([...latest.keys()].some(id => snapshot.accounts.some(account => account.accountId === id))) {
+    if (hasIgnored || [...latest.keys()].some(id => snapshot.accounts.some(account => account.accountId === id))) {
       points.push({ id: snapshot.id, asOf: snapshot.asOf, totalValue: [...latest.values()].reduce((sum, value) => sum + value, 0) })
     }
   }
@@ -279,7 +280,7 @@ export function buildAssetDashboard(state: AssetState, portfolioId?: string, ins
   const cashflows = latestSnapshots.map(snapshot => snapshot.cashflow)
   const netCashflow = institution !== undefined || cashflows.some(flow => flow.kind === 'unknown') ? null : cashflows.reduce((sum, flow) => sum + (flow.kind === 'net' ? flow.amount : 0), 0)
   const newest = accounts.map(account => account.asOf).sort().at(-1)
-  const marketAsOf = accounts.flatMap(account => account.latest.positions ?? []).map(position => state.quotes[position.instrumentKey ?? position.code ?? '']?.asOf).filter((value): value is string => value !== undefined).sort().at(-1)
+  const marketAsOf = accounts.flatMap(account => assetIncludedPositions(account.latest)).map(position => state.quotes[position.instrumentKey ?? position.code ?? '']?.asOf).filter((value): value is string => value !== undefined).sort().at(-1)
   const staleAccounts = newest === undefined ? 0 : accounts.filter(account => Date.parse(newest) - Date.parse(account.asOf) > 30 * 86400000).length
   const pendingWarnings = state.drafts.filter(draft => draft.status === 'open').reduce((sum, draft) => sum + assetDraftWarnings(draft).filter(warning => !warning.resolved).length, 0)
   return {

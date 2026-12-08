@@ -1,4 +1,4 @@
-import { assetAccountBaseValue, assetPositionBaseValue } from './analysis.ts'
+import { assetAccountBaseValue, assetIncludedPositions, assetPositionBaseValue } from './analysis.ts'
 import type { AssetCashflow, AssetCategoryPerformance, AssetOperationEvent, AssetPerformanceView, AssetSnapshot, AssetSnapshotAccount, AssetState } from './types.ts'
 
 interface TimelinePoint {
@@ -16,23 +16,16 @@ function accountClasses(account: AssetSnapshotAccount): Map<string, number> {
   const values = new Map<string, number>()
   const accountValue = assetAccountBaseValue(account)
   if (accountValue === undefined) return values
-  const positions = account.positions ?? []
+  const positions = assetIncludedPositions(account)
   if (positions.length === 0) {
     values.set(account.assetClass ?? 'unknown', accountValue)
     return values
   }
-  let positionTotal = 0
   for (const position of positions) {
     const value = assetPositionBaseValue(position)
     if (value === undefined) continue
-    positionTotal += value
     const key = position.assetClass ?? 'unknown'
     values.set(key, (values.get(key) ?? 0) + value)
-  }
-  const remainder = Math.max(0, accountValue - positionTotal)
-  if (remainder > 0) {
-    const key = account.cash !== undefined && Math.abs(account.cash - remainder) < 0.01 ? 'cash' : 'unknown'
-    values.set(key, (values.get(key) ?? 0) + remainder)
   }
   return values
 }

@@ -146,6 +146,63 @@ describe('asset drafts and snapshots', () => {
     expect(assets.dashboard().allocation.class.find(slice => slice.key === 'unknown')?.value).toBe(1650)
   })
 
+  it('does not synthesize an asset from account total minus parsed positions', async () => {
+    const assets = service()
+    const draft = unwrap(await assets.upsertDraft(input([{ name: '部分明细账户', totalValue: 1000, valuationCurrency: 'CNY', positions: [{ key: 'known', name: '已识别持仓', value: 400, currency: 'CNY' }] }]))).draft
+    unwrap(await assets.confirmDraft({ id: draft.id }))
+    const dashboard = assets.dashboard()
+    expect(dashboard.totalValue).toBe(1000)
+    expect(dashboard.allocation.class).toEqual([{ key: 'unknown', value: 400, percent: 100 }])
+    expect(dashboard.allocation.class.some(slice => slice.value === 600)).toBe(false)
+  })
+
+  it('suggests incomplete and tiny items as ignored and supports explicit restoration', async () => {
+    const assets = service()
+    const draft = unwrap(await assets.upsertDraft(input([
+      { key: 'zero-account', name: '零余额账户', totalValue: 0, valuationCurrency: 'CNY' },
+      { key: 'small-account', name: '小额账户', totalValue: 0.5, valuationCurrency: 'CNY' },
+      { key: 'main', name: '正常账户', totalValue: 1000, valuationCurrency: 'CNY', positions: [
+        { key: 'missing', name: '缺金额持仓', currency: 'CNY' },
+        { key: 'zero', name: '零余额持仓', value: 0, currency: 'CNY' },
+        { key: 'small', name: '小额持仓', value: 0.5, currency: 'CNY' },
+        { key: 'market', name: '腾讯控股', instrumentKey: '0700.HK', quantity: 1, valuationMode: 'market', currency: 'HKD' },
+        { key: 'zero-market', name: '零数量证券', instrumentKey: '0700.HK', quantity: 0, valuationMode: 'market', currency: 'HKD' },
+        { key: 'valid', name: '有效持仓', value: 600, currency: 'CNY' },
+      ] },
+    ]))).draft
+    expect(draft.accounts[0]).toMatchObject({ includedInTotal: false, ignoreReason: 'zero-amount' })
+    expect(draft.accounts[1]).toMatchObject({ includedInTotal: false, ignoreReason: 'small-amount' })
+    expect(draft.accounts[2]?.positions?.map(position => [position.key, position.includedInTotal, position.ignoreReason])).toEqual([
+      ['missing', false, 'missing-amount'], ['zero', false, 'zero-amount'], ['small', false, 'small-amount'], ['market', undefined, undefined], ['zero-market', false, 'zero-amount'], ['valid', undefined, undefined],
+    ])
+    expect(unwrap(assets.getDraft({ id: draft.id })).warnings).toHaveLength(0)
+    unwrap(await assets.updateDraftPosition({ id: draft.id, accountKey: 'main', positionKey: 'missing', patch: { includedInTotal: true, ignoreReason: undefined } }))
+    expect(unwrap(assets.getDraft({ id: draft.id })).warnings.map(warning => warning.key)).toContain('position:missing:amount')
+    const blocked = await assets.confirmDraft({ id: draft.id })
+    expect(!blocked.ok && blocked.error).toBe('unresolved')
+    unwrap(await assets.updateDraftPosition({ id: draft.id, accountKey: 'main', positionKey: 'missing', patch: { value: 400, currency: 'CNY' } }))
+    unwrap(await assets.resolveDraft({ id: draft.id, keys: ['position:missing:amount'] }))
+    unwrap(await assets.updateDraftAccount({ id: draft.id, key: 'small-account', patch: { includedInTotal: true, ignoreReason: undefined } }))
+    const { snapshot } = unwrap(await assets.confirmDraft({ id: draft.id }))
+    expect(snapshot.accounts[0]?.includedInTotal).toBe(false)
+    expect(snapshot.accounts[2]?.positions?.find(position => position.key === 'zero')?.includedInTotal).toBe(false)
+    expect(assets.dashboard().accounts.map(view => view.latest.name)).toEqual(['小额账户', '正常账户'])
+    expect(assets.dashboard().totalValue).toBe(1000.5)
+    expect(assets.dashboard().allocation.class).toEqual([{ key: 'unknown', value: 1000.5, percent: 100 }])
+  })
+
+  it('removes an explicitly ignored account from later trend totals', async () => {
+    const assets = service()
+    const account = { key: 'trend', name: '趋势账户', totalValue: 1000, valuationCurrency: 'CNY' }
+    const first = unwrap(await assets.upsertDraft(input([account], '2026-11-16'))).draft
+    unwrap(await assets.confirmDraft({ id: first.id }))
+    unwrap(await assets.undoSnapshot({ id: first.id }))
+    const second = unwrap(await assets.upsertDraft({ ...input([{ ...account, includedInTotal: false, ignoreReason: 'manual' as const }], '2026-11-17'), draftId: first.id })).draft
+    unwrap(await assets.confirmDraft({ id: second.id }))
+    expect(assets.dashboard().accounts).toEqual([])
+    expect(assets.dashboard().trend.at(-1)?.totalValue).toBe(0)
+  })
+
   it('lets the user correct a proposed position classification before saving', async () => {
     const assets = service()
     const draft = unwrap(await assets.upsertDraft(input([{ name: '现金管理', totalValue: 50000, valuationCurrency: 'CNY', positions: [{ key: 'p1', name: '朝朝盈', value: 50000, currency: 'CNY', needsReview: true }] }]))).draft

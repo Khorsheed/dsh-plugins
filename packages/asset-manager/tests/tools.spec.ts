@@ -54,6 +54,7 @@ describe('asset model tools', () => {
     expect(accounts).toContain('assetClass')
     expect(accounts).toContain('even at low confidence')
     expect(accounts).toContain('never base-only')
+    expect(accounts).toContain('suggested ignored but restorable')
     expect(accounts).toContain('instrumentKey')
     expect(accounts).toContain('needsReview')
     expect(ASSET_PROMPT).toContain('not just missing holdings or allocations')
@@ -206,6 +207,17 @@ describe('asset model tools', () => {
       accounts: [{ name: '待识别', totalValue: 10000, assetClass: 'unknown', classificationConfidence: 'low', classificationReason: '名称与截图均无分类依据', needsReview: true }],
     })
     expect(service.state.drafts[0]?.accounts[0]).toMatchObject({ assetClass: 'unknown', classificationConfidence: 'low', needsReview: true })
+  })
+
+  it('keeps amountless accounts out of totals as restorable suggestions', async () => {
+    const { service, definitions } = setup()
+    await execute(definitions, 'asset_import', {
+      asOf: '2026-11-16',
+      accounts: [{ name: '无金额账户', valuationCurrency: 'GBP' }],
+    })
+    expect(service.state.drafts[0]?.accounts[0]).toMatchObject({ totalValue: 0, amountMissing: true, includedInTotal: false, ignoreReason: 'missing-amount', needsReview: true })
+    const review = service.getDraft({ id: service.state.drafts[0]!.id })
+    expect(review.ok && review.value.warnings).toHaveLength(0)
   })
 
   it('keeps earlier image groups when the latest message supplements an existing draft', async () => {

@@ -1,11 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { PanelHeader } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
+import { assetIncludedPositions } from '../analysis.ts'
 import { notifyWritten } from '@khorsheed/dsh-client-ui-agent-nav/src/client/index.ts'
 import type { AssetAccountView, AssetClass } from '../types.ts'
 import type { AssetPanelProps } from './contract.ts'
 import { ASSET_KIND } from './definition.tsx'
 import { ConfirmDialog } from './ConfirmDialog.tsx'
-import { label, outcome, shortDate, useLoad, value } from './format.ts'
+import { InstitutionCombobox, institutionSuggestions } from './InstitutionCombobox.tsx'
+import { AssetSelect, assetClassOptions, currencyOptions } from './AssetSelect.tsx'
+import { outcome, shortDate, useLoad, value } from './format.ts'
 import { IconTrash } from './icons.tsx'
 import css from './AssetPanel.module.css'
 
@@ -47,7 +50,7 @@ function initialForm(view: AssetAccountView): AccountForm {
 }
 
 function initialPositions(view: AssetAccountView): PositionForm[] {
-  return (view.latest.positions ?? []).map(position => ({
+  return assetIncludedPositions(view.latest).map(position => ({
     key: position.key,
     name: position.name,
     quantity: position.quantity === undefined ? '' : String(position.quantity),
@@ -107,7 +110,9 @@ export function AccountEditor({ p, accountId }: { p: AssetPanelProps; accountId:
             valuationCurrency: form.valuationCurrency.toUpperCase(),
             assetClass: form.assetClass === '' ? undefined : form.assetClass,
             cash: numeric(form.cash, '现金余额'),
-            positions: view.latest.positions?.map((original, index) => {
+            positions: view.latest.positions?.map(original => {
+              const index = assetIncludedPositions(view.latest).findIndex(candidate => candidate.key === original.key)
+              if (index < 0) return original
               const edited = positions[index]!
               return {
                 ...original,
@@ -149,15 +154,14 @@ export function AccountEditor({ p, accountId }: { p: AssetPanelProps; accountId:
         <section className={css.section}>
           <div className={css.sectionTitle}>账户事实<span>账户 id 不变</span></div>
           <div className={css.editRow}><label>账户名称<input value={form.name} disabled={busy} onChange={event => { update('name', event.target.value) }} /></label><label>账号标识 / 尾号<input value={form.accountHint} disabled={busy} placeholder="用于后续截图归并" onChange={event => { update('accountHint', event.target.value) }} /></label></div>
-          <div className={css.editRow}><label>持有机构<input list="asset-account-institutions" value={form.institution} disabled={busy} placeholder="机构待确认" onChange={event => { update('institution', event.target.value) }} /></label><label>资产日期<input type="date" value={form.asOf} disabled={busy} onChange={event => { update('asOf', event.target.value) }} /></label></div>
-          <datalist id="asset-account-institutions"><option value="招商银行" /><option value="中国银行" /><option value="汇丰银行" /><option value="富途证券（香港）" /></datalist>
+          <div className={css.editRow}><label>持有机构<InstitutionCombobox value={form.institution} suggestions={institutionSuggestions(loaded.data?.accounts ?? [], form.institution)} autoSave={false} disabled={busy} onChange={value => { update('institution', value) }} /></label><label>资产日期<input type="date" value={form.asOf} disabled={busy} onChange={event => { update('asOf', event.target.value) }} /></label></div>
           <div className={css.editRow}><label>原币金额<input type="number" min="0" step="0.01" value={form.totalValue} disabled={busy} onChange={event => { update('totalValue', event.target.value) }} /></label><label>币种<input value={form.valuationCurrency} maxLength={3} disabled={busy} onChange={event => { update('valuationCurrency', event.target.value.toUpperCase()) }} /></label></div>
-          <div className={css.editRow}><label>资产类别<select value={form.assetClass} disabled={busy} onChange={event => { update('assetClass', event.target.value) }}><option value="">未分类</option>{(['cash', 'fixed-income', 'equity', 'mixed', 'other', 'unknown'] as const).map(key => <option key={key} value={key}>{label(p, `class.${key}`)}</option>)}</select></label><label>现金余额（可选）<input type="number" min="0" step="0.01" value={form.cash} disabled={busy} onChange={event => { update('cash', event.target.value) }} /></label></div>
+          <div className={css.editRow}><label>资产类别<AssetSelect ariaLabel="账户资产类别" value={form.assetClass || 'unknown'} options={assetClassOptions(p)} disabled={busy} onChange={value => { update('assetClass', value) }} /></label><label>现金余额（可选）<input type="number" min="0" step="0.01" value={form.cash} disabled={busy} onChange={event => { update('cash', event.target.value) }} /></label></div>
           <div className={css.fieldNote}>金额或币种修改会使旧折算值失效；不会用最新汇率倒填原始截图。混合账户的现金和持仓仍按类别分别归集。</div>
         </section>
         {positions.length > 0 && <details className={css.section} open={positions.length <= 2}><summary>持仓与估值（{positions.length}）</summary>{positions.map((position, index) => {
-          const original = view.latest.positions?.[index]!
-          return <div className={css.positionEditor} key={position.key}><div className={css.sectionTitle}>{position.name}<span>{original.valuationMode === 'market' ? '行情估值' : '截图金额'}</span></div><div className={css.editRow}><label>数量<input type="number" min="0" step="any" value={position.quantity} disabled={busy} onChange={event => { updatePosition(index, 'quantity', event.target.value) }} /></label><label>原币金额<input type="number" min="0" step="0.01" value={position.value} disabled={busy} onChange={event => { updatePosition(index, 'value', event.target.value) }} /></label></div><div className={css.editRow}><label>证券代码<input value={position.code} disabled={busy} onChange={event => { updatePosition(index, 'code', event.target.value) }} /></label><label>行情标识<input value={position.instrumentKey} disabled={busy} onChange={event => { updatePosition(index, 'instrumentKey', event.target.value) }} /></label></div><div className={css.editRow}><label>交易币种<input value={position.currency} maxLength={3} disabled={busy} onChange={event => { updatePosition(index, 'currency', event.target.value.toUpperCase()) }} /></label><label>资产类别<select value={position.assetClass} disabled={busy} onChange={event => { updatePosition(index, 'assetClass', event.target.value) }}><option value="">未分类</option>{(['cash', 'fixed-income', 'equity', 'mixed', 'other', 'unknown'] as const).map(key => <option key={key} value={key}>{label(p, `class.${key}`)}</option>)}</select></label></div></div>
+          const original = assetIncludedPositions(view.latest)[index]!
+          return <div className={css.positionEditor} key={position.key}><div className={css.sectionTitle}>{position.name}<span>{original.valuationMode === 'market' ? '行情估值' : '截图金额'}</span></div><div className={css.editRow}><label>数量<input type="number" min="0" step="any" value={position.quantity} disabled={busy} onChange={event => { updatePosition(index, 'quantity', event.target.value) }} /></label><label>原币金额<input type="number" min="0" step="0.01" value={position.value} disabled={busy} onChange={event => { updatePosition(index, 'value', event.target.value) }} /></label></div><div className={css.editRow}><label>证券代码<input value={position.code} disabled={busy} onChange={event => { updatePosition(index, 'code', event.target.value) }} /></label><label>行情标识<input value={position.instrumentKey} disabled={busy} onChange={event => { updatePosition(index, 'instrumentKey', event.target.value) }} /></label></div><div className={css.editRow}><label>交易币种<AssetSelect ariaLabel={`${position.name}的交易币种`} value={position.currency || view.latest.valuationCurrency} options={currencyOptions} disabled={busy} onChange={value => { updatePosition(index, 'currency', value) }} /></label><label>资产类别<AssetSelect ariaLabel={`${position.name}的资产类别`} value={position.assetClass || 'unknown'} options={assetClassOptions(p)} disabled={busy} onChange={value => { updatePosition(index, 'assetClass', value) }} /></label></div></div>
         })}</details>}
         <section className={css.section}><label className={css.fieldNote}>修改说明（可选）<textarea rows={2} value={form.reason} disabled={busy} placeholder="例如：补充机构归属或更正截图识别" onChange={event => { update('reason', event.target.value) }} /></label><button type="button" className={css.secondary} onClick={() => { p.actions.land({ view: 'snapshot', snapshotId: view.snapshotId }) }}>查看原始快照</button></section>
         {error !== undefined && <div className={css.error}>{error}</div>}

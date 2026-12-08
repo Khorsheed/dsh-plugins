@@ -14,7 +14,7 @@ Install the suite to get the ledger, sidebar, and asset-management mode together
 @khorsheed/dsh-asset-suite
 ```
 
-Create a new session in **Asset Management**. Correct individual fields or choose **Accept all and save** to confirm the current amounts and proposed classes in one step. Recognition alone never changes the confirmed ledger.
+Create a new session in **Asset Management**. Correct individual fields or choose **Accept all and save** to confirm the current amounts and proposed classes in one step. Recognition alone never changes the confirmed ledger. Missing, zero, or sub-¥1 items appear under **Suggested ignored**, stay excluded, and can be restored. The app never invents an asset from account total minus parsed holdings; only explicit FX and market conversions are derived.
 
 ## What you get
 
@@ -23,7 +23,7 @@ Create a new session in **Asset Management**. Correct individual fields or choos
 - Start with amounts and percentages by class, then expand a subtotal to inspect its assets. Switch to currency or institution views; mixed accounts split holdings and cash without double counting.
 - Edit confirmed account names, institutions, amounts, currencies, classes, and holdings directly. Imports, edits, undo, removal, and plan adoption share one operation history; original snapshots remain intact.
 - Match new screenshots to existing accounts by account hint, institution, name, and currency. Ambiguous matches require an explicit choice instead of creating duplicates.
-- Review recognized accounts, holdings, currencies, institutions, and unresolved fields. Choose a suggested institution to save immediately, or enter a custom one with Enter or blur; it remains available when you reopen the draft.
+- Review recognized accounts, holdings, currencies, institutions, and unresolved fields. Choose a suggested institution to save immediately, or search and select a custom one; it remains available when you reopen the draft.
 - Add instrument codes, exchanges, and quantities for stocks and ETFs. Without a key, daily bars come from Eastmoney then Yahoo; Alpha Vantage is used when configured. Supported HK, US, and A-share symbols are queried generically, intraday prices are not presented as daily closes, and failures retain previous quotes or screenshot amounts.
 - **Get FX and convert** or **Update valuation** uses public reference FX directly from the host **without an API key or model call**. Totals, allocation, and account details keep the same market and FX data after returning to Assets, with unconverted items listed in their native currencies.
 - Manual valuation by default; opt into daily after-close updates in quote settings without creating conversations or automatic trades.

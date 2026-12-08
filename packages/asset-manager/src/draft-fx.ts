@@ -27,7 +27,7 @@ export function assetDraftFxConversions(accounts: readonly AssetAccountDraft[], 
       if (converted !== undefined) conversions.push(converted)
     }
     for (const position of account.positions ?? []) {
-      if (position.valueInBase !== undefined || position.value === undefined) continue
+      if (position.includedInTotal === false || position.valueInBase !== undefined || position.value === undefined) continue
       const currency = position.currency ?? position.currencyExposure ?? account.valuationCurrency
       if (currency === 'CNY') continue
       const converted = convert(account, position.name, position.value, currency, rates, position.key)

@@ -1,3 +1,4 @@
+import { assetIncludedPositions } from './analysis.ts'
 import type { AssetAccountView, AssetDashboard, AssetPositionValuation, AssetState, AssetValuationDashboard } from './types.ts'
 
 function convert(value: number, currency: string, state: AssetState, fallbackBase?: number): { value?: number; fxAsOf?: string } {
@@ -50,23 +51,14 @@ function positionValuation(account: AssetAccountView, position: NonNullable<Asse
 function accountValuation(account: AssetAccountView, state: AssetState): AssetValuationDashboard['accounts'][number] {
   const institution = account.latest.institution ?? account.account.institution ?? 'unknown'
   const currency = account.latest.valuationCurrency
-  const positions = (account.latest.positions ?? []).map(position => positionValuation(account, position, state))
-  const sourcePositions = account.latest.positions ?? []
+  const sourcePositions = assetIncludedPositions(account.latest)
+  const positions = sourcePositions.map(position => positionValuation(account, position, state))
   const reconcilable = sourcePositions.length > 0 && sourcePositions.every(position => position.value !== undefined)
   const sameCurrency = sourcePositions.every(position => (position.currency ?? currency) === currency)
   const fallback = convert(account.latest.totalValue, currency, state, account.latest.valueInBase)
-  let baseValue = fallback.value
-  let nativeValue: number | undefined = account.latest.totalValue
-  let mismatch = false
-  if (reconcilable && sameCurrency) {
-    const sourceTotal = sourcePositions.reduce((sum, position) => sum + position.value!, 0)
-    mismatch = account.latest.totalValue + 0.01 < sourceTotal
-    const remainder = Math.max(0, account.latest.totalValue - sourceTotal)
-    const remainderBase = convert(remainder, currency, state)
-    const positionBase = positions.reduce<number | undefined>((sum, position) => sum === undefined || position.baseValue === undefined ? undefined : sum + position.baseValue, 0)
-    if (remainderBase.value !== undefined && positionBase !== undefined) baseValue = remainderBase.value + positionBase
-    nativeValue = remainder + positions.reduce((sum, position) => sum + (position.nativeValue ?? 0), 0)
-  }
+  const baseValue = fallback.value
+  const nativeValue: number | undefined = account.latest.totalValue
+  const mismatch = reconcilable && sameCurrency && account.latest.totalValue + 0.01 < sourcePositions.reduce((sum, position) => sum + position.value!, 0)
   const status = mismatch || positions.some(position => position.status === 'unavailable')
     ? 'partial'
     : positions.some(position => position.status === 'stale')

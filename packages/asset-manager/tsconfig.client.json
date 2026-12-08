@@ -24,6 +24,7 @@
     "src/client/format.ts",
     "src/client/discussion.ts",
     "src/client/InstitutionCombobox.tsx",
+    "src/client/AssetSelect.tsx",
     "src/client/SourceGallery.tsx",
     "src/client/AssetStructure.tsx",
     "src/client/AssetPlan.tsx",
