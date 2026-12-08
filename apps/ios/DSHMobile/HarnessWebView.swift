@@ -29,12 +29,13 @@ struct HarnessWebView: UIViewRepresentable {
         #if DEBUG
         view.isInspectable = true
         #endif
+        let coordinator = context.coordinator
         state.webView = view
-        context.coordinator.watchNavigation(view)
-        #if DEBUG
-        print("DSH initial navigation requested")
-        #endif
-        view.load(URLRequest(url: host.loginURL))
+        state.reloadPage = { [weak coordinator, weak view] in
+            guard let view else { return }
+            coordinator?.reload(view)
+        }
+        coordinator.loadConnection(view)
         return view
     }
 
@@ -42,6 +43,10 @@ struct HarnessWebView: UIViewRepresentable {
 
     static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
         coordinator.navigationWatch?.cancel()
+        if coordinator.state.webView === view {
+            coordinator.state.webView = nil
+            coordinator.state.reloadPage = nil
+        }
         if let pencilInteraction = coordinator.pencilInteraction { view.removeInteraction(pencilInteraction) }
         coordinator.pencilInteraction = nil
         view.configuration.userContentController.removeScriptMessageHandler(forName: "dshMobile")
@@ -57,20 +62,56 @@ struct HarnessWebView: UIViewRepresentable {
         let state: BrowserState
         var pencilInteraction: UIPencilInteraction?
         var navigationWatch: Task<Void, Never>?
-        var authenticationRejected = false
+        private var activeNavigation: WKNavigation?
+        private var committed = false
+        private var canRetryConnection = false
+        private var authenticationRejected = false
         init(host: HostAddress, state: BrowserState) { self.host = host; self.state = state }
 
-        func watchNavigation(_ webView: WKWebView) {
+        func reload(_ webView: WKWebView) {
+            guard state.webView === webView else { return }
+            state.failure = nil
+            if let current = webView.backForwardList.currentItem, host.contains(current.url) {
+                track(webView.reload(), in: webView)
+            } else {
+                loadConnection(webView)
+            }
+        }
+
+        func loadConnection(_ webView: WKWebView, canRetry: Bool = true) {
+            track(webView.load(URLRequest(url: host.loginURL)), in: webView, canRetry: canRetry)
+        }
+
+        private func track(_ navigation: WKNavigation?, in webView: WKWebView, canRetry: Bool = false) {
+            guard let navigation else { return }
+            activeNavigation = navigation
+            committed = false
+            authenticationRejected = false
+            canRetryConnection = canRetry
             navigationWatch?.cancel()
             navigationWatch = Task { @MainActor [weak self, weak webView] in
                 do { try await Task.sleep(for: .seconds(30)) } catch { return }
                 guard let self, let webView, !Task.isCancelled,
+                      self.state.webView === webView, self.activeNavigation === navigation,
                       !self.authenticationRejected, !self.state.mobileAvailable else { return }
+                #if DEBUG
+                print("DSH navigation deadline: committed=\(self.committed)")
+                #endif
+                if self.retryConnection(webView) { return }
+                // Keep WebKit running so a slow document or resource can still finish.
                 self.state.loading = false
                 self.state.chromeVisible = false
                 self.state.failure = String(localized: "页面加载超时，请重新载入，或检查连接设置。")
-                webView.stopLoading()
             }
+        }
+
+        private func retryConnection(_ webView: WKWebView) -> Bool {
+            guard canRetryConnection, !committed, !authenticationRejected else { return false }
+            #if DEBUG
+            print("DSH retrying initial connection")
+            #endif
+            loadConnection(webView, canRetry: false)
+            return true
         }
 
         // The app can be usable before WebKit finishes slow subresources.
@@ -84,11 +125,11 @@ struct HarnessWebView: UIViewRepresentable {
         }
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-            guard message.frameInfo.isMainFrame,
+            guard let webView = message.webView, state.webView === webView, message.frameInfo.isMainFrame,
                   let url = message.frameInfo.request.url, host.contains(url),
                   let body = message.body as? [String: Any], body["bridgeVersion"] as? Int == 1,
                   let type = body["type"] as? String else { return }
-            if type == "ready", !authenticationRejected {
+            if type == "ready", committed, !authenticationRejected {
                 pageBecameReady()
                 state.mobileAvailable = true
                 if let layout = body["layout"] as? [String: Any], let mode = layout["mode"] as? String,
@@ -138,8 +179,8 @@ struct HarnessWebView: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-            authenticationRejected = false
-            watchNavigation(webView)
+            guard state.webView === webView else { return }
+            if activeNavigation !== navigation { track(navigation, in: webView) }
             #if DEBUG
             print("DSH navigation started")
             #endif
@@ -149,11 +190,17 @@ struct HarnessWebView: UIViewRepresentable {
             state.chromeVisible = false
             state.layoutDiagnostic = ""
         }
+        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+            guard state.webView === webView, activeNavigation === navigation else { return }
+            committed = true
+        }
+
         func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
             #if DEBUG
             if response.isForMainFrame { print("DSH main response: \((response.response as? HTTPURLResponse)?.statusCode ?? 0)") }
             #endif
-            if response.isForMainFrame, let http = response.response as? HTTPURLResponse, http.statusCode == 401 {
+            if state.webView === webView, response.isForMainFrame,
+               let http = response.response as? HTTPURLResponse, http.statusCode == 401 {
                 authenticationRejected = true
                 navigationWatch?.cancel()
                 state.loading = false
@@ -166,6 +213,7 @@ struct HarnessWebView: UIViewRepresentable {
             decisionHandler(.allow)
         }
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            guard state.webView === webView, activeNavigation === navigation else { return }
             navigationWatch?.cancel()
             state.loading = false
             if let url = webView.url, host.contains(url) { pageBecameReady() }
@@ -192,15 +240,25 @@ struct HarnessWebView: UIViewRepresentable {
             }
             #endif
         }
-        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { fail(error) }
-        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { fail(error) }
-        private func fail(_ error: Error) {
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            fail(error, navigation: navigation, in: webView)
+        }
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            fail(error, navigation: navigation, in: webView)
+        }
+        private func fail(_ error: Error, navigation: WKNavigation?, in webView: WKWebView) {
+            guard state.webView === webView, activeNavigation === navigation else { return }
+            let failure = error as NSError
             #if DEBUG
-            print("DSH navigation failed: code=\((error as NSError).code)")
+            print("DSH navigation failed: code=\(failure.code)")
             #endif
             // Rejecting a 401 generates a subsequent policy-cancellation error.
             // Preserve the actionable login explanation instead of replacing it.
-            if authenticationRejected || (error as NSError).code == NSURLErrorCancelled { return }
+            if authenticationRejected || (failure.domain == NSURLErrorDomain && failure.code == NSURLErrorCancelled) { return }
+            if failure.domain == NSURLErrorDomain,
+               [NSURLErrorTimedOut, NSURLErrorCannotFindHost, NSURLErrorCannotConnectToHost,
+                NSURLErrorNetworkConnectionLost, NSURLErrorDNSLookupFailed].contains(failure.code),
+               retryConnection(webView) { return }
             navigationWatch?.cancel()
             state.loading = false
             state.chromeVisible = false
@@ -208,7 +266,9 @@ struct HarnessWebView: UIViewRepresentable {
             state.failure = String(localized: "连接暂时不可用。请检查电脑和网络后重试。")
         }
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            guard state.webView === webView else { return }
             navigationWatch?.cancel()
+            state.loading = false
             state.chromeVisible = false
             state.mobileAvailable = false
             state.failure = String(localized: "页面已暂停，请重新载入以恢复会话。")

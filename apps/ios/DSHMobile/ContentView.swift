@@ -9,6 +9,7 @@ enum MobileSheet: String, Identifiable {
 @MainActor
 final class BrowserState: ObservableObject {
     @Published var host: HostAddress?
+    private(set) var connectionID = UUID()
     @Published var failure: String?
     @Published var loading = false
     @Published var mobileAvailable = false
@@ -18,6 +19,7 @@ final class BrowserState: ObservableObject {
     @Published var displayMode = "auto"
     @Published var pageBackground = UIColor.systemBackground
     weak var webView: WKWebView?
+    var reloadPage: (() -> Void)?
 
     init() {
         #if DEBUG
@@ -35,8 +37,10 @@ final class BrowserState: ObservableObject {
             #else
             let address = try HostAddress(value)
             #endif
+            connectionID = UUID()
             host = address
             failure = nil
+            loading = true
             mobileAvailable = false
             chromeVisible = false
             layoutDiagnostic = ""
@@ -46,20 +50,17 @@ final class BrowserState: ObservableObject {
 
     func disconnect() {
         webView?.stopLoading()
+        webView = nil
+        reloadPage = nil
         host = nil
+        loading = false
         mobileAvailable = false
         chromeVisible = false
         layoutDiagnostic = ""
         UserDefaults.standard.removeObject(forKey: "hostOrigin")
     }
 
-    func reload() {
-        guard let host, let webView else { return }
-        failure = nil
-        // WKWebView.reload() cannot recover an initial, uncommitted about:blank.
-        if let current = webView.url, host.contains(current) { webView.reload() }
-        else { webView.load(URLRequest(url: host.loginURL)) }
-    }
+    func reload() { reloadPage?() }
 
     func clearLogin() async {
         // The App owns this website data store. This clears local cookies, not
@@ -78,7 +79,7 @@ struct ContentView: View {
         Group {
             if let host = browser.host {
                 ZStack(alignment: .top) {
-                    HarnessWebView(host: host, state: browser).id(host.loginURL)
+                    HarnessWebView(host: host, state: browser).id(browser.connectionID)
                     if browser.loading { ProgressView().padding(10).background(.regularMaterial, in: Capsule()).padding(.top, 6) }
                     if let failure = browser.failure {
                         VStack(spacing: 12) {

@@ -8,9 +8,9 @@ The physical app could remain on about:blank with only its native connection str
 
 ## Decision
 
-Use one BrowserState reload action: refresh an existing same-origin document, otherwise explicitly load the configured login URL. Preserve the authentication rejection through the policy-cancellation callback. Bound unfinished native navigation to 30 seconds and show recovery actions; cancel the deadline on completion, error, dismantle or WebContent termination. Keep DEBUG lifecycle diagnostics free of URLs, tokens and cookies.
+The original fix used one BrowserState reload action to refresh an existing same-origin document or load the configured login URL from a blank view. It preserved the authentication rejection through the policy-cancellation callback and introduced a 30-second navigation deadline with recovery actions. Completion, error, dismantle and WebContent termination canceled the deadline. Debug lifecycle diagnostics omitted URLs, tokens and cookies.
 
-WebKit completion is not the only readiness signal: a validated same-origin, main-frame mobile `ready` bridge message also cancels the load deadline, clears loading and clears a previous timeout. Otherwise slow subresources can leave a usable page behind a false timeout banner. Readiness cannot clear an explicit authentication rejection. The deadline checks readiness again before stopping WebKit, and a new navigation resets the old error. Regression acceptance covers ready-with-stalled-resource, readiness arriving after the deadline, genuinely stalled navigation and rejected login.
+A validated same-origin, main-frame mobile `ready` bridge message also cancels the load deadline and clears a previous timeout. This lets the app recognize a usable page while WebKit still waits for slow subresources. An explicit authentication rejection remains visible. A new navigation resets the old error. Regression acceptance covers readiness with a stalled resource, readiness arriving after the deadline, genuinely stalled navigation and rejected login.
 
 ## Alternatives considered
 
@@ -19,3 +19,9 @@ Repeatedly restarting the Host would not repair the native retry action. Automat
 ## Consequences
 
 This requires a native app update, not a Host source change. A genuinely expired or missing official login still needs a valid session; the fix does not bypass authentication or issue credentials. A native load deadline is distinct from the subsequent plugin/large-conversation loading time. Physical evidence and remaining checks belong in the acceptance record.
+
+## December 2026 follow-up
+
+An iPad could scan and confirm a working public login URL, then time out at a blank page. The 30-second watchdog previously stopped WebKit even after a document had committed, cutting off the same slow resources that could eventually signal readiness. A repeated confirmation of an identical QR code also reused the same SwiftUI view identity, so it could skip the login request entirely.
+
+Allow a single retry of the confirmed login GET when the initial navigation has yet to commit and either reaches the deadline or reports a transient network failure. Once a page commits, or once the retry is used, the deadline shows the recovery actions and lets WebKit finish. A finish or trusted readiness signal clears the banner. Keep the authentication error on HTTP 401. Use a fresh view identity for each explicit connection confirmation, and use WebKit's current history item to distinguish manual refresh from recovery of a blank page.
