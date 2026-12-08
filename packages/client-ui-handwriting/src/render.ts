@@ -1,5 +1,5 @@
 import { getStroke, type Vec2 } from 'perfect-freehand'
-import type { HandwritingDocument, HandwritingStroke } from './model.ts'
+import type { HandwritingDocument, HandwritingPoint, HandwritingStroke } from './model.ts'
 
 function placed(value: number): string {
   return (Math.round(value * 10) / 10).toFixed(1)
@@ -17,12 +17,46 @@ export function outlinePathOf(outline: readonly Vec2[]): string {
   return parts.join(' ')
 }
 
+/** Same-winding round segments form one filled path and keep every sample at its recorded position. */
+function directInkPath(points: readonly HandwritingPoint[], size: number, thinning: number): string {
+  let previous = points[0]
+  if (previous === undefined) return ''
+  const radiusOf = (point: HandwritingPoint): number => Math.max(0.1, size * (0.5 + thinning * (point.pressure - 0.5)))
+  let previousRadius = radiusOf(previous)
+  const radius = placed(previousRadius)
+  const diameter = placed(2 * previousRadius)
+  const parts = [`M${placed(previous.x + previousRadius)} ${placed(previous.y)}a${radius} ${radius} 0 1 1 -${diameter} 0a${radius} ${radius} 0 1 1 ${diameter} 0Z`]
+  for (let index = 1; index < points.length; index += 1) {
+    const point = points[index]!
+    const dx = point.x - previous.x
+    const dy = point.y - previous.y
+    const length = Math.hypot(dx, dy)
+    if (length === 0) continue
+    const radius = radiusOf(point)
+    const nx = -dy / length
+    const ny = dx / length
+    const startRadius = placed(previousRadius)
+    const endRadius = placed(radius)
+    parts.push(
+      `M${placed(previous.x + nx * previousRadius)} ${placed(previous.y + ny * previousRadius)}`,
+      `A${startRadius} ${startRadius} 0 0 1 ${placed(previous.x - nx * previousRadius)} ${placed(previous.y - ny * previousRadius)}`,
+      `L${placed(point.x - nx * radius)} ${placed(point.y - ny * radius)}`,
+      `A${endRadius} ${endRadius} 0 0 1 ${placed(point.x + nx * radius)} ${placed(point.y + ny * radius)}Z`,
+    )
+    previous = point
+    previousRadius = radius
+  }
+  return parts.join('')
+}
+
 export function strokePathOf(stroke: HandwritingStroke): string {
   const penScale = stroke.penStyle === 'pencil' ? 0.75 : stroke.penStyle === 'ballpoint' ? 0.85 : 1
   const size = stroke.size * penScale * (stroke.tool === 'marker' ? 2.2 : 1)
+  const thinning = stroke.penStyle === 'ballpoint' ? 0.1 : 0.55
+  if (stroke.rendering === 'direct') return directInkPath(stroke.points, size, thinning)
   const outline = getStroke(stroke.points.map(point => [point.x, point.y, point.pressure]), {
     size,
-    thinning: stroke.penStyle === 'ballpoint' ? 0.1 : 0.55,
+    thinning,
     smoothing: 0.5,
     streamline: 0.35,
     simulatePressure: false,

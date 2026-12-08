@@ -91,12 +91,47 @@ it('disables selection on the replacement tab label while keeping the strip scro
     const label = screen.getByText('Canvas')
     expect(getComputedStyle(label).userSelect).toBe('none')
     const labelRule = Array.from(style.sheet!.cssRules).find((rule): rule is CSSStyleRule =>
-      rule.type === CSSRule.STYLE_RULE && (rule as CSSStyleRule).selectorText === '[data-mobile-panel-navigation] [role=tab] span')
+      rule.type === CSSRule.STYLE_RULE && (rule as CSSStyleRule).selectorText.endsWith('[data-mobile-panel-tabs] [role=tab] span'))
     expect(labelRule?.style.getPropertyValue('-webkit-user-select')).toBe('none')
     expect(getComputedStyle(screen.getByRole('tablist')).overflowX).toBe('auto')
     expect(getComputedStyle(document.querySelector('textarea')!).userSelect).not.toBe('none')
   } finally {
     style.remove()
+  }
+})
+
+it('blocks selection gestures and clears native selection only inside the mounted tab strip', () => {
+  const { panels, service } = fixture()
+  const answer = document.createElement('p')
+  answer.textContent = 'An answer that can be copied'
+  document.body.append(answer)
+  panels.toggle()
+  const view = render(<MobilePanelNavigation panels={panels} active prepareNavigation={() => {}} t={t}/>)
+  const label = screen.getByText('Canvas')
+  const selection = document.getSelection()!
+  const selectStart = () => new Event('selectstart', { bubbles: true, cancelable: true })
+  const selectText = (element: HTMLElement) => {
+    const range = document.createRange()
+    range.selectNodeContents(element)
+    selection.removeAllRanges()
+    selection.addRange(range)
+    fireEvent(document, new Event('selectionchange'))
+  }
+  try {
+    expect(fireEvent(label, selectStart())).toBe(false)
+    expect(fireEvent(answer, selectStart())).toBe(true)
+    selectText(label)
+    expect(selection.toString()).toBe('')
+    selectText(answer)
+    expect(selection.toString()).toBe(answer.textContent)
+    fireEvent.click(label)
+    expect(service.focus).toHaveBeenCalledWith('canvas')
+    view.unmount()
+    document.body.append(label)
+    selectText(label)
+    expect(selection.toString()).toBe('Canvas')
+  } finally {
+    selection.removeAllRanges()
   }
 })
 

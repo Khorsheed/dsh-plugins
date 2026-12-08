@@ -19,6 +19,7 @@ export interface HandwritingStroke {
   readonly id: string
   readonly tool: HandwritingTool
   readonly penStyle?: HandwritingPenStyle
+  readonly rendering?: 'direct'
   readonly color: string
   readonly size: HandwritingSize
   readonly points: readonly HandwritingPoint[]
@@ -93,6 +94,7 @@ function normalizeStroke(raw: unknown, index: number): HandwritingStroke | undef
     id: id(record['id'], `s${index + 1}`),
     tool: record['tool'] === 'marker' ? 'marker' : 'pen',
     ...(penStyle === 'pen' || penStyle === 'pencil' || penStyle === 'ballpoint' ? { penStyle } : {}),
+    ...(record['rendering'] === 'direct' ? { rendering: 'direct' as const } : {}),
     color: color(record['color'], '#252a33'),
     size: finite(record['size'], 1, 64, record['size'] === 'thin' ? 5 : record['size'] === 'bold' ? 18 : 10),
     points,
