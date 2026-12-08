@@ -22,6 +22,8 @@ While at least one question is actively editing handwriting, the guard covers th
 
 The canvas uses `TextContent | HandwritingContent` for create/edit requests. Existing text cards keep their `text`; a new handwriting card stores the shared `handwriting` document and always has empty text, so the two never mix. Creation chooses the type at the top action and bottom create tile. Read/edit/source show a handwriting preview, the shared editor and structured JSON respectively. There is no editor-level type conversion. Type briefs are plain Markdown. `text-blocks.ts` handles only text images and filters legacy `draw://` pointers; `blocks.ts`, `raster.ts`, `client/draw.ts`, `BlockEditor`, `CardPad`, `DrawFigure`, multiple drawing ids and mixed-block behavior were deleted without a legacy handwriting migration.
 
+The library updates the visible answer immediately and writes one local snapshot after 300 ms without an active stroke. New contacts suspend the timer for the entire stroke. Submission, backgrounding and leaving the quiz flush the latest completed draft, and a settled quiz cancels the pending write. Unchanged answer previews reuse their SVG. The shared editor commits pending samples and the actual release position in one update, retaining the last contact pressure for the endpoint. A canceled or lost pointer capture commits its available samples without adding a release coordinate.
+
 Mobile also owns a replacement tab strip outside the host sidebar subtree. Its tab labels disable native text selection and callouts at the text element. The tablist retains horizontal scrolling and the existing tab controls.
 
 ## Alternatives considered
@@ -35,6 +37,8 @@ Mobile also owns a replacement tab strip outside the host sidebar subtree. Its t
 **Keep palm guards inside the shared editor only.** Rejected because a palm can land on a neighboring question, outside the editor's own selection and touch-action boundary. The active handwriting lifecycle belongs to the quiz, while stroke-level touch rejection stays shared.
 
 **Disable zoom globally through the viewport.** Rejected because it changes reading and accessibility behavior outside handwriting and does not reliably cover iOS Safari gestures. The guard is scoped to the quiz only while an editor is active.
+
+**Save the full draft after every stroke.** Immediate persistence puts whole-quiz serialization and synchronous storage on the next stroke's critical path. The idle write and exit flush preserve draft recovery with one in-memory snapshot.
 
 **Rewrite the live stroke as a Canvas overlay first.** Deferred: frame batching, mutable sampling and cached geometry remove the confirmed hot paths without introducing a second renderer whose live and committed appearance could diverge. Canvas remains an option only after physical-device profiling shows it is necessary.
 
@@ -56,6 +60,7 @@ GoodNotes integration, PencilKit, image move/resize, lasso, shape recognition, i
 
 ## Testing
 
+- Rapid-stroke coverage checks immediate SVG updates, zero storage writes while a pen contact stays active, one write after a pause, the pagehide flush and immediate submission of the latest strokes. The shared editor also tests a release with no intervening move and canceled gestures. Desktop WebKit confirms selection is suppressed on Mobile tab text while ordinary text can be selected. Physical Apple Pencil validation remains open.
 - Shared handwriting: build and 38 tests green, including Pencil double-tap tool toggling, single-event handling across mounted editors, active-editor fallback and cleanup, dark-theme defaults and light ink on blank dark paper. Frame batching, one layout read per contact, pointer-up flushing, nib presets, eraser illustrations, size visibility and all three erasing geometries are covered. Default ink follows the existing paper for contrast without changing history or custom colors.
 - Library: build and 300 tests green, covering fill/free handwriting, cross-client Sitting and overview progress sync, no automatic per-question send, one contact sheet, whole-paper settlement, host-normalized WebP attachments, stale reviews, answer snapshots and baseline-first live state. Empty-answer handover flags normalize back to an untouched, submittable paper.
 - Pen regression coverage exercises the 3 px nib and 30% pressure defaults, plus retention across different quiz papers when browser storage reaches its quota. Palm-guard coverage checks neighboring-question and host-tab-title selection, including titles outside the surface and reverse selections, iOS gesture cancellation, preserved single-touch scrolling, selection clearing on pen contact and `selectionchange`, multiple active editors, release on keyboard switch or submission, and restoration on reopening. Eraser coverage also checks preset/custom slider synchronization with the visible circle and removal of sizing controls in whole-stroke mode.

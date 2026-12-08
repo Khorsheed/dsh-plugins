@@ -245,6 +245,24 @@ describe('HandwritingEditor', () => {
     expect(frames).toHaveLength(1)
   })
 
+  it('keeps the release endpoint on a fast stroke and ignores cancellation coordinates', () => {
+    const changes: Document[] = []
+    render(<HandwritingEditor document={createHandwritingDocument()} onChange={document => { changes.push(document) }} />)
+    const svg = screen.getByRole('img', { name: '手写区域' }) as SVGSVGElement
+    Object.defineProperty(svg, 'getBoundingClientRect', { value: () => ({ left: 0, top: 0, width: 960, height: 600, right: 960, bottom: 600, x: 0, y: 0, toJSON: () => ({}) }) })
+    Object.defineProperty(svg, 'setPointerCapture', { value: () => undefined })
+    fireEvent.pointerDown(svg, { button: 0, pointerId: 1, pointerType: 'pen', pressure: 0.4, clientX: 10, clientY: 20 })
+    fireEvent.pointerUp(svg, { pointerId: 1, pointerType: 'pen', pressure: 0, clientX: 20, clientY: 25 })
+    const fastStroke = changes.at(-1)?.strokes[0]
+    expect(fastStroke?.points).toHaveLength(2)
+    expect(fastStroke?.points.at(-1)).toEqual({ x: 20, y: 25, pressure: fastStroke?.points[0]?.pressure })
+
+    fireEvent.pointerDown(svg, { button: 0, pointerId: 2, pointerType: 'pen', pressure: 0.4, clientX: 30, clientY: 40 })
+    fireEvent.pointerMove(svg, { pointerId: 2, pointerType: 'pen', pressure: 0.5, clientX: 35, clientY: 43 })
+    fireEvent.pointerCancel(svg, { pointerId: 2, pointerType: 'pen', clientX: 100, clientY: 100 })
+    expect(changes.at(-1)?.strokes[1]?.points.at(-1)).toMatchObject({ x: 35, y: 43 })
+  })
+
   it('draws with a 3 px nib and 30% pressure sensitivity by default', () => {
     const changes: Document[] = []
     render(<HandwritingEditor document={createHandwritingDocument()} onChange={document => { changes.push(document) }} />)

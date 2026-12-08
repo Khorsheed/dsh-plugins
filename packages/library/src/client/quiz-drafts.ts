@@ -63,7 +63,7 @@ export function loadQuizDraft(quizId: string): QuizDraft | undefined {
   }
 }
 
-/** Save the sitting (every answer / keystroke; the write is a full replace). */
+/** Save the current sitting snapshot with a full replacement. */
 export function saveQuizDraft(quizId: string, draft: QuizDraft): void {
   try {
     localStorage.setItem(keyOf(quizId), JSON.stringify(draft))

@@ -77,7 +77,7 @@ export function LibraryPane(props: LibraryPaneProps): ReactNode {
           case 'lesson': return <LessonView p={props} projectId={route.projectId} resourceId={route.resourceId} nodeId={route.nodeId} />
           case 'cards': return <CardsView p={props} {...route} />
           case 'practice': return <PracticeSetupView key={JSON.stringify(route)} p={props} {...route} />
-          case 'quiz': return <QuizView p={props} projectId={route.projectId} resourceId={route.resourceId} quizId={route.quizId} />
+          case 'quiz': return <QuizView key={JSON.stringify([route.projectId, route.quizId])} p={props} projectId={route.projectId} resourceId={route.resourceId} quizId={route.quizId} />
           case 'result': return <ResultView p={props} projectId={route.projectId} resourceId={route.resourceId} result={route.result} />
           case 'review': return <ReviewView key={JSON.stringify(route)} p={props} {...route} />
         }

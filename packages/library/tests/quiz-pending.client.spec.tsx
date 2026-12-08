@@ -390,8 +390,8 @@ describe('QuizView cross-device typed answers', () => {
 })
 
 function draw(svg: SVGSVGElement): void {
-  Object.defineProperty(svg, 'getBoundingClientRect', { value: () => ({ left: 0, top: 0, width: 960, height: 600, right: 960, bottom: 600, x: 0, y: 0, toJSON: () => ({}) }) })
-  Object.defineProperty(svg, 'setPointerCapture', { value: () => undefined })
+  Object.defineProperty(svg, 'getBoundingClientRect', { configurable: true, value: () => ({ left: 0, top: 0, width: 960, height: 600, right: 960, bottom: 600, x: 0, y: 0, toJSON: () => ({}) }) })
+  Object.defineProperty(svg, 'setPointerCapture', { configurable: true, value: () => undefined })
   fireEvent.pointerDown(svg, { button: 0, pointerId: 8, pointerType: 'pen', pressure: 0.4, clientX: 20, clientY: 30 })
   fireEvent.pointerMove(svg, { pointerId: 8, pointerType: 'pen', pressure: 0.6, clientX: 100, clientY: 120 })
   fireEvent.pointerUp(svg, { pointerId: 8, pointerType: 'pen', pressure: 0, clientX: 100, clientY: 120 })
@@ -423,6 +423,42 @@ const reviewedSitting: LibrarySitting = {
 }
 
 describe('QuizView handwriting answers', () => {
+  it('shows each stroke immediately, batches local writes, and flushes the latest draft on pagehide', async () => {
+    mount()
+    await screen.findByText('q2 的题干')
+    const card = within(document.querySelector('[data-question="q2"]')!)
+    fireEvent.click(card.getByRole('button', { name: '手写' }))
+    const svg = card.getByRole('img', { name: '手写区域' }) as SVGSVGElement
+    vi.useFakeTimers()
+    const writes = vi.spyOn(Storage.prototype, 'setItem')
+    const draftWrites = () => writes.mock.calls.filter(([key]) => key === 'dsh-library:quiz-draft:quiz-1')
+    try {
+      for (const count of [1, 2, 3]) {
+        draw(svg)
+        expect(svg.querySelectorAll('path')).toHaveLength(count)
+        act(() => { vi.advanceTimersByTime(150) })
+        expect(draftWrites()).toHaveLength(0)
+      }
+      fireEvent.pointerDown(svg, { button: 0, pointerId: 9, pointerType: 'pen', clientX: 30, clientY: 40 })
+      act(() => { vi.advanceTimersByTime(600) })
+      expect(draftWrites()).toHaveLength(0)
+      fireEvent.pointerUp(svg, { pointerId: 9, pointerType: 'pen', clientX: 35, clientY: 40 })
+      act(() => { vi.advanceTimersByTime(300) })
+      expect(draftWrites()).toHaveLength(1)
+      expect(loadQuizDraft('quiz-1')?.handwritings?.q2?.strokes).toHaveLength(4)
+
+      draw(svg)
+      expect(draftWrites()).toHaveLength(1)
+      fireEvent(window, new Event('pagehide'))
+      expect(loadQuizDraft('quiz-1')?.handwritings?.q2?.strokes).toHaveLength(5)
+      act(() => { vi.advanceTimersByTime(300) })
+      expect(draftWrites()).toHaveLength(2)
+    } finally {
+      writes.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
   it('suppresses palm selection and zoom only while a handwriting editor is active', async () => {
     mount(QUESTIONS, { sidebar: true })
     await screen.findByText('q2 的题干')
@@ -584,12 +620,14 @@ describe('QuizView handwriting answers', () => {
     fireEvent.click(within(card).getByRole('button', { name: '手写' }))
     const svg = within(card).getByRole('img', { name: '手写区域' }) as SVGSVGElement
     draw(svg)
+    draw(svg)
     fireEvent.click(within(card).getByRole('button', { name: '提交', exact: true }))
     await waitFor(() => { expect(saveSittingAnswer).toHaveBeenCalledOnce() })
     expect(savePhoto).toHaveBeenCalledWith('cG5n', 'image/png', expect.any(AbortSignal))
     const content = saveSittingAnswer.mock.calls[0]![3]
     if (content.kind !== 'handwriting') throw new Error('expected handwriting content')
     const submitted = normalizeHandwritingDocument(content.document)
+    expect(submitted.strokes).toHaveLength(2)
     expect(submitted.strokes[0]?.size).toBe(3)
     expect(submitted.strokes[0]?.points[0]?.pressure).toBeCloseTo(0.61, 6)
     expect(sendPhoto).not.toHaveBeenCalled()

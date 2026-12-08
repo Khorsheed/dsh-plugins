@@ -44,6 +44,7 @@ export interface HandwritingEditorProps {
   readonly document: HandwritingDocument
   readonly onChange: (document: HandwritingDocument) => void
   readonly readOnly?: boolean
+  readonly onStrokeActivityChange?: (active: boolean) => void
   readonly onInsertImage?: () => Promise<HandwritingImage | undefined>
   readonly resolveImage?: (src: string) => string | undefined
   readonly labels?: Partial<HandwritingLabels>
@@ -146,6 +147,8 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
   const rectRef = useRef<DOMRect>(undefined)
   const pointerRef = useRef<number>(undefined)
   const pointerToolRef = useRef<EditorTool>(undefined)
+  const strokeActivity = useRef(props.onStrokeActivityChange)
+  strokeActivity.current = props.onStrokeActivityChange
   const documentRef = useRef(document)
   documentRef.current = document
   const eraserOptionsRef = useRef({ mode: eraserMode, radius: eraserRadius, onlyMarker })
@@ -196,6 +199,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
   }, [props.document])
 
   useEffect(() => () => {
+    if (pointerRef.current !== undefined) strokeActivity.current?.(false)
     if (frameRef.current === undefined) return
     if (typeof window.cancelAnimationFrame === 'function') window.cancelAnimationFrame(frameRef.current)
     else window.clearTimeout(frameRef.current)
@@ -370,7 +374,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     setDocument(result.document)
   }
 
-  const flushPending = (): void => {
+  const flushPending = (publish = true): void => {
     const pending = pendingPointsRef.current
     if (pending.length === 0) return
     pendingPointsRef.current = []
@@ -387,7 +391,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
       points.push(point)
       changed = true
     }
-    if (!changed) return
+    if (!changed || !publish) return
     const next = { ...current, points }
     liveRef.current = next
     setLive(next)
@@ -410,7 +414,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
       else window.clearTimeout(frameRef.current)
       frameRef.current = undefined
     }
-    flushPending()
+    flushPending(false)
   }
 
   const onPointerDown = (event: ReactPointerEvent<SVGSVGElement>): void => {
@@ -419,6 +423,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     event.currentTarget.setPointerCapture(event.pointerId)
     pointerRef.current = event.pointerId
     pointerToolRef.current = tool
+    strokeActivity.current?.(true)
     rectRef.current = event.currentTarget.getBoundingClientRect()
     pendingPointsRef.current = []
     updateEraserCursor(event)
@@ -451,13 +456,16 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
   }
 
   const onPointerUp = (event: ReactPointerEvent<SVGSVGElement>): void => {
-    updateEraserCursor(event)
     if (pointerRef.current !== event.pointerId) return
+    if (event.type === 'pointerup') updateEraserCursor(event)
+    else eraserCursorRef.current?.setAttribute('visibility', 'hidden')
     const activeTool = pointerToolRef.current
+    const end = activeTool !== 'eraser' && event.type === 'pointerup' ? pointOf(event) : undefined
     cancelScheduledFlush()
     pointerRef.current = undefined
     pointerToolRef.current = undefined
     rectRef.current = undefined
+    strokeActivity.current?.(false)
     if (activeTool === 'eraser') {
       if (erased.current) emit(documentRef.current)
       else past.current = past.current.slice(0, -1)
@@ -471,6 +479,12 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     if (current === undefined) return
     const sampled = [...livePointsRef.current]
     livePointsRef.current = []
+    // A fast stroke can lift before a move event arrives. Keep the release position
+    // and carry forward the last contact pressure, since release pressure is zero.
+    const last = sampled.at(-1)
+    if (end !== undefined && last !== undefined && distance(end, last) >= 0.5) {
+      sampled.push({ ...end, pressure: last.pressure })
+    }
     const points = sampled.length === 1 && sampled[0] !== undefined
       ? [sampled[0], { ...sampled[0], x: sampled[0].x + 0.1 }]
       : sampled
@@ -618,7 +632,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
         <div className={css.paper} data-background={document.background} data-paper-color={document.paperColor} style={{ width: `${zoom * 100}%`, backgroundColor: document.paperColor }}>
           <svg
             ref={svgRef} viewBox={`0 0 ${document.width} ${document.height}`} style={{ aspectRatio: `${document.width} / ${document.height}` }}
-            role="img" aria-label="手写区域" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
+            role="img" aria-label="手写区域" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onLostPointerCapture={onPointerUp}
             onPointerLeave={() => { eraserCursorRef.current?.setAttribute('visibility', 'hidden') }}
           >
             {document.images.map(image => {

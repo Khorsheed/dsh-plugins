@@ -1,10 +1,10 @@
-import type { ReactNode } from 'react'
+import { memo, type ReactNode } from 'react'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import { normalizeHandwritingDocument, type HandwritingDocument, type HandwritingImage } from '@khorsheed/dsh-client-ui-handwriting/src/model.ts'
 import { documentToSvg, handwritingPng } from '@khorsheed/dsh-client-ui-handwriting/src/render.ts'
 import css from './LibraryPane.module.css'
 
-export function HandwritingPreview({ document }: { document: HandwritingDocument }): ReactNode {
+export const HandwritingPreview = memo(function HandwritingPreview({ document }: { document: HandwritingDocument }): ReactNode {
   const normalized = normalizeHandwritingDocument(document)
   return (
     <div
@@ -15,7 +15,7 @@ export function HandwritingPreview({ document }: { document: HandwritingDocument
       dangerouslySetInnerHTML={{ __html: documentToSvg(normalized) }}
     />
   )
-}
+})
 
 async function imageData(blob: Blob): Promise<string> {
   const bytes = new Uint8Array(await blob.arrayBuffer())
