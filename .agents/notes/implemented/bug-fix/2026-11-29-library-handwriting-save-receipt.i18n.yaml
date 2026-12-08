@@ -1,2 +1,6 @@
-.agents/notes/implemented/bug-fix/2026-11-29-library-handwriting-save-receipt.md: 575ff5a4d4cfbad6faa243bd28ba14ebf6eeaee0
-.agents/notes/implemented/bug-fix/2026-11-29-library-handwriting-save-receipt.zh.md: 7a11420119f5e14973416a180e469e14ff6afd9e
+# Bilingual-pair consistency record: the git blob hash of each side as of the
+# last confirmed-consistent state. Both languages carry equal authority; after
+# editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-11-29-library-handwriting-save-receipt.md
+.agents/notes/implemented/bug-fix/2026-11-29-library-handwriting-save-receipt.md: 870900cd469e42792b535723a88bd517b7248c46
+.agents/notes/implemented/bug-fix/2026-11-29-library-handwriting-save-receipt.zh.md: 2a639c3fcb0e50fe9903e51c1ff4e614906da4a0

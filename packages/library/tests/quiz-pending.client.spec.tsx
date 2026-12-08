@@ -38,7 +38,7 @@ const QUESTIONS = [
   question('q3', 'free'),
 ]
 
-function mount(questions: readonly LibraryQuizQuestion[] = QUESTIONS, options: { attempts?: LibraryAttempt[]; sitting?: LibrarySitting; quizId?: string; sidebar?: boolean } = {}) {
+function mount(questions: readonly LibraryQuizQuestion[] = QUESTIONS, options: { attempts?: LibraryAttempt[]; sitting?: LibrarySitting; checkedSitting?: LibrarySitting; quizId?: string; sidebar?: boolean } = {}) {
   const quizId = options.quizId ?? 'quiz-1'
   const primeConversation = vi.fn(() => { releaseInteraction(); return true })
   const actions = { pop: vi.fn(), replace: vi.fn() }
@@ -52,14 +52,19 @@ function mount(questions: readonly LibraryQuizQuestion[] = QUESTIONS, options: {
   }
   const finishSitting = vi.fn(() => ok(result))
   const putAttempt = vi.fn(() => ok(result))
+  const useStore = vi.fn((selector: (state: { rev: number }) => unknown) => selector({ rev: 0 }))
+  const getSitting = vi.fn((_projectId: string, _assessmentId: string, signal?: AbortSignal) => {
+    const sitting = signal === undefined ? options.sitting : options.checkedSitting ?? options.sitting
+    return ok(sitting === undefined ? {} : { sitting })
+  })
   const p = {
     t,
     actions,
     getAssessment: () => ok({ assessment: { id: quizId, type: 'quiz', scope: {}, questions } }),
     getProject: () => ok({ project: { template: undefined } }),
-    getSitting: () => ok(options.sitting === undefined ? {} : { sitting: options.sitting }),
+    getSitting,
     listAttempts: () => Promise.resolve({ ok: true, value: { attempts: options.attempts ?? [] } }),
-    useStore: (selector: (state: { rev: number }) => unknown) => selector({ rev: 0 }),
+    useStore,
     bindTarget: vi.fn(),
     primeConversation,
     savePhoto,
@@ -70,7 +75,7 @@ function mount(questions: readonly LibraryQuizQuestion[] = QUESTIONS, options: {
   } as unknown as ViewProps['p']
   const paper = <QuizView p={p} projectId="p1" resourceId={undefined} quizId={quizId} />
   const view = render(options.sidebar === true ? <div data-sidebar-right-session="test"><span>图书馆</span>{paper}</div> : paper)
-  return { primeConversation, actions, savePhoto, sendPhoto, saveSittingAnswer, finishSitting, putAttempt, unmount: view.unmount }
+  return { primeConversation, actions, savePhoto, sendPhoto, saveSittingAnswer, finishSitting, putAttempt, useStore, getSitting, unmount: view.unmount }
 }
 
 const PAPER: LibraryAssessment = { id: 'quiz-1', type: 'quiz', scope: { resourceId: 'r1', nodeId: 'n1' }, questions: QUESTIONS, createdAt: '2026-01-01T00:00:00.000Z' }
@@ -424,11 +429,12 @@ const reviewedSitting: LibrarySitting = {
 
 describe('QuizView handwriting answers', () => {
   it('shows each stroke immediately, batches local writes, and flushes the latest draft on pagehide', async () => {
-    mount()
+    const { useStore } = mount()
     await screen.findByText('q2 的题干')
     const card = within(document.querySelector('[data-question="q2"]')!)
     fireEvent.click(card.getByRole('button', { name: '手写' }))
     const svg = card.getByRole('img', { name: '手写区域' }) as SVGSVGElement
+    useStore.mockClear()
     vi.useFakeTimers()
     const writes = vi.spyOn(Storage.prototype, 'setItem')
     const draftWrites = () => writes.mock.calls.filter(([key]) => key === 'dsh-library:quiz-draft:quiz-1')
@@ -439,6 +445,7 @@ describe('QuizView handwriting answers', () => {
         act(() => { vi.advanceTimersByTime(150) })
         expect(draftWrites()).toHaveLength(0)
       }
+      expect(useStore).toHaveBeenCalledTimes(1)
       fireEvent.pointerDown(svg, { button: 0, pointerId: 9, pointerType: 'pen', clientX: 30, clientY: 40 })
       act(() => { vi.advanceTimersByTime(600) })
       expect(draftWrites()).toHaveLength(0)
@@ -700,6 +707,77 @@ describe('QuizView handwriting answers', () => {
       expect((card.getByRole('button', { name: '提交', exact: true }) as HTMLButtonElement).disabled).toBe(false)
       expect(saveSittingAnswer.mock.calls[0]![4].aborted).toBe(true)
       expect(loadQuizDraft('quiz-1')?.handwritings?.q2?.strokes).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it.each(['live', 'check'] as const)('accepts an exact host answer when the save reply is lost via %s sync', async mode => {
+    vi.useFakeTimers()
+    try {
+      const options: { sitting?: LibrarySitting; checkedSitting?: LibrarySitting } = {}
+      const { saveSittingAnswer, savePhoto, getSitting } = mount([QUESTIONS[1]!], options)
+      const submittedAt = '2026-01-02T00:00:00.000Z'
+      saveSittingAnswer.mockImplementation((_projectId, _quizId, id, content) => {
+        const sitting = { assessmentId: 'quiz-1', answers: { [id]: { content, revision: 2, submittedAt } }, updatedAt: submittedAt }
+        if (mode === 'live') options.sitting = sitting
+        else options.checkedSitting = sitting
+        return new Promise(() => {})
+      })
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      expect(screen.getByText('q2 的题干')).toBeTruthy()
+      const card = within(document.querySelector('[data-question="q2"]')!)
+      fireEvent.click(card.getByRole('button', { name: '手写' }))
+      draw(card.getByRole('img', { name: '手写区域' }) as SVGSVGElement)
+      fireEvent.click(card.getByRole('button', { name: '提交', exact: true }))
+      await act(async () => { await vi.advanceTimersByTimeAsync(mode === 'live' ? 3_000 : 20_000) })
+      expect(card.getByRole('button', { name: '批阅本题' })).toBeTruthy()
+      expect(card.queryByRole('alert')).toBeNull()
+      expect(loadQuizDraft('quiz-1')?.answers.q2?.revision).toBe(2)
+      expect(saveSittingAnswer).toHaveBeenCalledOnce()
+      expect(savePhoto).toHaveBeenCalledOnce()
+      if (mode === 'check') expect(getSitting).toHaveBeenCalledWith('p1', 'quiz-1', expect.any(AbortSignal))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it.each(['pen', 'keyboard'] as const)('keeps newer %s edits when the host returns an older handwriting save', async input => {
+    vi.useFakeTimers()
+    try {
+      const options: { sitting?: LibrarySitting } = {}
+      const { saveSittingAnswer } = mount([QUESTIONS[1]!], options)
+      let completed: LibrarySitting | undefined
+      saveSittingAnswer.mockImplementation((_projectId, _quizId, id, content) => {
+        const submittedAt = '2026-01-02T00:00:00.000Z'
+        completed = { assessmentId: 'quiz-1', answers: { [id]: { content, revision: 2, submittedAt } }, updatedAt: submittedAt }
+        return new Promise(() => {})
+      })
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      const card = within(document.querySelector('[data-question="q2"]')!)
+      fireEvent.click(card.getByRole('button', { name: '手写' }))
+      const svg = card.getByRole('img', { name: '手写区域' }) as SVGSVGElement
+      draw(svg)
+      fireEvent.click(card.getByRole('button', { name: '提交', exact: true }))
+      await act(async () => { await vi.advanceTimersByTimeAsync(20_000) })
+      expect(completed).toBeDefined()
+      expect(card.getByRole('alert')).toBeTruthy()
+      if (input === 'pen') {
+        draw(svg)
+      } else {
+        fireEvent.click(card.getByRole('button', { name: '键盘' }))
+        fireEvent.change(card.getByRole('textbox'), { target: { value: '补充的新答案' } })
+      }
+      options.sitting = completed!
+      await act(async () => { await vi.advanceTimersByTimeAsync(3_000) })
+      expect(card.queryByRole('button', { name: '批阅本题' })).toBeNull()
+      const draft = loadQuizDraft('quiz-1')
+      if (input === 'pen') {
+        expect(svg.querySelectorAll('path[d]')).toHaveLength(2)
+        expect(draft?.handwritings?.q2?.strokes).toHaveLength(2)
+      } else {
+        expect(draft?.drafts.q2).toBe('补充的新答案')
+      }
     } finally {
       vi.useRealTimers()
     }

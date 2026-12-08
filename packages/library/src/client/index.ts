@@ -205,7 +205,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     reviewCard: (projectId, cardId, rating) => remote.reviewCard({ projectId, cardId, rating }),
     listAssessments: (projectId, resourceId, nodeId, type, retakeFor) => remote.listAssessments({ projectId, ...(resourceId === undefined ? {} : { resourceId }), ...(nodeId === undefined ? {} : { nodeId }), ...(type === undefined ? {} : { type }), ...(retakeFor === undefined ? {} : { retakeFor }) }),
     getAssessment: (projectId, assessmentId) => remote.getAssessment({ projectId, assessmentId }),
-    getSitting: (projectId, assessmentId) => remote.getSitting({ projectId, assessmentId }),
+    getSitting: (projectId, assessmentId, signal) => remote.getSitting({ projectId, assessmentId }, signal),
     followAssessment: (projectId, assessmentId, signal) => followRemote(
       ctx.remote as ClientRemote,
       'library assessment',

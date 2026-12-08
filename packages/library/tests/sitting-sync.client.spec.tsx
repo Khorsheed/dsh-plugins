@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { Profiler } from 'react'
 import { useSittingSync } from '../src/client/sitting-sync.ts'
 import type { ViewProps } from '../src/client/ui.tsx'
 import type { LibraryAssessmentSync, LibraryAttempt, LibrarySitting } from '../src/types.ts'
@@ -59,10 +60,14 @@ describe('useSittingSync', () => {
       listAttempts,
       followAssessment: async function *(): AsyncIterable<LibraryAssessmentSync> { throw new Error('offline') },
     } as unknown as ViewProps['p']
-    const view = render(<Probe p={p} />)
-    await waitFor(() => expect(getSitting).toHaveBeenCalledTimes(1))
+    const commit = vi.fn()
+    const view = render(<Profiler id="sitting" onRender={commit}><Probe p={p} /></Profiler>)
+    await waitFor(() => expect(screen.getByTestId('sitting').textContent).toBe('fallback'))
+    const initialCommits = commit.mock.calls.length
+    expect(getSitting).toHaveBeenCalledTimes(1)
     await waitFor(() => expect(getSitting).toHaveBeenCalledTimes(2), { timeout: 4000 })
     expect(listAttempts).toHaveBeenCalledTimes(2)
+    expect(commit).toHaveBeenCalledTimes(initialCommits)
     view.unmount()
   })
 })

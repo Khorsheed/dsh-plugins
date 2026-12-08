@@ -85,7 +85,7 @@ export interface LibraryPaneInjected {
   reviewCard: (projectId: string, cardId: string, rating: LibraryReviewRating) => Answer<{ card: LibraryCard }>
   listAssessments: (projectId: string, resourceId?: string, nodeId?: string, type?: 'quiz' | 'practice', retakeFor?: { nodeId: string; resourceId?: string }) => Promise<RemoteResult<{ assessments: LibraryAssessment[]; retake?: LibraryRetakeProgress }>>
   getAssessment: (projectId: string, assessmentId: string) => Answer<{ assessment: LibraryAssessment }>
-  getSitting: (projectId: string, assessmentId: string) => Answer<{ sitting?: LibrarySitting }>
+  getSitting: (projectId: string, assessmentId: string, signal?: AbortSignal) => Answer<{ sitting?: LibrarySitting }>
   followAssessment: (projectId: string, assessmentId: string, signal: AbortSignal) => AsyncIterable<LibraryAssessmentSync>
   saveSittingAnswer: (projectId: string, assessmentId: string, questionId: string, content: LibraryAnswer['content'], signal: AbortSignal) => Answer<{ revision: number; submittedAt: string }>
   finishSitting: (projectId: string, assessmentId: string, verdicts: readonly LibraryVerdict[]) => Answer<LibraryAssessResult>

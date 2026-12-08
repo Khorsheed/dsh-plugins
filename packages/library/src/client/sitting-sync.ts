@@ -28,11 +28,15 @@ export function useSittingSync(p: ViewProps['p'], projectId: string, assessmentI
           value(p.listAttempts(projectId, undefined, assessmentId)),
         ])
         if (!active) return
-        setState({ sitting: next.sitting, attempts: history.attempts })
-        last = {
+        const nextVersion = {
           sittingVersion: next.sitting?.updatedAt ?? null,
           latestAttempt: history.attempts[0] === undefined ? null : { id: history.attempts[0].id, at: history.attempts[0].at },
         }
+        if (last?.sittingVersion === nextVersion.sittingVersion
+          && last.latestAttempt?.id === nextVersion.latestAttempt?.id
+          && last.latestAttempt?.at === nextVersion.latestAttempt?.at) return
+        last = nextVersion
+        setState({ sitting: next.sitting, attempts: history.attempts })
       } catch {
         // A disconnected refresh keeps the last confirmed state and retries on the next tick.
       } finally {

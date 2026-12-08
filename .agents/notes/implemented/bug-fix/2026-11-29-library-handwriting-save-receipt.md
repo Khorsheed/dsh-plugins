@@ -8,7 +8,7 @@ The host recorded individual answers even when an iPad still said Submitting. Th
 
 ## Decision
 
-The Library client uses a small receipt containing the revision and save time. The host delegates to the existing sitting write. The submitting UI uses the document it holds and releases its busy state when the save deadline expires. When reopening a paper, an intact restored draft matching the saved handwriting can accept that saved revision. Later edits retain their local precedence.
+The Library client uses a small receipt containing the revision and save time. The host delegates to the existing sitting write. A submission can also confirm through sitting sync when the saved document matches the attempted document and the local draft still refers to that submission. After a missing receipt, the client reads the sitting with a separate four-second budget. A manual retry checks a pending submission before sending another. When reopening a paper, an intact restored draft matching the saved handwriting can accept that saved revision. Later edits retain their local precedence.
 
 ## Alternatives considered
 
@@ -16,4 +16,4 @@ The Library client uses a small receipt containing the revision and save time. T
 
 ## Consequences
 
-The older write endpoint and durable format remain available. Saved answers can reappear after reopening without submitting again. The client regression covers a withheld receipt, draft preservation and final handover after recovery.
+The client can recover an acknowledged-by-content submission on the open page. A failed confirmation leaves the local draft available. Regression coverage exercises lost replies with live sync and explicit confirmation, a later edit with an older saved version, and final handover after recovery.
