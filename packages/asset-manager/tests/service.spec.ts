@@ -270,9 +270,7 @@ describe('account trees and candidate plans', () => {
     expect(assets.dashboard().totalValue).toBe(100000)
     expect(assets.dashboard().accounts.map(view => view.account.id)).toEqual([leaf.accountId])
     expect(assets.dashboard().quality.unconvertedAccounts).toBe(0)
-    expect(assetDraftSummary(draft.accounts)).toMatchObject({ totalValue: 100000, unconvertedAccounts: 0, accountCount: 1, summaryCount: 1, positionCount: 0, readyAccounts: 1, shares: [{ key: 'leaf', name: '周周宝', value: 100000, percent: 100 }] })
-    expect(assetDraftSummary(draft.accounts).institutions).toHaveLength(1)
-    expect(assetDraftSummary(draft.accounts).institutions[0]).toMatchObject({ name: '机构待确认', value: 100000, percent: 100, native: [{ currency: 'CNY', value: 100000 }] })
+    expect(assetDraftSummary(draft.accounts)).toEqual({ totalValue: 100000, unconvertedAccounts: 0 })
     expect(assets.dashboard().allocation.class.find(slice => slice.key === 'fixed-income')?.percent).toBe(100)
   })
 

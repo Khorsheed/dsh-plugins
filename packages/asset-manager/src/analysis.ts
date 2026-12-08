@@ -49,43 +49,13 @@ export function assetAccountBaseValue(account: AssetAccountDraft): number | unde
 
 export function assetDraftSummary(accounts: readonly AssetAccountDraft[]) {
   const included = accounts.filter(account => account.entryKind !== 'summary' && account.includedInTotal !== false)
-  const valued = included.flatMap(account => {
-    const value = assetAccountBaseValue(account)
-    return value === undefined ? [] : [{ key: account.key, name: account.name, value }]
-  })
-  const totalValue = valued.reduce((sum, account) => sum + account.value, 0)
-  const shares = valued.map(account => ({ ...account, percent: totalValue === 0 ? 0 : account.value / totalValue * 100 })).sort((a, b) => b.value - a.value)
-  const currencies = new Set<string>()
-  const grouped = new Map<string, { name: string; value: number; native: Map<string, number> }>()
+  let totalValue = 0, unconvertedAccounts = 0
   for (const account of included) {
-    currencies.add(account.valuationCurrency)
-    if (account.currencyExposure !== undefined) currencies.add(account.currencyExposure)
-    for (const position of account.positions ?? []) {
-      if (position.includedInTotal === false) continue
-      if (position.currency !== undefined) currencies.add(position.currency)
-      if (position.currencyExposure !== undefined) currencies.add(position.currencyExposure)
-    }
-    const institution = account.institution?.trim() || '机构待确认'
-    const group = grouped.get(institution) ?? { name: institution, value: 0, native: new Map<string, number>() }
-    group.value += assetAccountBaseValue(account) ?? 0
-    group.native.set(account.valuationCurrency, (group.native.get(account.valuationCurrency) ?? 0) + account.totalValue)
-    grouped.set(institution, group)
+    const value = assetAccountBaseValue(account)
+    if (value === undefined) unconvertedAccounts += 1
+    else totalValue += value
   }
-  const institutions = [...grouped.values()].map(group => ({ ...group, native: [...group.native.entries()].map(([currency, value]) => ({ currency, value })), percent: totalValue === 0 ? 0 : group.value / totalValue * 100 })).sort((a, b) => b.value - a.value)
-  const readyAccounts = included.filter(account => account.needsReview !== true && account.unitUnknown !== true && (account.positions ?? []).every(position => position.includedInTotal === false || position.needsReview !== true)).length
-  return {
-    totalValue,
-    unconvertedAccounts: included.length - valued.length,
-    shares,
-    accountCount: included.length,
-    summaryCount: accounts.filter(account => account.entryKind === 'summary').length,
-    ignoredAccountCount: accounts.filter(account => account.entryKind !== 'summary' && account.includedInTotal === false).length,
-    ignoredPositionCount: accounts.reduce((sum, account) => sum + (account.positions ?? []).filter(position => position.includedInTotal === false).length, 0),
-    positionCount: included.reduce((sum, account) => sum + assetIncludedPositions(account).length, 0),
-    currencies: [...currencies],
-    readyAccounts,
-    institutions,
-  }
+  return { totalValue, unconvertedAccounts }
 }
 
 export function assetIncludedPositions(account: AssetAccountDraft): readonly NonNullable<AssetAccountDraft['positions']>[number][] {
@@ -101,7 +71,7 @@ export function assetPositionBaseValue(position: NonNullable<AssetSnapshotAccoun
   if (position.includedInTotal === false) return undefined
   if (position.valueInBase !== undefined) return position.valueInBase
   if (position.currency !== undefined && position.currency !== 'CNY') return undefined
-  return position.value
+  return position.marketValue ?? position.value
 }
 
 function cachedConversion(state: AssetState, value: number | undefined, valueInBase: number | undefined, currency: string) {

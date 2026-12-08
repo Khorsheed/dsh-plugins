@@ -1,0 +1,66 @@
+import { assetAccountBaseValue, assetIncludedPositions, assetPositionBaseValue } from '../analysis.ts'
+import type { AssetAccountDraft, AssetIgnoreReason, AssetPositionDraft } from '../types.ts'
+import { draftAccountReconciled } from '../draft-valuation.ts'
+
+export interface DraftRow {
+  readonly key: string
+  readonly account: AssetAccountDraft
+  readonly position?: AssetPositionDraft | undefined
+}
+
+export type DraftRowIssue = 'valuation' | 'instrument' | 'institution' | 'classification'
+
+export function draftRows(accounts: readonly AssetAccountDraft[]): DraftRow[] {
+  return accounts.flatMap(account => [
+    { key: `account:${account.key}`, account },
+    ...(account.positions ?? []).map(position => ({ key: `position:${account.key}:${position.key}`, account, position })),
+  ])
+}
+
+export function rowIncluded(row: DraftRow): boolean {
+  return row.account.entryKind !== 'summary' && row.account.includedInTotal !== false && row.position?.includedInTotal !== false
+}
+
+export function rowCurrency(row: DraftRow): string {
+  return row.position?.currency ?? row.account.valuationCurrency
+}
+
+export function rowBaseValue(row: DraftRow): number | undefined {
+  return row.position === undefined ? assetAccountBaseValue(row.account) : assetPositionBaseValue(row.position)
+}
+
+export function rowCanInclude(row: DraftRow): boolean {
+  if (row.account.entryKind === 'summary') return false
+  if (row.position === undefined) return row.account.amountMissing !== true
+  if (row.account.includedInTotal === false) return false
+  return row.position.value !== undefined || row.position.marketValue !== undefined || row.position.valueInBase !== undefined || hasValidInstrument(row.position)
+}
+
+export function hasValidInstrument(position: AssetPositionDraft): boolean {
+  const key = position.instrumentKey ?? position.code
+  return key !== undefined && key.trim() !== '' && position.quantity !== undefined && Number.isFinite(position.quantity) && position.quantity >= 0
+}
+
+export function rowIssue(row: DraftRow): DraftRowIssue | undefined {
+  if (!rowIncluded(row)) return undefined
+  if (row.position?.valuationMode === 'market' && !hasValidInstrument(row.position)) return 'instrument'
+  if (rowBaseValue(row) === undefined) return 'valuation'
+  if (row.position === undefined && !draftAccountReconciled(row.account)) return 'valuation'
+  if (row.position === undefined && (row.account.needsReview === true || row.account.unitUnknown === true)) return 'valuation'
+  if (row.position === undefined && (row.account.institution ?? '').trim() === '') return 'institution'
+  if (row.position === undefined && assetIncludedPositions(row.account).length > 0) return undefined
+  const classification = row.position ?? row.account
+  if (classification.needsReview === true || classification.assetClass === undefined || classification.assetClass === 'unknown') return 'classification'
+  return undefined
+}
+
+export function rowExclusionReason(row: DraftRow): string | undefined {
+  if (row.account.entryKind === 'summary') return '汇总项仅用于对账'
+  if (row.account.includedInTotal === false && row.position !== undefined) return '所属账户未纳入'
+  const reason: AssetIgnoreReason | undefined = (row.position ?? row.account).ignoreReason
+  if (reason === 'missing-amount') return '金额未识别'
+  if (reason === 'zero-amount') return '零余额'
+  if (reason === 'small-amount') return '小额余额 < ¥1'
+  if (reason === 'manual') return '已手动取消'
+  return undefined
+}

@@ -7,7 +7,6 @@ import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import { AssetService } from '../src/service.ts'
 import { quoteRefreshDue } from '../src/quotes.ts'
 import { assetDraftSummary, assetDraftWarnings } from '../src/analysis.ts'
-import { assetDraftFxProjectedTotal } from '../src/draft-fx.ts'
 import type { AssetAccountDraft, AssetDraftInput, AssetOutcome } from '../src/types.ts'
 
 const roots: string[] = []
@@ -188,38 +187,75 @@ describe('asset quotes and current valuation', () => {
     }
   })
 
-  it('previews and applies FX to both accounts and positions without replacing native amounts', async () => {
+  it('refreshes account and position FX in one step without replacing native amounts', async () => {
     const account = { key: 'hkd', name: '港币账户', institution: '富途证券（香港）', totalValue: 1000, valuationCurrency: 'HKD', positions: [{ key: 'usd-position', name: '美元理财', value: 100, currency: 'USD' }] }
     const { assets, urls } = await fixture({ confirm: false, accounts: [account, bank] })
     const draft = assets.state.drafts[0]!
-    const preview = unwrap(await assets.previewDraftFx({ id: draft.id }))
-    expect(preview.conversions).toEqual([
-      { accountKey: 'hkd', name: '港币账户', currency: 'HKD', nativeValue: 1000, baseValue: 850, rate: 0.85, asOf: '2026-11-17', source: 'Frankfurter · ECB' },
-      { accountKey: 'hkd', positionKey: 'usd-position', name: '美元理财', currency: 'USD', nativeValue: 100, baseValue: 650, rate: 6.5, asOf: '2026-11-17', source: 'Frankfurter · ECB' },
-    ])
-    expect(assetDraftFxProjectedTotal(preview.draft.accounts, preview.conversions)).toBe(100850)
-    expect(preview.draft.accounts[0]?.valueInBase).toBeUndefined()
-    expect(preview.draft.accounts[0]?.positions?.[0]?.valueInBase).toBeUndefined()
-    const applied = unwrap(await assets.applyDraftFx({ id: draft.id }))
-    expect(applied.draft.accounts[0]).toMatchObject({ totalValue: 1000, valuationCurrency: 'HKD', valueInBase: 850, fxConversion: { pair: 'HKD/CNY', rate: 0.85, asOf: '2026-11-17', source: 'Frankfurter · ECB' } })
-    expect(applied.draft.accounts[0]?.positions?.[0]).toMatchObject({ value: 100, currency: 'USD', valueInBase: 650, fxConversion: { pair: 'USD/CNY', rate: 6.5, source: 'Frankfurter · ECB' } })
-    expect(assetDraftSummary(applied.draft.accounts).totalValue).toBe(100850)
+    const result = unwrap(await assets.refreshDraftValuation({ id: draft.id }))
+    expect(result.errors).toEqual([])
+    expect(result.draft.accounts[0]).toMatchObject({ totalValue: 1000, valuationCurrency: 'HKD', valueInBase: 850, fxConversion: { pair: 'HKD/CNY', rate: 0.85, asOf: '2026-11-17', source: 'Frankfurter · ECB' } })
+    expect(result.draft.accounts[0]?.positions?.[0]).toMatchObject({ value: 100, currency: 'USD', valueInBase: 650, fxConversion: { pair: 'USD/CNY', rate: 6.5, source: 'Frankfurter · ECB' } })
+    expect(assetDraftSummary(result.draft.accounts).totalValue).toBe(100850)
     expect(urls.some(url => url.hostname === 'www.alphavantage.co')).toBe(false)
     unwrap(await assets.updateDraftAccount({ id: draft.id, key: 'hkd', patch: { valueInBase: 900 } }))
-    const kept = unwrap(await assets.applyDraftFx({ id: draft.id }))
+    const kept = unwrap(await assets.refreshDraftValuation({ id: draft.id }))
     expect(kept.draft.accounts[0]?.valueInBase).toBe(900)
+    unwrap(await assets.updateDraftAccount({ id: draft.id, key: 'hkd', patch: { fxConversion: { pair: 'HKD/CNY', rate: 9, asOf: '2026-11-18', source: 'user' } } }))
+    const corrected = unwrap(await assets.refreshDraftValuation({ id: draft.id }))
+    expect(corrected.draft.accounts[0]).toMatchObject({ valueInBase: 9000, fxConversion: { rate: 9, source: '手动校正' } })
   })
 
-  it('refuses to apply FX to a confirmed draft or when no usable rate exists', async () => {
+  it('recomputes positions that inherit an edited account currency', async () => {
+    const account = { key: 'inherited', name: '继承币种持仓', totalValue: 100, valuationCurrency: 'HKD', positions: [{ key: 'position', name: '港币持仓', value: 100 }] }
+    const { assets } = await fixture({ confirm: false, accounts: [account] })
+    const draft = assets.state.drafts[0]!
+    unwrap(await assets.refreshDraftValuation({ id: draft.id }))
+    expect(assets.state.drafts[0]?.accounts[0]?.positions?.[0]?.valueInBase).toBe(85)
+    unwrap(await assets.updateDraftAccount({ id: draft.id, key: 'inherited', patch: { valuationCurrency: 'CNY' } }))
+    expect(assets.state.drafts[0]?.accounts[0]?.positions?.[0]).toMatchObject({ value: 100, valueInBase: 100, fxConversion: undefined })
+  })
+
+  it('reprices reconciled accounts from stock quotes and preserves manual prices on refresh', async () => {
+    const { assets } = await fixture({ confirm: false, accounts: [broker(), bank] })
+    const draft = assets.state.drafts[0]!
+    const accountKey = draft.accounts[0]!.key
+    const positionKey = draft.accounts[0]!.positions![0]!.key
+    const result = unwrap(await assets.refreshDraftValuation({ id: draft.id }))
+    expect(result.draft.accounts[0]).toMatchObject({ totalValue: 63320, sourceTotalValue: 62172, valueInBase: 53822 })
+    expect(result.draft.accounts[0]?.positions?.[0]).toMatchObject({ value: 61172, marketValue: 62320, marketPrice: 380, valueInBase: 52972 })
+    expect(assetDraftSummary(result.draft.accounts).totalValue).toBe(153822)
+    unwrap(await assets.updateDraftPosition({ id: draft.id, accountKey, positionKey, patch: { marketPrice: 400 } }))
+    const manual = assets.state.drafts[0]!.accounts[0]!
+    expect(manual).toMatchObject({ totalValue: 66600, sourceTotalValue: 62172, valueInBase: 56610 })
+    expect(manual.positions?.[0]).toMatchObject({ value: 61172, marketValue: 65600, marketPrice: 400, marketPriceSource: '手动校正' })
+    const refreshed = unwrap(await assets.refreshDraftValuation({ id: draft.id }))
+    expect(refreshed.draft.accounts[0]?.positions?.[0]).toMatchObject({ marketPrice: 400, marketValue: 65600, marketPriceSource: '手动校正' })
+    unwrap(await assets.updateDraftPosition({ id: draft.id, accountKey, positionKey, patch: { currency: 'CNY' } }))
+    const corrected = unwrap(await assets.refreshDraftValuation({ id: draft.id }))
+    expect(corrected.draft.accounts[0]?.positions?.[0]).toMatchObject({ value: 61172, marketPrice: undefined, marketValue: undefined, valueInBase: 61172 })
+  })
+
+  it('keeps an unreconciled account total instead of inventing a cash remainder', async () => {
+    const account = { ...broker('unreconciled'), totalValue: 10000, sourceTotalValue: 10000 }
+    const { assets } = await fixture({ confirm: false, accounts: [account, bank] })
+    const result = unwrap(await assets.refreshDraftValuation({ id: assets.state.drafts[0]!.id }))
+    expect(result.draft.accounts[0]).toMatchObject({ totalValue: 10000, sourceTotalValue: 10000, valueInBase: 8500 })
+    expect(result.draft.accounts[0]?.positions?.[0]).toMatchObject({ marketValue: 62320, value: 61172 })
+    expect(assetDraftSummary(result.draft.accounts).totalValue).toBe(108500)
+  })
+
+  it('rejects refresh for a confirmed draft and reports unavailable rates without inventing values', async () => {
     const { assets } = await fixture({ accounts: [bank, fx] })
     const draft = assets.state.drafts[0]!
     const confirmed = unwrap(await assets.confirmDraft({ id: draft.id }))
     expect(confirmed.snapshot.id).toBe(draft.id)
-    const rejected = await assets.applyDraftFx({ id: draft.id })
+    const rejected = await assets.refreshDraftValuation({ id: draft.id })
     expect(!rejected.ok && rejected.error).toBe('invalid')
-    expect(!rejected.ok && rejected.message).toContain('undo its snapshot')
-    const other = await fixture({ confirm: false, accounts: [{ key: 'unknown', name: '待确认外币', totalValue: 100, valuationCurrency: 'USD', unitUnknown: true }] })
-    expect((await other.assets.applyDraftFx({ id: other.assets.state.drafts[0]!.id })).ok).toBe(false)
+    const other = await fixture({ confirm: false, accounts: [{ key: 'unknown', name: '待确认外币', totalValue: 100, valuationCurrency: 'USD', unitUnknown: true }], fetcher: async () => new Response('missing', { status: 503 }) })
+    const result = unwrap(await other.assets.refreshDraftValuation({ id: other.assets.state.drafts[0]!.id }))
+    expect(result.errors.length).toBeGreaterThan(0)
+    expect(result.draft.accounts[0]?.totalValue).toBe(100)
+    expect(result.draft.accounts[0]?.valueInBase).toBeUndefined()
   })
 
   it('keeps automatic updates opt-in and only checks them at the configured market boundary', async () => {

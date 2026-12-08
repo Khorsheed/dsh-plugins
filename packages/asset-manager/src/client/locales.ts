@@ -7,7 +7,6 @@ export const zh = {
   'action.back': '返回',
   'action.more': '更多',
   'action.confirm': '确认更新',
-  'action.acceptAll': '全部接受并保存',
   'action.undo': '撤销',
   'action.discuss': '和 Agent 讨论',
   'action.review': '核对',
@@ -72,7 +71,7 @@ export const zh = {
 } as const
 export const en: Record<keyof typeof zh, string> = {
   'tab.label': 'Assets', 'guide.description': 'Screenshot snapshots and goal-led portfolio monitoring',
-  'action.update': 'Update assets', 'action.refresh': 'Refresh', 'action.back': 'Back', 'action.more': 'More', 'action.confirm': 'Confirm update', 'action.acceptAll': 'Accept all and save', 'action.undo': 'Undo', 'action.discuss': 'Discuss with agent', 'action.review': 'Review', 'action.discard': 'Discard draft',
+  'action.update': 'Update assets', 'action.refresh': 'Refresh', 'action.back': 'Back', 'action.more': 'More', 'action.confirm': 'Confirm update', 'action.undo': 'Undo', 'action.discuss': 'Discuss with agent', 'action.review': 'Review', 'action.discard': 'Discard draft',
   'state.loading': 'Loading…', 'state.error': 'Error: {reason}', 'state.empty': 'No asset records yet. Upload bank, wealth, FX or brokerage screenshots to begin.',
   'empty.title': 'See your whole asset picture from one screenshot',
   'empty.body': 'Upload bank, wealth, FX or brokerage screenshots. Your agent organizes accounts and holdings into your first long-term asset record.',

@@ -3,7 +3,7 @@ import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { GlobalStandardProps, InjectFace, PropsLocale, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@khorsheed/dsh-asset-manager/remote'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
-import type { AssetAccount, AssetAccountDraft, AssetAttachmentRef, AssetCashflow, AssetDashboard, AssetDraftFxConversion, AssetDraftWarning, AssetImportDraft, AssetOperation, AssetOperationDetail, AssetOperationEvent, AssetOutcome, AssetPerformanceView, AssetPlan, AssetPortfolio, AssetProfile, AssetQuoteSettingsView, AssetSnapshot, AssetValuationDashboard } from '../types.ts'
+import type { AssetAccount, AssetAccountDraft, AssetAttachmentRef, AssetCashflow, AssetDashboard, AssetDraftAccountPatch, AssetDraftPositionPatch, AssetDraftValuationResult, AssetDraftWarning, AssetImportDraft, AssetOperation, AssetOperationDetail, AssetOperationEvent, AssetOutcome, AssetPerformanceView, AssetPlan, AssetPortfolio, AssetProfile, AssetQuoteSettingsView, AssetSnapshot, AssetValuationDashboard } from '../types.ts'
 import type { createAssetStore } from './store.ts'
 
 export type Answer<T> = Promise<RemoteResult<T>>
@@ -34,12 +34,12 @@ export interface AssetPanelInjected {
   adoptPlan: (id: string) => Answer<AssetOutcome<{ plan: AssetPlan; profile: AssetProfile }>>
   discardPlan: (id: string) => Answer<AssetOutcome<{ id: string }>>
   getDraft: (id: string) => Answer<AssetOutcome<{ draft: AssetImportDraft; warnings: AssetDraftWarning[] }>>
-  previewDraftFx: (id: string) => Answer<AssetOutcome<{ draft: AssetImportDraft; conversions: AssetDraftFxConversion[] }>>
-  applyDraftFx: (id: string) => Answer<AssetOutcome<{ draft: AssetImportDraft; conversions: AssetDraftFxConversion[] }>>
+  refreshDraftValuation: (id: string) => Answer<AssetOutcome<AssetDraftValuationResult>>
   listOpenDrafts: (sessionId?: string) => Answer<{ drafts: AssetImportDraft[] }>
   resolveDraft: (id: string, keys: readonly string[]) => Answer<AssetOutcome<{ draft: AssetImportDraft }>>
-  updateDraftAccount: (id: string, key: string, patch: Partial<Pick<AssetAccountDraft, 'accountId' | 'totalValue' | 'valueInBase' | 'valuationCurrency' | 'assetClass' | 'currencyExposure' | 'institution' | 'needsReview' | 'unitUnknown' | 'includedInTotal' | 'ignoreReason'>>) => Answer<AssetOutcome<{ draft: AssetImportDraft }>>
-  updateDraftPosition: (id: string, accountKey: string, positionKey: string, patch: Partial<Pick<NonNullable<AssetAccountDraft['positions']>[number], 'assetClass' | 'currencyExposure' | 'market' | 'liquidity' | 'needsReview' | 'code' | 'instrumentKey' | 'exchange' | 'quantity' | 'currency' | 'valuationMode' | 'value' | 'valueInBase' | 'includedInTotal' | 'ignoreReason'>>) => Answer<AssetOutcome<{ draft: AssetImportDraft }>>
+  setDraftInclusion: (id: string, included: boolean) => Answer<AssetOutcome<{ draft: AssetImportDraft }>>
+  updateDraftAccount: (id: string, key: string, patch: AssetDraftAccountPatch) => Answer<AssetOutcome<{ draft: AssetImportDraft }>>
+  updateDraftPosition: (id: string, accountKey: string, positionKey: string, patch: AssetDraftPositionPatch) => Answer<AssetOutcome<{ draft: AssetImportDraft }>>
   updateDraftCashflow: (id: string, cashflow: AssetCashflow) => Answer<AssetOutcome<{ draft: AssetImportDraft }>>
   confirmDraft: (id: string) => Answer<AssetOutcome<{ snapshot: AssetSnapshot }>>
   discardDraft: (id: string) => Answer<AssetOutcome<{ id: string }>>

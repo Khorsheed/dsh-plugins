@@ -30,12 +30,13 @@ export function institutionSuggestions(accounts: readonly AssetAccountView[], cu
   ])
 }
 
-export function InstitutionCombobox({ value, disabled, onChange, suggestions = DEFAULT_INSTITUTIONS, autoSave = true }: {
+export function InstitutionCombobox({ value, disabled, onChange, suggestions = DEFAULT_INSTITUTIONS, autoSave = true, ariaLabel = '输入或选择持有机构' }: {
   readonly value: string
   readonly disabled: boolean
   readonly onChange: (institution: string) => void
   readonly suggestions?: readonly string[] | undefined
   readonly autoSave?: boolean | undefined
+  readonly ariaLabel?: string | undefined
 }): ReactNode {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -80,7 +81,7 @@ export function InstitutionCombobox({ value, disabled, onChange, suggestions = D
       minWidthFromAnchor
       maxVisibleRows={8}
       search={{ label: '搜索或输入其他机构', clearLabel: '清除搜索', value: query, onChange: setQuery, emptyMessage: '没有匹配机构，可回车使用输入值' }}
-      anchor={<button type="button" role="combobox" className={css.assetSelectTrigger} aria-label="输入或选择持有机构" aria-haspopup="menu" aria-expanded={open} disabled={disabled} onClick={() => { setOpen(value => !value); setQuery('') }}><span className={value === '' ? css.assetPlaceholder : undefined}>{value || '输入或选择持有机构'}</span><IconChevronDownOutlineMedium size={16} /></button>}
+      anchor={<button type="button" role="combobox" className={css.assetSelectTrigger} aria-label={ariaLabel} aria-haspopup="menu" aria-expanded={open} disabled={disabled} onClick={() => { setOpen(value => !value); setQuery('') }}><span className={value === '' ? css.assetPlaceholder : undefined}>{value || '输入或选择持有机构'}</span><IconChevronDownOutlineMedium size={16} /></button>}
     />
     {autoSave && <div className={`${css.institutionSaveState} ${status === 'error' ? css.warningText : status === 'saved' ? css.successText : ''}`} aria-live="polite">
       {status === 'saving' ? '正在保存到草稿…' : status === 'saved' ? '已保存到草稿' : status === 'error' ? '保存未完成，请重试' : '支持自定义机构；选择后立即保存'}

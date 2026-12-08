@@ -28,18 +28,6 @@ export interface AssetFxConversion {
   readonly source: string
 }
 
-export interface AssetDraftFxConversion {
-  readonly accountKey: string
-  readonly positionKey?: string | undefined
-  readonly name: string
-  readonly currency: string
-  readonly nativeValue: number
-  readonly baseValue: number
-  readonly rate: number
-  readonly asOf: string
-  readonly source: string
-}
-
 export interface AssetPositionDraft extends AssetClassification {
   readonly key: string
   readonly name: string
@@ -48,6 +36,10 @@ export interface AssetPositionDraft extends AssetClassification {
   readonly exchange?: string | undefined
   readonly quantity?: number | undefined
   readonly valuationMode?: 'balance' | 'market' | undefined
+  readonly marketPrice?: number | undefined
+  readonly marketPriceAsOf?: string | undefined
+  readonly marketPriceSource?: string | undefined
+  readonly marketValue?: number | undefined
   readonly value?: number | undefined
   readonly valueInBase?: number | undefined
   readonly currency?: string | undefined
@@ -76,6 +68,7 @@ export interface AssetAccountDraft extends AssetClassification {
   readonly name: string
   readonly accountHint?: string | undefined
   readonly institution?: string | undefined
+  readonly sourceTotalValue?: number | undefined
   readonly totalValue: number
   readonly valuationCurrency: string
   readonly valueInBase?: number | undefined
@@ -90,6 +83,9 @@ export interface AssetAccountDraft extends AssetClassification {
   readonly unitUnknown?: boolean | undefined
   readonly fxConversion?: AssetFxConversion | undefined
 }
+
+export type AssetDraftAccountPatch = Partial<Pick<AssetAccountDraft, 'accountId' | 'totalValue' | 'valueInBase' | 'valuationCurrency' | 'assetClass' | 'currencyExposure' | 'institution' | 'needsReview' | 'unitUnknown' | 'includedInTotal' | 'ignoreReason' | 'fxConversion'>>
+export type AssetDraftPositionPatch = Partial<Pick<AssetPositionDraft, 'assetClass' | 'currencyExposure' | 'market' | 'liquidity' | 'needsReview' | 'code' | 'instrumentKey' | 'exchange' | 'quantity' | 'currency' | 'valuationMode' | 'value' | 'valueInBase' | 'includedInTotal' | 'ignoreReason' | 'fxConversion' | 'marketPrice' | 'marketPriceAsOf' | 'marketPriceSource'>>
 
 export interface AssetCashflow {
   readonly kind: 'none' | 'net' | 'unknown'
@@ -116,6 +112,12 @@ export interface AssetImportDraft {
   readonly status: 'open' | 'confirmed' | 'discarded'
   readonly createdAt: string
   readonly updatedAt: string
+}
+
+export interface AssetDraftValuationResult {
+  readonly draft: AssetImportDraft
+  readonly errors: readonly string[]
+  readonly refreshedAt: string
 }
 
 export interface AssetSnapshotAccount extends AssetAccountDraft {

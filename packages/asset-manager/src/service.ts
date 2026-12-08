@@ -3,7 +3,7 @@ import { buildAssetDashboard, assetDraftWarnings, assetIncludedPositions, assetP
 import { AssetStore, emptyAssetState, mintAssetId } from './store.ts'
 import { AssetQuotes, type AssetQuoteConfig } from './quotes.ts'
 import { buildAssetValuation } from './valuation.ts'
-import { assetDraftFxConversions } from './draft-fx.ts'
+import { applyDraftValuation, convertDraftPosition, draftQuoteAccounts, MANUAL_VALUATION_SOURCE, repriceDraftAccount } from './draft-valuation.ts'
 import { buildAssetPerformance } from './performance.ts'
 import type {
   AssetAccount,
@@ -12,7 +12,9 @@ import type {
   AssetCapabilities,
   AssetCashflow,
   AssetDashboard,
-  AssetDraftFxConversion,
+  AssetDraftAccountPatch,
+  AssetDraftPositionPatch,
+  AssetDraftValuationResult,
   AssetQuoteSettingsView,
   AssetValuationDashboard,
   AssetDraftInput,
@@ -24,6 +26,7 @@ import type {
   AssetOperationEvent,
   AssetOutcome,
   AssetPerformanceView,
+  AssetPositionDraft,
   AssetPlan,
   AssetPortfolio,
   AssetProfile,
@@ -120,6 +123,7 @@ function draftAccounts(request: AssetDraftInput, existing: AssetImportDraft | un
     const normalized: AssetAccountDraft = {
       ...account,
       key: account.key ?? previous?.key ?? mintAssetId('item'),
+      sourceTotalValue: account.sourceTotalValue ?? account.totalValue,
       ...(account.totalValue > 0 ? { amountMissing: undefined } : { amountMissing: account.amountMissing ?? previous?.amountMissing }),
       ...(sourceAttachments.length === 0 ? {} : { sourceAttachments }),
       positions,
@@ -261,48 +265,35 @@ export class AssetService {
     return draft === undefined ? fail('not-found', `no draft ${request.id}`) : ok({ draft, warnings: assetDraftWarnings(draft) })
   }
 
-  async previewDraftFx(request: { id: string }): Promise<AssetOutcome<{ draft: AssetImportDraft; conversions: AssetDraftFxConversion[] }>> {
+  async refreshDraftValuation(request: { id: string }): Promise<AssetOutcome<AssetDraftValuationResult>> {
     const draft = this.store.state.drafts.find(candidate => candidate.id === request.id)
     if (draft === undefined) return fail('not-found', `no draft ${request.id}`)
-    if (draft.status !== 'open') return fail('invalid', `draft ${draft.id} is ${draft.status}; undo its snapshot to reopen it before applying FX`)
-    const currencies = new Set<string>()
-    for (const account of draft.accounts) {
-      if (account.includedInTotal === false) continue
-      if (account.valuationCurrency !== 'CNY') currencies.add(account.valuationCurrency)
-      for (const position of assetIncludedPositions(account)) {
-        const currency = position.currency ?? position.currencyExposure ?? account.valuationCurrency
-        if (currency !== 'CNY') currencies.add(currency)
-      }
-    }
-    await this.quotes.refreshFx([...currencies].sort())
-    return ok({ draft, conversions: assetDraftFxConversions(draft.accounts, this.store.state.fxRates) })
-  }
-
-  async applyDraftFx(request: { id: string }): Promise<AssetOutcome<{ draft: AssetImportDraft; conversions: AssetDraftFxConversion[] }>> {
-    const draft = this.store.state.drafts.find(candidate => candidate.id === request.id)
-    if (draft === undefined) return fail('not-found', `no draft ${request.id}`)
-    if (draft.status !== 'open') return fail('invalid', `draft ${draft.id} is ${draft.status}; undo its snapshot to reopen it before applying FX`)
-    const conversions = assetDraftFxConversions(draft.accounts, this.store.state.fxRates)
-    const hasForeign = draft.accounts.some(account => account.includedInTotal !== false && account.valueInBase === undefined && account.valuationCurrency !== 'CNY')
-    if (hasForeign && conversions.length === 0) return fail('unavailable', 'no usable reference rate; preview and refresh FX before applying it')
+    if (draft.status !== 'open') return fail('invalid', `draft ${draft.id} is ${draft.status}`)
+    await this.quotes.refresh(draftQuoteAccounts(draft))
+    const latest = this.store.state.drafts.find(candidate => candidate.id === draft.id)
+    if (latest?.status !== 'open') return fail('invalid', `draft ${draft.id} is no longer open`)
     await this.store.commit(state => {
       const current = state.drafts.find(candidate => candidate.id === draft.id)!
-      const accounts = current.accounts.map(account => {
-        const accountFx = conversions.find(conversion => conversion.accountKey === account.key && conversion.positionKey === undefined)
-        const positions = account.positions?.map(position => {
-          const positionFx = conversions.find(conversion => conversion.accountKey === account.key && conversion.positionKey === position.key)
-          if (positionFx === undefined || position.valueInBase !== undefined) return position
-          return { ...position, valueInBase: positionFx.baseValue, fxConversion: { pair: `${positionFx.currency}/CNY`, rate: positionFx.rate, asOf: positionFx.asOf, source: positionFx.source } }
-        })
-        return {
-          ...account,
-          ...(accountFx === undefined || account.valueInBase !== undefined ? {} : { valueInBase: accountFx.baseValue, fxConversion: { pair: `${accountFx.currency}/CNY`, rate: accountFx.rate, asOf: accountFx.asOf, source: accountFx.source } }),
-          ...(positions === undefined ? {} : { positions }),
-        }
-      })
+      const accounts = applyDraftValuation(current.accounts, state.quotes, state.fxRates)
       state.drafts[state.drafts.indexOf(current)] = { ...current, accounts, updatedAt: now() }
     })
-    return ok({ draft: this.store.state.drafts.find(candidate => candidate.id === draft.id)!, conversions })
+    const updated = this.store.state.drafts.find(candidate => candidate.id === draft.id)!
+    const keys = new Set<string>()
+    for (const account of updated.accounts) {
+      if (account.entryKind === 'summary' || account.includedInTotal === false) continue
+      if (account.valuationCurrency !== 'CNY') keys.add(`fx:${account.valuationCurrency}`)
+      for (const position of assetIncludedPositions(account)) {
+        const currency = position.currency ?? account.valuationCurrency
+        if (currency !== 'CNY') keys.add(`fx:${currency}`)
+        const instrument = position.instrumentKey ?? position.code
+        if (position.valuationMode === 'market' && instrument !== undefined) keys.add(`quote:${instrument}`)
+      }
+    }
+    const errors = [...keys].flatMap(key => {
+      const failure = key.startsWith('quote:') ? this.store.state.quoteErrors[key.slice(6)] : this.store.state.fxErrors[`${key.slice(3)}/CNY`]
+      return failure === undefined ? [] : [`${key.startsWith('quote:') ? key.slice(6) : `${key.slice(3)}/CNY`}：${failure.message}`]
+    })
+    return ok({ draft: updated, errors, refreshedAt: this.store.state.quoteSettings.lastManualRefreshAt ?? now() })
   }
 
   listOpenDrafts(request: { sessionId?: string } = {}): { drafts: AssetImportDraft[] } {
@@ -391,56 +382,102 @@ export class AssetService {
     return ok({ draft: this.store.state.drafts.find(candidate => candidate.id === draft.id)! })
   }
 
-  async updateDraftAccount(request: { id: string; key: string; patch: Partial<Pick<AssetAccountDraft, 'accountId' | 'totalValue' | 'valueInBase' | 'valuationCurrency' | 'assetClass' | 'currencyExposure' | 'institution' | 'needsReview' | 'unitUnknown' | 'includedInTotal' | 'ignoreReason'>> }): Promise<AssetOutcome<{ draft: AssetImportDraft }>> {
+  async updateDraftAccount(request: { id: string; key: string; patch: AssetDraftAccountPatch }): Promise<AssetOutcome<{ draft: AssetImportDraft }>> {
     const draft = this.store.state.drafts.find(candidate => candidate.id === request.id)
     if (draft === undefined) return fail('not-found', `no draft ${request.id}`)
     if (draft.status !== 'open') return fail('invalid', `draft ${draft.id} is ${draft.status}`)
     if (request.patch.totalValue !== undefined && (!Number.isFinite(request.patch.totalValue) || request.patch.totalValue < 0)) return fail('invalid', 'account value must be a non-negative number')
+    if (request.patch.fxConversion !== undefined && (!Number.isFinite(request.patch.fxConversion.rate) || request.patch.fxConversion.rate <= 0)) return fail('invalid', 'FX rate must be a positive number')
     const currentAccount = draft.accounts.find(account => account.key === request.key)
     if (currentAccount === undefined) return fail('not-found', `no account ${request.key} in draft ${draft.id}`)
     const amountChanged = (request.patch.totalValue !== undefined && request.patch.totalValue !== currentAccount.totalValue) || (request.patch.valuationCurrency !== undefined && request.patch.valuationCurrency !== currentAccount.valuationCurrency)
     await this.store.commit(state => {
       const current = state.drafts.find(candidate => candidate.id === draft.id)!
       const institutionPatch = request.patch.institution === undefined ? request.patch : { ...request.patch, institution: request.patch.institution.trim() || undefined }
-      const nextCurrency = request.patch.valuationCurrency ?? currentAccount.valuationCurrency
-      const patch = {
-        ...institutionPatch,
-        ...(request.patch.totalValue !== undefined && request.patch.totalValue > 0 ? { amountMissing: undefined } : {}),
-        ...(amountChanged ? { valueInBase: nextCurrency === 'CNY' ? request.patch.totalValue ?? currentAccount.totalValue : undefined, fxConversion: undefined } : {}),
-      }
-      const accounts = current.accounts.map(account => account.key === request.key ? { ...account, ...patch } : account)
+      const accounts = current.accounts.map(account => {
+        if (account.key !== request.key) return account
+        const next: AssetAccountDraft = {
+          ...account,
+          ...institutionPatch,
+          ...(request.patch.totalValue === undefined ? {} : { sourceTotalValue: request.patch.totalValue }),
+          ...(request.patch.totalValue !== undefined && request.patch.totalValue > 0 ? { amountMissing: undefined } : {}),
+          ...(amountChanged ? { valueInBase: undefined, fxConversion: undefined } : {}),
+          ...(request.patch.valueInBase !== undefined && request.patch.fxConversion === undefined ? { fxConversion: undefined } : {}),
+          ...(request.patch.fxConversion === undefined ? {} : { fxConversion: { ...request.patch.fxConversion, pair: `${request.patch.valuationCurrency ?? account.valuationCurrency}/CNY`, asOf: draft.asOf, source: MANUAL_VALUATION_SOURCE } }),
+        }
+        const withPositions = request.patch.valuationCurrency === undefined ? next : { ...next, positions: next.positions?.map(position => position.currency !== undefined ? position : convertDraftPosition({ ...position, valueInBase: undefined, fxConversion: undefined, marketPrice: undefined, marketPriceAsOf: undefined, marketPriceSource: undefined, marketValue: undefined }, request.patch.valuationCurrency!, state.fxRates)) }
+        return amountChanged || request.patch.fxConversion !== undefined ? repriceDraftAccount(withPositions, state.fxRates) : withPositions
+      })
       state.drafts[state.drafts.indexOf(current)] = { ...current, accounts, updatedAt: now() }
     })
     return ok({ draft: this.store.state.drafts.find(candidate => candidate.id === draft.id)! })
   }
 
-  async updateDraftPosition(request: { id: string; accountKey: string; positionKey: string; patch: Partial<Pick<NonNullable<AssetAccountDraft['positions']>[number], 'assetClass' | 'currencyExposure' | 'market' | 'liquidity' | 'needsReview' | 'code' | 'instrumentKey' | 'exchange' | 'quantity' | 'currency' | 'valuationMode' | 'value' | 'valueInBase' | 'includedInTotal' | 'ignoreReason'>> }): Promise<AssetOutcome<{ draft: AssetImportDraft }>> {
+  async setDraftInclusion(request: { id: string; included: boolean }): Promise<AssetOutcome<{ draft: AssetImportDraft }>> {
+    const draft = this.store.state.drafts.find(candidate => candidate.id === request.id)
+    if (draft === undefined) return fail('not-found', `no draft ${request.id}`)
+    if (draft.status !== 'open') return fail('invalid', `draft ${draft.id} is ${draft.status}`)
+    await this.store.commit(state => {
+      const current = state.drafts.find(candidate => candidate.id === draft.id)!
+      const accounts = current.accounts.map(account => {
+        if (account.entryKind === 'summary') return account
+        const accountIncluded = request.included && account.amountMissing !== true
+        const positions = account.positions?.map(position => {
+          const selectable = position.value !== undefined || position.marketValue !== undefined || position.valueInBase !== undefined || hasMarketValuation(position)
+          const included = accountIncluded && selectable
+          return { ...position, includedInTotal: included ? true : false, ignoreReason: included ? undefined : position.ignoreReason ?? 'manual' }
+        })
+        return { ...account, includedInTotal: accountIncluded ? true : false, ignoreReason: accountIncluded ? undefined : account.ignoreReason ?? 'manual', ...(positions === undefined ? {} : { positions }) }
+      })
+      state.drafts[state.drafts.indexOf(current)] = { ...current, accounts: applyDraftValuation(accounts, state.quotes, state.fxRates), updatedAt: now() }
+    })
+    return ok({ draft: this.store.state.drafts.find(candidate => candidate.id === draft.id)! })
+  }
+
+  async updateDraftPosition(request: { id: string; accountKey: string; positionKey: string; patch: AssetDraftPositionPatch }): Promise<AssetOutcome<{ draft: AssetImportDraft }>> {
     const draft = this.store.state.drafts.find(candidate => candidate.id === request.id)
     if (draft === undefined) return fail('not-found', `no draft ${request.id}`)
     if (draft.status !== 'open') return fail('invalid', `draft ${draft.id} is ${draft.status}`)
     const currentAccount = draft.accounts.find(account => account.key === request.accountKey)
     const currentPosition = currentAccount?.positions?.find(position => position.key === request.positionKey)
     if (currentAccount === undefined || currentPosition === undefined) return fail('not-found', `no position ${request.positionKey} in draft ${draft.id}`)
-    const amountChanged = (request.patch.value !== undefined && request.patch.value !== currentPosition.value) || (request.patch.currency !== undefined && request.patch.currency !== currentPosition.currency)
-    const nextCurrency = request.patch.currency ?? currentPosition.currency ?? currentAccount.valuationCurrency
-    const nextValue = request.patch.value ?? currentPosition.value
     for (const field of ['quantity', 'value', 'valueInBase'] as const) {
       const value = request.patch[field]
       if (value !== undefined && (!Number.isFinite(value) || value < 0)) return fail('invalid', `${field} must be a non-negative number`)
     }
-    const patch = {
+    if (request.patch.marketPrice !== undefined && (!Number.isFinite(request.patch.marketPrice) || request.patch.marketPrice <= 0)) return fail('invalid', 'market price must be a positive number')
+    if (request.patch.fxConversion !== undefined && (!Number.isFinite(request.patch.fxConversion.rate) || request.patch.fxConversion.rate <= 0)) return fail('invalid', 'FX rate must be a positive number')
+    const amountChanged = (request.patch.value !== undefined && request.patch.value !== currentPosition.value) || (request.patch.currency !== undefined && request.patch.currency !== currentPosition.currency)
+    const instrumentChanged = request.patch.code !== undefined || request.patch.instrumentKey !== undefined
+    const marketInputChanged = request.patch.quantity !== undefined || request.patch.marketPrice !== undefined
+    const nextCurrency = request.patch.currency ?? currentPosition.currency ?? currentAccount.valuationCurrency
+    const patch: AssetDraftPositionPatch = {
       ...request.patch,
       ...(request.patch.code === undefined ? {} : { code: request.patch.code.trim() || undefined }),
       ...(request.patch.instrumentKey === undefined ? {} : { instrumentKey: request.patch.instrumentKey.trim() || undefined }),
       ...(request.patch.exchange === undefined ? {} : { exchange: request.patch.exchange.trim() || undefined }),
       ...(request.patch.currency === undefined ? {} : { currency: request.patch.currency.trim().toUpperCase() || undefined }),
-      ...(amountChanged ? { valueInBase: nextCurrency === 'CNY' ? nextValue : undefined, fxConversion: undefined } : {}),
     }
     await this.store.commit(state => {
       const current = state.drafts.find(candidate => candidate.id === draft.id)!
-      const accounts = current.accounts.map(account => account.key === request.accountKey
-        ? { ...account, positions: account.positions?.map(position => position.key === request.positionKey ? { ...position, ...patch } : position) }
-        : account)
+      const accounts = current.accounts.map(account => {
+        if (account.key !== request.accountKey) return account
+        const positions = account.positions?.map(position => {
+          if (position.key !== request.positionKey) return position
+          const next: AssetPositionDraft = {
+            ...position,
+            ...(amountChanged || instrumentChanged || marketInputChanged || request.patch.valuationMode === 'balance' ? { valueInBase: undefined, fxConversion: undefined } : {}),
+            ...(amountChanged || instrumentChanged || marketInputChanged || request.patch.valuationMode === 'balance' ? { marketPrice: undefined, marketPriceAsOf: undefined, marketPriceSource: undefined, marketValue: undefined } : {}),
+            ...patch,
+            ...(request.patch.valueInBase !== undefined && request.patch.fxConversion === undefined ? { fxConversion: undefined } : {}),
+            ...(request.patch.marketPrice === undefined ? {} : { marketPriceAsOf: draft.asOf, marketPriceSource: MANUAL_VALUATION_SOURCE }),
+            ...(request.patch.fxConversion === undefined ? {} : { fxConversion: { ...request.patch.fxConversion, pair: `${nextCurrency}/CNY`, asOf: draft.asOf, source: MANUAL_VALUATION_SOURCE } }),
+          }
+          const priced = next.valuationMode === 'market' && next.quantity !== undefined && next.quantity >= 0 && next.marketPrice !== undefined && next.marketPrice > 0 ? { ...next, marketValue: Math.round((next.quantity * next.marketPrice + Number.EPSILON) * 100) / 100 } : next
+          return amountChanged || instrumentChanged || marketInputChanged || request.patch.valuationMode !== undefined || request.patch.fxConversion !== undefined ? convertDraftPosition(priced, nextCurrency, state.fxRates) : priced
+        })
+        return repriceDraftAccount({ ...account, positions }, state.fxRates)
+      })
       state.drafts[state.drafts.indexOf(current)] = { ...current, accounts, updatedAt: now() }
     })
     return ok({ draft: this.store.state.drafts.find(candidate => candidate.id === draft.id)! })

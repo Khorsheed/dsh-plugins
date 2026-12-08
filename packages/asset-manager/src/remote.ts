@@ -1,7 +1,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type { AssetService } from './service.ts'
-import type { AssetAccount, AssetAccountDraft, AssetAttachmentRef, AssetCapabilities, AssetCashflow, AssetDashboard, AssetDraftInput, AssetDraftResult, AssetDraftWarning, AssetImportDraft, AssetOperation, AssetOperationDetail, AssetOperationEvent, AssetOutcome, AssetPlan, AssetPortfolio, AssetProfile, AssetSnapshot } from './types.ts'
+import type { AssetAccount, AssetAccountDraft, AssetAttachmentRef, AssetCapabilities, AssetCashflow, AssetDashboard, AssetDraftAccountPatch, AssetDraftInput, AssetDraftPositionPatch, AssetDraftResult, AssetDraftWarning, AssetImportDraft, AssetOperation, AssetOperationDetail, AssetOperationEvent, AssetOutcome, AssetPlan, AssetPortfolio, AssetProfile, AssetSnapshot } from './types.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context { assetManagerRemote: AssetRemoteService }
@@ -90,11 +90,8 @@ export class AssetRemoteService extends TypertRemoteService<AssetRemoteConfig> {
   @Remote('getDraft')
   getDraft(request: { id: string }): AssetOutcome<{ draft: AssetImportDraft; warnings: AssetDraftWarning[] }> { return this.core.getDraft(request) }
 
-  @Remote('previewDraftFx')
-  previewDraftFx(request: { id: string }): Promise<AssetOutcome<{ draft: AssetImportDraft; conversions: import('./types.ts').AssetDraftFxConversion[] }>> { return this.core.previewDraftFx(request) }
-
-  @Remote('applyDraftFx')
-  applyDraftFx(request: { id: string }): Promise<AssetOutcome<{ draft: AssetImportDraft; conversions: import('./types.ts').AssetDraftFxConversion[] }>> { return this.core.applyDraftFx(request) }
+  @Remote('refreshDraftValuation')
+  refreshDraftValuation(request: { id: string }): Promise<AssetOutcome<import('./types.ts').AssetDraftValuationResult>> { return this.core.refreshDraftValuation(request) }
 
   @Remote('listOpenDrafts')
   listOpenDrafts(request: { sessionId?: string }): { drafts: AssetImportDraft[] } { return this.core.listOpenDrafts(request) }
@@ -106,10 +103,13 @@ export class AssetRemoteService extends TypertRemoteService<AssetRemoteConfig> {
   resolveDraft(request: { id: string; keys: readonly string[] }): Promise<AssetOutcome<{ draft: AssetImportDraft }>> { return this.core.resolveDraft(request) }
 
   @Remote('updateDraftAccount')
-  updateDraftAccount(request: { id: string; key: string; patch: Partial<Pick<AssetAccountDraft, 'accountId' | 'totalValue' | 'valueInBase' | 'valuationCurrency' | 'assetClass' | 'currencyExposure' | 'institution' | 'needsReview' | 'unitUnknown' | 'includedInTotal' | 'ignoreReason'>> }): Promise<AssetOutcome<{ draft: AssetImportDraft }>> { return this.core.updateDraftAccount(request) }
+  updateDraftAccount(request: { id: string; key: string; patch: AssetDraftAccountPatch }): Promise<AssetOutcome<{ draft: AssetImportDraft }>> { return this.core.updateDraftAccount(request) }
+
+  @Remote('setDraftInclusion')
+  setDraftInclusion(request: { id: string; included: boolean }): Promise<AssetOutcome<{ draft: AssetImportDraft }>> { return this.core.setDraftInclusion(request) }
 
   @Remote('updateDraftPosition')
-  updateDraftPosition(request: { id: string; accountKey: string; positionKey: string; patch: Partial<Pick<NonNullable<AssetAccountDraft['positions']>[number], 'assetClass' | 'currencyExposure' | 'market' | 'liquidity' | 'needsReview' | 'code' | 'instrumentKey' | 'exchange' | 'quantity' | 'currency' | 'valuationMode' | 'value' | 'valueInBase' | 'includedInTotal' | 'ignoreReason'>> }): Promise<AssetOutcome<{ draft: AssetImportDraft }>> { return this.core.updateDraftPosition(request) }
+  updateDraftPosition(request: { id: string; accountKey: string; positionKey: string; patch: AssetDraftPositionPatch }): Promise<AssetOutcome<{ draft: AssetImportDraft }>> { return this.core.updateDraftPosition(request) }
 
   @Remote('updateDraftCashflow')
   updateDraftCashflow(request: { id: string; cashflow: AssetCashflow }): Promise<AssetOutcome<{ draft: AssetImportDraft }>> { return this.core.updateDraftCashflow(request) }

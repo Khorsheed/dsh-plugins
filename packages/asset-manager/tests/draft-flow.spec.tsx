@@ -1,97 +1,153 @@
 // @vitest-environment jsdom
 
 import { useSyncExternalStore } from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DraftView } from '../src/client/AssetPanel.tsx'
-import { DraftTotalCard } from '../src/client/DraftTotalCard.tsx'
 import { assetDraftWarnings } from '../src/analysis.ts'
+import { applyDraftValuation, convertDraftPosition, MANUAL_VALUATION_SOURCE, repriceDraftAccount } from '../src/draft-valuation.ts'
 import type { AssetPanelProps } from '../src/client/contract.ts'
-import type { AssetDraftFxConversion, AssetImportDraft } from '../src/types.ts'
+import type { AssetDraftAccountPatch, AssetDraftPositionPatch, AssetImportDraft } from '../src/types.ts'
 
 const remoteValue = <T,>(value: T) => ({ ok: true as const, value })
 const remoteOutcome = <T,>(value: T) => remoteValue({ ok: true as const, value })
 const valueAnswer = <T,>(value: T) => Promise.resolve(remoteValue(value))
 const outcomeAnswer = <T,>(value: T) => Promise.resolve(remoteOutcome(value))
+const rates = {
+  'GBP/CNY': { pair: 'GBP/CNY', base: 'GBP', quote: 'CNY', rate: 8.6558, asOf: '2026-12-07', fetchedAt: '2026-12-08T00:00:00.000Z', source: 'test-fx' },
+  'HKD/CNY': { pair: 'HKD/CNY', base: 'HKD', quote: 'CNY', rate: 0.9, asOf: '2026-12-07', fetchedAt: '2026-12-08T00:00:00.000Z', source: 'test-fx' },
+}
+const quotes = { '0700.HK': { instrumentKey: '0700.HK', price: 380, currency: 'HKD', asOf: '2026-12-08', fetchedAt: '2026-12-08T00:00:00.000Z', source: 'test-quote', priceKind: 'unadjusted' as const } }
+
+afterEach(cleanup)
 
 function fixture() {
   let draft: AssetImportDraft = {
     id: 'draft-1', sessionId: 's1', asOf: '2026-12-08', status: 'open', resolved: [], cashflow: { kind: 'none', amount: 0 }, createdAt: '2026-12-08T00:00:00.000Z', updatedAt: '2026-12-08T00:00:00.000Z',
     accounts: [
-      { key: 'cny', name: '人民币账户', totalValue: 1000, valuationCurrency: 'CNY', valueInBase: 1000, needsReview: true },
-      { key: 'gbp', name: '英镑账户', totalValue: 100, valuationCurrency: 'GBP' },
+      { key: 'cny', name: '人民币账户', institution: '招商银行', totalValue: 1000, sourceTotalValue: 1000, valuationCurrency: 'CNY', valueInBase: 1000, assetClass: 'cash', sourceAttachments: [{ attachmentId: 'image-1', mediaType: 'image/png', bytes: 5, width: 10, height: 10 }] },
+      { key: 'gbp', name: '英镑账户', totalValue: 100, sourceTotalValue: 100, valuationCurrency: 'GBP', assetClass: 'cash' },
+      { key: 'broker', name: '证券账户', institution: '富途证券（香港）', totalValue: 62172, sourceTotalValue: 62172, valuationCurrency: 'HKD', cash: 1000, positions: [{ key: 'tencent', name: '腾讯控股', instrumentKey: '0700.HK', quantity: 164, valuationMode: 'market', value: 61172, currency: 'HKD', assetClass: 'equity' }] },
+      { key: 'small', name: '小额现金', institution: '招商银行', totalValue: 0.5, sourceTotalValue: 0.5, valuationCurrency: 'CNY', assetClass: 'cash', includedInTotal: false, ignoreReason: 'small-amount' },
+      { key: 'summary', name: '账户汇总', totalValue: 999999, valuationCurrency: 'CNY', entryKind: 'summary', includedInTotal: false },
     ],
   }
-  const conversion: AssetDraftFxConversion = { accountKey: 'gbp', name: '英镑账户', currency: 'GBP', nativeValue: 100, baseValue: 865.58, rate: 8.6558, asOf: '2026-12-07', source: 'test' }
-  let rev = 0
+  let rev = 0, tick = 0
   const listeners = new Set<() => void>()
   const useStore = <T,>(selector: (state: { rev: number }) => T): T => useSyncExternalStore(listener => { listeners.add(listener); return () => listeners.delete(listener) }, () => selector({ rev }))
   const refresh = (): void => { rev += 1; for (const listener of listeners) listener() }
+  const touch = (): void => { tick += 1; draft = { ...draft, updatedAt: `2026-12-08T01:00:${String(tick).padStart(2, '0')}.000Z` } }
+  const refreshValuation = (): void => { draft = { ...draft, accounts: applyDraftValuation(draft.accounts, quotes, rates) }; touch() }
   const p = {
     useStore,
     t: (key: string) => key,
     getDraft: () => outcomeAnswer({ draft, warnings: assetDraftWarnings(draft) }),
     listSnapshots: () => valueAnswer({ snapshots: [] }),
     dashboard: () => valueAnswer({ accounts: [] }),
-    previewDraftFx: () => outcomeAnswer({ draft, conversions: [conversion] }),
-    applyDraftFx: () => {
-      draft = { ...draft, updatedAt: '2026-12-08T01:00:00.000Z', accounts: draft.accounts.map(account => account.key === 'gbp' ? { ...account, valueInBase: conversion.baseValue, fxConversion: { pair: 'GBP/CNY', rate: conversion.rate, asOf: conversion.asOf, source: conversion.source } } : account) }
-      return outcomeAnswer({ draft, conversions: [conversion] })
-    },
-    updateDraftAccount: (_id: string, key: string, patch: Record<string, unknown>) => {
-      draft = { ...draft, updatedAt: '2026-12-08T02:00:00.000Z', accounts: draft.accounts.map(account => {
+    refreshDraftValuation: () => { refreshValuation(); return outcomeAnswer({ draft, errors: [], refreshedAt: '2026-12-08T01:00:00.000Z' }) },
+    updateDraftAccount: (_id: string, key: string, patch: AssetDraftAccountPatch) => {
+      draft = { ...draft, accounts: draft.accounts.map(account => {
         if (account.key !== key) return account
-        const next = { ...account, ...patch }
-        if ('totalValue' in patch && next.valuationCurrency === 'CNY') next.valueInBase = next.totalValue
-        return next
+        const amountChanged = patch.totalValue !== undefined || patch.valuationCurrency !== undefined
+        const next = { ...account, ...patch, ...(patch.totalValue === undefined ? {} : { sourceTotalValue: patch.totalValue }), ...(amountChanged ? { valueInBase: undefined, fxConversion: undefined } : {}), ...(patch.fxConversion === undefined ? {} : { fxConversion: { ...patch.fxConversion, source: MANUAL_VALUATION_SOURCE } }) }
+        return repriceDraftAccount(next, rates)
       }) }
-      return outcomeAnswer({ draft })
+      touch(); return outcomeAnswer({ draft })
     },
-    resolveDraft: (_id: string, keys: readonly string[]) => {
-      draft = { ...draft, resolved: [...new Set([...draft.resolved, ...keys])] }
-      return outcomeAnswer({ draft })
+    updateDraftPosition: (_id: string, accountKey: string, positionKey: string, patch: AssetDraftPositionPatch) => {
+      draft = { ...draft, accounts: draft.accounts.map(account => {
+        if (account.key !== accountKey) return account
+        const positions = account.positions?.map(position => {
+          if (position.key !== positionKey) return position
+          const nativeChanged = patch.value !== undefined || patch.currency !== undefined || patch.quantity !== undefined || patch.marketPrice !== undefined || patch.instrumentKey !== undefined
+          const next = { ...position, ...patch, ...(nativeChanged ? { valueInBase: undefined, fxConversion: undefined } : {}), ...(patch.marketPrice === undefined ? {} : { marketPriceSource: MANUAL_VALUATION_SOURCE, marketPriceAsOf: draft.asOf }) }
+          const price = next.marketPrice ?? quotes['0700.HK'].price
+          const priced = next.valuationMode === 'market' && next.quantity !== undefined ? { ...next, marketValue: next.quantity * price } : next
+          return convertDraftPosition(priced, next.currency ?? account.valuationCurrency, rates)
+        })
+        return repriceDraftAccount({ ...account, positions }, rates)
+      }) }
+      touch(); return outcomeAnswer({ draft })
     },
-    actions: { refresh, land: () => {}, back: () => {}, home: () => {} },
+    setDraftInclusion: (_id: string, included: boolean) => {
+      draft = { ...draft, accounts: draft.accounts.map(account => account.entryKind === 'summary' ? account : { ...account, includedInTotal: included, positions: account.positions?.map(position => ({ ...position, includedInTotal: included })) }) }
+      touch(); return outcomeAnswer({ draft })
+    },
+    resolveDraft: (_id: string, keys: readonly string[]) => { draft = { ...draft, resolved: [...new Set([...draft.resolved, ...keys])] }; return outcomeAnswer({ draft }) },
+    confirmDraft: () => outcomeAnswer({ snapshot: { id: 'snapshot-1' } }),
+    discardDraft: () => outcomeAnswer({ id: draft.id }),
+    updateDraftCashflow: () => outcomeAnswer({ draft }),
+    readAttachment: () => outcomeAnswer({ data: 'aGVsbG8=', mediaType: 'image/png' }),
+    actions: { refresh, land: vi.fn(), back: vi.fn(), home: vi.fn() },
   } as unknown as AssetPanelProps
-  return { p }
+  return { p, draft: () => draft }
 }
 
-describe('draft confirmation flow', () => {
-  it('previews and applies FX, edits amounts inline, and explains the final save', async () => {
+describe('single-table draft review', () => {
+  it('automatically values accounts and positions while preserving source amounts and on-demand images', async () => {
+    const { p, draft } = fixture()
+    render(<DraftView p={p} draftId="draft-1" />)
+    const total = await within(await screen.findByRole('region', { name: '预计入账合计' })).findByText('¥58,853.58')
+    expect(total).toBeDefined()
+    expect(draft().accounts.find(account => account.key === 'broker')).toMatchObject({ totalValue: 63320, sourceTotalValue: 62172 })
+    expect(draft().accounts.find(account => account.key === 'broker')?.positions?.[0]).toMatchObject({ value: 61172, marketValue: 62320, marketPrice: 380 })
+    expect(screen.queryByRole('button', { name: '预览外币折算' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '采用这些汇率' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '建议忽略' })).toBeNull()
+    expect(screen.queryByRole('spinbutton')).toBeNull()
+    expect(screen.queryByRole('textbox', { name: '人民币账户的CNY兑人民币汇率' })).toBeNull()
+    expect(document.querySelectorAll('.reviewTable img')).toHaveLength(0)
+    fireEvent.click(screen.getByRole('button', { name: '查看人民币账户的来源截图' }))
+    expect(await screen.findByRole('img', { name: '资产来源截图 1' })).toBeDefined()
+  })
+
+  it('recalculates totals from edited prices, amounts and rates without overwriting manual corrections', async () => {
     const { p } = fixture()
     render(<DraftView p={p} draftId="draft-1" />)
-    expect(await screen.findByRole('button', { name: '预览外币折算' })).toBeDefined()
-    expect(screen.getByRole('spinbutton', { name: '人民币账户的金额' })).toBeDefined()
-    expect(screen.queryByRole('button', { name: '保存并确认' })).toBeNull()
-    expect(screen.queryByRole('button', { name: '修改金额' })).toBeNull()
-
-    fireEvent.click(screen.getByRole('button', { name: '预览外币折算' }))
-    expect(await screen.findByText('¥1,865.58')).toBeDefined()
-    fireEvent.click(screen.getByRole('button', { name: '采用这些汇率' }))
-    expect(await screen.findByText('折算已采用')).toBeDefined()
-    expect(screen.getByRole('button', { name: '按当前结果接受并保存' })).toBeDefined()
-
-    const input = screen.getByRole('spinbutton', { name: '人民币账户的金额' })
-    fireEvent.change(input, { target: { value: '1200' } })
-    fireEvent.blur(input)
-    expect(await screen.findByText('草稿已变化，请重新预览折算')).toBeDefined()
-    expect(screen.getByRole('button', { name: '重新预览' })).toBeDefined()
-    expect(screen.getByRole('button', { name: '确认并保存 ¥2,065.58' })).toBeDefined()
-
-    fireEvent.click(screen.getByRole('button', { name: '确认并保存 ¥2,065.58' }))
-    expect(await screen.findByRole('heading', { name: '按当前结果生成快照？' })).toBeDefined()
-    expect(screen.getByText('所有待确认项已处理。')).toBeDefined()
-    expect(screen.getByText('外币按当前折算值纳入。')).toBeDefined()
-    fireEvent.click(screen.getByRole('button', { name: '返回检查' }))
-    expect(screen.queryByRole('heading', { name: '按当前结果生成快照？' })).toBeNull()
+    expect(await within(await screen.findByRole('region', { name: '预计入账合计' })).findByText('¥58,853.58')).toBeDefined()
+    const price = screen.getByRole('textbox', { name: '腾讯控股的股价' })
+    fireEvent.change(price, { target: { value: '400' } }); fireEvent.blur(price)
+    expect(await within(screen.getByRole('region', { name: '预计入账合计' })).findByText('¥61,805.58')).toBeDefined()
+    expect(screen.getByText('原币市值：HKD 65,600.00')).toBeDefined()
+    expect(screen.getByText('截图总额：HKD 62,172.00')).toBeDefined()
+    const amount = screen.getByRole('textbox', { name: '人民币账户的原币金额' })
+    fireEvent.change(amount, { target: { value: '1200' } }); fireEvent.blur(amount)
+    expect(await within(screen.getByRole('region', { name: '预计入账合计' })).findByText('¥62,005.58')).toBeDefined()
+    const rate = screen.getByRole('textbox', { name: '英镑账户的GBP兑人民币汇率' })
+    fireEvent.change(rate, { target: { value: '9' } }); fireEvent.blur(rate)
+    expect(await within(screen.getByRole('region', { name: '预计入账合计' })).findByText('¥62,040.00')).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: '重新查询' }))
+    expect(await screen.findByDisplayValue('400')).toBeDefined()
+    expect(screen.getByDisplayValue('9')).toBeDefined()
+    expect(within(screen.getByRole('region', { name: '预计入账合计' })).getByText('¥62,040.00')).toBeDefined()
   })
-  it('keeps applied FX evidence on reload', () => {
-    const draft: AssetImportDraft = {
-      id: 'draft-fx', sessionId: 's1', asOf: '2026-12-08', status: 'open', resolved: [], cashflow: { kind: 'none', amount: 0 }, createdAt: '2026-12-08T00:00:00.000Z', updatedAt: '2026-12-08T00:00:00.000Z',
-      accounts: [{ key: 'gbp', name: '英镑账户', totalValue: 100, valuationCurrency: 'GBP', valueInBase: 865.58, fxConversion: { pair: 'GBP/CNY', rate: 8.6558, asOf: '2026-12-07', source: 'test' } }],
-    }
-    render(<DraftTotalCard draft={draft} appliedConversions={[]} stale={false} busy={false} onPreview={() => {}} onApply={() => {}} />)
-    expect(screen.getByText('折算已采用')).toBeDefined()
-    expect(screen.getByRole('button', { name: '查看折算依据' })).toBeDefined()
+
+  it('uses inclusion checkboxes and explains the snapshot before saving', async () => {
+    const { p } = fixture()
+    render(<DraftView p={p} draftId="draft-1" />)
+    expect(await within(await screen.findByRole('region', { name: '预计入账合计' })).findByText('¥58,853.58')).toBeDefined()
+    const small = screen.getByRole('checkbox', { name: '纳入小额现金' })
+    expect((small as HTMLInputElement).checked).toBe(false)
+    fireEvent.click(small)
+    expect(await within(screen.getByRole('region', { name: '预计入账合计' })).findByText('¥58,854.08')).toBeDefined()
+    fireEvent.click(screen.getByRole('checkbox', { name: '纳入小额现金' }))
+    expect(await within(screen.getByRole('region', { name: '预计入账合计' })).findByText('¥58,853.58')).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: '确认并保存 ¥58,853.58' }))
+    expect(await screen.findByRole('heading', { name: '按当前结果生成快照？' })).toBeDefined()
+    expect(screen.getByText('将保存 3 个账户，人民币估值合计 ¥58,853.58。')).toBeDefined()
+    expect(screen.getByText('2 项未勾选，不会进入资产。')).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: '确认保存' }))
+    await vi.waitFor(() => expect(p.actions.land).toHaveBeenCalledWith({ view: 'snapshot', snapshotId: 'snapshot-1' }))
+  })
+
+  it('blocks saving invalid numeric input instead of stepping an amount', async () => {
+    const { p } = fixture()
+    render(<DraftView p={p} draftId="draft-1" />)
+    expect(await within(await screen.findByRole('region', { name: '预计入账合计' })).findByText('¥58,853.58')).toBeDefined()
+    const input = screen.getByRole('textbox', { name: '人民币账户的原币金额' })
+    fireEvent.change(input, { target: { value: 'abc' } }); fireEvent.blur(input)
+    expect(input.getAttribute('aria-invalid')).toBe('true')
+    expect((screen.getByRole('button', { name: '确认并保存 ¥58,853.58' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByText('请输入有效的非负数值')).toBeDefined()
   })
 })

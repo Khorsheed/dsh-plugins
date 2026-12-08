@@ -16,7 +16,7 @@ function positionValuation(account: AssetAccountView, position: NonNullable<Asse
   const quantity = position.quantity
   const market = position.valuationMode === 'market' && instrumentKey !== undefined && instrumentKey.trim() !== '' && quantity !== undefined && Number.isFinite(quantity) && quantity >= 0
   const quote = market && instrumentKey !== undefined ? state.quotes[instrumentKey] : undefined
-  const nativeValue = market && quote !== undefined ? quantity! * quote.price : position.value
+  const nativeValue = market && quote !== undefined ? quantity! * quote.price : position.marketValue ?? position.value
   const converted = nativeValue === undefined ? {} : convert(nativeValue, currency, state, market && quote !== undefined ? undefined : position.valueInBase)
   const error = market
     ? quote === undefined
@@ -36,14 +36,14 @@ function positionValuation(account: AssetAccountView, position: NonNullable<Asse
     ...(instrumentKey === undefined ? {} : { instrumentKey }),
     currency,
     ...(quantity === undefined ? {} : { quantity }),
-    ...(quote === undefined ? {} : { price: quote.price }),
+    ...(market && (quote !== undefined || position.marketPrice !== undefined) ? { price: quote?.price ?? position.marketPrice } : {}),
     ...(nativeValue === undefined ? {} : { nativeValue }),
     ...(converted.value === undefined ? {} : { baseValue: converted.value }),
     status,
     holdingAsOf: account.asOf,
-    ...(quote === undefined ? {} : { quoteAsOf: quote.asOf }),
+    ...(market && (quote !== undefined || position.marketPriceAsOf !== undefined) ? { quoteAsOf: quote?.asOf ?? position.marketPriceAsOf } : {}),
     ...(converted.fxAsOf === undefined ? {} : { fxAsOf: converted.fxAsOf }),
-    source: quote?.source ?? '已确认截图金额',
+    source: quote?.source ?? position.marketPriceSource ?? '已确认截图金额',
     ...(error === undefined ? {} : { error }),
   }
 }

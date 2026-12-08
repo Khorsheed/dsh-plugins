@@ -1,0 +1,170 @@
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { PanelHeader } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
+import { notifyWritten, updateCards } from '@khorsheed/dsh-client-ui-agent-nav/src/client/index.ts'
+import { assetDraftSummary, assetIncludedPositions } from '../analysis.ts'
+import type { AssetAccountView, AssetDraftAccountPatch, AssetDraftPositionPatch, AssetImportDraft } from '../types.ts'
+import type { AssetPanelProps } from './contract.ts'
+import { ASSET_KIND } from './definition.tsx'
+import { outcome, money, shortDate, useLoad, value } from './format.ts'
+import { DraftTotalCard } from './DraftTotalCard.tsx'
+import { DraftNumberInput } from './DraftNumberInput.tsx'
+import { InstitutionCombobox, institutionSuggestions } from './InstitutionCombobox.tsx'
+import { AssetSelect, assetClassOptions, currencyOptions } from './AssetSelect.tsx'
+import { SourceLink, uniqueSources } from './SourceGallery.tsx'
+import { ConfirmDialog } from './ConfirmDialog.tsx'
+import { draftRows, hasValidInstrument, rowBaseValue, rowCanInclude, rowCurrency, rowExclusionReason, rowIncluded, rowIssue, type DraftRow, type DraftRowIssue } from './draft-rows.ts'
+import css from './AssetPanel.module.css'
+
+function StateLine({ loaded, p }: { loaded: { error?: string; loading: boolean; data?: unknown }; p: AssetPanelProps }): ReactNode {
+  if (loaded.error !== undefined) return <div className={css.error}>{p.t('state.error', { reason: loaded.error })}</div>
+  if (loaded.loading && loaded.data === undefined) return <div className={css.muted}>{p.t('state.loading')}</div>
+  return null
+}
+
+const issueLabels: Record<DraftRowIssue, string> = {
+  valuation: '估值待确认',
+  instrument: '代码与数量待确认',
+  institution: '机构待确认',
+  classification: '分类待确认',
+}
+
+interface RowProps {
+  readonly p: AssetPanelProps
+  readonly draft: AssetImportDraft
+  readonly row: DraftRow
+  readonly accounts: readonly AssetAccountView[]
+  readonly busy: boolean
+  readonly onAccount: (row: DraftRow, patch: AssetDraftAccountPatch, refresh?: boolean) => void
+  readonly onPosition: (row: DraftRow, patch: AssetDraftPositionPatch, refresh?: boolean) => void
+  readonly onInclude: (row: DraftRow, included: boolean) => void
+  readonly onInvalid: (key: string, invalid: boolean) => void
+}
+
+function DraftRowView(props: RowProps): ReactNode {
+  const { p, draft, row, accounts, busy, onAccount, onPosition, onInclude, onInvalid } = props
+  const account = row.account, position = row.position, summary = account.entryKind === 'summary'
+  const currency = rowCurrency(row), base = rowBaseValue(row), issue = rowIssue(row), included = rowIncluded(row)
+  const native = position?.marketValue ?? position?.value
+  const name = position?.name ?? account.name
+  const reason = rowExclusionReason(row)
+  const invalid = (field: string, next: boolean): void => { onInvalid(`${row.key}:${field}`, next) }
+  const convertedNote = currency !== 'CNY' && base !== undefined ? <small className={css.reviewConverted}>≈ {money(base)}</small> : null
+  const classification = position ?? account
+  const statusTitle = classification.classificationReason
+  const market = position?.valuationMode === 'market'
+  return <div className={`${css.reviewRow} ${issue === undefined ? '' : css.reviewRowIssue} ${included ? '' : css.reviewRowExcluded} ${position === undefined ? '' : css.reviewPositionRow}`} id={`draft-row-${row.key}`} role="row">
+    <div role="cell" className={css.reviewCheck}><input type="checkbox" checked={included} disabled={busy || summary || !rowCanInclude(row)} aria-label={summary ? `${name}为汇总项，不纳入` : `纳入${name}`} onChange={event => { onInclude(row, event.target.checked) }} /></div>
+    <div role="cell" className={css.reviewAssetName}><b>{name}</b>{reason !== undefined && !included && <small>{reason}</small>}<SourceLink p={p} refs={account.sourceAttachments ?? []} name={name} />{position === undefined && !summary && <AssetSelect className={css.reviewAccountLink} ariaLabel={`${name}的账户归属`} value={account.accountId ?? ''} disabled={busy} options={[{ value: '', label: '新建 / 待选择' }, ...accounts.filter(candidate => account.portfolioId === undefined || candidate.account.portfolioId === account.portfolioId).map(candidate => ({ value: candidate.account.id, label: `更新「${candidate.latest.name}」` }))]} onChange={next => { onAccount(row, { accountId: next || undefined }) }} />}</div>
+    <div role="cell"><span className={css.reviewFieldLabel}>币种</span>{summary ? <span>{currency}</span> : <AssetSelect ariaLabel={`${name}的币种`} value={currency} options={currencyOptions} disabled={busy} onChange={next => { if (position === undefined) onAccount(row, { valuationCurrency: next, unitUnknown: false }, true); else onPosition(row, { currency: next }, true) }} />}</div>
+    <div role="cell"><span className={css.reviewFieldLabel}>{market ? '数量（股）' : '原币金额'}</span>{summary ? <span>{money(account.totalValue, currency)}</span> : position === undefined ? <><DraftNumberInput value={account.amountMissing === true ? undefined : account.totalValue} disabled={busy} ariaLabel={`${name}的原币金额`} onInvalidChange={next => { invalid('amount', next) }} onCommit={next => { onAccount(row, { totalValue: next, needsReview: false }, true) }} />{account.sourceTotalValue !== undefined && account.sourceTotalValue !== account.totalValue && <small className={css.reviewNativeValue}>截图总额：{money(account.sourceTotalValue, currency)}</small>}{convertedNote}</> : market ? <><DraftNumberInput value={position.quantity} disabled={busy} ariaLabel={`${name}的持股数量`} onInvalidChange={next => { invalid('quantity', next) }} onCommit={next => { onPosition(row, { quantity: next }, true) }} /><input className={css.reviewCodeInput} type="text" defaultValue={position.instrumentKey ?? position.code ?? ''} disabled={busy} aria-label={`${name}的证券代码`} placeholder="证券代码" onBlur={event => { const next = event.target.value.trim(); if (next !== (position.instrumentKey ?? position.code ?? '')) onPosition(row, { instrumentKey: next === '' ? undefined : next }, true) }} /><small className={css.reviewNativeValue}>{native === undefined ? '原币市值待补' : `原币市值：${money(native, currency)}`}</small>{convertedNote}</> : <><DraftNumberInput value={position.value} disabled={busy} ariaLabel={`${name}的原币金额`} onInvalidChange={next => { invalid('amount', next) }} onCommit={next => { onPosition(row, { value: next }, true) }} />{convertedNote}</>}</div>
+    <div role="cell" className={css.reviewFactors}>{market ? <label><span className={css.reviewFieldLabel}>股价（{currency}）</span><DraftNumberInput value={position?.marketPrice} disabled={busy} positive ariaLabel={`${name}的股价`} onInvalidChange={next => { invalid('price', next) }} onCommit={next => { onPosition(row, { marketPrice: next }) }} /><small className={css.reviewFactorSource}>股价：{position?.marketPriceSource ?? '待查询'} · {shortDate(position?.marketPriceAsOf)}</small></label> : null}{currency !== 'CNY' && !summary ? <label><span className={css.reviewFieldLabel}>汇率（{currency}/CNY）</span><DraftNumberInput value={(position ?? account).fxConversion?.rate} disabled={busy} positive ariaLabel={`${name}的${currency}兑人民币汇率`} onInvalidChange={next => { invalid('rate', next) }} onCommit={rate => { const patch = { pair: `${currency}/CNY`, rate, asOf: draft.asOf, source: '手动校正' }; if (position === undefined) onAccount(row, { fxConversion: patch }); else onPosition(row, { fxConversion: patch }) }} /><small className={css.reviewFactorSource}>汇率：{(position ?? account).fxConversion?.source ?? '待查询'} · {shortDate((position ?? account).fxConversion?.asOf)}</small></label> : !market && <span className={css.muted}>—</span>}</div>
+    <div role="cell"><span className={css.reviewFieldLabel}>持有机构</span>{summary ? <span className={css.muted}>—</span> : position !== undefined ? <span className={css.reviewInherited} title="继承所属账户">{account.institution || '机构待确认'}</span> : <InstitutionCombobox value={account.institution ?? ''} suggestions={institutionSuggestions(accounts, account.institution)} disabled={busy} autoSave={false} ariaLabel={`${name}的持有机构`} onChange={institution => { onAccount(row, { institution }) }} />}</div>
+    <div role="cell"><span className={css.reviewFieldLabel}>资产类别</span>{summary ? <span className={css.muted}>汇总项</span> : position === undefined && assetIncludedPositions(account).length > 0 ? <span className={css.reviewInherited}>按持仓分类</span> : <AssetSelect ariaLabel={`${name}的资产类别`} value={classification.assetClass ?? 'unknown'} options={assetClassOptions(p)} disabled={busy} onChange={next => { const patch = { assetClass: next as AssetDraftPositionPatch['assetClass'], needsReview: false }; if (position === undefined) onAccount(row, patch); else onPosition(row, patch) }} />}</div>
+    <div role="cell"><span className={`${css.reviewStatus} ${issue === undefined ? included ? css.reviewStatusOk : '' : css.reviewStatusWarn}`} title={statusTitle}>{included ? issue === undefined ? '已预选' : issueLabels[issue] : '不纳入'}</span></div>
+  </div>
+}
+
+export function DraftView({ p, draftId }: { p: AssetPanelProps; draftId: string }): ReactNode {
+  const rev = p.useStore(state => state.rev)
+  const loaded = useLoad(() => outcome(p.getDraft(draftId)), [rev, draftId])
+  const history = useLoad(() => value(p.listSnapshots(undefined, 1)), [rev])
+  const currentAssets = useLoad(() => value(p.dashboard()), [rev])
+  const [busy, setBusy] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+  const [error, setError] = useState<string | undefined>()
+  const [valuationErrors, setValuationErrors] = useState<readonly string[]>([])
+  const [refreshedAt, setRefreshedAt] = useState<string | undefined>()
+  const [saveConfirm, setSaveConfirm] = useState(false)
+  const [filter, setFilter] = useState<'all' | 'review' | 'excluded'>('all')
+  const [invalidFields, setInvalidFields] = useState<ReadonlySet<string>>(new Set())
+  const draft = loaded.data?.draft, warnings = loaded.data?.warnings ?? []
+  const rows = draftRows(draft?.accounts ?? [])
+  const issues = rows.filter(row => rowIssue(row) !== undefined)
+  const excluded = rows.filter(row => !rowIncluded(row))
+  const includedAccounts = draft?.accounts.filter(account => account.entryKind !== 'summary' && account.includedInTotal !== false) ?? []
+  const summary = assetDraftSummary(draft?.accounts ?? [])
+  const sourceCount = uniqueSources(draft?.accounts.flatMap(account => account.sourceAttachments ?? []) ?? []).length
+  const unresolved = warnings.filter(warning => !warning.resolved)
+  const selectAll = useRef<HTMLInputElement>(null)
+  const autoRefreshedDraft = useRef<string | undefined>(undefined)
+  const selectable = rows.filter(row => row.account.entryKind !== 'summary' && (row.position === undefined ? row.account.amountMissing !== true : row.position.value !== undefined || row.position.marketValue !== undefined || row.position.valueInBase !== undefined || hasValidInstrument(row.position)))
+  const allIncluded = selectable.length > 0 && selectable.every(rowIncluded)
+  useEffect(() => { if (selectAll.current !== null) selectAll.current.indeterminate = !allIncluded && selectable.some(rowIncluded) }, [allIncluded, selectable])
+  useEffect(() => { setInvalidFields(new Set()) }, [draft?.updatedAt, filter])
+  const refreshValuation = useCallback(() => {
+    setRefreshing(true); setError(undefined)
+    void outcome(p.refreshDraftValuation(draftId)).then(result => {
+      setValuationErrors(result.errors); setRefreshedAt(result.refreshedAt); p.actions.refresh()
+    }, failure => { setError(failure instanceof Error ? failure.message : String(failure)) }).finally(() => { setRefreshing(false) })
+  }, [p, draftId])
+  useEffect(() => {
+    if (draft?.status !== 'open' || autoRefreshedDraft.current === draft.id) return
+    autoRefreshedDraft.current = draft.id
+    refreshValuation()
+  }, [draft?.id, refreshValuation])
+  const run = (task: () => Promise<unknown>, revalue = false): void => {
+    setBusy(true); setError(undefined)
+    if (revalue) setRefreshing(true)
+    void task().then(async () => {
+      if (revalue) {
+        const result = await outcome(p.refreshDraftValuation(draftId))
+        setValuationErrors(result.errors); setRefreshedAt(result.refreshedAt)
+      }
+      p.actions.refresh()
+    }).catch(failure => { setError(failure instanceof Error ? failure.message : String(failure)) }).finally(() => { setBusy(false); if (revalue) setRefreshing(false) })
+  }
+  const onAccount = (row: DraftRow, patch: AssetDraftAccountPatch, revalue = false): void => {
+    const keys = patch.totalValue !== undefined ? [`account:${row.account.key}:amount`] : patch.valuationCurrency !== undefined ? [`account:${row.account.key}:unit`] : []
+    run(async () => {
+      await outcome(p.updateDraftAccount(draft!.id, row.account.key, patch))
+      if (keys.length > 0) await outcome(p.resolveDraft(draft!.id, keys))
+    }, revalue)
+  }
+  const onPosition = (row: DraftRow, patch: AssetDraftPositionPatch, revalue = false): void => {
+    if (row.position === undefined) return
+    const keys = patch.value !== undefined ? [`position:${row.position.key}:amount`] : patch.assetClass !== undefined ? [`position:${row.position.key}:classification`] : patch.instrumentKey !== undefined || patch.quantity !== undefined ? [`position:${row.position.key}:instrument`] : []
+    run(async () => {
+      await outcome(p.updateDraftPosition(draft!.id, row.account.key, row.position!.key, patch))
+      if (keys.length > 0) await outcome(p.resolveDraft(draft!.id, keys))
+    }, revalue)
+  }
+  const onInclude = (row: DraftRow, included: boolean): void => {
+    const patch = { includedInTotal: included, ignoreReason: included ? undefined : 'manual' as const }
+    if (row.position === undefined) onAccount(row, patch, true)
+    else onPosition(row, patch, true)
+  }
+  const onInvalid = (key: string, invalid: boolean): void => {
+    setInvalidFields(previous => {
+      if (previous.has(key) === invalid) return previous
+      const next = new Set(previous)
+      if (invalid) next.add(key); else next.delete(key)
+      return next
+    })
+  }
+  const blocked = rows.some(row => rowIncluded(row) && (rowBaseValue(row) === undefined || rowIssue(row) === 'instrument'))
+  const save = (): void => {
+    run(async () => {
+      if (unresolved.length > 0) await outcome(p.resolveDraft(draft!.id, unresolved.map(warning => warning.key)))
+      const { snapshot } = await outcome(p.confirmDraft(draft!.id))
+      updateCards(ASSET_KIND, { view: 'draft', draftId: draft!.id }, { status: '已入账', awaiting: false, door: '查看快照 →' })
+      notifyWritten({ kind: ASSET_KIND, params: { view: 'snapshot', snapshotId: snapshot.id } })
+      p.actions.land({ view: 'snapshot', snapshotId: snapshot.id })
+    })
+  }
+  return <>
+    <PanelHeader title={p.t('draft.title')} meta={p.t('draft.subtitle')} onBack={() => { p.actions.back() }} backLabel={p.t('action.back')} moreLabel={p.t('action.more')} />
+    <div className={css.body}><StateLine loaded={loaded} p={p} />{error !== undefined && <div className={css.error}>{error}</div>}{draft !== undefined && <>
+      <div className={css.reviewSummary}><div><b>{shortDate(draft.asOf)}</b><span>{sourceCount} 张来源截图</span></div><button type="button" className={css.pendingBadge} disabled={issues.length === 0} onClick={() => { const first = issues[0]; if (first !== undefined) document.getElementById(`draft-row-${first.key}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }}>{issues.length === 0 ? '全部已确认' : `${issues.length} 项需确认`}</button></div>
+      <DraftTotalCard draft={draft} refreshing={refreshing} refreshedAt={refreshedAt} errors={valuationErrors} onRefresh={refreshValuation} />
+      <div className={css.reviewTableHeading}><div><h2>资产明细</h2><span>勾选即纳入；系统建议不纳入的项目默认不勾选</span></div><div className={css.reviewFilters} aria-label="资产筛选">{([['all', `全部 ${rows.length}`], ['review', `待确认 ${issues.length}`], ['excluded', `未纳入 ${excluded.length}`]] as const).map(([id, text]) => <button type="button" key={id} className={filter === id ? css.reviewFilterActive : css.reviewFilter} aria-pressed={filter === id} onClick={() => { setFilter(id) }}>{text}</button>)}</div></div>
+      <div className={css.reviewTable} role="table" aria-label="资产明细表">
+        <div className={css.reviewTableHead} role="row"><div role="columnheader"><input ref={selectAll} type="checkbox" checked={allIncluded} disabled={busy || selectable.length === 0} aria-label="纳入所有可识别资产" onChange={event => { run(() => outcome(p.setDraftInclusion(draft.id, event.target.checked)), true) }} /><span>纳入</span></div><div role="columnheader">资产</div><div role="columnheader">币种</div><div role="columnheader">金额 / 数量</div><div role="columnheader">估值 / 折算</div><div role="columnheader">持有机构</div><div role="columnheader">资产类别</div><div role="columnheader">状态</div></div>
+        {rows.filter(row => filter === 'all' || filter === 'review' && rowIssue(row) !== undefined || filter === 'excluded' && !rowIncluded(row)).map(row => <DraftRowView key={row.key} p={p} draft={draft} row={row} accounts={currentAssets.data?.accounts ?? []} busy={busy || refreshing} onAccount={onAccount} onPosition={onPosition} onInclude={onInclude} onInvalid={onInvalid} />)}
+      </div>
+      {history.data !== undefined && history.data.snapshots.length === 0 ? <div className={css.notice}><span>首次盘点只记录当前资产，不计算区间收益。</span></div> : <details className={css.cashflow}><summary>补充本次资金进出（可选，用于收益校正）</summary><section className={css.section}><div className={css.sectionTitle}>{p.t('draft.cashflow')}</div><div className={css.chips}>{(['none', 'net', 'unknown'] as const).map(kind => <button type="button" key={kind} className={draft.cashflow.kind === kind ? css.chipActive : css.chip} onClick={() => { run(() => outcome(p.updateDraftCashflow(draft.id, { ...draft.cashflow, kind }))) }}>{p.t(`draft.${kind}`)}</button>)}</div>{draft.cashflow.kind === 'net' && <label className={css.netInput}>外部净投入<input type="number" defaultValue={draft.cashflow.amount} onBlur={event => { run(() => outcome(p.updateDraftCashflow(draft.id, { ...draft.cashflow, amount: Number(event.target.value) }))) }} /></label>}</section></details>}
+      <div className={css.saveBar}><div><strong>{money(summary.totalValue)}</strong><span>{includedAccounts.length} 个账户纳入 · {issues.length} 项待确认 · {excluded.length} 项不纳入</span></div><div className={css.actions}><button type="button" disabled={busy} onClick={() => { run(() => outcome(p.discardDraft(draft.id)).then(() => { p.actions.home() })) }}>{p.t('action.discard')}</button><button type="button" className={css.primary} disabled={busy || refreshing || invalidFields.size > 0 || blocked || includedAccounts.length === 0} title={blocked ? '请补齐估值，或取消纳入估值不完整的项目' : invalidFields.size > 0 ? '请先更正标红的数值' : ''} onClick={() => { setSaveConfirm(true) }}>确认并保存 {money(summary.totalValue)}</button></div></div>
+      {saveConfirm && <ConfirmDialog title="按当前结果生成快照？" lines={[`将保存 ${includedAccounts.length} 个账户，人民币估值合计 ${money(summary.totalValue)}。`, `${excluded.length} 项未勾选，不会进入资产。`, issues.length > 0 ? `${issues.length} 个机构、分类或其他待确认项按当前值接受。` : '所有字段已核对。']} keep="原始截图、识别结果和未纳入项都会保留。" confirmLabel="确认保存" cancelLabel="返回检查" busy={busy || refreshing || blocked || invalidFields.size > 0} error={error} onConfirm={() => { setSaveConfirm(false); save() }} onCancel={() => { setSaveConfirm(false) }} />}
+    </>}
+    </div>
+  </>
+}
