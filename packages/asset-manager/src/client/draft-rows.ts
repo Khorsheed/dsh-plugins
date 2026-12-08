@@ -41,9 +41,13 @@ export function hasValidInstrument(position: AssetPositionDraft): boolean {
   return key !== undefined && key.trim() !== '' && position.quantity !== undefined && Number.isFinite(position.quantity) && position.quantity >= 0
 }
 
+export function usesMarketValuation(position: AssetPositionDraft): boolean {
+  return position.valuationMode === 'market' && (hasValidInstrument(position) || position.assetClass === 'equity')
+}
+
 export function rowIssue(row: DraftRow): DraftRowIssue | undefined {
   if (!rowIncluded(row)) return undefined
-  if (row.position?.valuationMode === 'market' && !hasValidInstrument(row.position)) return 'instrument'
+  if (row.position !== undefined && usesMarketValuation(row.position) && !hasValidInstrument(row.position)) return 'instrument'
   if (rowBaseValue(row) === undefined) return 'valuation'
   if (row.position === undefined && !draftAccountReconciled(row.account)) return 'valuation'
   if (row.position === undefined && (row.account.needsReview === true || row.account.unitUnknown === true)) return 'valuation'

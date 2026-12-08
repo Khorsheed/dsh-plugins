@@ -140,6 +140,20 @@ describe('single-table draft review', () => {
     await vi.waitFor(() => expect(p.actions.land).toHaveBeenCalledWith({ view: 'snapshot', snapshotId: 'snapshot-1' }))
   })
 
+  it('uses screenshot amounts for non-equity products marked as market without a security code', async () => {
+    const { p, draft } = fixture()
+    draft().accounts.push({ key: 'fund', name: '英镑理财账户', institution: '中国银行', totalValue: 100, sourceTotalValue: 100, valuationCurrency: 'GBP', cash: 0, positions: [{ key: 'fund-position', name: '英镑理财', quantity: 100, valuationMode: 'market', value: 100, currency: 'GBP', assetClass: 'fixed-income' }] })
+    render(<DraftView p={p} draftId="draft-1" />)
+    expect(await within(await screen.findByRole('region', { name: '预计入账合计' })).findByText('¥59,719.16')).toBeDefined()
+    expect(screen.getByRole('textbox', { name: '英镑理财的原币金额' })).toBeDefined()
+    expect(screen.queryByRole('textbox', { name: '英镑理财的股价' })).toBeNull()
+    expect(screen.queryByRole('textbox', { name: '英镑理财的证券代码' })).toBeNull()
+    const row = screen.getByText('英镑理财').closest('[role="row"]')!
+    expect(within(row).getByText('已预选')).toBeDefined()
+    expect(within(row).queryByText('代码与数量待确认')).toBeNull()
+    expect((screen.getByRole('button', { name: '确认并保存 ¥59,719.16' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
   it('blocks saving invalid numeric input instead of stepping an amount', async () => {
     const { p } = fixture()
     render(<DraftView p={p} draftId="draft-1" />)

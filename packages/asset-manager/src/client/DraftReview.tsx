@@ -12,7 +12,7 @@ import { InstitutionCombobox, institutionSuggestions } from './InstitutionCombob
 import { AssetSelect, assetClassOptions, currencyOptions } from './AssetSelect.tsx'
 import { SourceLink, uniqueSources } from './SourceGallery.tsx'
 import { ConfirmDialog } from './ConfirmDialog.tsx'
-import { draftRows, hasValidInstrument, rowBaseValue, rowCanInclude, rowCurrency, rowExclusionReason, rowIncluded, rowIssue, type DraftRow, type DraftRowIssue } from './draft-rows.ts'
+import { draftRows, hasValidInstrument, rowBaseValue, rowCanInclude, rowCurrency, rowExclusionReason, rowIncluded, rowIssue, usesMarketValuation, type DraftRow, type DraftRowIssue } from './draft-rows.ts'
 import css from './AssetPanel.module.css'
 
 function StateLine({ loaded, p }: { loaded: { error?: string; loading: boolean; data?: unknown }; p: AssetPanelProps }): ReactNode {
@@ -51,7 +51,7 @@ function DraftRowView(props: RowProps): ReactNode {
   const convertedNote = currency !== 'CNY' && base !== undefined ? <small className={css.reviewConverted}>≈ {money(base)}</small> : null
   const classification = position ?? account
   const statusTitle = classification.classificationReason
-  const market = position?.valuationMode === 'market'
+  const market = position !== undefined && usesMarketValuation(position)
   return <div className={`${css.reviewRow} ${issue === undefined ? '' : css.reviewRowIssue} ${included ? '' : css.reviewRowExcluded} ${position === undefined ? '' : css.reviewPositionRow}`} id={`draft-row-${row.key}`} role="row">
     <div role="cell" className={css.reviewCheck}><input type="checkbox" checked={included} disabled={busy || summary || !rowCanInclude(row)} aria-label={summary ? `${name}为汇总项，不纳入` : `纳入${name}`} onChange={event => { onInclude(row, event.target.checked) }} /></div>
     <div role="cell" className={css.reviewAssetName}><b>{name}</b>{reason !== undefined && !included && <small>{reason}</small>}<SourceLink p={p} refs={account.sourceAttachments ?? []} name={name} />{position === undefined && !summary && <AssetSelect className={css.reviewAccountLink} ariaLabel={`${name}的账户归属`} value={account.accountId ?? ''} disabled={busy} options={[{ value: '', label: '新建 / 待选择' }, ...accounts.filter(candidate => account.portfolioId === undefined || candidate.account.portfolioId === account.portfolioId).map(candidate => ({ value: candidate.account.id, label: `更新「${candidate.latest.name}」` }))]} onChange={next => { onAccount(row, { accountId: next || undefined }) }} />}</div>
