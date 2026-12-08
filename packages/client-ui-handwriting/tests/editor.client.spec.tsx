@@ -263,6 +263,23 @@ describe('HandwritingEditor', () => {
     expect(changes.at(-1)?.strokes[1]?.points.at(-1)).toMatchObject({ x: 35, y: 43 })
   })
 
+  it('retains close samples through a tight pen turn', () => {
+    const change = vi.fn()
+    render(<HandwritingEditor document={createHandwritingDocument()} onChange={change} />)
+    const svg = screen.getByRole('img', { name: '手写区域' }) as SVGSVGElement
+    Object.defineProperty(svg, 'getBoundingClientRect', { value: () => ({ left: 0, top: 0, width: 960, height: 600, right: 960, bottom: 600, x: 0, y: 0, toJSON: () => ({}) }) })
+    Object.defineProperty(svg, 'setPointerCapture', { value: () => undefined })
+    const pen = { button: 0, pointerId: 1, pointerType: 'pen', pressure: 0.5 }
+    fireEvent.pointerDown(svg, { ...pen, clientX: 20, clientY: 20 })
+    fireEvent.pointerMove(svg, { ...pen, clientX: 21, clientY: 20 })
+    fireEvent.pointerMove(svg, { ...pen, clientX: 21, clientY: 21 })
+    fireEvent.pointerMove(svg, { ...pen, clientX: 20, clientY: 21 })
+    fireEvent.pointerUp(svg, { ...pen, clientX: 20, clientY: 21 })
+    const recorded = change.mock.lastCall?.[0].strokes[0] as Document['strokes'][number]
+    expect(recorded.rendering).toBe('direct')
+    expect(recorded.points.map(({ x, y }) => [x, y])).toEqual([[20, 20], [21, 20], [21, 21], [20, 21]])
+  })
+
   it('draws with a 3 px nib and 30% pressure sensitivity by default', () => {
     const changes: Document[] = []
     render(<HandwritingEditor document={createHandwritingDocument()} onChange={document => { changes.push(document) }} />)

@@ -24,6 +24,8 @@ The canvas uses `TextContent | HandwritingContent` for create/edit requests. Exi
 
 The library updates the visible answer immediately and writes one local snapshot after 300 ms without an active stroke. New contacts suspend the timer for the entire stroke. Submission, backgrounding and leaving the quiz flush the latest completed draft, and a settled quiz cancels the pending write. Unchanged answer previews reuse their SVG. The shared editor commits pending samples and the actual release position in one update, retaining the last contact pressure for the endpoint. A canceled or lost pointer capture commits its available samples without adding a release coordinate.
 
+New pen strokes keep samples 0.65 document units apart and draw pressure-aware round segments through the sampled positions. Each segment appends to one filled path, so receiving the next point can extend the ink without refitting the previous curves. The optional per-stroke rendering field survives draft recovery and export. Earlier strokes and new marker strokes use the established outline renderer.
+
 Mobile also owns a replacement tab strip outside the host sidebar subtree. The strip, buttons and labels disable native selection and callouts. The mounted strip cancels selection starts and clears a selection only if an endpoint lies inside the strip. The tablist retains horizontal scrolling and the existing tab controls.
 
 ## Alternatives considered
@@ -39,6 +41,8 @@ Mobile also owns a replacement tab strip outside the host sidebar subtree. The s
 **Disable zoom globally through the viewport.** Rejected because it changes reading and accessibility behavior outside handwriting and does not reliably cover iOS Safari gestures. The guard is scoped to the quiz only while an editor is active.
 
 **Save the full draft after every stroke.** Immediate persistence puts whole-quiz serialization and synchronous storage on the next stroke's critical path. The idle write and exit flush preserve draft recovery with one in-memory snapshot.
+
+**Lower streamline alone for the pen.** The old outline still discards close samples before drawing and recomputes the end of the outline as points arrive. Position-preserving segments keep short turns through pen-up and export.
 
 **Rewrite the live stroke as a Canvas overlay first.** Deferred: frame batching, mutable sampling and cached geometry remove the confirmed hot paths without introducing a second renderer whose live and committed appearance could diverge. Canvas remains an option only after physical-device profiling shows it is necessary.
 
@@ -60,6 +64,7 @@ GoodNotes integration, PencilKit, image move/resize, lasso, shape recognition, i
 
 ## Testing
 
+- Compact synthetic 3 and 5 traces cover close pen samples, stable path extension and persistence. Desktop WebKit tests the filled geometry at the recorded sample centers. The Mobile strip test exercises a canceled selection start, a late native selection and copying outside the strip.
 - Rapid-stroke coverage checks immediate SVG updates, zero storage writes while a pen contact stays active, one write after a pause, the pagehide flush and immediate submission of the latest strokes. The shared editor also tests a release with no intervening move and canceled gestures. Desktop WebKit confirms selection is suppressed on Mobile tab text while ordinary text can be selected. Physical Apple Pencil validation remains open.
 - Shared handwriting: build and 38 tests green, including Pencil double-tap tool toggling, single-event handling across mounted editors, active-editor fallback and cleanup, dark-theme defaults and light ink on blank dark paper. Frame batching, one layout read per contact, pointer-up flushing, nib presets, eraser illustrations, size visibility and all three erasing geometries are covered. Default ink follows the existing paper for contrast without changing history or custom colors.
 - Library: build and 300 tests green, covering fill/free handwriting, cross-client Sitting and overview progress sync, no automatic per-question send, one contact sheet, whole-paper settlement, host-normalized WebP attachments, stale reviews, answer snapshots and baseline-first live state. Empty-answer handover flags normalize back to an untouched, submittable paper.

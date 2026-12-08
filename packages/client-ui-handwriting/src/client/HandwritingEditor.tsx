@@ -385,9 +385,10 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     const current = liveRef.current
     if (current === undefined) return
     const points = livePointsRef.current
+    const minStep = current.rendering === 'direct' ? 0.65 : 2.2
     let changed = false
     for (const point of pending) {
-      if (distance(point, points[points.length - 1]!) < 2.2) continue
+      if (distance(point, points[points.length - 1]!) < minStep) continue
       points.push(point)
       changed = true
     }
@@ -439,6 +440,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     const stroke: HandwritingStroke = {
       id: nextHandwritingId('s'), tool, color: activeColor, size: active.size,
       penStyle: active.penStyle, points: livePointsRef.current,
+      ...(tool === 'pen' ? { rendering: 'direct' } : {}),
     }
     liveRef.current = stroke
     setLive(stroke)
@@ -485,7 +487,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     if (end !== undefined && last !== undefined && distance(end, last) >= 0.5) {
       sampled.push({ ...end, pressure: last.pressure })
     }
-    const points = sampled.length === 1 && sampled[0] !== undefined
+    const points = current.rendering !== 'direct' && sampled.length === 1 && sampled[0] !== undefined
       ? [sampled[0], { ...sampled[0], x: sampled[0].x + 0.1 }]
       : sampled
     emit({ ...documentRef.current, strokes: [...documentRef.current.strokes, { ...current, points }] })
