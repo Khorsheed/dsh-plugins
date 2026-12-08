@@ -77,6 +77,11 @@ export function assetDraftSummary(accounts: readonly AssetAccountDraft[]) {
   }
 }
 
+export function assetPositionNativeValue(position: NonNullable<AssetSnapshotAccount['positions']>[number], accountCurrency: string): number | undefined {
+  if (position.value !== undefined) return position.value
+  return (position.currency ?? accountCurrency).toUpperCase() === 'CNY' ? position.valueInBase : undefined
+}
+
 export function assetPositionBaseValue(position: NonNullable<AssetSnapshotAccount['positions']>[number]): number | undefined {
   if (position.valueInBase !== undefined) return position.valueInBase
   if (position.currency !== undefined && position.currency !== 'CNY') return undefined

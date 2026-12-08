@@ -1,5 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
-import { buildAssetDashboard, assetDraftWarnings } from './analysis.ts'
+import { buildAssetDashboard, assetDraftWarnings, assetPositionNativeValue } from './analysis.ts'
 import { AssetStore, emptyAssetState, mintAssetId } from './store.ts'
 import { AssetQuotes, type AssetQuoteConfig } from './quotes.ts'
 import { buildAssetValuation } from './valuation.ts'
@@ -82,7 +82,10 @@ function draftAccounts(request: AssetDraftInput, existing: AssetImportDraft | un
       ...account,
       key: account.key ?? previous?.key ?? mintAssetId('item'),
       ...(sourceAttachments.length === 0 ? {} : { sourceAttachments }),
-      positions: account.positions?.map(position => ({ ...position, key: position.key || mintAssetId('position') })),
+      positions: account.positions?.map(position => {
+        const value = assetPositionNativeValue(position, account.valuationCurrency)
+        return { ...position, ...(position.value === undefined && value !== undefined ? { value } : {}), key: position.key || mintAssetId('position') }
+      }),
     }
   })
   if (existing !== undefined) {

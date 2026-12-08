@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import type { AssetAccountDraft, AssetAccountView, AssetDashboard, AssetDimension, AssetPositionDraft } from '../types.ts'
 import { IconChevronDownOutlineMedium, IconChevronRightOutlineMedium, IconClockOutlineMedium, IconEditOutlineMedium, Pill } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { AssetPanelProps } from './contract.ts'
-import { label, money, percent, shortDate } from './format.ts'
+import { label, money, percent, positionMoney, shortDate } from './format.ts'
 import { IconTarget } from './icons.tsx'
 import css from './AssetPanel.module.css'
 
@@ -70,7 +70,7 @@ function positionItems(p: AssetPanelProps, view: AssetAccountView, dimension: As
       account: view,
       name: position.name,
       meta: `${account.name} · ${position.currencyExposure ?? position.currency ?? account.valuationCurrency}${position.assetClass === undefined ? '' : ` · ${label(p, `class.${position.assetClass}`)}`}`,
-      nativeText: position.value === undefined ? '—' : money(position.value, position.currency ?? account.valuationCurrency),
+      nativeText: positionMoney(position, account.valuationCurrency),
       baseText: baseText(base, position.currency ?? account.valuationCurrency),
     }
   })

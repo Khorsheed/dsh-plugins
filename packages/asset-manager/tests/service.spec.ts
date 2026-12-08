@@ -131,6 +131,21 @@ describe('asset drafts and snapshots', () => {
     expect(dashboard.allocation.institution).toEqual([{ key: 'unknown', value: 0, percent: 0, native: [{ currency: 'USD', value: 10000 }] }])
   })
 
+  it('normalizes CNY-only base values without inventing foreign native amounts', async () => {
+    const assets = service()
+    const draft = unwrap(await assets.upsertDraft(input([
+      { name: '人民币理财', totalValue: 1000, valuationCurrency: 'CNY', positions: [{ key: 'cny', name: '朝朝盈2号', valueInBase: 1000, currency: 'CNY' }] },
+      { name: '美元理财', totalValue: 100, valuationCurrency: 'USD', valueInBase: 650, positions: [{ key: 'usd', name: '美元日日开', valueInBase: 650, currency: 'USD' }] },
+    ]))).draft
+    expect(draft.accounts[0]?.positions?.[0]?.value).toBe(1000)
+    expect(draft.accounts[1]?.positions?.[0]?.value).toBeUndefined()
+    const { snapshot } = unwrap(await assets.confirmDraft({ id: draft.id }))
+    expect(snapshot.accounts[0]?.positions?.[0]?.value).toBe(1000)
+    expect(snapshot.accounts[1]?.positions?.[0]?.value).toBeUndefined()
+    expect(assets.dashboard().totalValue).toBe(1650)
+    expect(assets.dashboard().allocation.class.find(slice => slice.key === 'unknown')?.value).toBe(1650)
+  })
+
   it('lets the user correct a proposed position classification before saving', async () => {
     const assets = service()
     const draft = unwrap(await assets.upsertDraft(input([{ name: '现金管理', totalValue: 50000, valuationCurrency: 'CNY', positions: [{ key: 'p1', name: '朝朝盈', value: 50000, currency: 'CNY', needsReview: true }] }]))).draft

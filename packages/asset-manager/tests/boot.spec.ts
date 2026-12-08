@@ -54,6 +54,7 @@ describe('asset core and preset tool rows', () => {
     for (const definition of seen.registered) expect((definition as Record<symbol, unknown>)[TOOL_ORIGIN]).toEqual({ channel: 'plugin', owner: '@khorsheed/dsh-asset-manager' })
     expect(seen.sections.map(section => section.name)).toEqual(['tool:asset-manager'])
     expect(seen.sections[0]?.text).toContain('never claim an update')
+    expect(seen.sections[0]?.text).toContain('Preselect concrete assetClass on any reasonable basis, even at low confidence')
     expect(seen.contextsSeen[0]?.text()).toContain('0 accounts')
   })
 

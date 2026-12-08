@@ -8,7 +8,7 @@ import type { AssetNavParams } from '../nav-line.ts'
 import type { AssetPanelProps } from './contract.ts'
 import { ASSET_KIND } from './definition.tsx'
 import { IconCheck, IconEmptyAssets, IconImage, IconRefresh, IconTarget, IconTrash } from './icons.tsx'
-import { label, money, outcome, percent, shortDate, useLoad, value } from './format.ts'
+import { label, money, outcome, percent, positionMoney, shortDate, useLoad, value } from './format.ts'
 import { SourceGallery, uniqueSources } from './SourceGallery.tsx'
 import { AssetStructure } from './AssetStructure.tsx'
 import { AccountEditor } from './AccountEditor.tsx'
@@ -430,7 +430,7 @@ function DraftView({ p, draftId }: { p: AssetPanelProps; draftId: string }): Rea
         <AccountClassEditor p={p} draft={draft} account={account} busy={busy} run={run} />
         {(account.positions ?? []).map(position => <div key={position.key}><div className={css.position}>
           <div><b>{position.name}</b><span>{[position.code, position.currencyExposure ?? position.currency, position.assetClass === undefined ? undefined : label(p, `class.${position.assetClass}`), position.liquidity === undefined ? undefined : label(p, `liquidity.${position.liquidity}`)].filter(Boolean).join(' · ')}</span></div>
-          <strong>{position.value === undefined ? '—' : money(position.value, position.currency ?? account.valuationCurrency)}</strong>
+          <strong>{positionMoney(position, account.valuationCurrency)}</strong>
         </div><PositionFields p={p} draft={draft} account={account} position={position} busy={busy} run={run} /></div>)}
       </section>)}</details>
       {history.data !== undefined && history.data.snapshots.length === 0
@@ -446,7 +446,7 @@ function SnapshotView({ p, snapshotId }: { p: AssetPanelProps; snapshotId: strin
   const rev = p.useStore(state => state.rev)
   const loaded = useLoad(() => outcome(p.getSnapshot(snapshotId)), [rev, snapshotId])
   const snapshot = loaded.data?.snapshot
-  return <><PanelHeader title={p.t('snapshot.title')} meta={shortDate(snapshot?.asOf)} onBack={p.actions.back} backLabel={p.t('action.back')} moreLabel={p.t('action.more')} /><div className={css.body}><StateLine loaded={loaded} p={p} />{snapshot !== undefined && <><div className={snapshot.undoneAt === undefined ? css.success : css.warning}>{snapshot.undoneAt === undefined ? '原始上传快照 · 来源与修订均已保留' : '旧版本已撤销 · 历史仍保留'}</div><SourceGallery p={p} refs={snapshot.sourceAttachments} collapsible />{snapshot.accounts.map(account => <section className={css.section} key={account.accountId}><div className={css.sectionTitle}>{account.name}{entryBadge(account)}<span>{account.valuationCurrency}</span></div><div className={css.totalSmall}>{money(account.totalValue, account.valuationCurrency)}</div>{(account.positions ?? []).map(position => <div className={css.position} key={position.key}><div><b>{position.name}</b><span>{[position.currencyExposure ?? position.currency, position.assetClass === undefined ? undefined : label(p, `class.${position.assetClass}`)].filter(Boolean).join(' · ')}</span></div><strong>{position.value === undefined ? '—' : money(position.value, position.currency ?? account.valuationCurrency)}</strong></div>)}</section>)}<div className={css.notice}><span>这是上传时的证据，不会随日常编辑改写。当前资产以最新账本和用户修改为准；资金口径：{snapshot.cashflow.kind === 'net' ? `净投入 ${money(snapshot.cashflow.amount)}` : snapshot.cashflow.kind === 'none' ? '无资金进出' : '暂不确定'}。</span></div></>}</div></>
+  return <><PanelHeader title={p.t('snapshot.title')} meta={shortDate(snapshot?.asOf)} onBack={p.actions.back} backLabel={p.t('action.back')} moreLabel={p.t('action.more')} /><div className={css.body}><StateLine loaded={loaded} p={p} />{snapshot !== undefined && <><div className={snapshot.undoneAt === undefined ? css.success : css.warning}>{snapshot.undoneAt === undefined ? '原始上传快照 · 来源与修订均已保留' : '旧版本已撤销 · 历史仍保留'}</div><SourceGallery p={p} refs={snapshot.sourceAttachments} collapsible />{snapshot.accounts.map(account => <section className={css.section} key={account.accountId}><div className={css.sectionTitle}>{account.name}{entryBadge(account)}<span>{account.valuationCurrency}</span></div><div className={css.totalSmall}>{money(account.totalValue, account.valuationCurrency)}</div>{(account.positions ?? []).map(position => <div className={css.position} key={position.key}><div><b>{position.name}</b><span>{[position.currencyExposure ?? position.currency, position.assetClass === undefined ? undefined : label(p, `class.${position.assetClass}`)].filter(Boolean).join(' · ')}</span></div><strong>{positionMoney(position, account.valuationCurrency)}</strong></div>)}</section>)}<div className={css.notice}><span>这是上传时的证据，不会随日常编辑改写。当前资产以最新账本和用户修改为准；资金口径：{snapshot.cashflow.kind === 'net' ? `净投入 ${money(snapshot.cashflow.amount)}` : snapshot.cashflow.kind === 'none' ? '无资金进出' : '暂不确定'}。</span></div></>}</div></>
 }
 
 function PlanList({ p, portfolioId, dashboard }: { p: AssetPanelProps; portfolioId: string; dashboard: AssetDashboard | undefined }): ReactNode {

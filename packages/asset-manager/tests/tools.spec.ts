@@ -52,8 +52,11 @@ describe('asset model tools', () => {
     expect(accounts).toContain('includedInTotal=false')
     expect(accounts).toContain('valueInBase')
     expect(accounts).toContain('assetClass')
+    expect(accounts).toContain('even at low confidence')
+    expect(accounts).toContain('never base-only')
     expect(accounts).toContain('instrumentKey')
     expect(accounts).toContain('needsReview')
+    expect(ASSET_PROMPT).toContain('not just missing holdings or allocations')
   })
 
   it('uses the session image reference, writes only a draft, and emits a review destination', async () => {
@@ -188,6 +191,21 @@ describe('asset model tools', () => {
       asOf: '2026-11-16',
       accounts: [{ name: '周周宝', totalValue: 10000, positions: [{ name: '周周宝组合', value: 10000, classificationReason: '短久期固收', classificationConfidence: 'medium', needsReview: true }] }],
     })).rejects.toThrow('assetClass is required')
+  })
+
+  it('rejects confident unknown classes but keeps genuinely unclassifiable low-confidence items', async () => {
+    const { service, definitions } = setup()
+    for (const classificationConfidence of ['medium', 'high']) {
+      await expect(execute(definitions, 'asset_import', {
+        asOf: '2026-11-16',
+        accounts: [{ name: '现金管理', totalValue: 10000, positions: [{ name: '周周宝', value: 10000, assetClass: 'unknown', classificationConfidence, classificationReason: '有产品依据', needsReview: true }] }],
+      })).rejects.toThrow('assetClass must be concrete')
+    }
+    await execute(definitions, 'asset_import', {
+      asOf: '2026-11-16',
+      accounts: [{ name: '待识别', totalValue: 10000, assetClass: 'unknown', classificationConfidence: 'low', classificationReason: '名称与截图均无分类依据', needsReview: true }],
+    })
+    expect(service.state.drafts[0]?.accounts[0]).toMatchObject({ assetClass: 'unknown', classificationConfidence: 'low', needsReview: true })
   })
 
   it('keeps earlier image groups when the latest message supplements an existing draft', async () => {

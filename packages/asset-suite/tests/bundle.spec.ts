@@ -26,6 +26,8 @@ describe('asset-management mode bundle', () => {
     const persona = patch.split('prefix: |-')[1]?.split('- id: tool-web')[0] ?? ''
     expect(persona.length).toBeLessThan(1100)
     expect(persona).toContain('Never invent goals')
+    expect(persona).toContain('Preselect a concrete class on any reasonable basis')
+    expect(persona).toContain('reserve unknown for no reasonable basis')
     expect(persona).toContain('one next question')
     expect(persona).toContain('asset_profile')
     expect(persona).toContain('Never execute trades')

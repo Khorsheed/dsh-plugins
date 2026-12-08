@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
-import type { AssetOutcome } from '../types.ts'
+import { assetPositionNativeValue } from '../analysis.ts'
+import type { AssetOutcome, AssetPositionDraft } from '../types.ts'
 import type { AssetPanelProps } from './contract.ts'
 
 export async function value<T>(answer: Promise<RemoteResult<T>>): Promise<T> {
@@ -28,6 +29,11 @@ export function useLoad<T>(load: () => Promise<T>, deps: readonly unknown[]) {
 
 export function money(value: number, currency = 'CNY'): string {
   return `${currency === 'CNY' ? '¥' : `${currency} `}${value.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+}
+
+export function positionMoney(position: AssetPositionDraft, accountCurrency: string): string {
+  const native = assetPositionNativeValue(position, accountCurrency)
+  return native === undefined ? '—' : money(native, position.currency ?? accountCurrency)
 }
 
 export function shortDate(value: string | undefined): string { return value?.slice(0, 10) ?? '—' }
