@@ -13,6 +13,7 @@ It offers:
 - **Type-size variables**: `--dsh-panel-*`, always read with a desktop fallback; with `@khorsheed/dsh-mobile` installed they grow on touch screens, and plugins never depend on mobile.
 - **`PanelRoot` / `usePanelCompact`**: declare the panel size container; `@container dsh-panel (max-width: 560px)` switches to the compact layout.
 - **Everyday controls**: `PanelHeader` (actions that don't fit go into "…"), `UnderlineTabs`, `ChipRow`, `ListRow`, and the list/detail layout `AdaptiveSplit`.
+- **Session-binding chip**: `SessionBindingChip` shares picking, opening, unbinding, retry and refresh; Library, Canvas, Game and Studio each inject their own data and visibility.
 - **`browserOnHost()`**: tells whether the page is open on the host machine itself, so actions that make no sense remotely can be hidden.
 
 ```ts

@@ -12,7 +12,7 @@ import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { DEFAULT_SETTINGS } from './core/settings.ts'
 import type { SettingKey, Settings, Show } from './core/types.ts'
 import type { GlobalConfig } from './store.ts'
-import type { Overview, ProjectView, VideoStudioService } from './service.ts'
+import type { Overview, ProjectView, VideoBindingOverview, VideoStudioService } from './service.ts'
 import type {
   BindRequest, ClipRequest, CreateProjectRequest, CreateShowRequest, CutRequest, DecideRequest, ExportRequest,
   GlobalPatchRequest, ImportRequest, JobRef, ListMediaRequest, MediaFile, ProjectRef, ProjectSettingRequest, RenameProjectRequest, SegmentReassignRequest, SessionRef,
@@ -55,6 +55,11 @@ export class VideoStudioRemoteService extends TypertRemoteService<VideoStudioRem
   @Remote('bound')
   bound(request: SessionRef): Promise<string | null> {
     return this.svc.bound(request.sessionId)
+  }
+
+  @Remote('bindingOverview')
+  bindingOverview(request: SessionRef): Promise<VideoBindingOverview> {
+    return this.svc.bindingOverview(request.sessionId)
   }
 
   @Remote('bind')

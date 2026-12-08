@@ -531,6 +531,11 @@ export interface ProjectView {
   readonly candidateDiff: { readonly changed: readonly string[]; readonly added: readonly string[] } | null
 }
 
+export interface GameBindingOverview {
+  readonly bound: { readonly id: string; readonly title: string } | null
+  readonly projects: readonly { readonly id: string; readonly title: string }[]
+}
+
 /** What the tab needs to render a session: its bound project (if any) plus the list to pick from. */
 export interface SessionGameState {
   readonly bound: ProjectView | null

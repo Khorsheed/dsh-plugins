@@ -10,6 +10,7 @@ A few friends talk for an hour around one recorder, and editing it used to mean 
 
 ## What it does
 
+- **Choose this conversation's project at the top**: "Bind a project" lists your existing editing projects; once picked, both the agent and the sidebar follow it. Switch, open a project, or unbind to return to the project list.
 - **Tells voices apart in one mixed recording**: everyone on one mic is fine; it separates the voices, and once you name a new voice, the same show recognizes it next time.
 - **Delete words to cut audio**: click a sentence to cut it, click again to bring it back; your original recording is never touched.
 - **It finds the rambling for you**: the agent collects filler words, long pauses and repeats into a set, and nothing changes until you press "Accept"; long pauses get shortened, not cut out completely.

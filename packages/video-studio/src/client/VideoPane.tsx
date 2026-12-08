@@ -162,8 +162,12 @@ export function VideoPane(props: VideoPaneProps): ReactNode {
   const navRevision = navigation?.revision ?? 0
   const navParams = navigation?.params as Partial<VideoNavParams> | undefined
   const asked = navRevision > 0 && navRevision !== appliedNavigation.get(props.sessionId) && typeof navParams?.projectId === 'string'
+  const navigated = useRef(false)
+  const askedRef = useRef(asked)
+  askedRef.current = asked
   useEffect(() => {
     if (!asked) return
+    navigated.current = true
     appliedNavigation.set(props.sessionId, navRevision)
     const params = navParams as VideoNavParams
     props.actions.open(params.projectId)
@@ -174,33 +178,34 @@ export function VideoPane(props: VideoPaneProps): ReactNode {
       props.actions.tab(params.tab)
     }
   }, [asked, navRevision, navParams, props.sessionId, props.actions])
-  // First open with nothing asked: the session's bound project.
-  const opened = useRef(false)
+  const binding = useLive(() => value(props.bound()), [props.sessionId], { fallback: true })
+  const previousBinding = useRef<string | null | undefined>(undefined)
   useEffect(() => {
-    if (opened.current) return
-    opened.current = true
-    if (asked) return
-    value(props.bound()).then(
-      (id) => {
-        if (id) props.actions.open(id)
-      },
-      () => undefined,
-    )
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per mount
-  }, [])
+    previousBinding.current = undefined
+    navigated.current = false
+  }, [props.sessionId])
+  useEffect(() => {
+    if (binding.data === undefined) return
+    const previous = previousBinding.current
+    previousBinding.current = binding.data
+    if (previous === undefined) {
+      if (!navigated.current && !askedRef.current && binding.data !== null) props.actions.open(binding.data)
+      return
+    }
+    if (binding.data !== previous) props.actions.open(binding.data)
+  }, [binding.data, props.actions])
   return (
     <PanelRoot className={css.root} {...interactionHandlers}>
-      {projectId ? <ProjectScreen p={props} projectId={projectId} /> : <ListScreen p={props} />}
+      {projectId ? <ProjectScreen p={props} projectId={projectId} /> : <ListScreen p={props} boundId={binding.data ?? null} />}
     </PanelRoot>
   )
 }
 
 // ───────────────────────── list ─────────────────────────
 
-function ListScreen({ p }: { p: VideoPaneProps }): ReactNode {
+function ListScreen({ p, boundId }: { p: VideoPaneProps; boundId: string | null }): ReactNode {
   const { t } = p
   const ov = useLive(() => value(p.overview()), [], { busy: processing })
-  const bound = useLive(() => value(p.bound()), [], { fallback: false })
   const [creating, setCreating] = useState(false)
   const [notice, report, clear] = useNotice()
   const actions: PanelAction[] = [
@@ -222,7 +227,7 @@ function ListScreen({ p }: { p: VideoPaneProps }): ReactNode {
         {o && <Warnings t={t} o={o} onDownload={() => value(p.downloadModels()).then(() => ov.reload(), report)} />}
         {o && creating && <NewProject p={p} o={o} onDone={(view) => { setCreating(false); p.actions.open(view.project.id) }} onCancel={() => setCreating(false)} onError={report} />}
         {o && !o.projects.length && !creating && <div className={css.empty}>{t('list.empty')}</div>}
-        {o && <ProjectGroups t={t} o={o} boundId={bound.data ?? null} onOpen={open} />}
+        {o && <ProjectGroups t={t} o={o} boundId={boundId} onOpen={open} />}
       </div>
     </>
   )

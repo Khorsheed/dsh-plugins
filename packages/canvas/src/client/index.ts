@@ -581,13 +581,13 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   // inject never fires.
   const bindGate = new GenreBindingGate(async () => requireRemote().listGenres(), tabVisibility)
   const bindFace = (sessionId: SessionId): CanvasBindInjected => ({
+    sessionId,
     offered: () => bindGate.offered(sessionId),
     subscribe: listener => {
       const offGate = bindGate.subscribe(listener)
       const offRev = bindingRev.subscribe(listener)
       return () => { offGate(); offRev() }
     },
-    revision: () => bindingRev.getSnapshot(),
     boundCanvas: () => requireRemote().boundCanvas(sessionId),
     bindCanvas: (canvasId) => bindRemote(sessionId, { canvasId }),
     listCanvases: () => requireRemote().listCanvases(),

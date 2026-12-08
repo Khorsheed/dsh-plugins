@@ -8,7 +8,7 @@ export type {
 } from './core/types.ts'
 export type { EffectiveSetting, SettingSource } from './core/settings.ts'
 export type { GlobalConfig } from './store.ts'
-export type { Overview, ProjectSummary, ProjectView, Toolchain } from './service.ts'
+export type { Overview, ProjectSummary, ProjectView, Toolchain, VideoBindingOverview } from './service.ts'
 
 import type { SettingValue } from './core/types.ts'
 
@@ -138,7 +138,9 @@ export interface SessionRef {
   sessionId: string
 }
 
-export interface BindRequest extends SessionRef, ProjectRef {}
+export interface BindRequest extends SessionRef {
+  projectId: string | null
+}
 
 export interface JobRef {
   jobId: string

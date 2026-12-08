@@ -23,8 +23,8 @@
  *              exist upstream, one package can still be regenerated
  *
  * DSH_HARNESS (default ~/code/deepseek-harness) locates the upstream source:
- * packages/client/ui-primitives/src/icons/{index.tsx,shared-artwork.tsx}.
- * When the host uses productIcon factories, artwork.ts supplies the symbol
+ * packages/client/ui-primitives/src/client/icons/{index.tsx,shared-artwork.tsx}
+ * (src/icons on older host lines). When the host uses productIcon factories, artwork.ts supplies the symbol
  * geometry, stroke values, default size and aspect ratio instead.
  * @module dsh-plugins/scripts
  */
@@ -165,7 +165,7 @@ export function renderIconComponent(upstream: UpstreamIcons, name: string, usedC
   }
   const artwork = upstream.artworks.get(wrapper.artwork)!
   const stroke = upstream.strokeValues.get(wrapper.strokeConst)!
-  let svg = artwork.svg
+  let svg = artwork.svg.replaceAll('vector-effect=', 'vectorEffect=')
   if (svg.includes('strokeWidth={strokeWidth}')) svg = svg.replace('strokeWidth={strokeWidth}', `strokeWidth={${stroke}}`)
   for (const constName of upstream.pathConsts.keys()) {
     if (svg.includes(`{${constName}}`)) usedConsts.add(constName)
@@ -311,8 +311,11 @@ async function main(): Promise<void> {
   const only = process.argv.includes('--package') ? process.argv[process.argv.indexOf('--package') + 1]?.replace(/^packages\//u, '').replace(/\/$/u, '') : undefined
   const repoRoot = new URL('..', import.meta.url).pathname
   const harness = process.env['DSH_HARNESS'] ?? join(homedir(), 'code/deepseek-harness')
-  const iconsDir = join(harness, 'packages/client/ui-primitives/src/icons')
-  if (!existsSync(join(iconsDir, 'index.tsx'))) {
+  const iconsDir = [
+    join(harness, 'packages/client/ui-primitives/src/client/icons'),
+    join(harness, 'packages/client/ui-primitives/src/icons'),
+  ].find(path => existsSync(join(path, 'index.tsx')))
+  if (iconsDir === undefined) {
     throw new Error(`sync-icon-artwork: harness checkout not found at ${harness} — set DSH_HARNESS to a deepseek-harness clone`)
   }
   const productPath = join(iconsDir, 'artwork.ts')

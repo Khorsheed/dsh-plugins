@@ -21,6 +21,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import videoRemote from '@khorsheed/dsh-video-studio/remote'
 import type { VideoPaneInjected } from './contract.ts'
+import type { ProjectSummary } from '../types.ts'
 import { followerHostOf, openDestination, registerDestinationCards, startNavFollower, updateCards } from '@khorsheed/dsh-client-ui-agent-nav/src/client/index.ts'
 import { VIDEO_KIND, VIDEO_TAB_ID, videoDefinition, type VideoNavParams } from './definition.tsx'
 import { DESK_OWNER, DESK_ROW_KIND, deskDestinationsOf, deskRowDefinition, setDeskRowSeated } from './desk-row.ts'
@@ -30,6 +31,7 @@ import { mainSessionId, RegistrationToggle, VideoTabVisibility, type VideoPlugin
 import { en, NS, zh } from './locales.ts'
 import { createVideoStudioStore } from './store.ts'
 import { VideoPane } from './VideoPane.tsx'
+import { VideoBindChip, type VideoBindInjected } from './bind/BindChip.tsx'
 
 export { VIDEO_KIND, VIDEO_TAB_ID } from './definition.tsx'
 export type { VideoNavParams } from './definition.tsx'
@@ -182,6 +184,40 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     inject: (key: string, callback: () => () => void) => () => void
     register: (options: Record<string, unknown>, component: unknown) => () => void
   }
+  let useLightweightBinding = true
+  const readBindingOverview = async (sessionId: SessionId): ReturnType<VideoBindInjected['bindingOverview']> => {
+    if (useLightweightBinding) {
+      const current = await remote.bindingOverview({ sessionId })
+      if (current.ok) return current
+      useLightweightBinding = false
+    }
+    const [bound, overview] = await Promise.all([remote.bound({ sessionId }), remote.overview()])
+    if (!bound.ok || !overview.ok) throw new Error('video binding overview unavailable')
+    const target = bound.value === null ? undefined : overview.value.projects.find((project: ProjectSummary) => project.id === bound.value)
+    return {
+      ok: true as const,
+      value: {
+        bound: target === undefined ? null : { id: target.id, name: target.name },
+        projects: overview.value.projects.map((project: ProjectSummary) => ({ id: project.id, name: project.name })),
+      },
+    }
+  }
+  const bindFace = (sessionId: SessionId): VideoBindInjected => ({
+    sessionId,
+    offered: () => tabVisibility.show(sessionId),
+    subscribe: listener => tabVisibility.subscribe(listener),
+    bindingOverview: () => readBindingOverview(sessionId),
+    bindProject: projectId => remote.bind({ sessionId, projectId }),
+    openProject: projectId => { go({ projectId }) },
+  })
+  ctx.effect(() => anySlots.inject('conversation.session.header.actions', () => anySlots.register({
+    name: 'conversation.session.header.actions',
+    id: 'video-bind',
+    order: 70,
+    locale: NS,
+    inject: bindFace,
+  }, VideoBindChip)), 'video-studio: session binding chip')
+
   // The conversation cards (proposal 2026-10-30-agent-sidebar-navigation):
   // the one shell under each write tool and in the Turn tail; its door is the
   // answer's destination (the project, 素材, the proposal group in 文稿, 导出).

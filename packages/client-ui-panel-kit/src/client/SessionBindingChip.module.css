@@ -19,7 +19,6 @@
   color: var(--dsw-alias-label-secondary);
 }
 
-/* A bound session reads as bound: the label is the work's name, not a prompt. */
 .trigger[data-bound='true'] {
   color: var(--dsw-alias-label-secondary);
 }

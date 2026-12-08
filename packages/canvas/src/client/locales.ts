@@ -44,6 +44,8 @@ export const zh = {
   'bind.open': '打开画布',
   'bind.unbind': '解除绑定',
   'bind.failed': '绑定没成功，再试一次',
+  'bind.readFailed': '读取失败 · 重试',
+  'bind.missing': '绑定作品不可用',
 
   'state.loading': '加载中…',
 
@@ -481,6 +483,8 @@ export const en: Record<keyof typeof zh, string> = {
   'bind.open': 'Open the canvas',
   'bind.unbind': 'Unbind',
   'bind.failed': 'Binding failed — try again',
+  'bind.readFailed': 'Couldn’t load · Retry',
+  'bind.missing': 'Bound work unavailable',
 
   'state.loading': 'Loading…',
 

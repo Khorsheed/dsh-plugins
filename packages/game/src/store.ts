@@ -39,7 +39,7 @@ import {
 } from './project.ts'
 import {
   CHAPTERS, LORE_MAX, MANIFEST_FILE, PANEL_CHANGES_MARK, STATE_DIR,
-  type AnyLook, type BundleFile, type ChapterView, type CommitResult, type VersionSource, type WorkingChanges, type LiveVersion, type DeleteProjectResult, type CheckFailure, type CheckRecord, type GameManifest, type GameResult,
+  type AnyLook, type BundleFile, type ChapterView, type CommitResult, type VersionSource, type WorkingChanges, type LiveVersion, type DeleteProjectResult, type CheckFailure, type CheckRecord, type GameBindingOverview, type GameManifest, type GameResult,
   type LogEntry, type LookProposal, type PendingChange, type PlayBundle, type ProjectCard, type ProjectRow, type ProjectView, type TurnReport,
   type WorkspaceGame, type SessionGameState, type VersionDiff, type VersionRecord, type VersionRow,
 } from './types.ts'
@@ -677,6 +677,15 @@ export class GameService {
     return {
       bound: bound === undefined ? null : (await this.view(bound.id)) ?? null,
       projects: await this.listProjects(),
+    }
+  }
+
+  async bindingOverview(sessionId: string): Promise<GameBindingOverview> {
+    const [bound, projects] = await Promise.all([this.boundProject(sessionId), this.listProjects()])
+    const manifest = bound === undefined ? undefined : await this.manifestOf(bound.root)
+    return {
+      bound: bound === undefined ? null : { id: bound.id, title: manifest?.title ?? bound.title },
+      projects: projects.map(project => ({ id: project.id, title: project.title })),
     }
   }
 

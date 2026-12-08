@@ -44,6 +44,11 @@ export interface ProjectSummary {
   outputSec: number
 }
 
+export interface VideoBindingOverview {
+  bound: { id: string; name: string } | null
+  projects: { id: string; name: string }[]
+}
+
 export interface Overview {
   shows: Show[]
   projects: ProjectSummary[]
@@ -361,13 +366,23 @@ export class VideoStudioService {
 
   // ───────────────────────── session binding ─────────────────────────
 
-  async bind(sessionId: string, projectId: string): Promise<void> {
-    await this.mustProject(projectId)
+  async bind(sessionId: string, projectId: string | null): Promise<void> {
+    if (projectId !== null) await this.mustProject(projectId)
     await this.store.locked('bindings', async () => {
       const b = await this.store.bindings()
-      b[sessionId] = projectId
+      if (projectId === null) delete b[sessionId]
+      else b[sessionId] = projectId
       await this.store.saveBindings(b)
     })
+  }
+
+  async bindingOverview(sessionId: string): Promise<VideoBindingOverview> {
+    const [projects, bindings] = await Promise.all([this.store.listProjects(), this.store.bindings()])
+    const bound = projects.find(project => project.id === bindings[sessionId])
+    return {
+      bound: bound === undefined ? null : { id: bound.id, name: bound.name },
+      projects: projects.map(project => ({ id: project.id, name: project.name })),
+    }
   }
 
   async bound(sessionId: string): Promise<string | null> {

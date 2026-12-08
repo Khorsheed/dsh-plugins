@@ -17,6 +17,7 @@
     "src/project.ts",
     "src/vfs.ts",
     "src/client/chat-node.tsx",
+    "src/client/bind/BindChip.tsx",
     "src/client/contract.ts",
     "src/client/definition.tsx",
     "src/client/desk-row.ts",

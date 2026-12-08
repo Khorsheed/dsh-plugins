@@ -159,6 +159,16 @@ describe('renderIconModule', () => {
     expect(out).toContain('export interface IconProps')
   })
 
+  it('emits React’s vectorEffect property for current host artwork', () => {
+    const source = FIXTURE_INDEX.replace(
+      '<path d="M2 8L6 12L14 4" stroke="currentColor" />',
+      '<path d="M2 8L6 12L14 4" stroke="currentColor" vector-effect="non-scaling-stroke" />',
+    )
+    const out = renderIconModule(parseUpstreamIcons(source, FIXTURE_SHARED, 'test'), '@khorsheed/dsh-x', ['IconCheckOutlineMedium'])
+    expect(out).toContain('vectorEffect="non-scaling-stroke"')
+    expect(out).not.toContain('vector-effect=')
+  })
+
   it('renders a Regular wrapper with the 1px stroke and a shared-module artwork', () => {
     const out = renderIconModule(upstream(), '@khorsheed/dsh-x', ['IconGlobeOutlineRegular'])
     expect(out).toContain('export const IconGlobeOutlineRegular = ({ size = 14, className }: IconProps) => (')

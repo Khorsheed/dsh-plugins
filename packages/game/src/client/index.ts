@@ -35,6 +35,7 @@ import { DESK_OWNER, DESK_ROW_KIND, DESK_WROTE_KIND, deskDestinationsOf, deskRow
 import { DeskWroteRow } from './DeskWroteRow.tsx'
 import { en, NS, zh } from './locales.ts'
 import { GameTabVisibility, RegistrationToggle, type GamePluginInventorySnapshot } from './preset-visibility.ts'
+import { GameBindChip, type GameBindInjected } from './bind/BindChip.tsx'
 
 export { GameTab, GAME_KIND, GAME_TAB_ID }
 
@@ -283,6 +284,49 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     inject: (key: string, callback: () => () => void) => () => void
     register: (options: Record<string, unknown>, component: unknown) => () => void
   }
+  let useLightweightBinding = true
+  const readBindingOverview = async (sessionId: SessionId): ReturnType<GameBindInjected['bindingOverview']> => {
+    if (useLightweightBinding) {
+      const current = await remote.bindingOverview(sessionId)
+      if (current.ok) return current
+      useLightweightBinding = false
+    }
+    const fallback = await remote.state(sessionId)
+    if (!fallback.ok) throw new Error(fallback.error.message)
+    return {
+      ok: true as const,
+      value: {
+        bound: fallback.value.bound === null ? null : { id: fallback.value.bound.id, title: fallback.value.bound.title },
+        projects: fallback.value.projects.map(project => ({ id: project.id, title: project.title })),
+      },
+    }
+  }
+  const bindFace = (sessionId: SessionId): GameBindInjected => ({
+    sessionId,
+    offered: () => tabVisibility.show(sessionId),
+    subscribe: listener => {
+      const offVisibility = tabVisibility.subscribe(listener)
+      const offEvents = face.subscribeSessionEvents(changed => {
+        if (changed === String(sessionId)) listener()
+      })
+      return () => { offVisibility(); offEvents() }
+    },
+    bindingOverview: () => readBindingOverview(sessionId),
+    bindProject: async projectId => {
+      const result = await remote.bind(sessionId, { projectId })
+      if (result.ok && result.value.ok) emit(sessionId)
+      return result
+    },
+    openProject: projectId => { go({ view: 'play', projectId }) },
+  })
+  if (!memberView) ctx.effect(() => seats.inject('conversation.session.header.actions', () => seats.register({
+    name: 'conversation.session.header.actions',
+    id: 'game-bind',
+    order: 60,
+    locale: NS,
+    inject: bindFace,
+  }, GameBindChip)), 'game: session binding chip')
+
   // The conversation cards (proposal 2026-10-30-agent-sidebar-navigation):
   // game_open / game_publish show the one shell's line under the call, its
   // door the answer's destination. The Turn tail is the turn summary below,

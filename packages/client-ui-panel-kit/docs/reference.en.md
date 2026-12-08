@@ -19,6 +19,7 @@ The shared base for community plugin panels: a set of type tokens with desktop d
 - **`ChipRow`** — filter chips in one style: accent tint when pressed, outline at rest; optional count and colour dot; the row scrolls sideways and is always one row tall; `tools` holds the row's icon buttons, pinned right and outside the chip scroll.
 - **`ListRow`** — icon, primary-coloured title, meta, trailing element; selection is an accent tint; a button when `onSelect` is given.
 - **`AdaptiveSplit`** — a retained master/detail layout (moved in from ui-content-preview at P1): side by side when wide; at 560px or less an open detail replaces the master, and back returns to the master as it was. A detail with its own title bar sets `backInDetail` and draws the back control there via `useAdaptiveSplitBack()`, saving a row on narrow screens. From the repository root, `node packages/client-ui-panel-kit/examples/adaptive-split/serve.mjs` serves a standalone preview of the real component with mock data.
+- **`SessionBindingChip`** — the session-header chip for binding a project, work or editing project. It owns the menu, selected state, open/unbind, failed-read retry, a 30-second visible-page re-read, write-subscription refreshes, session switches and stale-request handling. The caller injects `offered` / `subscribe` / `read` / `list` / `bind`, optional `open`, and every label. `read` answers `{ id, title? } | null`; `title: null` means the bound object is unavailable, while an omitted title is resolved from the options. Business Remotes, option filtering, preset visibility and ordering stay with each plugin; the kit knows no business mode.
 - **`browserOnHost()`** — whether the page is open on the host machine itself (hostname localhost / 127.0.0.1 / ::1; an unreadable location counts as on-host). A gesture that launches a program on the host (Finder, an IDE, a native folder dialog) should hide when the page is reached remotely (moved in from ui-content-preview on 2026-10-06).
 
 `PanelHeader` actions can be `pinned` (always inline), `menuOnly` (⋯ only — an informational row such as the full path) or `pressed` (a toggle's on state); `PanelRoot` accepts a function child that receives the compact state.
@@ -28,7 +29,7 @@ Colours come only from the host's `--dsw-alias-*` properties, so both themes fol
 ## Usage
 
 ```ts
-import { PanelRoot, PanelHeader, UnderlineTabs, ChipRow, ListRow, panelVar } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
+import { PanelRoot, PanelHeader, UnderlineTabs, ChipRow, ListRow, SessionBindingChip, panelVar } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 ```
 
 Copy comes from the caller: the kit owns no locale namespace, and every visible string and accessible name (`moreLabel`, `backLabel`, each action's `label`) is passed in.

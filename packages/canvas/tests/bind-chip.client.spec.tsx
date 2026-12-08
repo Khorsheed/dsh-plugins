@@ -81,6 +81,7 @@ function summary(id: string, title: string, over: Partial<CanvasSummary> = {}): 
 function face(over: Partial<CanvasBindInjected> & { bound?: string | null } = {}) {
   let bound = over.bound ?? null
   const mocks = {
+    sessionId: S1,
     offered: vi.fn(() => true),
     subscribe: vi.fn(() => () => {}),
     boundCanvas: vi.fn(async () => ({ ok: true as const, value: bound })),
@@ -141,12 +142,10 @@ describe('CanvasBindChip', () => {
 
   it('re-reads the binding and list immediately after a local binding revision', async () => {
     const listeners = new Set<() => void>()
-    let rev = 0
     let bound: string | null = null
     const items = [summary('canvas_plain', '随手记')]
     const mocks = face({
       subscribe: vi.fn((next: () => void) => { listeners.add(next); return () => { listeners.delete(next) } }),
-      revision: () => rev,
       boundCanvas: vi.fn(async () => ({ ok: true as const, value: bound })),
       listCanvases: vi.fn(async () => ({ ok: true as const, value: { items } })),
     })
@@ -154,7 +153,7 @@ describe('CanvasBindChip', () => {
     await screen.findByText(zh['bind.unbound'])
     items.push(summary('canvas_new', '新作品'))
     bound = 'canvas_new'
-    act(() => { rev += 1; for (const listener of listeners) listener() })
+    act(() => { for (const listener of listeners) listener() })
     await screen.findByText('作品 · 新作品')
   })
 

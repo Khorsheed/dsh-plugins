@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client-ui-panel-kit/docs/reference.en.md
-packages/client-ui-panel-kit/docs/reference.en.md: ffb5eda07f4c45c562e9086383f90a1948837b4c
-packages/client-ui-panel-kit/docs/reference.md: e1ba3981605b1003bf3c7cc00311d9c7d6caa1d2
+packages/client-ui-panel-kit/docs/reference.en.md: effab31a8c5ec1bfa30eb743fd997d894e247662
+packages/client-ui-panel-kit/docs/reference.md: e463412f85317ca2425502ea45bf7caa4d76bfc3

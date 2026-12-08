@@ -99,6 +99,20 @@ describe('GameService', () => {
     expect(second.ok && second.project.root).toBe(join(workspace, 'lighthouse-2'))
   })
 
+  it('reads the lightweight binding overview and unbinds', async () => {
+    const project = await created()
+    expect(await store.bindingOverview('s1')).toEqual({
+      bound: { id: project.id, title: 'Lighthouse' },
+      projects: [{ id: project.id, title: 'Lighthouse' }],
+    })
+    expect(await store.bindingOverview('s2')).toEqual({
+      bound: null,
+      projects: [{ id: project.id, title: 'Lighthouse' }],
+    })
+    expect(await store.bind('s1', null)).toEqual({ ok: true })
+    expect((await store.bindingOverview('s1')).bound).toBeNull()
+  })
+
   it('skips projects without an entry, deploys a passing turn, and skips an unchanged one', async () => {
     const project = await created()
     expect((await store.checkTurn(session(), 0, 2)).kind).toBe('skip')

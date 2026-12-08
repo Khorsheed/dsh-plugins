@@ -11,6 +11,7 @@ Making a small game used to mean writing the code yourself, or getting a model t
 ## What it does
 
 - **Talk it through before building**: the name, the one-line pitch, the kinds of things in the game, the art style; it asks about each in turn, and for the style you just pick one of the samples.
+- **Choose this conversation's project at the top**: "Bind a game" lists your existing projects; once picked, both the agent and the sidebar follow it. You can switch, open the project, or unbind.
 - **Playable early**: it builds the smallest version you can actually play first, then improves it from how playing it feels to you.
 - **Broken versions never reach you**: after every round it checks its own work and fixes what fails on the spot; only a passing version lands under "Play". Want to look before anything goes live? Turn off "Auto-deploy".
 - **Tune the feel while you play**: numbers like jump height and run speed become sliders; drag them around and press "Finalize" when it feels right.

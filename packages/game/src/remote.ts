@@ -10,7 +10,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { panelSession } from './panel-session.ts'
 import type { GameService } from './store.ts'
-import type { BundleFile, LiveVersion, CommitResult, DeleteProjectResult, WorkingChanges, GameResult, WorkspaceGame, PlayBundle, ProjectCard, SessionGameState, TurnReport, VersionDiff } from './types.ts'
+import type { BundleFile, LiveVersion, CommitResult, DeleteProjectResult, WorkingChanges, GameBindingOverview, GameResult, WorkspaceGame, PlayBundle, ProjectCard, SessionGameState, TurnReport, VersionDiff } from './types.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -42,6 +42,11 @@ export class GameRemoteService extends TypertRemoteService<GameRemoteConfig> {
   @Remote('state')
   state(sessionId: SessionId): Promise<SessionGameState> {
     return this.store.sessionState(sessionId)
+  }
+
+  @Remote('bindingOverview')
+  bindingOverview(sessionId: SessionId): Promise<GameBindingOverview> {
+    return this.store.bindingOverview(sessionId)
   }
 
   /** The bound project's newest version (cheap; the page polls it). */

@@ -27,7 +27,7 @@ type R<T> = Promise<RemoteResult<T>>
 export interface VideoPaneInjected {
   overview: () => R<Overview>
   bound: () => R<string | null>
-  bind: (projectId: string) => R<void>
+  bind: (projectId: string | null) => R<void>
   createShow: (name: string) => R<Show>
   updateShow: (request: ShowSettingRequest) => R<Show>
   deleteVoiceprint: (request: VoiceprintDeleteRequest) => R<Show>

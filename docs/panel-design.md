@@ -45,6 +45,7 @@
 | `ChipRow` | 一行筛选 chip，可横向滑动 | `value` 可单选或多选，切换策略由你决定；`count`、`color` 可选；`tools` 放这一行的图标按钮（全部已读、筛选），固定在右侧、不随 chip 滑走 |
 | `ListRow` | 列表行：图标、主色标题、附注、尾部 | 有 `onSelect` 时是按钮；`selected` 用强调色浅底 |
 | `AdaptiveSplit` | 列表/详情：宽时左右分栏，窄时只显示一边 | `backInDetail` 时返回按钮交给详情的标题栏画 |
+| `SessionBindingChip` | 会话头部的项目/作品/工程绑定胶囊 | 只负责菜单与请求生命周期；业务 Remote、可见性、候选过滤和文案由各插件 adapter 注入，不要把它变成集中总管 |
 | `panelVar(role)` | 带默认值的字号变量写法 | `panelVar('body')` → `var(--dsh-panel-text-body, 13px)` |
 | `browserOnHost()` | 页面是否在宿主电脑本机打开 | 见「只在宿主电脑上生效的操作」 |
 | `PANEL_COMPACT_MAX` / `PANEL_CONTAINER` | `560` / `'dsh-panel'` | 写容器查询时用 |

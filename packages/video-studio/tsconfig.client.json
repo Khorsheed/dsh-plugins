@@ -26,6 +26,7 @@
     "src/service.ts",
     "src/store.ts",
     "src/types.ts",
+    "src/client/bind/BindChip.tsx",
     "src/client/contract.ts",
     "src/client/definition.tsx",
     "src/client/icons.tsx",

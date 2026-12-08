@@ -13,6 +13,7 @@
 - **字号变量**：`--dsh-panel-*`，总是带桌面默认值读取；装了 `@khorsheed/dsh-mobile` 时在触屏上调大，插件不依赖 mobile。
 - **`PanelRoot` / `usePanelCompact`**：声明面板尺寸容器，`@container dsh-panel (max-width: 560px)` 进入紧凑排版。
 - **常用控件**：`PanelHeader`（放不下的操作收进「…」）、`UnderlineTabs`、`ChipRow`、`ListRow`、列表/详情布局 `AdaptiveSplit`。
+- **会话绑定胶囊**：`SessionBindingChip` 统一选择、打开、解绑、失败重试和刷新；图书馆、画布、游戏与剪辑各自注入自己的数据和显示条件。
 - **`browserOnHost()`**：判断页面是不是在宿主电脑本机打开，用来隐藏远程访问时没意义的操作。
 
 ```ts

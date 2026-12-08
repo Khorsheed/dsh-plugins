@@ -19,6 +19,7 @@
 - **`ChipRow`**——单一样式的筛选 chip：选中强调色浅底，未选描边；可选计数与色点；整行横向滚动，永远一行高；`tools` 放这一行的图标按钮，固定在右侧、不随 chip 滑动。
 - **`ListRow`**——图标、主色标题、附注、右侧尾部；选中为强调色浅底；有 `onSelect` 时是按钮。
 - **`AdaptiveSplit`**——保留挂载的列表/详情布局（P1 从 ui-content-preview 迁入）：宽时并列，宽度 ≤ 560px 时详情打开即替换列表，返回回到原样的列表。详情自带标题栏时设 `backInDetail`，用 `useAdaptiveSplitBack()` 把返回画进自己的标题栏，窄屏少占一行。仓库根运行 `node packages/client-ui-panel-kit/examples/adaptive-split/serve.mjs` 可看真实组件配合模拟数据的独立预览。
+- **`SessionBindingChip`**——会话头部的项目/作品/工程绑定胶囊。组件统一菜单、选中态、打开与解绑、读取失败重试、30 秒可见页重读、写入订阅刷新、切换会话和迟到请求处理。调用方注入 `offered` / `subscribe` / `read` / `list` / `bind`，可选 `open`，以及全部文案；`read` 返回 `{ id, title? } | null`，`title: null` 表示绑定对象已不可用，省略 `title` 时从候选列表解析。业务 Remote、候选过滤、preset 可见性与排序仍归各插件，Kit 不认识任何一种业务模式。
 - **`browserOnHost()`**——页面是否在宿主电脑本机打开（地址为 localhost / 127.0.0.1 / ::1；读不到地址时按本机处理）。会在宿主上打开程序的操作（访达、IDE、原生目录对话框）在远程访问时应隐藏（2026-10-06 从 ui-content-preview 迁入）。
 
 `PanelHeader` 的操作可标 `pinned`（常显）、`menuOnly`（只进「…」，如完整路径这类信息行）、`pressed`（开关的按下态）；`PanelRoot` 的子节点可以是函数，拿到当前紧凑状态。
@@ -28,7 +29,7 @@
 ## 使用
 
 ```ts
-import { PanelRoot, PanelHeader, UnderlineTabs, ChipRow, ListRow, panelVar } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
+import { PanelRoot, PanelHeader, UnderlineTabs, ChipRow, ListRow, SessionBindingChip, panelVar } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 ```
 
 文案由调用方提供：本包不持有 locale 命名空间，所有可见文字和无障碍名称（`moreLabel`、`backLabel`、各操作的 `label`）都由调用方传入。
