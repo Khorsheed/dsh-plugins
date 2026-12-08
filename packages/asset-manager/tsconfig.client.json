@@ -25,6 +25,8 @@
     "src/client/discussion.ts",
     "src/client/InstitutionCombobox.tsx",
     "src/client/AssetSelect.tsx",
+    "src/client/DraftTotalCard.tsx",
+    "src/client/DraftAmountInput.tsx",
     "src/client/SourceGallery.tsx",
     "src/client/AssetStructure.tsx",
     "src/client/AssetPlan.tsx",

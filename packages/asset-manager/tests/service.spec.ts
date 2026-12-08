@@ -146,6 +146,23 @@ describe('asset drafts and snapshots', () => {
     expect(assets.dashboard().allocation.class.find(slice => slice.key === 'unknown')?.value).toBe(1650)
   })
 
+  it('keeps draft conversions consistent when values are edited', async () => {
+    const assets = service()
+    const fxConversion = { pair: 'GBP/CNY', rate: 8.6558, asOf: '2026-12-07', source: 'test' }
+    const draft = unwrap(await assets.upsertDraft(input([
+      { key: 'cny', name: '人民币账户', totalValue: 1000, valuationCurrency: 'CNY', valueInBase: 1000, positions: [{ key: 'cny-position', name: '人民币持仓', value: 600, valueInBase: 600, currency: 'CNY' }] },
+      { key: 'gbp', name: '英镑账户', totalValue: 100, valuationCurrency: 'GBP', valueInBase: 865.58, fxConversion, positions: [{ key: 'gbp-position', name: '英镑持仓', value: 100, valueInBase: 865.58, currency: 'GBP', fxConversion }] },
+    ]))).draft
+    const cnyAccount = unwrap(await assets.updateDraftAccount({ id: draft.id, key: 'cny', patch: { totalValue: 1100 } }))
+    expect(cnyAccount.draft.accounts[0]).toMatchObject({ totalValue: 1100, valueInBase: 1100 })
+    const foreignAccount = unwrap(await assets.updateDraftAccount({ id: draft.id, key: 'gbp', patch: { totalValue: 110 } }))
+    expect(foreignAccount.draft.accounts[1]).toMatchObject({ totalValue: 110, valueInBase: undefined, fxConversion: undefined })
+    const cnyPosition = unwrap(await assets.updateDraftPosition({ id: draft.id, accountKey: 'cny', positionKey: 'cny-position', patch: { value: 650 } }))
+    expect(cnyPosition.draft.accounts[0]?.positions?.[0]).toMatchObject({ value: 650, valueInBase: 650 })
+    const foreignPosition = unwrap(await assets.updateDraftPosition({ id: draft.id, accountKey: 'gbp', positionKey: 'gbp-position', patch: { value: 110 } }))
+    expect(foreignPosition.draft.accounts[1]?.positions?.[0]).toMatchObject({ value: 110, valueInBase: undefined, fxConversion: undefined })
+  })
+
   it('does not synthesize an asset from account total minus parsed positions', async () => {
     const assets = service()
     const draft = unwrap(await assets.upsertDraft(input([{ name: '部分明细账户', totalValue: 1000, valuationCurrency: 'CNY', positions: [{ key: 'known', name: '已识别持仓', value: 400, currency: 'CNY' }] }]))).draft

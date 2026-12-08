@@ -396,10 +396,18 @@ export class AssetService {
     if (draft === undefined) return fail('not-found', `no draft ${request.id}`)
     if (draft.status !== 'open') return fail('invalid', `draft ${draft.id} is ${draft.status}`)
     if (request.patch.totalValue !== undefined && (!Number.isFinite(request.patch.totalValue) || request.patch.totalValue < 0)) return fail('invalid', 'account value must be a non-negative number')
+    const currentAccount = draft.accounts.find(account => account.key === request.key)
+    if (currentAccount === undefined) return fail('not-found', `no account ${request.key} in draft ${draft.id}`)
+    const amountChanged = (request.patch.totalValue !== undefined && request.patch.totalValue !== currentAccount.totalValue) || (request.patch.valuationCurrency !== undefined && request.patch.valuationCurrency !== currentAccount.valuationCurrency)
     await this.store.commit(state => {
       const current = state.drafts.find(candidate => candidate.id === draft.id)!
       const institutionPatch = request.patch.institution === undefined ? request.patch : { ...request.patch, institution: request.patch.institution.trim() || undefined }
-      const patch = { ...institutionPatch, ...(request.patch.totalValue !== undefined && request.patch.totalValue > 0 ? { amountMissing: undefined } : {}) }
+      const nextCurrency = request.patch.valuationCurrency ?? currentAccount.valuationCurrency
+      const patch = {
+        ...institutionPatch,
+        ...(request.patch.totalValue !== undefined && request.patch.totalValue > 0 ? { amountMissing: undefined } : {}),
+        ...(amountChanged ? { valueInBase: nextCurrency === 'CNY' ? request.patch.totalValue ?? currentAccount.totalValue : undefined, fxConversion: undefined } : {}),
+      }
       const accounts = current.accounts.map(account => account.key === request.key ? { ...account, ...patch } : account)
       state.drafts[state.drafts.indexOf(current)] = { ...current, accounts, updatedAt: now() }
     })
@@ -410,7 +418,12 @@ export class AssetService {
     const draft = this.store.state.drafts.find(candidate => candidate.id === request.id)
     if (draft === undefined) return fail('not-found', `no draft ${request.id}`)
     if (draft.status !== 'open') return fail('invalid', `draft ${draft.id} is ${draft.status}`)
-    if (!draft.accounts.some(account => account.key === request.accountKey && account.positions?.some(position => position.key === request.positionKey))) return fail('not-found', `no position ${request.positionKey} in draft ${draft.id}`)
+    const currentAccount = draft.accounts.find(account => account.key === request.accountKey)
+    const currentPosition = currentAccount?.positions?.find(position => position.key === request.positionKey)
+    if (currentAccount === undefined || currentPosition === undefined) return fail('not-found', `no position ${request.positionKey} in draft ${draft.id}`)
+    const amountChanged = (request.patch.value !== undefined && request.patch.value !== currentPosition.value) || (request.patch.currency !== undefined && request.patch.currency !== currentPosition.currency)
+    const nextCurrency = request.patch.currency ?? currentPosition.currency ?? currentAccount.valuationCurrency
+    const nextValue = request.patch.value ?? currentPosition.value
     for (const field of ['quantity', 'value', 'valueInBase'] as const) {
       const value = request.patch[field]
       if (value !== undefined && (!Number.isFinite(value) || value < 0)) return fail('invalid', `${field} must be a non-negative number`)
@@ -421,6 +434,7 @@ export class AssetService {
       ...(request.patch.instrumentKey === undefined ? {} : { instrumentKey: request.patch.instrumentKey.trim() || undefined }),
       ...(request.patch.exchange === undefined ? {} : { exchange: request.patch.exchange.trim() || undefined }),
       ...(request.patch.currency === undefined ? {} : { currency: request.patch.currency.trim().toUpperCase() || undefined }),
+      ...(amountChanged ? { valueInBase: nextCurrency === 'CNY' ? nextValue : undefined, fxConversion: undefined } : {}),
     }
     await this.store.commit(state => {
       const current = state.drafts.find(candidate => candidate.id === draft.id)!

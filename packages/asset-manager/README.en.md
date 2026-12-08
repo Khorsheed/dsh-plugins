@@ -14,7 +14,7 @@ Install the suite to get the ledger, sidebar, and asset-management mode together
 @khorsheed/dsh-asset-suite
 ```
 
-Create a new session in **Asset Management**. Correct individual fields or choose **Accept all and save** to confirm the current amounts and proposed classes in one step. Recognition alone never changes the confirmed ledger. Missing, zero, or sub-¥1 items appear under **Suggested ignored**, stay excluded, and can be restored. The app never invents an asset from account total minus parsed holdings; only explicit FX and market conversions are derived.
+Create a new session in **Asset Management**. The live total and FX preview stay at the top and update as the draft changes. Amount fields are always editable and commit on blur or Enter; untouched values remain unchanged. Any amount or inclusion change requires a fresh FX preview. **Accept all and save** explains how unresolved fields, unconverted balances, and suggested-ignored items are handled before one snapshot is written. Recognition alone never changes the confirmed ledger. Missing, zero, or sub-¥1 items appear under **Suggested ignored**, stay excluded, and can be restored. The app never invents an asset from account total minus parsed holdings; only explicit FX and market conversions are derived.
 
 ## What you get
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { assetAccountBaseValue, assetDraftSummary, assetIncludedPositions } from '../analysis.ts'
-import { assetDraftFxProjectedTotal } from '../draft-fx.ts'
+import { DraftTotalCard } from './DraftTotalCard.tsx'
+import { DraftAmountInput } from './DraftAmountInput.tsx'
 import { PanelHeader, PanelRoot, UnderlineTabs } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import { holdInteraction, interactionHandlers, notifyWritten, subscribeWrites, updateCards } from '@khorsheed/dsh-client-ui-agent-nav/src/client/index.ts'
 import type { AssetDashboard, AssetDimension, AssetDraftFxConversion, AssetDraftWarning, AssetIgnoreReason, AssetImportDraft, AssetPositionDraft, AssetValuationDashboard } from '../types.ts'
@@ -30,7 +31,7 @@ function SessionActivity({ p }: { p: AssetPanelProps }): ReactNode {
   return <div className={css.activity} role="status" aria-live="polite"><i className={css.activityDot} /><b>Agent 正在处理</b><span>可继续上传截图；完成后由你确认入账。</span></div>
 }
 
-function DraftTotals({ accounts }: { accounts: AssetImportDraft['accounts'] }): ReactNode {
+function DraftAccountShares({ accounts }: { accounts: AssetImportDraft['accounts'] }): ReactNode {
   const summary = assetDraftSummary(accounts)
   const top = summary.shares.slice(0, 3)
   const topValue = top.reduce((sum, account) => sum + account.value, 0)
@@ -302,13 +303,10 @@ function WarningEditor({ p, draft, warning, busy, run }: { p: AssetPanelProps; d
     }}>确认代码与数量</button></div>
   }
   if (warning.kind === 'amount' && position !== undefined && positionAccount !== undefined) {
-    return <div className={css.warningEditor}><div><b>{position.name}</b><span>截图未提供可用金额；补录原币金额，或将其留在建议忽略中。</span></div><PositionFields p={p} draft={draft} account={positionAccount} position={position} busy={busy} run={run} /><button type="button" disabled={busy} onClick={() => {
-      if (position.value === undefined && position.valueInBase === undefined) {
-        run(async () => { throw new Error('请先填写持仓金额，或将其留在建议忽略中') })
-        return
-      }
-      run(() => outcome(p.resolveDraft(draft.id, [warning.key])))
-    }}>确认这个金额</button></div>
+    return <div className={css.warningEditor}><div><b>{position.name}</b><span>截图未提供可用金额；补录原币金额，或将其留在建议忽略中。</span></div><DraftAmountInput value={position.value} disabled={busy} ariaLabel={`${position.name}的原币金额`} onCommit={value => {
+      run(() => outcome(p.updateDraftPosition(draft.id, positionAccount.key, position.key, { value }))
+        .then(() => outcome(p.resolveDraft(draft.id, [warning.key]))))
+    }} /><PositionFields p={p} draft={draft} account={positionAccount} position={position} busy={busy} run={run} /></div>
   }
   if (warning.kind === 'classification' && position !== undefined && positionAccount !== undefined) {
     const proposed = label(p, `class.${position.assetClass ?? 'unknown'}`)
@@ -329,16 +327,19 @@ function WarningEditor({ p, draft, warning, busy, run }: { p: AssetPanelProps; d
       run(() => outcome(p.updateDraftAccount(draft.id, account.key, { valuationCurrency: value, unitUnknown: false })).then(() => outcome(p.resolveDraft(draft.id, [warning.key]))))
     }} /></label></div>
   }
-  return <div className={css.warningEditor}><div><b>{account.name}</b><span>识别金额：{money(account.totalValue, account.valuationCurrency)}</span></div><button type="button" disabled={busy} onClick={() => { run(() => outcome(p.resolveDraft(draft.id, [warning.key]))) }}>确认这个金额</button></div>
+  return <div className={css.warningEditor}><div><b>{account.name}</b><span>识别金额：{money(account.totalValue, account.valuationCurrency)}</span></div><DraftAmountInput value={account.totalValue} disabled={busy} ariaLabel={`${account.name}的金额`} onCommit={value => {
+    run(() => outcome(p.updateDraftAccount(draft.id, account.key, { totalValue: value, needsReview: false }))
+      .then(() => outcome(p.resolveDraft(draft.id, [warning.key]))))
+  }} /></div>
 }
 
-function WarningGroup({ p, title, draft, warnings, busy, run }: { p: AssetPanelProps; title: string; draft: AssetImportDraft; warnings: readonly AssetDraftWarning[]; busy: boolean; run: DraftTaskRunner }): ReactNode {
+function WarningGroup({ p, id, title, draft, warnings, busy, run }: { p: AssetPanelProps; id: string; title: string; draft: AssetImportDraft; warnings: readonly AssetDraftWarning[]; busy: boolean; run: DraftTaskRunner }): ReactNode {
   const [open, setOpen] = useState(warnings.some(warning => !warning.resolved))
   const remaining = warnings.filter(warning => !warning.resolved).length
   const completed = warnings.filter(warning => warning.resolved)
   useEffect(() => { if (remaining === 0) setOpen(false) }, [remaining])
   if (warnings.length === 0) return null
-  return <section className={css.warningGroup}>
+  return <section className={css.warningGroup} id={id}>
     <button type="button" className={css.warningGroupHead} aria-expanded={open} onClick={() => { setOpen(value => !value) }}><b>{title}</b><span className={remaining > 0 ? css.warningText : css.successText}>{remaining > 0 ? `${remaining} 项需确认` : `${warnings.length} 项已核对`}</span><span>{open ? '收起' : '展开'}</span></button>
     {open && <div className={css.warningEditors}>{warnings.filter(warning => !warning.resolved).map(warning => <WarningEditor key={warning.key} p={p} draft={draft} warning={warning} busy={busy} run={run} />)}</div>}
     {completed.length > 0 && <details className={css.resolvedGroup}><summary>{completed.length} 项已确认</summary><div className={css.warningEditors}>{completed.map(warning => <div className={css.warningEditor} key={warning.key}><div><b>{warning.label}</b></div><span className={css.resolved}><IconCheck />已确认</span></div>)}</div></details>}
@@ -353,7 +354,10 @@ function PositionFields({ p, draft, account, position, busy, run }: { p: AssetPa
     <label>估值方式<AssetSelect ariaLabel={`${position.name}的估值方式`} value={position.valuationMode ?? 'balance'} options={[{ value: 'balance', label: '按截图金额' }, { value: 'market', label: '按行情 × 数量' }]} disabled={busy} onChange={value => { update({ valuationMode: value as 'balance' | 'market' }) }} /></label>
     <label>证券代码<input type="text" defaultValue={position.instrumentKey ?? position.code ?? ''} placeholder="如 0700.HK" disabled={busy} onBlur={event => { const value = event.target.value.trim(); if (value !== (position.instrumentKey ?? position.code ?? '')) update({ instrumentKey: value === '' ? undefined : value }) }} /></label>
     <label>交易所<input type="text" defaultValue={position.exchange ?? ''} placeholder="如 HKEX / NASDAQ" disabled={busy} onBlur={event => { const value = event.target.value.trim(); if (value !== (position.exchange ?? '')) update({ exchange: value === '' ? undefined : value }) }} /></label>
-    <label>原币金额<input type="number" min="0" step="any" defaultValue={position.value ?? ''} placeholder="如 26131.84" disabled={busy} onBlur={event => { const value = event.target.value === '' ? undefined : Number(event.target.value); if (value !== position.value) update({ value }) }} /></label>
+    <label>原币金额<DraftAmountInput value={position.value} disabled={busy} ariaLabel={`${position.name}的原币金额`} onCommit={value => {
+      run(() => outcome(p.updateDraftPosition(draft.id, account.key, position.key, { value }))
+        .then(() => outcome(p.resolveDraft(draft.id, [`position:${position.key}:amount`]))))
+    }} /></label>
     <label>数量<input type="number" min="0" step="any" defaultValue={position.quantity ?? ''} placeholder="待确认" disabled={busy} onBlur={event => { const value = event.target.value === '' ? undefined : Number(event.target.value); if (value !== position.quantity) update({ quantity: value }) }} /></label>
     <label>交易币种<AssetSelect ariaLabel={`${position.name}的交易币种`} value={position.currency ?? account.valuationCurrency} options={currencyOptions} disabled={busy} onChange={value => { update({ currency: value }) }} /></label>
     <span className={css.fieldNote}>只有代码与数量确认后，更新估值才会查询；不使用当前价格反推股数。</span>
@@ -379,19 +383,7 @@ function InstitutionReview({ p, draft, suggestions, busy, run }: { p: AssetPanel
   return <section className={`${css.section} ${css.institutionReview}`}><div className={css.sectionTitle}>{remaining === 0 ? '机构已补充' : '持有机构待补充'}<span>{remaining === 0 ? '已保存到草稿' : '可后补，不影响入账'}</span></div><div className={css.reviewHint}>选择候选立即保存，也可搜索并选择其他机构。请填写实际持有银行、券商或平台，不从产品名称猜测。</div><div className={css.institutionReviewList}>{accounts.map(account => <div className={css.institutionReviewRow} key={account.key}><div className={css.institutionAccountName} title={account.name}>{account.name}</div><InstitutionCombobox value={account.institution ?? ''} suggestions={suggestions} disabled={busy} onChange={institution => { run(() => outcome(p.updateDraftAccount(draft.id, account.key, { institution }))) }} /></div>)}</div><button type="button" className={css.secondary} disabled={busy} onClick={() => { setDismissed(true) }}>暂不确定，保留待确认</button></section>
 }
 
-function DraftFxEditor({ draft, preview, busy, onPreview, onApply }: { draft: AssetImportDraft; preview?: readonly AssetDraftFxConversion[] | undefined; busy: boolean; onPreview: () => void; onApply: () => void }): ReactNode {
-  const summary = assetDraftSummary(draft.accounts)
-  const hasForeign = draft.accounts.some(account => account.includedInTotal !== false && (account.valueInBase === undefined && account.valuationCurrency !== 'CNY' || assetIncludedPositions(account).some(position => position.valueInBase === undefined && position.value !== undefined && (position.currency ?? position.currencyExposure ?? account.valuationCurrency) !== 'CNY')))
-  const projected = assetDraftFxProjectedTotal(draft.accounts, preview ?? [])
-  if (!hasForeign && preview === undefined) return null
-  return <section className={css.section}><div className={css.sectionTitle}>外币折算<span>先预览，再采用</span><button type="button" className={css.filterClear} disabled={busy} onClick={onPreview}>{busy ? '查询中…' : '预览外币折算'}</button></div>{preview === undefined ? <div className={css.reviewHint}>{summary.unconvertedAccounts > 0 ? `有 ${summary.unconvertedAccounts} 个账户未折算` : '部分持仓尚未折算'}。先查看公开参考汇率与预计合计，再决定是否采用，原币金额不会改写。</div> : <>
-    <div className={css.draftTotal}><span>采用后预计合计 · CNY</span><strong>{money(projected)}</strong></div>
-    {preview.length === 0 ? <div className={css.warning}>未获取可用汇率，原币金额仍保留。</div> : preview.map(conversion => <div className={css.quoteCard} key={`${conversion.accountKey}:${conversion.positionKey ?? 'account'}`}><div><b>{conversion.name}</b><div className={css.quoteFormula}><span>{money(conversion.nativeValue, conversion.currency)} × {conversion.rate}</span><strong>{money(conversion.baseValue)}</strong></div><div className={css.quoteMeta}>{conversion.positionKey === undefined ? '账户折算' : '持仓折算'} · {conversion.source} · 汇率日期 {conversion.asOf}</div></div></div>)}
-    <div className={css.reviewHint}>采用只写入开放草稿的折算值及依据，原币金额、数量与币种均保留；已确认历史不会被改写。</div><button type="button" className={css.primary} disabled={busy || preview.length === 0} onClick={onApply}>采用这些汇率</button>
-  </>}</section>
-}
-
-function DraftView({ p, draftId }: { p: AssetPanelProps; draftId: string }): ReactNode {
+export function DraftView({ p, draftId }: { p: AssetPanelProps; draftId: string }): ReactNode {
   const rev = p.useStore(state => state.rev)
   const loaded = useLoad(() => outcome(p.getDraft(draftId)), [rev, draftId])
   const history = useLoad(() => value(p.listSnapshots(undefined, 1)), [rev])
@@ -399,6 +391,10 @@ function DraftView({ p, draftId }: { p: AssetPanelProps; draftId: string }): Rea
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | undefined>()
   const [fxPreview, setFxPreview] = useState<readonly AssetDraftFxConversion[] | undefined>()
+  const [appliedConversions, setAppliedConversions] = useState<readonly AssetDraftFxConversion[]>([])
+  const [fxBaseAt, setFxBaseAt] = useState<string | undefined>()
+  const [fxStale, setFxStale] = useState(false)
+  const [saveConfirm, setSaveConfirm] = useState(false)
   const draft = loaded.data?.draft, warnings = loaded.data?.warnings ?? []
   const unresolved = warnings.filter(warning => !warning.resolved)
   const run: DraftTaskRunner = (task, refresh = true) => {
@@ -407,12 +403,28 @@ function DraftView({ p, draftId }: { p: AssetPanelProps; draftId: string }): Rea
   }
   const previewFx = (): void => {
     setFxPreview(undefined)
-    run(async () => { setFxPreview((await outcome(p.previewDraftFx(draftId))).conversions) })
+    run(async () => {
+      const result = await outcome(p.previewDraftFx(draftId))
+      setFxPreview(result.conversions)
+      setFxBaseAt(result.draft.updatedAt)
+      setFxStale(false)
+    })
   }
   const applyFx = (): void => {
-    run(async () => { await outcome(p.applyDraftFx(draftId)); setFxPreview(undefined) })
+    run(async () => {
+      const result = await outcome(p.applyDraftFx(draftId))
+      setAppliedConversions(result.conversions)
+      setFxBaseAt(result.draft.updatedAt)
+      setFxPreview(undefined)
+      setFxStale(false)
+    })
   }
-  useEffect(() => { setFxPreview(undefined) }, [draftId])
+  useEffect(() => { setFxPreview(undefined); setAppliedConversions([]); setFxBaseAt(undefined); setFxStale(false) }, [draftId])
+  useEffect(() => {
+    if (fxBaseAt === undefined || draft?.updatedAt === fxBaseAt) { setFxStale(false); return }
+    setFxStale(true)
+    setFxPreview(undefined)
+  }, [draft?.updatedAt, fxBaseAt])
   const draftSummary = assetDraftSummary(draft?.accounts ?? [])
   const draftShares = new Map(draftSummary.shares.map(account => [account.key, account.percent]))
   const sourceCount = uniqueSources(draft?.accounts.flatMap(account => account.sourceAttachments ?? []) ?? []).length
@@ -428,17 +440,20 @@ function DraftView({ p, draftId }: { p: AssetPanelProps; draftId: string }): Rea
   return <>
     <PanelHeader title={p.t('draft.title')} meta={p.t('draft.subtitle')} onBack={() => { p.actions.back() }} backLabel={p.t('action.back')} moreLabel={p.t('action.more')} />
     <div className={css.body}><StateLine loaded={loaded} p={p} />{error !== undefined && <div className={css.error}>{error}</div>}{draft !== undefined && <>
-      <div className={css.reviewSummary}><div><b>{shortDate(draft.asOf)}</b><span>{sourceCount} 张来源截图</span></div><span className={unresolved.length === 0 ? css.successText : css.warningText}>{unresolved.length === 0 ? '可以入账' : `${unresolved.length} 项需确认`}</span></div>
-      <DraftInventory accounts={draft.accounts} sourceCount={sourceCount} pendingCount={unresolved.length} />
-      <InstitutionReview p={p} draft={draft} suggestions={institutionSuggestions(currentAssets.data?.accounts ?? [])} busy={busy} run={run} />
+      <div className={css.reviewSummary}><div><b>{shortDate(draft.asOf)}</b><span>{sourceCount} 张来源截图</span></div><button type="button" className={css.pendingBadge} disabled={unresolved.length === 0} onClick={() => {
+        const first = unresolved[0]
+        if (first !== undefined) document.getElementById(`warning-${first.kind}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }}>{unresolved.length === 0 ? '全部已确认' : `${unresolved.length} 项需确认`}</button></div>
+      <DraftTotalCard draft={draft} preview={fxPreview} appliedConversions={appliedConversions} stale={fxStale} busy={busy} onPreview={previewFx} onApply={applyFx} />
+      <div className={css.sectionTitle}><h2>需要处理</h2><span>先核对金额，再处理估值和分类</span></div>
+      <WarningGroup p={p} id="warning-amount" title="需要确认 · 金额与币种" draft={draft} warnings={warnings.filter(warning => warning.kind === 'amount' || warning.kind === 'unit')} busy={busy} run={run} />
+      <WarningGroup p={p} id="warning-instrument" title="需要确认 · 证券代码与数量" draft={draft} warnings={warnings.filter(warning => warning.kind === 'instrument')} busy={busy} run={run} />
+      <WarningGroup p={p} id="warning-classification" title="需要确认 · 资产分类" draft={draft} warnings={warnings.filter(warning => warning.kind === 'classification')} busy={busy} run={run} />
       <DraftIgnored p={p} draft={draft} busy={busy} run={run} />
-      <DraftTotals accounts={draft.accounts} />
-      <DraftFxEditor draft={draft} preview={fxPreview} busy={busy} onPreview={previewFx} onApply={applyFx} />
-      <div className={css.reviewHint}>可以按当前识别结果直接保存；金额或分类有疑虑时，再逐项修改。</div>
+      <InstitutionReview p={p} draft={draft} suggestions={institutionSuggestions(currentAssets.data?.accounts ?? [])} busy={busy} run={run} />
+      <div className={css.sectionTitle}><h2>辅助信息</h2><span>默认折叠，不影响主流程</span></div>
+      <details className={css.supportDetails}><summary>盘点与机构占比<span>占已折算合计</span></summary><DraftInventory accounts={draft.accounts} sourceCount={sourceCount} pendingCount={unresolved.length} /><DraftAccountShares accounts={draft.accounts} /></details>
       <SourceGallery p={p} refs={draft.accounts.flatMap(account => account.sourceAttachments ?? [])} collapsible />
-      <WarningGroup p={p} title="需要确认 · 金额与币种" draft={draft} warnings={warnings.filter(warning => warning.kind === 'amount' || warning.kind === 'unit')} busy={busy} run={run} />
-      <WarningGroup p={p} title="需要确认 · 证券代码与数量" draft={draft} warnings={warnings.filter(warning => warning.kind === 'instrument')} busy={busy} run={run} />
-      <WarningGroup p={p} title="需要确认 · 资产分类" draft={draft} warnings={warnings.filter(warning => warning.kind === 'classification')} busy={busy} run={run} />
       <details className={css.accountDetails}><summary>查看全部账户与持仓（{draft.accounts.length}）</summary>{draft.accounts.map(account => <section className={css.section} key={account.key}>
         <div className={css.sectionTitle}>{account.name}{entryBadge(account)}<span>{account.accountId === undefined ? '新建 / 待选择' : '更新已有账户'}</span></div>
         <div className={css.editRow}>
@@ -446,10 +461,8 @@ function DraftView({ p, draftId }: { p: AssetPanelProps; draftId: string }): Rea
             const accountId = value || undefined
             run(() => outcome(p.updateDraftAccount(draft.id, account.key, { accountId })))
           }} options={[{ value: '', label: '新建账户 / 待确认' }, ...(currentAssets.data?.accounts ?? []).filter(candidate => account.portfolioId === undefined || candidate.account.portfolioId === account.portfolioId).map(candidate => ({ value: candidate.account.id, label: `更新「${candidate.latest.name}」 · ${candidate.latest.institution ?? candidate.account.institution ?? '机构待确认'} · ${candidate.latest.valuationCurrency}` }))]} /></label>
-          <label>账户总额{draftShares.get(account.key) === undefined ? '' : ` · ${percent(draftShares.get(account.key)!)}`}<input type="number" defaultValue={account.totalValue} disabled={busy} onBlur={event => {
-            const next = Number(event.target.value)
-            if (next === account.totalValue) return
-            run(() => outcome(p.updateDraftAccount(draft.id, account.key, { totalValue: next, needsReview: false }))
+          <label>账户总额{draftShares.get(account.key) === undefined ? '' : ` · ${percent(draftShares.get(account.key)!)}`}<DraftAmountInput value={account.totalValue} disabled={busy} ariaLabel={`${account.name}的账户总额`} onCommit={value => {
+            run(() => outcome(p.updateDraftAccount(draft.id, account.key, { totalValue: value, needsReview: false }))
               .then(() => outcome(p.resolveDraft(draft.id, [`account:${account.key}:amount`]))))
           }} /></label>
           <label>估值币种<AssetSelect ariaLabel={`${account.name}的估值币种`} value={account.valuationCurrency} options={currencyOptions} disabled={busy} onChange={value => {
@@ -470,7 +483,12 @@ function DraftView({ p, draftId }: { p: AssetPanelProps; draftId: string }): Rea
       {history.data !== undefined && history.data.snapshots.length === 0
         ? <div className={css.notice}><span>首次盘点只记录当前资产，不计算区间收益。</span></div>
         : <details className={css.cashflow}><summary>补充本次资金进出（可选，用于收益校正）</summary><section className={css.section}><div className={css.sectionTitle}>{p.t('draft.cashflow')}</div><div className={css.chips}>{(['none', 'net', 'unknown'] as const).map(kind => <button type="button" key={kind} className={draft.cashflow.kind === kind ? css.chipActive : css.chip} onClick={() => { run(() => outcome(p.updateDraftCashflow(draft.id, { ...draft.cashflow, kind }))) }}>{p.t(`draft.${kind}`)}</button>)}</div>{draft.cashflow.kind === 'net' && <label className={css.netInput}>外部净投入<input type="number" defaultValue={draft.cashflow.amount} onBlur={event => { run(() => outcome(p.updateDraftCashflow(draft.id, { ...draft.cashflow, amount: Number(event.target.value) }))) }} /></label>}</section></details>}
-      <div className={css.actions}><button type="button" disabled={busy} onClick={() => { run(() => outcome(p.discardDraft(draft.id)).then(() => { p.actions.home() }), false) }}>{p.t('action.discard')}</button><button type="button" className={css.primary} disabled={busy} onClick={save}>{p.t(unresolved.length === 0 ? 'action.confirm' : 'action.acceptAll')}</button></div>
+      <div className={css.saveBar}><div><strong>{money(draftSummary.totalValue)}</strong><span>{unresolved.length} 项待确认{draftSummary.unconvertedAccounts > 0 ? ' · 未折算项不包含' : ''}</span></div><div className={css.actions}><button type="button" disabled={busy} onClick={() => { run(() => outcome(p.discardDraft(draft.id)).then(() => { p.actions.home() }), false) }}>{p.t('action.discard')}</button><button type="button" className={css.primary} disabled={busy} onClick={() => { setSaveConfirm(true) }}>{draftSummary.unconvertedAccounts > 0 ? '按当前结果保存（不含未折算项）' : unresolved.length > 0 ? '按当前结果接受并保存' : `确认并保存 ${money(draftSummary.totalValue)}`}</button></div></div>
+      {saveConfirm && <ConfirmDialog title="按当前结果生成快照？" lines={[
+        unresolved.length > 0 ? `${unresolved.length} 个待确认项将按当前值接受。` : '所有待确认项已处理。',
+        draftSummary.unconvertedAccounts > 0 ? `${draftSummary.unconvertedAccounts} 个账户未折算，不会纳入本次人民币合计。` : '外币按当前折算值纳入。',
+        draftSummary.ignoredAccountCount + draftSummary.ignoredPositionCount > 0 ? `${draftSummary.ignoredAccountCount + draftSummary.ignoredPositionCount} 个建议忽略项不会进入资产。` : '没有建议忽略项。',
+      ]} keep="原始截图、识别结果和建议忽略项都会保留。" confirmLabel="确认保存" cancelLabel="返回检查" busy={busy} error={error} onConfirm={() => { setSaveConfirm(false); save() }} onCancel={() => { setSaveConfirm(false) }} />}
     </>}
     </div>
   </>
