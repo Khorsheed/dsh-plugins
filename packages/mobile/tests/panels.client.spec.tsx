@@ -80,6 +80,26 @@ it('moves keyboard focus into the panel and restores chat access on Escape', () 
   expect(document.activeElement).toBe(entry)
 })
 
+it('disables selection on the replacement tab label while keeping the strip scrollable', () => {
+  const style = document.createElement('style')
+  style.textContent = MOBILE_CSS
+  document.head.append(style)
+  try {
+    const { panels } = fixture()
+    panels.toggle()
+    render(<MobilePanelNavigation panels={panels} active prepareNavigation={() => {}} t={t}/>)
+    const label = screen.getByText('Canvas')
+    expect(getComputedStyle(label).userSelect).toBe('none')
+    const labelRule = Array.from(style.sheet!.cssRules).find((rule): rule is CSSStyleRule =>
+      rule.type === CSSRule.STYLE_RULE && (rule as CSSStyleRule).selectorText === '[data-mobile-panel-navigation] [role=tab] span')
+    expect(labelRule?.style.getPropertyValue('-webkit-user-select')).toBe('none')
+    expect(getComputedStyle(screen.getByRole('tablist')).overflowX).toBe('auto')
+    expect(getComputedStyle(document.querySelector('textarea')!).userSelect).not.toBe('none')
+  } finally {
+    style.remove()
+  }
+})
+
 it('covers a collapsed host track while open and restores native geometry on return', () => {
   const style = document.createElement('style')
   style.textContent = '[data-rightbar-col] { position:relative; }' + MOBILE_CSS

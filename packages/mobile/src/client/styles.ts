@@ -510,7 +510,7 @@ html[data-dsh-mobile][data-mobile-panel-open] [data-mobile-connection-status]:no
 [data-mobile-panel-tab][data-active=true] { color:var(--dsw-alias-label-primary); }
 [data-mobile-panel-tab][data-active=true]::after { content:""; position:absolute; left:12px; right:5px; bottom:0; height:2.5px; border-radius:2px; background:var(--mobile-accent); pointer-events:none; }
 [data-mobile-panel-navigation] [role=tab] { flex:0 1 auto; min-width:0; width:auto; height:100%; padding:0 12px; font:inherit; font-size:15px; line-height:20px; border-radius:8px; }
-[data-mobile-panel-navigation] [role=tab] span { display:block; max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+[data-mobile-panel-navigation] [role=tab] span { display:block; max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
 [data-mobile-panel-navigation] [role=tab][aria-selected=true] { font-weight:600; padding-right:0; }
 [data-mobile-panel-navigation] [data-mobile-panel-tab-close] { width:24px; height:100%; border-radius:8px; color:var(--dsw-alias-label-tertiary); }
 @media (hover:hover) { [data-mobile-panel-navigation] button:hover:not(:disabled) { background:var(--dsw-alias-interactive-bg-hover); } }

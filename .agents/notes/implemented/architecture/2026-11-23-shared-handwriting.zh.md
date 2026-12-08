@@ -22,6 +22,8 @@ iPad 上的产品形态仍是 DSH Mobile sidebar 中的 Web 图书馆，不是�
 
 画布的创建／编辑请求采用 `TextContent | HandwritingContent`。已有文本卡继续使用 `text`；新手写卡保存共享 `handwriting` 文档，且文本恒为空，二者不混排。卡板顶部和底部新建入口都选择类型。阅读／编辑／源码分别展示手写预览、共享编辑器和结构化 JSON，编辑器内不提供类型转换。类型参考稿为纯 Markdown。`text-blocks.ts` 只处理文本图片并过滤旧 `draw://` 指针；`blocks.ts`、`raster.ts`、`client/draw.ts`、`BlockEditor`、`CardPad`、`DrawFigure`、多手绘 id 和混排行为已删除，不做旧手写迁移。
 
+Mobile 在宿主侧栏容器外渲染自己的标签栏，直接在标签文字元素上禁用原生文本选择和长按菜单。标签栏保留横向滚动和现有标签操作。
+
 ## Alternatives considered
 
 **做一个可安装手写插件。** 否决：会形成插件间运行时依赖，伴随插件缺失时消费者无法独立工作。

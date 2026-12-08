@@ -22,6 +22,8 @@ While at least one question is actively editing handwriting, the guard covers th
 
 The canvas uses `TextContent | HandwritingContent` for create/edit requests. Existing text cards keep their `text`; a new handwriting card stores the shared `handwriting` document and always has empty text, so the two never mix. Creation chooses the type at the top action and bottom create tile. Read/edit/source show a handwriting preview, the shared editor and structured JSON respectively. There is no editor-level type conversion. Type briefs are plain Markdown. `text-blocks.ts` handles only text images and filters legacy `draw://` pointers; `blocks.ts`, `raster.ts`, `client/draw.ts`, `BlockEditor`, `CardPad`, `DrawFigure`, multiple drawing ids and mixed-block behavior were deleted without a legacy handwriting migration.
 
+Mobile also owns a replacement tab strip outside the host sidebar subtree. Its tab labels disable native text selection and callouts at the text element. The tablist retains horizontal scrolling and the existing tab controls.
+
 ## Alternatives considered
 
 **One installable handwriting plugin.** Rejected because it creates runtime inter-plugin dependencies and makes either consumer fail when the companion is absent.
