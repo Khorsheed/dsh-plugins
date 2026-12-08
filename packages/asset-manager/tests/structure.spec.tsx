@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { AssetStructure } from '../src/client/AssetStructure.tsx'
@@ -27,6 +28,11 @@ const dashboard: AssetDashboard = {
 const p = { t: (key: string) => key } as unknown as AssetPanelProps
 
 describe('asset structure amounts', () => {
+  it('keeps the full draft table in the panel scroll flow', () => {
+    const styles = readFileSync('src/client/AssetPanel.module.css', 'utf8')
+    expect(styles).toMatch(/\.reviewTable\{[^}]*flex:none/)
+  })
+
   it('renders CNY base-only positions without presenting a base value as foreign native currency', () => {
     const html = renderToStaticMarkup(<AssetStructure p={p} dashboard={dashboard} initialDimension="class" initialGroup="unknown" onConvert={() => {}} onEdit={() => {}} onHistory={() => {}} />)
     expect(html).toContain('朝朝盈2号')

@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-11-16-asset-management-mode.md
-.agents/notes/implemented/feature/2026-11-16-asset-management-mode.md: 0e74268aca4bf0f63b426391cd657f926d019262
-.agents/notes/implemented/feature/2026-11-16-asset-management-mode.zh.md: 1cacb844d7794e9250b3aaaff5774fa06ffce68c
+.agents/notes/implemented/feature/2026-11-16-asset-management-mode.md: fd74f59f2b6a4340a3a73fa48b850e297261a7c7
+.agents/notes/implemented/feature/2026-11-16-asset-management-mode.zh.md: d784d1624c5d13875de2fe5c09f254fef890c628
