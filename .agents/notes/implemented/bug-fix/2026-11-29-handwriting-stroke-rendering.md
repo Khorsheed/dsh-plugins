@@ -10,9 +10,13 @@ A pointer update recalculated every SVG path in a handwriting editor. Long answe
 
 The SVG keeps a memoized group of committed strokes and renders the live stroke separately. Each path takes an immutable stroke, so appending a stroke can reuse the previous paths. Pointer samples that add no new point leave the live display unchanged.
 
+The first point and active path update in an editor-managed SVG group. Finished paths remain visible through the handoff to the committed document. This keeps the ink available during a delayed React commit.
+
 ## Alternatives considered
 
 **Cache paths by stroke ID.** Erasing and restoring documents can reuse IDs with different geometry. Memoizing immutable stroke objects follows the editor's existing replacement semantics.
+
+**Render each active stroke with React state.** A busy page can defer that commit across multiple pen contacts. Updating the active SVG path directly keeps stroke display off the React render path.
 
 ## Consequences
 

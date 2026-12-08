@@ -280,6 +280,24 @@ describe('HandwritingEditor', () => {
     expect(recorded.points.map(({ x, y }) => [x, y])).toEqual([[20, 20], [21, 20], [21, 21], [20, 21]])
   })
 
+  it('shows rapid pen contacts before React has committed their document', () => {
+    render(<Harness />)
+    const svg = screen.getByRole('img', { name: '手写区域' }) as SVGSVGElement
+    Object.defineProperty(svg, 'getBoundingClientRect', { value: () => ({ left: 0, top: 0, width: 960, height: 600, right: 960, bottom: 600, x: 0, y: 0, toJSON: () => ({}) }) })
+    Object.defineProperty(svg, 'setPointerCapture', { value: () => undefined })
+    act(() => {
+      for (const [index, x] of [10, 20, 30].entries()) {
+        fireEvent.pointerDown(svg, { pointerType: 'pen', pointerId: 1, button: 0, clientX: x, clientY: 20 })
+        expect(svg.querySelectorAll('path[d]')).toHaveLength(index + 1)
+        fireEvent.pointerUp(svg, { pointerType: 'pen', pointerId: 1, clientX: x, clientY: 30 })
+        expect(svg.querySelectorAll('path[d]')).toHaveLength(index + 1)
+      }
+    })
+    expect(svg.querySelectorAll('path[d]')).toHaveLength(3)
+    expect(svg.querySelector('g[aria-hidden] path')).toBeNull()
+    expect(screen.getByText(/3 笔/)).toBeTruthy()
+  })
+
   it('draws with a 3 px nib and 30% pressure sensitivity by default', () => {
     const changes: Document[] = []
     render(<HandwritingEditor document={createHandwritingDocument()} onChange={document => { changes.push(document) }} />)

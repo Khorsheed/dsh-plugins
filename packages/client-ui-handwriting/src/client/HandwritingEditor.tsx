@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { appendHandwritingPage, createHandwritingDocument, nextHandwritingId, type HandwritingDocument, type HandwritingImage, type HandwritingPenStyle, type HandwritingPoint, type HandwritingStroke } from '../model.ts'
 import { distance, eraseHandwriting, pointInSvg, type EraserMode } from '../geometry.ts'
 import { strokePathOf } from '../render.ts'
@@ -115,8 +115,12 @@ function PenPreview({ settings, marker, color }: { settings: ToolSettings; marke
   )
 }
 
+function inkOpacity(stroke: HandwritingStroke): number {
+  return stroke.tool === 'marker' ? 0.3 : stroke.penStyle === 'pencil' ? 0.68 : 0.94
+}
+
 const StrokePath = memo(function StrokePath({ stroke }: { stroke: HandwritingStroke }): ReactNode {
-  return <path d={strokePathOf(stroke)} fill={stroke.color} fillOpacity={stroke.tool === 'marker' ? 0.3 : stroke.penStyle === 'pencil' ? 0.68 : 0.94} />
+  return <path d={strokePathOf(stroke)} fill={stroke.color} fillOpacity={inkOpacity(stroke)} />
 })
 
 const CommittedStrokes = memo(function CommittedStrokes({ strokes }: { strokes: readonly HandwritingStroke[] }): ReactNode {
@@ -135,9 +139,11 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
   const [eraserRadius, setEraserRadius] = useState(initial.eraserRadius)
   const [onlyMarker, setOnlyMarker] = useState(initial.onlyMarker)
   const [zoom, setZoom] = useState(initial.zoom)
-  const [live, setLive] = useState<HandwritingStroke>()
   const [busy, setBusy] = useState(false)
   const svgRef = useRef<SVGSVGElement>(null)
+  const immediateInk = useRef<SVGGElement>(null)
+  const livePath = useRef<SVGPathElement>(undefined)
+  const finishedPaths = useRef<SVGPathElement[]>([])
   const toolbarRef = useRef<HTMLDivElement>(null)
   const popoverRef = useRef<HTMLDivElement>(null)
   const liveRef = useRef<HandwritingStroke>(undefined)
@@ -197,6 +203,13 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
       setHistoryVersion(value => value + 1)
     }
   }, [props.document])
+
+  useLayoutEffect(() => {
+    // A finished path stays visible until React has committed the same document.
+    if (document !== emitted.current) return
+    for (const path of finishedPaths.current) path.remove()
+    finishedPaths.current = []
+  }, [document])
 
   useEffect(() => () => {
     if (pointerRef.current !== undefined) strokeActivity.current?.(false)
@@ -393,9 +406,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
       changed = true
     }
     if (!changed || !publish) return
-    const next = { ...current, points }
-    liveRef.current = next
-    setLive(next)
+    livePath.current?.setAttribute('d', strokePathOf(current))
   }
 
   const scheduleFlush = (): void => {
@@ -443,7 +454,15 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
       ...(tool === 'pen' ? { rendering: 'direct' } : {}),
     }
     liveRef.current = stroke
-    setLive(stroke)
+    const layer = immediateInk.current
+    if (layer !== null) {
+      const path = layer.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'path')
+      path.setAttribute('fill', stroke.color)
+      path.setAttribute('fill-opacity', String(inkOpacity(stroke)))
+      path.setAttribute('d', strokePathOf(stroke))
+      layer.append(path)
+      livePath.current = path
+    }
   }
 
   const onPointerMove = (event: ReactPointerEvent<SVGSVGElement>): void => {
@@ -477,7 +496,8 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     }
     const current = liveRef.current
     liveRef.current = undefined
-    setLive(undefined)
+    const path = livePath.current
+    livePath.current = undefined
     if (current === undefined) return
     const sampled = [...livePointsRef.current]
     livePointsRef.current = []
@@ -490,7 +510,12 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     const points = current.rendering !== 'direct' && sampled.length === 1 && sampled[0] !== undefined
       ? [sampled[0], { ...sampled[0], x: sampled[0].x + 0.1 }]
       : sampled
-    emit({ ...documentRef.current, strokes: [...documentRef.current.strokes, { ...current, points }] })
+    const stroke = { ...current, points }
+    if (path !== undefined) {
+      path.setAttribute('d', strokePathOf(stroke))
+      finishedPaths.current.push(path)
+    }
+    emit({ ...documentRef.current, strokes: [...documentRef.current.strokes, stroke] })
   }
 
   const undo = (): void => {
@@ -642,7 +667,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
               return href === undefined ? null : <image key={image.id} href={href} x={image.x} y={image.y} width={image.width} height={image.height} preserveAspectRatio="xMidYMid meet" />
             })}
             <CommittedStrokes strokes={document.strokes} />
-            {live !== undefined && <StrokePath stroke={live} />}
+            <g ref={immediateInk} pointerEvents="none" aria-hidden="true" />
             {tool === 'eraser' && eraserMode !== 'stroke' && <circle ref={eraserCursorRef} className={css.eraserCursor} data-eraser-cursor r={eraserRadius} visibility="hidden" />}
           </svg>
         </div>

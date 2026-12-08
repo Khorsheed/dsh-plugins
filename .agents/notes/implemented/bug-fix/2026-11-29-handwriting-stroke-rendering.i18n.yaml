@@ -1,2 +1,6 @@
-.agents/notes/implemented/bug-fix/2026-11-29-handwriting-stroke-rendering.md: a7da77828fa54a77fc6f4d597b5ff7835e962e69
-.agents/notes/implemented/bug-fix/2026-11-29-handwriting-stroke-rendering.zh.md: 28d116d5e58f54dcf8b923b3f354b2fb39a36ed3
+# Bilingual-pair consistency record: the git blob hash of each side as of the
+# last confirmed-consistent state. Both languages carry equal authority; after
+# editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-11-29-handwriting-stroke-rendering.md
+.agents/notes/implemented/bug-fix/2026-11-29-handwriting-stroke-rendering.md: 51cc6fc89ff1df8feda86cace6904a5c56107bb4
+.agents/notes/implemented/bug-fix/2026-11-29-handwriting-stroke-rendering.zh.md: be87c4f8968bf50f602351910e8eed8008e1a1c5
