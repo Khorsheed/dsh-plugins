@@ -24,7 +24,7 @@ The canvas uses `TextContent | HandwritingContent` for create/edit requests. Exi
 
 The library updates the visible answer immediately and writes one local snapshot after 300 ms without an active stroke. New contacts suspend the timer for the entire stroke. Submission, backgrounding and leaving the quiz flush the latest completed draft, and a settled quiz cancels the pending write. Unchanged answer previews reuse their SVG. The shared editor commits pending samples and the actual release position in one update, retaining the last contact pressure for the endpoint. A canceled or lost pointer capture commits its available samples without adding a release coordinate.
 
-Mobile also owns a replacement tab strip outside the host sidebar subtree. Its tab labels disable native text selection and callouts at the text element. The tablist retains horizontal scrolling and the existing tab controls.
+Mobile also owns a replacement tab strip outside the host sidebar subtree. The strip, buttons and labels disable native selection and callouts. The mounted strip cancels selection starts and clears a selection only if an endpoint lies inside the strip. The tablist retains horizontal scrolling and the existing tab controls.
 
 ## Alternatives considered
 

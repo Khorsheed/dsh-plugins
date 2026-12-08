@@ -7,6 +7,7 @@ export function MobilePanelNavigation({ panels, active, prepareNavigation, t }: 
   const state = useSyncExternalStore(panels.subscribe, panels.getSnapshot)
   const managed = active && state.managed
   const navigation = useRef<HTMLElement>(null)
+  const tabList = useRef<HTMLDivElement>(null)
   const prepare = useRef(prepareNavigation)
   prepare.current = prepareNavigation
   useEffect(() => {
@@ -38,10 +39,28 @@ export function MobilePanelNavigation({ panels, active, prepareNavigation, t }: 
     if (!managed || !state.expanded) return
     navigation.current?.querySelector<HTMLElement>('[data-mobile-panel-tab][data-active=true]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
   }, [managed, state.expanded, state.activeId])
+  useEffect(() => {
+    const tabs = tabList.current
+    if (!managed || !state.expanded || tabs === null) return
+    const owner = tabs.ownerDocument
+    const preventSelection = (event: Event): void => { event.preventDefault() }
+    const clearTabSelection = (): void => {
+      const selection = owner.getSelection()
+      if (!selection || selection.isCollapsed) return
+      if (tabs.contains(selection.anchorNode) || tabs.contains(selection.focusNode)) selection.removeAllRanges()
+    }
+    tabs.addEventListener('selectstart', preventSelection, true)
+    owner.addEventListener('selectionchange', clearTabSelection)
+    clearTabSelection()
+    return () => {
+      tabs.removeEventListener('selectstart', preventSelection, true)
+      owner.removeEventListener('selectionchange', clearTabSelection)
+    }
+  }, [managed, state.expanded])
   if (!managed || !state.expanded) return null
   return <nav ref={navigation} data-mobile-panel-navigation aria-label={t('panels')}>
     <button type="button" aria-label={t('backToChat')} onClick={() => { prepareNavigation(); panels.hide() }}><MobileIcon name="back"/></button>
-    <div role="tablist" aria-label={t('switchPanel')} data-mobile-panel-tabs onKeyDown={event => {
+    <div ref={tabList} role="tablist" aria-label={t('switchPanel')} data-mobile-panel-tabs onKeyDown={event => {
       const index = state.tabs.findIndex(tab => tab.id === state.activeId)
       const next = event.key === 'ArrowRight' ? (index + 1) % state.tabs.length
         : event.key === 'ArrowLeft' ? (index + state.tabs.length - 1) % state.tabs.length
