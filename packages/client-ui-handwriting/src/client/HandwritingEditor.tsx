@@ -173,6 +173,8 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
   const activeKind = tool === 'marker' ? 'marker' : 'pen'
   const active = settings[activeKind]
   const activeColor = defaultInkForPaper(document.paperColor, active.colors[active.slot]!)
+  const eraserSizeNames = [labels.small, labels.medium, labels.large]
+  const showEraserSizes = tool === 'eraser' && eraserMode !== 'stroke'
 
   const updateTool = useCallback((next: EditorTool): void => {
     if (toolRef.current === next) return
@@ -349,6 +351,11 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     updateTool(next)
     saveHandwritingPreferences({ tool: next })
     setPopover(undefined)
+  }
+
+  const chooseEraserRadius = (radius: number): void => {
+    setEraserRadius(radius)
+    saveHandwritingPreferences({ eraserRadius: radius })
   }
 
   const chooseSlot = (slot: number, anchor: HTMLElement): void => {
@@ -646,13 +653,13 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
               <>
                 <div className={css.settingRow}><span>{labels.eraser}大小</span><b>{eraserRadius} px</b></div>
                 <div className={css.choices} aria-label={`${labels.eraser}大小`}>{ERASER_RADII.map((radius, index) => (
-                  <button key={radius} type="button" data-active={eraserRadius === radius || undefined} aria-pressed={eraserRadius === radius} onClick={() => { setEraserRadius(radius); saveHandwritingPreferences({ eraserRadius: radius }) }}>
-                    {[labels.small, labels.medium, labels.large][index]}
+                  <button key={radius} type="button" data-active={eraserRadius === radius || undefined} aria-pressed={eraserRadius === radius} onClick={() => { chooseEraserRadius(radius) }}>
+                    {eraserSizeNames[index]}
                   </button>
                 ))}</div>
                 <div className={css.nibRange}>
                   <svg className={css.nibRangeTrack} viewBox="0 0 240 28" preserveAspectRatio="none" aria-hidden="true"><path d="M0 13 L240 5 V23 L0 15 Z" fill="currentColor" /></svg>
-                  <input aria-label={`${labels.eraser}大小`} type="range" min={4} max={100} step={1} value={eraserRadius} onChange={event => { const radius = Number(event.target.value); setEraserRadius(radius); saveHandwritingPreferences({ eraserRadius: radius }) }} />
+                  <input aria-label={`${labels.eraser}大小`} type="range" min={4} max={100} step={1} value={eraserRadius} onChange={event => { chooseEraserRadius(Number(event.target.value)) }} />
                 </div>
               </>
             )}
@@ -696,7 +703,19 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
         <button type="button" className={css.tool} aria-label={labels.undo} disabled={props.readOnly || past.current.length === 0} onClick={undo}><ToolIcon kind="undo" /></button>
         <button type="button" className={css.tool} aria-label={labels.redo} disabled={props.readOnly || future.current.length === 0} onClick={redo}><ToolIcon kind="redo" /></button>
         <span className={css.divider} />
-        <span className={css.colorRow}>{colors}</span>
+        <span className={`${css.colorRow} ${css.toolbarOptions}`} role={showEraserSizes ? 'group' : undefined} aria-label={showEraserSizes ? `${labels.eraser}大小` : undefined}>
+          {tool !== 'eraser' ? colors : showEraserSizes && ERASER_RADII.map((radius, index) => (
+            <button
+              key={radius} type="button" className={`${css.tool} ${css.eraserSize}`}
+              aria-label={`${labels.eraser}大小 ${eraserSizeNames[index]}`}
+              title={`${eraserSizeNames[index]} · ${radius} px`}
+              data-active={eraserRadius === radius || undefined} aria-pressed={eraserRadius === radius} disabled={props.readOnly}
+              onClick={() => { chooseEraserRadius(radius) }}
+            >
+              <span aria-hidden="true" style={{ width: Math.round(radius * 0.75) }} />
+            </button>
+          ))}
+        </span>
         <button type="button" className={css.tool} aria-label={labels.page} disabled={props.readOnly} onClick={event => { togglePopover('page', event.currentTarget) }}><ToolIcon kind="page" /></button>
         {props.onInsertImage !== undefined && <button type="button" className={css.tool} aria-label={labels.image} disabled={props.readOnly || busy} onClick={() => { void insertImage() }}><ToolIcon kind="image" /></button>}
       </div>

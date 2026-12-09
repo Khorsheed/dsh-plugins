@@ -7,6 +7,9 @@
 .tool:disabled, .color:disabled { opacity: .38; cursor: not-allowed; }
 .divider { flex: none; width: 1px; height: 22px; margin: 0 4px; background: var(--dsw-alias-border-l2, #cdd3dc); }
 .colorRow { display: inline-flex; align-items: center; gap: 6px; }
+.toolbarOptions { flex: 0 0 98px; justify-content: space-between; gap: 4px; }
+.eraserSize { display: grid; place-items: center; width: 30px; padding: 0; }
+.eraserSize span { box-sizing: border-box; aspect-ratio: 1; border: 1.5px solid currentColor; border-radius: 50%; }
 .color { flex: none; width: 22px; height: 22px; padding: 0; border: 2px solid var(--dsw-alias-bg-layer-1, #f7f8fa); border-radius: 50%; box-shadow: 0 0 0 1px var(--dsw-alias-border-l2, #cdd3dc); cursor: pointer; }
 .color[data-active='true'] { box-shadow: 0 0 0 2px var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary, #4165d8)); }
 .popover { position: fixed; z-index: 50; display: grid; gap: 10px; width: 275px; max-height: calc(100dvh - 16px); overflow-y: auto; padding: 13px; border: 1px solid var(--dsw-alias-border-l2, #cdd3dc); border-radius: 12px; background: var(--dsw-alias-bg-base, #fff); box-shadow: 0 12px 34px rgb(20 25 35 / 18%); font: 12px/1.5 var(--dsw-font-family, sans-serif); }

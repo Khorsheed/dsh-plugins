@@ -84,6 +84,34 @@ describe('HandwritingEditor', () => {
     expect(screen.getByRole('button', { name: '荧光笔', pressed: true })).toBeTruthy()
   })
 
+  it('replaces pen colors with quick eraser sizes and shares the radius with settings', () => {
+    render(<Harness />)
+    const pen = screen.getByRole('button', { name: '钢笔' })
+    expect(screen.getAllByRole('button', { name: /颜色槽/ })).toHaveLength(3)
+
+    doubleTap()
+    const sizes = within(screen.getByRole('group', { name: '橡皮大小' }))
+    expect(screen.queryByRole('button', { name: '颜色槽 1' })).toBeNull()
+    expect(sizes.getAllByRole('button')).toHaveLength(3)
+    expect(sizes.getByRole('button', { name: '橡皮大小 中', pressed: true })).toBeTruthy()
+    fireEvent.click(sizes.getByRole('button', { name: '橡皮大小 大' }))
+    expect(sizes.getByRole('button', { name: '橡皮大小 大', pressed: true })).toBeTruthy()
+    expect(document.querySelector('[data-eraser-cursor]')?.getAttribute('r')).toBe('28')
+    expect(loadHandwritingPreferences().eraserRadius).toBe(28)
+
+    fireEvent.click(screen.getByRole('button', { name: '橡皮', pressed: true }))
+    const slider = screen.getByRole('slider', { name: '橡皮大小' }) as HTMLInputElement
+    expect(slider.value).toBe('28')
+    fireEvent.change(slider, { target: { value: '8' } })
+    expect(sizes.getByRole('button', { name: '橡皮大小 小', pressed: true })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '笔画橡皮擦' }))
+    expect(screen.queryByRole('group', { name: '橡皮大小' })).toBeNull()
+
+    doubleTap()
+    expect(pen.getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getAllByRole('button', { name: /颜色槽/ })).toHaveLength(3)
+  })
+
   it('switches the toolbar and the next contact together on double tap', () => {
     const line = { id: 'existing', tool: 'pen' as const, color: '#252a33', size: 3, points: [
       { x: 15, y: 20, pressure: 0.7 }, { x: 25, y: 20, pressure: 0.7 },
