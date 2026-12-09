@@ -146,6 +146,19 @@ describe('asset drafts and snapshots', () => {
     expect(assets.dashboard().allocation.class.find(slice => slice.key === 'unknown')?.value).toBe(1650)
   })
 
+  it('keeps subtotal positions as evidence without double counting their leaf holdings', async () => {
+    const assets = service()
+    const draft = unwrap(await assets.upsertDraft(input([{ key: 'overview', name: '账户总览', institution: '招商银行', totalValue: 600, valuationCurrency: 'CNY', assetClass: 'cash', positions: [
+      { key: 'direct-summary', name: '直接可用', value: 600, currency: 'CNY', assetClass: 'cash' },
+      { key: 'deposit', name: '活期存款', value: 600, currency: 'CNY', assetClass: 'cash' },
+    ] }]))).draft
+    const { snapshot } = unwrap(await assets.confirmDraft({ id: draft.id }))
+    expect(snapshot.accounts[0]?.positions).toHaveLength(2)
+    const dashboard = assets.dashboard()
+    expect(dashboard.totalValue).toBe(600)
+    expect(dashboard.allocation.class).toEqual([{ key: 'cash', value: 600, percent: 100 }])
+  })
+
   it('keeps draft conversions consistent when values are edited', async () => {
     const assets = service()
     const fxConversion = { pair: 'GBP/CNY', rate: 8.6558, asOf: '2026-12-07', source: 'test' }

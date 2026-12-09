@@ -56,6 +56,7 @@ describe('asset model tools', () => {
     expect(accounts).toContain('never base-only')
     expect(accounts).toContain('suggested ignored but restorable')
     expect(accounts).toContain('instrumentKey')
+    expect(accounts).toContain('positions=leaf only')
     expect(accounts).toContain('needsReview')
     expect(ASSET_PROMPT).toContain('not just missing holdings or allocations')
   })

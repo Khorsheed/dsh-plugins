@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { assetAccountBaseValue, assetIncludedPositions } from '../analysis.ts'
+import { assetAccountBaseValue, assetIncludedPositions, isSummaryPosition } from '../analysis.ts'
 import { PanelHeader, PanelRoot, UnderlineTabs } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import { holdInteraction, interactionHandlers, notifyWritten, subscribeWrites } from '@khorsheed/dsh-client-ui-agent-nav/src/client/index.ts'
 import type { AssetDashboard, AssetDimension, AssetImportDraft, AssetValuationDashboard } from '../types.ts'
@@ -38,8 +38,9 @@ function entryBadge(account: { readonly entryKind?: 'account' | 'position' | 'su
 
 function entryCount(accounts: readonly AssetImportDraft['accounts'][number][]): string {
   const summaryCount = accounts.filter(account => account.entryKind === 'summary').length
-  const ignoredCount = accounts.filter(account => account.entryKind !== 'summary' && account.includedInTotal === false).length
-  return `${accounts.length - summaryCount - ignoredCount} 个账户${summaryCount === 0 ? '' : ` · ${summaryCount} 个汇总项`}${ignoredCount === 0 ? '' : ` · ${ignoredCount} 项未纳入`}`
+  const excludedAccounts = accounts.filter(account => account.entryKind !== 'summary' && account.includedInTotal === false).length
+  const ignoredCount = excludedAccounts + accounts.reduce((sum, account) => sum + (account.positions ?? []).filter(position => isSummaryPosition(position) || position.includedInTotal === false).length, 0)
+  return `${accounts.length - summaryCount - excludedAccounts} 个账户${summaryCount === 0 ? '' : ` · ${summaryCount} 个汇总项`}${ignoredCount === 0 ? '' : ` · ${ignoredCount} 项未纳入`}`
 }
 
 function UploadButton({ p, label }: { p: AssetPanelProps; label?: string }): ReactNode {

@@ -1,4 +1,5 @@
 import type { AssetAccountDraft, AssetAccountView, AssetFxConversion, AssetFxRate, AssetImportDraft, AssetPositionDraft, AssetQuote } from './types.ts'
+import { assetIncludedPositions, isSummaryPosition } from './analysis.ts'
 
 export const MANUAL_VALUATION_SOURCE = '手动校正'
 
@@ -40,7 +41,7 @@ function quoteFields(position: AssetPositionDraft, currency: string, quotes: Rea
 }
 
 export function draftAccountReconciled(account: AssetAccountDraft): boolean {
-  const positions = account.positions ?? []
+  const positions = assetIncludedPositions(account)
   if (positions.length === 0) return true
   const sameCurrency = positions.every(position => (position.currency ?? account.valuationCurrency) === account.valuationCurrency)
   const sourceValues = positions.map(position => position.value)
@@ -49,7 +50,7 @@ export function draftAccountReconciled(account: AssetAccountDraft): boolean {
 }
 
 export function repriceDraftAccount(account: AssetAccountDraft, rates: Readonly<Record<string, AssetFxRate>>): AssetAccountDraft {
-  const positions = account.positions ?? []
+  const positions = assetIncludedPositions(account)
   if (positions.length === 0) return convertDraftAccount(account, rates)
   const includedValues = positions.filter(position => position.includedInTotal !== false).map(position => position.marketValue ?? position.value)
   const canReprice = draftAccountReconciled(account) && includedValues.every(value => value !== undefined)
@@ -61,7 +62,7 @@ export function applyDraftValuation(accounts: readonly AssetAccountDraft[], quot
   return accounts.map(account => {
     if (account.entryKind === 'summary' || account.includedInTotal === false) return account
     const positions = account.positions?.map(position => {
-      if (position.includedInTotal === false) return position
+      if (isSummaryPosition(position) || position.includedInTotal === false) return position
       const currency = position.currency ?? account.valuationCurrency
       const priced = { ...position, ...quoteFields(position, currency, quotes) }
       return convertDraftPosition(priced, currency, rates)
