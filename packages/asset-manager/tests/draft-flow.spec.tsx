@@ -8,6 +8,12 @@ import { assetDraftWarnings } from '../src/analysis.ts'
 import { applyDraftValuation, convertDraftPosition, MANUAL_VALUATION_SOURCE, repriceDraftAccount } from '../src/draft-valuation.ts'
 import type { AssetPanelProps } from '../src/client/contract.ts'
 import type { AssetDraftAccountPatch, AssetDraftPositionPatch, AssetImportDraft } from '../src/types.ts'
+import { rowIssue, type DraftRow } from '../src/client/draft-rows.ts'
+
+function expand(name: string): void {
+  const button = screen.queryByRole('button', { name: `编辑${name}` })
+  if (button !== null) fireEvent.click(button)
+}
 
 const remoteValue = <T,>(value: T) => ({ ok: true as const, value })
 const remoteOutcome = <T,>(value: T) => remoteValue({ ok: true as const, value })
@@ -96,7 +102,15 @@ describe('single-table draft review', () => {
     expect(screen.queryByRole('button', { name: '建议忽略' })).toBeNull()
     expect(screen.queryByRole('spinbutton')).toBeNull()
     expect(screen.queryByRole('textbox', { name: '人民币账户的CNY兑人民币汇率' })).toBeNull()
+    expect(screen.queryByRole('textbox', { name: '人民币账户的原币金额' })).toBeNull()
+    expect(screen.queryByText('小额现金')).toBeNull()
+    expect(screen.queryByText('账户汇总')).toBeNull()
     expect(document.querySelectorAll('.reviewTable img')).toHaveLength(0)
+    fireEvent.click(screen.getByRole('button', { name: '未纳入 2' }))
+    expect(screen.getByText('小额现金')).toBeDefined()
+    expect(screen.getByText('账户汇总')).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: '已纳入 4' }))
+    expect(screen.queryByText('小额现金')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '查看人民币账户的来源截图' }))
     expect(await screen.findByRole('img', { name: '资产来源截图 1' })).toBeDefined()
   })
@@ -105,6 +119,9 @@ describe('single-table draft review', () => {
     const { p } = fixture()
     render(<DraftView p={p} draftId="draft-1" />)
     expect(await within(await screen.findByRole('region', { name: '预计入账合计' })).findByText('¥58,853.58')).toBeDefined()
+    expand('腾讯控股')
+    expand('人民币账户')
+    expand('英镑账户')
     const price = screen.getByRole('textbox', { name: '腾讯控股的股价' })
     fireEvent.change(price, { target: { value: '400' } }); fireEvent.blur(price)
     expect(await within(screen.getByRole('region', { name: '预计入账合计' })).findByText('¥61,805.58')).toBeDefined()
@@ -126,10 +143,12 @@ describe('single-table draft review', () => {
     const { p } = fixture()
     render(<DraftView p={p} draftId="draft-1" />)
     expect(await within(await screen.findByRole('region', { name: '预计入账合计' })).findByText('¥58,853.58')).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: '未纳入 2' }))
     const small = screen.getByRole('checkbox', { name: '纳入小额现金' })
     expect((small as HTMLInputElement).checked).toBe(false)
     fireEvent.click(small)
     expect(await within(screen.getByRole('region', { name: '预计入账合计' })).findByText('¥58,854.08')).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: '已纳入 5' }))
     fireEvent.click(screen.getByRole('checkbox', { name: '纳入小额现金' }))
     expect(await within(screen.getByRole('region', { name: '预计入账合计' })).findByText('¥58,853.58')).toBeDefined()
     fireEvent.click(screen.getByRole('button', { name: '确认并保存 ¥58,853.58' }))
@@ -142,14 +161,16 @@ describe('single-table draft review', () => {
 
   it('uses screenshot amounts for non-equity products marked as market without a security code', async () => {
     const { p, draft } = fixture()
-    draft().accounts.push({ key: 'fund', name: '英镑理财账户', institution: '中国银行', totalValue: 100, sourceTotalValue: 100, valuationCurrency: 'GBP', cash: 0, positions: [{ key: 'fund-position', name: '英镑理财', quantity: 100, valuationMode: 'market', value: 100, currency: 'GBP', assetClass: 'fixed-income' }] })
+    draft().accounts.push({ key: 'fund', name: '英镑理财账户', institution: '中国银行', totalValue: 100, sourceTotalValue: 100, valueInBase: 865.58, valuationCurrency: 'GBP', cash: 0, positions: [{ key: 'fund-position', name: '英镑理财', quantity: 100, valuationMode: 'market', value: 100, valueInBase: 865.58, currency: 'GBP', assetClass: 'fixed-income' }] })
     render(<DraftView p={p} draftId="draft-1" />)
     expect(await within(await screen.findByRole('region', { name: '预计入账合计' })).findByText('¥59,719.16')).toBeDefined()
+    expect(screen.queryByRole('textbox', { name: '英镑理财的原币金额' })).toBeNull()
+    expand('英镑理财')
     expect(screen.getByRole('textbox', { name: '英镑理财的原币金额' })).toBeDefined()
     expect(screen.queryByRole('textbox', { name: '英镑理财的股价' })).toBeNull()
     expect(screen.queryByRole('textbox', { name: '英镑理财的证券代码' })).toBeNull()
     const row = screen.getByText('英镑理财').closest('[role="row"]')!
-    expect(within(row).getByText('已预选')).toBeDefined()
+    expect(within(row).getByText('已纳入')).toBeDefined()
     expect(within(row).queryByText('代码与数量待确认')).toBeNull()
     expect((screen.getByRole('button', { name: '确认并保存 ¥59,719.16' }) as HTMLButtonElement).disabled).toBe(false)
   })
@@ -158,10 +179,39 @@ describe('single-table draft review', () => {
     const { p } = fixture()
     render(<DraftView p={p} draftId="draft-1" />)
     expect(await within(await screen.findByRole('region', { name: '预计入账合计' })).findByText('¥58,853.58')).toBeDefined()
+    expand('人民币账户')
     const input = screen.getByRole('textbox', { name: '人民币账户的原币金额' })
     fireEvent.change(input, { target: { value: 'abc' } }); fireEvent.blur(input)
     expect(input.getAttribute('aria-invalid')).toBe('true')
     expect((screen.getByRole('button', { name: '确认并保存 ¥58,853.58' }) as HTMLButtonElement).disabled).toBe(true)
     expect(screen.getByText('请输入有效的非负数值')).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: '收起人民币账户' }))
+    expect((screen.getByRole('button', { name: '确认并保存 ¥58,853.58' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('explains CNY review causes and moves account ownership into the editor', async () => {
+    const { p, draft } = fixture()
+    draft().accounts[0] = { ...draft().accounts[0]!, needsReview: true }
+    draft().accounts.push({ key: 'unit', name: '币种不明账户', institution: '中国银行', totalValue: 10, sourceTotalValue: 10, valuationCurrency: 'CNY', valueInBase: 10, assetClass: 'cash', unitUnknown: true })
+    draft().accounts[2] = { ...draft().accounts[2]!, totalValue: 62000, sourceTotalValue: 62000 }
+    render(<DraftView p={p} draftId="draft-1" />)
+    expect(await screen.findByText('金额待确认')).toBeDefined()
+    expect(screen.getByText('币种待确认')).toBeDefined()
+    expect(await screen.findByText('总额与持仓待核对')).toBeDefined()
+    expect(screen.queryByText('估值待确认')).toBeNull()
+    expand('英镑账户')
+    expect(screen.getByRole('combobox', { name: '人民币账户的账户归属' }).textContent).toBe('新建账户')
+    expect(screen.queryByText('新建 / 待选择')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '收起人民币账户' }))
+    expect(screen.queryByRole('combobox', { name: '人民币账户的账户归属' })).toBeNull()
+  })
+
+  it('distinguishes a missing FX conversion from a missing CNY amount', () => {
+    const account = { key: 'a', name: '账户', institution: '银行', totalValue: 100, valuationCurrency: 'USD', assetClass: 'cash' } as const
+    expect(rowIssue({ key: 'usd', account })).toBe('fx')
+    expect(rowIssue({ key: 'cny', account: { ...account, totalValue: 0, amountMissing: true, valuationCurrency: 'CNY' } })).toBe('amount')
+    const position = { key: 'p', name: '美元理财', currency: 'USD', assetClass: 'fixed-income' } as const
+    const row: DraftRow = { key: 'position', account, position }
+    expect(rowIssue(row)).toBe('fx')
   })
 })

@@ -79,7 +79,16 @@ describe('asset model tools', () => {
     const destination = JSON.parse(answer.slice(answer.indexOf(ASSET_NAV_MARK) + ASSET_NAV_MARK.length))
     expect(destination.kind).toBe('asset-manager')
     expect(destination.params).toEqual({ view: 'draft', draftId: draft.id })
+    expect(destination.id).toBe(`asset:draft:${draft.id}`)
     expect(destination.card.awaiting).toBe(true)
+    const revision = await execute(definitions, 'asset_import', {
+      draftId: draft.id, asOf: '2026-11-16',
+      accounts: [{ name: '美元理财', institution: '中银理财', totalValue: 26100, valuationCurrency: 'USD', valueInBase: 185000, unitUnknown: true }],
+    })
+    const revisedDestination = JSON.parse(revision.slice(revision.indexOf(ASSET_NAV_MARK) + ASSET_NAV_MARK.length))
+    expect(revisedDestination.id).toBe(destination.id)
+    expect(revisedDestination.params).toEqual(destination.params)
+    expect(revisedDestination.card.awaiting).toBe(true)
   })
 
   it('reads confirmed data and saves an accepted target with a portfolio destination', async () => {

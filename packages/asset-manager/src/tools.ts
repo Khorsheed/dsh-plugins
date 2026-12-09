@@ -245,7 +245,7 @@ export function assetToolDefinitions(service: AssetService, images: AssetImageRe
         const accountCount = result.draft.accounts.filter(account => account.entryKind !== 'summary' && account.includedInTotal !== false).length
         const summaryCount = result.draft.accounts.filter(account => account.entryKind === 'summary').length
         const ignoredCount = result.draft.accounts.reduce((sum, account) => sum + (account.entryKind !== 'summary' && account.includedInTotal === false ? 1 : 0) + (account.positions ?? []).filter(position => position.includedInTotal === false).length, 0)
-        return `已生成资产盘点草稿 ${result.draft.id}：${accountCount} 个账户${summaryCount === 0 ? '' : `、${summaryCount} 个汇总项`}${ignoredCount === 0 ? '' : `、${ignoredCount} 项默认不纳入`}、${sourceCount} 张来源截图，${warnings.length} 项待核对。正式资产尚未修改，请在资产管理面板核对，或使用「确认并保存」按当前结果入账。\n${assetDestinationLine({ id: `asset:draft:${result.draft.id}:${result.draft.updatedAt}`, params: { view: 'draft', draftId: result.draft.id }, label: '本次资产盘点', card: { status: warnings.length === 0 ? '可以确认入账' : `${warnings.length} 项待核对，可一键保存`, awaiting: true, door: '查看并确认 →' } })}`
+        return `已生成资产盘点草稿 ${result.draft.id}：${accountCount} 个账户${summaryCount === 0 ? '' : `、${summaryCount} 个汇总项`}${ignoredCount === 0 ? '' : `、${ignoredCount} 项默认不纳入`}、${sourceCount} 张来源截图，${warnings.length} 项待核对。正式资产尚未修改，请在资产管理面板核对，或使用「确认并保存」按当前结果入账。\n${assetDestinationLine({ id: `asset:draft:${result.draft.id}`, params: { view: 'draft', draftId: result.draft.id }, label: '本次资产盘点', card: { status: warnings.length === 0 ? '可以确认入账' : `${warnings.length} 项待核对，可一键保存`, awaiting: true, door: '查看并确认 →' } })}`
       },
     }),
     defineTool({
