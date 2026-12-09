@@ -25,6 +25,11 @@ const rates = {
 }
 const quotes = { '0700.HK': { instrumentKey: '0700.HK', price: 380, currency: 'HKD', asOf: '2026-12-08', fetchedAt: '2026-12-08T00:00:00.000Z', source: 'test-quote', priceKind: 'unadjusted' as const } }
 
+const hkSources = [
+  { attachmentId: 'hk-1', mediaType: 'image/png', bytes: 5, width: 10, height: 10 },
+  { attachmentId: 'hk-2', mediaType: 'image/png', bytes: 5, width: 10, height: 10 },
+] as const
+
 afterEach(cleanup)
 
 function fixture() {
@@ -33,7 +38,7 @@ function fixture() {
     accounts: [
       { key: 'cny', name: '人民币账户', institution: '招商银行', totalValue: 1000, sourceTotalValue: 1000, valuationCurrency: 'CNY', valueInBase: 1000, assetClass: 'cash', sourceAttachments: [{ attachmentId: 'image-1', mediaType: 'image/png', bytes: 5, width: 10, height: 10 }] },
       { key: 'gbp', name: '英镑账户', totalValue: 100, sourceTotalValue: 100, valuationCurrency: 'GBP', assetClass: 'cash' },
-      { key: 'broker', name: '证券账户', institution: '富途证券（香港）', totalValue: 62172, sourceTotalValue: 62172, valuationCurrency: 'HKD', cash: 1000, positions: [{ key: 'tencent', name: '腾讯控股', instrumentKey: '0700.HK', quantity: 164, valuationMode: 'market', value: 61172, currency: 'HKD', assetClass: 'equity' }] },
+      { key: 'broker', name: '证券账户', institution: '富途证券（香港）', totalValue: 62172, sourceTotalValue: 62172, valuationCurrency: 'HKD', cash: 1000, sourceAttachments: hkSources, positions: [{ key: 'tencent', name: '腾讯控股', instrumentKey: '0700.HK', quantity: 164, valuationMode: 'market', value: 61172, currency: 'HKD', assetClass: 'equity', sourceAttachments: [hkSources[1]] }] },
       { key: 'small', name: '小额现金', institution: '招商银行', totalValue: 0.5, sourceTotalValue: 0.5, valuationCurrency: 'CNY', assetClass: 'cash', includedInTotal: false, ignoreReason: 'small-amount' },
       { key: 'summary', name: '账户汇总', totalValue: 999999, valuationCurrency: 'CNY', entryKind: 'summary', includedInTotal: false },
     ],
@@ -113,6 +118,32 @@ describe('single-table draft review', () => {
     expect(screen.queryByText('小额现金')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '查看人民币账户的来源截图' }))
     expect(await screen.findByRole('img', { name: '资产来源截图 1' })).toBeDefined()
+  })
+
+  it('uses position-specific sources and saves checkbox changes without changing valuation', async () => {
+    const { p, draft } = fixture()
+    render(<DraftView p={p} draftId="draft-1" />)
+    expect(await within(await screen.findByRole('region', { name: '预计入账合计' })).findByText('¥58,853.58')).toBeDefined()
+    const baseValue = draft().accounts.find(account => account.key === 'broker')?.positions?.[0]?.valueInBase
+    fireEvent.click(screen.getByRole('button', { name: '查看腾讯控股的来源截图' }))
+    expect(await screen.findByRole('img', { name: '资产来源截图 1' })).toBeDefined()
+    expect(screen.getAllByRole('img')).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: '选择其他截图' }))
+    const first = await screen.findByRole('checkbox', { name: '用于「腾讯控股」的截图 1' })
+    const second = screen.getByRole('checkbox', { name: '用于「腾讯控股」的截图 2' })
+    expect((first as HTMLInputElement).checked).toBe(false)
+    expect((second as HTMLInputElement).checked).toBe(true)
+    fireEvent.click(first)
+    await vi.waitFor(() => expect(draft().accounts.find(account => account.key === 'broker')?.positions?.[0]?.sourceAttachments?.map(ref => ref.attachmentId)).toEqual(['hk-1', 'hk-2'])
+    )
+    await vi.waitFor(() => expect((screen.getByRole('checkbox', { name: '用于「腾讯控股」的截图 1' }) as HTMLInputElement).checked).toBe(true))
+    fireEvent.click(screen.getByRole('checkbox', { name: '用于「腾讯控股」的截图 2' }))
+    await vi.waitFor(() => expect(draft().accounts.find(account => account.key === 'broker')?.positions?.[0]?.sourceAttachments?.map(ref => ref.attachmentId)).toEqual(['hk-1']))
+    expect(draft().accounts.find(account => account.key === 'broker')?.positions?.[0]?.valueInBase).toBe(baseValue)
+    fireEvent.click(screen.getByRole('button', { name: '完成选择' }))
+    await vi.waitFor(() => expect(screen.getAllByRole('img')).toHaveLength(1))
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }))
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: '查看腾讯控股的来源截图' }).textContent).toBe('查看截图'))
   })
 
   it('recalculates totals from edited prices, amounts and rates without overwriting manual corrections', async () => {

@@ -55,7 +55,7 @@ function requirePreselectedClass(item: Record<string, unknown>, path: string): v
     throw new Error(`${path}.assetClass must be concrete when classificationConfidence is high or medium`)
   }
 }
-function positionsOf(value: unknown): AssetPositionDraft[] | undefined {
+function positionsOf(value: unknown, attachments: Awaited<ReturnType<AssetImageRefCache['resolve']>>): AssetPositionDraft[] | undefined {
   if (value === undefined) return undefined
   if (!Array.isArray(value)) throw new Error('positions must be an array')
   return value.map((raw, index) => {
@@ -64,6 +64,8 @@ function positionsOf(value: unknown): AssetPositionDraft[] | undefined {
     const name = text(item.name)
     if (name === undefined) throw new Error(`positions[${index}].name is required`)
     requirePreselectedClass(item, `positions[${index}]`)
+    const indexes = Array.isArray(item.attachmentIndexes) ? item.attachmentIndexes.filter(index => typeof index === 'number') : []
+    const sourceAttachments = indexes.map(index => attachments[index]).filter(ref => ref !== undefined)
     const valuationMode = item.valuationMode
     if (valuationMode !== undefined && valuationMode !== 'market' && valuationMode !== 'balance') throw new Error(`positions[${index}].valuationMode must be market or balance`)
     return {
@@ -84,6 +86,7 @@ function positionsOf(value: unknown): AssetPositionDraft[] | undefined {
       ...(numeric(item.holdingProfit) === undefined ? {} : { holdingProfit: numeric(item.holdingProfit) }),
       ...classificationOf(item),
       needsReview: item.needsReview === true,
+      ...(sourceAttachments.length === 0 ? {} : { sourceAttachments }),
       ...(text(item.note) === undefined ? {} : { note: text(item.note) }),
     }
   })
@@ -119,7 +122,7 @@ function accountsOf(value: unknown, attachments: Awaited<ReturnType<AssetImageRe
       ...(text(item.currencyExposure) === undefined ? {} : { currencyExposure: text(item.currencyExposure)!.toUpperCase() }),
       ...(text(item.market) === undefined ? {} : { market: text(item.market) }),
       ...(liquidity(item.liquidity) === undefined ? {} : { liquidity: liquidity(item.liquidity) }),
-      ...(positionsOf(item.positions) === undefined ? {} : { positions: positionsOf(item.positions) }),
+      ...(positionsOf(item.positions, attachments) === undefined ? {} : { positions: positionsOf(item.positions, attachments) }),
       ...(sourceAttachments.length === 0 ? {} : { sourceAttachments }),
       ...classificationOf(item),
       needsReview: item.needsReview === true || totalValue === undefined,
@@ -218,7 +221,7 @@ export function assetToolDefinitions(service: AssetService, images: AssetImageRe
       parameters: {
         draftId: { type: 'string', description: 'Full existing open draft id; omit for a new import.' },
         asOf: { type: 'string', required: true, description: 'Snapshot date ISO YYYY-MM-DD, from the screenshot or user.' },
-        accounts: { type: 'array', required: true, items: { type: 'object', additionalProperties: true }, description: 'Account trees: name, totalValue (base units), valuationCurrency (default CNY), optional positions. positions=leaf only; subtotals=accounts(entryKind=summary,parentKey,includedInTotal=false). institution is the actual holder or omitted; accountId known, accountHint masked. Preselect concrete assetClass on any reasonable basis, even at low confidence; unknown only with no basis, not just missing holdings/allocations. Add currencyExposure/market/liquidity, classificationReason/Source/Confidence and riskRating/Basis when supported; tentative matches need needsReview. Visible native amounts require value+currency; CNY also sets equal valueInBase, never base-only. Keep native/base separate for FX. Missing/zero/<1 CNY entries are suggested ignored but restorable. Traded securities use verified instrumentKey,exchange,quantity,valuationMode=market; screenshot balances use balance, never derive quantity from price. attachmentIndexes is zero-based for LATEST images; earlier images stay linked on revision.' },
+        accounts: { type: 'array', required: true, items: { type: 'object', additionalProperties: true }, description: 'Account trees: name, totalValue (base units), valuationCurrency (default CNY), optional positions. positions=leaf only; subtotals=accounts(entryKind=summary,parentKey,includedInTotal=false). institution is the actual holder or omitted; accountId known, accountHint masked. Preselect concrete assetClass on any reasonable basis, even at low confidence; unknown only with no basis, not just missing holdings/allocations. Add currencyExposure/market/liquidity, classificationReason/Source/Confidence and riskRating/Basis when supported; tentative matches need needsReview. Visible native amounts require value+currency; CNY also sets equal valueInBase, never base-only. Keep native/base separate for FX. Missing/zero/<1 CNY entries are suggested ignored but restorable. Traded securities use verified instrumentKey,exchange,quantity,valuationMode=market; screenshot balances use balance, never derive quantity from price. attachmentIndexes is zero-based for LATEST images; earlier images stay linked. positions may set attachment Indexes.' },
         attachmentIds: { type: 'array', items: { type: 'string' }, description: 'Optional image ids; omit for the latest image message.' },
         cashflow: { type: 'object', additionalProperties: true, description: '{kind: none|net|unknown, amount, portfolioId?}; unknown when unstated.' },
       },

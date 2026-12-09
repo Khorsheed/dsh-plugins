@@ -146,6 +146,19 @@ describe('asset drafts and snapshots', () => {
     expect(assets.dashboard().allocation.class.find(slice => slice.key === 'unknown')?.value).toBe(1650)
   })
 
+  it('keeps position sources linked to known account attachments without changing amounts', async () => {
+    const assets = service()
+    const second = { ...ref, attachmentId: 'sha256:second' }
+    const account = { key: 'sources', name: '持仓账户', institution: '招商银行', totalValue: 100, valuationCurrency: 'CNY', sourceAttachments: [ref, second], positions: [{ key: 'p', name: '产品', value: 100, currency: 'CNY' }] }
+    const draft = unwrap(await assets.upsertDraft(input([account]))).draft
+    const updated = unwrap(await assets.updateDraftPosition({ id: draft.id, accountKey: 'sources', positionKey: 'p', patch: { sourceAttachments: [second] } }))
+    expect(updated.draft.accounts[0]?.positions?.[0]).toMatchObject({ value: 100, sourceAttachments: [second] })
+    const invalid = await assets.updateDraftPosition({ id: draft.id, accountKey: 'sources', positionKey: 'p', patch: { sourceAttachments: [{ ...ref, attachmentId: 'sha256:other' }] } })
+    expect(!invalid.ok && invalid.error).toBe('invalid')
+    const revised = unwrap(await assets.upsertDraft({ ...input([account]), draftId: draft.id })).draft
+    expect(revised.accounts[0]?.positions?.[0]).toMatchObject({ value: 100, sourceAttachments: [second] })
+  })
+
   it('keeps subtotal positions as evidence without double counting their leaf holdings', async () => {
     const assets = service()
     const draft = unwrap(await assets.upsertDraft(input([{ key: 'overview', name: '账户总览', institution: '招商银行', totalValue: 600, valuationCurrency: 'CNY', assetClass: 'cash', positions: [

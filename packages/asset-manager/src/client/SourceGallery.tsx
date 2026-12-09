@@ -21,16 +21,35 @@ function FullSourceImage({ p, attachment, index }: { p: AssetPanelProps; attachm
   return <img className={css.zoomedImage} src={`data:${loaded.data.mediaType};base64,${loaded.data.data}`} alt={`资产来源截图 ${index + 1}`} />
 }
 
-export function SourceDialog({ p, refs, title, onClose }: { p: AssetPanelProps; refs: readonly AssetAttachmentRef[]; title: string; onClose: () => void }): ReactNode {
-  const unique = uniqueSources(refs)
-  return <Modal open title={title} closeLabel="关闭" onClose={onClose} backdropBlur={false} className={css.imageModal ?? ''} contentClassName={css.imageModalContent ?? ''}><div className={css.sourceModalList}>{unique.map((ref, index) => <FullSourceImage key={ref.attachmentId} p={p} attachment={ref} index={index} />)}</div></Modal>
+interface SourceSelection {
+  readonly name: string
+  readonly selected: readonly AssetAttachmentRef[]
+  readonly disabled?: boolean | undefined
+  readonly onToggle: (ref: AssetAttachmentRef) => void
 }
 
-export function SourceLink({ p, refs, name }: { p: AssetPanelProps; refs: readonly AssetAttachmentRef[]; name: string }): ReactNode {
-  const [open, setOpen] = useState(false)
+export function SourceDialog({ p, refs, title, onClose, selection, editing, onToggleEditing }: { p: AssetPanelProps; refs: readonly AssetAttachmentRef[]; title: string; onClose: () => void; selection?: SourceSelection | undefined; editing?: boolean | undefined; onToggleEditing?: (() => void) | undefined }): ReactNode {
   const unique = uniqueSources(refs)
-  if (unique.length === 0) return null
-  return <><button type="button" className={css.sourceLink} aria-label={`查看${name}的来源截图`} onClick={() => { setOpen(true) }}>查看截图{unique.length > 1 ? `（${unique.length}）` : ''}</button>{open && <SourceDialog p={p} refs={unique} title={`${name} · 来源截图`} onClose={() => { setOpen(false) }} />}</>
+  return <Modal open title={title} closeLabel="关闭" onClose={onClose} backdropBlur={false} className={css.imageModal ?? ''} contentClassName={css.imageModalContent ?? ''}>{onToggleEditing !== undefined && <button type="button" className={css.sourceLink} onClick={onToggleEditing}>{editing === true ? '完成选择' : '选择其他截图'}</button>}<div className={css.sourceModalList}>{unique.map((ref, index) => <div key={ref.attachmentId} className={css.sourceChoice}><FullSourceImage p={p} attachment={ref} index={index} />{selection !== undefined && <label><input type="checkbox" aria-label={`用于「${selection.name}」的截图 ${index + 1}`} checked={selection.selected.some(candidate => candidate.attachmentId === ref.attachmentId)} disabled={selection.disabled} onChange={() => { selection.onToggle(ref) }} />用于「{selection.name}」</label>}</div>)}</div></Modal>
+}
+
+export function SourceLink({ p, refs, name, availableRefs, onChange, disabled }: { p: AssetPanelProps; refs: readonly AssetAttachmentRef[]; name: string; availableRefs?: readonly AssetAttachmentRef[] | undefined; onChange?: ((refs: readonly AssetAttachmentRef[]) => void) | undefined; disabled?: boolean | undefined }): ReactNode {
+  const [open, setOpen] = useState(false)
+  const [selecting, setSelecting] = useState(false)
+  const unique = uniqueSources(refs)
+  const candidates = uniqueSources(availableRefs === undefined || availableRefs.length === 0 ? refs : availableRefs)
+  const editing = onChange !== undefined && (selecting || unique.length === 0)
+  if (candidates.length === 0) return null
+  const selection = onChange === undefined ? undefined : {
+    name,
+    selected: unique,
+    disabled,
+    onToggle: (ref: AssetAttachmentRef) => {
+      const next = unique.some(candidate => candidate.attachmentId === ref.attachmentId) ? unique.filter(candidate => candidate.attachmentId !== ref.attachmentId) : [...unique, ref]
+      onChange(candidates.filter(candidate => next.some(selected => selected.attachmentId === candidate.attachmentId)))
+    },
+  }
+  return <><button type="button" className={css.sourceLink} disabled={disabled} aria-label={`查看${name}的来源截图`} onClick={() => { setSelecting(false); setOpen(true) }}>{unique.length === 0 ? '关联截图' : `查看截图${unique.length > 1 ? `（${unique.length}）` : ''}`}</button>{open && <SourceDialog p={p} refs={editing ? candidates : unique} title={`${name} · 来源截图`} selection={editing ? selection : undefined} editing={editing} onToggleEditing={onChange === undefined ? undefined : () => { setSelecting(value => !value) }} onClose={() => { setSelecting(false); setOpen(false) }} />}</>
 }
 
 export function SourceGallery({ p, refs, collapsible = false }: { p: AssetPanelProps; refs: readonly AssetAttachmentRef[]; collapsible?: boolean }): ReactNode {
