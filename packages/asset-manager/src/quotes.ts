@@ -38,15 +38,21 @@ function marketZone(exchange: string | undefined): string {
   return 'Asia/Shanghai'
 }
 
-function eastmoneyInstrument(instrument: Instrument): { secid: string; code: string; market: number; currency: string } {
+function instrumentIdentity(instrument: Instrument): { key: string; code: string; exchange: string } {
   const key = instrument.key.trim().toUpperCase()
-  const exchange = instrument.exchange?.toUpperCase() ?? ''
-  if (['HK', 'HKEX', 'HKG'].includes(exchange) || key.endsWith('.HK')) return { secid: `116.${key.split('.')[0]!.padStart(5, '0')}`, code: key.split('.')[0]!.padStart(5, '0'), market: 116, currency: 'HKD' }
-  if (['SH', 'SSE'].includes(exchange) || key.endsWith('.SS') || key.endsWith('.SH')) return { secid: `1.${key.split('.')[0]}`, code: key.split('.')[0]!, market: 1, currency: 'CNY' }
-  if (['SZ', 'SZSE'].includes(exchange) || key.endsWith('.SZ')) return { secid: `0.${key.split('.')[0]}`, code: key.split('.')[0]!, market: 0, currency: 'CNY' }
-  if (['US', 'NASDAQ'].includes(exchange)) return { secid: `105.${key.split('.')[0]}`, code: key.split('.')[0]!, market: 105, currency: 'USD' }
-  if (exchange === 'NYSE') return { secid: `106.${key.split('.')[0]}`, code: key.split('.')[0]!, market: 106, currency: 'USD' }
-  if (exchange === 'AMEX') return { secid: `107.${key.split('.')[0]}`, code: key.split('.')[0]!, market: 107, currency: 'USD' }
+  const code = key.split(':').at(-1)!.split('.')[0]!
+  if (code === '') throw new Error('证券代码不完整，无法查询')
+  return { key, code, exchange: instrument.exchange?.toUpperCase() || key.split(':')[0]! }
+}
+
+function eastmoneyInstrument(instrument: Instrument): { secid: string; code: string; market: number; currency: string } {
+  const { key, code, exchange } = instrumentIdentity(instrument)
+  if (['HK', 'HKEX', 'HKG'].includes(exchange) || key.endsWith('.HK')) return { secid: `116.${code.padStart(5, '0')}`, code: code.padStart(5, '0'), market: 116, currency: 'HKD' }
+  if (['SH', 'SHSE', 'SSE'].includes(exchange) || key.endsWith('.SS') || key.endsWith('.SH')) return { secid: `1.${code}`, code, market: 1, currency: 'CNY' }
+  if (['SZ', 'SZSE'].includes(exchange) || key.endsWith('.SZ')) return { secid: `0.${code}`, code, market: 0, currency: 'CNY' }
+  if (['US', 'NASDAQ'].includes(exchange)) return { secid: `105.${code}`, code, market: 105, currency: 'USD' }
+  if (exchange === 'NYSE') return { secid: `106.${code}`, code, market: 106, currency: 'USD' }
+  if (exchange === 'AMEX') return { secid: `107.${code}`, code, market: 107, currency: 'USD' }
   throw new Error('请补充交易所，以便通过东方财富查询该证券')
 }
 
@@ -243,8 +249,11 @@ export class AssetQuotes {
   }
 
   private async yahooQuote(instrument: Instrument): Promise<AssetQuote> {
-    const key = instrument.key.trim().toUpperCase()
-    const symbol = key.endsWith('.SH') ? `${key.slice(0, -3)}.SS` : key
+    const { key, code, exchange } = instrumentIdentity(instrument)
+    const symbol = ['HK', 'HKEX', 'HKG'].includes(exchange) || key.endsWith('.HK') ? `${code.replace(/^0+/, '').padStart(4, '0')}.HK`
+      : ['SH', 'SHSE', 'SSE'].includes(exchange) || key.endsWith('.SS') || key.endsWith('.SH') ? `${code}.SS`
+        : ['SZ', 'SZSE'].includes(exchange) || key.endsWith('.SZ') ? `${code}.SZ`
+          : ['US', 'NASDAQ', 'NYSE', 'AMEX'].includes(exchange) ? code : key
     const url = new URL(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}`)
     url.searchParams.set('interval', '1d')
     url.searchParams.set('range', '5d')

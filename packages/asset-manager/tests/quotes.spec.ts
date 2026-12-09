@@ -7,6 +7,7 @@ import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import { AssetService } from '../src/service.ts'
 import { quoteRefreshDue } from '../src/quotes.ts'
 import { assetDraftSummary, assetDraftWarnings } from '../src/analysis.ts'
+import { applyDraftValuation, draftAccountReconciled } from '../src/draft-valuation.ts'
 import type { AssetAccountDraft, AssetDraftInput, AssetOutcome } from '../src/types.ts'
 
 const roots: string[] = []
@@ -18,6 +19,15 @@ function input(accounts: AssetDraftInput['accounts']): AssetDraftInput { return 
 function broker(name = '富途·保证金', quantity = 164): AssetAccountDraft {
   return { key: name, name, institution: '富途证券（香港）', totalValue: quantity * 373 + 1000, valuationCurrency: 'HKD', cash: 1000, positions: [{ key: `tencent-${name}`, name: '腾讯控股', instrumentKey: '0700.HK', exchange: 'HKEX', quantity, valuationMode: 'market', value: quantity * 373, currency: 'HKD', assetClass: 'equity' }] }
 }
+function prefixedBroker(): AssetAccountDraft {
+  const account = broker('prefixed')
+  const tencent = account.positions![0]!
+  return { ...account, totalValue: 63258.4, positions: [
+    { ...tencent, instrumentKey: 'HKEX:00700' },
+    { ...tencent, key: 'meituan', name: '美团-W', instrumentKey: 'HKEX:03690', quantity: 16, value: 1086.4 },
+  ] }
+}
+
 const bank = { key: 'bank', name: '人民币理财', institution: '招商银行', totalValue: 100000, valuationCurrency: 'CNY', assetClass: 'fixed-income' as const }
 const fx = { key: 'fx', name: '美元现金', institution: '中国银行', totalValue: 1000, valuationCurrency: 'USD' }
 
@@ -142,6 +152,24 @@ describe('asset quotes and current valuation', () => {
     expect(urls.some(url => url.hostname === 'www.alphavantage.co')).toBe(false)
   })
 
+  it('normalizes HKEX-prefixed symbols for Eastmoney', async () => {
+    const { assets, urls } = await fixture({ accounts: [prefixedBroker(), bank] })
+    const result = unwrap(await assets.refreshValuation())
+    expect(result.positions[0]).toMatchObject({ instrumentKey: 'HKEX:00700', price: 380, source: '东方财富 · 日K' })
+    expect(urls.filter(url => url.hostname === 'push2his.eastmoney.com').map(url => url.searchParams.get('secid'))).toEqual(['116.00700', '116.03690'])
+  })
+
+  it('normalizes HKEX-prefixed symbols for the Yahoo fallback', async () => {
+    const { assets, urls } = await fixture({ accounts: [prefixedBroker(), bank], fetcher: async url => {
+      if (url.hostname === 'push2his.eastmoney.com') return Response.json({ data: null })
+      if (url.hostname === 'query1.finance.yahoo.com') return Response.json(yahooPayload(decodeURIComponent(url.pathname.split('/').at(-1)!), 380, Date.parse('2026-11-18T09:00:00.000Z') / 1000))
+      return successFetch(url)
+    } })
+    const result = unwrap(await assets.refreshValuation())
+    expect(urls.filter(url => url.hostname === 'query1.finance.yahoo.com').map(url => decodeURIComponent(url.pathname))).toEqual(['/v8/finance/chart/0700.HK', '/v8/finance/chart/3690.HK'])
+    expect(result.positions[0]).toMatchObject({ instrumentKey: 'HKEX:00700', price: 370, source: 'Yahoo Finance · chart' })
+  })
+
   it('uses Yahoo when Eastmoney is unavailable without using an intraday price', async () => {
     const { assets, urls } = await fixture({ fetcher: async url => {
       if (url.hostname === 'push2his.eastmoney.com') return Response.json({ data: null })
@@ -213,6 +241,19 @@ describe('asset quotes and current valuation', () => {
     expect(assets.state.drafts[0]?.accounts[0]?.positions?.[0]?.valueInBase).toBe(85)
     unwrap(await assets.updateDraftAccount({ id: draft.id, key: 'inherited', patch: { valuationCurrency: 'CNY' } }))
     expect(assets.state.drafts[0]?.accounts[0]?.positions?.[0]).toMatchObject({ value: 100, valueInBase: 100, fxConversion: undefined })
+  })
+
+  it('ignores subtotal positions during reconciliation and valuation', () => {
+    const original = broker()
+    const subtotal = { ...original.positions![0]!, key: 'subtotal-summary', name: '账户小计' }
+    const account = { ...original, positions: [...original.positions!, subtotal] }
+    expect(draftAccountReconciled(account)).toBe(true)
+    const [valued] = applyDraftValuation([account], {}, { 'HKD/CNY': { pair: 'HKD/CNY', base: 'HKD', quote: 'CNY', rate: 0.85, asOf: '2026-11-17', fetchedAt: '2026-11-18T08:00:00.000Z', source: 'test-fx' } })
+    expect(valued?.totalValue).toBe(62172)
+    expect(valued?.valueInBase).toBe(52846.2)
+    const preservedSubtotal = valued?.positions?.find(position => position.key === 'subtotal-summary')
+    expect(preservedSubtotal?.value).toBe(61172)
+    expect(preservedSubtotal?.valueInBase).toBeUndefined()
   })
 
   it('reprices reconciled accounts from stock quotes and preserves manual prices on refresh', async () => {

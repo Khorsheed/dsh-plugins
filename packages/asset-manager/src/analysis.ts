@@ -21,7 +21,7 @@ export function assetDraftWarnings(draft: AssetImportDraft) {
     if (account.needsReview === true) warnings.push({ key: `account:${account.key}:amount`, kind: 'amount', label: `${account.name}的金额`, resolved: draft.resolved.includes(`account:${account.key}:amount`) })
     if (account.unitUnknown === true) warnings.push({ key: `account:${account.key}:unit`, kind: 'unit', label: `${account.name}的币种或折算口径`, resolved: draft.resolved.includes(`account:${account.key}:unit`) })
     for (const position of account.positions ?? []) {
-      if (position.includedInTotal === false) continue
+      if (isSummaryPosition(position) || position.includedInTotal === false) continue
       const instrumentKey = position.instrumentKey ?? position.code
       const marketValued = position.valuationMode === 'market' && instrumentKey !== undefined && instrumentKey.trim() !== '' && position.quantity !== undefined && Number.isFinite(position.quantity) && position.quantity >= 0
       if (!marketValued && position.value === undefined && position.valueInBase === undefined) {
@@ -58,8 +58,12 @@ export function assetDraftSummary(accounts: readonly AssetAccountDraft[]) {
   return { totalValue, unconvertedAccounts }
 }
 
+export function isSummaryPosition(position: NonNullable<AssetAccountDraft['positions']>[number]): boolean {
+  return position.key.endsWith('-summary')
+}
+
 export function assetIncludedPositions(account: AssetAccountDraft): readonly NonNullable<AssetAccountDraft['positions']>[number][] {
-  return (account.positions ?? []).filter(position => position.includedInTotal !== false)
+  return (account.positions ?? []).filter(position => !isSummaryPosition(position) && position.includedInTotal !== false)
 }
 
 export function assetPositionNativeValue(position: NonNullable<AssetSnapshotAccount['positions']>[number], accountCurrency: string): number | undefined {
@@ -68,7 +72,7 @@ export function assetPositionNativeValue(position: NonNullable<AssetSnapshotAcco
 }
 
 export function assetPositionBaseValue(position: NonNullable<AssetSnapshotAccount['positions']>[number]): number | undefined {
-  if (position.includedInTotal === false) return undefined
+  if (isSummaryPosition(position) || position.includedInTotal === false) return undefined
   if (position.valueInBase !== undefined) return position.valueInBase
   if (position.currency !== undefined && position.currency !== 'CNY') return undefined
   return position.marketValue ?? position.value
@@ -100,7 +104,7 @@ function marketNativeValue(state: AssetState, position: NonNullable<AssetSnapsho
 function withCurrentFx(state: AssetState, current: Omit<AssetAccountView, 'account'>): Omit<AssetAccountView, 'account'> {
   const account = current.latest
   const positions = (account.positions ?? []).map(position => {
-    if (position.includedInTotal === false) return position
+    if (isSummaryPosition(position) || position.includedInTotal === false) return position
     const currency = position.currency ?? account.valuationCurrency
     const native = marketNativeValue(state, position, currency)
     const conversion = cachedConversion(state, native ?? position.value, native === undefined ? position.valueInBase : undefined, currency)

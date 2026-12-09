@@ -221,6 +221,54 @@ describe('single-table draft review', () => {
     expect(screen.queryByRole('combobox', { name: '人民币账户的账户归属' })).toBeNull()
   })
 
+  it('distinguishes a screenshot account total from mixed-currency position conversions', async () => {
+    const { p, draft } = fixture()
+    draft().accounts.push({
+      key: 'boc', name: '多币种账户', institution: '中国银行', totalValue: 1533.13, sourceTotalValue: 1533.13, valuationCurrency: 'CNY', valueInBase: 1533.13, assetClass: 'fixed-income', needsReview: true,
+      positions: [
+        { key: 'usd', name: '美元理财', value: 100, valueInBase: 667.35, currency: 'USD', assetClass: 'fixed-income', fxConversion: { pair: 'USD/CNY', rate: 6.6735, asOf: '2026-12-08', source: '手动校正' } },
+        { key: 'gbp', name: '英镑理财', value: 100, currency: 'GBP', assetClass: 'fixed-income' },
+      ],
+    })
+    render(<DraftView p={p} draftId="draft-1" />)
+    expect(await screen.findByText(/持仓按当前汇率合计约 ¥1,532.93，与截图总额相差 ¥0.20/)).toBeDefined()
+    const row = screen.getByText('多币种账户').closest('[role="row"]')!
+    expect(within(row).getByText('截图人民币总额')).toBeDefined()
+    expect(within(row).getByText('总额与持仓待核对')).toBeDefined()
+    expect(within(row).getByText('账户总额（CNY）')).toBeDefined()
+    expect(within(row).getByRole('textbox', { name: '多币种账户的账户总额' })).toBeDefined()
+    expect(within(row).getByText('持仓用于分类，不与账户总额重复相加。')).toBeDefined()
+    expect(screen.getByRole('columnheader', { name: '金额' })).toBeDefined()
+    expect(screen.queryByRole('columnheader', { name: '原币金额' })).toBeNull()
+    expect(draft().accounts.find(account => account.key === 'boc')).toMatchObject({ totalValue: 1533.13, sourceTotalValue: 1533.13 })
+  })
+
+  it('keeps subtotal positions out of included assets while retaining their source evidence', async () => {
+    const { p, draft } = fixture()
+    draft().accounts.push({ key: 'overview', name: '账户总览', institution: '招商银行', totalValue: 600, valuationCurrency: 'CNY', assetClass: 'cash', positions: [
+      { key: 'direct-summary', name: '直接可用', value: 600, currency: 'CNY', assetClass: 'cash' },
+      { key: 'deposit', name: '活期存款', value: 600, currency: 'CNY', assetClass: 'cash' },
+    ] })
+    render(<DraftView p={p} draftId="draft-1" />)
+    expect(await screen.findByText('账户总览')).toBeDefined()
+    expect(screen.queryByText('直接可用')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /^未纳入/ }))
+    const row = screen.getByText('直接可用').closest('[role="row"]')!
+    expect(within(row).getByText('汇总项仅用于对账')).toBeDefined()
+    expect((within(row).getByRole('checkbox', { name: '直接可用为汇总项，不纳入' }) as HTMLInputElement).disabled).toBe(true)
+    expect(within(row).queryByRole('button', { name: '编辑直接可用' })).toBeNull()
+    expect(within(row).getByText('不纳入')).toBeDefined()
+  })
+
+  it('keeps temporary quote failures informative without exposing a misleading diagnosis', async () => {
+    const { p, draft } = fixture()
+    const refresh = p.refreshDraftValuation
+    Object.assign(p, { refreshDraftValuation: () => { refresh(); return outcomeAnswer({ draft: draft(), errors: ['HKEX:00700：暂时不可用'], refreshedAt: '2026-12-08T01:00:00.000Z' }) } })
+    render(<DraftView p={p} draftId="draft-1" />)
+    expect(await screen.findByText('部分行情或汇率暂时未获取，已保留截图金额。可重新查询，或在对应行手动校正。')).toBeDefined()
+    expect(screen.queryByText(/HKEX:00700：暂时不可用/)).toBeNull()
+  })
+
   it('distinguishes a missing FX conversion from a missing CNY amount', () => {
     const account = { key: 'a', name: '账户', institution: '银行', totalValue: 100, valuationCurrency: 'USD', assetClass: 'cash' } as const
     expect(rowIssue({ key: 'usd', account })).toBe('fx')
