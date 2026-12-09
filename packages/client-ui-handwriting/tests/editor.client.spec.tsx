@@ -84,6 +84,77 @@ describe('HandwritingEditor', () => {
     expect(screen.getByRole('button', { name: '荧光笔', pressed: true })).toBeTruthy()
   })
 
+  it('switches the toolbar and the next contact together on double tap', () => {
+    const line = { id: 'existing', tool: 'pen' as const, color: '#252a33', size: 3, points: [
+      { x: 15, y: 20, pressure: 0.7 }, { x: 25, y: 20, pressure: 0.7 },
+    ] }
+    render(<Harness initial={createHandwritingDocument({ strokes: [line] })} />)
+    const svg = screen.getByRole('img', { name: '手写区域' })
+    vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 960, 600))
+    Object.defineProperty(svg, 'setPointerCapture', { value: () => undefined })
+    const contact = { pointerType: 'pen', pointerId: 1, button: 0, clientX: 20, clientY: 20 }
+
+    act(() => {
+      doubleTap()
+      expect(screen.getByRole('button', { name: '橡皮', pressed: true })).toBeTruthy()
+      fireEvent.pointerDown(svg, contact)
+      fireEvent.pointerUp(svg, contact)
+    })
+    expect(svg.querySelectorAll('path')).toHaveLength(0)
+    expect(screen.getByRole('button', { name: '橡皮', pressed: true })).toBeTruthy()
+    act(() => {
+      doubleTap()
+      expect(screen.getByRole('button', { name: '钢笔', pressed: true })).toBeTruthy()
+      fireEvent.pointerDown(svg, contact)
+      fireEvent.pointerUp(svg, contact)
+    })
+    expect(svg.querySelectorAll('path')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: '钢笔', pressed: true })).toBeTruthy()
+  })
+
+  it.each(['pointerMove', 'pointerUp'] as const)('erases a fast sweep between samples on %s', input => {
+    const line = { id: 'target', tool: 'pen' as const, color: '#252a33', size: 3, points: [
+      { x: 50, y: 20, pressure: 0.7 }, { x: 50, y: 80, pressure: 0.7 },
+    ] }
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { frames.push(callback); return frames.length })
+    vi.stubGlobal('cancelAnimationFrame', vi.fn())
+    render(<Harness initial={createHandwritingDocument({ strokes: [line] })} />)
+    fireEvent.click(screen.getByRole('button', { name: '橡皮' }))
+    const svg = screen.getByRole('img', { name: '手写区域' })
+    vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 960, 600))
+    Object.defineProperty(svg, 'setPointerCapture', { value: () => undefined })
+    const start = { pointerType: 'pen', pointerId: 1, button: 0, clientX: 8, clientY: 50 }
+    const end = { ...start, clientX: 92 }
+
+    fireEvent.pointerDown(svg, start)
+    expect(svg.querySelectorAll('path')).toHaveLength(1)
+    fireEvent[input](svg, end)
+    if (input === 'pointerMove') act(() => { frames.splice(0).forEach(frame => frame(0)) })
+    expect(svg.querySelectorAll('path')).toHaveLength(0)
+    if (input === 'pointerMove') fireEvent.pointerUp(svg, end)
+    fireEvent.click(screen.getByRole('button', { name: '撤销' }))
+    expect(svg.querySelectorAll('path')).toHaveLength(1)
+  })
+
+  it('handles successive double taps while another mounted editor is read-only', () => {
+    render(<Harness />)
+    const preview = render(<HandwritingEditor document={createHandwritingDocument()} onChange={vi.fn()} readOnly />)
+    fireEvent.pointerDown(within(preview.container).getByRole('img', { name: '手写区域' }))
+    const writes = vi.spyOn(Storage.prototype, 'setItem')
+    try {
+      act(() => {
+        doubleTap()
+        expect(loadHandwritingPreferences().tool).toBe('eraser')
+        doubleTap()
+        expect(loadHandwritingPreferences().tool).toBe('pen')
+      })
+      expect(writes).toHaveBeenCalledTimes(2)
+    } finally {
+      writes.mockRestore()
+    }
+  })
+
   it('handles one double tap across mounted editors and cleans up the active editor', () => {
     const first = render(<Harness />)
     const second = render(<Harness />)
