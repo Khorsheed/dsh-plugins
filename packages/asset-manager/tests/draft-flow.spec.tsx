@@ -10,7 +10,11 @@ import type { AssetPanelProps } from '../src/client/contract.ts'
 import type { AssetDraftAccountPatch, AssetDraftPositionPatch, AssetImportDraft } from '../src/types.ts'
 import { rowIssue, type DraftRow } from '../src/client/draft-rows.ts'
 
-function expand(name: string): void {
+function expand(name: string, parent?: string): void {
+  if (parent !== undefined) {
+    const summary = document.querySelector(`summary[aria-label="${parent}的明细"]`)
+    if (summary?.parentElement instanceof HTMLDetailsElement && !summary.parentElement.open) fireEvent.click(summary)
+  }
   const button = screen.queryByRole('button', { name: `编辑${name}` })
   if (button !== null) fireEvent.click(button)
 }
@@ -121,11 +125,27 @@ describe('single-table draft review', () => {
     expect(await screen.findByRole('img', { name: '资产来源截图 1' })).toBeDefined()
   })
 
+  it('collapses child positions into account details without losing access', async () => {
+    const { p, draft } = fixture()
+    draft().accounts.push({ key: 'hsbc', name: 'HSBC 英国账户', institution: 'HSBC', totalValue: 102.2, valuationCurrency: 'GBP', valueInBase: 886.01, assetClass: 'cash', positions: [{ key: 'premier', name: 'PREMIER BANK（尾号5823）', value: 102.2, currency: 'GBP', valueInBase: 886.01, assetClass: 'cash' }] })
+    render(<DraftView p={p} draftId="draft-1" />)
+    expect(await screen.findByText('HSBC 英国账户')).toBeDefined()
+    const details = document.querySelector('summary[aria-label="HSBC 英国账户的明细"]')!.parentElement as HTMLDetailsElement
+    expect(details.open).toBe(false)
+    expand('PREMIER BANK（尾号5823）', 'HSBC 英国账户')
+    expect(details.open).toBe(true)
+    const row = screen.getByText('PREMIER BANK（尾号5823）').closest('[role="row"]')!
+    expect(row.className).toContain('reviewChildRow')
+    expect(within(row).getByText('GBP 102.20')).toBeDefined()
+    expect(draft().accounts.find(account => account.key === 'hsbc')?.totalValue).toBe(102.2)
+  })
+
   it('uses position-specific sources and saves checkbox changes without changing valuation', async () => {
     const { p, draft } = fixture()
     render(<DraftView p={p} draftId="draft-1" />)
     expect(await within(await screen.findByRole('region', { name: '预计入账合计' })).findByText('¥58,853.58')).toBeDefined()
     const baseValue = draft().accounts.find(account => account.key === 'broker')?.positions?.[0]?.valueInBase
+    expand('腾讯控股', '证券账户')
     fireEvent.click(screen.getByRole('button', { name: '查看腾讯控股的来源截图' }))
     expect(await screen.findByRole('img', { name: '资产来源截图 1' })).toBeDefined()
     expect(screen.getAllByRole('img')).toHaveLength(1)
@@ -167,7 +187,7 @@ describe('single-table draft review', () => {
     const { p } = fixture()
     render(<DraftView p={p} draftId="draft-1" />)
     expect(await within(await screen.findByRole('region', { name: '预计入账合计' })).findByText('¥58,853.58')).toBeDefined()
-    expand('腾讯控股')
+    expand('腾讯控股', '证券账户')
     expand('人民币账户')
     expand('英镑账户')
     const price = screen.getByRole('textbox', { name: '腾讯控股的股价' })
@@ -213,7 +233,7 @@ describe('single-table draft review', () => {
     render(<DraftView p={p} draftId="draft-1" />)
     expect(await within(await screen.findByRole('region', { name: '预计入账合计' })).findByText('¥59,719.16')).toBeDefined()
     expect(screen.queryByRole('textbox', { name: '英镑理财的原币金额' })).toBeNull()
-    expand('英镑理财')
+    expand('英镑理财', '英镑理财账户')
     expect(screen.getByRole('textbox', { name: '英镑理财的原币金额' })).toBeDefined()
     expect(screen.queryByRole('textbox', { name: '英镑理财的股价' })).toBeNull()
     expect(screen.queryByRole('textbox', { name: '英镑理财的证券代码' })).toBeNull()
@@ -246,7 +266,7 @@ describe('single-table draft review', () => {
     expect(await screen.findByText(/行情与汇率已更新/)).toBeDefined()
     expect(screen.queryByRole('textbox', { name: '腾讯控股的股价' })).toBeNull()
     expect(screen.queryByRole('combobox', { name: '英镑账户的持有机构' })).toBeNull()
-    expand('腾讯控股')
+    expand('腾讯控股', '证券账户')
     expand('英镑账户')
     expect(screen.getByRole('textbox', { name: '腾讯控股的股价' })).toBeDefined()
     expect(screen.getByRole('combobox', { name: '英镑账户的持有机构' })).toBeDefined()
@@ -262,7 +282,7 @@ describe('single-table draft review', () => {
     const firstAssetRow = screen.getAllByRole('row')[1]!
     expect(firstAssetRow.textContent).toContain('英镑账户')
     expect(firstAssetRow.textContent).toContain('机构待补')
-    expand('腾讯控股')
+    expand('腾讯控股', '证券账户')
     expect(screen.getByText('同账户机构')).toBeDefined()
     expect(screen.queryByRole('combobox', { name: '腾讯控股的持有机构' })).toBeNull()
     fireEvent.click(input)
@@ -280,6 +300,7 @@ describe('single-table draft review', () => {
     expect(await screen.findByText(/行情与汇率已更新/)).toBeDefined()
     expect(screen.getByRole('button', { name: '待确认 0' })).toBeDefined()
     expect(screen.queryByText('分类待确认')).toBeNull()
+    expand('腾讯控股', '证券账户')
     const row = screen.getByText('腾讯控股').closest('[role="row"]')!
     expect(within(row).getByText('已纳入')).toBeDefined()
   })

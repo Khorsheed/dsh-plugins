@@ -17,6 +17,20 @@ export function draftRows(accounts: readonly AssetAccountDraft[]): DraftRow[] {
   ])
 }
 
+export interface DraftAccountGroup {
+  readonly account: DraftRow
+  readonly positions: DraftRow[]
+}
+
+export function draftAccountGroups(rows: readonly DraftRow[]): DraftAccountGroup[] {
+  const groups: DraftAccountGroup[] = []
+  for (const row of rows) {
+    if (row.position === undefined) groups.push({ account: row, positions: [] })
+    else groups.at(-1)?.positions.push(row)
+  }
+  return groups
+}
+
 export function rowIncluded(row: DraftRow): boolean {
   return row.account.entryKind !== 'summary' && row.account.includedInTotal !== false && (row.position === undefined || !isSummaryPosition(row.position) && row.position.includedInTotal !== false)
 }
