@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
 import { zh } from '../src/client/locales.ts'
-import { loadQuizDraft, saveQuizDraft } from '../src/client/quiz-drafts.ts'
+import { loadLegacyQuizDraft as loadQuizDraft, saveLegacyQuizDraft as saveQuizDraft } from '../src/client/quiz-drafts.ts'
 import { QuizView } from '../src/client/views/quiz.tsx'
 import { QuizTab } from '../src/client/views/station-quiz.tsx'
 import type { ViewProps } from '../src/client/ui.tsx'
@@ -495,7 +495,7 @@ describe('QuizView handwriting answers', () => {
         act(() => { vi.advanceTimersByTime(150) })
         expect(draftWrites()).toHaveLength(0)
       }
-      expect(useStore).toHaveBeenCalledTimes(1)
+      expect(useStore).not.toHaveBeenCalled()
       fireEvent.pointerDown(svg, { button: 0, pointerId: 9, pointerType: 'pen', clientX: 30, clientY: 40 })
       act(() => { vi.advanceTimersByTime(600) })
       expect(draftWrites()).toHaveLength(0)
@@ -900,6 +900,32 @@ describe('QuizView handwriting answers', () => {
     const svg = within(reopened).getByRole('img', { name: '手写区域' }) as SVGSVGElement
     expect(svg.querySelectorAll('path')).toHaveLength(1)
     expect(second.saveSittingAnswer).not.toHaveBeenCalled()
+  })
+
+  it('keeps ink editable and reports a failed local save until the next write succeeds', async () => {
+    vi.useFakeTimers()
+    const write = vi.spyOn(Storage.prototype, 'setItem')
+    try {
+      const { saveSittingAnswer } = mount([QUESTIONS[1]!])
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      const card = within(document.querySelector('[data-question="q2"]')!)
+      fireEvent.click(card.getByRole('button', { name: '手写' }))
+      const svg = card.getByRole('img', { name: '手写区域' }) as SVGSVGElement
+      draw(svg)
+      write.mockImplementationOnce(() => { throw new DOMException('full', 'QuotaExceededError') })
+      await act(async () => { await vi.advanceTimersByTimeAsync(300) })
+      expect(card.getByRole('status').textContent).toContain('未能在本机暂存')
+      expect(svg.querySelectorAll('path')).toHaveLength(1)
+
+      draw(svg)
+      await act(async () => { await vi.advanceTimersByTimeAsync(300) })
+      expect(card.getByRole('status').textContent).toContain('草稿自动暂存在此设备')
+      expect(loadQuizDraft('quiz-1')?.handwritings?.q2?.strokes).toHaveLength(2)
+      expect(saveSittingAnswer).not.toHaveBeenCalled()
+    } finally {
+      write.mockRestore()
+      vi.useRealTimers()
+    }
   })
 
   it('refreshes a submitted answer and its review from another client', async () => {

@@ -17,15 +17,15 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { PanelHeader } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import { HandwritingEditor } from '@khorsheed/dsh-client-ui-handwriting/src/client/HandwritingEditor.tsx'
 import { createHandwritingDocument, normalizeHandwritingDocument, type HandwritingDocument } from '@khorsheed/dsh-client-ui-handwriting/src/model.ts'
-import { LEITNER_INTERVAL_DAYS, type LibraryAnswerReview, type LibraryAssessResult, type LibraryCard, type LibraryCardQuery, type LibraryQuizQuestion, type LibraryReviewRating, type LibrarySittingAnswer, type LibraryVerdict } from '../../types.ts'
+import { LEITNER_INTERVAL_DAYS, type LibraryAssessResult, type LibraryAssessment, type LibraryAttempt, type LibraryCard, type LibraryCardQuery, type LibraryQuizQuestion, type LibraryReviewRating, type LibrarySitting, type LibrarySittingAnswer, type LibraryVerdict } from '../../types.ts'
 import { choiceIndex, judgeFill } from '../judge.ts'
 import { profileOf, type LibraryProfile } from '../../profiles.ts'
-import { clearQuizDraft, hasHandwritingContent, loadQuizDraft, saveQuizDraft } from '../quiz-drafts.ts'
+import { hasHandwritingContent, openQuizDraft, type QuizDraftAnswer, type QuizDraftStore } from '../quiz-drafts.ts'
 import { useSittingSync } from '../sitting-sync.ts'
 import { HandwritingPreview, handwritingImage, handwritingPaperImage } from '../handwriting.tsx'
 import { IconMicrophone, useVoiceSnapshot, VoiceInput, VoiceInputBar, type VoiceErrorKind } from '@khorsheed/dsh-client-ui-voice-input/src/index.ts'
 import { MathText, splitBareMath, splitMath, Tex } from '../math.tsx'
-import { Highlight, outcome, StateLine, useLoad, value, type ViewProps } from '../ui.tsx'
+import { Highlight, outcome, StateLine, useLoad, value, type Loaded, type ViewProps } from '../ui.tsx'
 import { IconCheckOutlineMedium } from '../icons.tsx'
 import { IconChatOutlineMedium, IconFlagOutlineMedium } from '../icons-local.tsx'
 import { BUSY_MS, holdInteraction, markInteraction } from '@khorsheed/dsh-client-ui-agent-nav/src/client/follow.ts'
@@ -38,23 +38,7 @@ const HANDWRITING_SAVE_DELAY_MS = 300
 const EMPTY_HANDWRITING = createHandwritingDocument()
 
 /** One question's state in the sitting. */
-interface Answered {
-  readonly given: string
-  /** Judged here: true / false; open questions stay undefined until reviewed. */
-  readonly pass?: boolean
-  readonly void?: boolean
-  readonly handwriting?: HandwritingDocument
-  readonly revision?: number
-  readonly review?: LibraryAnswerReview
-  /** A fill the judge called wrong that the learner overruled (「我答对了」). */
-  readonly overruled?: boolean
-  /**
-   * A subject fill the judge could not match: never marked wrong here (the
-   * key or the notation may be off) — the coach decides at 交卷, told the key
-   * may be wrong. Spelling fills stay strict: the spelling is the point.
-   */
-  readonly unsure?: boolean
-}
+type Answered = QuizDraftAnswer
 
 interface SittingDraft {
   readonly answers: Readonly<Record<string, Answered>>
@@ -103,9 +87,13 @@ function judgeFillAnswer(profile: LibraryProfile, given: string, key: string): A
   return profile.fill === 'spelling' ? { given, pass: false } : { given, unsure: true }
 }
 
-/** The quiz screen: the whole paper on one scroll — every question numbered, judged on the spot, 交卷 once all are answered. The sitting persists on the host with a local draft cache (quiz-drafts) — leaving the paper never loses an answer. */
-export function QuizView({ p, projectId, resourceId, quizId, redoFrom }: ViewProps & { projectId: string; resourceId: string | undefined; quizId: string; redoFrom?: string | undefined }): ReactNode {
+type QuizViewProps = ViewProps & { projectId: string; resourceId: string | undefined; quizId: string; redoFrom?: string | undefined }
+
+/** Restore on-device edits before making questions editable or opening a settled result. */
+export function QuizView(props: QuizViewProps): ReactNode {
+  const { p, projectId, resourceId, quizId } = props
   const { t, actions, useStore } = p
+  const local = useLoad(() => openQuizDraft(quizId), [quizId])
   const rev = useStore(s => s.rev)
   const loaded = useLoad(async () => {
     const result = await outcome(p.getAssessment(projectId, quizId))
@@ -117,7 +105,24 @@ export function QuizView({ p, projectId, resourceId, quizId, redoFrom }: ViewPro
     ])
     return { assessment: result.assessment, attempts: history.attempts, passRatio: path?.roadmap?.passRatio ?? 0.8, sitting: sitting.sitting }
   }, [projectId, resourceId, quizId, rev])
-  const [initialDraft] = useState(() => loadQuizDraft(quizId))
+  if (local.data === undefined) return <>
+    <PanelHeader title={t('node.quiz')} onBack={() => { actions.pop() }} backLabel={t('action.back')} moreLabel={t('action.more')} />
+    <div className={css.body}><StateLine loaded={local} t={t} /></div>
+  </>
+  return <QuizPaper {...props} storage={local.data} loaded={loaded} />
+}
+
+function QuizPaper({ p, projectId, resourceId, quizId, redoFrom, storage, loaded }: QuizViewProps & {
+  storage: QuizDraftStore
+  loaded: Loaded<{
+    assessment: LibraryAssessment
+    attempts: readonly LibraryAttempt[]
+    passRatio: number
+    sitting: LibrarySitting | undefined
+  }>
+}): ReactNode {
+  const { t, actions } = p
+  const initialDraft = storage.initial
   const [draftState, setDraftState] = useState<SittingDraft>(() => ({
     answers: initialDraft?.answers ?? {},
     drafts: initialDraft?.drafts ?? {},
@@ -129,6 +134,11 @@ export function QuizView({ p, projectId, resourceId, quizId, redoFrom }: ViewPro
   const latestDraft = useRef(draftState)
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const unsavedDraft = useRef(false)
+  const dirtyQuestions = useRef(new Set<string>())
+  const localEdits = useRef<Set<string>>(undefined)
+  const pendingWrites = useRef(new Set<ReadonlySet<string>>())
+  const protectedDraft = useRef<SittingDraft>(undefined)
+  const [draftSaveFailed, setDraftSaveFailed] = useState(false)
   const activeStrokes = useRef(new Set<string>())
   const draftOpen = useRef(true)
 
@@ -140,20 +150,56 @@ export function QuizView({ p, projectId, resourceId, quizId, redoFrom }: ViewPro
     cancelDraftSave()
     if (!unsavedDraft.current) return
     unsavedDraft.current = false
-    saveQuizDraft(quizId, latestDraft.current)
-  }, [cancelDraftSave, quizId])
+    const changed = dirtyQuestions.current
+    const local = localEdits.current
+    dirtyQuestions.current = new Set()
+    localEdits.current = undefined
+    if (local !== undefined) pendingWrites.current.add(local)
+    void storage.save(latestDraft.current, changed).then(saved => {
+      if (local !== undefined) pendingWrites.current.delete(local)
+      if (!draftOpen.current) return
+      if (!saved) {
+        unsavedDraft.current = true
+        for (const id of changed) dirtyQuestions.current.add(id)
+        if (local !== undefined) {
+          localEdits.current ??= new Set()
+          for (const id of local) localEdits.current.add(id)
+        }
+        setDraftSaveFailed(true)
+      } else if (!unsavedDraft.current) {
+        setDraftSaveFailed(false)
+      }
+    })
+  }, [cancelDraftSave, storage])
+  const flushOnExit = useCallback((): void => {
+    if (!draftOpen.current) return
+    const current = latestDraft.current
+    if (protectedDraft.current !== current && (localEdits.current !== undefined || pendingWrites.current.size > 0)) {
+      const changed = new Set(localEdits.current)
+      for (const write of pendingWrites.current) for (const id of write) changed.add(id)
+      // WebKit can stop an IndexedDB transaction when the page unloads.
+      storage.protectOnExit(current, changed)
+      protectedDraft.current = current
+    }
+    flushDraft()
+  }, [flushDraft, storage])
   const scheduleDraftSave = useCallback((): void => {
     cancelDraftSave()
     if (unsavedDraft.current && activeStrokes.current.size === 0) {
       saveTimer.current = setTimeout(flushDraft, HANDWRITING_SAVE_DELAY_MS)
     }
   }, [cancelDraftSave, flushDraft])
-  const updateDraft = useCallback((patch: Partial<Omit<SittingDraft, 'at'>>, options?: { deferSave?: boolean; refresh?: boolean }): void => {
+  const updateDraft = useCallback((patch: Partial<Omit<SittingDraft, 'at'>>, changedQuestions: readonly string[], options?: { deferSave?: boolean; refresh?: boolean; fromHost?: boolean }): void => {
     if (!draftOpen.current) return
     const next = { ...latestDraft.current, ...patch, at: new Date().toISOString() }
     latestDraft.current = next
     if (options?.refresh !== false) setDraftState(next)
     unsavedDraft.current = true
+    for (const id of changedQuestions) dirtyQuestions.current.add(id)
+    if (options?.fromHost !== true) {
+      localEdits.current ??= new Set()
+      for (const id of changedQuestions) localEdits.current.add(id)
+    }
     if (options?.deferSave === true || activeStrokes.current.size > 0) scheduleDraftSave()
     else flushDraft()
   }, [flushDraft, scheduleDraftSave])
@@ -166,23 +212,25 @@ export function QuizView({ p, projectId, resourceId, quizId, redoFrom }: ViewPro
     if (!draftOpen.current) return
     draftOpen.current = false
     unsavedDraft.current = false
+    dirtyQuestions.current.clear()
+    localEdits.current = undefined
     cancelDraftSave()
-    clearQuizDraft(quizId)
-  }, [cancelDraftSave, quizId])
+    void storage.clear().catch(() => { /* A settled attempt still takes precedence over its older local draft. */ })
+  }, [cancelDraftSave, storage])
   useEffect(() => {
     draftOpen.current = true
     const onVisibilityChange = (): void => {
-      if (document.visibilityState === 'hidden') flushDraft()
+      if (document.visibilityState === 'hidden') flushOnExit()
     }
     document.addEventListener('visibilitychange', onVisibilityChange)
-    window.addEventListener('pagehide', flushDraft)
+    window.addEventListener('pagehide', flushOnExit)
     return () => {
-      flushDraft()
+      flushOnExit()
       draftOpen.current = false
       document.removeEventListener('visibilitychange', onVisibilityChange)
-      window.removeEventListener('pagehide', flushDraft)
+      window.removeEventListener('pagehide', flushOnExit)
     }
-  }, [flushDraft])
+  }, [flushOnExit])
 
   // Opening the handwriting editor can store a blank document for its mode and paper settings.
   const editing = useRef(new Set([
@@ -215,7 +263,11 @@ export function QuizView({ p, projectId, resourceId, quizId, redoFrom }: ViewPro
     const questions = new Map(quiz.questions.map(question => [question.id, question]))
     const current = latestDraft.current
     const next = { ...current.answers }
+    const changed: string[] = []
     for (const [id, answer] of submittedAnswers) {
+      const previous = current.answers[id]
+      if (answer.content.kind === 'handwriting' && previous?.handwriting !== undefined && previous.void !== true
+        && previous.revision === answer.revision && previous.review?.at === answer.review?.at) continue
       const entry = answeredFromSitting(answer, questions.get(id), profile)
       if (editing.current.has(id)) {
         if (answer.content.kind === 'text') {
@@ -236,8 +288,9 @@ export function QuizView({ p, projectId, resourceId, quizId, redoFrom }: ViewPro
         editing.current.delete(id)
       }
       next[id] = entry
+      changed.push(id)
     }
-    updateDraft({ answers: next }, { deferSave: unsavedDraft.current })
+    if (changed.length > 0) updateDraft({ answers: next }, changed, { deferSave: unsavedDraft.current, fromHost: true })
   }, [sitting?.updatedAt, quiz?.questions, profile.fill, updateDraft])
   const settledResult = useMemo<LibraryAssessResult | undefined>(() => {
     if (loaded.data === undefined || assessment === undefined || latestAttempt === undefined || latestAttempt.id === redoFrom) return undefined
@@ -324,12 +377,12 @@ export function QuizView({ p, projectId, resourceId, quizId, redoFrom }: ViewPro
 
   const record = (id: string, entry: Answered): void => {
     if (entry.handwriting !== undefined && entry.void === true) editing.current.add(id)
-    updateDraft({ answers: { ...latestDraft.current.answers, [id]: entry } })
+    updateDraft({ answers: { ...latestDraft.current.answers, [id]: entry } }, [id])
   }
 
   const recordDraft = (id: string, text: string): void => {
     handwritingSaves.current.delete(id)
-    updateDraft({ drafts: { ...latestDraft.current.drafts, [id]: text } })
+    updateDraft({ drafts: { ...latestDraft.current.drafts, [id]: text } }, [id])
   }
 
   const recordHandwriting = (id: string, document: HandwritingDocument): void => {
@@ -341,7 +394,7 @@ export function QuizView({ p, projectId, resourceId, quizId, redoFrom }: ViewPro
     // The editor paints each stroke. The paper only needs to refresh when the
     // question starts or stops counting as an unsubmitted, nonempty answer.
     const refresh = hasHandwritingContent(current.handwritings[id]) !== hasContent
-    updateDraft({ handwritings: { ...current.handwritings, [id]: document } }, { deferSave: true, refresh })
+    updateDraft({ handwritings: { ...current.handwritings, [id]: document } }, [id], { deferSave: true, refresh })
   }
 
   const submitText = async (question: LibraryQuizQuestion, entry: Answered): Promise<void> => {
@@ -450,7 +503,7 @@ export function QuizView({ p, projectId, resourceId, quizId, redoFrom }: ViewPro
     const nextDrafts = current?.handwriting === undefined ? { ...drafts, [id]: current?.given ?? '' } : drafts
     const nextHandwritings = current?.handwriting === undefined ? handwritings : { ...handwritings, [id]: current.handwriting }
     editing.current.add(id)
-    updateDraft({ answers: rest, drafts: nextDrafts, handwritings: nextHandwritings })
+    updateDraft({ answers: rest, drafts: nextDrafts, handwritings: nextHandwritings }, [id])
   }
 
   // 讲讲这题: a draft in the conversation input naming the question — before
@@ -497,7 +550,7 @@ export function QuizView({ p, projectId, resourceId, quizId, redoFrom }: ViewPro
       void p.bindTarget(resourceId === undefined ? { projectId } : { projectId, resourceId })
       const sent = await p.sendPhoto(new File([image.blob], `${quiz.id}-paper.png`, { type: 'image/png' }), t('prime.reviewPaper', { quiz: quiz.id, answers: lines.join('\n') }))
       setNotice(sent ? t('quiz.paperSent') : t('notice.noConversation'))
-      if (sent) updateDraft({ handedOver: true })
+      if (sent) updateDraft({ handedOver: true }, [])
     } catch (failure) {
       setNotice(failure instanceof Error ? failure.message : String(failure))
     } finally {
@@ -522,7 +575,7 @@ export function QuizView({ p, projectId, resourceId, quizId, redoFrom }: ViewPro
       })
       const primed = p.primeConversation(t('prime.grade', { quiz: quiz.id, answers: lines.join('\n') }))
       setNotice(primed ? t('quiz.handedOver') : t('notice.noConversation'))
-      if (primed) updateDraft({ handedOver: true })
+      if (primed) updateDraft({ handedOver: true }, [])
       return
     }
     const verdicts: LibraryVerdict[] = quiz.questions.flatMap(item => {
@@ -591,6 +644,7 @@ export function QuizView({ p, projectId, resourceId, quizId, redoFrom }: ViewPro
             onExplain={() => explain(question, at + 1)}
             onHandwritingMode={changeHandwritingMode}
             onStrokeActivity={changeStrokeActivity}
+            draftSaveFailed={draftSaveFailed}
           />
         ))}
         {notice !== undefined && <div className={css.notice}>{notice}</div>}
@@ -633,7 +687,7 @@ export function QuizView({ p, projectId, resourceId, quizId, redoFrom }: ViewPro
 const noVoiceSubscribe = () => () => undefined
 const noVoiceRemote = () => undefined
 
-function QuestionCard({ p, profile, question, number, answered, draft, getHandwritingDraft, onDraft, onHandwritingDraft, onAnswer, onSubmitText, onSubmitHandwriting, onReviewHandwriting, onReopen, pending, onExplain, onHandwritingMode, onStrokeActivity }: {
+function QuestionCard({ p, profile, question, number, answered, draft, getHandwritingDraft, onDraft, onHandwritingDraft, onAnswer, onSubmitText, onSubmitHandwriting, onReviewHandwriting, onReopen, pending, onExplain, onHandwritingMode, onStrokeActivity, draftSaveFailed }: {
   p: ViewProps['p']
   profile: LibraryProfile
   question: LibraryQuizQuestion
@@ -655,6 +709,7 @@ function QuestionCard({ p, profile, question, number, answered, draft, getHandwr
   onExplain: () => boolean
   onHandwritingMode: (id: string, active: boolean) => void
   onStrokeActivity: (id: string, active: boolean) => void
+  draftSaveFailed: boolean
 }): ReactNode {
   const { t } = p
   const [explained, setExplained] = useState<'primed' | 'failed' | undefined>()
@@ -828,7 +883,10 @@ function QuestionCard({ p, profile, question, number, answered, draft, getHandwr
         </>
       )}
       {question.kind !== 'choice' && mode === 'handwriting' && answered === undefined && (
-        <HandwritingEditor document={editingDocument} readOnly={submitting} onChange={onHandwritingDraft} onStrokeActivityChange={active => { onStrokeActivity(question.id, active) }} />
+        <>
+          <HandwritingEditor document={editingDocument} readOnly={submitting} onChange={onHandwritingDraft} onStrokeActivityChange={active => { onStrokeActivity(question.id, active) }} />
+          {hasHandwritingContent(handwritingDraft) && <div className={css.muted} role="status">{t(draftSaveFailed ? 'quiz.localDraftFailed' : 'quiz.localDraft')}</div>}
+        </>
       )}
       {answered?.handwriting !== undefined && <HandwritingPreview document={answered.handwriting} />}
       {submitError !== undefined && <div className={css.notice} role="alert">{submitError}</div>}

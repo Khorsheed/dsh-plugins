@@ -17,14 +17,13 @@ import { IconCheckOutlineMedium, IconInfoOutlineMedium } from '../icons.tsx'
 import { outcome, StateLine, useLoad, value, when, type ViewProps } from '../ui.tsx'
 import { MASTERY_MIN_RIGHT, MASTERY_MIN_SITTINGS, stationMastery, type LibraryPointMastery } from '../../mastery.ts'
 import { MathText } from '../math.tsx'
-import { loadQuizDraft } from '../quiz-drafts.ts'
+import { loadQuizDraftStatus, type QuizDraftStatus } from '../quiz-drafts.ts'
 import { useSittingSync } from '../sitting-sync.ts'
 import css from '../LibraryPane.module.css'
 import { QuizRows, sourceMix } from './book.tsx'
 
 /** A locally handed-over sitting stays pending only until a newer graded attempt lands. */
-function awaitingDraft(quizId: string, attempt: LibraryAttempt | undefined) {
-  const draft = loadQuizDraft(quizId)
+function awaitingDraft(draft: QuizDraftStatus | undefined, attempt: LibraryAttempt | undefined) {
   return draft?.handedOver === true && (attempt === undefined || attempt.at < draft.at) ? draft : undefined
 }
 
@@ -113,7 +112,14 @@ export function QuizTab({ p, projectId, resourceId, node, passRatio, onPrime, on
   for (const attempt of [...allAttempts].sort((a, b) => b.at.localeCompare(a.at))) {
     if (attempt.assessmentId !== undefined && !latestByQuiz.has(attempt.assessmentId)) latestByQuiz.set(attempt.assessmentId, attempt)
   }
-  const awaiting = latest === undefined ? undefined : awaitingDraft(latest.id, latestByQuiz.get(latest.id))
+  const paperIds = papers.map(quiz => quiz.id)
+  const localKey = JSON.stringify(paperIds)
+  const localDrafts = useLoad(async () => ({
+    key: localKey,
+    statuses: new Map(await Promise.all(paperIds.map(async id => [id, await loadQuizDraftStatus(id)] as const))),
+  }), [localKey], paperIds.length > 0)
+  const localStatuses = localDrafts.data?.key === localKey ? localDrafts.data.statuses : undefined
+  const awaiting = latest === undefined ? undefined : awaitingDraft(localStatuses?.get(latest.id), latestByQuiz.get(latest.id))
   const sync = useSittingSync(p, projectId, latest?.id)
   if (assessments.data === undefined || attempts.data === undefined) {
     const history = assessments.data === undefined ? assessments : attempts
@@ -126,7 +132,7 @@ export function QuizTab({ p, projectId, resourceId, node, passRatio, onPrime, on
   const sitting = latest !== undefined && sync?.sitting?.assessmentId === latest.id ? sync.sitting : undefined
   const answeredCount = Object.keys(sitting?.answers ?? {}).length
   const activePaper = latest !== undefined && !latestByQuiz.has(latest.id) && awaiting === undefined ? latest : undefined
-  const progressPending = sync === undefined
+  const progressPending = sync === undefined || (localDrafts.error === undefined && localStatuses === undefined)
   const inProgress = answeredCount > 0
   const mastery = stationMastery(node, all, allAttempts)
   const open = mastery.open
@@ -338,7 +344,7 @@ export function QuizTab({ p, projectId, resourceId, node, passRatio, onPrime, on
           <summary>{t('node.earlier', { count: String(papers.length) })}</summary>
           {[...papers].reverse().map(quiz => {
             const sat = latestByQuiz.get(quiz.id)
-            const awaiting = awaitingDraft(quiz.id, sat)
+            const awaiting = awaitingDraft(localStatuses?.get(quiz.id), sat)
             const isActivePaper = quiz.id === activePaper?.id
             const progress = !isActivePaper ? undefined : progressPending ? t('node.paperProgressPending')
               : inProgress ? t('quiz.inProgressShort', { done: String(answeredCount), total: String(quiz.questions?.length ?? 0) }) : undefined
