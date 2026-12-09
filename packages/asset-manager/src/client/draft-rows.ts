@@ -52,19 +52,19 @@ export function hasMixedCurrencyPositions(account: AssetAccountDraft): boolean {
 export function rowIssue(row: DraftRow): DraftRowIssue | undefined {
   if (!rowIncluded(row)) return undefined
   if (row.position !== undefined && usesMarketValuation(row.position) && !hasValidInstrument(row.position)) return 'instrument'
+  if (row.position === undefined && (row.account.institution ?? '').trim() === '') return 'institution'
   if (row.account.unitUnknown === true) return 'currency'
   if (row.position === undefined && hasMixedCurrencyPositions(row.account)) return 'reconciliation'
   if (row.position === undefined && (row.account.amountMissing === true || row.account.needsReview === true)) return 'amount'
   if (rowBaseValue(row) === undefined) return rowCurrency(row) === 'CNY' ? 'amount' : 'fx'
   if (row.position === undefined && !draftAccountReconciled(row.account)) return 'reconciliation'
-  if (row.position === undefined && (row.account.institution ?? '').trim() === '') return 'institution'
   if (row.position === undefined && assetIncludedPositions(row.account).length > 0) return undefined
   const classification = row.position ?? row.account
   if (classification.needsReview === true || classification.assetClass === undefined || classification.assetClass === 'unknown') return 'classification'
   return undefined
 }
 
-const requiredReviewIssues: ReadonlySet<DraftRowIssue> = new Set(['amount', 'currency', 'fx', 'reconciliation', 'instrument'])
+const requiredReviewIssues: ReadonlySet<DraftRowIssue> = new Set(['amount', 'currency', 'fx', 'reconciliation', 'instrument', 'institution'])
 
 export function rowRequiresReview(row: DraftRow): boolean {
   const issue = rowIssue(row)

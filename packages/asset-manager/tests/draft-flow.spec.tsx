@@ -147,6 +147,22 @@ describe('single-table draft review', () => {
     await vi.waitFor(() => expect(screen.getByRole('button', { name: '查看腾讯控股的来源截图' }).textContent).toBe('查看截图'))
   })
 
+  it('lets accounts choose their own source images without changing totals', async () => {
+    const { p, draft } = fixture()
+    const second = { attachmentId: 'image-2', mediaType: 'image/png', bytes: 5, width: 10, height: 10 }
+    Object.assign(draft().accounts[0]!, { sourceAttachments: [...draft().accounts[0]!.sourceAttachments!, second] })
+    render(<DraftView p={p} draftId="draft-1" />)
+    expect(await within(await screen.findByRole('region', { name: '预计入账合计' })).findByText('¥58,853.58')).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: '查看人民币账户的来源截图' }))
+    expect(await screen.findAllByRole('img')).toHaveLength(2)
+    fireEvent.click(screen.getByRole('button', { name: '选择其他截图' }))
+    fireEvent.click(await screen.findByRole('checkbox', { name: '用于「人民币账户」的截图 1' }))
+    await vi.waitFor(() => expect(draft().accounts[0]?.sourceAttachments?.map(ref => ref.attachmentId)).toEqual(['image-2']))
+    expect(draft().accounts[0]?.totalValue).toBe(1000)
+    fireEvent.click(screen.getByRole('button', { name: '完成选择' }))
+    await vi.waitFor(() => expect(screen.getAllByRole('img')).toHaveLength(1))
+  })
+
   it('recalculates totals from edited prices, amounts and rates without overwriting manual corrections', async () => {
     const { p } = fixture()
     render(<DraftView p={p} draftId="draft-1" />)
@@ -225,7 +241,7 @@ describe('single-table draft review', () => {
     const { p, draft } = fixture()
     const broker = draft().accounts.find(account => account.key === 'broker')!
     Object.assign(broker, { valueInBase: 55954.8, positions: [{ ...broker.positions![0]!, valueInBase: 55054.8, needsReview: true }] })
-    Object.assign(draft().accounts.find(account => account.key === 'gbp')!, { valueInBase: 865.58 })
+    Object.assign(draft().accounts.find(account => account.key === 'gbp')!, { valueInBase: 865.58, institution: '招商银行' })
     render(<DraftView p={p} draftId="draft-1" />)
     expect(await screen.findByText(/行情与汇率已更新/)).toBeDefined()
     expect(screen.queryByRole('textbox', { name: '腾讯控股的股价' })).toBeNull()
@@ -236,13 +252,32 @@ describe('single-table draft review', () => {
     expect(screen.getByRole('combobox', { name: '英镑账户的持有机构' })).toBeDefined()
   })
 
-  it('does not require confirmation for preselected classes or optional institutions', async () => {
+  it('puts missing institutions first and edits them on the parent account', async () => {
+    const { p, draft } = fixture()
+    render(<DraftView p={p} draftId="draft-1" />)
+    expect(await screen.findByText(/行情与汇率已更新/)).toBeDefined()
+    const input = await screen.findByRole('combobox', { name: '英镑账户的持有机构' })
+    expect(input).toBeDefined()
+    expect(screen.getByRole('button', { name: '待确认 1' })).toBeDefined()
+    const firstAssetRow = screen.getAllByRole('row')[1]!
+    expect(firstAssetRow.textContent).toContain('英镑账户')
+    expect(firstAssetRow.textContent).toContain('机构待补')
+    expand('腾讯控股')
+    expect(screen.getByText('同账户机构')).toBeDefined()
+    expect(screen.queryByRole('combobox', { name: '腾讯控股的持有机构' })).toBeNull()
+    fireEvent.click(input)
+    fireEvent.click(await screen.findByRole('menuitem', { name: '招商银行' }))
+    await vi.waitFor(() => expect(draft().accounts.find(account => account.key === 'gbp')?.institution).toBe('招商银行'))
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: '待确认 0' })).toBeDefined())
+  })
+
+  it('does not require confirmation for preselected classes', async () => {
     const { p, draft } = fixture()
     const broker = draft().accounts.find(account => account.key === 'broker')!
     Object.assign(broker, { valueInBase: 55954.8, positions: [{ ...broker.positions![0]!, valueInBase: 55054.8, needsReview: true }] })
-    Object.assign(draft().accounts.find(account => account.key === 'gbp')!, { valueInBase: 865.58 })
+    Object.assign(draft().accounts.find(account => account.key === 'gbp')!, { valueInBase: 865.58, institution: '招商银行' })
     render(<DraftView p={p} draftId="draft-1" />)
-    expect(await screen.findByText('机构待补')).toBeDefined()
+    expect(await screen.findByText(/行情与汇率已更新/)).toBeDefined()
     expect(screen.getByRole('button', { name: '待确认 0' })).toBeDefined()
     expect(screen.queryByText('分类待确认')).toBeNull()
     const row = screen.getByText('腾讯控股').closest('[role="row"]')!

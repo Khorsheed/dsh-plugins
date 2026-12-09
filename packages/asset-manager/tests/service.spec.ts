@@ -153,6 +153,10 @@ describe('asset drafts and snapshots', () => {
     const draft = unwrap(await assets.upsertDraft(input([account]))).draft
     const updated = unwrap(await assets.updateDraftPosition({ id: draft.id, accountKey: 'sources', positionKey: 'p', patch: { sourceAttachments: [second] } }))
     expect(updated.draft.accounts[0]?.positions?.[0]).toMatchObject({ value: 100, sourceAttachments: [second] })
+    const accountUpdated = unwrap(await assets.updateDraftAccount({ id: draft.id, key: 'sources', patch: { sourceAttachments: [second] } }))
+    expect(accountUpdated.draft.accounts[0]).toMatchObject({ totalValue: 100, sourceAttachments: [second] })
+    const invalidAccount = await assets.updateDraftAccount({ id: draft.id, key: 'sources', patch: { sourceAttachments: [{ ...ref, attachmentId: 'sha256:other' }] } })
+    expect(!invalidAccount.ok && invalidAccount.error).toBe('invalid')
     const invalid = await assets.updateDraftPosition({ id: draft.id, accountKey: 'sources', positionKey: 'p', patch: { sourceAttachments: [{ ...ref, attachmentId: 'sha256:other' }] } })
     expect(!invalid.ok && invalid.error).toBe('invalid')
     const revised = unwrap(await assets.upsertDraft({ ...input([account]), draftId: draft.id })).draft
