@@ -12,6 +12,8 @@ The Library client uses a small receipt containing the revision and save time. T
 
 The generated getSitting contract declares the optional caller signal used by confirmation. Ordinary opening and background sync call the method with the request alone.
 
+The chapter overview keeps the current paper openable while its saved progress is unknown. An initial slow or failed read shows that progress is syncing. Only a confirmed empty sitting shows an unanswered paper.
+
 ## Alternatives considered
 
 **Keep the whole sitting in the acknowledgement.** This repeats increasingly large documents and still requires a separate recovery path when the host writes successfully but the reply is interrupted. The existing read path can restore prior answers.

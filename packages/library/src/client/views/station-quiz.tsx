@@ -125,10 +125,9 @@ export function QuizTab({ p, projectId, resourceId, node, passRatio, onPrime, on
   }
   const sitting = latest !== undefined && sync?.sitting?.assessmentId === latest.id ? sync.sitting : undefined
   const answeredCount = Object.keys(sitting?.answers ?? {}).length
-  const inProgress = latest !== undefined && sitting !== undefined && answeredCount > 0 && !latestByQuiz.has(latest.id) && awaiting === undefined
-    ? { quiz: latest, sitting }
-    : undefined
-  const untaken = latest !== undefined && !latestByQuiz.has(latest.id) && awaiting === undefined && inProgress === undefined ? latest : undefined
+  const activePaper = latest !== undefined && !latestByQuiz.has(latest.id) && awaiting === undefined ? latest : undefined
+  const progressPending = sync === undefined
+  const inProgress = answeredCount > 0
   const mastery = stationMastery(node, all, allAttempts)
   const open = mastery.open
   const progress = assessments.data.retake
@@ -137,7 +136,7 @@ export function QuizTab({ p, projectId, resourceId, node, passRatio, onPrime, on
   const voided = collectVoided(allAttempts, latest === undefined ? [] : [latest])
   const weakTitles = mastery.points.filter(point => point.state === 'weak').map(point => point.title)
   const pickedTitles = mastery.points.filter(point => picked.includes(point.id)).map(point => point.title)
-  const primary: 'answer' | 'continue' | 'awaiting' | 'retake' | 'ask' = awaiting !== undefined ? 'awaiting' : inProgress !== undefined ? 'continue' : untaken !== undefined ? 'answer' : savedRetake !== undefined || open.length > 0 ? 'retake' : 'ask'
+  const primary = awaiting !== undefined || activePaper !== undefined ? 'paper' : savedRetake !== undefined || open.length > 0 ? 'retake' : 'ask'
 
   const openPaper = (quiz: LibraryAssessment): void => {
     actions.push({ view: 'quiz', projectId, ...(quiz.scope.resourceId === undefined ? (resourceId === undefined ? {} : { resourceId }) : { resourceId: quiz.scope.resourceId }), quizId: quiz.id })
@@ -219,22 +218,17 @@ export function QuizTab({ p, projectId, resourceId, node, passRatio, onPrime, on
           <button type="button" className={css.primary} onClick={() => { openPaper(latest) }}>{t('quiz.viewHandedOver')}</button>
         </section>
       )}
-      {inProgress !== undefined && (
+      {activePaper !== undefined && (
         <section className={css.stepBox}>
           <span className={css.stepText}>
-            <strong>{t('quiz.inProgress', { done: String(answeredCount), total: String(inProgress.quiz.questions?.length ?? 0) })}</strong>
-            <span className={css.muted}>{[t(`focus.${inProgress.quiz.focus ?? 'mixed'}`), sourceMix((inProgress.quiz.questions ?? []).map(question => question.evidence.kind), t), when(inProgress.sitting.updatedAt, t)].join(' · ')}</span>
+            <strong aria-live="polite">{progressPending
+              ? `${t('node.quizRow', { count: String(activePaper.questions?.length ?? 0) })} · ${t('node.paperProgressPending')}`
+              : inProgress
+                ? t('quiz.inProgress', { done: String(answeredCount), total: String(activePaper.questions?.length ?? 0) })
+                : t('node.untakenBox', { count: String(activePaper.questions?.length ?? 0) })}</strong>
+            <span className={css.muted}>{[t(`focus.${activePaper.focus ?? 'mixed'}`), sourceMix((activePaper.questions ?? []).map(question => question.evidence.kind), t), when(sitting?.updatedAt ?? activePaper.createdAt, t)].join(' · ')}</span>
           </span>
-          <button type="button" className={css.primary} onClick={() => { openPaper(inProgress.quiz) }}>{t('quiz.continue')}</button>
-        </section>
-      )}
-      {untaken !== undefined && (
-        <section className={css.stepBox}>
-          <span className={css.stepText}>
-            <strong>{t('node.untakenBox', { count: String(untaken.questions?.length ?? 0) })}</strong>
-            <span className={css.muted}>{[t(`focus.${untaken.focus ?? 'mixed'}`), sourceMix((untaken.questions ?? []).map(question => question.evidence.kind), t), when(untaken.createdAt, t)].join(' · ')}</span>
-          </span>
-          <button type="button" className={css.primary} onClick={() => { openPaper(untaken) }}>{t('quiz.startNow')}</button>
+          <button type="button" className={css.primary} onClick={() => { openPaper(activePaper) }}>{t(progressPending ? 'quiz.openPaper' : inProgress ? 'quiz.continue' : 'quiz.startNow')}</button>
         </section>
       )}
       {savedRetake !== undefined ? (
@@ -345,13 +339,15 @@ export function QuizTab({ p, projectId, resourceId, node, passRatio, onPrime, on
           {[...papers].reverse().map(quiz => {
             const sat = latestByQuiz.get(quiz.id)
             const awaiting = awaitingDraft(quiz.id, sat)
-            const progress = quiz.id === inProgress?.quiz.id ? t('quiz.inProgressShort', { done: String(answeredCount), total: String(quiz.questions?.length ?? 0) }) : undefined
+            const isActivePaper = quiz.id === activePaper?.id
+            const progress = !isActivePaper ? undefined : progressPending ? t('node.paperProgressPending')
+              : inProgress ? t('quiz.inProgressShort', { done: String(answeredCount), total: String(quiz.questions?.length ?? 0) }) : undefined
             return (
               <ListRow
                 key={quiz.id}
                 title={t('node.quizRow', { count: String(quiz.questions?.length ?? 0) })}
                 meta={[awaiting !== undefined ? t('quiz.handedOverButton') : progress ?? (sat === undefined ? t('node.paperUntaken') : `${Math.round(sat.ratio * 100)}%`), t(`focus.${quiz.focus ?? 'mixed'}`), when(awaiting?.at ?? quiz.createdAt, t)].join(' · ')}
-                trailing={<span className={css.linkText}>{awaiting !== undefined ? t('quiz.viewHandedOver') : progress !== undefined ? t('quiz.continue') : sat === undefined ? t('quiz.start') : t('node.redoSame')}</span>}
+                trailing={<span className={css.linkText}>{awaiting !== undefined ? t('quiz.viewHandedOver') : isActivePaper && progressPending ? t('quiz.openPaper') : progress !== undefined ? t('quiz.continue') : sat === undefined ? t('quiz.start') : t('node.redoSame')}</span>}
                 onSelect={() => { openPaper(quiz) }}
               />
             )

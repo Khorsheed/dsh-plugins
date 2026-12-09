@@ -81,7 +81,7 @@ function mount(questions: readonly LibraryQuizQuestion[] = QUESTIONS, options: {
 const PAPER: LibraryAssessment = { id: 'quiz-1', type: 'quiz', scope: { resourceId: 'r1', nodeId: 'n1' }, questions: QUESTIONS, createdAt: '2026-01-01T00:00:00.000Z' }
 const NODE: RoadmapNode = { id: 'n1', title: '一站', gate: 'quiz', state: 'current', goals: [], dependsOn: [], covers: [] }
 
-function mountTab(attempts: LibraryAttempt[] = [], sitting?: LibrarySitting, retake?: LibraryRetakeProgress) {
+function mountTab(attempts: LibraryAttempt[] = [], sitting?: LibrarySitting | Promise<LibrarySitting | undefined>, retake?: LibraryRetakeProgress) {
   const actions = { push: vi.fn(), replace: vi.fn(), setQuizSettings: vi.fn() }
   const createRetake = vi.fn()
   const p = {
@@ -92,7 +92,10 @@ function mountTab(attempts: LibraryAttempt[] = [], sitting?: LibrarySitting, ret
     } }),
     listAttempts: () => Promise.resolve({ ok: true, value: { attempts } }),
     listCards: () => Promise.resolve({ ok: true, value: { cards: [], total: 0 } }),
-    getSitting: () => ok(sitting === undefined ? {} : { sitting }),
+    getSitting: async () => {
+      const current = await sitting
+      return ok(current === undefined ? {} : { sitting: current })
+    },
     createRetake,
     useStore: (selector: (state: { rev: number; quiz: Record<string, never> }) => unknown) => selector({ rev: 0, quiz: {} }),
   } as unknown as ViewProps['p']
@@ -263,6 +266,21 @@ describe('QuizTab handed-over paper', () => {
     fireEvent.click(screen.getByRole('button', { name: '继续订正' }))
     expect(actions.push).toHaveBeenCalledExactlyOnceWith({ view: 'quiz', projectId: 'p1', resourceId: 'r1', quizId: 'retake-1' })
     expect(actions.createRetake).not.toHaveBeenCalled()
+  })
+
+  it.each([true, false])('keeps the paper openable while reading progress (saved answers: %s)', async saved => {
+    const response = Promise.withResolvers<LibrarySitting | undefined>()
+    const actions = mountTab([], response.promise)
+
+    expect(await screen.findByText('3 题 · 正在同步进度…')).toBeTruthy()
+    fireEvent.click(screen.getByText('之前的考卷 · 1'))
+    expect(screen.queryByText(/未作答/)).toBeNull()
+    fireEvent.click(screen.getAllByRole('button', { name: '打开试卷', exact: true })[0]!)
+    expect(actions.push).toHaveBeenCalledExactlyOnceWith({ view: 'quiz', projectId: 'p1', resourceId: 'r1', quizId: 'quiz-1' })
+
+    response.resolve(saved ? reviewedSitting : undefined)
+    expect(await screen.findByText(saved ? '作答中 1/3' : '新考卷 · 3 题 · 未作答', { exact: true })).toBeTruthy()
+    expect(screen.queryByText(/正在同步进度/)).toBeNull()
   })
 
   it('shows durable in-progress answers instead of untaken and opens the same paper', async () => {

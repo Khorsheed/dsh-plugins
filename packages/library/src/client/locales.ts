@@ -293,6 +293,7 @@ export const zh = {
 
   'quiz.start': '开始',
   'quiz.startNow': '开始作答',
+  'quiz.openPaper': '打开试卷',
   'quiz.inProgress': '作答中 {done}/{total}',
   'quiz.inProgressShort': '作答中 {done}/{total}',
   'quiz.continue': '继续作答',
@@ -354,6 +355,7 @@ export const zh = {
   'node.focusPoints': '重点考点',
   'node.earlier': '之前的考卷 · {count}',
   'node.paperUntaken': '未作答',
+  'node.paperProgressPending': '正在同步进度…',
   'point.untested': '未考',
   'point.weak': '薄弱',
   'point.practicing': '巩固中',
@@ -935,6 +937,7 @@ export const en: Record<LibraryKey, string> = {
 
   'quiz.start': 'Start',
   'quiz.startNow': 'Start answering',
+  'quiz.openPaper': 'Open paper',
   'quiz.inProgress': 'In progress {done}/{total}',
   'quiz.inProgressShort': 'In progress {done}/{total}',
   'quiz.continue': 'Continue',
@@ -996,6 +999,7 @@ export const en: Record<LibraryKey, string> = {
   'node.focusPoints': 'Focus points',
   'node.earlier': 'Earlier papers · {count}',
   'node.paperUntaken': 'not answered',
+  'node.paperProgressPending': 'Syncing progress…',
   'point.untested': 'untested',
   'point.weak': 'weak',
   'point.practicing': 'practicing',

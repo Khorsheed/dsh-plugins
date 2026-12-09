@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { LibraryAssessmentSync, LibraryAttempt, LibrarySitting } from '../types.ts'
 import { outcome, value, type ViewProps } from './ui.tsx'
 
 interface SittingSync {
+  readonly projectId: string
+  readonly assessmentId: string
   readonly sitting: LibrarySitting | undefined
   readonly attempts: readonly LibraryAttempt[]
 }
@@ -10,18 +12,18 @@ interface SittingSync {
 /** Follow the open paper when possible; poll only while the stream is unavailable. */
 export function useSittingSync(p: ViewProps['p'], projectId: string, assessmentId: string | undefined): SittingSync | undefined {
   const [state, setState] = useState<SittingSync>()
-  const syncing = useRef(false)
   useEffect(() => {
     if (assessmentId === undefined) { setState(undefined); return }
     setState(undefined)
     const controller = new AbortController()
     let active = true
+    let syncing = false
     let timer: number | undefined
     let last: Omit<LibraryAssessmentSync, 'baseline'> | undefined
 
     const sync = async (): Promise<void> => {
-      if (!active || syncing.current) return
-      syncing.current = true
+      if (!active || syncing) return
+      syncing = true
       try {
         const [next, history] = await Promise.all([
           outcome(p.getSitting(projectId, assessmentId)),
@@ -36,11 +38,11 @@ export function useSittingSync(p: ViewProps['p'], projectId: string, assessmentI
           && last.latestAttempt?.id === nextVersion.latestAttempt?.id
           && last.latestAttempt?.at === nextVersion.latestAttempt?.at) return
         last = nextVersion
-        setState({ sitting: next.sitting, attempts: history.attempts })
+        setState({ projectId, assessmentId, sitting: next.sitting, attempts: history.attempts })
       } catch {
         // A disconnected refresh keeps the last confirmed state and retries on the next tick.
       } finally {
-        syncing.current = false
+        syncing = false
       }
     }
     const startPolling = (): void => {
@@ -67,6 +69,7 @@ export function useSittingSync(p: ViewProps['p'], projectId: string, assessmentI
       ])
       if (!active) return
       setState(current => ({
+        projectId, assessmentId,
         sitting: sittingChanged ? next!.sitting : current?.sitting,
         attempts: attemptChanged ? history!.attempts : current?.attempts ?? [],
       }))
@@ -93,11 +96,10 @@ export function useSittingSync(p: ViewProps['p'], projectId: string, assessmentI
     return () => {
       active = false
       controller.abort()
-      syncing.current = false
       stopPolling()
       window.removeEventListener('focus', foreground)
       document.removeEventListener('visibilitychange', foreground)
     }
   }, [p, projectId, assessmentId])
-  return state
+  return state?.projectId === projectId && state.assessmentId === assessmentId ? state : undefined
 }
