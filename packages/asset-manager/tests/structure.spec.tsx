@@ -39,6 +39,17 @@ describe('asset structure amounts', () => {
     expect(saveBar).not.toContain('gradient')
   })
 
+  it('keeps review colors host-themed and disclosure motion optional', () => {
+    const styles = readFileSync('src/client/AssetPanel.module.css', 'utf8')
+    expect(styles).toMatch(/\.reviewRowIssue\{[^}]*background:transparent/)
+    expect(styles).toMatch(/\.reviewRowIssue\{[^}]*var\(--asset-warn\)/)
+    expect(styles).toMatch(/\.reviewFilters\{[^}]*var\(--dsw-alias-border-l2\)/)
+    expect(styles).toContain('.reviewAccountGroup>.reviewRow .reviewAssetName>b')
+    expect(styles).toContain('@media(prefers-reduced-motion:reduce)')
+    expect(styles).toContain('.reviewPositionGroup[open]>div{animation:none}')
+    expect(styles).toContain('.reviewFilters .reviewFilter,.reviewFilters .reviewFilterActive{min-height:40px}')
+  })
+
   it('renders CNY base-only positions without presenting a base value as foreign native currency', () => {
     const html = renderToStaticMarkup(<AssetStructure p={p} dashboard={dashboard} initialDimension="class" initialGroup="unknown" onConvert={() => {}} onEdit={() => {}} onHistory={() => {}} />)
     expect(html).toContain('朝朝盈2号')
