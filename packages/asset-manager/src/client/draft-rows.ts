@@ -24,9 +24,16 @@ export interface DraftAccountGroup {
 
 export function draftAccountGroups(rows: readonly DraftRow[]): DraftAccountGroup[] {
   const groups: DraftAccountGroup[] = []
+  const byAccount = new Map<string, DraftAccountGroup>()
   for (const row of rows) {
-    if (row.position === undefined) groups.push({ account: row, positions: [] })
-    else groups.at(-1)?.positions.push(row)
+    let group = byAccount.get(row.account.key)
+    if (group === undefined) {
+      if (row.position !== undefined) continue
+      group = { account: row, positions: [] }
+      groups.push(group)
+      byAccount.set(row.account.key, group)
+    }
+    if (row.position !== undefined) group.positions.push(row)
   }
   return groups
 }

@@ -132,6 +132,8 @@ describe('single-table draft review', () => {
     expect(await screen.findByText('HSBC 英国账户')).toBeDefined()
     const details = document.querySelector('summary[aria-label="HSBC 英国账户的明细"]')!.parentElement as HTMLDetailsElement
     expect(details.open).toBe(false)
+    expect(details.querySelector('summary')!.textContent).toBe('明细（1）')
+    expect(document.querySelector('summary[aria-label="证券账户的明细"]')!.textContent).toBe('明细（1）')
     expand('PREMIER BANK（尾号5823）', 'HSBC 英国账户')
     expect(details.open).toBe(true)
     const row = screen.getByText('PREMIER BANK（尾号5823）').closest('[role="row"]')!
