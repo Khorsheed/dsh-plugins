@@ -393,6 +393,8 @@ export class AssetService {
     if (request.patch.fxConversion !== undefined && (!Number.isFinite(request.patch.fxConversion.rate) || request.patch.fxConversion.rate <= 0)) return fail('invalid', 'FX rate must be a positive number')
     const currentAccount = draft.accounts.find(account => account.key === request.key)
     if (currentAccount === undefined) return fail('not-found', `no account ${request.key} in draft ${draft.id}`)
+    const sourceIds = new Set((currentAccount.sourceAttachments ?? []).map(ref => ref.attachmentId))
+    if (request.patch.sourceAttachments?.some(ref => !sourceIds.has(ref.attachmentId)) === true) return fail('invalid', 'account sources must belong to the same account')
     const amountChanged = (request.patch.totalValue !== undefined && request.patch.totalValue !== currentAccount.totalValue) || (request.patch.valuationCurrency !== undefined && request.patch.valuationCurrency !== currentAccount.valuationCurrency)
     await this.store.commit(state => {
       const current = state.drafts.find(candidate => candidate.id === draft.id)!

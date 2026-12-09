@@ -85,7 +85,7 @@ export interface AssetAccountDraft extends AssetClassification {
   readonly fxConversion?: AssetFxConversion | undefined
 }
 
-export type AssetDraftAccountPatch = Partial<Pick<AssetAccountDraft, 'accountId' | 'totalValue' | 'valueInBase' | 'valuationCurrency' | 'assetClass' | 'currencyExposure' | 'institution' | 'needsReview' | 'unitUnknown' | 'includedInTotal' | 'ignoreReason' | 'fxConversion'>>
+export type AssetDraftAccountPatch = Partial<Pick<AssetAccountDraft, 'accountId' | 'totalValue' | 'valueInBase' | 'valuationCurrency' | 'assetClass' | 'currencyExposure' | 'institution' | 'needsReview' | 'unitUnknown' | 'includedInTotal' | 'ignoreReason' | 'sourceAttachments' | 'fxConversion'>>
 export type AssetDraftPositionPatch = Partial<Pick<AssetPositionDraft, 'assetClass' | 'currencyExposure' | 'market' | 'liquidity' | 'needsReview' | 'code' | 'instrumentKey' | 'exchange' | 'quantity' | 'currency' | 'valuationMode' | 'value' | 'valueInBase' | 'includedInTotal' | 'ignoreReason' | 'sourceAttachments' | 'fxConversion' | 'marketPrice' | 'marketPriceAsOf' | 'marketPriceSource'>>
 
 export interface AssetCashflow {
