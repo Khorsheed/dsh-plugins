@@ -198,11 +198,38 @@ describe('asset drafts and snapshots', () => {
       { key: 'direct-summary', name: '直接可用', value: 600, currency: 'CNY', assetClass: 'cash' },
       { key: 'deposit', name: '活期存款', value: 600, currency: 'CNY', assetClass: 'cash' },
     ] }]))).draft
+    expect(draft.accounts[0]?.positions).toMatchObject([
+      { entryKind: 'summary', includedInTotal: undefined, ignoreReason: undefined },
+      { entryKind: 'position' },
+    ])
     const { snapshot } = unwrap(await assets.confirmDraft({ id: draft.id }))
     expect(snapshot.accounts[0]?.positions).toHaveLength(2)
     const dashboard = assets.dashboard()
     expect(dashboard.totalValue).toBe(600)
     expect(dashboard.allocation.class).toEqual([{ key: 'cash', value: 600, percent: 100 }])
+  })
+
+  it('normalizes legacy open drafts without discarding real exclusion reasons', async () => {
+    const assets = service()
+    const { draft } = unwrap(await assets.upsertDraft(input([{ key: 'overview', name: '账户总览', institution: '招商银行', totalValue: 600, valuationCurrency: 'CNY', positions: [
+      { key: 'legacy-summary', name: '理财小计', value: 600, currency: 'CNY' },
+      { key: 'tiny', name: '小额现金', value: 0, currency: 'CNY' },
+    ] }])))
+    await assets.store.commit(state => {
+      Object.assign(state.drafts[0]!.accounts[0]!, { entryKind: undefined })
+      Object.assign(state.drafts[0]!.accounts[0]!.positions![0]!, { entryKind: undefined, includedInTotal: false, ignoreReason: 'zero-amount' })
+    })
+    const normalized = unwrap(assets.getDraft({ id: draft.id })).draft
+    expect(normalized.accounts[0]?.entryKind).toBe('account')
+    expect(normalized.accounts[0]?.positions?.[0]).toMatchObject({ entryKind: 'summary', includedInTotal: undefined, ignoreReason: undefined })
+    expect(normalized.accounts[0]?.positions?.[1]).toMatchObject({ entryKind: 'position', includedInTotal: false, ignoreReason: 'zero-amount' })
+    expect(assets.state.drafts[0]?.accounts[0]?.entryKind).toBeUndefined()
+
+    const refreshed = unwrap(await assets.refreshDraftValuation({ id: draft.id })).draft
+    expect(refreshed.accounts[0]?.entryKind).toBe('account')
+    expect(refreshed.accounts[0]?.positions?.[0]).toMatchObject({ entryKind: 'summary', includedInTotal: undefined, ignoreReason: undefined })
+    expect(refreshed.accounts[0]?.positions?.[1]).toMatchObject({ entryKind: 'position', includedInTotal: false, ignoreReason: 'zero-amount' })
+    expect(assets.state.drafts[0]?.accounts[0]?.entryKind).toBe('account')
   })
 
   it('keeps draft conversions consistent when values are edited', async () => {
@@ -324,6 +351,8 @@ describe('account trees and candidate plans', () => {
     ])))
     const { snapshot } = unwrap(await assets.confirmDraft({ id: draft.id }))
     const summary = snapshot.accounts.find(account => account.entryKind === 'summary')!
+    expect(summary.includedInTotal).toBeUndefined()
+    expect(summary.ignoreReason).toBeUndefined()
     const leaf = snapshot.accounts.find(account => account.entryKind === 'position')!
     expect(leaf.parentAccountId).toBe(summary.accountId)
     expect(assets.dashboard().totalValue).toBe(100000)

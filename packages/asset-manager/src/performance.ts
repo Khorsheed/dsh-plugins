@@ -1,4 +1,5 @@
 import { assetAccountBaseValue, assetIncludedPositions, assetPositionBaseValue } from './analysis.ts'
+import { isReconciliationAccount } from './draft-entries.ts'
 import type { AssetCashflow, AssetCategoryPerformance, AssetOperationEvent, AssetPerformanceView, AssetSnapshot, AssetSnapshotAccount, AssetState } from './types.ts'
 
 interface TimelinePoint {
@@ -56,7 +57,7 @@ function timeline(state: AssetState, portfolioId: string): TimelinePoint[] {
     const accounts = [...current.values()].filter(account => {
       const metadata = state.accounts.find(candidate => candidate.id === account.accountId)
       return metadata?.deletedAt === undefined || metadata.deletedAt > source.asOf
-    }).filter(account => account.entryKind !== 'summary' && account.includedInTotal !== false)
+    }).filter(account => !isReconciliationAccount(account) && account.includedInTotal !== false)
     if (accounts.length === 0) continue
     const missing = accounts.find(account => assetAccountBaseValue(account) === undefined)
     const byClass = new Map<string, number>()

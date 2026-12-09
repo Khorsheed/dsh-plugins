@@ -1,5 +1,6 @@
 import type { AssetAccountDraft, AssetAccountView, AssetFxConversion, AssetFxRate, AssetImportDraft, AssetPositionDraft, AssetQuote } from './types.ts'
-import { assetIncludedPositions, isSummaryPosition } from './analysis.ts'
+import { assetIncludedPositions } from './analysis.ts'
+import { isReconciliationAccount, isReconciliationPosition } from './draft-entries.ts'
 
 export const MANUAL_VALUATION_SOURCE = '手动校正'
 
@@ -60,9 +61,9 @@ export function repriceDraftAccount(account: AssetAccountDraft, rates: Readonly<
 
 export function applyDraftValuation(accounts: readonly AssetAccountDraft[], quotes: Readonly<Record<string, AssetQuote>>, rates: Readonly<Record<string, AssetFxRate>>): AssetAccountDraft[] {
   return accounts.map(account => {
-    if (account.entryKind === 'summary' || account.includedInTotal === false) return account
+    if (isReconciliationAccount(account) || account.includedInTotal === false) return account
     const positions = account.positions?.map(position => {
-      if (isSummaryPosition(position) || position.includedInTotal === false) return position
+      if (isReconciliationPosition(position) || position.includedInTotal === false) return position
       const currency = position.currency ?? account.valuationCurrency
       const priced = { ...position, ...quoteFields(position, currency, quotes) }
       return convertDraftPosition(priced, currency, rates)
@@ -72,7 +73,7 @@ export function applyDraftValuation(accounts: readonly AssetAccountDraft[], quot
 }
 
 export function draftQuoteAccounts(draft: AssetImportDraft): AssetAccountView[] {
-  return draft.accounts.filter(account => account.entryKind !== 'summary' && account.includedInTotal !== false).map(account => {
+  return draft.accounts.filter(account => !isReconciliationAccount(account) && account.includedInTotal !== false).map(account => {
     const id = account.accountId ?? account.key
     const portfolioId = account.portfolioId ?? 'draft'
     return {

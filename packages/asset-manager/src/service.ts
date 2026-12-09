@@ -36,6 +36,7 @@ import type {
 } from './types.ts'
 import { assetErrorMessage } from './types.ts'
 import { diffAssetAccounts, getAssetOperation, listAssetOperations } from './operations.ts'
+import { isReconciliationAccount, isReconciliationPosition, normalizeDraftAccount, normalizeOpenDraft } from './draft-entries.ts'
 
 interface AttachmentsSlice {
   readImage(ref: AssetAttachmentRef): Promise<{ data: Uint8Array; ref: { mediaType: string } }>
@@ -99,6 +100,22 @@ function ignored(reason: AssetIgnoreReason | undefined): { readonly includedInTo
   return reason === undefined ? {} : { includedInTotal: false, ignoreReason: reason }
 }
 
+function draftPosition(position: AssetPositionDraft, previousPositions: readonly AssetPositionDraft[] | undefined, accountCurrency: string): AssetPositionDraft {
+  const key = position.key || mintAssetId('position')
+  const previous = previousPositions?.find(candidate => candidate.key === key || candidate.name === position.name)
+  const value = assetPositionNativeValue(position, accountCurrency)
+  const normalized = { ...position, ...(position.value === undefined && value !== undefined ? { value } : {}), key }
+  const withSources = normalized.sourceAttachments === undefined
+    ? { ...normalized, ...(previous?.sourceAttachments === undefined ? {} : { sourceAttachments: previous.sourceAttachments }) }
+    : { ...normalized, sourceAttachments: uniqueAttachments(previous === undefined ? [normalized] : [previous, normalized]) }
+  if (previous !== undefined) return {
+    ...withSources,
+    ...(position.includedInTotal === undefined && previous.includedInTotal !== undefined ? { includedInTotal: previous.includedInTotal } : {}),
+    ...(position.ignoreReason === undefined && previous.ignoreReason !== undefined ? { ignoreReason: previous.ignoreReason } : {}),
+  }
+  return withSources.includedInTotal === undefined ? { ...withSources, ...ignored(positionIgnoreReason(withSources, accountCurrency)) } : withSources
+}
+
 function draftAccounts(request: AssetDraftInput, existing: AssetImportDraft | undefined, hasExistingAccounts: boolean): AssetAccountDraft[] {
   const matched = new Set<number>()
   const added: number[] = []
@@ -109,21 +126,7 @@ function draftAccounts(request: AssetDraftInput, existing: AssetImportDraft | un
     if (previousIndex < 0) added.push(index)
     else matched.add(previousIndex)
     const sourceAttachments = uniqueAttachments(previous === undefined ? [account] : [previous, account])
-    const positions = account.positions?.map(position => {
-      const key = position.key || mintAssetId('position')
-      const previousPosition = previous?.positions?.find(candidate => candidate.key === key || candidate.name === position.name)
-      const value = assetPositionNativeValue(position, account.valuationCurrency)
-      const normalized = { ...position, ...(position.value === undefined && value !== undefined ? { value } : {}), key }
-      const withSources = normalized.sourceAttachments === undefined
-        ? { ...normalized, ...(previousPosition?.sourceAttachments === undefined ? {} : { sourceAttachments: previousPosition.sourceAttachments }) }
-        : { ...normalized, sourceAttachments: uniqueAttachments(previousPosition === undefined ? [normalized] : [previousPosition, normalized]) }
-      if (previousPosition !== undefined) return {
-        ...withSources,
-        ...(position.includedInTotal === undefined && previousPosition.includedInTotal !== undefined ? { includedInTotal: previousPosition.includedInTotal } : {}),
-        ...(position.ignoreReason === undefined && previousPosition.ignoreReason !== undefined ? { ignoreReason: previousPosition.ignoreReason } : {}),
-      }
-      return withSources.includedInTotal === undefined ? { ...withSources, ...ignored(positionIgnoreReason(withSources, account.valuationCurrency)) } : withSources
-    })
+    const positions = account.positions?.map(position => draftPosition(position, previous?.positions, account.valuationCurrency))
     const normalized: AssetAccountDraft = {
       ...account,
       key: account.key ?? previous?.key ?? mintAssetId('item'),
@@ -132,12 +135,12 @@ function draftAccounts(request: AssetDraftInput, existing: AssetImportDraft | un
       ...(sourceAttachments.length === 0 ? {} : { sourceAttachments }),
       positions,
     }
-    if (previous !== undefined) return {
+    const merged = previous !== undefined ? {
       ...normalized,
       ...(account.includedInTotal === undefined && previous.includedInTotal !== undefined ? { includedInTotal: previous.includedInTotal } : {}),
       ...(account.ignoreReason === undefined && previous.ignoreReason !== undefined ? { ignoreReason: previous.ignoreReason } : {}),
-    }
-    return normalized.includedInTotal === undefined && normalized.entryKind !== 'summary' ? { ...normalized, ...ignored(accountIgnoreReason(normalized)) } : normalized
+    } : normalized.includedInTotal === undefined ? { ...normalized, ...ignored(accountIgnoreReason(normalized)) } : normalized
+    return normalizeDraftAccount(merged)
   })
   if (existing !== undefined) {
     const previousIds = new Set(uniqueAttachments(existing.accounts).map(ref => ref.attachmentId.replace(/^sha256:/, '')))
@@ -267,25 +270,28 @@ export class AssetService {
 
   getDraft(request: { id: string }): AssetOutcome<{ draft: AssetImportDraft; warnings: ReturnType<typeof assetDraftWarnings> }> {
     const draft = this.store.state.drafts.find(candidate => candidate.id === request.id)
-    return draft === undefined ? fail('not-found', `no draft ${request.id}`) : ok({ draft, warnings: assetDraftWarnings(draft) })
+    if (draft === undefined) return fail('not-found', `no draft ${request.id}`)
+    const normalized = normalizeOpenDraft(draft)
+    return ok({ draft: normalized, warnings: assetDraftWarnings(normalized) })
   }
 
   async refreshDraftValuation(request: { id: string }): Promise<AssetOutcome<AssetDraftValuationResult>> {
     const draft = this.store.state.drafts.find(candidate => candidate.id === request.id)
     if (draft === undefined) return fail('not-found', `no draft ${request.id}`)
     if (draft.status !== 'open') return fail('invalid', `draft ${draft.id} is ${draft.status}`)
-    await this.quotes.refresh(draftQuoteAccounts(draft))
+    await this.quotes.refresh(draftQuoteAccounts(normalizeOpenDraft(draft)))
     const latest = this.store.state.drafts.find(candidate => candidate.id === draft.id)
     if (latest?.status !== 'open') return fail('invalid', `draft ${draft.id} is no longer open`)
     await this.store.commit(state => {
-      const current = state.drafts.find(candidate => candidate.id === draft.id)!
+      const index = state.drafts.findIndex(candidate => candidate.id === draft.id)
+      const current = normalizeOpenDraft(state.drafts[index]!)
       const accounts = applyDraftValuation(current.accounts, state.quotes, state.fxRates)
-      state.drafts[state.drafts.indexOf(current)] = { ...current, accounts, updatedAt: now() }
+      state.drafts[index] = { ...current, accounts, updatedAt: now() }
     })
     const updated = this.store.state.drafts.find(candidate => candidate.id === draft.id)!
     const keys = new Set<string>()
     for (const account of updated.accounts) {
-      if (account.entryKind === 'summary' || account.includedInTotal === false) continue
+      if (isReconciliationAccount(account) || account.includedInTotal === false) continue
       if (account.valuationCurrency !== 'CNY') keys.add(`fx:${account.valuationCurrency}`)
       for (const position of assetIncludedPositions(account)) {
         const currency = position.currency ?? account.valuationCurrency
@@ -303,7 +309,7 @@ export class AssetService {
 
   listOpenDrafts(request: { sessionId?: string } = {}): { drafts: AssetImportDraft[] } {
     const drafts = this.store.state.drafts.filter(draft => draft.status === 'open' && (request.sessionId === undefined || draft.sessionId === request.sessionId)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-    return { drafts }
+    return { drafts: drafts.map(normalizeOpenDraft) }
   }
 
   listPortfolios(): { portfolios: AssetPortfolio[] } {
@@ -427,9 +433,10 @@ export class AssetService {
     await this.store.commit(state => {
       const current = state.drafts.find(candidate => candidate.id === draft.id)!
       const accounts = current.accounts.map(account => {
-        if (account.entryKind === 'summary') return account
+        if (isReconciliationAccount(account)) return account
         const accountIncluded = request.included && account.amountMissing !== true
         const positions = account.positions?.map(position => {
+          if (isReconciliationPosition(position)) return position
           const selectable = position.value !== undefined || position.marketValue !== undefined || position.valueInBase !== undefined || hasMarketValuation(position)
           const included = accountIncluded && selectable
           return { ...position, includedInTotal: included ? true : false, ignoreReason: included ? undefined : position.ignoreReason ?? 'manual' }
@@ -521,11 +528,12 @@ export class AssetService {
       return snapshot === undefined ? fail('not-found', `no confirmed snapshot for draft ${draft.id}`) : ok({ snapshot })
     }
     if (draft.status !== 'open') return fail('invalid', `draft ${draft.id} is ${draft.status}`)
-    const unresolved = assetDraftWarnings(draft).filter(warning => !warning.resolved)
+    const normalized = normalizeOpenDraft(draft)
+    const unresolved = assetDraftWarnings(normalized).filter(warning => !warning.resolved)
     if (unresolved.length > 0) return fail('unresolved', `resolve these fields first: ${unresolved.map(warning => warning.label).join('、')}`)
     const accounts: AssetAccount[] = []
     const snapshotAccounts: AssetSnapshot['accounts'][number][] = []
-    for (const input of draft.accounts) {
+    for (const input of normalized.accounts) {
       const portfolioId = input.portfolioId ?? this.defaultPortfolio().id
       if (!this.store.state.portfolios.some(portfolio => portfolio.id === portfolioId)) return fail('invalid', `${input.name}: unknown portfolio ${portfolioId}`)
       const match = matchExistingAccount(this.store.state, input, portfolioId)

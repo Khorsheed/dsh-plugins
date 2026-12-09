@@ -8,6 +8,7 @@ import type {
   AssetSnapshotAccount,
   AssetState,
 } from './types.ts'
+import { isReconciliationAccount } from './draft-entries.ts'
 
 const comparedFields = ['name', 'accountHint', 'institution', 'totalValue', 'valuationCurrency', 'valueInBase', 'cash', 'assetClass', 'currencyExposure', 'market', 'liquidity', 'positions'] as const
 
@@ -63,7 +64,7 @@ export function applyAssetOperationEvents(state: AssetState, accountId: string, 
 }
 
 function snapshotOperation(snapshot: AssetSnapshot): AssetOperation | undefined {
-  const accounts = snapshot.accounts.filter(account => account.entryKind !== 'summary' && account.includedInTotal !== false)
+  const accounts = snapshot.accounts.filter(account => !isReconciliationAccount(account) && account.includedInTotal !== false)
   const first = snapshot.accounts[0]
   if (first === undefined) return undefined
   return {
@@ -127,7 +128,7 @@ export function getAssetOperation(state: AssetState, id: string): AssetOperation
   if (operation === undefined) return undefined
   if (operation.kind === 'import') {
     const snapshot = state.snapshots.find(candidate => candidate.id === operation.id.slice('snapshot:'.length))!
-    const changes = snapshot.accounts.filter(account => account.entryKind !== 'summary' && account.includedInTotal !== false)
+    const changes = snapshot.accounts.filter(account => !isReconciliationAccount(account) && account.includedInTotal !== false)
       .flatMap(account => diffAssetAccounts(previousAccount(state, snapshot, account.accountId), account))
     return { operation, snapshot, changes }
   }
