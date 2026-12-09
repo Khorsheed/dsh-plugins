@@ -8,7 +8,7 @@ export interface DraftRow {
   readonly position?: AssetPositionDraft | undefined
 }
 
-export type DraftRowIssue = 'valuation' | 'instrument' | 'institution' | 'classification'
+export type DraftRowIssue = 'amount' | 'currency' | 'fx' | 'reconciliation' | 'instrument' | 'institution' | 'classification'
 
 export function draftRows(accounts: readonly AssetAccountDraft[]): DraftRow[] {
   return accounts.flatMap(account => [
@@ -48,9 +48,10 @@ export function usesMarketValuation(position: AssetPositionDraft): boolean {
 export function rowIssue(row: DraftRow): DraftRowIssue | undefined {
   if (!rowIncluded(row)) return undefined
   if (row.position !== undefined && usesMarketValuation(row.position) && !hasValidInstrument(row.position)) return 'instrument'
-  if (rowBaseValue(row) === undefined) return 'valuation'
-  if (row.position === undefined && !draftAccountReconciled(row.account)) return 'valuation'
-  if (row.position === undefined && (row.account.needsReview === true || row.account.unitUnknown === true)) return 'valuation'
+  if (row.account.unitUnknown === true) return 'currency'
+  if (row.position === undefined && (row.account.amountMissing === true || row.account.needsReview === true)) return 'amount'
+  if (rowBaseValue(row) === undefined) return rowCurrency(row) === 'CNY' ? 'amount' : 'fx'
+  if (row.position === undefined && !draftAccountReconciled(row.account)) return 'reconciliation'
   if (row.position === undefined && (row.account.institution ?? '').trim() === '') return 'institution'
   if (row.position === undefined && assetIncludedPositions(row.account).length > 0) return undefined
   const classification = row.position ?? row.account

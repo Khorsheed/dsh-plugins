@@ -14,7 +14,7 @@ Install the suite to get the ledger, sidebar, and asset-management mode together
 @khorsheed/dsh-asset-suite
 ```
 
-Create a new session in **Asset Management**. Opening a draft automatically queries public FX and available stock quotes. Accounts and holdings share one table: inclusion checkboxes control what enters the ledger, institutions and classes are preselected, and only items needing attention stand out. Amounts, currencies, prices, and FX rates are editable on blur or Enter, with totals updated immediately. Missing, zero, and sub-¥1 items start unchecked and can be included explicitly. Saving is blocked while required valuation is missing. Recognition alone never changes the confirmed ledger, and no asset is invented from account total minus parsed holdings.
+Create a new session in **Asset Management**. Opening a draft automatically queries public FX and available stock quotes. Each included account or holding starts as a compact row; **Edit** reveals amounts, currencies, prices, FX rates, and account ownership. Items needing attention open automatically with a specific reason. Unchecked items stay out of the default list and remain available under **Excluded**. Institutions and classes are preselected, edits save on blur or Enter, and totals update immediately. Saving is blocked while required valuation is missing. Recognition alone never changes the confirmed ledger, and no asset is invented from account total minus parsed holdings.
 
 ## What you get
 
@@ -23,11 +23,11 @@ Create a new session in **Asset Management**. Opening a draft automatically quer
 - Start with amounts and percentages by class, then expand a subtotal to inspect its assets. Switch to currency or institution views; mixed accounts split holdings and cash without double counting.
 - Edit confirmed account names, institutions, amounts, currencies, classes, and holdings directly. Imports, edits, undo, removal, and plan adoption share one operation history; original snapshots remain intact.
 - Match new screenshots to existing accounts by account hint, institution, name, and currency. Ambiguous matches require an explicit choice instead of creating duplicates.
-- Review accounts, holdings, currencies, institutions, classes, and status in one table. Search for a suggested or custom institution and adjust account ownership inline; both persist when you reopen the draft.
+- The draft shows included assets by default. Expand a row to adjust currencies, institutions, classes, and account ownership; suggested and custom institutions are searchable, and changes persist when you reopen the draft.
 - Add instrument codes, exchanges, and quantities for stocks and ETFs. Without a key, daily bars come from Eastmoney then Yahoo; Alpha Vantage is used when configured. Supported HK, US, and A-share symbols are queried generically, intraday prices are not presented as daily closes, and failures retain previous quotes or screenshot amounts.
 - **Get FX and convert** or **Update valuation** uses public reference FX directly from the host **without an API key or model call**. Totals, allocation, and account details keep the same market and FX data after returning to Assets, with unconverted items listed in their native currencies.
 - Manual valuation by default; opt into daily after-close updates in quote settings without creating conversations or automatic trades.
-- Draft valuation is automatic, with no preview/apply step. Each row shows its price or FX rate, date, and source; manual corrections survive refreshes. Account totals follow stock prices only when cash and original holdings fully reconcile. Unmatched totals remain flagged instead of creating residual assets.
+- Draft valuation is automatic, with no preview/apply step. Expand an asset to see its price or FX rate, date, and source; manual corrections survive refreshes. Account totals follow stock prices only when cash and original holdings fully reconcile. Unmatched totals remain flagged instead of creating residual assets.
 - Configure Alpha Vantage in the sidebar: official application guidance, paste-and-verify, replacement, and removal. Secrets go only to the host credential service, never into the ledger or model context.
 - Evidence-backed class proposals with confidence, sources, and risk ratings.
 - External contributions separated from internal transfers and investment returns. Complete histories support portfolio TWR, personal XIRR, drawdown, and category contribution; insufficient data is reported instead of fabricated annual returns.
