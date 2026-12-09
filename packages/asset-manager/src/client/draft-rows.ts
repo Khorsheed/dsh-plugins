@@ -1,7 +1,7 @@
 import { assetAccountBaseValue, assetIncludedPositions, assetPositionBaseValue } from '../analysis.ts'
 import type { AssetAccountDraft, AssetIgnoreReason, AssetPositionDraft } from '../types.ts'
 import { draftAccountReconciled } from '../draft-valuation.ts'
-import { isReconciliationAccount, isReconciliationPosition } from '../draft-entries.ts'
+import { entryExcluded, entryIncluded, isReconciliationEntry } from '../draft-entries.ts'
 
 export interface DraftRow {
   readonly key: string
@@ -40,15 +40,15 @@ export function draftAccountGroups(rows: readonly DraftRow[]): DraftAccountGroup
 }
 
 export function rowIsReconciliation(row: DraftRow): boolean {
-  return isReconciliationAccount(row.account) || row.position !== undefined && isReconciliationPosition(row.position)
+  return isReconciliationEntry(row.account, row.position)
 }
 
 export function rowIncluded(row: DraftRow): boolean {
-  return !rowIsReconciliation(row) && row.account.includedInTotal !== false && (row.position === undefined || row.position.includedInTotal !== false)
+  return entryIncluded(row.account, row.position)
 }
 
 export function rowExcluded(row: DraftRow): boolean {
-  return !rowIsReconciliation(row) && !rowIncluded(row)
+  return entryExcluded(row.account, row.position)
 }
 
 export function rowCurrency(row: DraftRow): string {

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { AssetService } from '../src/service.ts'
 import { assetDraftSummary } from '../src/analysis.ts'
+import { countDraftEntries } from '../src/draft-entries.ts'
 import type { AssetAttachmentRef, AssetDraftInput, AssetOutcome } from '../src/types.ts'
 
 const roots: string[] = []
@@ -207,6 +208,13 @@ describe('asset drafts and snapshots', () => {
     const dashboard = assets.dashboard()
     expect(dashboard.totalValue).toBe(600)
     expect(dashboard.allocation.class).toEqual([{ key: 'cash', value: 600, percent: 100 }])
+  })
+
+  it('counts excluded descendants separately from reconciliation entries', () => {
+    expect(countDraftEntries([{ key: 'parent', name: '缺金额父账户', totalValue: 0, valuationCurrency: 'CNY', includedInTotal: false, ignoreReason: 'missing-amount', positions: [
+      { key: 'child', name: '子资产', value: 100, currency: 'CNY' },
+      { key: 'group-summary', name: '理财小计', value: 200, currency: 'CNY' },
+    ] }])).toEqual({ accounts: 0, excluded: 2, reconciliation: 1 })
   })
 
   it('normalizes legacy open drafts without discarding real exclusion reasons', async () => {

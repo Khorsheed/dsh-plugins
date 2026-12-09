@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { assetAccountBaseValue, assetIncludedPositions } from '../analysis.ts'
-import { isReconciliationAccount, isReconciliationPosition } from '../draft-entries.ts'
+import { countDraftEntries, isReconciliationAccount } from '../draft-entries.ts'
 import { PanelHeader, PanelRoot, UnderlineTabs } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import { holdInteraction, interactionHandlers, notifyWritten, subscribeWrites } from '@khorsheed/dsh-client-ui-agent-nav/src/client/index.ts'
 import type { AssetDashboard, AssetDimension, AssetImportDraft, AssetValuationDashboard } from '../types.ts'
@@ -38,11 +38,8 @@ function entryBadge(account: { readonly entryKind?: 'account' | 'position' | 'su
 }
 
 function entryCount(accounts: readonly AssetImportDraft['accounts'][number][]): string {
-  const summaryAccounts = accounts.filter(isReconciliationAccount).length
-  const excludedAccounts = accounts.filter(account => !isReconciliationAccount(account) && account.includedInTotal === false).length
-  const ignoredCount = excludedAccounts + accounts.reduce((sum, account) => sum + (account.positions ?? []).filter(position => !isReconciliationPosition(position) && position.includedInTotal === false).length, 0)
-  const reconciliationCount = summaryAccounts + accounts.reduce((sum, account) => sum + (account.positions ?? []).filter(isReconciliationPosition).length, 0)
-  return `${accounts.length - summaryAccounts - excludedAccounts} 个账户${ignoredCount === 0 ? '' : ` · ${ignoredCount} 项未纳入`}${reconciliationCount === 0 ? '' : ` · ${reconciliationCount} 项对账`}`
+  const counts = countDraftEntries(accounts)
+  return `${counts.accounts} 个账户${counts.excluded === 0 ? '' : ` · ${counts.excluded} 项未纳入`}${counts.reconciliation === 0 ? '' : ` · ${counts.reconciliation} 项对账`}`
 }
 
 function UploadButton({ p, label }: { p: AssetPanelProps; label?: string }): ReactNode {

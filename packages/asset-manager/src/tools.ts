@@ -2,7 +2,7 @@ import { defineTool, type ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { AssetService } from './service.ts'
 import type { AssetImageRefCache } from './image-refs.ts'
 import { assetDraftWarnings } from './analysis.ts'
-import { isReconciliationAccount, isReconciliationPosition } from './draft-entries.ts'
+import { countDraftEntries } from './draft-entries.ts'
 import { assetDestinationLine } from './nav-line.ts'
 import type { AssetCashflow, AssetClass, AssetDashboard, AssetDraftInput, AssetImportDraft, AssetOutcome, AssetPlan, AssetPositionDraft, AssetReturnAssumption, AssetSnapshot, AssetValuationDashboard, Liquidity } from './types.ts'
 
@@ -246,10 +246,8 @@ export function assetToolDefinitions(service: AssetService, images: AssetImageRe
         }
         const warnings = assetDraftWarnings(result.draft).filter(warning => !warning.resolved)
         const sourceCount = new Set(result.draft.accounts.flatMap(account => account.sourceAttachments ?? []).map(ref => ref.attachmentId.replace(/^sha256:/, ''))).size
-        const accountCount = result.draft.accounts.filter(account => !isReconciliationAccount(account) && account.includedInTotal !== false).length
-        const reconciliationCount = result.draft.accounts.filter(isReconciliationAccount).length + result.draft.accounts.reduce((sum, account) => sum + (account.positions ?? []).filter(isReconciliationPosition).length, 0)
-        const ignoredCount = result.draft.accounts.reduce((sum, account) => sum + (!isReconciliationAccount(account) && account.includedInTotal === false ? 1 : 0) + (account.positions ?? []).filter(position => !isReconciliationPosition(position) && position.includedInTotal === false).length, 0)
-        return `已生成资产盘点草稿 ${result.draft.id}：${accountCount} 个账户${reconciliationCount === 0 ? '' : `、${reconciliationCount} 个对账汇总`}${ignoredCount === 0 ? '' : `、${ignoredCount} 项默认不纳入`}、${sourceCount} 张来源截图，${warnings.length} 项待核对。正式资产尚未修改，请在资产管理面板核对，或使用「确认并保存」按当前结果入账。\n${assetDestinationLine({ id: `asset:draft:${result.draft.id}`, params: { view: 'draft', draftId: result.draft.id }, label: '本次资产盘点', card: { status: warnings.length === 0 ? '可以确认入账' : `${warnings.length} 项待核对，可一键保存`, awaiting: true, door: '查看并确认 →' } })}`
+        const counts = countDraftEntries(result.draft.accounts)
+        return `已生成资产盘点草稿 ${result.draft.id}：${counts.accounts} 个账户${counts.reconciliation === 0 ? '' : `、${counts.reconciliation} 个对账汇总`}${counts.excluded === 0 ? '' : `、${counts.excluded} 项默认不纳入`}、${sourceCount} 张来源截图，${warnings.length} 项待核对。正式资产尚未修改，请在资产管理面板核对，或使用「确认并保存」按当前结果入账。\n${assetDestinationLine({ id: `asset:draft:${result.draft.id}`, params: { view: 'draft', draftId: result.draft.id }, label: '本次资产盘点', card: { status: warnings.length === 0 ? '可以确认入账' : `${warnings.length} 项待核对，可一键保存`, awaiting: true, door: '查看并确认 →' } })}`
       },
     }),
     defineTool({
