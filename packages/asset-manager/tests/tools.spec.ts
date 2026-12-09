@@ -57,6 +57,7 @@ describe('asset model tools', () => {
     expect(accounts).toContain('suggested ignored but restorable')
     expect(accounts).toContain('instrumentKey')
     expect(accounts).toContain('positions=leaf only')
+    expect(accounts).toContain('positions may set attachment Indexes')
     expect(accounts).toContain('needsReview')
     expect(ASSET_PROMPT).toContain('not just missing holdings or allocations')
   })
@@ -65,7 +66,7 @@ describe('asset model tools', () => {
     const { service, definitions } = setup()
     const answer = await execute(definitions, 'asset_import', {
       asOf: '2026-11-16',
-      accounts: [{ name: '美元理财', institution: '中银理财', totalValue: 26100, valuationCurrency: 'USD', valueInBase: 185000, unitUnknown: true, positions: [{ name: '美元日日开', valueInBase: 185000, currencyExposure: 'USD', assetClass: 'fixed-income', classificationConfidence: 'high', classificationReason: '官方产品说明书', classificationSource: { title: '基金公司产品说明书', url: 'https://example.com' }, riskRating: 'R2', riskBasis: 'official' }] }],
+      accounts: [{ name: '美元理财', institution: '中银理财', totalValue: 26100, valuationCurrency: 'USD', valueInBase: 185000, unitUnknown: true, positions: [{ name: '美元日日开', valueInBase: 185000, currencyExposure: 'USD', assetClass: 'fixed-income', attachmentIndexes: [0], classificationConfidence: 'high', classificationReason: '官方产品说明书', classificationSource: { title: '基金公司产品说明书', url: 'https://example.com' }, riskRating: 'R2', riskBasis: 'official' }] }],
       cashflow: { kind: 'unknown', amount: 0 },
     })
     expect(answer).toContain('正式资产尚未修改')
@@ -74,6 +75,7 @@ describe('asset model tools', () => {
     const draft = service.state.drafts[0]!
     expect(draft.accounts[0]?.sourceAttachments?.[0]?.attachmentId).toBe('sha256:image')
     expect(draft.accounts[0]?.institution).toBe('中银理财')
+    expect(draft.accounts[0]?.positions?.[0]?.sourceAttachments?.[0]?.attachmentId).toBe('sha256:image')
     expect(draft.accounts[0]?.positions?.[0]?.classificationConfidence).toBe('high')
     expect(draft.accounts[0]?.positions?.[0]?.classificationSource?.title).toBe('基金公司产品说明书')
     expect(draft.accounts[0]?.positions?.[0]?.riskRating).toBe('R2')

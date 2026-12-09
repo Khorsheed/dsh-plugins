@@ -18,7 +18,7 @@ Create a new session in **Asset Management**. Opening a draft automatically quer
 
 ## What you get
 
-- Multi-image imports retain earlier sources when you supplement them. Drafts do not load thumbnails by default; **View screenshots** opens the evidence on demand.
+- Multi-image imports retain earlier sources when you supplement them. Drafts do not load thumbnails by default; **View screenshots** opens the evidence on demand. Each holding can have its own source selection, editable in the dialog; otherwise it inherits the account's images.
 - Live agent activity in the sidebar does not block further uploads. Draft totals and inclusion state update immediately, and only items needing attention stand out.
 - Start with amounts and percentages by class, then expand a subtotal to inspect its assets. Switch to currency or institution views; mixed accounts split holdings and cash, while subtotal labels remain reconciliation evidence rather than additional holdings.
 - Edit confirmed account names, institutions, amounts, currencies, classes, and holdings directly. Imports, edits, undo, removal, and plan adoption share one operation history; original snapshots remain intact.

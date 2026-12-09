@@ -52,6 +52,7 @@ export interface AssetPositionDraft extends AssetClassification {
   readonly includedInTotal?: boolean | undefined
   readonly ignoreReason?: AssetIgnoreReason | undefined
   readonly note?: string | undefined
+  readonly sourceAttachments?: readonly AssetAttachmentRef[] | undefined
   readonly fxConversion?: AssetFxConversion | undefined
 }
 
@@ -85,7 +86,7 @@ export interface AssetAccountDraft extends AssetClassification {
 }
 
 export type AssetDraftAccountPatch = Partial<Pick<AssetAccountDraft, 'accountId' | 'totalValue' | 'valueInBase' | 'valuationCurrency' | 'assetClass' | 'currencyExposure' | 'institution' | 'needsReview' | 'unitUnknown' | 'includedInTotal' | 'ignoreReason' | 'fxConversion'>>
-export type AssetDraftPositionPatch = Partial<Pick<AssetPositionDraft, 'assetClass' | 'currencyExposure' | 'market' | 'liquidity' | 'needsReview' | 'code' | 'instrumentKey' | 'exchange' | 'quantity' | 'currency' | 'valuationMode' | 'value' | 'valueInBase' | 'includedInTotal' | 'ignoreReason' | 'fxConversion' | 'marketPrice' | 'marketPriceAsOf' | 'marketPriceSource'>>
+export type AssetDraftPositionPatch = Partial<Pick<AssetPositionDraft, 'assetClass' | 'currencyExposure' | 'market' | 'liquidity' | 'needsReview' | 'code' | 'instrumentKey' | 'exchange' | 'quantity' | 'currency' | 'valuationMode' | 'value' | 'valueInBase' | 'includedInTotal' | 'ignoreReason' | 'sourceAttachments' | 'fxConversion' | 'marketPrice' | 'marketPriceAsOf' | 'marketPriceSource'>>
 
 export interface AssetCashflow {
   readonly kind: 'none' | 'net' | 'unknown'

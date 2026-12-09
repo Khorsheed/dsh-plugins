@@ -113,12 +113,15 @@ function draftAccounts(request: AssetDraftInput, existing: AssetImportDraft | un
       const previousPosition = previous?.positions?.find(candidate => candidate.key === key || candidate.name === position.name)
       const value = assetPositionNativeValue(position, account.valuationCurrency)
       const normalized = { ...position, ...(position.value === undefined && value !== undefined ? { value } : {}), key }
+      const withSources = normalized.sourceAttachments === undefined
+        ? { ...normalized, ...(previousPosition?.sourceAttachments === undefined ? {} : { sourceAttachments: previousPosition.sourceAttachments }) }
+        : { ...normalized, sourceAttachments: uniqueAttachments(previousPosition === undefined ? [normalized] : [previousPosition, normalized]) }
       if (previousPosition !== undefined) return {
-        ...normalized,
+        ...withSources,
         ...(position.includedInTotal === undefined && previousPosition.includedInTotal !== undefined ? { includedInTotal: previousPosition.includedInTotal } : {}),
         ...(position.ignoreReason === undefined && previousPosition.ignoreReason !== undefined ? { ignoreReason: previousPosition.ignoreReason } : {}),
       }
-      return normalized.includedInTotal === undefined ? { ...normalized, ...ignored(positionIgnoreReason(normalized, account.valuationCurrency)) } : normalized
+      return withSources.includedInTotal === undefined ? { ...withSources, ...ignored(positionIgnoreReason(withSources, account.valuationCurrency)) } : withSources
     })
     const normalized: AssetAccountDraft = {
       ...account,
@@ -441,6 +444,8 @@ export class AssetService {
     const currentAccount = draft.accounts.find(account => account.key === request.accountKey)
     const currentPosition = currentAccount?.positions?.find(position => position.key === request.positionKey)
     if (currentAccount === undefined || currentPosition === undefined) return fail('not-found', `no position ${request.positionKey} in draft ${draft.id}`)
+    const sourceIds = new Set((currentAccount.sourceAttachments ?? []).map(ref => ref.attachmentId))
+    if (request.patch.sourceAttachments?.some(ref => !sourceIds.has(ref.attachmentId)) === true) return fail('invalid', 'position sources must belong to the same account')
     for (const field of ['quantity', 'value', 'valueInBase'] as const) {
       const value = request.patch[field]
       if (value !== undefined && (!Number.isFinite(value) || value < 0)) return fail('invalid', `${field} must be a non-negative number`)
