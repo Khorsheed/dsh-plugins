@@ -106,6 +106,35 @@ describe('asset drafts and snapshots', () => {
     expect(assets.state.snapshots).toHaveLength(4)
   })
 
+  it('uses screenshot account numbers as matching hints when creating the first asset record', async () => {
+    const assets = service()
+    const { draft } = unwrap(await assets.upsertDraft(input([{ ...bank, accountId: '60515466666' }])))
+    expect(draft.accounts[0]).toMatchObject({ accountHint: '60515466666' })
+    expect(draft.accounts[0]?.accountId).toBeUndefined()
+    const { snapshot } = unwrap(await assets.confirmDraft({ id: draft.id }))
+    expect(snapshot.accounts[0]?.accountId).not.toBe('60515466666')
+    expect(snapshot.accounts[0]?.accountHint).toBe('60515466666')
+    expect(assets.state.accounts[0]?.id).toBe(snapshot.accounts[0]?.accountId)
+    expect(assets.state.accounts[0]?.accountHint).toBe('60515466666')
+
+    const later = unwrap(await assets.upsertDraft(input([{ name: '另一张截图', accountId: 'unrecognized-number', totalValue: 100, valuationCurrency: 'CNY' }], '2026-11-17'))).draft
+    expect(later.accounts[0]?.accountId).toBe('unrecognized-number')
+    const rejected = await assets.confirmDraft({ id: later.id })
+    expect(!rejected.ok && rejected.error).toBe('invalid')
+    expect(!rejected.ok && rejected.message).toContain('unknown account id')
+    expect(assets.state.accounts).toHaveLength(1)
+  })
+
+  it('mints an internal id for a legacy first draft without accepting the screenshot number as that id', async () => {
+    const assets = service()
+    const { draft } = unwrap(await assets.upsertDraft(input([bank])))
+    await assets.store.commit(state => { Object.assign(state.drafts[0]!.accounts[0]!, { accountId: '60515466666' }) })
+    const { snapshot } = unwrap(await assets.confirmDraft({ id: draft.id }))
+    expect(snapshot.accounts[0]?.accountId).not.toBe('60515466666')
+    expect(snapshot.accounts[0]?.accountHint).toBe('60515466666')
+    expect(assets.state.accounts[0]).toMatchObject({ id: snapshot.accounts[0]?.accountId, accountHint: '60515466666' })
+  })
+
   it('deduplicates an already imported image and persists state across service instances', async () => {
     const rootPath = root()
     const ctx = new Context()

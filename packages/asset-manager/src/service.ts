@@ -99,10 +99,11 @@ function ignored(reason: AssetIgnoreReason | undefined): { readonly includedInTo
   return reason === undefined ? {} : { includedInTotal: false, ignoreReason: reason }
 }
 
-function draftAccounts(request: AssetDraftInput, existing: AssetImportDraft | undefined): AssetAccountDraft[] {
+function draftAccounts(request: AssetDraftInput, existing: AssetImportDraft | undefined, hasExistingAccounts: boolean): AssetAccountDraft[] {
   const matched = new Set<number>()
   const added: number[] = []
-  const accounts = request.accounts.map((account, index) => {
+  const accounts = request.accounts.map((input, index) => {
+    const account = hasExistingAccounts || input.accountId === undefined ? input : { ...input, accountId: undefined, accountHint: input.accountHint ?? input.accountId }
     const previousIndex = existing?.accounts.findIndex((previous, previousIndex) => !matched.has(previousIndex) && sameAccount(account, previous)) ?? -1
     const previous = previousIndex < 0 ? undefined : existing?.accounts[previousIndex]
     if (previousIndex < 0) added.push(index)
@@ -165,7 +166,8 @@ function matchExistingAccount(state: AssetState, input: AssetAccountDraft, portf
   const candidates = state.accounts.filter(account => account.portfolioId === portfolioId).map(account => ({ account, latest: latestAccountSnapshot(state, account.id) }))
   if (input.accountId !== undefined) {
     const match = candidates.find(candidate => candidate.account.id === input.accountId)
-    return match === undefined ? { ambiguous: false, invalidId: true } : { account: match.account, ambiguous: false, invalidId: false }
+    if (match !== undefined) return { account: match.account, ambiguous: false, invalidId: false }
+    if (state.accounts.length > 0) return { ambiguous: false, invalidId: true }
   }
   const hint = normalizedHint(input.accountHint)
   if (hint !== '') {
@@ -353,7 +355,7 @@ export class AssetService {
       ...(existing?.snapshotId === undefined ? {} : { snapshotId: existing.snapshotId }),
       sessionId: request.sessionId,
       asOf: request.asOf,
-      accounts: draftAccounts(request, existing).map(account => {
+      accounts: draftAccounts(request, existing, this.store.state.accounts.length > 0).map(account => {
         const portfolioId = account.portfolioId ?? this.store.state.portfolios[0]?.id
         if (account.accountId !== undefined || portfolioId === undefined) return account
         const match = matchExistingAccount(this.store.state, account, portfolioId)
@@ -531,11 +533,12 @@ export class AssetService {
       if (match.ambiguous) return fail('unresolved', `${input.name}: multiple accounts match; choose the intended existing accountId before confirming`)
       let account = match.account
       if (account?.deletedAt !== undefined) return fail('invalid', `${input.name}: the matched account was removed; restore it before importing or explicitly create a new account`)
+      const accountHint = input.accountHint ?? (this.store.state.accounts.length === 0 ? input.accountId : undefined)
       if (account === undefined) {
-        account = { id: mintAssetId('account'), portfolioId, name: input.name, ...(input.accountHint === undefined ? {} : { accountHint: input.accountHint }), ...(input.institution === undefined ? {} : { institution: input.institution }), ...(input.entryKind === undefined ? {} : { entryKind: input.entryKind }), createdAt: now() }
+        account = { id: mintAssetId('account'), portfolioId, name: input.name, ...(accountHint === undefined ? {} : { accountHint }), ...(input.institution === undefined ? {} : { institution: input.institution }), ...(input.entryKind === undefined ? {} : { entryKind: input.entryKind }), createdAt: now() }
         accounts.push(account)
       }
-      snapshotAccounts.push({ ...input, accountId: account.id, portfolioId })
+      snapshotAccounts.push({ ...input, ...(accountHint === undefined ? {} : { accountHint }), accountId: account.id, portfolioId })
     }
     const accountIds = new Map(snapshotAccounts.map(account => [account.key, account.accountId]))
     const linkedAccounts = snapshotAccounts.map(account => {
