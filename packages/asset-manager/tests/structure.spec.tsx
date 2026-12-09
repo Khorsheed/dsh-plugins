@@ -32,7 +32,7 @@ describe('asset structure amounts', () => {
     const styles = readFileSync('src/client/AssetPanel.module.css', 'utf8')
     expect(styles).toMatch(/\.reviewTable\{[^}]*flex:none/)
     const saveBar = styles.match(/\.saveBar\{([^}]*)\}/)?.[1] ?? ''
-    expect(saveBar).toContain('background:var(--dsw-alias-bg-l1)')
+    expect(saveBar).toContain('background:var(--dsw-alias-bg-base)')
     expect(saveBar).not.toContain('gradient')
   })
 

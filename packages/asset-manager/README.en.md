@@ -14,7 +14,7 @@ Install the suite to get the ledger, sidebar, and asset-management mode together
 @khorsheed/dsh-asset-suite
 ```
 
-Create a new session in **Asset Management**. Opening a draft automatically queries public FX and available stock quotes. Each included account or holding starts as a compact row; **Edit** reveals amounts, currencies, prices, FX rates, and account ownership. Items needing attention open automatically with a specific reason. Unchecked items stay out of the default list and remain available under **Excluded**. Institutions and classes are preselected, edits save on blur or Enter, and totals update immediately. Saving is blocked while required valuation is missing. Recognition alone never changes the confirmed ledger, and no asset is invented from account total minus parsed holdings.
+Create a new session in **Asset Management**. Opening a draft automatically queries public FX and available stock quotes. Each included account or holding starts as a compact row; **Edit** reveals amounts, currencies, prices, FX rates, and account ownership. Items needing correction open automatically with a specific reason; optional institution and classification reviews stay collapsed. Unchecked items stay out of the default list and remain available under **Excluded**. Institutions and classes are preselected, edits save on blur or Enter, and totals update immediately. Saving is blocked while required valuation is missing. Recognition alone never changes the confirmed ledger, and no asset is invented from account total minus parsed holdings.
 
 ## What you get
 

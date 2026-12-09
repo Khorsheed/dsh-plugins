@@ -51,9 +51,9 @@ function DraftRowView(props: RowProps): ReactNode {
   const nativeAmount = position === undefined ? account.totalValue : native
   const name = position?.name ?? account.name
   const reason = rowExclusionReason(row)
-  const [expanded, setExpanded] = useState(issue !== undefined && !summary)
+  const requiresCorrection = issue === 'amount' || issue === 'currency' || issue === 'fx' || issue === 'reconciliation' || issue === 'instrument'
+  const [expanded, setExpanded] = useState(requiresCorrection && !summary)
   const editorId = `draft-editor-${row.key}`
-  useEffect(() => { if (issue !== undefined) setExpanded(true) }, [issue])
   const invalid = (field: string, next: boolean): void => { onInvalid(`${row.key}:${field}`, next) }
   const convertedNote = currency !== 'CNY' && base !== undefined ? <small className={css.reviewConverted}>≈ {money(base)}</small> : null
   const classification = position ?? account
