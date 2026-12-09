@@ -189,6 +189,21 @@ describe('single-table draft review', () => {
     expect((screen.getByRole('button', { name: '确认并保存 ¥58,853.58' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
+  it('keeps optional classification and institution reviews collapsed until requested', async () => {
+    const { p, draft } = fixture()
+    const broker = draft().accounts.find(account => account.key === 'broker')!
+    Object.assign(broker, { valueInBase: 55954.8, positions: [{ ...broker.positions![0]!, valueInBase: 55054.8, needsReview: true }] })
+    Object.assign(draft().accounts.find(account => account.key === 'gbp')!, { valueInBase: 865.58 })
+    render(<DraftView p={p} draftId="draft-1" />)
+    expect(await screen.findByText(/行情与汇率已更新/)).toBeDefined()
+    expect(screen.queryByRole('textbox', { name: '腾讯控股的股价' })).toBeNull()
+    expect(screen.queryByRole('combobox', { name: '英镑账户的持有机构' })).toBeNull()
+    expand('腾讯控股')
+    expand('英镑账户')
+    expect(screen.getByRole('textbox', { name: '腾讯控股的股价' })).toBeDefined()
+    expect(screen.getByRole('combobox', { name: '英镑账户的持有机构' })).toBeDefined()
+  })
+
   it('explains CNY review causes and moves account ownership into the editor', async () => {
     const { p, draft } = fixture()
     draft().accounts[0] = { ...draft().accounts[0]!, needsReview: true }
