@@ -111,6 +111,7 @@ describe('single-table draft review', () => {
     expect(screen.queryByText('小额现金')).toBeNull()
     expect(screen.queryByText('账户汇总')).toBeNull()
     expect(document.querySelectorAll('.reviewTable img')).toHaveLength(0)
+    expect(within(screen.getByRole('table', { name: '资产明细表' })).getByRole('columnheader', { name: '资产' }).parentElement?.textContent).toBe('资产金额状态操作')
     fireEvent.click(screen.getByRole('button', { name: '未纳入 2' }))
     expect(screen.getByText('小额现金')).toBeDefined()
     expect(screen.getByText('账户汇总')).toBeDefined()
@@ -202,7 +203,7 @@ describe('single-table draft review', () => {
     expect(screen.queryByRole('textbox', { name: '英镑理财的证券代码' })).toBeNull()
     const row = screen.getByText('英镑理财').closest('[role="row"]')!
     expect(within(row).getByText('已纳入')).toBeDefined()
-    expect(within(row).queryByText('代码与数量待确认')).toBeNull()
+    expect(within(row).queryByText('代码/数量待补')).toBeNull()
     expect((screen.getByRole('button', { name: '确认并保存 ¥59,719.16' }) as HTMLButtonElement).disabled).toBe(false)
   })
 
@@ -235,6 +236,19 @@ describe('single-table draft review', () => {
     expect(screen.getByRole('combobox', { name: '英镑账户的持有机构' })).toBeDefined()
   })
 
+  it('does not require confirmation for preselected classes or optional institutions', async () => {
+    const { p, draft } = fixture()
+    const broker = draft().accounts.find(account => account.key === 'broker')!
+    Object.assign(broker, { valueInBase: 55954.8, positions: [{ ...broker.positions![0]!, valueInBase: 55054.8, needsReview: true }] })
+    Object.assign(draft().accounts.find(account => account.key === 'gbp')!, { valueInBase: 865.58 })
+    render(<DraftView p={p} draftId="draft-1" />)
+    expect(await screen.findByText('机构待补')).toBeDefined()
+    expect(screen.getByRole('button', { name: '待确认 0' })).toBeDefined()
+    expect(screen.queryByText('分类待确认')).toBeNull()
+    const row = screen.getByText('腾讯控股').closest('[role="row"]')!
+    expect(within(row).getByText('已纳入')).toBeDefined()
+  })
+
   it('explains CNY review causes and moves account ownership into the editor', async () => {
     const { p, draft } = fixture()
     draft().accounts[0] = { ...draft().accounts[0]!, needsReview: true }
@@ -243,10 +257,11 @@ describe('single-table draft review', () => {
     render(<DraftView p={p} draftId="draft-1" />)
     expect(await screen.findByText('金额待确认')).toBeDefined()
     expect(screen.getByText('币种待确认')).toBeDefined()
-    expect(await screen.findByText('总额与持仓待核对')).toBeDefined()
+    expect(await screen.findByText('口径待核对')).toBeDefined()
     expect(screen.queryByText('估值待确认')).toBeNull()
     expand('英镑账户')
     expect(screen.getByRole('combobox', { name: '人民币账户的账户归属' }).textContent).toBe('新建账户')
+    expect(screen.queryByText('不选择已有账户时，确认后新建账户')).toBeNull()
     expect(screen.queryByText('新建 / 待选择')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '收起人民币账户' }))
     expect(screen.queryByRole('combobox', { name: '人民币账户的账户归属' })).toBeNull()
@@ -262,13 +277,13 @@ describe('single-table draft review', () => {
       ],
     })
     render(<DraftView p={p} draftId="draft-1" />)
-    expect(await screen.findByText(/持仓按当前汇率合计约 ¥1,532.93，与截图总额相差 ¥0.20/)).toBeDefined()
+    expect(await screen.findByText(/持仓折算 ¥1,532.93，与截图总额差 ¥0.20。/)).toBeDefined()
     const row = screen.getByText('多币种账户').closest('[role="row"]')!
     expect(within(row).getByText('截图人民币总额')).toBeDefined()
-    expect(within(row).getByText('总额与持仓待核对')).toBeDefined()
+    expect(within(row).getByText('口径待核对')).toBeDefined()
     expect(within(row).getByText('账户总额（CNY）')).toBeDefined()
     expect(within(row).getByRole('textbox', { name: '多币种账户的账户总额' })).toBeDefined()
-    expect(within(row).getByText('持仓用于分类，不与账户总额重复相加。')).toBeDefined()
+    expect(within(row).queryByText('持仓用于分类，不与账户总额重复相加。')).toBeNull()
     expect(screen.getByRole('columnheader', { name: '金额' })).toBeDefined()
     expect(screen.queryByRole('columnheader', { name: '原币金额' })).toBeNull()
     expect(draft().accounts.find(account => account.key === 'boc')).toMatchObject({ totalValue: 1533.13, sourceTotalValue: 1533.13 })
