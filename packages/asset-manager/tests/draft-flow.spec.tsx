@@ -119,7 +119,7 @@ describe('single-table draft review', () => {
     fireEvent.click(screen.getByRole('button', { name: '未纳入 2' }))
     expect(screen.getByText('小额现金')).toBeDefined()
     expect(screen.getByText('账户汇总')).toBeDefined()
-    fireEvent.click(screen.getByRole('button', { name: '已纳入 4' }))
+    fireEvent.click(screen.getByRole('button', { name: '已纳入 4 项', title: '点击展开全部纳入明细' }))
     expect(screen.queryByText('小额现金')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '查看人民币账户的来源截图' }))
     expect(await screen.findByRole('img', { name: '资产来源截图 1' })).toBeDefined()
@@ -139,6 +139,17 @@ describe('single-table draft review', () => {
     const row = screen.getByText('PREMIER BANK（尾号5823）').closest('[role="row"]')!
     expect(row.className).toContain('reviewChildRow')
     expect(within(row).getByText('GBP 102.20')).toBeDefined()
+    expect(within(row).getByText('同上方机构')).toBeDefined()
+    expect(within(row).getByTitle('在上方汇总处统一修改')).toBeDefined()
+    const brokerDetails = document.querySelector('summary[aria-label="证券账户的明细"]')!.parentElement as HTMLDetailsElement
+    const total = within(screen.getByRole('region', { name: '预计入账合计' })).getByText(/^¥/).textContent
+    fireEvent.click(screen.getByRole('button', { name: '已纳入 6 项', title: '点击展开全部纳入明细' }))
+    expect(details.open).toBe(true)
+    expect(brokerDetails.open).toBe(true)
+    expect(screen.getByText('腾讯控股')).toBeDefined()
+    expect(within(screen.getByRole('region', { name: '预计入账合计' })).getByText(/^¥/).textContent).toBe(total)
+    fireEvent.click(screen.getByRole('button', { name: '全部 8' }))
+    expect(screen.getByText('小额现金')).toBeDefined()
     expect(draft().accounts.find(account => account.key === 'hsbc')?.totalValue).toBe(102.2)
   })
 
@@ -218,12 +229,12 @@ describe('single-table draft review', () => {
     expect((small as HTMLInputElement).checked).toBe(false)
     fireEvent.click(small)
     expect(await within(screen.getByRole('region', { name: '预计入账合计' })).findByText('¥58,854.08')).toBeDefined()
-    fireEvent.click(screen.getByRole('button', { name: '已纳入 5' }))
+    fireEvent.click(screen.getByRole('button', { name: '已纳入 5 项', title: '点击展开全部纳入明细' }))
     fireEvent.click(screen.getByRole('checkbox', { name: '纳入小额现金' }))
     expect(await within(screen.getByRole('region', { name: '预计入账合计' })).findByText('¥58,853.58')).toBeDefined()
     fireEvent.click(screen.getByRole('button', { name: '确认并保存 ¥58,853.58' }))
     expect(await screen.findByRole('heading', { name: '按当前结果生成快照？' })).toBeDefined()
-    expect(screen.getByText('将保存 3 个账户，人民币估值合计 ¥58,853.58。')).toBeDefined()
+    expect(screen.getByText('将保存 3 条资产记录，人民币估值合计 ¥58,853.58。')).toBeDefined()
     expect(screen.getByText('2 项未勾选，不会进入资产。')).toBeDefined()
     fireEvent.click(screen.getByRole('button', { name: '确认保存' }))
     await vi.waitFor(() => expect(p.actions.land).toHaveBeenCalledWith({ view: 'snapshot', snapshotId: 'snapshot-1' }))
@@ -285,7 +296,7 @@ describe('single-table draft review', () => {
     expect(firstAssetRow.textContent).toContain('英镑账户')
     expect(firstAssetRow.textContent).toContain('机构待补')
     expand('腾讯控股', '证券账户')
-    expect(screen.getByText('同账户机构')).toBeDefined()
+    expect(screen.getByText('同上方机构')).toBeDefined()
     expect(screen.queryByRole('combobox', { name: '腾讯控股的持有机构' })).toBeNull()
     fireEvent.click(input)
     fireEvent.click(await screen.findByRole('menuitem', { name: '招商银行' }))
@@ -307,9 +318,9 @@ describe('single-table draft review', () => {
     expect(within(row).getByText('已纳入')).toBeDefined()
   })
 
-  it('explains CNY review causes and moves account ownership into the editor', async () => {
+  it('explains CNY review causes and moves record destination into the editor', async () => {
     const { p, draft } = fixture()
-    draft().accounts[0] = { ...draft().accounts[0]!, needsReview: true }
+    draft().accounts[0] = { ...draft().accounts[0]!, needsReview: true, accountId: '60515466666' }
     draft().accounts.push({ key: 'unit', name: '币种不明账户', institution: '中国银行', totalValue: 10, sourceTotalValue: 10, valuationCurrency: 'CNY', valueInBase: 10, assetClass: 'cash', unitUnknown: true })
     draft().accounts[2] = { ...draft().accounts[2]!, totalValue: 62000, sourceTotalValue: 62000 }
     render(<DraftView p={p} draftId="draft-1" />)
@@ -318,11 +329,11 @@ describe('single-table draft review', () => {
     expect(await screen.findByText('口径待核对')).toBeDefined()
     expect(screen.queryByText('估值待确认')).toBeNull()
     expand('英镑账户')
-    expect(screen.getByRole('combobox', { name: '人民币账户的账户归属' }).textContent).toBe('新建账户')
-    expect(screen.queryByText('不选择已有账户时，确认后新建账户')).toBeNull()
+    expect(screen.getByRole('combobox', { name: '人民币账户的归并记录' }).textContent).toBe('新建资产记录')
+    expect(screen.queryByText('60515466666')).toBeNull()
     expect(screen.queryByText('新建 / 待选择')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '收起人民币账户' }))
-    expect(screen.queryByRole('combobox', { name: '人民币账户的账户归属' })).toBeNull()
+    expect(screen.queryByRole('combobox', { name: '人民币账户的归并记录' })).toBeNull()
   })
 
   it('distinguishes a screenshot account total from mixed-currency position conversions', async () => {
