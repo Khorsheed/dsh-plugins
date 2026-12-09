@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { assetIncludedPositions } from '../analysis.ts'
+import { isReconciliationAccount } from '../draft-entries.ts'
 import type { AssetAccountDraft, AssetAccountView, AssetDashboard, AssetDimension, AssetPositionDraft } from '../types.ts'
 import { IconChevronDownOutlineMedium, IconChevronRightOutlineMedium, IconClockOutlineMedium, IconEditOutlineMedium, Pill } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { AssetPanelProps } from './contract.ts'
@@ -18,7 +19,7 @@ interface StructureItem {
 }
 
 function accountBase(account: AssetAccountDraft): number | undefined {
-  if (account.entryKind === 'summary' || account.includedInTotal === false) return undefined
+  if (isReconciliationAccount(account) || account.includedInTotal === false) return undefined
   return account.valueInBase ?? (account.valuationCurrency === 'CNY' ? account.totalValue : undefined)
 }
 

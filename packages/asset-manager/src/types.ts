@@ -31,6 +31,7 @@ export interface AssetFxConversion {
 export interface AssetPositionDraft extends AssetClassification {
   readonly key: string
   readonly name: string
+  readonly entryKind?: 'position' | 'summary' | undefined
   readonly code?: string | undefined
   readonly instrumentKey?: string | undefined
   readonly exchange?: string | undefined
@@ -47,11 +48,9 @@ export interface AssetPositionDraft extends AssetClassification {
   readonly assetClass?: AssetClass | undefined
   readonly market?: string | undefined
   readonly liquidity?: Liquidity | undefined
-  readonly holdingProfit?: number | undefined
   readonly needsReview?: boolean | undefined
   readonly includedInTotal?: boolean | undefined
   readonly ignoreReason?: AssetIgnoreReason | undefined
-  readonly note?: string | undefined
   readonly sourceAttachments?: readonly AssetAttachmentRef[] | undefined
   readonly fxConversion?: AssetFxConversion | undefined
 }
@@ -61,7 +60,6 @@ export interface AssetAccountDraft extends AssetClassification {
   readonly accountId?: string | undefined
   readonly portfolioId?: string | undefined
   readonly parentKey?: string | undefined
-  readonly parentAccountId?: string | undefined
   readonly entryKind?: AssetEntryKind | undefined
   readonly includedInTotal?: boolean | undefined
   readonly ignoreReason?: AssetIgnoreReason | undefined
@@ -124,6 +122,7 @@ export interface AssetDraftValuationResult {
 export interface AssetSnapshotAccount extends AssetAccountDraft {
   readonly accountId: string
   readonly portfolioId: string
+  readonly parentAccountId?: string | undefined
 }
 
 export interface AssetSnapshot {

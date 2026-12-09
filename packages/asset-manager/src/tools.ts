@@ -2,6 +2,7 @@ import { defineTool, type ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { AssetService } from './service.ts'
 import type { AssetImageRefCache } from './image-refs.ts'
 import { assetDraftWarnings } from './analysis.ts'
+import { isReconciliationAccount, isReconciliationPosition } from './draft-entries.ts'
 import { assetDestinationLine } from './nav-line.ts'
 import type { AssetCashflow, AssetClass, AssetDashboard, AssetDraftInput, AssetImportDraft, AssetOutcome, AssetPlan, AssetPositionDraft, AssetReturnAssumption, AssetSnapshot, AssetValuationDashboard, Liquidity } from './types.ts'
 
@@ -71,6 +72,7 @@ function positionsOf(value: unknown, attachments: Awaited<ReturnType<AssetImageR
     return {
       key: text(item.key) ?? '',
       name,
+      ...(item.entryKind === 'summary' ? { entryKind: 'summary' as const } : {}),
       ...(text(item.code) === undefined ? {} : { code: text(item.code) }),
       ...(text(item.instrumentKey) === undefined ? {} : { instrumentKey: text(item.instrumentKey) }),
       ...(text(item.exchange) === undefined ? {} : { exchange: text(item.exchange) }),
@@ -83,11 +85,9 @@ function positionsOf(value: unknown, attachments: Awaited<ReturnType<AssetImageR
       ...(assetClass(item.assetClass) === undefined ? {} : { assetClass: assetClass(item.assetClass) }),
       ...(text(item.market) === undefined ? {} : { market: text(item.market) }),
       ...(liquidity(item.liquidity) === undefined ? {} : { liquidity: liquidity(item.liquidity) }),
-      ...(numeric(item.holdingProfit) === undefined ? {} : { holdingProfit: numeric(item.holdingProfit) }),
       ...classificationOf(item),
       needsReview: item.needsReview === true,
       ...(sourceAttachments.length === 0 ? {} : { sourceAttachments }),
-      ...(text(item.note) === undefined ? {} : { note: text(item.note) }),
     }
   })
 }
@@ -103,6 +103,7 @@ function accountsOf(value: unknown, attachments: Awaited<ReturnType<AssetImageRe
     requirePreselectedClass(item, `accounts[${index}]`)
     const indexes = Array.isArray(item.attachmentIndexes) ? item.attachmentIndexes.filter(index => typeof index === 'number') : []
     const sourceAttachments = indexes.map(index => attachments[index]).filter(ref => ref !== undefined)
+    const positions = positionsOf(item.positions, attachments)
     return {
       ...(text(item.key) === undefined ? {} : { key: text(item.key) }),
       ...(text(item.accountId) === undefined ? {} : { accountId: text(item.accountId) }),
@@ -122,7 +123,7 @@ function accountsOf(value: unknown, attachments: Awaited<ReturnType<AssetImageRe
       ...(text(item.currencyExposure) === undefined ? {} : { currencyExposure: text(item.currencyExposure)!.toUpperCase() }),
       ...(text(item.market) === undefined ? {} : { market: text(item.market) }),
       ...(liquidity(item.liquidity) === undefined ? {} : { liquidity: liquidity(item.liquidity) }),
-      ...(positionsOf(item.positions, attachments) === undefined ? {} : { positions: positionsOf(item.positions, attachments) }),
+      ...(positions === undefined ? {} : { positions }),
       ...(sourceAttachments.length === 0 ? {} : { sourceAttachments }),
       ...classificationOf(item),
       needsReview: item.needsReview === true || totalValue === undefined,
@@ -221,7 +222,7 @@ export function assetToolDefinitions(service: AssetService, images: AssetImageRe
       parameters: {
         draftId: { type: 'string', description: 'Full existing open draft id; omit for a new import.' },
         asOf: { type: 'string', required: true, description: 'Snapshot date ISO YYYY-MM-DD, from the screenshot or user.' },
-        accounts: { type: 'array', required: true, items: { type: 'object', additionalProperties: true }, description: 'Account trees: name, totalValue (base units), valuationCurrency (default CNY), optional positions. positions=leaf only; subtotals=accounts(entryKind=summary,parentKey,includedInTotal=false). institution is the actual holder or omitted; accountId known, accountHint masked. Preselect concrete assetClass on any reasonable basis, even at low confidence; unknown only with no basis, not just missing holdings/allocations. Add currencyExposure/market/liquidity, classificationReason/Source/Confidence and riskRating/Basis when supported; tentative matches need needsReview. Visible native amounts require value+currency; CNY also sets equal valueInBase, never base-only. Keep native/base separate for FX. Missing/zero/<1 CNY entries are suggested ignored but restorable. Traded securities use verified instrumentKey,exchange,quantity,valuationMode=market; screenshot balances use balance, never derive quantity from price. attachmentIndexes is zero-based for LATEST images; earlier images stay linked. positions may set attachment Indexes.' },
+        accounts: { type: 'array', required: true, items: { type: 'object', additionalProperties: true }, description: 'Account trees: name, totalValue (base units), valuationCurrency (default CNY), optional positions. positions=leaf only; subtotals use entryKind=summary+parentKey, no inclusion flags. institution is the actual holder or omitted; accountId known, accountHint masked. Preselect concrete assetClass on any reasonable basis, even at low confidence; unknown only with no basis, not just missing holdings/allocations. Add currencyExposure/market/liquidity, classificationReason/Source/Confidence and riskRating/Basis when supported; tentative matches need needsReview. Visible native amounts require value+currency; CNY also sets equal valueInBase, never base-only. Keep native/base separate for FX. Missing/zero/<1 CNY entries are suggested ignored but restorable. Traded securities use verified instrumentKey,exchange,quantity,valuationMode=market; screenshot balances use balance, never derive quantity from price. attachmentIndexes is zero-based for LATEST images; earlier images stay linked. positions may set attachment Indexes.' },
         attachmentIds: { type: 'array', items: { type: 'string' }, description: 'Optional image ids; omit for the latest image message.' },
         cashflow: { type: 'object', additionalProperties: true, description: '{kind: none|net|unknown, amount, portfolioId?}; unknown when unstated.' },
       },
@@ -245,10 +246,10 @@ export function assetToolDefinitions(service: AssetService, images: AssetImageRe
         }
         const warnings = assetDraftWarnings(result.draft).filter(warning => !warning.resolved)
         const sourceCount = new Set(result.draft.accounts.flatMap(account => account.sourceAttachments ?? []).map(ref => ref.attachmentId.replace(/^sha256:/, ''))).size
-        const accountCount = result.draft.accounts.filter(account => account.entryKind !== 'summary' && account.includedInTotal !== false).length
-        const summaryCount = result.draft.accounts.filter(account => account.entryKind === 'summary').length
-        const ignoredCount = result.draft.accounts.reduce((sum, account) => sum + (account.entryKind !== 'summary' && account.includedInTotal === false ? 1 : 0) + (account.positions ?? []).filter(position => position.includedInTotal === false).length, 0)
-        return `已生成资产盘点草稿 ${result.draft.id}：${accountCount} 个账户${summaryCount === 0 ? '' : `、${summaryCount} 个汇总项`}${ignoredCount === 0 ? '' : `、${ignoredCount} 项默认不纳入`}、${sourceCount} 张来源截图，${warnings.length} 项待核对。正式资产尚未修改，请在资产管理面板核对，或使用「确认并保存」按当前结果入账。\n${assetDestinationLine({ id: `asset:draft:${result.draft.id}`, params: { view: 'draft', draftId: result.draft.id }, label: '本次资产盘点', card: { status: warnings.length === 0 ? '可以确认入账' : `${warnings.length} 项待核对，可一键保存`, awaiting: true, door: '查看并确认 →' } })}`
+        const accountCount = result.draft.accounts.filter(account => !isReconciliationAccount(account) && account.includedInTotal !== false).length
+        const reconciliationCount = result.draft.accounts.filter(isReconciliationAccount).length + result.draft.accounts.reduce((sum, account) => sum + (account.positions ?? []).filter(isReconciliationPosition).length, 0)
+        const ignoredCount = result.draft.accounts.reduce((sum, account) => sum + (!isReconciliationAccount(account) && account.includedInTotal === false ? 1 : 0) + (account.positions ?? []).filter(position => !isReconciliationPosition(position) && position.includedInTotal === false).length, 0)
+        return `已生成资产盘点草稿 ${result.draft.id}：${accountCount} 个账户${reconciliationCount === 0 ? '' : `、${reconciliationCount} 个对账汇总`}${ignoredCount === 0 ? '' : `、${ignoredCount} 项默认不纳入`}、${sourceCount} 张来源截图，${warnings.length} 项待核对。正式资产尚未修改，请在资产管理面板核对，或使用「确认并保存」按当前结果入账。\n${assetDestinationLine({ id: `asset:draft:${result.draft.id}`, params: { view: 'draft', draftId: result.draft.id }, label: '本次资产盘点', card: { status: warnings.length === 0 ? '可以确认入账' : `${warnings.length} 项待核对，可一键保存`, awaiting: true, door: '查看并确认 →' } })}`
       },
     }),
     defineTool({

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { assetAccountBaseValue, assetIncludedPositions, isSummaryPosition } from '../analysis.ts'
+import { assetAccountBaseValue, assetIncludedPositions } from '../analysis.ts'
+import { isReconciliationAccount, isReconciliationPosition } from '../draft-entries.ts'
 import { PanelHeader, PanelRoot, UnderlineTabs } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import { holdInteraction, interactionHandlers, notifyWritten, subscribeWrites } from '@khorsheed/dsh-client-ui-agent-nav/src/client/index.ts'
 import type { AssetDashboard, AssetDimension, AssetImportDraft, AssetValuationDashboard } from '../types.ts'
@@ -30,17 +31,18 @@ function SessionActivity({ p }: { p: AssetPanelProps }): ReactNode {
 }
 
 function entryBadge(account: { readonly entryKind?: 'account' | 'position' | 'summary' | undefined; readonly includedInTotal?: boolean | undefined }): ReactNode {
-  if (account.includedInTotal === false && account.entryKind !== 'summary') return <span className={css.summaryBadge}>未纳入</span>
-  if (account.entryKind === 'summary') return <span className={css.summaryBadge}>汇总</span>
+  if (isReconciliationAccount(account)) return <span className={css.summaryBadge}>仅对账</span>
+  if (account.includedInTotal === false) return <span className={css.summaryBadge}>未纳入</span>
   if (account.entryKind === 'position') return <span className={css.summaryBadge}>持仓</span>
   return null
 }
 
 function entryCount(accounts: readonly AssetImportDraft['accounts'][number][]): string {
-  const summaryCount = accounts.filter(account => account.entryKind === 'summary').length
-  const excludedAccounts = accounts.filter(account => account.entryKind !== 'summary' && account.includedInTotal === false).length
-  const ignoredCount = excludedAccounts + accounts.reduce((sum, account) => sum + (account.positions ?? []).filter(position => isSummaryPosition(position) || position.includedInTotal === false).length, 0)
-  return `${accounts.length - summaryCount - excludedAccounts} 个账户${summaryCount === 0 ? '' : ` · ${summaryCount} 个汇总项`}${ignoredCount === 0 ? '' : ` · ${ignoredCount} 项未纳入`}`
+  const summaryAccounts = accounts.filter(isReconciliationAccount).length
+  const excludedAccounts = accounts.filter(account => !isReconciliationAccount(account) && account.includedInTotal === false).length
+  const ignoredCount = excludedAccounts + accounts.reduce((sum, account) => sum + (account.positions ?? []).filter(position => !isReconciliationPosition(position) && position.includedInTotal === false).length, 0)
+  const reconciliationCount = summaryAccounts + accounts.reduce((sum, account) => sum + (account.positions ?? []).filter(isReconciliationPosition).length, 0)
+  return `${accounts.length - summaryAccounts - excludedAccounts} 个账户${ignoredCount === 0 ? '' : ` · ${ignoredCount} 项未纳入`}${reconciliationCount === 0 ? '' : ` · ${reconciliationCount} 项对账`}`
 }
 
 function UploadButton({ p, label }: { p: AssetPanelProps; label?: string }): ReactNode {

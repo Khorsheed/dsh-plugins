@@ -49,7 +49,8 @@ describe('asset model tools', () => {
     expect(toolGuidance).toContain('replaces the profile')
     const importTool = definitions.find(definition => definition.name === 'asset_import')!
     const accounts = (importTool.parameters as { properties: Record<string, { description?: string }> }).properties.accounts?.description ?? ''
-    expect(accounts).toContain('includedInTotal=false')
+    expect(accounts).toContain('entryKind=summary+parentKey')
+    expect(accounts).toContain('no inclusion flags')
     expect(accounts).toContain('valueInBase')
     expect(accounts).toContain('assetClass')
     expect(accounts).toContain('even at low confidence')

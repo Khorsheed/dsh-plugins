@@ -116,9 +116,17 @@ describe('single-table draft review', () => {
     expect(screen.queryByText('账户汇总')).toBeNull()
     expect(document.querySelectorAll('.reviewTable img')).toHaveLength(0)
     expect(within(screen.getByRole('table', { name: '资产明细表' })).getByRole('columnheader', { name: '资产' }).parentElement?.textContent).toBe('资产金额状态操作')
-    fireEvent.click(screen.getByRole('button', { name: '未纳入 2' }))
+    fireEvent.click(screen.getByRole('button', { name: '未纳入 1' }))
     expect(screen.getByText('小额现金')).toBeDefined()
-    expect(screen.getByText('账户汇总')).toBeDefined()
+    expect(screen.queryByText('账户汇总')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '全部 6' }))
+    const reconciliation = document.querySelector('summary[aria-label="账户汇总的对账信息"]')!
+    expect(reconciliation.textContent).toBe('对账信息（1）')
+    expect((reconciliation.parentElement as HTMLDetailsElement).open).toBe(false)
+    fireEvent.click(reconciliation)
+    const summaryRow = screen.getByText('账户汇总').closest('[role="row"]')!
+    expect(within(summaryRow).getByText('仅对账')).toBeDefined()
+    expect(within(summaryRow).queryByText('不纳入')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '已纳入 4 项', title: '点击展开全部纳入明细' }))
     expect(screen.queryByText('小额现金')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '查看人民币账户的来源截图' }))
@@ -224,7 +232,7 @@ describe('single-table draft review', () => {
     const { p } = fixture()
     render(<DraftView p={p} draftId="draft-1" />)
     expect(await within(await screen.findByRole('region', { name: '预计入账合计' })).findByText('¥58,853.58')).toBeDefined()
-    fireEvent.click(screen.getByRole('button', { name: '未纳入 2' }))
+    fireEvent.click(screen.getByRole('button', { name: '未纳入 1' }))
     const small = screen.getByRole('checkbox', { name: '纳入小额现金' })
     expect((small as HTMLInputElement).checked).toBe(false)
     fireEvent.click(small)
@@ -235,7 +243,7 @@ describe('single-table draft review', () => {
     fireEvent.click(screen.getByRole('button', { name: '确认并保存 ¥58,853.58' }))
     expect(await screen.findByRole('heading', { name: '按当前结果生成快照？' })).toBeDefined()
     expect(screen.getByText('将保存 3 条资产记录，人民币估值合计 ¥58,853.58。')).toBeDefined()
-    expect(screen.getByText('2 项未勾选，不会进入资产。')).toBeDefined()
+    expect(screen.getByText('1 项未勾选，不会进入资产。')).toBeDefined()
     fireEvent.click(screen.getByRole('button', { name: '确认保存' }))
     await vi.waitFor(() => expect(p.actions.land).toHaveBeenCalledWith({ view: 'snapshot', snapshotId: 'snapshot-1' }))
   })
@@ -358,7 +366,7 @@ describe('single-table draft review', () => {
     expect(draft().accounts.find(account => account.key === 'boc')).toMatchObject({ totalValue: 1533.13, sourceTotalValue: 1533.13 })
   })
 
-  it('keeps subtotal positions out of included assets while retaining their source evidence', async () => {
+  it('keeps reconciliation positions out of excluded assets and groups their source evidence', async () => {
     const { p, draft } = fixture()
     draft().accounts.push({ key: 'overview', name: '账户总览', institution: '招商银行', totalValue: 600, valuationCurrency: 'CNY', assetClass: 'cash', positions: [
       { key: 'direct-summary', name: '直接可用', value: 600, currency: 'CNY', assetClass: 'cash' },
@@ -367,12 +375,18 @@ describe('single-table draft review', () => {
     render(<DraftView p={p} draftId="draft-1" />)
     expect(await screen.findByText('账户总览')).toBeDefined()
     expect(screen.queryByText('直接可用')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: /^未纳入/ }))
+    fireEvent.click(screen.getByRole('button', { name: '未纳入 1' }))
+    expect(screen.queryByText('直接可用')).toBeNull()
+    expect(screen.getByText('小额现金')).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: '全部 9' }))
+    const disclosure = document.querySelector('summary[aria-label="账户总览的对账信息"]')!
+    expect(disclosure.textContent).toBe('对账信息（1）')
+    fireEvent.click(disclosure)
     const row = screen.getByText('直接可用').closest('[role="row"]')!
-    expect(within(row).getByText('汇总项仅用于对账')).toBeDefined()
-    expect((within(row).getByRole('checkbox', { name: '直接可用为汇总项，不纳入' }) as HTMLInputElement).disabled).toBe(true)
+    expect(within(row).getByText('仅对账')).toBeDefined()
+    expect((within(row).getByRole('checkbox', { name: '直接可用仅用于对账' }) as HTMLInputElement).disabled).toBe(true)
     expect(within(row).queryByRole('button', { name: '编辑直接可用' })).toBeNull()
-    expect(within(row).getByText('不纳入')).toBeDefined()
+    expect(within(row).queryByText('不纳入')).toBeNull()
   })
 
   it('keeps temporary quote failures informative without exposing a misleading diagnosis', async () => {

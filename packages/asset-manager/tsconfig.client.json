@@ -14,6 +14,7 @@
     "src/operations.ts",
     "src/performance.ts",
     "src/draft-valuation.ts",
+    "src/draft-entries.ts",
     "src/client/draft-rows.ts",
     "src/nav-line.ts",
     "src/client/contract.ts",

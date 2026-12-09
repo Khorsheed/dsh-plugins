@@ -13,15 +13,16 @@ import type {
   AssetTrendPoint,
 } from './types.ts'
 import { applyAssetOperationEvents } from './operations.ts'
+import { isReconciliationAccount, isReconciliationPosition } from './draft-entries.ts'
 
 export function assetDraftWarnings(draft: AssetImportDraft) {
   const warnings: { key: string; kind: 'amount' | 'unit' | 'classification' | 'instrument'; label: string; resolved: boolean }[] = []
   for (const account of draft.accounts) {
-    if (account.includedInTotal === false) continue
+    if (isReconciliationAccount(account) || account.includedInTotal === false) continue
     if (account.needsReview === true) warnings.push({ key: `account:${account.key}:amount`, kind: 'amount', label: `${account.name}的金额`, resolved: draft.resolved.includes(`account:${account.key}:amount`) })
     if (account.unitUnknown === true) warnings.push({ key: `account:${account.key}:unit`, kind: 'unit', label: `${account.name}的币种或折算口径`, resolved: draft.resolved.includes(`account:${account.key}:unit`) })
     for (const position of account.positions ?? []) {
-      if (isSummaryPosition(position) || position.includedInTotal === false) continue
+      if (isReconciliationPosition(position) || position.includedInTotal === false) continue
       const instrumentKey = position.instrumentKey ?? position.code
       const marketValued = position.valuationMode === 'market' && instrumentKey !== undefined && instrumentKey.trim() !== '' && position.quantity !== undefined && Number.isFinite(position.quantity) && position.quantity >= 0
       if (!marketValued && position.value === undefined && position.valueInBase === undefined) {
@@ -42,13 +43,13 @@ export function assetDraftWarnings(draft: AssetImportDraft) {
 }
 
 export function assetAccountBaseValue(account: AssetAccountDraft): number | undefined {
-  if (account.entryKind === 'summary' || account.includedInTotal === false) return undefined
+  if (isReconciliationAccount(account) || account.includedInTotal === false) return undefined
   if (account.valueInBase !== undefined) return account.valueInBase
   return account.valuationCurrency === 'CNY' ? account.totalValue : undefined
 }
 
 export function assetDraftSummary(accounts: readonly AssetAccountDraft[]) {
-  const included = accounts.filter(account => account.entryKind !== 'summary' && account.includedInTotal !== false)
+  const included = accounts.filter(account => !isReconciliationAccount(account) && account.includedInTotal !== false)
   let totalValue = 0, unconvertedAccounts = 0
   for (const account of included) {
     const value = assetAccountBaseValue(account)
@@ -58,12 +59,8 @@ export function assetDraftSummary(accounts: readonly AssetAccountDraft[]) {
   return { totalValue, unconvertedAccounts }
 }
 
-export function isSummaryPosition(position: NonNullable<AssetAccountDraft['positions']>[number]): boolean {
-  return position.key.endsWith('-summary')
-}
-
 export function assetIncludedPositions(account: AssetAccountDraft): readonly NonNullable<AssetAccountDraft['positions']>[number][] {
-  return (account.positions ?? []).filter(position => !isSummaryPosition(position) && position.includedInTotal !== false)
+  return (account.positions ?? []).filter(position => !isReconciliationPosition(position) && position.includedInTotal !== false)
 }
 
 export function assetPositionNativeValue(position: NonNullable<AssetSnapshotAccount['positions']>[number], accountCurrency: string): number | undefined {
@@ -72,7 +69,7 @@ export function assetPositionNativeValue(position: NonNullable<AssetSnapshotAcco
 }
 
 export function assetPositionBaseValue(position: NonNullable<AssetSnapshotAccount['positions']>[number]): number | undefined {
-  if (isSummaryPosition(position) || position.includedInTotal === false) return undefined
+  if (isReconciliationPosition(position) || position.includedInTotal === false) return undefined
   if (position.valueInBase !== undefined) return position.valueInBase
   if (position.currency !== undefined && position.currency !== 'CNY') return undefined
   return position.marketValue ?? position.value
@@ -104,7 +101,7 @@ function marketNativeValue(state: AssetState, position: NonNullable<AssetSnapsho
 function withCurrentFx(state: AssetState, current: Omit<AssetAccountView, 'account'>): Omit<AssetAccountView, 'account'> {
   const account = current.latest
   const positions = (account.positions ?? []).map(position => {
-    if (isSummaryPosition(position) || position.includedInTotal === false) return position
+    if (isReconciliationPosition(position) || position.includedInTotal === false) return position
     const currency = position.currency ?? account.valuationCurrency
     const native = marketNativeValue(state, position, currency)
     const conversion = cachedConversion(state, native ?? position.value, native === undefined ? position.valueInBase : undefined, currency)
@@ -230,7 +227,7 @@ function trendOf(state: AssetState, portfolioId: string | undefined): AssetTrend
 }
 
 export function buildAssetDashboard(state: AssetState, portfolioId?: string, institution?: string): AssetDashboard {
-  const all = currentAccounts(state, portfolioId).filter(current => current.latest.entryKind !== 'summary' && current.latest.includedInTotal !== false)
+  const all = currentAccounts(state, portfolioId).filter(current => !isReconciliationAccount(current.latest) && current.latest.includedInTotal !== false)
   const accounts = institution === undefined ? all : all.filter(current => (current.latest.institution ?? current.account.institution ?? 'unknown') === institution)
   const values = accounts.map(current => assetAccountBaseValue(current.latest))
   const totalValue = values.reduce<number>((sum, value) => sum + (value ?? 0), 0)

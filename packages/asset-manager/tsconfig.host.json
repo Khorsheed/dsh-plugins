@@ -11,6 +11,7 @@
     "src/quotes.ts",
     "src/valuation.ts",
     "src/draft-valuation.ts",
+    "src/draft-entries.ts",
     "src/service.ts",
     "src/image-refs.ts",
     "src/nav-line.ts",

@@ -1,6 +1,7 @@
-import { assetAccountBaseValue, assetIncludedPositions, assetPositionBaseValue, isSummaryPosition } from '../analysis.ts'
+import { assetAccountBaseValue, assetIncludedPositions, assetPositionBaseValue } from '../analysis.ts'
 import type { AssetAccountDraft, AssetIgnoreReason, AssetPositionDraft } from '../types.ts'
 import { draftAccountReconciled } from '../draft-valuation.ts'
+import { isReconciliationAccount, isReconciliationPosition } from '../draft-entries.ts'
 
 export interface DraftRow {
   readonly key: string
@@ -38,8 +39,16 @@ export function draftAccountGroups(rows: readonly DraftRow[]): DraftAccountGroup
   return groups
 }
 
+export function rowIsReconciliation(row: DraftRow): boolean {
+  return isReconciliationAccount(row.account) || row.position !== undefined && isReconciliationPosition(row.position)
+}
+
 export function rowIncluded(row: DraftRow): boolean {
-  return row.account.entryKind !== 'summary' && row.account.includedInTotal !== false && (row.position === undefined || !isSummaryPosition(row.position) && row.position.includedInTotal !== false)
+  return !rowIsReconciliation(row) && row.account.includedInTotal !== false && (row.position === undefined || row.position.includedInTotal !== false)
+}
+
+export function rowExcluded(row: DraftRow): boolean {
+  return !rowIsReconciliation(row) && !rowIncluded(row)
 }
 
 export function rowCurrency(row: DraftRow): string {
@@ -51,7 +60,7 @@ export function rowBaseValue(row: DraftRow): number | undefined {
 }
 
 export function rowCanInclude(row: DraftRow): boolean {
-  if (row.account.entryKind === 'summary' || row.position !== undefined && isSummaryPosition(row.position)) return false
+  if (rowIsReconciliation(row)) return false
   if (row.position === undefined) return row.account.amountMissing !== true
   if (row.account.includedInTotal === false) return false
   return row.position.value !== undefined || row.position.marketValue !== undefined || row.position.valueInBase !== undefined || hasValidInstrument(row.position)
@@ -93,7 +102,7 @@ export function rowRequiresReview(row: DraftRow): boolean {
 }
 
 export function rowExclusionReason(row: DraftRow): string | undefined {
-  if (row.account.entryKind === 'summary' || row.position !== undefined && isSummaryPosition(row.position)) return '汇总项仅用于对账'
+  if (rowIsReconciliation(row)) return undefined
   if (row.account.includedInTotal === false && row.position !== undefined) return '所属账户未纳入'
   const reason: AssetIgnoreReason | undefined = (row.position ?? row.account).ignoreReason
   if (reason === 'missing-amount') return '金额未识别'
