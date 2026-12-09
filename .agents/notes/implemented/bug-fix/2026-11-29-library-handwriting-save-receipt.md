@@ -10,6 +10,8 @@ The host recorded individual answers even when an iPad still said Submitting. Th
 
 The Library client uses a small receipt containing the revision and save time. The host delegates to the existing sitting write. A submission can also confirm through sitting sync when the saved document matches the attempted document and the local draft still refers to that submission. After a missing receipt, the client reads the sitting with a separate four-second budget. A manual retry checks a pending submission before sending another. When reopening a paper, an intact restored draft matching the saved handwriting can accept that saved revision. Later edits retain their local precedence.
 
+The generated getSitting contract declares the optional caller signal used by confirmation. Ordinary opening and background sync call the method with the request alone.
+
 ## Alternatives considered
 
 **Keep the whole sitting in the acknowledgement.** This repeats increasingly large documents and still requires a separate recovery path when the host writes successfully but the reply is interrupted. The existing read path can restore prior answers.

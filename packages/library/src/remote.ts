@@ -289,7 +289,8 @@ export class LibraryRemoteService extends TypertRemoteService<LibraryRemoteConfi
   }
 
   @Remote('getSitting')
-  getSitting(request: { projectId: string; assessmentId: string }): Promise<LibraryOutcome<{ sitting?: LibrarySitting }>> {
+  getSitting(request: { projectId: string; assessmentId: string }, signal: AbortSignal): Promise<LibraryOutcome<{ sitting?: LibrarySitting }>> {
+    signal.throwIfAborted()
     return this.core.getSitting(request)
   }
 

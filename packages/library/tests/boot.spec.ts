@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
+import libraryRemote from '@khorsheed/dsh-library/remote'
 import { apply, name } from '../src/index.ts'
 import type { LibraryService } from '../src/service.ts'
 import * as toolEntry from '../src/tool.ts'
@@ -63,6 +64,12 @@ function registries(ctx: Context) {
 }
 
 describe('the core row', () => {
+  it('declares cancellation for the extra getSitting argument used to confirm a save', () => {
+    const method = libraryRemote.descriptors.find(method => method.namespace === 'library' && method.method === 'getSitting')
+    expect(method?.parameters.map(parameter => parameter.name)).toEqual(['request'])
+    expect(method?.cancellation).toEqual({ parameter: 'signal' })
+  })
+
   it('boots with no optional capability and provides the working service', async () => {
     const ctx = await boot()
     const library = ctx.get('library') as LibraryService
