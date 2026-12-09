@@ -32,6 +32,8 @@ describe('asset structure amounts', () => {
     const styles = readFileSync('src/client/AssetPanel.module.css', 'utf8')
     expect(styles).toMatch(/\.reviewTable\{[^}]*flex:none/)
     expect(styles).toMatch(/\.reviewEditor\{[^}]*repeat\(auto-fit,minmax\(140px,1fr\)\)/)
+    const compact = styles.match(/@container dsh-panel \(max-width:560px\)\{\.reviewTableHead,[\s\S]*$/)?.[0] ?? ''
+    expect(compact).toContain('.reviewEditor .assetSelectTrigger{min-height:44px}')
     const saveBar = styles.match(/\.saveBar\{([^}]*)\}/)?.[1] ?? ''
     expect(saveBar).toContain('background:var(--dsw-alias-bg-base)')
     expect(saveBar).not.toContain('gradient')
