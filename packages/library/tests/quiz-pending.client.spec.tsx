@@ -849,6 +849,43 @@ describe('QuizView handwriting answers', () => {
     await waitFor(() => { expect(sendPhoto).toHaveBeenCalledOnce() })
   })
 
+  it.each(['handwriting', 'keyboard'] as const)('shows all ten saved answers over a restored empty %s draft', async mode => {
+    const questions = Array.from({ length: 10 }, (_, at) => question(`q${at + 1}`, 'free'))
+    const { review: _review, ...saved } = reviewedSitting.answers.q2!
+    const sitting = { ...reviewedSitting, answers: Object.fromEntries(questions.map(({ id }) => [id, saved])) }
+    saveQuizDraft('quiz-1', {
+      answers: {},
+      drafts: mode === 'keyboard' ? { q1: ' ' } : {},
+      handwritings: mode === 'handwriting' ? { q1: normalizeHandwritingDocument({}) } : {},
+      at: '2026-01-03T00:00:00.000Z',
+    })
+
+    const { saveSittingAnswer } = mount(questions, { sitting })
+    await screen.findByText('章节考 10/10')
+    const card = document.querySelector('[data-question="q1"]')!
+    expect(card.querySelector('[data-handwriting-preview]')).not.toBeNull()
+    expect(saveSittingAnswer).not.toHaveBeenCalled()
+  })
+
+  it('shows another device’s saved answer while the local handwriting editor is still blank', async () => {
+    vi.useFakeTimers()
+    try {
+      const options: { sitting?: LibrarySitting } = {}
+      const { saveSittingAnswer } = mount([QUESTIONS[1]!], options)
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      fireEvent.click(screen.getByRole('button', { name: '手写' }))
+      expect(screen.getByRole('img', { name: '手写区域' })).toBeTruthy()
+
+      options.sitting = reviewedSitting
+      await act(async () => { await vi.advanceTimersByTimeAsync(3_000) })
+      expect(screen.getByText('章节考 1/1')).toBeTruthy()
+      expect(document.querySelector('[data-handwriting-preview]')).not.toBeNull()
+      expect(saveSittingAnswer).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('restores an unsubmitted handwriting document and its mode', async () => {
     const first = mount()
     await screen.findByText('q1 的题干')

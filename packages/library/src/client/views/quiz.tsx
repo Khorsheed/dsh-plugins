@@ -184,10 +184,12 @@ export function QuizView({ p, projectId, resourceId, quizId, redoFrom }: ViewPro
     }
   }, [flushDraft])
 
+  // Opening the handwriting editor can store a blank document for its mode and paper settings.
   const editing = useRef(new Set([
     ...Object.keys(initialDraft?.drafts ?? {}),
     ...Object.keys(initialDraft?.handwritings ?? {}),
-  ].filter(id => initialDraft?.answers[id] === undefined)))
+  ].filter(id => initialDraft?.answers[id] === undefined
+    && ((initialDraft?.drafts?.[id] ?? '').trim() !== '' || hasHandwritingContent(initialDraft?.handwritings?.[id])))))
   const handwritingSaves = useRef(new Map<string, PendingHandwritingSave>())
   const [notice, setNotice] = useState<string | undefined>()
   const [busy, setBusy] = useState(false)
@@ -332,12 +334,13 @@ export function QuizView({ p, projectId, resourceId, quizId, redoFrom }: ViewPro
 
   const recordHandwriting = (id: string, document: HandwritingDocument): void => {
     const current = latestDraft.current
-    if (current.answers[id] === undefined) editing.current.add(id)
+    const hasContent = hasHandwritingContent(document)
+    if (current.answers[id] === undefined && hasContent) editing.current.add(id)
     const pending = handwritingSaves.current.get(id)
     if (pending !== undefined && pending.draft !== document) handwritingSaves.current.delete(id)
     // The editor paints each stroke. The paper only needs to refresh when the
     // question starts or stops counting as an unsubmitted, nonempty answer.
-    const refresh = hasHandwritingContent(current.handwritings[id]) !== hasHandwritingContent(document)
+    const refresh = hasHandwritingContent(current.handwritings[id]) !== hasContent
     updateDraft({ handwritings: { ...current.handwritings, [id]: document } }, { deferSave: true, refresh })
   }
 

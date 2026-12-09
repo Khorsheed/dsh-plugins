@@ -14,10 +14,12 @@ The generated getSitting contract declares the optional caller signal used by co
 
 The chapter overview keeps the current paper openable while its saved progress is unknown. An initial slow or failed read shows that progress is syncing. Only a confirmed empty sitting shows an unanswered paper.
 
+The paper restores the host answer over a blank local canvas or whitespace-only text. Opening the handwriting editor can persist a blank canvas for its mode and paper settings. Only a draft with text, strokes, or images is restored as a local edit. During the open page, handwriting takes local precedence once a stroke or image exists, or when the learner explicitly reopens an answer for editing.
+
 ## Alternatives considered
 
 **Keep the whole sitting in the acknowledgement.** This repeats increasingly large documents and still requires a separate recovery path when the host writes successfully but the reply is interrupted. The existing read path can restore prior answers.
 
 ## Consequences
 
-The client can recover an acknowledged-by-content submission on the open page. A failed confirmation leaves the local draft available. Regression coverage exercises lost replies with live sync and explicit confirmation, a later edit with an older saved version, and final handover after recovery.
+The client can recover an acknowledged-by-content submission on the open page. A failed confirmation leaves the local draft available. Regression coverage exercises lost replies with live sync and explicit confirmation, a later edit with an older saved version, final handover after recovery, and a full paper with an empty local draft obscuring one of its saved answers.
