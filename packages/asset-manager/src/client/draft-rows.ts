@@ -64,6 +64,13 @@ export function rowIssue(row: DraftRow): DraftRowIssue | undefined {
   return undefined
 }
 
+const requiredReviewIssues: ReadonlySet<DraftRowIssue> = new Set(['amount', 'currency', 'fx', 'reconciliation', 'instrument'])
+
+export function rowRequiresReview(row: DraftRow): boolean {
+  const issue = rowIssue(row)
+  return issue !== undefined && requiredReviewIssues.has(issue)
+}
+
 export function rowExclusionReason(row: DraftRow): string | undefined {
   if (row.account.entryKind === 'summary' || row.position !== undefined && isSummaryPosition(row.position)) return '汇总项仅用于对账'
   if (row.account.includedInTotal === false && row.position !== undefined) return '所属账户未纳入'

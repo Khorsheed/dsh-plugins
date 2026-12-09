@@ -31,6 +31,7 @@ describe('asset structure amounts', () => {
   it('keeps the full draft table in the panel scroll flow', () => {
     const styles = readFileSync('src/client/AssetPanel.module.css', 'utf8')
     expect(styles).toMatch(/\.reviewTable\{[^}]*flex:none/)
+    expect(styles).toMatch(/\.reviewEditor\{[^}]*repeat\(auto-fit,minmax\(140px,1fr\)\)/)
     const saveBar = styles.match(/\.saveBar\{([^}]*)\}/)?.[1] ?? ''
     expect(saveBar).toContain('background:var(--dsw-alias-bg-base)')
     expect(saveBar).not.toContain('gradient')
