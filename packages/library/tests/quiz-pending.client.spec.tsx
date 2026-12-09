@@ -38,7 +38,7 @@ const QUESTIONS = [
   question('q3', 'free'),
 ]
 
-function mount(questions: readonly LibraryQuizQuestion[] = QUESTIONS, options: { attempts?: LibraryAttempt[]; sitting?: LibrarySitting; checkedSitting?: LibrarySitting; quizId?: string; sidebar?: boolean } = {}) {
+function mount(questions: readonly LibraryQuizQuestion[] = QUESTIONS, options: { attempts?: LibraryAttempt[]; sitting?: LibrarySitting; checkedSitting?: LibrarySitting; quizId?: string; sidebar?: boolean; redoFrom?: string; assessmentType?: 'quiz' | 'retake' } = {}) {
   const quizId = options.quizId ?? 'quiz-1'
   const primeConversation = vi.fn(() => { releaseInteraction(); return true })
   const actions = { pop: vi.fn(), replace: vi.fn() }
@@ -60,7 +60,7 @@ function mount(questions: readonly LibraryQuizQuestion[] = QUESTIONS, options: {
   const p = {
     t,
     actions,
-    getAssessment: () => ok({ assessment: { id: quizId, type: 'quiz', scope: {}, questions } }),
+    getAssessment: () => ok({ assessment: { id: quizId, type: options.assessmentType ?? 'quiz', scope: {}, questions } }),
     getProject: () => ok({ project: { template: undefined } }),
     getSitting,
     listAttempts: () => Promise.resolve({ ok: true, value: { attempts: options.attempts ?? [] } }),
@@ -73,7 +73,7 @@ function mount(questions: readonly LibraryQuizQuestion[] = QUESTIONS, options: {
     finishSitting,
     putAttempt,
   } as unknown as ViewProps['p']
-  const paper = <QuizView p={p} projectId="p1" resourceId={undefined} quizId={quizId} />
+  const paper = <QuizView p={p} projectId="p1" resourceId={undefined} quizId={quizId} redoFrom={options.redoFrom} />
   const view = render(options.sidebar === true ? <div data-sidebar-right-session="test"><span>图书馆</span>{paper}</div> : paper)
   return { primeConversation, actions, savePhoto, sendPhoto, saveSittingAnswer, finishSitting, putAttempt, useStore, getSitting, unmount: view.unmount }
 }
@@ -311,6 +311,13 @@ describe('QuizTab handed-over paper', () => {
     expect(actions.push).toHaveBeenCalledWith({ view: 'quiz', projectId: 'p1', resourceId: 'r1', quizId: 'quiz-1' })
   })
 
+  it('passes the selected attempt only when the learner redoes a graded paper', async () => {
+    const actions = mountTab([{ id: 'a1', assessmentId: 'quiz-1', at: '2026-01-03T00:00:00.000Z', ratio: 1, verdicts: [] }])
+    fireEvent.click(await screen.findByText('之前的考卷 · 1'))
+    fireEvent.click(screen.getByRole('button', { name: /重做这套/ }))
+    expect(actions.push).toHaveBeenCalledExactlyOnceWith({ view: 'quiz', projectId: 'p1', resourceId: 'r1', quizId: 'quiz-1', redoFrom: 'a1' })
+  })
+
   it('lets a newer graded attempt supersede the handed-over draft', async () => {
     saveQuizDraft('quiz-1', { answers: {}, drafts: {}, handedOver: true, at: '2026-01-02T00:00:00.000Z' })
     mountTab([{ id: 'a1', assessmentId: 'quiz-1', at: '2026-01-03T00:00:00.000Z', ratio: 1, verdicts: [] }])
@@ -354,12 +361,37 @@ describe('QuizView reconciliation with a graded sitting', () => {
     expect(screen.getByText('交卷')).toBeTruthy()
   })
 
-  it('does not turn a history paper with no local draft into a fresh result', async () => {
-    const { actions } = mount(QUESTIONS, { attempts: [attempt('2026-01-02T00:00:00.000Z')] })
+  it.each(['quiz', 'retake'] as const)('shows the saved result for a completed %s on a device without a draft', async assessmentType => {
+    const completed = { ...attempt('2026-01-02T00:00:00.000Z'), answers: {
+      q1: { content: { kind: 'text' as const, text: '另一台设备的答卷' }, submittedAt: '2026-01-01T00:00:00.000Z', revision: 1 },
+    } }
+    const { actions } = mount(QUESTIONS, { attempts: [completed], assessmentType })
+    expect(await screen.findByText('另一台设备的答卷')).toBeTruthy()
+    expect(actions.replace).toHaveBeenCalledWith(expect.objectContaining({ view: 'result', result: expect.objectContaining({ attempt: completed }) }))
+    expect(screen.queryByText('交卷')).toBeNull()
+  })
+
+  it('starts blank only when the learner explicitly redoes that attempt', async () => {
+    const graded = attempt('2026-01-02T00:00:00.000Z')
+    const { actions } = mount(QUESTIONS, { attempts: [graded], redoFrom: graded.id })
     await screen.findByText('q1 的题干')
     expect(actions.replace).not.toHaveBeenCalled()
     expect(screen.getByText('交卷')).toBeTruthy()
   })
+
+  it('resumes a newer sitting already in progress on another device', async () => {
+    const graded = attempt('2026-01-02T00:00:00.000Z')
+    const newer: LibrarySitting = {
+      assessmentId: 'quiz-1',
+      updatedAt: '2026-01-03T00:00:00.000Z',
+      answers: { q2: { content: { kind: 'text', text: '新一轮的答案' }, submittedAt: '2026-01-03T00:00:00.000Z', revision: 1 } },
+    }
+    const { actions } = mount(QUESTIONS, { attempts: [graded], sitting: newer })
+    await screen.findByDisplayValue('新一轮的答案')
+    expect(actions.replace).not.toHaveBeenCalled()
+    expect(screen.getByText('交卷')).toBeTruthy()
+  })
+
 })
 
 

@@ -22,7 +22,7 @@ Local by definition: a draft is never ledgered until 交卷, so no host write, n
 
 - Re-opening a paper shows the previous answers with their on-the-spot verdicts (the choice/fill judgment is part of the saved state); a handed-over paper also restores its locked 已交给教练判 state.
 - The station's 章节考 tab shows a handed-over draft as 已交卷，待判分 until an attempt at or after the draft's timestamp lands. It never invents a graded attempt or a score from this local state.
-- Re-answering a ledgered paper starts clean (the draft cleared at 交卷) — the retake flow is unchanged. A history paper with no local draft still opens blank for an intentional redo.
+- Opening a finalized paper shows its latest saved result, including on a browser without a local draft. The history row’s explicit 重做这套 action identifies the previous attempt and opens an editable paper. A newer active sitting or local draft resumes where the learner left it.
 - Drafts are per browser profile (localStorage), not synced — acceptable for an in-progress sitting; the graded truth lives in attempts.
 
 ## Testing

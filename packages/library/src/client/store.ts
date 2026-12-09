@@ -28,7 +28,7 @@ export type LibraryRoute =
   | { readonly view: 'lesson'; readonly projectId: string; readonly resourceId: string; readonly nodeId: string }
   | { readonly view: 'cards'; readonly projectId: string; readonly filter: LibraryCardFilter; readonly station?: LibraryStationRef }
   | { readonly view: 'practice'; readonly projectId: string; readonly station?: LibraryStationRef; readonly filter: LibraryCardFilter; readonly query?: string }
-  | { readonly view: 'quiz'; readonly projectId: string; readonly resourceId?: string; readonly quizId: string }
+  | { readonly view: 'quiz'; readonly projectId: string; readonly resourceId?: string; readonly quizId: string; readonly redoFrom?: string }
   | { readonly view: 'result'; readonly projectId: string; readonly resourceId?: string; readonly result: LibraryAssessResult }
   | { readonly view: 'review'; readonly projectId?: string; readonly station?: LibraryStationRef; readonly practice?: Omit<LibraryCardQuery, 'projectId'> }
 

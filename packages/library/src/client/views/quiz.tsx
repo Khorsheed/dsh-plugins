@@ -104,7 +104,7 @@ function judgeFillAnswer(profile: LibraryProfile, given: string, key: string): A
 }
 
 /** The quiz screen: the whole paper on one scroll — every question numbered, judged on the spot, 交卷 once all are answered. The sitting persists on the host with a local draft cache (quiz-drafts) — leaving the paper never loses an answer. */
-export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { projectId: string; resourceId: string | undefined; quizId: string }): ReactNode {
+export function QuizView({ p, projectId, resourceId, quizId, redoFrom }: ViewProps & { projectId: string; resourceId: string | undefined; quizId: string; redoFrom?: string | undefined }): ReactNode {
   const { t, actions, useStore } = p
   const rev = useStore(s => s.rev)
   const loaded = useLoad(async () => {
@@ -192,6 +192,7 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
   const [notice, setNotice] = useState<string | undefined>()
   const [busy, setBusy] = useState(false)
   const assessment = loaded.data?.assessment
+  const paperResourceId = resourceId ?? assessment?.scope.resourceId
   // The project's profile decides how a fill is judged and whether answers preview math.
   const project = useLoad(() => outcome(p.getProject(projectId)).then(detail => detail.project), [projectId])
   const profile = profileOf(project.data?.template)
@@ -201,7 +202,10 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
     : undefined
   const liveSync = useSittingSync(p, projectId, quizId)
   const sitting = liveSync === undefined ? loaded.data?.sitting : liveSync.sitting
-  const attempts = liveSync?.attempts ?? loaded.data?.attempts ?? []
+  const loadedAttempt = loaded.data?.attempts.find(attempt => attempt.assessmentId === quizId)
+  const liveAttempt = liveSync?.attempts.find(attempt => attempt.assessmentId === quizId)
+  const latestAttempt = loadedAttempt !== undefined && (liveAttempt === undefined || loadedAttempt.at > liveAttempt.at)
+    ? loadedAttempt : liveAttempt
   useEffect(() => {
     if (sitting === undefined || quiz === undefined) return
     const submittedAnswers = Object.entries(sitting.answers)
@@ -234,18 +238,18 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
     updateDraft({ answers: next }, { deferSave: unsavedDraft.current })
   }, [sitting?.updatedAt, quiz?.questions, profile.fill, updateDraft])
   const settledResult = useMemo<LibraryAssessResult | undefined>(() => {
-    if (initialDraft === undefined || loaded.data === undefined || assessment === undefined) return undefined
-    const latest = attempts.find(attempt => attempt.assessmentId === quizId)
-    if (latest === undefined || latest.at < initialDraft.at) return undefined
+    if (loaded.data === undefined || assessment === undefined || latestAttempt === undefined || latestAttempt.id === redoFrom) return undefined
+    if (initialDraft !== undefined && latestAttempt.at < initialDraft.at) return undefined
+    if (sitting !== undefined && sitting.updatedAt > latestAttempt.at && Object.keys(sitting.answers).length > 0) return undefined
     // Only durable facts are rebuilt; ephemeral card / point deltas are not guessed.
     return {
-      attempt: latest,
+      attempt: latestAttempt,
       cardUpdates: [],
       unlocked: [],
       passRatio: loaded.data.passRatio,
-      ...(assessment.type === 'quiz' && assessment.scope.nodeId !== undefined && latest.ratio >= loaded.data.passRatio ? { completed: assessment.scope.nodeId } : {}),
+      ...(assessment.type === 'quiz' && assessment.scope.nodeId !== undefined && latestAttempt.ratio >= loaded.data.passRatio ? { completed: assessment.scope.nodeId } : {}),
     }
-  }, [initialDraft, loaded.data, assessment, quizId, attempts])
+  }, [initialDraft, loaded.data, assessment, latestAttempt, redoFrom, sitting])
   useEffect(() => {
     if (quiz === undefined || handedOver || settledResult !== undefined) return
     return holdInteraction(ANSWERING_MARK_MS)
@@ -545,10 +549,10 @@ export function QuizView({ p, projectId, resourceId, quizId }: ViewProps & { pro
   useEffect(() => {
     if (settledResult === undefined) return
     discardDraft()
-    actions.replace({ view: 'result', projectId, ...(resourceId === undefined ? {} : { resourceId }), result: settledResult })
-  }, [actions, projectId, resourceId, discardDraft, settledResult])
+    actions.replace({ view: 'result', projectId, ...(paperResourceId === undefined ? {} : { resourceId: paperResourceId }), result: settledResult })
+  }, [actions, projectId, paperResourceId, discardDraft, settledResult])
 
-  if (settledResult !== undefined) return <ResultView p={p} projectId={projectId} resourceId={resourceId} result={settledResult} />
+  if (settledResult !== undefined) return <ResultView p={p} projectId={projectId} resourceId={paperResourceId} result={settledResult} />
 
   return (
     <>

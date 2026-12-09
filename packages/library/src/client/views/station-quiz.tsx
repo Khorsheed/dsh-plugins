@@ -138,8 +138,8 @@ export function QuizTab({ p, projectId, resourceId, node, passRatio, onPrime, on
   const pickedTitles = mastery.points.filter(point => picked.includes(point.id)).map(point => point.title)
   const primary = awaiting !== undefined || activePaper !== undefined ? 'paper' : savedRetake !== undefined || open.length > 0 ? 'retake' : 'ask'
 
-  const openPaper = (quiz: LibraryAssessment): void => {
-    actions.push({ view: 'quiz', projectId, ...(quiz.scope.resourceId === undefined ? (resourceId === undefined ? {} : { resourceId }) : { resourceId: quiz.scope.resourceId }), quizId: quiz.id })
+  const openPaper = (quiz: LibraryAssessment, redoFrom?: string): void => {
+    actions.push({ view: 'quiz', projectId, ...(quiz.scope.resourceId === undefined ? (resourceId === undefined ? {} : { resourceId }) : { resourceId: quiz.scope.resourceId }), quizId: quiz.id, ...(redoFrom === undefined ? {} : { redoFrom }) })
   }
   const parsedCount = (): number => {
     const parsed = Number.parseInt(countText.trim(), 10)
@@ -348,7 +348,7 @@ export function QuizTab({ p, projectId, resourceId, node, passRatio, onPrime, on
                 title={t('node.quizRow', { count: String(quiz.questions?.length ?? 0) })}
                 meta={[awaiting !== undefined ? t('quiz.handedOverButton') : progress ?? (sat === undefined ? t('node.paperUntaken') : `${Math.round(sat.ratio * 100)}%`), t(`focus.${quiz.focus ?? 'mixed'}`), when(awaiting?.at ?? quiz.createdAt, t)].join(' · ')}
                 trailing={<span className={css.linkText}>{awaiting !== undefined ? t('quiz.viewHandedOver') : isActivePaper && progressPending ? t('quiz.openPaper') : progress !== undefined ? t('quiz.continue') : sat === undefined ? t('quiz.start') : t('node.redoSame')}</span>}
-                onSelect={() => { openPaper(quiz) }}
+                onSelect={() => { openPaper(quiz, sat?.id) }}
               />
             )
           })}

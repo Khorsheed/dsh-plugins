@@ -53,12 +53,12 @@ Rejected: forcing every inline formula in question prose into display style. Tha
 
 After an open-answer sitting was graded in the conversation, reopening the paper restored its old local draft and offered 交卷 again. The coach's tool response also produced no retake card because `library_assess` had neither a destination nor registration in the destination-card shell.
 
-- `QuizView` reloads its assessment history on the library write revision. A local draft older than or equal to the latest attempt is cleared and routed to 结算; a newer draft stays untouched, and a history paper with no draft still opens for another sitting. The restored result uses durable attempt facts only, without inventing ephemeral card or point deltas.
+- `QuizView` reloads its assessment history on the library write revision. Opening a finalized paper leads to 结算 with its saved attempt even when the browser has no draft. An explicit redo identifies its baseline attempt so a later completion still opens its result. A newer local draft or host sitting stays open for editing. The restored result uses durable attempt facts only, without inventing ephemeral card or point deltas.
 - `library_assess` now reads the station's post-attempt mastery. With open misses it emits `待订正（N 题）` to that station's quiz tab, with `等你订正 / 去订正 →`; the tool is registered in the same card shell as `library_quiz`. The existing tab chooses the retake action and creates the actual retake only when the learner asks.
 
-Rejected: treating every historical attempt as a fresh submission (which would block intentional redo), and auto-creating a retake in the grading call (the learner chooses when to start it).
+Rejected: inferring redo intent from the absence of a browser draft and auto-creating a retake during grading. The learner chooses when to redo or retake.
 
-`tests/quiz-pending.client.spec.tsx` covers stale-draft reconciliation, a newer local draft, and a no-draft history paper. `tests/tool.spec.ts` pins the exact station destination and card data. Browser acceptance restores 结算 with no 交卷 and verifies a subsequent no-draft history visit still shows the paper.
+`tests/quiz-pending.client.spec.tsx` covers stale-draft reconciliation, a newer local draft, a completed quiz or retake opened without a draft, and an explicit history redo. `tests/tool.spec.ts` pins the exact station destination and card data. Browser acceptance verifies that a fresh browser opens 结算 with saved answers from the host.
 
 ## Follow-up (2026-11-17): answer previews keep hard lines
 
