@@ -120,8 +120,10 @@ function inkOpacity(stroke: HandwritingStroke): number {
   return stroke.tool === 'marker' ? 0.3 : stroke.penStyle === 'pencil' ? 0.68 : 0.94
 }
 
+const finishedOutlines = new WeakMap<HandwritingStroke, string>()
+
 const StrokePath = memo(function StrokePath({ stroke }: { stroke: HandwritingStroke }): ReactNode {
-  return <path d={strokePathOf(stroke)} fill={stroke.color} fillOpacity={inkOpacity(stroke)} />
+  return <path d={finishedOutlines.get(stroke) ?? strokePathOf(stroke)} fill={stroke.color} fillOpacity={inkOpacity(stroke)} />
 })
 
 const CommittedStrokes = memo(function CommittedStrokes({ strokes }: { strokes: readonly HandwritingStroke[] }): ReactNode {
@@ -530,6 +532,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     const activeTool = pointerToolRef.current
     const end = event.type === 'pointerup' ? pointOf(event) : undefined
     if (activeTool === 'eraser' && end !== undefined) pendingPointsRef.current.push(end)
+    const paintedPointCount = livePointsRef.current.length
     cancelScheduledFlush()
     pointerRef.current = undefined
     pointerToolRef.current = undefined
@@ -565,7 +568,11 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
       : sampled
     const stroke = { ...current, points }
     if (path !== undefined) {
-      path.setAttribute('d', strokePathOf(stroke))
+      // Reuse the visible outline when lifting the pen added no samples.
+      const paintedOutline = points.length === paintedPointCount ? path.getAttribute('d') : null
+      const outline = paintedOutline ?? strokePathOf(stroke)
+      if (paintedOutline === null) path.setAttribute('d', outline)
+      finishedOutlines.set(stroke, outline)
       finishedPaths.current.push(path)
     }
     emit({ ...documentRef.current, strokes: [...documentRef.current.strokes, stroke] })

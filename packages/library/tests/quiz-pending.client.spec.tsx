@@ -422,6 +422,42 @@ describe('QuizView cross-device typed answers', () => {
     await waitFor(() => { expect(saveSittingAnswer).toHaveBeenCalledWith('p1', 'quiz-1', 'q3', { kind: 'text', text: '推导过程' }, expect.any(AbortSignal)) })
   })
 
+  it.each(['while open', 'from cache'] as const)('shows a saved text answer over an empty handwriting editor %s', async scenario => {
+    const savedText = '来自另一台设备的文字答案'
+    const sitting: LibrarySitting = {
+      assessmentId: 'quiz-1', updatedAt: '2026-01-02T00:00:00.000Z',
+      answers: { q3: answer(savedText) },
+    }
+    const options: { sitting?: LibrarySitting } = {}
+    if (scenario === 'from cache') {
+      saveQuizDraft('quiz-1', {
+        at: sitting.updatedAt, answers: { q3: { given: savedText, revision: 1 } }, drafts: {},
+        handwritings: { q3: normalizeHandwritingDocument({}) },
+      })
+      options.sitting = sitting
+    }
+
+    vi.useFakeTimers()
+    try {
+      const { saveSittingAnswer } = mount(typedQuestions.slice(2), options)
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      if (scenario === 'while open') {
+        fireEvent.click(screen.getByRole('button', { name: '手写' }))
+        expect(screen.getByRole('img', { name: '手写区域' })).toBeTruthy()
+        options.sitting = sitting
+        await act(async () => { await vi.advanceTimersByTimeAsync(3_000) })
+      }
+      expect(screen.getByText('章节考 1/1')).toBeTruthy()
+      expect(screen.getByRole('button', { name: '键盘', pressed: true })).toBeTruthy()
+      const field = screen.getByRole('textbox') as HTMLTextAreaElement
+      expect(field.value).toBe(savedText)
+      expect(field.disabled).toBe(true)
+      expect(saveSittingAnswer).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('restores another device\'s choice and fill answers with their local judgments', async () => {
     const options: { sitting?: LibrarySitting } = {}
     const { finishSitting, putAttempt, primeConversation } = mount(typedQuestions.slice(0, 2), options)

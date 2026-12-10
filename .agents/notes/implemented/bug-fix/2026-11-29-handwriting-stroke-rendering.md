@@ -10,7 +10,7 @@ A pointer update recalculated every SVG path in a handwriting editor. Long answe
 
 The SVG keeps a memoized group of committed strokes and renders the live stroke separately. Each path takes an immutable stroke, so appending a stroke can reuse the previous paths. Pointer samples that add no new point leave the live display unchanged.
 
-The first point and active path update in an editor-managed SVG group. Finished paths remain visible through the handoff to the committed document. This keeps the ink available during a delayed React commit.
+The first point and active path update in an editor-managed SVG group. Finished paths remain visible through the handoff to the committed document. This keeps the ink available during a delayed React commit. On pen-up the editor reuses the visible outline when no samples were added, and the committed stroke shares the final outline with the live layer.
 
 ## Alternatives considered
 

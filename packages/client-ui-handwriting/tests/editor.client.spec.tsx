@@ -306,7 +306,7 @@ describe('HandwritingEditor', () => {
       act(() => { frames.splice(0).forEach(callback => callback(0)) })
       expect(paths).toHaveBeenCalledTimes(2)
       fireEvent.pointerUp(svg, { pointerId: 1, clientX: 90, clientY: 110 })
-      expect(paths.mock.calls.every(([stroke]) => stroke !== committed)).toBe(true)
+      expect(paths).toHaveBeenCalledTimes(2)
       expect(svg.querySelectorAll('path')).toHaveLength(2)
     } finally {
       paths.mockRestore()
