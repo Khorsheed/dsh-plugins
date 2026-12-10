@@ -37,4 +37,19 @@ describe('followRemote', () => {
     }, controller.signal)
     for await (const frame of stream) expect(frame.baseline).toBe(true)
   })
+
+  it('releases a supervised stream waiting for frames when the view closes', async () => {
+    const controller = new AbortController()
+    const stream = followRemote(gateway(), 'test', async function *(signal): AsyncIterable<{ baseline: boolean }> {
+      yield { baseline: true }
+      await new Promise<void>(resolve => {
+        if (signal.aborted) resolve()
+        else signal.addEventListener('abort', () => { resolve() }, { once: true })
+      })
+    }, controller.signal)[Symbol.asyncIterator]()
+    expect(await stream.next()).toMatchObject({ value: { baseline: true }, done: false })
+    const next = stream.next()
+    controller.abort()
+    expect(await Promise.race([next, new Promise(resolve => { setTimeout(resolve, 100, 'stream still open') })])).toMatchObject({ done: true })
+  })
 })

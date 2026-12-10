@@ -58,11 +58,12 @@ export function useSittingSync(p: ViewProps['p'], projectId: string, assessmentI
     }
     const apply = async (frame: LibraryAssessmentSync): Promise<void> => {
       const previous = last
-      const sittingChanged = frame.baseline || previous === undefined || frame.sittingVersion !== previous.sittingVersion
-      const attemptChanged = frame.baseline || previous === undefined
+      // A new connection sends another baseline with the same content versions.
+      const sittingChanged = previous === undefined || frame.sittingVersion !== previous.sittingVersion
+      const attemptChanged = previous === undefined
         || frame.latestAttempt?.id !== previous.latestAttempt?.id
         || frame.latestAttempt?.at !== previous.latestAttempt?.at
-      if (!sittingChanged && !attemptChanged) { last = frame; return }
+      if (!sittingChanged && !attemptChanged) return
       const [next, history] = await Promise.all([
         sittingChanged ? outcome(p.getSitting(projectId, assessmentId)) : Promise.resolve(undefined),
         attemptChanged ? value(p.listAttempts(projectId, undefined, assessmentId)) : Promise.resolve(undefined),

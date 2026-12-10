@@ -16,6 +16,8 @@ The chapter overview keeps the current paper openable while its saved progress i
 
 The paper restores the host answer over a blank local canvas or whitespace-only text. Opening the handwriting editor can persist a blank canvas for its mode and paper settings. Only a draft with text, strokes, or images is restored as a local edit. During the open page, handwriting takes local precedence once a stroke or image exists, or when the learner explicitly reopens an answer for editing.
 
+The assessment stream sends the current versions after each reconnect. The client compares them with the last successfully loaded sitting and attempt versions, reading each entity only when its version changes. Closing the view disposes its supervised stream even while waiting for a frame.
+
 ## Alternatives considered
 
 **Keep the whole sitting in the acknowledgement.** This repeats increasingly large documents and still requires a separate recovery path when the host writes successfully but the reply is interrupted. The existing read path can restore prior answers.

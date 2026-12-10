@@ -18,12 +18,16 @@ export async function* followRemote<Frame extends { readonly baseline: boolean }
       ? new Error(`${name} ended; polling resumes`)
       : new Error(`${name} ended before its baseline`),
   })
+  const abort = (): void => { void stream.dispose() }
+  signal.addEventListener('abort', abort, { once: true })
   try {
+    if (signal.aborted) return
     for await (const item of stream) {
       if (item.value.baseline) item.accept()
       yield item.value
     }
   } finally {
+    signal.removeEventListener('abort', abort)
     await stream.dispose()
   }
 }

@@ -26,6 +26,27 @@ async function *frames(signal: AbortSignal, values: readonly LibraryAssessmentSy
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 
 describe('useSittingSync', () => {
+  it('skips matching reconnect baselines and reads just the changed data on later reconnects', async () => {
+    const getSitting = vi.fn()
+      .mockImplementationOnce(() => ok({ sitting: sitting('first') }))
+      .mockImplementation(() => ok({ sitting: sitting('changed') }))
+    const listAttempts = vi.fn()
+      .mockResolvedValueOnce({ ok: true, value: { attempts: [] } })
+      .mockResolvedValue({ ok: true, value: { attempts: [attempt('graded')] } })
+    const first = { baseline: true, sittingVersion: 'hash1', latestAttempt: null } as const
+    const changed = { ...first, sittingVersion: 'hash2' }
+    const graded = { ...changed, latestAttempt: { id: 'graded', at: 'graded' } }
+    const p = {
+      getSitting, listAttempts,
+      followAssessment: (_projectId: string, _assessmentId: string, signal: AbortSignal) => frames(signal, [first, first, first, changed, changed, graded, graded]),
+    } as unknown as ViewProps['p']
+    render(<Probe p={p} />)
+    await waitFor(() => expect(screen.getByTestId('attempts').textContent).toBe('graded'))
+    expect(screen.getByTestId('sitting').textContent).toBe('changed')
+    expect(getSitting).toHaveBeenCalledTimes(2)
+    expect(listAttempts).toHaveBeenCalledTimes(2)
+  })
+
   it('reads only the entity whose version changed and never polls while streaming', async () => {
     let currentSitting = sitting('v2')
     let currentAttempts = [attempt('a1')]
