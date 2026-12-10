@@ -199,10 +199,10 @@ export function DraftView({ p, draftId }: { p: AssetPanelProps; draftId: string 
   const save = (): void => {
     run(async () => {
       if (unresolved.length > 0) await outcome(p.resolveDraft(draft!.id, unresolved.map(warning => warning.key)))
-      const { snapshot } = await outcome(p.confirmDraft(draft!.id))
-      updateCards(ASSET_KIND, { view: 'draft', draftId: draft!.id }, { status: '已入账', awaiting: false, door: '查看快照 →' })
-      notifyWritten({ kind: ASSET_KIND, params: { view: 'snapshot', snapshotId: snapshot.id } })
-      p.actions.land({ view: 'snapshot', snapshotId: snapshot.id })
+      await outcome(p.confirmDraft(draft!.id))
+      updateCards(ASSET_KIND, { view: 'draft', draftId: draft!.id }, { status: '已入账', awaiting: false, door: '查看资产 →' })
+      notifyWritten({ kind: ASSET_KIND, params: { view: 'overview' } })
+      p.actions.land({ view: 'overview' })
     })
   }
   return <>
