@@ -29,6 +29,18 @@ it('waits for a user action, renders locally, and clears the QR on hide and page
   act(() => { window.dispatchEvent(new Event('pagehide')) })
   expect(screen.queryByRole('img')).toBeNull()
 })
+it('shows the last update time for the current managed public address', async () => {
+  const origin = 'https://live-one-two-three.trycloudflare.com'
+  const originUpdatedAt = '2026-12-10T17:11:00.000Z'
+  const connect = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ state: 'ready', origin }) })
+  const tunnel = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ state: 'ready', origin, originUpdatedAt }) })
+  vi.stubGlobal('fetch', vi.fn((url: unknown, options?: unknown) => String(url).includes(TUNNEL_PATH) ? tunnel(url, options) : connect(url, options)))
+  render(<ConnectPhone t={t}/>)
+  const formatted = new Date(originUpdatedAt).toLocaleString(undefined, { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+  const time = await screen.findByText(formatted)
+  expect(time.getAttribute('datetime')).toBe(originUpdatedAt)
+  expect(document.querySelector('[data-connect-updated]')?.textContent).toContain(en.connectOriginUpdated)
+})
 it('hides after two minutes without claiming the bearer credential has expired', async () => {
   fixture(); await screen.findByRole('button', { name: en.connectGenerate })
   vi.useFakeTimers()

@@ -183,32 +183,53 @@ describe('quick tunnel supervisor', () => {
   })
 
   it('enables: launches the sidecar, hot-binds the live authority, persists and renews the lease', async () => {
-    const { deps, editor, sidecars, dir } = makeDeps()
+    const now = Date.parse('2026-12-10T17:11:00.000Z')
+    const { deps, editor, sidecars, dir } = makeDeps({ now: () => now })
     const tunnel = createTunnelSupervisor(deps)
     await tunnel.enable()
     await ready(tunnel)
     expect(sidecars.launched).toEqual([expect.objectContaining({ binary: '/fake/cloudflared', port: 3080, stateFile: join(dir, 'state', 'mobile-quick-tunnel.sidecar.json') })])
     expect(tunnel.managedOrigin()).toBe('https://alpha-beta-gamma-delta.trycloudflare.com')
     expect(editor.stored.trustedHosts).toEqual(['launch.internal', 'alpha-beta-gamma-delta.trycloudflare.com'])
-    expect(stateOf(dir)).toMatchObject({ enabled: true, origin: 'https://alpha-beta-gamma-delta.trycloudflare.com' })
+    expect(tunnel.status()).toMatchObject({ originUpdatedAt: new Date(now).toISOString() })
+    expect(stateOf(dir)).toMatchObject({ enabled: true, origin: 'https://alpha-beta-gamma-delta.trycloudflare.com', originUpdatedAt: new Date(now).toISOString() })
     expect(existsSync(join(dir, 'state', 'mobile-quick-tunnel.sidecar.json.lease'))).toBe(true)
     tunnel.dispose()
   })
 
   it('adopts the running tunnel after a host restart: same domain, no relaunch, no profile write', async () => {
-    const first = makeDeps()
+    let now = Date.parse('2026-12-10T17:11:00.000Z')
+    const first = makeDeps({ now: () => now })
     const tunnel = createTunnelSupervisor(first.deps)
     await tunnel.enable()
     await ready(tunnel)
+    const originUpdatedAt = tunnel.status().originUpdatedAt
     tunnel.dispose()
     expect(first.sidecars.stopped.size).toBe(0)
     const editsBefore = first.editor.edit.mock.calls.length
+    now += 60 * 60 * 1000
     const again = createTunnelSupervisor({ ...first.deps })
     await ready(again)
     expect(again.managedOrigin()).toBe('https://alpha-beta-gamma-delta.trycloudflare.com')
+    expect(again.status().originUpdatedAt).toBe(originUpdatedAt)
     expect(first.sidecars.launched).toHaveLength(1)
     expect(first.editor.edit.mock.calls.length).toBe(editsBefore)
     again.dispose()
+  })
+
+  it('backfills a missing origin timestamp from the adopted sidecar, not the host restart', async () => {
+    const startedAt = Date.parse('2026-12-10T17:11:00.000Z')
+    const now = startedAt + 60 * 60 * 1000
+    const built = makeDeps({ now: () => now })
+    const host = 'alpha-beta-gamma-delta.trycloudflare.com'
+    mkdirSync(join(built.dir, 'state'), { recursive: true })
+    writeFileSync(join(built.dir, 'state', 'mobile-quick-tunnel.json'), JSON.stringify({ enabled: true, origin: `https://${host}`, updatedAt: new Date(now).toISOString() }))
+    writeFileSync(join(built.dir, 'state', 'mobile-quick-tunnel.sidecar.json'), JSON.stringify({ pid: 4242, port: 3080, host, startedAt, heartbeatAt: now }))
+    const tunnel = createTunnelSupervisor(built.deps)
+    await ready(tunnel)
+    expect(tunnel.status().originUpdatedAt).toBe(new Date(startedAt).toISOString())
+    expect(stateOf(built.dir).originUpdatedAt).toBe(new Date(startedAt).toISOString())
+    tunnel.dispose()
   })
 
   it('awaits a live sidecar that has not announced its domain yet instead of replacing it', async () => {
@@ -240,15 +261,20 @@ describe('quick tunnel supervisor', () => {
   })
 
   it('recovers a dead tunnel with a fresh domain and prunes the stale grant', async () => {
-    const { deps, editor, sidecars } = makeDeps()
+    let now = Date.parse('2026-12-10T17:11:00.000Z')
+    const { deps, editor, sidecars } = makeDeps({ now: () => now })
     const tunnel = createTunnelSupervisor(deps)
     await tunnel.enable()
     await ready(tunnel)
+    const previousUpdate = tunnel.status().originUpdatedAt
+    now += 5 * 60 * 1000
     ;(deps.probe as ReturnType<typeof vi.fn>).mockResolvedValue(false)
     await vi.waitFor(() => expect(sidecars.launched).toHaveLength(2), { timeout: 2000, interval: 5 })
     ;(deps.probe as ReturnType<typeof vi.fn>).mockResolvedValue(true)
     await ready(tunnel)
     expect(tunnel.status().origin).toBe('https://rotated-2-two-three.trycloudflare.com')
+    expect(tunnel.status().originUpdatedAt).toBe(new Date(now).toISOString())
+    expect(tunnel.status().originUpdatedAt).not.toBe(previousUpdate)
     expect(editor.stored.trustedHosts).toEqual(['launch.internal', 'rotated-2-two-three.trycloudflare.com'])
     expect(sidecars.stopped.has(sidecars.launched[0]!.pid)).toBe(true)
     tunnel.dispose()

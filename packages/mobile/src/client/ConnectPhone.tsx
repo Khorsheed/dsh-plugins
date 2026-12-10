@@ -8,6 +8,12 @@ function LoginQR({ size, path, label }: { size: number; path: string; label: str
 
 const TUNNEL_STATES = new Set(['off', 'starting', 'ready', 'recovering', 'error', 'unsupported'])
 
+function formatOriginUpdatedAt(value: string | undefined): string | undefined {
+  if (!value) return undefined
+  const date = new Date(value)
+  return Number.isFinite(date.getTime()) ? date.toLocaleString(undefined, { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : undefined
+}
+
 /** Settings owns this page's lifetime; no credential is persisted or put in the URL. */
 export function ConnectPhone({ t }: PropsLocale<'mobile'>) {
   const [info, setInfo] = useState<MobileConnectInfo>()
@@ -105,10 +111,12 @@ export function ConnectPhone({ t }: PropsLocale<'mobile'>) {
   // The setup line is for a host with no one-click entry to point at: whenever the
   // tunnel status is readable, its own controls (or its unsupported reason) say what to do.
   const status = info && info.state !== 'ready' ? (info.state === 'unreachable' ? 'connectUnreachable' : info.state === 'untrusted-origin' ? 'connectUntrusted' : info.state === 'unsupported' ? 'connectUnsupported' : tunnel ? undefined : 'connectSetup') : undefined
+  const originUpdatedAt = info?.origin && tunnel?.origin === info.origin ? tunnel.originUpdatedAt : undefined
+  const formattedOriginUpdatedAt = formatOriginUpdatedAt(originUpdatedAt)
   return <section data-mobile-connect>
     <style>{styles}</style>
     <h2>{t('connectPhone')}</h2><p>{t('connectIntro')}</p>
-    {info?.origin && <div data-connect-host><span>{t('server')}</span><strong>{new URL(info.origin).host}</strong></div>}
+    {info?.origin && <div data-connect-host><span>{t('server')}</span><div data-connect-host-value><strong>{new URL(info.origin).host}</strong>{formattedOriginUpdatedAt && <small data-connect-updated>{t('connectOriginUpdated')}<time dateTime={originUpdatedAt}>{formattedOriginUpdatedAt}</time></small>}</div></div>}
     {status && <div role="status"><p>{t(status)}</p></div>}
     {tunnel && offerTunnel && <div data-connect-tunnel>
       {tunnel.state === 'off' && <>
@@ -135,6 +143,8 @@ const styles = `
 [data-mobile-connect] h2{font-size:20px;margin:0 0 12px}
 [data-mobile-connect] p{margin:12px 0}
 [data-connect-host]{display:flex;gap:16px;justify-content:space-between;flex-wrap:wrap;padding:16px 0;margin:16px 0;border-block:1px solid var(--dsw-alias-border-l2)}
+[data-connect-host-value]{text-align:right;overflow-wrap:anywhere}[data-connect-host-value] strong,[data-connect-host-value] small{display:block}
+[data-connect-updated]{margin-top:4px;font-size:12px;color:var(--dsw-alias-label-secondary)}[data-connect-updated] time{margin-left:4px}
 [data-mobile-connect] button{font:inherit;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-fill-secondary,transparent);border:1px solid var(--dsw-alias-border-l2);border-radius:12px;padding:10px 18px;min-height:44px;cursor:pointer}
 [data-mobile-connect] button:disabled{opacity:.5;cursor:default}
 [data-mobile-connect] button:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#527cff);outline-offset:3px}

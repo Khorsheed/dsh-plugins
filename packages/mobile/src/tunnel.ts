@@ -146,7 +146,7 @@ export const nodeSidecar: SidecarControl = {
   },
 }
 
-interface PersistedState { enabled: boolean; origin: string | null; updatedAt: string; lastError?: string }
+interface PersistedState { enabled: boolean; origin: string | null; originUpdatedAt?: string; updatedAt: string; lastError?: string }
 
 function cleanOrigin(value: unknown): string | null {
   if (typeof value !== 'string') return null
@@ -162,6 +162,7 @@ function readPersisted(file: string): PersistedState {
     const parsed = JSON.parse(readFileSync(file, 'utf8')) as Partial<PersistedState>
     return { enabled: parsed.enabled === true, origin: cleanOrigin(parsed.origin),
       updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : '',
+      ...(typeof parsed.originUpdatedAt === 'string' && Number.isFinite(Date.parse(parsed.originUpdatedAt)) ? { originUpdatedAt: parsed.originUpdatedAt } : {}),
       ...(typeof parsed.lastError === 'string' ? { lastError: parsed.lastError } : {}) }
   } catch { return { enabled: false, origin: null, updatedAt: '' } }
 }
@@ -215,6 +216,7 @@ export function createTunnelSupervisor(deps: TunnelDeps): TunnelSupervisor {
   let loaded = false
   let enabled = false
   let origin: string | null = null
+  let originUpdatedAt: string | undefined
   let lifecycle: Lifecycle = 'off'
   let lastError: string | undefined
   let disposed = false
@@ -233,23 +235,25 @@ export function createTunnelSupervisor(deps: TunnelDeps): TunnelSupervisor {
     const persisted = readPersisted(file)
     enabled = persisted.enabled
     origin = persisted.origin
+    originUpdatedAt = persisted.originUpdatedAt
     loaded = true
     return true
   }
 
   const status = (): MobileTunnelStatus => {
     load()
+    const timestamp = origin && originUpdatedAt ? { originUpdatedAt } : {}
     if (lifecycle === 'off') {
       const reason = supportReason()
-      return reason ? { state: 'unsupported', origin, reason } : { state: 'off', origin }
+      return reason ? { state: 'unsupported', origin, ...timestamp, reason } : { state: 'off', origin, ...timestamp }
     }
-    return { state: lifecycle, origin, ...(lifecycle === 'error' ? { reason: 'start-failed' as const, ...(lastError ? { detail: lastError } : {}) } : {}) }
+    return { state: lifecycle, origin, ...timestamp, ...(lifecycle === 'error' ? { reason: 'start-failed' as const, ...(lastError ? { detail: lastError } : {}) } : {}) }
   }
 
   function persist(): void {
     const file = stateFile()
     if (!file) return
-    const state: PersistedState = { enabled, origin, updatedAt: new Date().toISOString(), ...(lastError ? { lastError } : {}) }
+    const state: PersistedState = { enabled, origin, updatedAt: new Date().toISOString(), ...(origin && originUpdatedAt ? { originUpdatedAt } : {}), ...(lastError ? { lastError } : {}) }
     try { writeAtomic(file, `${JSON.stringify(state, null, 2)}\n`) } catch { /* state is a convenience, never a hard failure */ }
   }
 
@@ -381,6 +385,11 @@ export function createTunnelSupervisor(deps: TunnelDeps): TunnelSupervisor {
       if (disposed || !enabled) return
       stage = 'verify'
       await waitEdge(next, 30_000, probe)
+      if (origin !== next) originUpdatedAt = new Date(now()).toISOString()
+      else if (!originUpdatedAt) {
+        const startedAt = liveSidecar()?.startedAt
+        if (startedAt !== undefined) originUpdatedAt = new Date(startedAt).toISOString()
+      }
       origin = next
       failures = 0
       startFailures = 0
@@ -487,6 +496,7 @@ export function createTunnelSupervisor(deps: TunnelDeps): TunnelSupervisor {
       try { await bind(undefined) } catch { /* a dead grant is inert; the next bind prunes it */ }
     }
     origin = null
+    originUpdatedAt = undefined
     persist()
     lifecycle = 'off'
     return status()
