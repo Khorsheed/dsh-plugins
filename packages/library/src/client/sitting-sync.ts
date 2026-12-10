@@ -9,8 +9,22 @@ interface SittingSync {
   readonly attempts: readonly LibraryAttempt[]
 }
 
+async function waitForInkPause(delay: () => number, signal: AbortSignal): Promise<void> {
+  for (let remaining = delay(); remaining > 0 && !signal.aborted; remaining = delay()) {
+    await new Promise<void>(resolve => {
+      const finish = (): void => {
+        clearTimeout(timer)
+        signal.removeEventListener('abort', finish)
+        resolve()
+      }
+      const timer = setTimeout(finish, remaining)
+      signal.addEventListener('abort', finish, { once: true })
+    })
+  }
+}
+
 /** Follow the open paper when possible; poll only while the stream is unavailable. */
-export function useSittingSync(p: ViewProps['p'], projectId: string, assessmentId: string | undefined): SittingSync | undefined {
+export function useSittingSync(p: ViewProps['p'], projectId: string, assessmentId: string | undefined, inkDelay?: () => number): SittingSync | undefined {
   const [state, setState] = useState<SittingSync>()
   useEffect(() => {
     if (assessmentId === undefined) { setState(undefined); return }
@@ -25,6 +39,8 @@ export function useSittingSync(p: ViewProps['p'], projectId: string, assessmentI
       if (!active || syncing) return
       syncing = true
       try {
+        if (inkDelay !== undefined) await waitForInkPause(inkDelay, controller.signal)
+        if (!active) return
         const [next, history] = await Promise.all([
           outcome(p.getSitting(projectId, assessmentId)),
           value(p.listAttempts(projectId, undefined, assessmentId)),
@@ -37,6 +53,8 @@ export function useSittingSync(p: ViewProps['p'], projectId: string, assessmentI
         if (last?.sittingVersion === nextVersion.sittingVersion
           && last.latestAttempt?.id === nextVersion.latestAttempt?.id
           && last.latestAttempt?.at === nextVersion.latestAttempt?.at) return
+        if (inkDelay !== undefined) await waitForInkPause(inkDelay, controller.signal)
+        if (!active) return
         last = nextVersion
         setState({ projectId, assessmentId, sitting: next.sitting, attempts: history.attempts })
       } catch {
@@ -64,10 +82,13 @@ export function useSittingSync(p: ViewProps['p'], projectId: string, assessmentI
         || frame.latestAttempt?.id !== previous.latestAttempt?.id
         || frame.latestAttempt?.at !== previous.latestAttempt?.at
       if (!sittingChanged && !attemptChanged) return
+      if (inkDelay !== undefined) await waitForInkPause(inkDelay, controller.signal)
+      if (!active) return
       const [next, history] = await Promise.all([
         sittingChanged ? outcome(p.getSitting(projectId, assessmentId)) : Promise.resolve(undefined),
         attemptChanged ? value(p.listAttempts(projectId, undefined, assessmentId)) : Promise.resolve(undefined),
       ])
+      if (inkDelay !== undefined) await waitForInkPause(inkDelay, controller.signal)
       if (!active) return
       setState(current => ({
         projectId, assessmentId,
@@ -101,6 +122,6 @@ export function useSittingSync(p: ViewProps['p'], projectId: string, assessmentI
       window.removeEventListener('focus', foreground)
       document.removeEventListener('visibilitychange', foreground)
     }
-  }, [p, projectId, assessmentId])
+  }, [p, projectId, assessmentId, inkDelay])
   return state?.projectId === projectId && state.assessmentId === assessmentId ? state : undefined
 }

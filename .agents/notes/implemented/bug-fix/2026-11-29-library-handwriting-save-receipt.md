@@ -18,6 +18,8 @@ The paper restores the host answer over a blank local canvas or whitespace-only 
 
 The assessment stream sends the current versions after each reconnect. The client compares them with the last successfully loaded sitting and attempt versions, reading each entity only when its version changes. Closing the view disposes its supervised stream even while waiting for a frame.
 
+The open paper delays background answer reads and application of the returned data until the pen has paused for 400 ms. Loading a paper initially and explicitly submitting an answer use their existing request paths. A changed sitting can carry megabytes of ink, and merging or painting it can interrupt an active stroke.
+
 ## Alternatives considered
 
 **Keep the whole sitting in the acknowledgement.** This repeats increasingly large documents and still requires a separate recovery path when the host writes successfully but the reply is interrupted. The existing read path can restore prior answers.

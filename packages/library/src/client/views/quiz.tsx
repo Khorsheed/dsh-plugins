@@ -35,6 +35,7 @@ import css from '../LibraryPane.module.css'
 const PENDING_SHOWN = 6
 const ANSWERING_MARK_MS = BUSY_MS / 2
 const HANDWRITING_SAVE_DELAY_MS = 300
+const HANDWRITING_SYNC_PAUSE_MS = 400
 const EMPTY_HANDWRITING = createHandwritingDocument()
 
 /** One question's state in the sitting. */
@@ -140,6 +141,11 @@ function QuizPaper({ p, projectId, resourceId, quizId, redoFrom, storage, loaded
   const protectedDraft = useRef<SittingDraft>(undefined)
   const [draftSaveFailed, setDraftSaveFailed] = useState(false)
   const activeStrokes = useRef(new Set<string>())
+  const lastPenUp = useRef(-Infinity)
+  const inkSyncDelay = useCallback(() => {
+    if (activeStrokes.current.size > 0) return HANDWRITING_SYNC_PAUSE_MS
+    return Math.max(0, HANDWRITING_SYNC_PAUSE_MS - (performance.now() - lastPenUp.current))
+  }, [])
   const draftOpen = useRef(true)
 
   const cancelDraftSave = useCallback((): void => {
@@ -205,7 +211,7 @@ function QuizPaper({ p, projectId, resourceId, quizId, redoFrom, storage, loaded
   }, [flushDraft, scheduleDraftSave])
   const changeStrokeActivity = useCallback((id: string, active: boolean): void => {
     if (active) activeStrokes.current.add(id)
-    else activeStrokes.current.delete(id)
+    else if (activeStrokes.current.delete(id)) lastPenUp.current = performance.now()
     scheduleDraftSave()
   }, [scheduleDraftSave])
   const discardDraft = useCallback((): void => {
@@ -250,7 +256,7 @@ function QuizPaper({ p, projectId, resourceId, quizId, redoFrom, storage, loaded
   const quiz = assessment !== undefined && (assessment.type === 'quiz' || assessment.type === 'retake') && assessment.questions !== undefined
     ? { ...assessment, questions: assessment.questions }
     : undefined
-  const liveSync = useSittingSync(p, projectId, quizId)
+  const liveSync = useSittingSync(p, projectId, quizId, inkSyncDelay)
   const sitting = liveSync === undefined ? loaded.data?.sitting : liveSync.sitting
   const loadedAttempt = loaded.data?.attempts.find(attempt => attempt.assessmentId === quizId)
   const liveAttempt = liveSync?.attempts.find(attempt => attempt.assessmentId === quizId)

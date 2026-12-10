@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { Profiler } from 'react'
 import { useSittingSync } from '../src/client/sitting-sync.ts'
 import type { ViewProps } from '../src/client/ui.tsx'
@@ -10,8 +10,8 @@ const ok = <T,>(inner: T) => Promise.resolve({ ok: true, value: { ok: true, ...i
 const sitting = (updatedAt: string): LibrarySitting => ({ assessmentId: 'q1', answers: {}, updatedAt })
 const attempt = (id: string): LibraryAttempt => ({ id, assessmentId: 'q1', verdicts: [], ratio: 1, at: id })
 
-function Probe({ p }: { p: ViewProps['p'] }) {
-  const state = useSittingSync(p, 'p1', 'q1')
+function Probe({ p, inkDelay }: { p: ViewProps['p']; inkDelay?: () => number }) {
+  const state = useSittingSync(p, 'p1', 'q1', inkDelay)
   return <>
     <div data-testid="sitting">{state?.sitting?.updatedAt}</div>
     <div data-testid="attempts">{state?.attempts.map(row => row.id).join(',')}</div>
@@ -26,6 +26,41 @@ async function *frames(signal: AbortSignal, values: readonly LibraryAssessmentSy
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 
 describe('useSittingSync', () => {
+  it('waits for the pen to pause before reading and before applying a sitting', async () => {
+    vi.useFakeTimers()
+    try {
+      let writing = true
+      const inkDelay = () => writing ? 400 : 0
+      let respond!: () => void
+      const getSitting = vi.fn(() => new Promise(resolve => {
+        respond = () => { void ok({ sitting: sitting('saved') }).then(resolve) }
+      }))
+      const p = {
+        getSitting,
+        listAttempts: () => Promise.resolve({ ok: true, value: { attempts: [] } }),
+        followAssessment: (_projectId: string, _assessmentId: string, signal: AbortSignal) =>
+          frames(signal, [{ baseline: true, sittingVersion: 'version', latestAttempt: null }]),
+      } as unknown as ViewProps['p']
+      render(<Probe p={p} inkDelay={inkDelay} />)
+      await act(async () => { await vi.advanceTimersByTimeAsync(800) })
+      expect(getSitting).not.toHaveBeenCalled()
+
+      writing = false
+      await act(async () => { await vi.advanceTimersByTimeAsync(400) })
+      expect(getSitting).toHaveBeenCalledOnce()
+
+      writing = true
+      await act(async () => { respond(); await vi.advanceTimersByTimeAsync(800) })
+      expect(screen.getByTestId('sitting').textContent).toBe('')
+
+      writing = false
+      await act(async () => { await vi.advanceTimersByTimeAsync(400) })
+      expect(screen.getByTestId('sitting').textContent).toBe('saved')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('skips matching reconnect baselines and reads just the changed data on later reconnects', async () => {
     const getSitting = vi.fn()
       .mockImplementationOnce(() => ok({ sitting: sitting('first') }))
