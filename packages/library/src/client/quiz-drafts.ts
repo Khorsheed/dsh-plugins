@@ -166,7 +166,7 @@ function restorePaper({ paper, questions }: DraftRecovery, base?: QuizDraft): Qu
 
 function openDatabase(): Promise<IDBDatabase | undefined> {
   if (connection !== undefined) return connection
-  connection = new Promise<IDBDatabase | undefined>(resolve => {
+  const attempt = new Promise<IDBDatabase | undefined>(resolve => {
     try {
       if (typeof indexedDB === 'undefined') { resolve(undefined); return }
       const opening = indexedDB.open(DATABASE, 1)
@@ -181,15 +181,34 @@ function openDatabase(): Promise<IDBDatabase | undefined> {
       opening.onsuccess = () => {
         const database = opening.result
         if (blocked) { database.close(); return }
-        database.onversionchange = () => { database.close(); connection = undefined }
-        database.onclose = () => { connection = undefined }
+        const forget = (): void => { if (connection === attempt) connection = undefined }
+        database.onversionchange = () => { database.close(); forget() }
+        database.onclose = forget
         resolve(database)
       }
     } catch {
       resolve(undefined)
     }
   })
-  return connection
+  connection = attempt
+  void attempt.then(database => {
+    if (database === undefined && connection === attempt) connection = undefined
+  })
+  return attempt
+}
+
+async function readDraft<T>(read: (database: IDBDatabase) => Promise<T>): Promise<{ database: IDBDatabase; value: T } | undefined> {
+  // A resumed browser can reject the first open or transaction while its storage is available on retry.
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const database = await openDatabase()
+    if (database === undefined) continue
+    try {
+      return { database, value: await read(database) }
+    } catch {
+      // Retry the read before falling back to the older storage.
+    }
+  }
+  return undefined
 }
 
 function requested<T>(request: IDBRequest<T>): Promise<T> {
@@ -256,28 +275,24 @@ function deletePaper(database: IDBDatabase, quizId: string): Promise<void> {
 
 /** The station only needs handover status and can leave the ink on disk. */
 export async function loadQuizDraftStatus(quizId: string): Promise<QuizDraftStatus | undefined> {
-  const database = await openDatabase()
+  const stored = await readDraft(database =>
+    requested<DraftPaper | undefined>(database.transaction(PAPERS).objectStore(PAPERS).get(quizId)))
   const recovery = parseRecovery(readLocal(recoveryKey(quizId)), quizId)?.paper
-  if (database !== undefined) {
-    try {
-      const paper = await requested<DraftPaper | undefined>(database.transaction(PAPERS).objectStore(PAPERS).get(quizId))
-      if (paper !== undefined && (recovery === undefined || recovery.at < paper.at)) return paper
-    } catch {
-      // Legacy status remains available when this read fails.
-    }
-  }
+  const paper = stored?.value
+  if (paper !== undefined && (recovery === undefined || recovery.at < paper.at)) return paper
   const legacy = loadLegacyQuizDraft(quizId)
   if (recovery !== undefined && (legacy === undefined || recovery.at >= legacy.at)) return recovery
   return legacy === undefined ? undefined : { at: legacy.at, handedOver: legacy.handedOver === true }
 }
 
 export async function openQuizDraft(quizId: string): Promise<QuizDraftStore> {
-  const database = await openDatabase()
+  const stored = await readDraft(database => readPaper(database, quizId))
   const rawRecovery = readLocal(recoveryKey(quizId))
   const recovery = parseRecovery(rawRecovery, quizId)
-  if (database !== undefined) {
+  if (stored !== undefined) {
+    const { database, value } = stored
     try {
-      let initial = await readPaper(database, quizId)
+      let initial = value
       const uncommittedRecovery = new Set<string>()
       if (initial === undefined) {
         const raw = readLocal(keyOf(quizId))

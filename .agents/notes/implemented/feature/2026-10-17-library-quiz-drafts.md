@@ -14,6 +14,8 @@ The client uses native IndexedDB. Opening a legacy paper copies its cached answe
 
 When the page becomes hidden or exits, a small set of outstanding question records can be written to `localStorage` before IndexedDB finishes. WebKit may cancel a transaction during a direct reload after pen-up. This exit copy is read on reopening and removed after recovery. During ordinary pen strokes only the asynchronous save path runs.
 
+The client retries an unsuccessful IndexedDB open or read once before using the legacy store. A transient failure during reopening can otherwise make a migrated draft appear empty for the whole visit.
+
 ## Alternatives considered
 
 - **Persist the sitting host-side** (a draft entity beside attempts): rejected — an ungraded sitting is not library truth, and a Remote verb per keystroke buys nothing the learner can feel.
