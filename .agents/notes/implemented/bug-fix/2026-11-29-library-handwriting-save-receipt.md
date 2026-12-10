@@ -22,6 +22,8 @@ The assessment stream sends the current versions after each reconnect. The clien
 
 The open paper delays background answer reads and application of the returned data until the pen has paused for 400 ms. Loading a paper initially and explicitly submitting an answer use their existing request paths. A changed sitting can carry megabytes of ink, and merging or painting it can interrupt an active stroke.
 
+The host accepts up to eight million JSON characters per handwritten answer. A page of several hundred strokes can exceed the previous two-million-character limit because the document stores each sample’s coordinates and pressure. The larger limit also applies when reading sittings and attempts. Dense answers written under the new limit require a host build that recognizes it when reopening them.
+
 ## Alternatives considered
 
 **Keep the whole sitting in the acknowledgement.** This repeats increasingly large documents and still requires a separate recovery path when the host writes successfully but the reply is interrupted. The existing read path can restore prior answers.

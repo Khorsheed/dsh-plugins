@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-11-29-library-handwriting-save-receipt.md
-.agents/notes/implemented/bug-fix/2026-11-29-library-handwriting-save-receipt.md: 55f4d64e4e46aebc4e44e36a262c6f01c95fc148
-.agents/notes/implemented/bug-fix/2026-11-29-library-handwriting-save-receipt.zh.md: 81d6f86b3e75d6d50d0066ac5d9d2f3d0cdf5528
+.agents/notes/implemented/bug-fix/2026-11-29-library-handwriting-save-receipt.md: f7c7d6fa860606025d5486d27824edc3685e3ea2
+.agents/notes/implemented/bug-fix/2026-11-29-library-handwriting-save-receipt.zh.md: 343cd05583a0c25f0e8b2ce6e457536672cd1b56

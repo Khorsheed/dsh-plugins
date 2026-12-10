@@ -796,6 +796,10 @@ function normalizeVerdict(value: unknown): LibraryVerdict | undefined {
   }
 }
 
+// Full pages can contain tens of thousands of precise Pencil samples. Keep a
+// document-size bound without reducing coordinates or pressure on submission.
+const MAX_HANDWRITING_DOCUMENT_CHARS = 8_000_000
+
 function normalizeAnswer(value: unknown): LibraryAnswer | undefined {
   const record = asRecord(value)
   const content = asRecord(record?.content)
@@ -814,7 +818,7 @@ function normalizeAnswer(value: unknown): LibraryAnswer | undefined {
   const height = finite(document.height)
   if (width === undefined || width < 240 || width > 4096 || height === undefined || height < 240 || height > 16384) return undefined
   try {
-    if (JSON.stringify(document).length > 2_000_000) return undefined
+    if (JSON.stringify(document).length > MAX_HANDWRITING_DOCUMENT_CHARS) return undefined
   } catch {
     return undefined
   }

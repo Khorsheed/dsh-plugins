@@ -206,6 +206,38 @@ describe('persistent quiz sittings', () => {
     expect(saved.answer.content).toMatchObject({ attachment: { mediaType: 'image/webp' } })
   })
 
+  it('submits and restores a full page of 600 dense strokes without changing any samples', async () => {
+    const content = {
+      ...handwriting,
+      document: {
+        version: 1, width: 960, height: 600, background: 'grid', paperColor: '#ffffff', images: [],
+        strokes: Array.from({ length: 600 }, (_, stroke) => ({
+          id: `s${stroke}`, tool: 'pen', color: '#252a33', size: 3, rendering: 'direct',
+          points: Array.from({ length: 100 }, (_, point) => ({
+            x: 25 + stroke % 30 * 30 + Math.sin(point / 20) * 12,
+            y: 20 + Math.floor(stroke / 30) * 28 + Math.cos(point / 20) * 10,
+            pressure: 0.4 + Math.sin((stroke + point) / 10) / 5,
+          })),
+        })),
+      },
+    } satisfies LibraryAnswer['content']
+    expect(JSON.stringify(content.document).length).toBeGreaterThan(2_000_000)
+
+    const saved = unwrap(await service.putSittingAnswer({ projectId, assessmentId: quizId, questionId: 'q1', content }))
+    expect(saved.answer.content).toEqual(content)
+
+    const reopened = new LibraryService(ctx, { stateRoot: root })
+    const restored = unwrap(await reopened.getSitting({ projectId, assessmentId: quizId })).sitting
+    expect(restored?.answers.q1).toEqual(saved.answer)
+
+    unwrap(await reopened.recordQuestionVerdict({
+      projectId, assessmentId: quizId, questionId: 'q1', revision: saved.answer.revision, verdict: verdict('q1'), feedback: '正确',
+    }))
+    unwrap(await reopened.finishSitting({ projectId, assessmentId: quizId, verdicts: [verdict('q2', 'self')] }))
+    const history = await reopened.listAttempts({ projectId, assessmentId: quizId })
+    expect(history.attempts[0]?.answers?.q1?.content).toEqual(content)
+  })
+
   it('refuses handwritten choice answers and incomplete handwriting documents', async () => {
     const choice = await service.putSittingAnswer({ projectId, assessmentId: quizId, questionId: 'q2', content: handwriting })
     expect(!choice.ok && choice.error).toBe('invalid')
