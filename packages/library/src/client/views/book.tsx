@@ -11,14 +11,15 @@
  *
  * @module @khorsheed/dsh-library/client/views/book
  */
-import { useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { ListRow, PanelHeader } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import {
   coverKind, isThickResource, parseLocator, type LibraryAssessment, type LibraryResource, type LibraryRoadmap, type RoadmapNode,
 } from '../../types.ts'
 import { colorOf, Cover, coverOf } from '../look.tsx'
 import { CoverChips, type CoverContext } from '../covers.tsx'
-import { IconRefreshOutlineMedium, IconSparkleMedium, IconTrashOutlineMedium } from '../icons.tsx'
+import { IconChevronDownOutlineMedium, IconRefreshOutlineMedium, IconSparkleMedium, IconTrashOutlineMedium } from '../icons.tsx'
 import { ConfirmDialog, OriginTag, outcome, StateLine, useLoad, value, when, type ViewProps } from '../ui.tsx'
 import css from '../LibraryPane.module.css'
 import { Path } from './path.tsx'
@@ -219,22 +220,38 @@ function SkippedRows({ p, rows }: { p: ViewProps['p']; rows: readonly { n: numbe
   )
 }
 
-/** The contents, folded into one line: how many chapters, how many this path skips; open for the rows (skipped ones dimmed) and where the contents came from. */
-function Contents({ p, resource, skipped }: { p: ViewProps['p']; resource: LibraryResource; skipped: readonly { n: number; title: string }[] }): ReactNode {
+/** The textbook contents: a section-level disclosure with an explicit expand/collapse action and dimmed skipped rows. */
+export function Contents({ p, resource, skipped }: { p: ViewProps['p']; resource: LibraryResource; skipped: readonly { n: number; title: string }[] }): ReactNode {
   const { t } = p
+  const [open, setOpen] = useState(false)
+  const contentsId = useId()
   const skippedRows = new Set(skipped.map(row => row.n))
   const rows = resource.toc ?? []
   return (
-    <details className={css.contentsFold}>
-      <summary>
-        <span>{t('book.contentsLine', { rows: String(rows.length) })}{skipped.length > 0 ? ` · ${t('book.skipped', { count: String(skipped.length) })}` : ''}</span>
-        <span className={css.muted}>{t('book.contentsOpen')}</span>
-      </summary>
-      <ol className={css.contentsList}>
-        {rows.map(row => <li key={row.n} data-skipped={skippedRows.has(row.n) ? 'true' : undefined}>{row.part === undefined ? row.title : `${row.part} · ${row.title}`}{skippedRows.has(row.n) ? ` · ${t('book.skippedTag')}` : ''}</li>)}
-      </ol>
-      {resource.tocSource?.url !== undefined && <a className={css.link} href={resource.tocSource.url} target="_blank" rel="noreferrer">{t('book.contentsSource')}</a>}
-    </details>
+    <section className={css.section}>
+      <div className={css.sectionHead}>
+        <h3 className={css.sectionTitle}>{t('book.contentsLine', { rows: String(rows.length) })}{skipped.length > 0 ? ` · ${t('book.skipped', { count: String(skipped.length) })}` : ''}</h3>
+        <Button
+          size="sm"
+          variant="ghost"
+          className={css.contentsToggle}
+          icon={<IconChevronDownOutlineMedium size={16} />}
+          aria-expanded={open}
+          aria-controls={contentsId}
+          onClick={() => { setOpen(value => !value) }}
+        >
+          {t(open ? 'book.contentsClose' : 'book.contentsOpen')}
+        </Button>
+      </div>
+      {open && (
+        <div className={css.contentsBody} id={contentsId}>
+          <ol className={css.contentsList}>
+            {rows.map(row => <li key={row.n} data-skipped={skippedRows.has(row.n) ? 'true' : undefined}>{row.part === undefined ? row.title : `${row.part} · ${row.title}`}{skippedRows.has(row.n) ? ` · ${t('book.skippedTag')}` : ''}</li>)}
+          </ol>
+          {resource.tocSource?.url !== undefined && <a className={`${css.link} ${css.contentsSource}`} href={resource.tocSource.url} target="_blank" rel="noreferrer">{t('book.contentsSource')}</a>}
+        </div>
+      )}
+    </section>
   )
 }
 
