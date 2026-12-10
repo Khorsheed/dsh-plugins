@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { assetAccountBaseValue, assetIncludedPositions } from '../analysis.ts'
-import { countDraftEntries, isReconciliationAccount } from '../draft-entries.ts'
+import { countDraftEntries } from '../draft-entries.ts'
 import { PanelHeader, PanelRoot, UnderlineTabs } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import { holdInteraction, interactionHandlers, notifyWritten, subscribeWrites } from '@khorsheed/dsh-client-ui-agent-nav/src/client/index.ts'
 import type { AssetDashboard, AssetDimension, AssetImportDraft, AssetValuationDashboard } from '../types.ts'
@@ -8,10 +8,10 @@ import type { AssetNavParams } from '../nav-line.ts'
 import type { AssetPanelProps } from './contract.ts'
 import { ASSET_KIND } from './definition.tsx'
 import { IconEmptyAssets, IconImage, IconRefresh, IconTarget, IconTrash } from './icons.tsx'
-import { label, money, outcome, positionMoney, shortDate, useLoad, value } from './format.ts'
-import { SourceGallery } from './SourceGallery.tsx'
+import { money, outcome, shortDate, useLoad, value } from './format.ts'
 import { AssetStructure } from './AssetStructure.tsx'
 import { DraftView } from './DraftReview.tsx'
+import { SnapshotView } from './SnapshotView.tsx'
 import { AccountEditor } from './AccountEditor.tsx'
 import { OperationDetail, OperationList } from './OperationHistory.tsx'
 import { ConfirmDialog } from './ConfirmDialog.tsx'
@@ -28,13 +28,6 @@ function SessionActivity({ p }: { p: AssetPanelProps }): ReactNode {
   const running = useSyncExternalStore(p.watchSessionRunning, p.isSessionRunning)
   if (!running) return null
   return <div className={css.activity} role="status" aria-live="polite"><i className={css.activityDot} /><b>Agent 正在处理</b><span>可继续上传截图；完成后由你确认入账。</span></div>
-}
-
-function entryBadge(account: { readonly entryKind?: 'account' | 'position' | 'summary' | undefined; readonly includedInTotal?: boolean | undefined }): ReactNode {
-  if (isReconciliationAccount(account)) return <span className={css.summaryBadge}>仅对账</span>
-  if (account.includedInTotal === false) return <span className={css.summaryBadge}>未纳入</span>
-  if (account.entryKind === 'position') return <span className={css.summaryBadge}>持仓</span>
-  return null
 }
 
 function entryCount(accounts: readonly AssetImportDraft['accounts'][number][]): string {
@@ -236,13 +229,6 @@ function Home({ p, initialTab, initialDimension, initialGroup }: { p: AssetPanel
 }
 
 export { DraftView }
-
-function SnapshotView({ p, snapshotId }: { p: AssetPanelProps; snapshotId: string }): ReactNode {
-  const rev = p.useStore(state => state.rev)
-  const loaded = useLoad(() => outcome(p.getSnapshot(snapshotId)), [rev, snapshotId])
-  const snapshot = loaded.data?.snapshot
-  return <><PanelHeader title={p.t('snapshot.title')} meta={shortDate(snapshot?.asOf)} onBack={p.actions.back} backLabel={p.t('action.back')} moreLabel={p.t('action.more')} /><div className={css.body}><StateLine loaded={loaded} p={p} />{snapshot !== undefined && <><div className={snapshot.undoneAt === undefined ? css.success : css.warning}>{snapshot.undoneAt === undefined ? '原始上传快照 · 来源与修订均已保留' : '旧版本已撤销 · 历史仍保留'}</div><SourceGallery p={p} refs={snapshot.sourceAttachments} collapsible />{snapshot.accounts.map(account => <section className={css.section} key={account.accountId}><div className={css.sectionTitle}>{account.name}{entryBadge(account)}<span>{account.valuationCurrency}</span></div><div className={css.totalSmall}>{money(account.totalValue, account.valuationCurrency)}</div>{(account.positions ?? []).map(position => <div className={css.position} key={position.key}><div><b>{position.name}{entryBadge(position)}</b><span>{[position.currencyExposure ?? position.currency, position.assetClass === undefined ? undefined : label(p, `class.${position.assetClass}`)].filter(Boolean).join(' · ')}</span></div><strong>{positionMoney(position, account.valuationCurrency)}</strong></div>)}</section>)}<div className={css.notice}><span>这是上传时的证据，不会随日常编辑改写。当前资产以最新账本和用户修改为准；资金口径：{snapshot.cashflow.kind === 'net' ? `净投入 ${money(snapshot.cashflow.amount)}` : snapshot.cashflow.kind === 'none' ? '无资金进出' : '暂不确定'}。</span></div></>}</div></>
-}
 
 function PlanList({ p, portfolioId, dashboard }: { p: AssetPanelProps; portfolioId: string; dashboard: AssetDashboard | undefined }): ReactNode {
   const rev = p.useStore(state => state.rev)

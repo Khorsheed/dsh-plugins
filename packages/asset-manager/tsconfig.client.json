@@ -30,6 +30,7 @@
     "src/client/DraftTotalCard.tsx",
     "src/client/DraftNumberInput.tsx",
     "src/client/DraftReview.tsx",
+    "src/client/SnapshotView.tsx",
     "src/client/SourceGallery.tsx",
     "src/client/AssetStructure.tsx",
     "src/client/AssetPlan.tsx",

@@ -245,7 +245,7 @@ describe('single-table draft review', () => {
     expect(screen.getByText('将保存 3 条资产记录，人民币估值合计 ¥58,853.58。')).toBeDefined()
     expect(screen.getByText('1 项未勾选，不会进入资产。')).toBeDefined()
     fireEvent.click(screen.getByRole('button', { name: '确认保存' }))
-    await vi.waitFor(() => expect(p.actions.land).toHaveBeenCalledWith({ view: 'snapshot', snapshotId: 'snapshot-1' }))
+    await vi.waitFor(() => expect(p.actions.land).toHaveBeenCalledWith({ view: 'overview' }))
   })
 
   it('uses screenshot amounts for non-equity products marked as market without a security code', async () => {
