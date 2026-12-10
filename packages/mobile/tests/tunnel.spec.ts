@@ -305,6 +305,26 @@ describe('quick tunnel supervisor', () => {
     tunnel.dispose()
   })
 
+  it('surfaces the cloudflared exit reason instead of a generic tunnel-exited', async () => {
+    const { deps, sidecars } = makeDeps({ initialRecoveryCooldownMs: 0 })
+    const launch = sidecars.launch.bind(sidecars)
+    sidecars.launch = config => {
+      launch(config)
+      const { pid } = sidecars.launched.at(-1)!
+      writeFileSync(config.stateFile, JSON.stringify({ pid, port: config.port, host: null, startedAt: Date.now(), heartbeatAt: Date.now(),
+        error: 'cloudflared exited (code 1): quick tunnel provisioning failed with status 429' }))
+      sidecars.crash()
+    }
+    const tunnel = createTunnelSupervisor(deps)
+    await tunnel.enable()
+    await vi.waitFor(() => {
+      expect(tunnel.status()).toMatchObject({ state: 'error', reason: 'start-failed' })
+      expect(tunnel.status().detail).toContain('quick tunnel provisioning failed with status 429')
+      expect(tunnel.status().detail).not.toContain('tunnel-exited')
+    }, { timeout: 2000, interval: 5 })
+    tunnel.dispose()
+  })
+
   it('retries transient registration failures with a short initial backoff and recovers', async () => {
     const { deps, sidecars } = makeDeps({ initialRecoveryCooldownMs: 20 })
     const launch = sidecars.launch.bind(sidecars)

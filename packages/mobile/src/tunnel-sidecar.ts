@@ -27,6 +27,7 @@ export interface SidecarState {
   host: string | null
   startedAt: number
   heartbeatAt: number
+  error?: string
 }
 
 export const SIDECAR_HEARTBEAT_MS = 10_000
@@ -39,11 +40,22 @@ function readLease(file: string): number | undefined {
   try { const value = Number(readFileSync(file, 'utf8')); return Number.isFinite(value) ? value : undefined } catch { return undefined }
 }
 
+function cleanError(value: string): string {
+  return value
+    .replace(/\u001b\[[0-9;]*m/g, '')
+    .replace(/\b\w+:\/\/\S+/g, '<url>')
+    .replace(/token[=:]\s*\S+/gi, 'token=<redacted>')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(-400)
+}
+
 export function runSidecar(config: SidecarConfig): void {
   const graceMs = config.graceMs ?? 10 * 60 * 1000
   const state: SidecarState = { pid: process.pid, port: config.port, host: null, startedAt: Date.now(), heartbeatAt: Date.now() }
   let child: ChildProcess | undefined
   let exiting = false
+  let output = ''
 
   const write = () => {
     state.heartbeatAt = Date.now()
@@ -54,28 +66,38 @@ export function runSidecar(config: SidecarConfig): void {
       renameSync(tmp, config.stateFile)
     } catch { /* the supervisor treats a stale heartbeat as dead */ }
   }
-  const exit = () => {
+  const exit = (error?: string) => {
     if (exiting) return
     exiting = true
     try { child?.kill() } catch { /* already gone */ }
-    // A replacement sidecar may already own the file; remove only our own record.
-    try { if ((JSON.parse(readFileSync(config.stateFile, 'utf8')) as Partial<SidecarState>).pid === process.pid) rmSync(config.stateFile, { force: true }) } catch { /* gone or unreadable */ }
+    try {
+      if ((JSON.parse(readFileSync(config.stateFile, 'utf8')) as Partial<SidecarState>).pid === process.pid) {
+        // An unexpected child failure leaves its reason for the supervisor;
+        // deliberate stops still remove the record immediately.
+        if (error) { state.error = cleanError(error); write() }
+        else rmSync(config.stateFile, { force: true })
+      }
+    } catch { /* gone or unreadable */ }
     process.exit(0)
   }
 
   child = spawn(config.binary, ['tunnel', '--url', `http://127.0.0.1:${config.port}`, '--protocol', 'http2', '--no-autoupdate'],
     { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
   const onData = (chunk: unknown) => {
+    output = `${output}${String(chunk)}`.slice(-16_000)
     if (state.host) return
-    const match = QUICK_URL.exec(String(chunk))
+    const match = QUICK_URL.exec(output)
     if (match) { state.host = new URL(match[0]).host; write() }
   }
   child.stdout?.on('data', onData)
   child.stderr?.on('data', onData)
-  child.on('error', exit)
-  child.on('exit', exit)
-  process.on('SIGTERM', exit)
-  process.on('SIGINT', exit)
+  child.on('error', error => exit(`cloudflared spawn failed: ${error.message}`))
+  child.on('exit', (code, signal) => {
+    const reason = signal ? `signal ${signal}` : `code ${code ?? 'unknown'}`
+    exit(`cloudflared exited (${reason})${output.trim() ? `: ${output}` : ''}`)
+  })
+  process.on('SIGTERM', () => exit())
+  process.on('SIGINT', () => exit())
   process.on('SIGHUP', () => { /* detached: a closing terminal is not a stop request */ })
 
   write()

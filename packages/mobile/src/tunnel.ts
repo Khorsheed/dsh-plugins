@@ -130,7 +130,8 @@ export const nodeSidecar: SidecarControl = {
       const parsed = JSON.parse(readFileSync(stateFile, 'utf8')) as Partial<SidecarState>
       return typeof parsed.pid === 'number' && typeof parsed.port === 'number' && typeof parsed.heartbeatAt === 'number'
         ? { pid: parsed.pid, port: parsed.port, host: typeof parsed.host === 'string' && QUICK_HOST.test(parsed.host) ? parsed.host : null,
-            startedAt: typeof parsed.startedAt === 'number' ? parsed.startedAt : 0, heartbeatAt: parsed.heartbeatAt }
+            startedAt: typeof parsed.startedAt === 'number' ? parsed.startedAt : 0, heartbeatAt: parsed.heartbeatAt,
+            ...(typeof parsed.error === 'string' ? { error: parsed.error } : {}) }
         : undefined
     } catch { return undefined }
   },
@@ -320,7 +321,7 @@ export function createTunnelSupervisor(deps: TunnelDeps): TunnelSupervisor {
       if (!state && observed) throw new Error('tunnel-exited')
       if (state) observed = true
       if (state?.host && state.port === port) return state.host
-      if (state && !sidecar.alive(state.pid)) throw new Error('tunnel-exited')
+      if (state && !sidecar.alive(state.pid)) throw new Error(state.error ?? 'tunnel-exited')
       if (now() >= deadline) { stopSidecar(); throw new Error('start-timeout') }
     }
   }
@@ -328,7 +329,11 @@ export function createTunnelSupervisor(deps: TunnelDeps): TunnelSupervisor {
   async function waitEdge(target: string, timeoutMs: number, accept: (value: string) => Promise<boolean>): Promise<void> {
     const deadline = now() + timeoutMs
     for (;;) {
-      if (!liveSidecar()) throw new Error('tunnel-exited')
+      if (!liveSidecar()) {
+        const file = sidecarFile()
+        const state = file ? sidecar.read(file) : undefined
+        throw new Error(state?.error ?? 'tunnel-exited')
+      }
       if (await accept(target)) return
       if (now() >= deadline) throw new Error('edge-timeout')
       await sleep(3000)
