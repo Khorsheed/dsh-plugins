@@ -33,7 +33,7 @@ export function assetFieldLabel(field: string): string {
 }
 
 export function diffAssetAccounts(before: AssetSnapshotAccount | undefined, after: AssetSnapshotAccount): AssetFieldChange[] {
-  if (before === undefined) return [{ accountId: after.accountId, field: 'account', after: after.name }]
+  if (before === undefined) return [{ accountId: after.accountId, field: 'account', after }]
   return comparedFields.flatMap(field => {
     if (JSON.stringify(before[field]) === JSON.stringify(after[field])) return []
     return [{ accountId: after.accountId, field, ...(before[field] === undefined ? {} : { before: before[field] }), ...(after[field] === undefined ? {} : { after: after[field] }) }]
