@@ -28,6 +28,8 @@ export interface ConfigEditorLike {
 }
 export interface WebStartupLike { trustedHosts?: unknown }
 export interface WebServerLike { port?: number; protocol?: string }
+export interface AgentLike { status: string; whenIdle(): Promise<void> }
+export interface AgentRegistryLike { list(): AgentLike[] }
 
 /** Fresh reads of the optional host capabilities; called on every decision. */
 export interface TunnelLocate {
@@ -35,6 +37,7 @@ export interface TunnelLocate {
   webStartup: () => WebStartupLike | undefined
   webServer: () => WebServerLike | undefined
   profileHome: () => string | undefined
+  agents?: () => AgentRegistryLike | undefined
 }
 
 /** Process boundary to the detached sidecar; injectable for tests. */
@@ -270,14 +273,34 @@ export function createTunnelSupervisor(deps: TunnelDeps): TunnelSupervisor {
     if (file) try { rmSync(file, { force: true }) } catch { /* best effort */ }
   }
 
-  async function bind(nextHost?: string): Promise<void> {
+  function connectionEntry(): { editor: ConfigEditorLike; entry: ConfigEntryLike } {
     const editor = locate.configEditor()
     if (!editor) throw new Error('no-config-editor')
     const entry = editor.entries().find(candidate => candidate.options?.id === CONNECTION_ROW.id && candidate.options?.name === CONNECTION_ROW.name)
     if (!entry) throw new Error('no-connection-entry')
+    return { editor, entry }
+  }
+
+  async function waitForIdleAgents(): Promise<void> {
+    for (;;) {
+      const agents = locate.agents?.()
+      if (!agents) return
+      const running = agents.list().filter(agent => agent.status === 'running')
+      if (running.length === 0) return
+      await Promise.all(running.map(agent => agent.whenIdle()))
+    }
+  }
+
+  async function bind(nextHost?: string): Promise<void> {
     const managed = origin ? new URL(origin).host : undefined
+    const before = connectionEntry()
     // An adopted tunnel is usually already trusted: skip the profile write
     // (and its connection reload) instead of rewriting an identical list.
+    const adopted = (before.entry.options.config as { trustedHosts?: unknown } | undefined)?.trustedHosts
+    if (nextHost && nextHost === managed && Array.isArray(adopted) && adopted.includes(nextHost)) return
+    if (nextHost) await waitForIdleAgents()
+    if (nextHost && (disposed || !enabled)) return
+    const { editor, entry } = connectionEntry()
     const stored = (entry.options.config as { trustedHosts?: unknown } | undefined)?.trustedHosts
     if (nextHost && nextHost === managed && Array.isArray(stored) && stored.includes(nextHost)) return
     await editor.edit(entry, (current) => {
@@ -355,6 +378,7 @@ export function createTunnelSupervisor(deps: TunnelDeps): TunnelSupervisor {
       await waitEdge(next, 90_000, edgeProbe)
       stage = 'bind'
       await bind(host)
+      if (disposed || !enabled) return
       stage = 'verify'
       await waitEdge(next, 30_000, probe)
       origin = next
