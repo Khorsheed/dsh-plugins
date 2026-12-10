@@ -1,14 +1,14 @@
 import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { AssetStructure } from '../src/client/AssetStructure.tsx'
+import { AssetStructure, structureItems } from '../src/client/AssetStructure.tsx'
 import type { AssetPanelProps } from '../src/client/contract.ts'
 import type { AssetAccountView, AssetDashboard } from '../src/types.ts'
 
 const account: AssetAccountView = {
   account: { id: 'account-cmb', portfolioId: 'portfolio-1', name: '招商银行账户总览', createdAt: '2026-12-08T00:00:00.000Z' },
   latest: {
-    key: 'cmb', accountId: 'account-cmb', portfolioId: 'portfolio-1', name: '招商银行账户总览', totalValue: 1650, valuationCurrency: 'CNY',
+    key: 'cmb', accountId: 'account-cmb', portfolioId: 'portfolio-1', name: '招商银行账户总览', institution: '招商银行', totalValue: 1650, valuationCurrency: 'CNY',
     positions: [
       { key: 'cny', name: '朝朝盈2号', valueInBase: 1000, currency: 'CNY', assetClass: 'unknown' },
       { key: 'usd', name: '美元日日开', valueInBase: 650, currency: 'USD', assetClass: 'unknown' },
@@ -60,5 +60,17 @@ describe('asset structure amounts', () => {
     expect(html).not.toContain('无金额持仓')
     expect(html).not.toContain('其他 / 待核实')
     expect(html).not.toContain('原币待核实')
+  })
+
+  it('expands institution accounts into their actual holdings', () => {
+    const institutionDashboard: AssetDashboard = { ...dashboard, allocation: { ...dashboard.allocation, institution: [{ key: '招商银行', value: 1650, percent: 100 }] } }
+    const items = structureItems(p, institutionDashboard, 'institution', '招商银行')
+    expect(items).toHaveLength(1)
+    expect(items[0]?.children?.map(child => child.name)).toEqual(['朝朝盈2号', '美元日日开'])
+    const html = renderToStaticMarkup(<AssetStructure p={p} dashboard={institutionDashboard} initialDimension="institution" initialGroup="招商银行" onConvert={() => {}} onEdit={() => {}} onHistory={() => {}} />)
+    expect(html).toContain('structureChildren')
+    expect(html).toContain('朝朝盈2号')
+    expect(html).toContain('美元日日开')
+    expect(html).not.toContain('无金额持仓')
   })
 })

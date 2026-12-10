@@ -16,6 +16,7 @@ interface StructureItem {
   readonly meta: string
   readonly nativeText: string
   readonly baseText?: string | undefined
+  readonly children?: readonly StructureItem[] | undefined
 }
 
 function accountBase(account: AssetAccountDraft): number | undefined {
@@ -77,7 +78,20 @@ function positionItems(p: AssetPanelProps, view: AssetAccountView, dimension: As
 }
 
 export function structureItems(p: AssetPanelProps, dashboard: AssetDashboard, dimension: AssetDimension, group: string): StructureItem[] {
-  return dashboard.accounts.flatMap(account => dimension === 'institution' ? [accountItem(account, institutionOf(account))] : positionItems(p, account, dimension)).filter(item => item.group === group)
+  return dashboard.accounts.flatMap(account => {
+    if (dimension !== 'institution') return positionItems(p, account, dimension)
+    const children = assetIncludedPositions(account.latest).length === 0 ? [] : positionItems(p, account, dimension)
+    return [{ ...accountItem(account, institutionOf(account)), children }]
+  }).filter(item => item.group === group)
+}
+
+function StructureItemView({ item, onEdit, onHistory, nested = false }: { item: StructureItem; onEdit: (accountId: string) => void; onHistory: (accountId: string) => void; nested?: boolean | undefined }): ReactNode {
+  return <div className={`${css.structureItem} ${nested ? css.structureChildItem : ''}`}>
+    <div><b title={item.name}>{item.name}</b><span title={item.meta}>{item.meta}</span></div>
+    <strong>{item.nativeText}{item.baseText !== undefined && <small>{item.baseText}</small>}</strong>
+    <div className={css.structureActions}><button type="button" onClick={() => { onEdit(item.account.account.id) }}><IconEditOutlineMedium size={14} />编辑</button><button type="button" onClick={() => { onHistory(item.account.account.id) }}><IconClockOutlineMedium size={14} />相关操作</button></div>
+    {item.children !== undefined && item.children.length > 0 && <div className={css.structureChildren}>{item.children.map(child => <StructureItemView key={child.id} item={child} onEdit={onEdit} onHistory={onHistory} nested />)}</div>}
+  </div>
 }
 
 export function AssetPendingTasks({ dashboard, onConvert, onClassify, onEdit }: { dashboard: AssetDashboard; onConvert: () => void; onClassify: () => void; onEdit: (accountId: string) => void }): ReactNode {
@@ -127,14 +141,10 @@ export function AssetStructure({ p, dashboard, initialDimension, initialGroup, o
           </button>
           {pendingNative.length > 0 && <div className={css.nativeNote}>未折算：{pendingNative.join(' · ')}</div>}
           {target !== undefined && <div className={css.allocationTarget} data-status={target.status}><span>目标 {target.min}%–{target.max}%</span><span>{target.status === 'within' ? '在目标区间' : target.status === 'below' ? '低于目标下限' : target.status === 'above' ? '高于目标上限' : '数据不足'}</span></div>}
-          {open && <div className={css.groupDetails}>{items.length === 0 ? <div className={css.muted}>暂无对应明细</div> : items.map(item => <div className={css.structureItem} key={item.id}>
-            <div><b title={item.name}>{item.name}</b><span title={item.meta}>{item.meta}</span></div>
-            <strong>{item.nativeText}{item.baseText !== undefined && <small>{item.baseText}</small>}</strong>
-            <div className={css.structureActions}><button type="button" onClick={() => { onEdit(item.account.account.id) }}><IconEditOutlineMedium size={14} />编辑</button><button type="button" onClick={() => { onHistory(item.account.account.id) }}><IconClockOutlineMedium size={14} />相关操作</button></div>
-          </div>)}</div>}
+          {open && <div className={css.groupDetails}>{items.length === 0 ? <div className={css.muted}>暂无对应明细</div> : items.map(item => <StructureItemView key={item.id} item={item} onEdit={onEdit} onHistory={onHistory} />)}</div>}
         </div>
       })}</div>
-      <div className={css.reviewHint}>{dimension === 'class' ? '按已纳入的截图账户与持仓归类；不以账户总额补算差额，汇率和行情仅用于换算。' : dimension === 'currency' ? '保留原币金额与人民币折算；每种币种的小计与明细使用同一汇率。' : dimension === 'institution' ? '机构视图展示完整账户；类别视图只展示账户中属于该类别的部分。' : '小计与展开明细来自同一账本，不重复添加账户和持仓。'}</div>
+      <div className={css.reviewHint}>{dimension === 'class' ? '按已纳入的截图账户与持仓归类；不以账户总额补算差额，汇率和行情仅用于换算。' : dimension === 'currency' ? '保留原币金额与人民币折算；每种币种的小计与明细使用同一汇率。' : dimension === 'institution' ? '机构视图按账户分组，展开可查看账户及持仓；账户总额不与持仓重复相加。' : '小计与展开明细来自同一账本，不重复添加账户和持仓。'}</div>
     </section>
   </>
 }

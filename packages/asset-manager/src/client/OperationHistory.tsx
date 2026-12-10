@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { PanelHeader } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import { notifyWritten } from '@khorsheed/dsh-client-ui-agent-nav/src/client/index.ts'
-import type { AssetOperationKind } from '../types.ts'
+import type { AssetOperationKind, AssetSnapshotAccount } from '../types.ts'
 import { assetFieldLabel } from '../operations.ts'
 import type { AssetPanelProps } from './contract.ts'
 import { ASSET_KIND } from './definition.tsx'
@@ -38,9 +38,14 @@ export function OperationList({ p, accountId, onClear }: { p: AssetPanelProps; a
   </>
 }
 
+function isSnapshotAccount(value: unknown): value is AssetSnapshotAccount {
+  return typeof value === 'object' && value !== null && 'accountId' in value && 'totalValue' in value && 'valuationCurrency' in value
+}
+
 function changeValue(value: unknown): string {
   if (value === undefined) return '—'
   if (value === null) return '空'
+  if (isSnapshotAccount(value)) return `${value.name} · ${money(value.totalValue, value.valuationCurrency)}`
   if (typeof value === 'number') return value.toLocaleString('zh-CN')
   if (typeof value === 'string' || typeof value === 'boolean') return String(value)
   return JSON.stringify(value)
@@ -72,7 +77,7 @@ export function OperationDetail({ p, operationId }: { p: AssetPanelProps; operat
         <div className={css.notice}><span><b>{detail.operation.title}</b><br />{detail.operation.summary}</span></div>
         <section className={css.section}>
           <div className={css.sectionTitle}>{detail.operation.kind === 'import' ? '本次涉及的账户与变化' : detail.operation.kind === 'plan-adopt' ? '这次采用的影响' : '修改前后'}<span>资产日期 {shortDate(detail.operation.asOf)}</span></div>
-          {detail.operation.kind === 'plan-adopt' ? <div className={css.reviewHint}>{detail.operation.summary}。采用后首页才显示正式目标区间，旧方案和当时依据仍保留。</div> : detail.changes.length === 0 ? <div className={css.muted}>{detail.operation.summary}</div> : <div className={css.changeList}>{detail.changes.map((change, index) => <div className={css.changeRow} key={`${change.accountId ?? 'portfolio'}:${change.field}:${index}`}><span>{assetFieldLabel(change.field)}</span><div><del>{changeValue(change.before)}</del><b>{changeValue(change.after)}</b></div></div>)}</div>}
+          {detail.operation.kind === 'plan-adopt' ? <div className={css.reviewHint}>{detail.operation.summary}。采用后首页才显示正式目标区间，旧方案和当时依据仍保留。</div> : detail.changes.length === 0 ? <div className={css.muted}>{detail.operation.summary}</div> : <div className={css.changeList}>{detail.changes.map((change, index) => <div className={css.changeRow} key={`${change.accountId ?? 'portfolio'}:${change.field}:${index}`}><span>{change.field === 'account' && change.before === undefined ? '新建账户' : assetFieldLabel(change.field)}</span><div><del>{changeValue(change.before)}</del><b>{changeValue(change.after)}</b></div></div>)}</div>}
           <div className={css.reviewHint}>操作时间 {operationTime(detail.operation.createdAt)} · 资产日期 {shortDate(detail.operation.asOf)}。原始上传和后续修改分别保留。</div>
         </section>
         {detail.operation.kind === 'edit' && <><button type="button" className={css.secondary} disabled={busy || current === undefined} onClick={undo}>{busy ? '撤销中…' : '撤销这次修改'}</button>{current === undefined && <div className={css.reviewHint}>账户当前不存在或已有更新，请先核对当前账本。</div>}<div className={css.reviewHint}>只回退这次修改并追加撤销记录，不会删除上传或把整批资产恢复成草稿。</div></>}

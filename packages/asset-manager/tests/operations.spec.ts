@@ -113,6 +113,15 @@ describe('current ledger and operation history', () => {
     expect(assets.getSnapshot({ id: snapshot.id })).toMatchObject({ ok: true })
   })
 
+  it('includes the new account amount in first-import changes', async () => {
+    const assets = service()
+    const snapshot = unwrap(await assets.confirmDraft({ id: unwrap(await assets.upsertDraft(input([bank]))).draft.id })).snapshot
+    const detail = unwrap(assets.getOperation({ id: `snapshot:${snapshot.id}` })).detail
+    expect(detail.changes).toHaveLength(1)
+    expect(detail.changes[0]).toMatchObject({ field: 'account', after: { name: bank.name, totalValue: 100000, valuationCurrency: 'CNY' } })
+    expect(detail.changes[0]?.before).toBeUndefined()
+  })
+
   it('preserves unchanged position conversions when only the institution changes', async () => {
     const assets = service()
     const account = {
