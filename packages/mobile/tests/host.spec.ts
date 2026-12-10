@@ -1,27 +1,17 @@
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it } from 'vitest'
 // Source-plane integration with the real official registry; no Host source is changed.
 import { HostConnectionService } from '@deepseek-ai/dsh-client-connection/src/rpc-host'
-import type { BrowserAuth } from '@deepseek-ai/dsh-client-connection/src/browser-auth'
 import { ConnectionAuthentication } from '@deepseek-ai/dsh-client-connection/src/authentication'
 import * as mobile from '../src/index.ts'
-
-const harness = process.env.DSH_HARNESS ?? fileURLToPath(new URL('../../../../deepseek-harness', import.meta.url))
 import { connectInfo } from '../src/connect.ts'
 import { CONNECT_PATH, DIRECTORY_PATH, HANDSHAKE_PATH, TUNNEL_PATH } from '../src/protocol.ts'
 
 describe('mobile plugin on the official Connection registry', () => {
   it('unloads only its route and can reinstall without a duplicate registration', async () => {
     const ctx = new Context()
-    const connectionFiber = ctx.plugin(c => {
-      if (existsSync(join(harness, 'packages/client/connection/src/authentication.ts'))) new ConnectionAuthentication(c)
-      new HostConnectionService(c, [], { isAuthenticated: () => false, authenticateApi: () => undefined } as BrowserAuth)
-    })
-    await connectionFiber.await()
-    const connection = ctx.get('connection') as HostConnectionService
+    new ConnectionAuthentication(ctx)
+    const connection = new HostConnectionService(ctx, [])
     const carrier = connection.createSharedFetchHandler('/api')
     // Host 0.2.1 (Remote RBAC): ConnectionFetchHandler.fetch requires the
     // dispatch peer — an owner principal, as the web server's authenticated
@@ -48,19 +38,15 @@ describe('mobile plugin on the official Connection registry', () => {
     await new Promise(resolve => setTimeout(resolve, 0))
     expect((await carrier.fetch(new Request(`http://localhost${HANDSHAKE_PATH}`), peer)).status).toBe(200)
     await again.dispose()
-    await connectionFiber.dispose()
+    await ctx.fiber.dispose()
   })
   it('checks a configured public origin through current Connection admission', async () => {
     const ctx = new Context()
-    const connectionFiber = ctx.plugin(c => {
-      if (existsSync(join(harness, 'packages/client/connection/src/authentication.ts'))) new ConnectionAuthentication(c)
-      new HostConnectionService(c, ['phone.example.test'], { isAuthenticated: () => false, authenticateApi: () => undefined } as BrowserAuth)
-    })
-    await connectionFiber.await()
-    const connection = ctx.get('connection') as HostConnectionService
+    new ConnectionAuthentication(ctx)
+    const connection = new HostConnectionService(ctx, ['phone.example.test'])
     expect(connectInfo(connection, 'https://phone.example.test')).toEqual({ state: 'ready', origin: 'https://phone.example.test' })
     expect(connectInfo(connection, 'https://other.example.test')).toEqual({ state: 'untrusted-origin', origin: 'https://other.example.test' })
-    await connectionFiber.dispose()
+    await ctx.fiber.dispose()
   })
   it('does not require a web carrier or any community plugin to load', async () => {
     const ctx = new Context()
@@ -70,12 +56,8 @@ describe('mobile plugin on the official Connection registry', () => {
   })
   it('exposes the tunnel endpoint behind the same registry, guards its actions and drops it on unload', async () => {
     const ctx = new Context()
-    const connectionFiber = ctx.plugin(c => {
-      if (existsSync(join(harness, 'packages/client/connection/src/authentication.ts'))) new ConnectionAuthentication(c)
-      new HostConnectionService(c, [], { isAuthenticated: () => false, authenticateApi: () => undefined } as BrowserAuth)
-    })
-    await connectionFiber.await()
-    const connection = ctx.get('connection') as HostConnectionService
+    new ConnectionAuthentication(ctx)
+    const connection = new HostConnectionService(ctx, [])
     const carrier = connection.createSharedFetchHandler('/api')
     const peer = connection.createPeer({ principal: { kind: 'owner' } })
     const fiber = ctx.plugin(mobile)
@@ -94,6 +76,6 @@ describe('mobile plugin on the official Connection registry', () => {
     expect(await enable.json()).toMatchObject({ state: 'unsupported' })
     await fiber.dispose()
     expect((await carrier.fetch(new Request(`http://localhost${TUNNEL_PATH}`), peer)).status).toBe(404)
-    await connectionFiber.dispose()
+    await ctx.fiber.dispose()
   })
 })
