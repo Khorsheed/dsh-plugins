@@ -53,6 +53,25 @@ it.skipIf(process.platform === 'win32')('stops by itself once the supervisor lea
   }
 }, 20_000)
 
+it.skipIf(process.platform === 'win32')('keeps a sanitized cloudflared failure for the supervisor', async () => {
+  const { dir, binary, stateFile } = fixture()
+  writeFileSync(binary, `#!/bin/sh\necho 'quick tunnel provisioning failed with status 429' >&2\necho 'Post "https://api.trycloudflare.com/tunnel?token=private-value": context deadline exceeded' >&2\nexit 1\n`)
+  chmodSync(binary, 0o755)
+  const sidecar = run({ binary, port: 3080, stateFile })
+  try {
+    await vi.waitFor(() => {
+      const state = JSON.parse(readFileSync(stateFile, 'utf8'))
+      expect(alive(sidecar.pid!)).toBe(false)
+      expect(state.error).toContain('status 429')
+      expect(state.error).toContain('context deadline exceeded')
+      expect(state.error).not.toContain('https://')
+      expect(state.error).not.toContain('private-value')
+    }, { timeout: 10_000, interval: 50 })
+  } finally {
+    sidecar.kill('SIGKILL')
+  }
+}, 20_000)
+
 it.skipIf(process.platform === 'win32')('leaves a replacement sidecar\'s state file alone when it exits', async () => {
   const { dir, binary, stateFile } = fixture()
   const sidecar = run({ binary, port: 3080, stateFile, heartbeatMs: 60_000 })
