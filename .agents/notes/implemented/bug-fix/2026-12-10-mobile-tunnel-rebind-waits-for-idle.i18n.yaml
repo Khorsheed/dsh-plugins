@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record: the git blob hash of each side as of the
+# last confirmed-consistent state. Both languages carry equal authority; after
+# editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-12-10-mobile-tunnel-rebind-waits-for-idle.md
+.agents/notes/implemented/bug-fix/2026-12-10-mobile-tunnel-rebind-waits-for-idle.md: 108d1aadb64a2a9d8431170f50e60339d1281a9d
+.agents/notes/implemented/bug-fix/2026-12-10-mobile-tunnel-rebind-waits-for-idle.zh.md: 27c419f0e16de031c6ca15c6b90a4f969a355114

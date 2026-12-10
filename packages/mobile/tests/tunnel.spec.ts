@@ -254,6 +254,43 @@ describe('quick tunnel supervisor', () => {
     tunnel.dispose()
   })
 
+  it('waits for running agents before hot-binding a recovered domain', async () => {
+    let releaseIdle!: () => void
+    const idle = new Promise<void>(resolve => { releaseIdle = resolve })
+    const agent = { status: 'idle', whenIdle: vi.fn(() => idle) }
+    const { deps, editor, sidecars } = makeDeps({ locate: { agents: () => ({ list: () => [agent] }) } })
+    const tunnel = createTunnelSupervisor(deps)
+    await tunnel.enable()
+    await ready(tunnel)
+    const editsBefore = editor.edit.mock.calls.length
+    agent.status = 'running'
+    sidecars.crash()
+    await vi.waitFor(() => expect(sidecars.launched).toHaveLength(2), { timeout: 2000, interval: 5 })
+    await vi.waitFor(() => expect(agent.whenIdle).toHaveBeenCalled(), { timeout: 2000, interval: 5 })
+    expect(editor.edit).toHaveBeenCalledTimes(editsBefore)
+    expect(tunnel.status().state).toBe('recovering')
+    agent.status = 'idle'
+    releaseIdle()
+    await ready(tunnel)
+    expect(editor.edit).toHaveBeenCalledTimes(editsBefore + 1)
+    expect(tunnel.managedOrigin()).toBe('https://rotated-2-two-three.trycloudflare.com')
+    tunnel.dispose()
+  })
+
+  it('adopts an already-trusted tunnel without waiting for running agents', async () => {
+    const first = makeDeps()
+    const tunnel = createTunnelSupervisor(first.deps)
+    await tunnel.enable()
+    await ready(tunnel)
+    tunnel.dispose()
+    const agent = { status: 'running', whenIdle: vi.fn(() => new Promise<void>(() => {})) }
+    const again = createTunnelSupervisor({ ...first.deps, locate: { ...first.deps.locate, agents: () => ({ list: () => [agent] }) } })
+    await ready(again)
+    expect(again.managedOrigin()).toBe('https://alpha-beta-gamma-delta.trycloudflare.com')
+    expect(agent.whenIdle).not.toHaveBeenCalled()
+    again.dispose()
+  })
+
   it('recovers when the sidecar dies, then throttles further churn inside the cooldown', async () => {
     const { deps, sidecars } = makeDeps()
     const tunnel = createTunnelSupervisor(deps)

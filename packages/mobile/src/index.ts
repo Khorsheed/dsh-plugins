@@ -3,7 +3,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-connection'
 import { CONNECT_PATH, DIRECTORY_PATH, HANDSHAKE_PATH, TUNNEL_PATH, mobileHandshake } from './protocol.ts'
 import { connectResponse, officialLoginUrl } from './connect.ts'
-import { createTunnelSupervisor, tunnelResponse, type ConfigEditorLike, type WebServerLike, type WebStartupLike } from './tunnel.ts'
+import { createTunnelSupervisor, tunnelResponse, type AgentRegistryLike, type ConfigEditorLike, type WebServerLike, type WebStartupLike } from './tunnel.ts'
 
 import { directoryResponse } from './directories.ts'
 
@@ -23,6 +23,7 @@ export function apply(ctx: Context, config: { publicOrigin?: string; cloudflared
       webStartup: () => ctx.get('webStartup') as WebStartupLike | undefined,
       webServer: () => ctx.get('webServer') as WebServerLike | undefined,
       profileHome: () => (ctx.get('profileContext') as ProfileContextLike | undefined)?.home,
+      agents: () => ctx.get('agents') as AgentRegistryLike | undefined,
     },
     cloudflaredPath: config.cloudflaredPath,
   })
