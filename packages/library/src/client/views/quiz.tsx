@@ -720,7 +720,9 @@ function QuestionCard({ p, profile, question, number, answered, draft, getHandwr
   const { t } = p
   const [explained, setExplained] = useState<'primed' | 'failed' | undefined>()
   const handwritingDraft = getHandwritingDraft()
-  const [mode, setMode] = useState<'keyboard' | 'handwriting'>(answered?.handwriting !== undefined || handwritingDraft !== undefined ? 'handwriting' : 'keyboard')
+  const answerMode = answered === undefined ? undefined : answered.handwriting === undefined ? 'keyboard' : 'handwriting'
+  const [draftMode, setMode] = useState<'keyboard' | 'handwriting'>(() => answerMode ?? (handwritingDraft === undefined ? 'keyboard' : 'handwriting'))
+  const mode = answerMode ?? draftMode
   const editingHandwriting = mode === 'handwriting' && answered === undefined
   useEffect(() => {
     onHandwritingMode(question.id, editingHandwriting)
@@ -744,11 +746,10 @@ function QuestionCard({ p, profile, question, number, answered, draft, getHandwr
     el.style.height = `${Math.min(el.scrollHeight, 240)}px`
   }, [draft, answered])
   useEffect(() => {
-    if (answered?.handwriting !== undefined) {
-      setMode('handwriting')
-      setSubmitError(undefined)
-    }
-  }, [answered?.revision, answered?.handwriting !== undefined])
+    if (answerMode === undefined) return
+    setMode(answerMode)
+    setSubmitError(undefined)
+  }, [answerMode, answered?.revision])
   const editingDocument = handwritingDraft ?? EMPTY_HANDWRITING
   // Voice input belongs to keyboard mode: the transcript IS draft text. The
   // controller is created once per card; every callback goes through refs so
