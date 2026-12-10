@@ -292,11 +292,11 @@ export class LibraryServiceAssess extends LibraryServicePages {
         createdAt: now,
       }
       this.store.writeAssessment(project.value.id, quiz)
-      // A node's new paper supersedes the same textbook station's live one (its
-      // sittings stay attached to the old snapshot — history never orphans).
+      // A node's new paper supersedes the same textbook station's older live
+      // one (history stays attached to the old snapshot), never the new paper itself.
       if (gatedNode !== undefined) {
         for (const assessment of this.store.listAssessments(project.value.id)) {
-          if (assessment.type === 'quiz' && assessment.scope.nodeId === gatedNode.id && assessment.scope.resourceId === quiz.scope.resourceId && assessment.supersededBy === undefined) {
+          if (assessment.id !== quiz.id && assessment.type === 'quiz' && assessment.scope.nodeId === gatedNode.id && assessment.scope.resourceId === quiz.scope.resourceId && assessment.supersededBy === undefined) {
             this.store.writeAssessment(project.value.id, { ...assessment, supersededBy: quiz.id })
           }
         }

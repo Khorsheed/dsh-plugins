@@ -15,6 +15,7 @@ import {
   emptyLibraryIndex,
   LibraryStore,
   LibraryStoreError,
+  normalizeAssessment,
   normalizeCard,
   normalizeLibraryIndex,
   normalizeNodeCover,
@@ -150,6 +151,16 @@ describe('documents', () => {
     expect(normalizeQuizOptions({ A: '甲', B: '乙' })).toEqual(['甲', '乙'])
     expect(normalizeQuizOptions(undefined)).toBeUndefined()
     expect(normalizeQuizOptions(['甲', 42])).toBeUndefined()
+  })
+
+  it('reads a self-superseded assessment as current while preserving a real replacement', () => {
+    const assessment = {
+      id: 'q_self', type: 'quiz', scope: { resourceId: book.id, nodeId: 'n1' },
+      questions: [{ id: 'q1', kind: 'free', prompt: 'p', answer: 'a', target: { kind: 'topic' }, evidence: { kind: 'knowledge' } }],
+      supersededBy: 'q_self', createdAt: '2026-10-06T00:00:00.000Z',
+    }
+    expect(normalizeAssessment(assessment)?.supersededBy).toBeUndefined()
+    expect(normalizeAssessment({ ...assessment, supersededBy: 'q_new' })?.supersededBy).toBe('q_new')
   })
 
   it('keeps a draft beside the adopted path, and drops it on demand', async () => {

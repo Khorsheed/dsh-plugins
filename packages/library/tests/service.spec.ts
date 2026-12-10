@@ -831,6 +831,22 @@ describe('quizzes: the two axes', () => {
     expect(stored.ok && stored.warnings.some(warning => /locked/.test(warning))).toBe(false)
   })
 
+  it('a new station paper supersedes the old paper without superseding itself', async () => {
+    const { projectId, bookId } = await seed()
+    await adopt(projectId, bookId)
+    const first = await service.putQuiz({ projectId, quiz: { scope: { resourceId: bookId, nodeId: 'n1' }, questions: [question()] } })
+    if (!first.ok) throw new Error(first.message)
+    const current = await service.getAssessment({ projectId, assessmentId: first.quiz.id })
+    expect(current.ok && current.assessment.supersededBy).toBeUndefined()
+
+    const second = await service.putQuiz({ projectId, quiz: { scope: { resourceId: bookId, nodeId: 'n1' }, questions: [question()] } })
+    if (!second.ok) throw new Error(second.message)
+    const previous = await service.getAssessment({ projectId, assessmentId: first.quiz.id })
+    const latest = await service.getAssessment({ projectId, assessmentId: second.quiz.id })
+    expect(previous.ok && previous.assessment.supersededBy).toBe(second.quiz.id)
+    expect(latest.ok && latest.assessment.supersededBy).toBeUndefined()
+  })
+
   it('says where a station-less quiz landed: the book page, or the project page for a free one', async () => {
     const { projectId, bookId } = await seed()
     const bookLevel = await service.putQuiz({ projectId, quiz: { scope: { resourceId: bookId }, questions: [question()] } })

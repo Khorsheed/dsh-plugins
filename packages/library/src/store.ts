@@ -748,6 +748,7 @@ function normalizeRubricLines(value: unknown): LibraryAcceptanceLine[] | undefin
  * One assessment, when it parses. Reads BOTH shapes: a v5
  * `assessments/<id>.json` (type quiz | practice, scope.resourceId) and a
  * legacy `quizzes/<id>.json` (a quiz — scope.bookId folds into resourceId).
+ * A self-superseded paper from the old putQuiz write order reads as current.
  */
 export function normalizeAssessment(value: unknown): LibraryAssessment | undefined {
   const record = asRecord(value)
@@ -756,6 +757,8 @@ export function normalizeAssessment(value: unknown): LibraryAssessment | undefin
   if (record === undefined || assessmentId === undefined || scope === undefined) return undefined
   const nodeId = id(scope.nodeId)
   const resourceId = id(scope.resourceId) ?? id(scope.bookId)
+  const supersededBy = id(record.supersededBy)
+  const replacement = supersededBy === assessmentId ? undefined : supersededBy
   const type = record.type === 'practice' ? 'practice' as const : record.type === 'retake' ? 'retake' as const : 'quiz' as const
   if (type === 'practice') {
     const rubric = normalizeRubricLines(record.rubric)
@@ -765,7 +768,7 @@ export function normalizeAssessment(value: unknown): LibraryAssessment | undefin
       type,
       scope: { ...opt('nodeId', nodeId), ...opt('resourceId', resourceId) },
       rubric,
-      ...opt('supersededBy', id(record.supersededBy)),
+      ...opt('supersededBy', replacement),
       createdAt: stamp(record.createdAt),
     }
   }
@@ -777,7 +780,7 @@ export function normalizeAssessment(value: unknown): LibraryAssessment | undefin
     scope: { ...opt('nodeId', nodeId), ...opt('resourceId', resourceId) },
     ...(record.focus === 'mine' || record.focus === 'book' || record.focus === 'mixed' ? { focus: record.focus } : {}),
     questions,
-    ...opt('supersededBy', id(record.supersededBy)),
+    ...opt('supersededBy', replacement),
     createdAt: stamp(record.createdAt),
   }
 }
