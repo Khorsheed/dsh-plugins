@@ -3,6 +3,7 @@ export const MAX_HANDWRITING_STROKES = 5000
 export const MAX_HANDWRITING_POINTS = 4096
 export const MAX_HANDWRITING_IMAGES = 128
 export const MAX_HANDWRITING_HEIGHT = 16384
+export const HANDWRITING_PAGE_HEIGHT = 600
 
 export type HandwritingTool = 'pen' | 'marker'
 export type HandwritingPenStyle = 'pen' | 'pencil' | 'ballpoint'
@@ -57,7 +58,7 @@ export function createHandwritingDocument(options: HandwritingDocumentOptions = 
   return {
     version: HANDWRITING_VERSION,
     width: options.width ?? 960,
-    height: options.height ?? 600,
+    height: options.height ?? HANDWRITING_PAGE_HEIGHT,
     background: options.background ?? 'grid',
     paperColor: options.paperColor ?? '#ffffff',
     strokes: options.strokes ?? [],
@@ -135,7 +136,7 @@ export function normalizeHandwritingDocument(raw: unknown): HandwritingDocument 
   return {
     version: HANDWRITING_VERSION,
     width: finite(record['width'], 240, 4096, 960),
-    height: finite(record['height'], 240, MAX_HANDWRITING_HEIGHT, 600),
+    height: finite(record['height'], 240, MAX_HANDWRITING_HEIGHT, HANDWRITING_PAGE_HEIGHT),
     background: record['background'] === 'plain' || record['background'] === 'ruled' ? record['background'] : 'grid',
     paperColor: color(record['paperColor'], '#ffffff'),
     strokes,
@@ -144,7 +145,7 @@ export function normalizeHandwritingDocument(raw: unknown): HandwritingDocument 
 }
 
 export function appendHandwritingPage(document: HandwritingDocument): HandwritingDocument {
-  return { ...document, height: Math.min(MAX_HANDWRITING_HEIGHT, document.height + 600) }
+  return { ...document, height: Math.min(MAX_HANDWRITING_HEIGHT, document.height + HANDWRITING_PAGE_HEIGHT) }
 }
 
 let strokeSequence = 0

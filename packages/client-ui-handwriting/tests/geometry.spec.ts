@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { eraseHandwriting, pointInSvg, segmentDistance } from '../src/geometry.ts'
-import { createHandwritingDocument, type HandwritingStroke } from '../src/model.ts'
+import { eraseHandwriting, pointInSvg, removeLastHandwritingPage, segmentDistance } from '../src/geometry.ts'
+import { appendHandwritingPage, createHandwritingDocument, MAX_HANDWRITING_HEIGHT, type HandwritingStroke } from '../src/model.ts'
 
 const point = (x: number, y: number, pressure = 0.7) => ({ x, y, pressure })
 const stroke: HandwritingStroke = { id: 's1', tool: 'pen', color: '#252a33', size: 10, points: [point(100, 100), point(700, 100)] }
@@ -49,6 +49,23 @@ describe('handwriting geometry', () => {
     const result = eraseHandwriting(document, point(400, 100), { mode: 'stroke', radius: 20, onlyMarker: true })
     expect(result.changed).toBe(false)
     expect(result.document.strokes).toHaveLength(1)
+  })
+
+  it('keeps separate pieces of a stroke that leaves and reenters the retained page', () => {
+    const crossing = { ...stroke, points: [point(10, 550), point(20, 650), point(30, 550)] }
+    const initial = createHandwritingDocument({ height: 1200, strokes: [crossing] })
+    const trimmed = removeLastHandwritingPage(initial)
+    expect(trimmed.strokes.map(stroke => stroke.points)).toEqual([
+      [point(10, 550), point(15, 600)], [point(25, 600), point(30, 550)],
+    ])
+    expect(new Set(trimmed.strokes.map(stroke => stroke.id)).size).toBe(2)
+  })
+
+  it('removes only the partial last page at the height limit', () => {
+    const previous = createHandwritingDocument({ height: 16200 })
+    const extended = appendHandwritingPage(previous)
+    expect(extended.height).toBe(MAX_HANDWRITING_HEIGHT)
+    expect(removeLastHandwritingPage(extended)).toEqual(previous)
   })
 
   it('maps pointer coordinates through the current view box', () => {

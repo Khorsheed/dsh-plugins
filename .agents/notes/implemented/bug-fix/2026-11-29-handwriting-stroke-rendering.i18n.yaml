@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-11-29-handwriting-stroke-rendering.md
-.agents/notes/implemented/bug-fix/2026-11-29-handwriting-stroke-rendering.md: 2c7fbe3c01cd18e136c86fe4811e89ff64f6d7e7
-.agents/notes/implemented/bug-fix/2026-11-29-handwriting-stroke-rendering.zh.md: fa8ddfa51d74d4092e84bf17cee2d2a23762de91
+.agents/notes/implemented/bug-fix/2026-11-29-handwriting-stroke-rendering.md: 816cd3d64d555ede04e4edffe9657c38c01f197b
+.agents/notes/implemented/bug-fix/2026-11-29-handwriting-stroke-rendering.zh.md: 20008ae0a7c75fd8c746361868fb56c99166f0bc

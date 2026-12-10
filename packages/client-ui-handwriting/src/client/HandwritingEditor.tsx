@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { appendHandwritingPage, createHandwritingDocument, nextHandwritingId, type HandwritingDocument, type HandwritingImage, type HandwritingPenStyle, type HandwritingPoint, type HandwritingStroke } from '../model.ts'
-import { distance, eraseHandwriting, pointInSvg, type EraserMode } from '../geometry.ts'
+import { appendHandwritingPage, createHandwritingDocument, HANDWRITING_PAGE_HEIGHT, MAX_HANDWRITING_HEIGHT, nextHandwritingId, type HandwritingDocument, type HandwritingImage, type HandwritingPenStyle, type HandwritingPoint, type HandwritingStroke } from '../model.ts'
+import { distance, eraseHandwriting, pointInSvg, removeLastHandwritingPage, type EraserMode } from '../geometry.ts'
 import { strokePathOf } from '../render.ts'
 import { canDrawWithPointer, pressureForPointer } from '../input.ts'
 import { DARK_PAPER_COLOR, HANDWRITING_PREFERENCES_EVENT, loadHandwritingPreferences, saveHandwritingPreferences, type HandwritingEditorTool, type HandwritingPreferences, type HandwritingToolSettings } from '../preferences.ts'
@@ -28,6 +28,7 @@ export interface HandwritingLabels {
   readonly nib: string
   readonly paperColor: string
   readonly extend: string
+  readonly removeLastPage: string
   readonly palette: string
   readonly customColor: string
 }
@@ -36,7 +37,7 @@ const DEFAULT_LABELS: HandwritingLabels = {
   pen: '钢笔', marker: '荧光笔', eraser: '橡皮', undo: '撤销', redo: '重做', page: '页面', image: '图片',
   precision: '精细橡皮擦', standardEraser: '标准橡皮擦', strokeEraser: '笔画橡皮擦', small: '小', medium: '中', large: '大',
   onlyMarker: '仅擦荧光笔', clear: '清空页面', pressure: '压力敏感',
-  nib: '笔画粗细', paperColor: '纸张颜色', extend: '增加一页', palette: '替换当前颜色槽', customColor: '自定义颜色',
+  nib: '笔画粗细', paperColor: '纸张颜色', extend: '增加一页', removeLastPage: '删除最后一页', palette: '替换当前颜色槽', customColor: '自定义颜色',
 }
 
 type ToolSettings = HandwritingToolSettings
@@ -144,6 +145,9 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
   const [onlyMarker, setOnlyMarker] = useState(initial.onlyMarker)
   const [zoom, setZoom] = useState(initial.zoom)
   const [busy, setBusy] = useState(false)
+  const scrollerRef = useRef<HTMLDivElement>(null)
+  const newPageStart = useRef<number>(undefined)
+  const touchScroll = useRef<{ id: number; y: number; moving: boolean }>(undefined)
   const svgRef = useRef<SVGSVGElement>(null)
   const immediateInk = useRef<SVGGElement>(null)
   const livePath = useRef<SVGPathElement>(undefined)
@@ -229,6 +233,17 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     for (const path of finishedPaths.current) path.remove()
     finishedPaths.current = []
   }, [document])
+
+  useLayoutEffect(() => {
+    const start = newPageStart.current
+    if (start === undefined) return
+    newPageStart.current = undefined
+    const scroller = scrollerRef.current
+    const svg = svgRef.current
+    if (scroller === null || svg === null) return
+    const paper = svg.getBoundingClientRect()
+    scroller.scrollTop += paper.top - scroller.getBoundingClientRect().top + paper.height * start / document.height
+  }, [document.height])
 
   useEffect(() => () => {
     if (pointerRef.current !== undefined) strokeActivity.current?.(false)
@@ -383,6 +398,23 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     setPopover(undefined)
   }
 
+  const addPage = (): void => {
+    const current = documentRef.current
+    const next = appendHandwritingPage(current)
+    if (next.height > current.height) {
+      newPageStart.current = current.height
+      emit(next)
+    }
+    setPopover(undefined)
+  }
+
+  const removeLastPage = (): void => {
+    const current = documentRef.current
+    const next = removeLastHandwritingPage(current)
+    if (next !== current) emit(next)
+    setPopover(undefined)
+  }
+
   const pointOf = (event: ReactPointerEvent<SVGSVGElement> | PointerEvent): HandwritingPoint => {
     const svg = svgRef.current!
     const currentDocument = documentRef.current
@@ -478,7 +510,15 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
   }
 
   const onPointerDown = (event: ReactPointerEvent<SVGSVGElement>): void => {
-    if (props.readOnly === true || pointerRef.current !== undefined || event.button !== 0 || !canDrawWithPointer(event.nativeEvent)) return
+    if (!canDrawWithPointer(event.nativeEvent)) {
+      if (event.isPrimary && pointerRef.current === undefined) {
+        touchScroll.current = { id: event.pointerId, y: event.clientY, moving: false }
+        event.currentTarget.setPointerCapture(event.pointerId)
+      }
+      return
+    }
+    if (props.readOnly === true || pointerRef.current !== undefined || event.button !== 0) return
+    touchScroll.current = undefined
     event.preventDefault()
     const pointerTool = toolRef.current
     event.currentTarget.setPointerCapture(event.pointerId)
@@ -515,6 +555,17 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
   }
 
   const onPointerMove = (event: ReactPointerEvent<SVGSVGElement>): void => {
+    if (event.pointerType === 'touch') {
+      const drag = touchScroll.current
+      const scroller = scrollerRef.current
+      if (drag?.id !== event.pointerId || scroller === null) return
+      const distance = drag.y - event.clientY
+      if (!drag.moving && Math.abs(distance) < 8) return
+      scroller.scrollTop += distance
+      drag.y = event.clientY
+      drag.moving = true
+      return
+    }
     updateEraserCursor(event)
     if (pointerRef.current !== event.pointerId || props.readOnly === true) return
     event.preventDefault()
@@ -526,6 +577,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
   }
 
   const onPointerUp = (event: ReactPointerEvent<SVGSVGElement>): void => {
+    if (touchScroll.current?.id === event.pointerId) touchScroll.current = undefined
     if (pointerRef.current !== event.pointerId) return
     if (event.type === 'pointerup') updateEraserCursor(event)
     else eraserCursorRef.current?.setAttribute('visibility', 'hidden')
@@ -679,7 +731,8 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
             <strong>{labels.page}</strong>
             <div className={css.choices}>{(['plain', 'grid', 'ruled'] as const).map(value => <button key={value} type="button" data-active={document.background === value || undefined} onClick={() => { saveHandwritingPreferences({ background: value }); emit({ ...document, background: value }); setPopover(undefined) }}>{value === 'plain' ? '空白' : value === 'grid' ? '网格' : '横线'}</button>)}</div>
             <label>{labels.paperColor}<span className={css.colorRow}>{PAPER_COLORS.map(color => <button key={color} type="button" className={css.color} style={{ background: color }} aria-label={color} data-active={document.paperColor === color || undefined} onClick={() => { choosePaperColor(color) }} />)}</span></label>
-            <button type="button" onClick={() => { emit(appendHandwritingPage(document)); setPopover(undefined) }}>{labels.extend}</button>
+            <button type="button" disabled={document.height >= MAX_HANDWRITING_HEIGHT} onClick={addPage}>{labels.extend}</button>
+            {document.height > HANDWRITING_PAGE_HEIGHT && <button type="button" className={css.danger} onClick={removeLastPage}>{labels.removeLastPage}</button>}
             <label>缩放 <button type="button" aria-label="缩小" onClick={() => { const next = Math.max(0.75, zoom - 0.25); setZoom(next); saveHandwritingPreferences({ zoom: next }) }}>−</button><span>{Math.round(zoom * 100)}%</span><button type="button" aria-label="放大" onClick={() => { const next = Math.min(2, zoom + 0.25); setZoom(next); saveHandwritingPreferences({ zoom: next }) }}>＋</button></label>
           </>
         )}
@@ -727,7 +780,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
         {props.onInsertImage !== undefined && <button type="button" className={css.tool} aria-label={labels.image} disabled={props.readOnly || busy} onClick={() => { void insertImage() }}><ToolIcon kind="image" /></button>}
       </div>
       {renderPopover()}
-      <div className={css.scroller}>
+      <div className={css.scroller} ref={scrollerRef}>
         <div className={css.paper} data-background={document.background} data-paper-color={document.paperColor} style={{ width: `${zoom * 100}%`, backgroundColor: document.paperColor }}>
           <svg
             ref={svgRef} viewBox={`0 0 ${document.width} ${document.height}`} style={{ aspectRatio: `${document.width} / ${document.height}` }}

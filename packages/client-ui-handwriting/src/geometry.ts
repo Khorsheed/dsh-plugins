@@ -1,4 +1,4 @@
-import type { HandwritingDocument, HandwritingPoint, HandwritingStroke } from './model.ts'
+import { HANDWRITING_PAGE_HEIGHT, MAX_HANDWRITING_HEIGHT, nextHandwritingId, type HandwritingDocument, type HandwritingPoint, type HandwritingStroke } from './model.ts'
 
 export type EraserMode = 'precision' | 'standard' | 'stroke'
 
@@ -70,6 +70,42 @@ function append(points: HandwritingPoint[], point: HandwritingPoint): void {
   const previous = points.at(-1)
   if (previous !== undefined && previous.x === point.x && previous.y === point.y) return
   points.push(point)
+}
+
+/** Trim ink at the removed page boundary. Split strokes that cross it more than once. */
+function trimStroke(stroke: HandwritingStroke, height: number): HandwritingStroke[] {
+  if (boundsOf(stroke).maxY <= height) return [stroke]
+  const pieces: HandwritingStroke[] = []
+  let points: HandwritingPoint[] = []
+  let previous: HandwritingPoint | undefined
+  for (const point of stroke.points) {
+    const inside = point.y <= height
+    if (previous !== undefined && (previous.y <= height) !== inside) {
+      append(points, { ...interpolate(previous, point, (height - previous.y) / (point.y - previous.y)), y: height })
+    }
+    if (inside) append(points, point)
+    else if (points.length > 0) {
+      pieces.push({ ...stroke, id: pieces.length === 0 ? stroke.id : nextHandwritingId('s'), points })
+      points = []
+    }
+    previous = point
+  }
+  if (points.length > 0) pieces.push({ ...stroke, id: pieces.length === 0 ? stroke.id : nextHandwritingId('s'), points })
+  return pieces
+}
+
+export function removeLastHandwritingPage(document: HandwritingDocument): HandwritingDocument {
+  if (document.height <= HANDWRITING_PAGE_HEIGHT) return document
+  // The last extension at the document-size ceiling can be a partial page.
+  const height = document.height === MAX_HANDWRITING_HEIGHT
+    ? Math.floor(MAX_HANDWRITING_HEIGHT / HANDWRITING_PAGE_HEIGHT) * HANDWRITING_PAGE_HEIGHT
+    : Math.max(HANDWRITING_PAGE_HEIGHT, document.height - HANDWRITING_PAGE_HEIGHT)
+  return {
+    ...document,
+    height,
+    strokes: document.strokes.flatMap(stroke => trimStroke(stroke, height)),
+    images: document.images.filter(image => image.y < height),
+  }
 }
 
 function segmentCircleInterval(point: HandwritingPoint, a: HandwritingPoint, b: HandwritingPoint, radius: number): readonly [number, number] | undefined {

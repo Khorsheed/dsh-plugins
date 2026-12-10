@@ -235,6 +235,69 @@ describe('HandwritingEditor', () => {
     expect(paper.style.backgroundColor).toBe('rgb(255, 248, 231)')
   })
 
+  it('reveals the added page inside the canvas viewport', () => {
+    render(<Harness />)
+    const svg = screen.getByRole('img', { name: '手写区域' })
+    const viewport = svg.parentElement!.parentElement!
+    viewport.scrollTop = 180
+    vi.spyOn(viewport, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 960, 455))
+    vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, -167, 960, 1200))
+
+    fireEvent.click(screen.getByRole('button', { name: '页面' }))
+    fireEvent.click(screen.getByRole('button', { name: '增加一页' }))
+
+    expect(svg.getAttribute('viewBox')).toBe('0 0 960 1200')
+    expect(viewport.scrollTop).toBe(613)
+  })
+
+  it('scrolls a long page with a finger and ignores palm movement during a pen stroke', () => {
+    const changes: Document[] = []
+    render(<HandwritingEditor document={createHandwritingDocument({ height: 1200 })} onChange={doc => { changes.push(doc) }} />)
+    const svg = screen.getByRole('img', { name: '手写区域' })
+    const viewport = svg.parentElement!.parentElement!
+    vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 960, 1200))
+    Object.defineProperty(svg, 'setPointerCapture', { value: () => undefined })
+    const finger = { button: 0, pointerId: 3, pointerType: 'touch', isPrimary: true, clientX: 50 }
+    const pen = { button: 0, pointerId: 4, pointerType: 'pen', isPrimary: true, clientX: 100 }
+
+    fireEvent.pointerDown(svg, { ...finger, clientY: 240 })
+    fireEvent.pointerMove(svg, { ...finger, clientY: 236 })
+    expect(viewport.scrollTop).toBe(0)
+    fireEvent.pointerMove(svg, { ...finger, clientY: 140 })
+    expect(viewport.scrollTop).toBe(100)
+    expect(changes).toHaveLength(0)
+
+    fireEvent.pointerDown(svg, { ...pen, clientY: 20 })
+    fireEvent.pointerMove(svg, { ...finger, clientY: 50 })
+    fireEvent.pointerUp(svg, { ...pen, clientY: 40 })
+    fireEvent.pointerMove(svg, { ...finger, clientY: 25 })
+    fireEvent.pointerUp(svg, { ...finger, clientY: 25 })
+    expect(viewport.scrollTop).toBe(100)
+    expect(changes.at(-1)?.strokes).toHaveLength(1)
+  })
+
+  it('removes the last page and can undo the deletion with its original ink', () => {
+    const line = {
+      id: 'crossing', tool: 'pen' as const, color: '#252a33', size: 3,
+      points: [{ x: 30, y: 550, pressure: 0.5 }, { x: 50, y: 650, pressure: 0.9 }],
+    }
+    const last = { ...line, id: 'last', points: [{ x: 60, y: 720, pressure: 0.7 }] }
+    const initial = createHandwritingDocument({ height: 1200, strokes: [line, last] })
+    const changes: Document[] = []
+    render(<HandwritingEditor document={initial} onChange={doc => { changes.push(doc) }} />)
+    fireEvent.click(screen.getByRole('button', { name: '页面' }))
+    fireEvent.click(screen.getByRole('button', { name: '删除最后一页' }))
+    expect(changes.at(-1)).toEqual({
+      ...initial, height: 600, strokes: [{ ...line, points: [line.points[0], { x: 40, y: 600, pressure: 0.7 }] }],
+    })
+    fireEvent.click(screen.getByRole('button', { name: '页面' }))
+    expect(screen.queryByRole('button', { name: '删除最后一页' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '撤销' }))
+    expect(changes.at(-1)).toEqual(initial)
+    fireEvent.click(screen.getByRole('button', { name: '重做' }))
+    expect(changes.at(-1)?.height).toBe(600)
+  })
+
   it('dismisses popovers on outside pointer down and Escape', () => {
     render(<Harness />)
     fireEvent.click(screen.getByRole('button', { name: '页面' }))

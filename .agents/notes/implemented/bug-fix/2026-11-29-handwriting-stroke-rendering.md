@@ -12,6 +12,8 @@ The SVG keeps a memoized group of committed strokes and renders the live stroke 
 
 The first point and active path update in an editor-managed SVG group. Finished paths remain visible through the handoff to the committed document. This keeps the ink available during a delayed React commit. On pen-up the editor reuses the visible outline when no samples were added, and the committed stroke shares the final outline with the live layer.
 
+Adding a page scrolls the canvas viewport to the new blank area after resizing it. A single finger can drag the canvas vertically while the pen is up. Pen contact discards the active finger drag, and small touch movements before a drag begins leave the canvas in place. The canvas keeps browser panning disabled so a stylus gesture cannot be taken over by the browser. The page menu can remove the last extension and clips ink at the remaining boundary. Undo restores the previous height and all original samples.
+
 ## Alternatives considered
 
 **Cache paths by stroke ID.** Erasing and restoring documents can reuse IDs with different geometry. Memoizing immutable stroke objects follows the editor's existing replacement semantics.
