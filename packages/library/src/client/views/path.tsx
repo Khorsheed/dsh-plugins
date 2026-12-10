@@ -60,7 +60,7 @@ export function Path({ p, projectId, resource, roadmap, onOpen, onLesson, onQuiz
   const assessments = useLoad(() => value(p.listAssessments(projectId)), [projectId, rev])
   const attempts = useLoad(() => value(p.listAttempts(projectId)), [projectId, rev])
   const rows = roadmap.nodes.map(node => {
-    const mastery = stationMastery(node, assessments.data?.assessments ?? [], attempts.data?.attempts ?? [])
+    const mastery = stationMastery(node, assessments.data?.assessments ?? [], attempts.data?.attempts ?? [], resource.id)
     return { node, mastery, status: stationStatus(node, mastery) }
   })
   const levels = rows.filter(row => row.node.gate !== 'read')

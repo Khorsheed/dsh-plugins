@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record: the git blob hash of each side as of the
+# last confirmed-consistent state. Both languages carry equal authority; after
+# editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-12-10-library-station-resource-identity.md
+.agents/notes/implemented/bug-fix/2026-12-10-library-station-resource-identity.md: a2a95cbf73d93d433692fdb395c5e45d250315c6
+.agents/notes/implemented/bug-fix/2026-12-10-library-station-resource-identity.zh.md: 30ef0d538b669191af1aa941b85fb32e477dd5b8

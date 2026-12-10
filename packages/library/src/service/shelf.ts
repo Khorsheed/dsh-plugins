@@ -72,7 +72,7 @@ export class LibraryServiceShelf extends LibraryServiceCore {
         let count = 0
         for (const roadmap of roadmaps) {
           for (const node of roadmap?.nodes ?? []) {
-            if (node.gate === 'quiz') count += stationMastery(node, assessments, attempts).open.length
+            if (node.gate === 'quiz') count += stationMastery(node, assessments, attempts, roadmap?.primaryResourceId).open.length
           }
         }
         return count

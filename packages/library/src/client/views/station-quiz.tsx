@@ -91,7 +91,8 @@ export function QuizTab({ p, projectId, resourceId, node, passRatio, onPrime, on
   const all = assessments.data?.assessments ?? []
   const allAttempts = attempts.data?.attempts ?? []
   const shown = all.filter(quiz => quiz.type === 'quiz'
-    && (quiz.scope.nodeId === node.id || (quiz.scope.nodeId === undefined && (resourceId !== undefined ? quiz.scope.resourceId === resourceId : quiz.scope.resourceId === undefined))))
+    && ((quiz.scope.nodeId === node.id && quiz.scope.resourceId === resourceId)
+      || (quiz.scope.nodeId === undefined && quiz.scope.resourceId === resourceId)))
   const stats = node.quizStats
   const overview = (
     <>
@@ -134,7 +135,7 @@ export function QuizTab({ p, projectId, resourceId, node, passRatio, onPrime, on
   const activePaper = latest !== undefined && !latestByQuiz.has(latest.id) && awaiting === undefined ? latest : undefined
   const progressPending = sync === undefined || (localDrafts.error === undefined && localStatuses === undefined)
   const inProgress = answeredCount > 0
-  const mastery = stationMastery(node, all, allAttempts)
+  const mastery = stationMastery(node, all, allAttempts, resourceId)
   const open = mastery.open
   const progress = assessments.data.retake
   const savedRetake = progress !== undefined && all.some(assessment => assessment.id === progress.assessmentId

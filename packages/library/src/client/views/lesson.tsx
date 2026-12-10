@@ -55,12 +55,12 @@ function pointOf(title: string | undefined, points: readonly LibraryPointMastery
 }
 
 /** The station's points with their mastery, for the dots (empty while loading). */
-function useStationPoints(p: ViewProps['p'], projectId: string, node: RoadmapNode | undefined): readonly LibraryPointMastery[] {
+function useStationPoints(p: ViewProps['p'], projectId: string, resourceId: string, node: RoadmapNode | undefined): readonly LibraryPointMastery[] {
   const rev = p.useStore(s => s.rev)
   const assessments = useLoad(() => value(p.listAssessments(projectId)), [projectId, rev])
   const attempts = useLoad(() => value(p.listAttempts(projectId)), [projectId, rev])
   if (node === undefined) return []
-  return stationMastery(node, assessments.data?.assessments ?? [], attempts.data?.attempts ?? []).points
+  return stationMastery(node, assessments.data?.assessments ?? [], attempts.data?.attempts ?? [], resourceId).points
 }
 
 /** The 讲义 page. */
@@ -72,7 +72,7 @@ export function LessonView({ p, projectId, resourceId, nodeId }: ViewProps & { p
     return { resource: detail.resources.find(candidate => candidate.id === resourceId), node: roadmaps.roadmap?.nodes.find(candidate => candidate.id === nodeId) }
   }, [projectId, resourceId, nodeId, rev])
   const node = loaded.data?.node
-  const points = useStationPoints(p, projectId, node)
+  const points = useStationPoints(p, projectId, resourceId, node)
   const sections = useMemo(() => lessonSections(node?.notes?.text ?? ''), [node?.notes?.text])
   const [active, setActive] = useState<string | undefined>()
   const [tocOpen, setTocOpen] = useState(false)
@@ -191,7 +191,7 @@ export function LessonCard({ p, projectId, resourceId, node, resource }: {
   p: ViewProps['p']; projectId: string; resourceId: string; node: RoadmapNode; resource: LibraryResource | undefined
 }): ReactNode {
   const { t, actions } = p
-  const points = useStationPoints(p, projectId, node)
+  const points = useStationPoints(p, projectId, resourceId, node)
   const [failed, setFailed] = useState(false)
   const notes = node.notes
   const start = (): void => {

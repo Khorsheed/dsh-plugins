@@ -208,4 +208,35 @@ describe('station learning and quiz actions', () => {
     expect(actions.replace).toHaveBeenCalledWith({ view: 'node', projectId: 'math', resourceId: RESOURCE.id, nodeId: current.id, tab: 'quiz' })
     expect(primeConversation).not.toHaveBeenCalled()
   })
+
+  it('ignores another textbook\'s paper and misses on the same station id', async () => {
+    const { p: base } = face()
+    const current = node('s18', '复向量', { points: [{ id: 'fft', title: 'FFT' }] })
+    const foreign = {
+      id: 'foreign-paper', type: 'quiz' as const, scope: { resourceId: 'other-book', nodeId: 's18' }, createdAt: '2026-01-01T00:00:00.000Z',
+      questions: [{ id: 'q1', kind: 'free' as const, prompt: '微分方程', answer: 'x', point: 'fft', target: { kind: 'topic' as const }, evidence: { kind: 'knowledge' as const } }],
+    }
+    const attempt = {
+      id: 'foreign-attempt', assessmentId: foreign.id, at: '2026-01-01T01:00:00.000Z', ratio: 0,
+      verdicts: [{ task: 'q1', criterion: 'c', pass: false, evidence: 'e', by: 'self' as const }],
+    }
+    const p = {
+      ...base,
+      listAssessments: () => ok({ assessments: [foreign] }),
+      listAttempts: () => ok({ attempts: [attempt] }),
+      listCards: () => ok({ cards: [], total: 0 }),
+    } as unknown as ViewProps['p']
+    const { unmount } = render(<QuizTab p={p} projectId="math" resourceId={RESOURCE.id} node={current} passRatio={0.8} onPrime={vi.fn()} onReplace={vi.fn()} />)
+
+    expect(await screen.findByText('未考')).toBeTruthy()
+    expect(screen.queryByText('待订正 · 1 题')).toBeNull()
+    expect(screen.queryByRole('button', { name: '开始订正' })).toBeNull()
+    expect(screen.queryByText(/之前的考卷/)).toBeNull()
+    expect(screen.getByText('出一套新题')).toBeTruthy()
+
+    unmount()
+    render(<Path p={p} projectId="math" resource={RESOURCE} roadmap={roadmap([current])} onOpen={vi.fn()} onLesson={vi.fn()} onQuiz={vi.fn()} onRetake={vi.fn()} />)
+    expect(await screen.findByRole('button', { name: '开始学习' })).toBeTruthy()
+    expect(screen.queryByText('学习中 · 1 题待订正')).toBeNull()
+  })
 })

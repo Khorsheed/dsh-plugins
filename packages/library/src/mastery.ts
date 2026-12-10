@@ -98,11 +98,12 @@ function passes(verdict: { readonly pass: boolean; readonly ratio?: number }): b
  * @param node - the station (its points and their notes).
  * @param assessments - the project's assessments (others are ignored).
  * @param attempts - the project's attempts, any order.
+ * @param resourceId - the roadmap's primary resource; undefined only for a genuine project-path station.
  */
-export function stationMastery(node: RoadmapNode, assessments: readonly LibraryAssessment[], attempts: readonly LibraryAttempt[]): LibraryStationMastery {
-  // The station's papers, plus every retake (a retake counts here only through questions whose origin is one of them).
+export function stationMastery(node: RoadmapNode, assessments: readonly LibraryAssessment[], attempts: readonly LibraryAttempt[], resourceId: string | undefined): LibraryStationMastery {
+  // The station's papers on this resource, plus every retake (credited only through an origin in those papers).
   const papers = new Map(assessments
-    .filter(assessment => assessment.scope.nodeId === node.id && assessment.type === 'quiz' && assessment.questions !== undefined)
+    .filter(assessment => assessment.scope.nodeId === node.id && assessment.scope.resourceId === resourceId && assessment.type === 'quiz' && assessment.questions !== undefined)
     .map(assessment => [assessment.id, assessment]))
   const own = new Map([...papers, ...assessments
     .filter(assessment => assessment.type === 'retake' && assessment.questions !== undefined)

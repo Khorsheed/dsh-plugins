@@ -136,15 +136,18 @@ export class LibraryServiceAssess extends LibraryServicePages {
     let gatedNode: RoadmapNode | undefined
     let gatedRoadmap: LibraryRoadmap | undefined
     if (nodeId !== undefined) {
-      // The node resolves on the scoped textbook's adopted path, or — a
-      // scope-less station quiz — on whichever textbook's path holds it.
+      // A node-only scope resolves only when one adopted path holds it; equal
+      // node ids on different textbooks need the explicit resource.
       const roadmaps = scope.resourceId !== undefined
         ? [this.store.readRoadmap(project.value.id, scope.resourceId)]
         : this.store.listResources(project.value.id).filter(isThickResource).map(candidate => this.store.readRoadmap(project.value.id, candidate.id))
-      for (const roadmap of roadmaps) {
+      const matches = roadmaps.flatMap(roadmap => {
         const node = roadmap?.nodes.find(candidate => candidate.id === nodeId)
-        if (node !== undefined) { gatedRoadmap = roadmap; gatedNode = node; break }
-      }
+        return roadmap === undefined || node === undefined ? [] : [{ roadmap, node }]
+      })
+      if (matches.length > 1) return refuse('invalid', `quiz scope names node ${JSON.stringify(nodeId)}, which ${matches.length} adopted paths hold — name the resource as well; library_read · resources lists them`)
+      gatedRoadmap = matches[0]?.roadmap
+      gatedNode = matches[0]?.node
       if (gatedNode === undefined || gatedRoadmap === undefined) return refuse('not-found', `quiz scope names node ${JSON.stringify(nodeId)}, which no adopted path holds — library_read · roadmap lists the nodes`)
       if (gatedNode.gate === 'read') return refuse('invalid', `${gatedNode.title} is a read node — it has no quiz gate; quiz a quiz-gated node, or leave scope.node off for a free practice quiz`)
       if (gatedNode.gate === 'acceptance') return refuse('invalid', `${gatedNode.title} is an acceptance station — it completes by acceptance (library_assess with node), not by a quiz; to gate it ON a quiz, compose the quiz without a node (resource-level or free), then reference it from the station's acceptance: { line: "…", ref: "<quiz id>" } — the line auto-passes when the quiz passes`)
@@ -279,20 +282,21 @@ export class LibraryServiceAssess extends LibraryServicePages {
     }
     return await this.mutate(project.value.id, () => {
       const now = new Date().toISOString()
+      const quizResourceId = resource?.id ?? gatedRoadmap?.primaryResourceId
       const quiz: LibraryAssessment = {
         id: mintLibraryId('q'),
         type: 'quiz',
-        scope: { ...(resource === undefined ? {} : { resourceId: resource.id }), ...(nodeId === undefined ? {} : { nodeId }) },
+        scope: { ...(quizResourceId === undefined ? {} : { resourceId: quizResourceId }), ...(nodeId === undefined ? {} : { nodeId }) },
         ...(request.quiz.focus === undefined ? {} : { focus: request.quiz.focus }),
         questions: request.quiz.questions,
         createdAt: now,
       }
       this.store.writeAssessment(project.value.id, quiz)
-      // A node's new paper supersedes the station's live one (its sittings
-      // stay attached to the old snapshot — history never orphans).
+      // A node's new paper supersedes the same textbook station's live one (its
+      // sittings stay attached to the old snapshot — history never orphans).
       if (gatedNode !== undefined) {
         for (const assessment of this.store.listAssessments(project.value.id)) {
-          if (assessment.type === 'quiz' && assessment.scope.nodeId === gatedNode.id && assessment.supersededBy === undefined) {
+          if (assessment.type === 'quiz' && assessment.scope.nodeId === gatedNode.id && assessment.scope.resourceId === quiz.scope.resourceId && assessment.supersededBy === undefined) {
             this.store.writeAssessment(project.value.id, { ...assessment, supersededBy: quiz.id })
           }
         }
@@ -302,7 +306,7 @@ export class LibraryServiceAssess extends LibraryServicePages {
         const nodes = gatedRoadmap.nodes.map(node => node.id === gatedNode.id ? { ...node, points: [...(node.points ?? []), ...pointAdds] } : node)
         this.store.writeRoadmap(project.value.id, { ...gatedRoadmap, nodes })
       }
-      this.event(project.value.id, 'quiz.created', { at: quiz.createdAt, id: quiz.id, ...(resource === undefined ? {} : { resourceId: resource.id }), count: request.quiz.questions.length, ...(pointAdds.length === 0 ? {} : { count2: pointAdds.length }) })
+      this.event(project.value.id, 'quiz.created', { at: quiz.createdAt, id: quiz.id, ...(quizResourceId === undefined ? {} : { resourceId: quizResourceId }), count: request.quiz.questions.length, ...(pointAdds.length === 0 ? {} : { count2: pointAdds.length }) })
       return { ok: true as const, quiz, warnings }
     })
   }
@@ -520,13 +524,14 @@ export class LibraryServiceAssess extends LibraryServicePages {
       const now = new Date()
       const at = now.toISOString()
       // The stations this sitting can move: its own, or — a project-wide retake — every station its questions came from.
-      const stationIds = assessment.scope.nodeId !== undefined
-        ? [assessment.scope.nodeId]
-        : [...new Set((assessment.questions ?? []).flatMap(question => {
+      const stationScopes: LibraryAssessment['scope'][] = assessment.scope.nodeId !== undefined
+        ? [assessment.scope]
+        : [...new Map((assessment.questions ?? []).flatMap(question => {
           const origin = question.origin === undefined ? undefined : this.store.readAssessment(project.id, question.origin.assessmentId)
-          return origin?.scope.nodeId === undefined ? [] : [origin.scope.nodeId]
-        }))]
-      const befores = stationIds.map(stationId => [stationId, this.stationMasteryOf(project.id, stationId, stationId === assessment.scope.nodeId ? assessment.scope.resourceId : undefined)] as const)
+          if (origin?.scope.nodeId === undefined) return []
+          return [[`${origin.scope.resourceId ?? ''}:${origin.scope.nodeId}`, origin.scope] as const]
+        })).values()]
+      const befores = stationScopes.map(scope => [scope, this.stationMasteryOf(project.id, scope.nodeId, scope.resourceId)] as const)
       const sitting = this.store.readSitting(project.id, assessmentId)
       const answers: Record<string, LibraryAnswer> = {}
       for (const [questionId, answer] of Object.entries(sitting?.answers ?? {})) {
@@ -611,7 +616,7 @@ export class LibraryServiceAssess extends LibraryServicePages {
       }
       const created = [...touched.values()].filter(update => update.created === true)
       const onResource = assessment.scope.resourceId === undefined ? {} : { resourceId: assessment.scope.resourceId }
-      const pointChanges = befores.flatMap(([stationId, before]) => this.pointChangesSince(project.id, stationId, stationId === assessment.scope.nodeId ? assessment.scope.resourceId : undefined, before, at))
+      const pointChanges = befores.flatMap(([scope, before]) => this.pointChangesSince(project.id, scope.nodeId, scope.resourceId, before, at))
       this.store.appendEvents(project.id, [
         { at, type: 'attempt.assessed', id: assessment.id, ...onResource, ratio },
         ...(created.length === 0 ? [] : [{
@@ -804,7 +809,7 @@ export class LibraryServiceAssess extends LibraryServicePages {
     const open: LibraryOpenMiss[] = []
     for (const resource of this.store.listResources(projectId)) {
       for (const node of this.store.readRoadmap(projectId, resource.id)?.nodes ?? []) {
-        if (node.gate === 'quiz') open.push(...stationMastery(node, assessments, attempts).open)
+        if (node.gate === 'quiz') open.push(...stationMastery(node, assessments, attempts, resource.id).open)
       }
     }
     return open.sort((a, b) => b.at.localeCompare(a.at))
@@ -813,9 +818,10 @@ export class LibraryServiceAssess extends LibraryServicePages {
   /** A station's mastery as the ledger stands (undefined off a station, or for a node no adopted path holds). */
   stationMasteryOf(projectId: string, nodeId: string | undefined, resourceId?: string): LibraryStationMastery | undefined {
     if (nodeId === undefined) return undefined
-    const node = this.findNodeRoadmap(projectId, nodeId, resourceId)?.nodes.find(candidate => candidate.id === nodeId)
+    const roadmap = this.findNodeRoadmap(projectId, nodeId, resourceId)
+    const node = roadmap?.nodes.find(candidate => candidate.id === nodeId)
     if (node === undefined) return undefined
-    return stationMastery(node, this.store.listAssessments(projectId), this.store.readAttempts(projectId))
+    return stationMastery(node, this.store.listAssessments(projectId), this.store.readAttempts(projectId), roadmap?.primaryResourceId)
   }
 
   /**
@@ -927,15 +933,15 @@ export class LibraryServiceAssess extends LibraryServicePages {
     })
   }
 
-  /** The roadmap holding one node: the hinted textbook's first, then every adopted path of the project. */
+  /** The hinted textbook's path, or the project's only adopted path holding the node; an ambiguous node id is not guessed. */
   protected findNodeRoadmap(projectId: string, nodeId: string, resourceId?: string): LibraryRoadmap | undefined {
     const hinted = this.store.readRoadmap(projectId, resourceId)
     if (hinted?.nodes.some(node => node.id === nodeId)) return hinted
-    for (const resource of this.store.listResources(projectId)) {
+    const matches = this.store.listResources(projectId).flatMap(resource => {
       const roadmap = this.store.readRoadmap(projectId, resource.id)
-      if (roadmap?.nodes.some(node => node.id === nodeId)) return roadmap
-    }
-    return undefined
+      return roadmap?.nodes.some(node => node.id === nodeId) ? [roadmap] : []
+    })
+    return matches.length === 1 ? matches[0] : undefined
   }
 
   /** The card a missed, card-less question leaves behind. */

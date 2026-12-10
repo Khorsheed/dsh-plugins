@@ -11,7 +11,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cardKey, keySimilarity } from '../src/cards.ts'
 import { LibraryService } from '../src/service.ts'
-import type { LibraryQuizQuestion, LibraryTemplate } from '../src/types.ts'
+import type { LibraryAssessment, LibraryQuizQuestion, LibraryTemplate } from '../src/types.ts'
 
 let root: string
 let service: LibraryService
@@ -513,6 +513,7 @@ describe('the evidence gate on covers', () => {
     await service.adoptRoadmap({ projectId, resourceId: bookId })
     const stored = await service.putQuiz({ projectId, quiz: { scope: { nodeId: 's1' }, questions: [question()] } })
     expect(stored.ok).toBe(true)
+    if (stored.ok) expect(stored.quiz.scope).toEqual({ resourceId: bookId, nodeId: 's1' })
   })
 
   it('a station resting on a url alone demands a verbatim quote for content questions', async () => {
@@ -1105,6 +1106,49 @@ describe('today: retakes across a project, feeds without stale rows', () => {
     const done = await service.putAttempt({ projectId, assessmentId: retake.assessment.id, verdicts: retake.assessment.questions!.map(item => ({ task: item.id, criterion: 'c', pass: true, evidence: 'e', by: 'self' as const })) })
     if (!done.ok) throw new Error(done.message)
     expect(done.pointChanges?.map(change => [change.nodeId, change.pointId, change.to]).sort()).toEqual([['n1', 'gate', 'practicing'], ['n2', 'phase', 'practicing']])
+    expect((await service.listProjects()).projects[0]?.openMisses).toBe(0)
+  })
+
+  it('keeps equal station ids on different textbooks isolated through project retakes', async () => {
+    const { projectId, bookId: calculus } = await seed()
+    const algebra = await authored(projectId, 'Linear Algebra')
+    for (const [resourceId, title, pointId] of [[calculus, '微分方程', 'gateA'], [algebra, '复向量', 'gateB']] as const) {
+      const draft = await service.draftRoadmap({ projectId, resourceId, nodes: [{ id: 'n1', title, gate: 'quiz', covers: [{ ref: resourceId, locator: '1' }], points: [{ id: pointId, title: pointId }, { id: 'pad1', title: '补充一' }, { id: 'pad2', title: '补充二' }] }] })
+      if (!draft.ok) throw new Error(draft.message)
+      const adopted = await service.adoptRoadmap({ projectId, resourceId })
+      if (!adopted.ok) throw new Error(adopted.message)
+    }
+    const original: LibraryAssessment = {
+      id: 'q_cross_a', type: 'quiz', scope: { resourceId: calculus, nodeId: 'n1' },
+      questions: [question({ id: 'q1', kind: 'fill', answer: 'x', point: 'gateA' })], createdAt: '2026-01-01T00:00:00.000Z',
+    }
+    service.store.writeAssessment(projectId, original)
+    const missed = await service.putAttempt({ projectId, assessmentId: original.id, verdicts: [{ task: 'q1', criterion: 'c', pass: false, evidence: 'e', by: 'self' }] })
+    if (!missed.ok) throw new Error(missed.message)
+
+    expect((await service.listProjects()).projects[0]?.openMisses).toBe(1)
+    expect((await service.createRetake({ projectId, resourceId: algebra, nodeId: 'n1' })).ok).toBe(false)
+    const ambiguousQuiz = await service.putQuiz({ projectId, quiz: { scope: { nodeId: 'n1' }, questions: [question({ point: 'gateB' })] } })
+    expect(!ambiguousQuiz.ok && ambiguousQuiz.message).toMatch(/name the resource/)
+    expect((await service.createRetake({ projectId, nodeId: 'n1' })).ok).toBe(false)
+
+    const second = await service.putQuiz({ projectId, quiz: { scope: { resourceId: algebra, nodeId: 'n1' }, questions: [question({ id: 'q1', kind: 'fill', answer: 'y', point: 'gateB' })] } })
+    if (!second.ok) throw new Error(second.message)
+    const untouched = await service.getAssessment({ projectId, assessmentId: original.id })
+    expect(untouched.ok && untouched.assessment.supersededBy).toBeUndefined()
+    const missedSecond = await service.putAttempt({ projectId, assessmentId: second.quiz.id, verdicts: [{ task: 'q1', criterion: 'c', pass: false, evidence: 'e', by: 'self' }] })
+    if (!missedSecond.ok) throw new Error(missedSecond.message)
+    expect((await service.listProjects()).projects[0]?.openMisses).toBe(2)
+
+    const retake = await service.createRetake({ projectId })
+    if (!retake.ok) throw new Error(retake.message)
+    expect(retake.assessment.questions).toHaveLength(2)
+    expect(new Set(retake.assessment.questions?.map(item => item.origin?.assessmentId))).toEqual(new Set([original.id, second.quiz.id]))
+    const done = await service.putAttempt({ projectId, assessmentId: retake.assessment.id, verdicts: retake.assessment.questions!.map(item => ({ task: item.id, criterion: 'c', pass: true, evidence: 'e', by: 'self' as const })) })
+    if (!done.ok) throw new Error(done.message)
+    expect(done.pointChanges?.map(change => [change.nodeId, change.pointId, change.to]).sort()).toEqual([['n1', 'gateA', 'practicing'], ['n1', 'gateB', 'practicing']])
+    const events = await service.listEvents({ projectId, types: ['point.changed'] })
+    expect(events.events.slice(-2).map(event => [event.resourceId, event.nodeId, event.id]).sort()).toEqual([[calculus, 'n1', 'gateA'], [algebra, 'n1', 'gateB']].sort())
     expect((await service.listProjects()).projects[0]?.openMisses).toBe(0)
   })
 
