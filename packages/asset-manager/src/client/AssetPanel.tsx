@@ -243,7 +243,7 @@ function PlanList({ p, portfolioId, dashboard }: { p: AssetPanelProps; portfolio
   }
   return <>
     <GoalHint active={hasGoal} />
-    {dashboard !== undefined && <GoalOutcome plan={primaryPlan} dashboard={dashboard} onDiscuss={() => { discuss({ kind: 'goal' }) }} />}
+    {dashboard !== undefined && <GoalOutcome plan={primaryPlan} dashboard={dashboard} onDiscuss={() => { discuss({ kind: 'goal', confirmed: hasGoal }) }} />}
     {performance.data !== undefined && <PlanPerformance p={p} plan={primaryPlan} dashboard={dashboard} performance={performance.data} onDiscuss={discuss} />}
     <StateLine loaded={performance} p={p} />
     <StateLine loaded={loaded} p={p} />{error !== undefined && <div className={css.error}>{error}</div>}

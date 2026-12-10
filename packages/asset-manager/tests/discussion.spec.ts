@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { assetDiscussionPrompt, type AssetDiscussionTopic } from '../src/client/discussion.ts'
 
-const topics: AssetDiscussionTopic[] = [{ kind: 'goal' }, { kind: 'gap' }, { kind: 'allocation' }]
+const topics: AssetDiscussionTopic[] = [{ kind: 'goal', confirmed: true }, { kind: 'gap' }, { kind: 'allocation' }]
 
 describe('asset discussion drafts', () => {
   it.each(topics.map(topic => [topic.kind, topic]))('reads current facts before discussing %s without writing goals', (_kind, topic) => {
@@ -10,7 +10,6 @@ describe('asset discussion drafts', () => {
     expect(prompt).toContain('portfolio-1')
     expect(prompt).toContain('不要直接修改目标或资产')
     expect(prompt).toContain('等我明确确认后再使用 asset_profile')
-    expect(prompt).toContain('不要默认生成多个候选方案')
     expect(prompt).not.toContain('2-3')
   })
 
@@ -22,13 +21,26 @@ describe('asset discussion drafts', () => {
     expect(prompt).toContain('不要直接修改目标或资产、执行交易')
   })
 
-  it('starts goal review with one question instead of a full plan', () => {
-    const prompt = assetDiscussionPrompt('portfolio-1', { kind: 'goal' })
+  it('starts a new goal discussion without review or gap language', () => {
+    const prompt = assetDiscussionPrompt('portfolio-1', { kind: 'goal', confirmed: false })
     expect(prompt).toContain('view=goals')
-    expect(prompt).toContain('不超过 5 行')
-    expect(prompt).toContain('这笔资金近期是否要用、主要用途是什么')
-    expect(prompt).toContain('不要一次展开多个章节')
-    expect(prompt).not.toContain('最大可接受回撤')
-    expect(prompt).not.toContain('长期期望年化')
+    expect(prompt).toContain('我想设定资产管理目标')
+    expect(prompt).toContain('近期资金用途')
+    expect(prompt).toContain('每次只问一个问题')
+    expect(prompt).toContain('不要直接给出完整方案')
+    expect(prompt).not.toContain('重新评估')
+    expect(prompt).not.toContain('目标差距')
+    expect(prompt).not.toContain('不要一次询问')
+    expect(prompt.length).toBeLessThan(240)
+  })
+
+  it('reviews a confirmed goal with a brief gap summary', () => {
+    const prompt = assetDiscussionPrompt('portfolio-1', { kind: 'goal', confirmed: true })
+    expect(prompt).toContain('我想重新评估资产管理目标')
+    expect(prompt).toContain('请简要说明目标与现状的差距')
+    expect(prompt).toContain('保留未要求修改的现有设置')
+    expect(prompt).toContain('每次只问一个问题')
+    expect(prompt).not.toContain('我想设定资产管理目标')
+    expect(prompt.length).toBeLessThan(240)
   })
 })
