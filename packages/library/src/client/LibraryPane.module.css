@@ -3205,7 +3205,7 @@ textarea.input { resize: vertical; font: inherit; line-height: 1.5; }
 .statTile:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); }
 .statTile:disabled { cursor: default; }
 
-.bookCards { display: grid; gap: 8px; }
+.bookCards { display: grid; gap: 8px; margin-top: 6px; }
 
 .bookCard {
   display: grid;
