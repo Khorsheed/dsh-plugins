@@ -27,6 +27,8 @@ export interface LabServiceOptions {
   getMission: () => MissionFace | undefined
   /** Warning channel (plugin logger in production). */
   warn: (message: string) => void
+  /** Optional official execution-host verification, independent of the acquired unit. */
+  execHost?: { verify(options: VerifyOptions): Promise<VerifyResult> }
   /** Directory for the authority-free fingerprint mirror; mirroring is skipped when unset. */
   stateDir?: string
   /**
@@ -180,12 +182,16 @@ export class LabService implements Lab {
 
   async verify(unitId: string, options: VerifyOptions): Promise<VerifyResult> {
     if (options.command.length === 0) throw new Error('lab: verify command must be non-empty')
-    const { unit, provider } = await this.locate(unitId)
-    const result = await provider.verify(unit.resource, unit.workspace, options)
+    const unit = options.host === undefined ? (await this.locate(unitId)).unit : this.units.get(unitId)
+    const executor = options.host === undefined ? undefined : this.options.execHost
+    if (options.host !== undefined && executor === undefined) throw new Error('lab: this composition has no official exec-host registry')
+    const result = executor === undefined
+      ? await this.locate(unitId).then(({ unit: current, provider }) => provider.verify(current.resource, current.workspace, options))
+      : await executor.verify(options)
     // Record verbatim, never judge: the outcome lands in the fixed `lab`
     // namespace exactly as produced — exit code, both streams, the timeout
     // fact. "Passed?" is the consumer's semantics, not this plugin's.
-    if (unit.missionId === undefined) return result
+    if (unit === undefined || unit.missionId === undefined) return result
     const mission = this.options.getMission()
     if (mission === undefined) {
       this.options.warn(`lab: verified ${unit.id} (exit ${result.exitCode}) but the mission plugin is absent — the outcome was not recorded`)
@@ -200,6 +206,7 @@ export class LabService implements Lab {
         stderr: result.stderr,
         durationMs: result.durationMs,
         timedOut: result.timedOut,
+        ...result.host === undefined ? {} : { host: result.host },
       }, runIdOption(unit))
     } catch (error) {
       this.options.warn(`lab: verify annotation for mission ${unit.missionId} failed: ${String(error)}`)

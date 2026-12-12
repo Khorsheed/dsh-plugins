@@ -101,6 +101,15 @@ ctx.lab.fingerprintOf(components)             // 纯函数：同一套哈希规�
 
 mission 集成是探测式的结构化接口（`setRefs` / `addArtifact` / `addCheckpoint` / `annotate` / `isReleasable`），不是 import：任务账本（随 `@khorsheed/dsh-eval` 安装）缺席时，登记类写入 warn 跳过，`release` 降级为 `force` + 告警。acquire 时登记的 mission 绑定骑在容器标签上，宿主重启后仍在——gate 照样保护 reconcile 回来的单元。
 
+## 官方 exec-host 验证
+
+`verify` 接受可选 `host: { handle, workdir?, sandbox? }`。它独立于 Docker 单元执行，可以仅用于远端验证；不会生成新的镜像或隔离指纹。未指定 `host` 时，原 acquire → verify → release 路径不变。
+
+- `handle` 必须来自官方 exec-host 注册表。服务缺席时明确失败，不静默改回本机进程。部署可以接入官方 SSH provider；本波只实测本机 provider。
+- `source` 中的普通文件逐文件上传，结果可经 `copyLabFile` 上传或下载。符号链接明确拒绝，路径按目标平台处理，清理只覆盖本次材料目录。
+- `sandbox` 使用官方 runner。没有可用 runner 时（本机 macOS 即如此）返回 `SANDBOX_UNAVAILABLE`，不执行未隔离命令。隔离 fixture 内可显式选择 `danger-full-access`，不能将这一选择外推为生产默认值。
+- 取消使用 `awaitStop: true` 等待受管进程组结束。返回中 `host` 记录真实 handle、platform、cwd、沙箱与 ripgrep 可用性，mission 注解包含同一证据；stdout/stderr 原样保留，包含末尾换行。
+
 ## 工作区接入接缝（按实例作用域）
 
 把多份 `LabService` 挂在**同一个 docker daemon** 上是受支持的消费方式：每份实例各带一个 `scope`（`LabService` 构造选项；经插件入口挂载时是配置项 `scope`，默认空 = 不启用）。作用域是纯实例属性——不进 `AcquireSpec`、不进指纹分量，只在 acquire 时作为资源标签 `dsh-lab.scope=<scope>` 骑上容器，与单元 id、指纹、mission 绑定走同一条「daemon 即注册表」的路。

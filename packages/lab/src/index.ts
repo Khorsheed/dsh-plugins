@@ -19,6 +19,7 @@ import type {} from '@deepseek-ai/dsh-subprocess'
 import { DockerProvider } from './docker.ts'
 import { LabService } from './service.ts'
 import { resolveStateDir } from './state.ts'
+import { verifyExecHost, type LabExecHostRegistry } from './exec-host.ts'
 import type { Exec, Lab, MissionFace } from './types.ts'
 
 /** Default held-unit ceiling (a safety valve, not a scheduler). */
@@ -67,15 +68,21 @@ export const inject = ['subprocess']
  * @param config - validated plugin config.
  */
 export function apply(ctx: Context, config: LabConfig): void {
+  const warn = (message: string): void => { ctx.logger(name).warn(message) }
   const service = new LabService({
+    execHost: {
+      verify: async (options) => {
+        const registry = ctx.get('execHosts' as never) as LabExecHostRegistry | undefined
+        if (registry === undefined) throw new Error('lab: verify.host requires the official exec-host registry')
+        return verifyExecHost(registry, options, warn)
+      },
+    },
     providers: { docker: new DockerProvider(subprocessExec(ctx)) },
     maxConcurrentUnits: config.maxConcurrentUnits ?? DEFAULT_MAX_CONCURRENT_UNITS,
     stateDir: resolveStateDir(config.stateDir),
     ...(config.scope !== undefined && config.scope !== '' ? { scope: config.scope } : {}),
     getMission: () => (ctx.get as (service: string) => unknown).call(ctx, 'mission') as MissionFace | undefined,
-    warn: (message) => {
-      ctx.logger(name).warn(message)
-    },
+    warn,
   })
   ctx.provide('lab', service)
 }
@@ -124,6 +131,7 @@ export {
   normalizeCpus, normalizeMemory, parseComponents, shortFingerprint,
 } from './fingerprint.ts'
 export { LAB_ANNOTATION_NS, LabService } from './service.ts'
+export { copyLabFile, verifyExecHost } from './exec-host.ts'
 export type { LabServiceOptions } from './service.ts'
 export { removeUnitState, resolveStateDir, unitStateFile, writeUnitState } from './state.ts'
 export type { UnitStateRecord } from './state.ts'

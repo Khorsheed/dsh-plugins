@@ -101,6 +101,15 @@ One thing at the same layer: `acquire` now also makes `/run/dsh-lab` itself `177
 
 The mission integration is a probed structural face (`setRefs` / `addArtifact` / `addCheckpoint` / `annotate` / `isReleasable`), never an import: with the mission ledger (`@khorsheed/dsh-eval`) absent, registration writes warn-and-skip and `release` degrades to `force` + warning. A mission binding registered at acquire survives host restarts (it rides the container labels), so the gate still protects reconciled units.
 
+## Official exec-host verification
+
+`verify` accepts optional `host: { handle, workdir?, sandbox? }`. It runs independently of Docker units, so a remote check does not require Docker. No new image or isolation fingerprint is invented; omitting `host` keeps the original acquire → verify → release path.
+
+- `handle` must name an official registered execution host. A missing registry fails explicitly rather than silently using a local process. Deployments may compose official SSH; this wave verifies only the local provider.
+- Ordinary source files upload one by one, and results can use `copyLabFile` in either direction. Symlinks are refused rather than silently lost. Paths follow the target platform and cleanup covers only the per-run material directory.
+- Sandboxes use the official runner. Without one (including this macOS host), the command fails with `SANDBOX_UNAVAILABLE` instead of running unconfined. An isolated fixture may explicitly use `danger-full-access`; that is not a production default.
+- Cancellation uses `awaitStop: true` to wait for managed process groups. `host` in the result records the actual handle, platform, cwd, sandbox, and ripgrep availability, and mission annotations include the same evidence. stdout/stderr stay verbatim, including their final newline.
+
 ## The instance-mounting seam (per-instance scope)
 
 Running several `LabService` instances against ONE docker daemon is a supported consumption form: each instance carries its own `scope` (a `LabService` constructor option; through the plugin entry it is the `scope` config key, default empty = off). The scope is a pure instance property — never part of `AcquireSpec`, never a fingerprint component; it only rides the container as the resource label `dsh-lab.scope=<scope>` at acquire time, the same "the daemon is the registry of record" path the unit id, the fingerprint, and the mission binding already take.

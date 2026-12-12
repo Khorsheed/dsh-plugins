@@ -33,13 +33,13 @@
 
 ## 已知限制
 
-- 目前只支持 Docker。
+- 隔离单元目前只支持 Docker；`verify.host` 可以另选官方 exec-host 执行验证，不替代容器，也不伪造环境指纹。官方 SSH 由部署组合提供，外部主机尚未验收。
 - 指纹记的是你声明的配置，不是实测的机器：两台电脑的 CPU、内核不同，它看不出来。要保证不能上网，得在实验里明确声明一个断网的网络。
 - 使用的镜像里要有 `sh` 和 `sleep`。
 
 ## Compatibility
 
-需要 DSH 0.2.0-rc.2 或更新版本，已在 0.3.0-alpha.1 上验证；没有任务账本时的降级行为，见[参考文档](https://github.com/Khorsheed/dsh-plugins/blob/main/packages/lab/docs/reference.md)。
+需要 DSH 0.2.0-rc.2 或更新版本，已在 0.3.0-alpha.1 上验证；没有任务账本时的降级行为，见[参考文档](https://github.com/Khorsheed/dsh-plugins/blob/main/packages/lab/docs/reference.md)。`verify.host` 可不经过 Docker，直接使用官方执行主机并记录真实主机、沙箱与取消结果；没有受支持 runner 的宿主（包括本机 macOS）会拒绝受限命令，不会偷偷放开执行。
 
 ## 给开发者
 

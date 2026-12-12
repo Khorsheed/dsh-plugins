@@ -252,6 +252,13 @@ export interface VerifyOptions {
   source?: string
   /** Bound the execution; expiry terminates the client (the in-container pid stays sweepable). */
   timeoutMs?: number
+  /** Explicit official execution host for verification; it does not alter the acquired Docker unit or its fingerprint. */
+  host?: {
+    readonly handle: string
+    /** Existing remote directory for this run, or a fresh per-run directory under the daemon's workspace. */
+    readonly workdir?: string
+    readonly sandbox?: 'read-only' | 'workspace-write' | 'danger-full-access'
+  }
 }
 
 /** What a {@link Lab.verify} run factually produced — recorded verbatim, never judged. */
@@ -266,6 +273,17 @@ export interface VerifyResult {
   durationMs: number
   /** The timeout fired (a fact, not a verdict). */
   timedOut: boolean
+  /** The execution host's retained output bounds, when its transport reports them. */
+  stdoutTruncated?: boolean
+  stderrTruncated?: boolean
+  /** Actual execution-host evidence, absent for the existing in-unit path. */
+  host?: {
+    readonly handle: string
+    readonly platform: string
+    readonly cwd: string
+    readonly ripgrep: boolean
+    readonly sandbox: 'read-only' | 'workspace-write' | 'danger-full-access'
+  }
 }
 
 /** {@link Lab.archive} options: export the workspace plus an integrity manifest. */
