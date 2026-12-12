@@ -68,6 +68,7 @@ import { basename } from './path-utils.ts'
 import { en, NS, zh } from './locales.ts'
 import { wrapChatFileMentions } from './mentions-wrap.ts'
 import { OpenInAppProbe, pickFileManager, pickIde } from './open-in-app.ts'
+import { DocumentPreviewChannel } from './source-lines.ts'
 import { parentPath } from './path-utils.ts'
 import { createTurnFilesLoader } from './turn-files-cache.ts'
 import { selectTurnFiles } from './turn-files.ts'
@@ -160,6 +161,10 @@ export function installFilePreviewSurfaces(
   // The turn card's host-fed loader: one RPC warms every turn rendered so far
   // (the host returns the whole per-turn map, cached by the log watermark).
   const turnFilesLoader = createTurnFilesLoader(remote)
+  const documentPreviews = new DocumentPreviewChannel()
+  ctx.inject(['documentPreviews'], (scope) => {
+    scope.effect(() => documentPreviews.arm(scope.documentPreviews), 'file-preview: source-line previews')
+  })
 
   // S1 tail: route prose-mention opens into the sidebar too. The wrap is
   // in-place on ui-deliverables' provided object (see mentions-wrap.ts for
@@ -245,7 +250,8 @@ export function installFilePreviewSurfaces(
       revealFolder: (path: string) => { revealFolder(sessionId, path) },
       openInIde: (path: string, app?: string) => { openInIde(sessionId, path, app) },
       loadOpenInApps: () => { void openInApps.load() },
-      hooks: { openInApps: openInApps.apps },
+      openSourceLine: (address, line) => { ctx.sidebarRight.openResource(address, { kind: 'text', params: { line } }) },
+      hooks: { openInApps: openInApps.apps, documentPreviews },
     }),
   }, FilePreviewTab)), 'file-preview: tab body'))
 

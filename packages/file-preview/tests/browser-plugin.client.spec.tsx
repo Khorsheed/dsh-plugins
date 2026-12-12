@@ -202,6 +202,16 @@ describe('file-preview browser plugin', () => {
     await b.fiber.dispose()
   })
 
+  it('opens eligible source lines through the official text tab type', async () => {
+    const b = await bench()
+    const { injected } = tabApi(b)
+    if (injected === undefined) throw new Error('tab inject missing')
+    const address = 'dsh-resource://file/session/s1/src/agent.ts'
+    injected.openSourceLine(address, 12)
+    expect(b.openResource).toHaveBeenCalledWith(address, { kind: 'text', params: { line: 12 } })
+    await b.fiber.dispose()
+  })
+
   it('registers the turn row as a plain list entry plus the deliverables shadow', async () => {
     const b = await bench()
     // The row: a plain entry under the package id — no select, no priority;

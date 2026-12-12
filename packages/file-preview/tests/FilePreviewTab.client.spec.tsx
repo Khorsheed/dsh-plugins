@@ -16,6 +16,8 @@ import type { SidebarRightTabInfo } from '@deepseek-ai/dsh-client-ui-sidebar-rig
 import { FilePreviewTab } from '../src/client/FilePreviewTab.tsx'
 import { createFilePreviewStore } from '../src/client/file-preview-store.ts'
 import type { FilePreviewTabProps } from '../src/client/contract.ts'
+import type { DocumentPreviewDefinition } from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/client'
+import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
 
 /** A useOpenInApps stand-in over a fixed probe answer. */
 const useOpenInAppsFake = (apps: readonly string[] | null) =>
@@ -45,7 +47,7 @@ interface HarnessOptions {
   readonly readFullFile?: FilePreviewTabProps['readFullFile']
   readonly writeFile?: FilePreviewTabProps['writeFile']
   readonly navigation?: {
-    readonly params?: { readonly path?: string } | undefined
+    readonly params?: { readonly path?: string; readonly line?: number } | undefined
     readonly revision: number
     /** The opened address; defaults to the page address. */
     readonly address?: string
@@ -53,6 +55,8 @@ interface HarnessOptions {
   readonly cwd?: string | undefined
   /** Probed open-in-app catalog ids; null while the probe is unanswered. */
   readonly apps?: readonly string[] | null
+  readonly previews?: readonly DocumentPreviewDefinition[]
+  readonly openResource?: (address: string, options: unknown) => void
   readonly copyPath?: FilePreviewTabProps['copyPath']
   readonly revealFolder?: FilePreviewTabProps['revealFolder']
   readonly openInIde?: FilePreviewTabProps['openInIde']
@@ -75,7 +79,7 @@ function renderTab(opts: HarnessOptions = {}) {
   // Stable per mount, as the slot runtime guarantees: a fresh signal per call
   // would re-arm the fetch effect on every render.
   const signal = new AbortController().signal
-  const tabActions = { openResource: vi.fn(), openTab: vi.fn(), close: vi.fn() }
+  const tabActions = { openResource: opts.openResource ?? vi.fn(), openTab: vi.fn(), close: vi.fn() }
   const useTabInfo = (): SidebarRightTabInfo => ({
     sidebar: { expanded: true, fullscreen: false },
     panel: { id: 'p1' as SidebarRightTabInfo['panel']['id'] },
@@ -114,7 +118,9 @@ function renderTab(opts: HarnessOptions = {}) {
       revealFolder,
       openInIde,
       loadOpenInApps: vi.fn(),
+      openSourceLine: tabActions.openResource,
       useOpenInApps: useOpenInAppsFake(apps),
+      useDocumentPreviews: <T,>(selector: (value: readonly DocumentPreviewDefinition[]) => T): T => selector(opts.previews ?? []),
       t: (key: string) => key,
     } as unknown as FilePreviewTabProps
     return <FilePreviewTab {...props} />
@@ -123,6 +129,75 @@ function renderTab(opts: HarnessOptions = {}) {
 }
 
 afterEach(cleanup)
+
+describe('FilePreviewTab source-line navigation', () => {
+  const text: DocumentPreviewDefinition = {
+    id: 'text', extensions: [], loading: 'text-pages', sourceLines: true, title: () => 'Text',
+  }
+  const code: DocumentPreviewDefinition = {
+    id: 'code', extensions: ['ts'], loading: 'text-pages', sourceLines: true, priority: 'builtin', title: () => 'Code',
+  }
+  const markdown: DocumentPreviewDefinition = {
+    id: 'markdown', extensions: ['md'], loading: 'text-pages', title: () => 'Markdown',
+  }
+
+  it('uses the official source-line renderer for an eligible workspace file', async () => {
+    const address = 'dsh-resource://file/session/s1/src/agent.ts'
+    const { tabActions, readFile, container } = renderTab({
+      navigation: { address, params: { line: 12 }, revision: 1 },
+      previews: [text, code, markdown],
+    })
+    await act(async () => {})
+    expect(tabActions.openResource).toHaveBeenCalledWith(address, 12)
+    expect(tabActions.close).toHaveBeenCalledTimes(1)
+    expect(readFile).not.toHaveBeenCalled()
+    expect(container.firstChild).toBeNull()
+  })
+
+  it('keeps the full detail view when the selected renderer has no source lines', async () => {
+    const address = 'dsh-resource://file/session/s1/docs/guide.md'
+    const { tabActions, readFile } = renderTab({
+      navigation: { address, params: { line: 12 }, revision: 1 },
+      previews: [text, code, markdown],
+    })
+    await act(async () => {})
+    expect(tabActions.openResource).not.toHaveBeenCalled()
+    expect(readFile).toHaveBeenCalledWith('s1', 'docs/guide.md')
+  })
+
+  it('does not send an outside-workspace path to the official reader', async () => {
+    const address = fileAddressFor('s1', '/work', '/home/user/outside.ts')
+    const { tabActions, readFile } = renderTab({
+      navigation: { address, params: { line: 2 }, revision: 1 },
+      previews: [text, code],
+    })
+    await act(async () => {})
+    expect(tabActions.openResource).not.toHaveBeenCalled()
+    expect(readFile).toHaveBeenCalledWith('s1', '/home/user/outside.ts')
+  })
+
+  it('resolves parent-relative paths before checking the workspace boundary', async () => {
+    const { tabActions, readFile } = renderTab({
+      navigation: { address: 'dsh-resource://file/session/s1/../outside.ts', params: { line: 2 }, revision: 1 },
+      previews: [text, code],
+    })
+    await act(async () => {})
+    expect(tabActions.openResource).not.toHaveBeenCalled()
+    expect(readFile).toHaveBeenCalled()
+  })
+
+  it('falls back to the detail view when the official handover is refused', async () => {
+    const address = 'dsh-resource://file/session/s1/src/agent.ts'
+    const { tabActions, readFile } = renderTab({
+      navigation: { address, params: { line: 12 }, revision: 1 },
+      previews: [text, code],
+      openResource: vi.fn(() => { throw new Error('No official preview') }),
+    })
+    await act(async () => {})
+    expect(tabActions.close).not.toHaveBeenCalled()
+    expect(readFile).toHaveBeenCalledWith('s1', 'src/agent.ts')
+  })
+})
 
 describe('FilePreviewTab', () => {
   it('fetches the list on mount and shows the products latest-first', async () => {

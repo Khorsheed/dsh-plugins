@@ -17,6 +17,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 // right-Sidebar SlotMap seats ('sidebar.right.pane.tab'), and the tab types.
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { TypertRemoteNamespaceMap } from '@deepseek-ai/dsh-typert-protocol'
+import type { DocumentPreviewDefinition } from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/client'
 import type { createFilePreviewStore } from './file-preview-store.ts'
 
 /** The filePreview Remote namespace (list + read + turnFiles), as mounted by this plugin. */
@@ -40,9 +41,13 @@ export interface FilePreviewTabInjected {
   openInIde: (path: string, app?: string) => void
   /** Start the once-per-page open-in-app probe (the gestures hide until it answers). */
   loadOpenInApps: () => void
+  /** Open the official text preview at a one-based source line. */
+  openSourceLine: (address: string, line: number) => void
   hooks: {
     /** Probed open-in-app catalog ids (null until answered), bound by the slot renderer. */
     openInApps: ObservableSnapshot<readonly string[] | null>
+    /** Official renderers, empty on hosts without document preview support. */
+    documentPreviews: ObservableSnapshot<readonly DocumentPreviewDefinition[]>
   }
 }
 

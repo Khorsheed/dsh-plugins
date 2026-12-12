@@ -11,7 +11,7 @@ This is the core of local-agent delegation; Kimi, Codex, Claude Code, and DSH al
 ## What it does
 
 - **One card for every local agent**: one section each; expand it to enter the credential, order "Available models", choose each model's default reasoning effort, and switch "Resident mode (live)". An agent whose CLI isn't installed is marked "CLI not detected".
-- **Keep talking in the sub-session**: open a handed-off sub-session and message the member from the composer at the bottom; it's the same session, and new output appears live.
+- **Keep talking in the sub-session**: open a handed-off sub-session and message the member from the composer at the bottom; it's the same session, and new output appears live. On 0.3.0-alpha.1, the Session panel also lists external member runs, with one click to open or stop them.
 - **Switch model and effort any time**: right in the sub-session's composer; pick while it's running and it applies on the next round.
 - **Survives restarts**: hand-off records stay on your machine, so after DSH restarts an unfinished sub-session can still continue.
 - **Stop on demand**: `/local-agent stop <sub-session id>` stops a running hand-off, and `/local-agent list` shows which agents are installed.
@@ -37,7 +37,7 @@ This plugin comes with the 「多Agent协作」 (multi-agent) suite, together wi
 
 ## Compatibility
 
-Needs DSH 0.2.3-alpha.4 or later; verified on 0.3.0-alpha.1. Participant member calls use child-session authorization on 0.2.2-rc.3; parent access alone does not grant child access. Participant identity, revocation of queued work and CLI execution confinement have not completed integrated acceptance. Mid-turn steering is limited to live Codex, Claude Code and DSH rounds; Kimi and every one-shot exec round stay queued.
+Needs DSH 0.2.3-alpha.4 or later; verified on 0.3.0-alpha.1. Participant member calls use child-session authorization on 0.2.2-rc.3; parent access alone does not grant child access. Participant identity, revocation of queued work and CLI execution confinement have not completed integrated acceptance. Mid-turn steering is limited to live Codex, Claude Code and DSH rounds; Kimi and every one-shot exec round stay queued. On 0.3.0-alpha.1, the optional Session panel lists external member runs with navigation and stop controls; older hosts keep the existing member surfaces without that section.
 
 ## For developers
 

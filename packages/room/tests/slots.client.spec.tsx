@@ -10,6 +10,7 @@ import { apply, inject } from '../src/client/index.ts'
 import { InviteAgentAction } from '../src/client/InviteAgentAction.tsx'
 import type { InviteAgentInjected, RoomComposerInjected, RoomSpeechInjected } from '../src/client/slots.ts'
 import type { RoomState } from '../src/types.ts'
+import type { SessionPanelActivity } from '@deepseek-ai/dsh-client-ui-session-panel/client'
 
 afterEach(() => {
   cleanup()
@@ -39,8 +40,11 @@ async function bench(options: {
   current?: { id: string; cwd?: string }
   /** Provide a uiWorkspace stub (the openSession route); absent = the service-less degrade. */
   uiWorkspace?: boolean
+  activities?: boolean
 } = {}) {
   const ctx = new Context()
+  const activities: SessionPanelActivity[] = []
+  const disposeActivity = vi.fn()
   await ctx.plugin(SlotRegistry).await()
   ctx.provide('locale', new LocaleRuntime(ctx))
   const remoteService = {
@@ -62,6 +66,7 @@ async function bench(options: {
       ok: true as const,
       value: { ok: true as const, value: { parsed: { targets: [], text: 'x' }, seq: 1 } },
     })),
+    cancel: vi.fn(async () => ({ ok: true as const, value: undefined })),
   }
   ctx.provide('remote.room', remote as never)
   const conversationEvents = { register: vi.fn(() => () => {}) }
@@ -93,14 +98,60 @@ async function bench(options: {
       'conversation.chat.node': { kind: 'keyed', scope: 'session' },
       'conversation.input.dock': { kind: 'list', scope: 'session' },
       'sidebar.right.pane.tab': { kind: 'keyed', scope: 'session' },
+      'conversation.session.panel.activity.icon': { kind: 'keyed', scope: 'session', inline: true },
     },
   } as never, () => null)
-  return { ctx, slots, remote, remoteService, sessions, conversationEvents, uiWorkspace }
+  if (options.activities === true) {
+    ctx.provide('sessionPanelActivities', {
+      register: (activity: SessionPanelActivity) => {
+        activities.push(activity)
+        return disposeActivity
+      },
+    })
+  }
+  return { ctx, slots, remote, remoteService, sessions, conversationEvents, uiWorkspace, activities, disposeActivity }
 }
 
 describe('room client apply', () => {
   it('declares the services it uses', () => {
     expect(inject).toEqual(['slots', 'sessions', 'remote', 'locale'])
+  })
+
+  it('registers room runs and routes navigation and stop through the existing public channels', async () => {
+    const { ctx, slots, remote, uiWorkspace, activities, disposeActivity } = await bench({
+      current: { id: 'room-1' }, uiWorkspace: true, activities: true,
+    })
+    const running: RoomState = {
+      members: [{ id: 'ada', name: 'Ada', kind: 'cli', invitedBy: 'human', childSessionId: 'child-ada' as never }],
+      relays: [], tasks: [], runs: [],
+      deliveries: [{
+        id: 'run-ada', dispatchSeq: 1, memberId: 'ada', status: 'running', origin: 'human',
+        text: 'Inspect', queuedAt: 80, startedAt: 100,
+      }],
+      executions: [{
+        id: 'run-ada', runId: 'run-ada', member: 'Ada', memberId: 'ada',
+        childSessionId: 'child-ada' as never, state: 'running', startedAt: 100,
+      }],
+    }
+    remote.getState.mockResolvedValue({ ok: true, value: { ok: true, value: running } })
+    const fiber = ctx.plugin({ inject: [...inject], apply })
+    await fiber.await()
+    await settled()
+    expect(activities.map(activity => activity.id)).toEqual(['room-runs'])
+    expect(slots.entries('conversation.session.panel.activity.icon').map(entry => entry.options.key)).toContain('room-runs')
+    const observed = activities[0]!.observe('room-1' as never)
+    const off = observed.subscribe(() => {})
+    await settled()
+    const item = observed.getSnapshot()[0]
+    expect(item).toMatchObject({ id: 'run-ada', status: 'running', text: 'Inspect', time: 100 })
+    if (item?.action?.kind === 'goto') item.action.onClick()
+    expect(uiWorkspace.openSession).toHaveBeenCalledWith('child-ada')
+    await expect(item?.onStop?.()).resolves.toBe(true)
+    expect(remote.cancel).toHaveBeenCalledWith({ sessionId: 'room-1', name: 'Ada' })
+    off()
+    await fiber.dispose()
+    expect(disposeActivity).toHaveBeenCalledTimes(1)
+    expect(slots.entries('conversation.session.panel.activity.icon')).toHaveLength(0)
   })
 
   it('mounts the Remote, registers the fifteen node Definitions, the activity-calls Turn data and the slot entries with the right shapes', async () => {

@@ -25,6 +25,8 @@ import { watchSpeechRemote } from '@khorsheed/dsh-client-ui-voice-input/src/spee
 // Type-only: pulls ui-conversation's SlotMap merges ('conversation.composer',
 // 'conversation.view', 'conversation.session.header.actions').
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {} from '@deepseek-ai/dsh-client-ui-session-panel/client'
+import { IconUsersOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 // Type-only: pulls ui-chat's SlotMap merge ('conversation.chat.node').
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 // Type-only: pulls the ctx.slots service merge (SlotRegistry).
@@ -55,6 +57,7 @@ import { RoomRunView } from './RoomRunView.tsx'
 import { RoomEventView } from './RoomEventView.tsx'
 import { roomApprovalDefinition, roomDecisionDefinition, roomHelpDefinition, roomHelpInDefinition, roomHelpReplyDefinition, roomHelpRequestDefinition, roomQuestionDefinition, roomEventDefinition, roomRelayDefinition, roomInboxDefinition, roomDispatchDefinition, roomAutoContinueDefinition, roomCompactionDefinition, roomRunDefinition, roomSpeechDefinition } from './nodes.ts'
 import { mainSessionId, RoomStore, type RoomClientContext } from './room-store.ts'
+import { ROOM_ACTIVITY_ID, observeRoomActivity } from './session-panel-activity.ts'
 import { RoomPresetVisibility, RegistrationToggle } from './preset-visibility.ts'
 import { RoomRelayView } from './RoomRelayView.tsx'
 import { RoomDispatchView } from './RoomDispatchView.tsx'
@@ -85,6 +88,10 @@ export type RoomRemote = TypertRemoteNamespaceMap['room']
 
 /** Dictionary namespace owned by this plugin. */
 const NS = 'room'
+
+function RoomActivityIcon() {
+  return createElement(IconUsersOutlineRegular, { size: 16 })
+}
 
 /** The input-trigger service's chip-preview route, mirrored (probed, never imported). */
 interface InputTriggersMirror {
@@ -334,11 +341,35 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
       return undefined
     }
   }
-  const cancelMember = async (sessionId: SessionId, member: string): Promise<void> => {
-    if (remote === undefined) return
-    const carried = await remote.cancel({ sessionId, name: member })
-    if (carried.ok) void roomStore.refresh(sessionId)
+  const cancelMember = async (sessionId: SessionId, member: string): Promise<boolean> => {
+    if (remote === undefined) return false
+    try {
+      const carried = await remote.cancel({ sessionId, name: member })
+      if (!carried.ok) return false
+      await roomStore.refresh(sessionId)
+      return true
+    } catch {
+      return false
+    }
   }
+  ctx.inject(['sessionPanelActivities'], (scope) => {
+    scope.effect(() => scope.sessionPanelActivities.register({
+      id: ROOM_ACTIVITY_ID,
+      order: 240,
+      title: () => t('activity.agents'),
+      observe: sessionId => observeRoomActivity(sessionId, {
+        store: roomStore,
+        locale: ctx.locale,
+        visible: id => roomChrome.show(id),
+        openHandler: id => () => { openSession(id) },
+        stopHandler: member => () => cancelMember(sessionId, member),
+        t,
+      }),
+    }), 'room: session activity')
+  })
+  ctx.slots.inject('conversation.session.panel.activity.icon', () => ctx.slots.register({
+    name: 'conversation.session.panel.activity.icon', key: ROOM_ACTIVITY_ID,
+  }, RoomActivityIcon))
   /** The relay gate actions (sessionId binds per entry inject). */
   const relayFace = (sessionId: SessionId): RoomRelayInjected => ({
     roomStore,
@@ -1024,7 +1055,7 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
         renderMemberOutput: (ctx.get('localAgentUi') as LocalAgentUi | undefined)?.renderMemberOutput,
         roomStore,
         openSession,
-        cancelMember: member => cancelMember(sessionId, member),
+        cancelMember: async member => { await cancelMember(sessionId, member) },
         answerQuestion: answerFor(sessionId),
         ...openPath === undefined ? {} : { openPath },
         memberSubagents,
@@ -1139,7 +1170,7 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
           roomStore,
           renderMemberOutput: (ctx.get('localAgentUi') as LocalAgentUi | undefined)?.renderMemberOutput,
           openSession,
-          cancelMember: member => cancelMember(sessionId, member),
+          cancelMember: async member => { await cancelMember(sessionId, member) },
           ...openPath === undefined ? {} : { openPath },
         },
       }),

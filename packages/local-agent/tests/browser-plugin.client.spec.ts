@@ -16,6 +16,7 @@ import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { apply, inject } from '../src/client/index.ts'
 import { en, NS, zh } from '../src/client/locales.ts'
+import type { SessionPanelActivity } from '@deepseek-ai/dsh-client-ui-session-panel/client'
 
 /** Slot ledger reader: entry ids currently registered in the header list. */
 function headerEntryIds(ctx: Context): (string | undefined)[] {
@@ -39,8 +40,15 @@ function pluginItemIds(ctx: Context): (string | undefined)[] {
  * and the plugins.item list. No configForms service on purpose: the family
  * card must register on every host line the bundle loads on.
  */
-async function bench(): Promise<{ ctx: Context; fiber: ReturnType<Context['plugin']> }> {
+async function bench(opts: { activities?: boolean } = {}): Promise<{
+  ctx: Context
+  fiber: ReturnType<Context['plugin']>
+  activities: SessionPanelActivity[]
+  disposeActivity: ReturnType<typeof vi.fn>
+}> {
   const ctx = new Context()
+  const activities: SessionPanelActivity[] = []
+  const disposeActivity = vi.fn()
   await ctx.plugin(SlotRegistry).await()
   ctx.slots.register({
     name: 'root',
@@ -48,6 +56,7 @@ async function bench(): Promise<{ ctx: Context; fiber: ReturnType<Context['plugi
       'conversation.session.header.actions': { kind: 'list', scope: 'session' },
       'conversation.composer': { kind: 'chain', scope: 'session' },
       'plugins.item': { kind: 'list', scope: 'root' },
+      'conversation.session.panel.activity.icon': { kind: 'keyed', scope: 'session', inline: true },
     },
   } as never, () => null)
   const execute = vi.fn((_sessionId: string, _line: string) =>
@@ -61,9 +70,24 @@ async function bench(): Promise<{ ctx: Context; fiber: ReturnType<Context['plugi
   ctx.provide('remote.commands', commandsRemote)
   ctx.provide('remote.localAgentGateway', localAgentGateway)
   ctx.provide('locale', new LocaleRuntime(ctx))
+  if (opts.activities === true) {
+    ctx.provide('sessionPanelActivities', {
+      register: (activity: SessionPanelActivity) => {
+        activities.push(activity)
+        return disposeActivity
+      },
+    })
+    ctx.provide('sessions', {
+      list: {
+        getSnapshot: () => ({ byId: {}, projectionsBySession: {} }),
+        subscribe: () => () => {},
+      },
+      refreshProjections: async () => {},
+    } as never)
+  }
   const fiber = ctx.plugin({ inject: [...inject], apply })
   await fiber.await()
-  return { ctx, fiber }
+  return { ctx, fiber, activities, disposeActivity }
 }
 
 describe('ui-local-agent browser half', () => {
@@ -103,6 +127,19 @@ describe('ui-local-agent browser half', () => {
     expect(pluginItemIds(ctx)).toContain('local-agent')
     await fiber.dispose()
     expect(pluginItemIds(ctx)).not.toContain('local-agent')
+  })
+
+  it('registers the external-run activity when the official panel exists and releases it with the fiber', async () => {
+    const { ctx, fiber, activities, disposeActivity } = await bench({ activities: true })
+    expect(activities.map(activity => activity.id)).toEqual(['local-agent-runs'])
+    expect(ctx.slots.entries('conversation.session.panel.activity.icon').map(entry => entry.options.key)).toContain('local-agent-runs')
+    const observed = activities[0]!.observe('root' as never)
+    expect(observed.getSnapshot()).toEqual([])
+    const off = observed.subscribe(() => {})
+    off()
+    await fiber.dispose()
+    expect(disposeActivity).toHaveBeenCalledTimes(1)
+    expect(ctx.slots.entries('conversation.session.panel.activity.icon')).toHaveLength(0)
   })
 
   it('exposes the harness-card registry on the localAgentUi service', async () => {

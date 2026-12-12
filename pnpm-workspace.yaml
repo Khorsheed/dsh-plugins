@@ -153,6 +153,7 @@ minimumReleaseAgeExclude:
   - '@deepseek-ai/dsh-sandbox-policy-git@0.3.0-alpha.1'
   - '@deepseek-ai/dsh-util-file-operations@0.3.0-alpha.1'
   - '@deepseek-ai/dsh-working-directory-context@0.3.0-alpha.1'
+  - '@deepseek-ai/dsh-client-ui-session-panel@0.3.0-alpha.1'
 
 overrides:
   # One cordis instance with the loader/include/group trio from this host tag.

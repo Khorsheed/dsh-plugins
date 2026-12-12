@@ -26,6 +26,7 @@
     "src/client/open-in-app.ts",
     "src/client/path-utils.ts",
     "src/client/preview.ts",
+    "src/client/source-lines.ts",
     "src/client/turn-files-cache.ts",
     "src/client/turn-files.ts",
     "src/client/TurnFileRow.tsx"

@@ -12,7 +12,7 @@ Getting several agents to work on one thing used to mean copying text between wi
 
 - **Inviting starts the room**: click "＋ Invite agent" in the session header and pick the member, mode, model and effort; once the first one joins, the session is a room — nothing else to create. New members use the room's own mode by default. Search saved workspaces instead of memorizing full paths; hidden directories stay out of the browser until you ask for them.
 - **One member total**: native dsh and external CLI members share the same usage breakdown, so changing coordinators never drops native dsh's recorded spend. Each row also shows the current model and host-reported context occupancy when available.
-- **@ someone and it's theirs**: @ one member or several and they start at once; their answers appear in the room as they write, and you can stop just one of them. Every member keeps its own session, one click away.
+- **@ someone and it's theirs**: @ one member or several and they start at once; their answers appear in the room as they write, and you can stop just one of them. Every member keeps its own session, one click away. On 0.3.0-alpha.1, the Session panel brings these runs together, including queued work and questions waiting for you.
 - **Add direction without reopening a round**: while work runs, queued messages sit above the composer with their original text and @ mentions, ready to edit or remove. Live Codex, Claude Code and DSH turns, plus native dsh, accept steering with the up arrow; Kimi and one-shot exec stay queued. Sending follows the host preference, with Cmd/Ctrl+Enter for the other mode. With an empty draft, the chord steers each queued message that can join the current turn.
 - **Ask a session outside the room**: the @ menu also lists other sessions and other rooms — pick one and the coordinator asks it for help. Members can ask on their own too, Kimi and Codex members included. The first time a session you never @-ed is asked, it waits for your OK; the reply comes back to the room, and a request that waits too long turns amber.
 - **Members ask, you click to answer**: when a member needs a decision from you, a "someone asks you" card appears in the room — pick an option or type a line.
@@ -44,7 +44,7 @@ The room comes with 开发套件 (the dev suite); for editing or making games, �
 
 ## Compatibility
 
-Requires DSH 0.2.3-alpha.4 or later; verified through 0.3.0-alpha.1 Voice input needs DSH 0.2.2-rc.2 or later with an enabled speech provider; without it the composer shows no microphone and everything else is unchanged.
+Requires DSH 0.2.3-alpha.4 or later; verified through 0.3.0-alpha.1 Voice input needs DSH 0.2.2-rc.2 or later with an enabled speech provider; without it the composer shows no microphone and everything else is unchanged. On 0.3.0-alpha.1, the optional Session panel lists room member runs with question, queue, terminal, navigation, and stop states; older hosts keep the existing room surfaces without that section.
 
 ## For developers
 

@@ -22,7 +22,8 @@
  *
  * Navigation params (`openTab('file-preview', { params: { path } })`, the
  * turn card's outside-workspace gesture) select the path on arrival — which
- * lands directly on the detail view.
+ * lands directly on the detail view. Explicit line navigation delegates only
+ * an in-workspace source file whose selected official renderer supports lines.
  */
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -41,7 +42,23 @@ import { DiffHistory } from './DiffHistory.tsx'
 import { listIdes, pickFileManager } from './open-in-app.ts'
 import { previewTranslator, structuredLabels, toPreviewRead } from './preview.ts'
 import { basename, highlightMatch, isWithinWorkspace, matchesQuery, parentPath, relativeToCwd, sortByLatest } from './path-utils.ts'
+import { supportsSourceLines } from './source-lines.ts'
 import css from './FilePreviewTab.module.css'
+
+function normalizedSourcePath(cwd: string, path: string): string {
+  const resolved = resolveWorkspacePath(cwd, path).replaceAll('\\', '/')
+  const prefix = resolved.startsWith('//') ? '//' : resolved.startsWith('/') ? '/'
+    : /^[A-Za-z]:\//.test(resolved) ? resolved.slice(0, 3) : ''
+  const parts: string[] = []
+  for (const part of resolved.slice(prefix.length).split('/')) {
+    if (part === '' || part === '.') continue
+    if (part === '..') {
+      if (parts.length > 0) parts.pop()
+      else if (prefix === '') parts.push(part)
+    } else parts.push(part)
+  }
+  return `${prefix}${parts.join('/')}` || prefix || '.'
+}
 
 /** One detail view: header (back + breadcrumb + actions) over the preview pane. */
 function DetailView(props: {
@@ -186,13 +203,14 @@ function DetailView(props: {
 export function FilePreviewTab(props: FilePreviewTabProps): ReactNode {
   const {
     useTabInfo, sessionId, useSessions, useStore, actions, listFiles, readFile, readFullFile, writeFile,
-    copyPath, revealFolder, openInIde, loadOpenInApps, t,
+    copyPath, revealFolder, openInIde, loadOpenInApps, openSourceLine, t,
   } = props
-  const { useOpenInApps } = props
+  const { useOpenInApps, useDocumentPreviews } = props
   const { tab } = useTabInfo()
   const { signal, navigation } = tab
   const cwd = useSessions(s => selectSessionDirectory(s, sessionId))
   const apps = useOpenInApps(value => value)
+  const previewDefinitions = useDocumentPreviews(value => value)
   const list = useStore(s => s.list)
   const listLoading = useStore(s => s.listLoading)
   const listError = useStore(s => s.listError)
@@ -230,11 +248,30 @@ export function FilePreviewTab(props: FilePreviewTabProps): ReactNode {
   // so narrow on the key the way the official TextPreview does.
   const navPath = navigation.params !== undefined && 'path' in navigation.params ? navigation.params.path : undefined
   const navAddress = navigation.address
+  const requestedLine = navigation.params !== undefined && 'line' in navigation.params ? navigation.params.line : undefined
+  const navLine = typeof requestedLine === 'number' && Number.isInteger(requestedLine) && requestedLine > 0 ? requestedLine : undefined
+  const sourcePath = (() => {
+    const parsed = navAddress === undefined ? undefined : parseFileAddress(navAddress)
+    return parsed?.scope === 'session' && parsed.sessionId === sessionId ? parsed.path : undefined
+  })()
+  const [declinedHandover, setDeclinedHandover] = useState<number | null>(null)
+  const handOverSourceLine = navLine !== undefined && navAddress !== undefined && sourcePath !== undefined
+    && cwd !== undefined && isWithinWorkspace(cwd, normalizedSourcePath(cwd, sourcePath)) && supportsSourceLines(previewDefinitions, sourcePath)
+    && declinedHandover !== revision
+  useEffect(() => {
+    if (!handOverSourceLine || navAddress === undefined || navLine === undefined) return
+    try {
+      openSourceLine(navAddress, navLine)
+      tab.actions.close()
+    } catch {
+      setDeclinedHandover(revision)
+    }
+  }, [handOverSourceLine, navAddress, navLine, revision, tab.actions, openSourceLine])
   // Applied once per navigation revision: the list arriving later must NOT
   // re-apply (a refresh would yank the user out of the list they backed into).
   const appliedRevision = useRef(0)
   useEffect(() => {
-    if (revision === 0 || appliedRevision.current === revision) return
+    if (handOverSourceLine || revision === 0 || appliedRevision.current === revision) return
     const path = navPath ?? (() => {
       const parsed = navAddress === undefined ? undefined : parseFileAddress(navAddress)
       return parsed?.scope === 'session' ? parsed.path : undefined
@@ -245,7 +282,7 @@ export function FilePreviewTab(props: FilePreviewTabProps): ReactNode {
     // keys entries by their recorded display path), else the address's.
     const known = list?.find(entry => resolveWorkspacePath(cwd, entry.path) === resolveWorkspacePath(cwd, path))
     actions.select(tab.id, known?.path ?? path)
-  }, [revision, navPath, navAddress, list, cwd, tab.id, actions])
+  }, [handOverSourceLine, revision, navPath, navAddress, list, cwd, tab.id, actions])
 
   // Latest activity first: the fold keeps first-seen order. The list shows
   // the session's products only — written/edited files, matching the chat
@@ -258,6 +295,8 @@ export function FilePreviewTab(props: FilePreviewTabProps): ReactNode {
     return query.length === 0 ? products : products.filter(entry => matchesQuery(entry.path, query))
   }, [list, search])
   const searching = search.trim().length > 0
+
+  if (handOverSourceLine) return null
 
   if (selectedPath !== null) {
     return (

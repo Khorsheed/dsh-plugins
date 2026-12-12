@@ -1639,6 +1639,9 @@ importers:
       '@deepseek-ai/dsh-client-ui-session':
         specifier: 0.3.0-alpha.1
         version: 0.3.0-alpha.1(@deepseek-ai/cordis@4.2.0-alpha.4)
+      '@deepseek-ai/dsh-client-ui-sidebar-documentpreview':
+        specifier: 0.3.0-alpha.1
+        version: 0.3.0-alpha.1(@deepseek-ai/cordis@4.2.0-alpha.4)
       '@deepseek-ai/dsh-client-ui-sidebar-right':
         specifier: 0.3.0-alpha.1
         version: 0.3.0-alpha.1(@deepseek-ai/cordis@4.2.0-alpha.4)
@@ -2107,6 +2110,9 @@ importers:
       '@deepseek-ai/dsh-client-locale':
         specifier: 0.3.0-alpha.1
         version: 0.3.0-alpha.1(@deepseek-ai/cordis@4.2.0-alpha.4)
+      '@deepseek-ai/dsh-client-store':
+        specifier: 0.3.0-alpha.1
+        version: 0.3.0-alpha.1(@deepseek-ai/cordis@4.2.0-alpha.4)
       '@deepseek-ai/dsh-client-test-runtime':
         specifier: 0.3.0-alpha.1
         version: 0.3.0-alpha.1(9eaacd3196874b4c1c524b625b3ffa88)
@@ -2124,6 +2130,9 @@ importers:
         version: 0.3.0-alpha.1(@deepseek-ai/cordis@4.2.0-alpha.4)
       '@deepseek-ai/dsh-client-ui-renderer':
         specifier: 0.3.0-alpha.1
+        version: 0.3.0-alpha.1(@deepseek-ai/cordis@4.2.0-alpha.4)
+      '@deepseek-ai/dsh-client-ui-session-panel':
+        specifier: ^0.3.0-alpha.1
         version: 0.3.0-alpha.1(@deepseek-ai/cordis@4.2.0-alpha.4)
       '@deepseek-ai/dsh-client-ui-settings':
         specifier: 0.3.0-alpha.1
@@ -3049,6 +3058,9 @@ importers:
         version: 0.3.0-alpha.1(@deepseek-ai/cordis@4.2.0-alpha.4)
       '@deepseek-ai/dsh-client-ui-renderer':
         specifier: 0.3.0-alpha.1
+        version: 0.3.0-alpha.1(@deepseek-ai/cordis@4.2.0-alpha.4)
+      '@deepseek-ai/dsh-client-ui-session-panel':
+        specifier: ^0.3.0-alpha.1
         version: 0.3.0-alpha.1(@deepseek-ai/cordis@4.2.0-alpha.4)
       '@deepseek-ai/dsh-client-ui-settings':
         specifier: 0.3.0-alpha.1
@@ -4017,6 +4029,11 @@ packages:
     peerDependencies:
       '@deepseek-ai/cordis': 4.2.0-alpha.4
 
+  '@deepseek-ai/dsh-client-ui-session-panel@0.3.0-alpha.1':
+    resolution: {integrity: sha512-aZY7toNKW/lcmSb203kxaQVfNyX2FPY0fVSI1GhhTV9e/5TYLrLD+q1Uyobm+tt0OCg9q7xWRrlkgDb88PsV0Q==}
+    peerDependencies:
+      '@deepseek-ai/cordis': 4.2.0-alpha.4
+
   '@deepseek-ai/dsh-client-ui-session-status@0.3.0-alpha.1':
     resolution: {integrity: sha512-P+75efOZoCHoS60WQotDOOQHV8K8BuvtfbIEC3RnkaUL66+H4PggxAXCem0ig4YIcwueHtLah7jGV92f8HDfWw==}
     peerDependencies:
@@ -4029,6 +4046,11 @@ packages:
 
   '@deepseek-ai/dsh-client-ui-settings@0.3.0-alpha.1':
     resolution: {integrity: sha512-dffPXskl1CkVg7J8QMUhfuBYzxLMkr1W1v61x1wvhRyuKkZ0taSKXNVKUY7ym+QqGkt9Fsg5AKjbYdXU2snEiA==}
+    peerDependencies:
+      '@deepseek-ai/cordis': 4.2.0-alpha.4
+
+  '@deepseek-ai/dsh-client-ui-sidebar-documentpreview@0.3.0-alpha.1':
+    resolution: {integrity: sha512-5rq9KfHQtchjJYJjFi4pwlln6AgsTEunYWI+y5c64cjfOHTGYMo9xX1A9aOiFR/u7wBiVnDqSnD92sjITB6RbQ==}
     peerDependencies:
       '@deepseek-ai/cordis': 4.2.0-alpha.4
 
@@ -7918,6 +7940,10 @@ snapshots:
     dependencies:
       '@deepseek-ai/cordis': 4.2.0-alpha.4(@deepseek-ai/cordis-plugin-include@1.2.0-alpha.4)(@deepseek-ai/cordis-plugin-loader@1.2.0-alpha.4)
 
+  '@deepseek-ai/dsh-client-ui-session-panel@0.3.0-alpha.1(@deepseek-ai/cordis@4.2.0-alpha.4)':
+    dependencies:
+      '@deepseek-ai/cordis': 4.2.0-alpha.4(@deepseek-ai/cordis-plugin-include@1.2.0-alpha.4)(@deepseek-ai/cordis-plugin-loader@1.2.0-alpha.4)
+
   '@deepseek-ai/dsh-client-ui-session-status@0.3.0-alpha.1(@deepseek-ai/cordis@4.2.0-alpha.4)(@deepseek-ai/dsh-error@0.3.0-alpha.1(@deepseek-ai/cordis@4.2.0-alpha.4))':
     dependencies:
       '@deepseek-ai/cordis': 4.2.0-alpha.4(@deepseek-ai/cordis-plugin-include@1.2.0-alpha.4)(@deepseek-ai/cordis-plugin-loader@1.2.0-alpha.4)
@@ -7932,6 +7958,11 @@ snapshots:
       '@deepseek-ai/cordis': 4.2.0-alpha.4(@deepseek-ai/cordis-plugin-include@1.2.0-alpha.4)(@deepseek-ai/cordis-plugin-loader@1.2.0-alpha.4)
 
   '@deepseek-ai/dsh-client-ui-settings@0.3.0-alpha.1(@deepseek-ai/cordis@4.2.0-alpha.4)':
+    dependencies:
+      '@deepseek-ai/cordis': 4.2.0-alpha.4(@deepseek-ai/cordis-plugin-include@1.2.0-alpha.4)(@deepseek-ai/cordis-plugin-loader@1.2.0-alpha.4)
+      '@deepseek-ai/schemastery': 3.20.0-alpha.4
+
+  '@deepseek-ai/dsh-client-ui-sidebar-documentpreview@0.3.0-alpha.1(@deepseek-ai/cordis@4.2.0-alpha.4)':
     dependencies:
       '@deepseek-ai/cordis': 4.2.0-alpha.4(@deepseek-ai/cordis-plugin-include@1.2.0-alpha.4)(@deepseek-ai/cordis-plugin-loader@1.2.0-alpha.4)
       '@deepseek-ai/schemastery': 3.20.0-alpha.4

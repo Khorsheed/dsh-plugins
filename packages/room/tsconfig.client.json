@@ -81,6 +81,7 @@
     "src/client/icons.tsx",
     "src/client/icons-local.tsx",
     "src/client/executions.ts",
+    "src/client/session-panel-activity.ts",
     "src/client/tasks.ts",
     "src/client/task-tag.ts",
     "src/client/TasksView.tsx",

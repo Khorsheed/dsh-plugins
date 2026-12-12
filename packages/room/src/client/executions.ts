@@ -13,6 +13,8 @@ export interface ExecutionRow {
   effort?: string
   tokens?: number
   startedAt?: number
+  queuedAt?: number
+  endedAt?: number
   elapsedMs?: number
   error?: string
   execution?: RoomExecution
@@ -45,6 +47,10 @@ export function executionRows(state: RoomState): ExecutionRow[] {
     rows.push({ title: title.replace(/\s+/g, ' ').trim(),
       ...member?.provider === undefined ? {} : { provider: member.provider },
       ...execution,
+      ...execution?.startedAt === undefined && delivery.startedAt !== undefined ? { startedAt: delivery.startedAt } : {},
+      queuedAt: delivery.queuedAt,
+      ...delivery.endedAt !== undefined ? { endedAt: delivery.endedAt }
+        : execution?.elapsedMs !== undefined ? { endedAt: execution.startedAt + execution.elapsedMs } : {},
       // Execution identity is immutable; delivery/review state is authoritative.
       id: delivery.id, status, member: member?.name ?? execution?.member ?? delivery.memberId,
       // The round's usage as its reply shows it (core reading, else a legacy stored copy).

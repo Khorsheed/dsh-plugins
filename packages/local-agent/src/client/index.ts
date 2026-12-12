@@ -41,6 +41,9 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 // Type-only: the 'conversation.composer' SlotMap merge (chain registration).
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {} from '@deepseek-ai/dsh-api-session-controller/client'
+import type {} from '@deepseek-ai/dsh-client-ui-session-panel/client'
+import { IconAgentsOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import localAgentRemote from '@khorsheed/dsh-local-agent/remote'
 import type { TypertRemoteNamespaceMap } from '@deepseek-ai/dsh-typert-protocol'
 import { MemberComposer, selectCliMember, type MemberComposerInjected } from './MemberComposer.tsx'
@@ -48,6 +51,11 @@ import { en, NS, zh, type LocalAgentKey } from './locales.ts'
 import { memberLiveDefinition } from './live-node.ts'
 import { MemberLiveNode, MemberLiveOutputView } from './MemberLiveNode.tsx'
 import { MemberLiveOutputs } from './live-output.ts'
+import { LOCAL_AGENT_ACTIVITY_ID, observeLocalAgentActivity, type LocalAgentActivityObservationOptions } from './session-panel-activity.ts'
+
+function LocalAgentActivityIcon() {
+  return createElement(IconAgentsOutlineRegular, { size: 16 })
+}
 
 export type { LocalAgentHarnessView } from './LocalAgentRecordsAction.tsx'
 export { ProviderAuthBlock } from './ProviderAuthBlock.tsx'
@@ -302,6 +310,36 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   const t = ctx.locale.bind(NS)
   const memberTools = new MemberToolRegistry()
   const memberContexts = new MemberContextStore(id => gateway.memberContext(id).then(result => (result.ok ? result.value : undefined), () => undefined))
+  ctx.inject(['sessionPanelActivities', 'sessions'], (scope) => {
+    scope.effect(() => scope.sessionPanelActivities.register({
+      id: LOCAL_AGENT_ACTIVITY_ID,
+      order: 210,
+      title: () => t('activity.title'),
+      observe: sessionId => observeLocalAgentActivity(sessionId, {
+        sessions: scope.get('sessions') as unknown as LocalAgentActivityObservationOptions['sessions'],
+        contexts: memberContexts,
+        locale: ctx.locale,
+        openHandler: (childSessionId, parentSessionId) => () => {
+          try {
+            (ctx.get('uiWorkspace') as { openSession?: (target: unknown) => void } | undefined)
+              ?.openSession?.({ parentSessionId, childSessionId, mode: 'external' })
+          } catch {}
+        },
+        stopHandler: childSessionId => async () => {
+          try {
+            const result = await gateway.stopMember(childSessionId)
+            return result.ok && result.value
+          } catch {
+            return false
+          }
+        },
+        t,
+      }),
+    }), 'local-agent: session activity')
+  })
+  ctx.slots.inject('conversation.session.panel.activity.icon', () => ctx.slots.register({
+    name: 'conversation.session.panel.activity.icon', key: LOCAL_AGENT_ACTIVITY_ID,
+  }, LocalAgentActivityIcon))
   const compactMember = async (id: string): Promise<void> => {
     const result = await gateway.promptMember(id, '/compact', requestId())
     if (!result.ok) throw new Error(result.error.message)
