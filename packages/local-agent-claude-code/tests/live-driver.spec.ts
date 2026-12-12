@@ -26,7 +26,7 @@ import { mirrorSnapshot, snapshotExecution, SNAPSHOT_NOW, until } from './mirror
 import { appendTranscript, memberAgentCall, memberAgentResult, subagentSignal, twoCallTranscript, writeMeta } from './subagent-fixtures.ts'
 import { cliSubagentSessionId } from '@khorsheed/dsh-local-agent'
 import { CLAUDE_CODE_UNRECORDED } from '../src/index.ts'
-import { createSession, createSessionStoreFixture } from '../../../build/session-test.ts'
+import { createSession, provideSessionStoreFixture } from '../../../build/session-test.ts'
 
 
 /** One scripted turn: assistant events, the terminal result, or a hang. */
@@ -240,7 +240,7 @@ function mount(options: {
       return execHandle
     },
   })
-  ctx.provide('sessions', createSessionStoreFixture())
+  ctx.provide('sessions', provideSessionStoreFixture(ctx))
   ctx.provide('logger', { warn: () => {}, info: () => {} })
   const driver = new ClaudeLiveDriver(ctx, options.config ?? { permissionMode: 'skip' }, options.timeouts)
   return {
@@ -1562,7 +1562,7 @@ describe('claude live driver mirrors the member\'s own subagents', () => {
   function subagentMount(): Mount & { sessions: Map<string, Session> } {
     const m = mount({ config: { permissionMode: 'skip' }, timeouts: { initMs: 5_000, convergeMs: 50, channelRetryMs: 60_000, subagentTailMs: 0, subagentPollMs: 10 } })
     const sessions = new Map<string, Session>()
-    Object.assign(m.ctx.sessions, createSessionStoreFixture({
+    Object.assign(m.ctx.sessions, provideSessionStoreFixture(m.ctx, {
       get: id => sessions.get(String(id)),
       onCreate: session => { sessions.set(session.id, session) },
     }))

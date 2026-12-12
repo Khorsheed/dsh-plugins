@@ -2875,7 +2875,7 @@ export class LocalAgentRegistry {
         await this.reattachChildSession(childSessionId)
         childSession = sessions.get(SessionId(childSessionId))
       }
-      childSession ??= await createMemberSession(sessions, SessionId(childSessionId), { cwd, parentSession: parent.session.id, origin: 'subagent', delegationDepth: (parent.session.header.delegationDepth ?? 0) + 1 })
+      childSession ??= await createMemberSession(this.ctx, sessions, SessionId(childSessionId), { cwd, parentSession: parent.session.id, origin: 'subagent', delegationDepth: (parent.session.header.delegationDepth ?? 0) + 1 })
     }
     if (childSession.header.parentSession !== parent.session.id || childSession.header.cwd !== cwd) throw new Error('Prepared transcript identity does not match its parent')
     this.guardChildSession(childSession)
@@ -3895,7 +3895,7 @@ export class LocalAgentRegistry {
       const closers = sessionModule.interruptedTurnClosers(cold.events)
       if (closers.length > 0) await handle.append(closers)
       const data = sessionDataFromLog(
-        SessionId(childSessionId), structuredClone(handle.header), [...cold.events, ...closers], handle.inheritedEventCount, cold.eventState,
+        this.ctx, SessionId(childSessionId), structuredClone(handle.header), [...cold.events, ...closers], handle.inheritedEventCount, cold.eventState,
       )
       const session = sessions.prepare(data, { mode: 'restore' })
       await data.flush()

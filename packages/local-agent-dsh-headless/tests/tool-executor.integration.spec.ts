@@ -19,6 +19,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { createSession } from '../../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 
 
 class ReadRuntime extends PtcRuntime {
@@ -44,6 +45,7 @@ describe.each(['native', 'ptc'] as const)('%s tool registry composition', mode =
     const ctx = new Context()
     try {
       provideWorkingDirectoryFixture(ctx, dir)
+      await ctx.plugin(PersistedSessionDataService)
       await ctx.plugin(SessionProjectionRegistry).await()
       await ctx.plugin(SystemPrompt)
       await ctx.plugin(ToolRuntime)

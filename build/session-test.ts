@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import type { Context } from '@deepseek-ai/cordis'
+import { Context } from '@deepseek-ai/cordis'
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { buildSessionHeader, checkSessionLog, SessionId } from '@deepseek-ai/dsh-session'
 import type {
   Session,
@@ -16,6 +17,11 @@ import { ArraySessionData } from '@deepseek-ai/dsh-session-data'
 import type { SessionData } from '@deepseek-ai/dsh-session-data'
 import { Session as SessionClass } from '@deepseek-ai/dsh-session-store'
 
+function arrayData(log: ReturnType<typeof checkSessionLog>, ctx?: Context): ArraySessionData {
+  const service = ctx?.get('sessionData') ?? new MemorySessionDataService(ctx ?? new Context())
+  return new ArraySessionData(log, service)
+}
+
 /** Create an independent Session fixture through the current data-backed constructor. */
 export function createSession(
   id: SessionId,
@@ -24,7 +30,7 @@ export function createSession(
   inheritedEventCount?: SessionLogOffset,
   projections?: readonly SessionMessageProjection[],
 ): Session {
-  const data = new ArraySessionData(checkSessionLog(id, header, seed, inheritedEventCount, 'snapshot'))
+  const data = arrayData(checkSessionLog(id, header, seed, inheritedEventCount, 'snapshot'))
   return SessionClass.fromData(data, { mode: 'create', ...projections === undefined ? {} : { projections } })
 }
 
@@ -37,15 +43,17 @@ export function restoreSession(
   eventState: SessionSeedEventState,
   projections?: readonly SessionMessageProjection[],
 ): Session {
-  const data = new ArraySessionData(checkSessionLog(id, header, seed, inheritedEventCount, eventState))
+  const data = arrayData(checkSessionLog(id, header, seed, inheritedEventCount, eventState))
   return SessionClass.fromData(data, { mode: 'restore', ...projections === undefined ? {} : { projections } })
 }
 
-/** A provider-focused in-memory Store over current SessionData, without persistence or event dispatch. */
-export function createSessionStoreFixture(options: {
+export interface SessionStoreFixtureOptions {
   readonly get?: (id: SessionId) => Session | undefined
   readonly onCreate?: (session: Session) => void
-} | ((id: SessionId) => Session | undefined) = {}): SessionStore {
+}
+
+/** A provider-focused in-memory Store over current SessionData, without persistence or event dispatch. */
+export function createSessionStoreFixture(options: SessionStoreFixtureOptions | ((id: SessionId) => Session | undefined) = {}): SessionStore {
   const sessions = new Map<SessionId, Session>()
   const get = typeof options === 'function' ? options : options.get
   const onCreate = typeof options === 'function' ? undefined : options.onCreate
@@ -71,6 +79,15 @@ export function createSessionStoreFixture(options: {
   }
 }
 
+/** Mount the data service required by member Session creation, then return the in-memory Store. */
+export function provideSessionStoreFixture(
+  ctx: Context,
+  options: SessionStoreFixtureOptions | ((id: SessionId) => Session | undefined) = {},
+): SessionStore {
+  if (ctx.get('sessionData') === undefined) new MemorySessionDataService(ctx)
+  return createSessionStoreFixture(options)
+}
+
 export interface LiveSessionFixtureOptions {
   readonly meta?: SessionHeaderMeta
   readonly seed?: readonly SessionEvent[]
@@ -86,7 +103,7 @@ export async function mountSessionStore(ctx: Context): Promise<void> {
 }
 
 async function createArrayLiveSession(ctx: Context, id: SessionId, options: LiveSessionFixtureOptions) {
-  const data = new ArraySessionData(checkSessionLog(id, buildSessionHeader(id, options.meta), options.seed, options.inheritedEventCount, 'snapshot'))
+  const data = arrayData(checkSessionLog(id, buildSessionHeader(id, options.meta), options.seed, options.inheritedEventCount, 'snapshot'), ctx)
   const session = ctx.sessions.prepare(data, { mode: 'create' })
   await data.flush()
   const detach = ctx.sessions.enter(session)

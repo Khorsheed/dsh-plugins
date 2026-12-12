@@ -53,7 +53,7 @@ It only appears in "写作模式" (writing mode) sessions; not seeing it in othe
 
 ## Compatibility
 
-Needs DSH 0.2.2-rc.1 or later; verified on 0.2.3-alpha.4. Selection comments open only from the optional quote plugin's menu. The idea list stays anchored below the chapter's Ideas button and closes on outside click or Escape. Multiple open batches are independent; each archives only after its actual request is sent, a verified chapter write lands, and the turn ends normally.
+Needs DSH 0.2.2-rc.1 or later; verified on 0.3.0-alpha.1. Selection comments open only from the optional quote plugin's menu. The idea list stays anchored below the chapter's Ideas button and closes on outside click or Escape. Multiple open batches are independent; each archives only after its actual request is sent, a verified chapter write lands, and the turn ends normally.
 
 ## For developers
 

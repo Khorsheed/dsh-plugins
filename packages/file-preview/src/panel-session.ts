@@ -29,7 +29,9 @@ export async function panelSession(ctx: Context, sessionId: SessionId): Promise<
   const query = ctx.get('sessionQuery')
   if (query !== undefined) {
     using observation = await query.observeSession(sessionId, { projectionMode: 'none' })
-    const data = new ArraySessionData(checkSessionLog(sessionId, observation.header, observation.events, observation.inheritedEventCount, 'snapshot'))
+    const service = ctx.get('sessionData')
+    if (service === undefined) throw new Error('file-preview: cold session reads require the sessionData service')
+    const data = new ArraySessionData(checkSessionLog(sessionId, observation.header, observation.events, observation.inheritedEventCount, 'snapshot'), service)
     return SessionClass.fromData(data, { mode: 'create' })
   }
   const resolved = await ctx.get('typert')?.lookups.get('session')?.resolve(sessionId) as SessionInterface | undefined

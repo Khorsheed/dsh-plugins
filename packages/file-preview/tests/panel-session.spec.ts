@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { Session } from '@deepseek-ai/dsh-session-store'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { panelSession } from '../src/panel-session.ts'
@@ -24,6 +25,7 @@ describe('panelSession', () => {
     const cold = createSession(SessionId('child-cold'))
     const resolve = vi.fn(async () => { throw new Error('session "child-cold" is owned by subagent routing') })
     const { ctx } = host(resolve)
+    new MemorySessionDataService(ctx)
     let disposed = false
     ctx.provide('sessionQuery' as never, {
       observeSession: vi.fn(async (id: string, options: unknown) => ({

@@ -13,7 +13,7 @@ import { fakeSessionPersistence } from './fake-persistence.ts'
 import { expectValidReleasedLog } from './expect-valid-log.ts'
 import { MIRROR_INTERRUPTED_TOOL_RESULT } from '@khorsheed/dsh-local-agent'
 import { appendCodexTranscriptLine, CodexStreamParser, parseCodexJsonStream, CodexCliProvider, startCodexCliRun } from '../src/codex-cli-provider.ts'
-import { createSession, createSessionStoreFixture } from '../../../build/session-test.ts'
+import { createSession, provideSessionStoreFixture } from '../../../build/session-test.ts'
 
 
 /** The NDJSON event stream a real `codex exec --json` emits for one run. */
@@ -657,7 +657,7 @@ describe('codex-cli-provider child session record', () => {
       session: Session
     }
     const created: CreatedRecord[] = []
-    ctx.provide('sessions', createSessionStoreFixture({
+    ctx.provide('sessions', provideSessionStoreFixture(ctx, {
       onCreate: session => { created.push({ id: session.id, header: session.header, session }) },
     }))
     ctx.provide('localAgent', {
@@ -785,7 +785,7 @@ describe('codex-cli-provider resume round', () => {
 
   it('fails loud when the resume target child session is not live', async () => {
     const ctx = new Context()
-    ctx.provide('sessions', createSessionStoreFixture())
+    ctx.provide('sessions', provideSessionStoreFixture(ctx))
     ctx.provide('localAgent', {
       homeDir: () => '/tmp/codex-home',
       takeDelegationIntent: () => ({
@@ -1248,7 +1248,7 @@ describe('codex-cli-provider observed model and cwd', () => {
     liveChild.append('subagent/descriptor', { version: 2, mode: 'one-shot', provider: 'codex-local', label: '任务' })
     liveChild.append('turn/start', { turn: 1 })
     liveChild.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
-    ctx.provide('sessions', createSessionStoreFixture(id => id === SessionId('child-1') ? liveChild : undefined))
+    ctx.provide('sessions', provideSessionStoreFixture(ctx, id => id === SessionId('child-1') ? liveChild : undefined))
     ctx.provide('localAgent', {
       homeDir: () => homeDir,
       get: () => ({ displayName: 'Codex' }),

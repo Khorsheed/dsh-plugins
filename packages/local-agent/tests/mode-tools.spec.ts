@@ -16,6 +16,7 @@ import { mkdtempSync, readFileSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { harnessSkillsDir, installModeSkills } from '../src/mode-skills.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 
 const ORIGIN = Symbol.for('dsh.tool.origin')
 const tagged = (name: string, owner: string, channel = 'plugin') => ({ name, [ORIGIN]: { channel, owner } })
@@ -98,6 +99,7 @@ describe('PresetToolHost', () => {
     const session = { id: 'child-codex', header: { agentPreset: 'dsh-gamedev' }, snapshotEvents: () => [] }
     ctx.provide('sessions' as never, { get: (id: string) => id === session.id ? session : undefined } as never)
     try {
+      await ctx.plugin(PersistedSessionDataService)
       await ctx.plugin(SessionProjectionRegistry)
       await ctx.plugin(SystemPrompt)
       await ctx.plugin(ToolRuntime)

@@ -19,6 +19,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { diffsFromResultMeta, foldFilePreview, foldFilePreviewByTurn, lineCount } from '@khorsheed/dsh-file-preview/src/fold.ts'
 import { createSession } from '../../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 
 
 class WriteEditRuntime extends PtcRuntime {
@@ -46,6 +47,7 @@ describe('official PTC dispatch integration', () => {
     const ctx = new Context()
     try {
       provideWorkingDirectoryFixture(ctx, dir)
+      await ctx.plugin(PersistedSessionDataService)
       await ctx.plugin(SessionProjectionRegistry).await()
       await ctx.plugin(SystemPrompt)
       await ctx.plugin(ToolRuntime)

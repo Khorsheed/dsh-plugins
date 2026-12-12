@@ -14,6 +14,7 @@ import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import { catalogMcpProfile } from './mcp-composition-fixture.ts'
 import { officialCredentialRef } from '../src/mcp-official.ts'
 import type { PersistedMcpState } from '../src/mcpStore.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 
 const contexts: Context[] = []
 afterEach(async () => {
@@ -23,6 +24,7 @@ afterEach(async () => {
 async function registry(): Promise<Context> {
   const ctx = new Context()
   contexts.push(ctx)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(SessionProjectionRegistry).await()
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)

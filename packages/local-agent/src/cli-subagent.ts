@@ -239,7 +239,7 @@ async function openNow(ctx: Context, member: Session, identity: CliSubagentIdent
   const label = cliSubagentLabel(identity)
   const cwd = sessionWorkingDirectory(ctx, member)
   if (session === undefined) {
-    session = await createMemberSession(sessions, id, {
+    session = await createMemberSession(ctx, sessions, id, {
       ...cwd === undefined ? {} : { cwd },
       parentSession: member.id,
       origin: 'subagent',

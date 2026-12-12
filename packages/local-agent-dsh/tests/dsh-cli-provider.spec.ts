@@ -17,7 +17,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { DshCliProvider, dshLaunchArgv, startDshCliRun } from '../src/dsh-cli-provider.ts'
 import { DSH_INTERRUPTED_TOOL_RESULT } from '../src/session-mirror.ts'
 import { expectValidReleasedLog } from './expect-valid-log.ts'
-import { createSession, createSessionStoreFixture } from '../../../build/session-test.ts'
+import { createSession, provideSessionStoreFixture } from '../../../build/session-test.ts'
 
 
 /** A stub child that prints the final answer, then exits 0. */
@@ -100,7 +100,7 @@ function mount(options: {
   ctx.provide('credentials', {
     resolve: async () => (options.key === undefined ? undefined : { value: options.key, source: 'env' }),
   })
-  ctx.provide('sessions', createSessionStoreFixture(() => options.liveChild))
+  ctx.provide('sessions', provideSessionStoreFixture(ctx, () => options.liveChild))
   ctx.provide('logger', { warn: () => {}, info: () => {} })
   return { ctx, homeDir, capture, records, locks, reports }
 }

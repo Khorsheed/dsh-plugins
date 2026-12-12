@@ -46,7 +46,7 @@
 
 ## Compatibility
 
-需要 DSH 0.2.3-alpha.4 或更新版本，已在 0.2.3-alpha.4 上验证；缺少某些宿主能力时怎样降级，见[参考文档](https://github.com/Khorsheed/dsh-plugins/blob/main/packages/eval/docs/reference.md#兼容性降级与缺席项)。
+需要 DSH 0.2.3-alpha.4 或更新版本，已在 0.3.0-alpha.1 上验证；缺少某些宿主能力时怎样降级，见[参考文档](https://github.com/Khorsheed/dsh-plugins/blob/main/packages/eval/docs/reference.md#兼容性降级与缺席项)。
 
 ## 给开发者
 

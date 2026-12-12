@@ -21,7 +21,7 @@ import { DshCliProvider } from '../src/dsh-cli-provider.ts'
 import { DshLiveDriver } from '../src/live-driver.ts'
 import { DSH_INTERRUPTED_TOOL_RESULT } from '../src/session-mirror.ts'
 import { expectValidReleasedLog } from './expect-valid-log.ts'
-import { createSession, createSessionStoreFixture } from '../../../build/session-test.ts'
+import { createSession, provideSessionStoreFixture } from '../../../build/session-test.ts'
 
 
 /** One scripted turn: the events to push and the closing idle reason. */
@@ -304,7 +304,7 @@ function mount(options: {
   // strictPersistence: any session reads as live, like the production
   // wiring — the mirror must persist through the core sync, never the
   // one-shot handle flow below.
-  ctx.provide('sessions', createSessionStoreFixture(options.strictPersistence === true ? () => ({}) as Session : undefined))
+  ctx.provide('sessions', provideSessionStoreFixture(ctx, options.strictPersistence === true ? () => ({}) as Session : undefined))
   if (options.strictPersistence === true) {
     // The production coordinator's contiguous-seq contract: a redundant
     // full-list append always fails. With the child live, the mirror must

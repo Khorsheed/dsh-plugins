@@ -12,7 +12,7 @@ import type { SubprocessHandle, SubprocessSpawnSpec } from '@deepseek-ai/dsh-sub
 import type { SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
 import { describe, expect, it, vi } from 'vitest'
 import { ClaudeCliProvider } from '../src/claude-cli-provider.ts'
-import { createSession, createSessionStoreFixture } from '../../../build/session-test.ts'
+import { createSession, provideSessionStoreFixture } from '../../../build/session-test.ts'
 
 
 /** A stub child that emits a minimal stream-json run and exits 0. */
@@ -64,7 +64,7 @@ function mount(intent: unknown): { provider: ClaudeCliProvider; specs: Subproces
   const liveChild = createSession(SessionId(CHILD))
   liveChild.append('turn/start', { turn: 1 })
   liveChild.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
-  ctx.provide('sessions', createSessionStoreFixture(id => id === SessionId(CHILD) ? liveChild : undefined))
+  ctx.provide('sessions', provideSessionStoreFixture(ctx, id => id === SessionId(CHILD) ? liveChild : undefined))
   ctx.provide('localAgent', {
     homeDir: () => HOME,
     get: () => ({ displayName: 'Claude Code' }),

@@ -74,7 +74,7 @@
     ],
     "compat": {
       "minHost": "0.2.3-alpha.3",
-      "verifiedHost": "0.2.3-alpha.3",
+      "verifiedHost": "0.3.0-alpha.1",
       "notes": "React 19 and this member set require host 0.2.3-alpha.3. Pure composition: the bundle mounts the member's canonical row plus the dsh-learning preset row and registers nothing of its own, so the floor is the member's own (0.1.7-rc.1 — library; the preset row's floor is the same line). Individual member behaviors are documented in the member's own dsh.compat."
     }
   }

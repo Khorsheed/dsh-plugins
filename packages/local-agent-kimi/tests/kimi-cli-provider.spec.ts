@@ -9,7 +9,7 @@ import type { SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
 import { describe, expect, it, vi } from 'vitest'
 import { KimiCliProvider, startKimiCliRun } from '../src/kimi-cli-provider.ts'
 import { fakeSessionPersistence } from './fake-persistence.ts'
-import { createSession, createSessionStoreFixture } from '../../../build/session-test.ts'
+import { createSession, provideSessionStoreFixture } from '../../../build/session-test.ts'
 
 
 /** A stub child that prints the reply and its resume hint, then exits 0. */
@@ -339,7 +339,7 @@ describe('kimi-cli-provider child session record', () => {
       session: Session
     }
     const created: CreatedRecord[] = []
-    ctx.provide('sessions', createSessionStoreFixture({
+    ctx.provide('sessions', provideSessionStoreFixture(ctx, {
       onCreate: session => { created.push({ id: session.id, header: session.header, session }) },
     }))
     ctx.provide('localAgent', {
@@ -915,7 +915,7 @@ describe('kimi-cli-provider observed model and cwd', () => {
     liveChild.append('subagent/descriptor', { version: 2, mode: 'one-shot', provider: 'kimi-cli', label: '任务' })
     liveChild.append('turn/start', { turn: 1 })
     liveChild.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
-    ctx.provide('sessions', createSessionStoreFixture(id => id === SessionId('child-1') ? liveChild : undefined))
+    ctx.provide('sessions', provideSessionStoreFixture(ctx, id => id === SessionId('child-1') ? liveChild : undefined))
     ctx.provide('localAgent', {
       homeDir: () => options.homeDir,
       get: () => ({ displayName: 'kimi' }),

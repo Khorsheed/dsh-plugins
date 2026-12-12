@@ -25,6 +25,7 @@ import * as localAgentCore from '@khorsheed/dsh-local-agent'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as localAgentDsh from '../src/index.ts'
 import { createSession } from '../../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 
 
 const disposers: Array<() => Promise<void>> = []
@@ -53,6 +54,7 @@ async function boot(rowConfig: Record<string, unknown>): Promise<{
   ctx.provide('workingDirectory', {
     ensure: async () => { throw new Error('no working directory') },
   } as never)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(SubagentRuntime)

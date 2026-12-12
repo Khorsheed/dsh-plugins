@@ -15,6 +15,7 @@ import { McpManagerBridge } from '../src/mcp-manager-bridge.ts'
 import { officialPublicToolName } from '../src/mcp-official.ts'
 import { desiredMcpTools, reconcileRegisteredMcpTools } from '../src/mcpTools.ts'
 import type { ToolSchemaLike } from '../src/tool-face.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 
 interface ProfileFixture {
   profile: { home: string; patchPath: string }
@@ -29,6 +30,7 @@ afterEach(async () => {
 async function registry(): Promise<Context> {
   const ctx = new Context()
   contexts.push(ctx)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(SessionProjectionRegistry).await()
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)

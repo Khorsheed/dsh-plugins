@@ -7,6 +7,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { SubagentResult } from '@deepseek-ai/dsh-subagent'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { createSession } from '../../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 
 
 const contexts: Context[] = []
@@ -18,6 +19,7 @@ async function boot() {
   const ctx = new Context()
   contexts.push(ctx)
   ctx.provide('workingDirectory', { ensure: async () => '/home/user/work' } as never)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(SubagentRuntime)

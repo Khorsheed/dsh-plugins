@@ -59,7 +59,7 @@
     },
     "compat": {
       "minHost": "0.2.0-rc.1",
-      "verifiedHost": "0.2.3-alpha.4",
+      "verifiedHost": "0.3.0-alpha.1",
       "notes": "React 18 and React 19 are supported; the floor is 0.2.0-rc.1. A source-plane handwriting kernel, not a plugin. Consumers inline it into their own client bundles; it registers no slot, service, locale or row. Web Pointer Events provide Apple Pencil pressure; touch contacts are not painted as strokes. Image bytes and persistence belong to consumers. Physical-pencil latency and palm rejection still require device acceptance."
     }
   }

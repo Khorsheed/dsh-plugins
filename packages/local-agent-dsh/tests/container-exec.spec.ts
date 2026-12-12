@@ -16,7 +16,7 @@ import type { SubprocessHandle } from '@deepseek-ai/dsh-subprocess'
 import type { LocalAgentDelegationIntent } from '@khorsheed/dsh-local-agent'
 import { describe, expect, it, vi } from 'vitest'
 import { CONTAINER_NODE_OPTIONS, DshCliProvider } from '../src/dsh-cli-provider.ts'
-import { createSession, createSessionStoreFixture } from '../../../build/session-test.ts'
+import { createSession, provideSessionStoreFixture } from '../../../build/session-test.ts'
 
 
 /** A stub child that prints the final answer, then exits 0. */
@@ -92,7 +92,7 @@ function mount(intent: LocalAgentDelegationIntent | undefined): {
     },
   })
   ctx.provide('credentials', { resolve: async () => ({ value: 'sk-test', source: 'env' }) })
-  ctx.provide('sessions', createSessionStoreFixture(id => id === CHILD ? liveChild : undefined))
+  ctx.provide('sessions', provideSessionStoreFixture(ctx, id => id === CHILD ? liveChild : undefined))
   ctx.provide('logger', { warn: () => {}, info: () => {} })
   // `cliLaunch` is the existing knob for naming the CLI entry: on the host it
   // replicates this process, in a unit it is the image's own `dsh`.

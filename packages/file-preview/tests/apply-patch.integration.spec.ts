@@ -21,6 +21,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { foldFilePreview, foldFilePreviewByTurn } from '@khorsheed/dsh-file-preview/src/fold.ts'
 import { createSession } from '../../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 
 
 const parser = Object.assign(parsePatch, { applyHunks })
@@ -66,6 +67,7 @@ describe.each(['native', 'ptc'] as const)('%s apply_patch integration', mode => 
     const ctx = new Context()
     try {
       provideWorkingDirectoryFixture(ctx, dir)
+      await ctx.plugin(PersistedSessionDataService)
       await ctx.plugin(SessionProjectionRegistry).await()
       await ctx.plugin(SystemPrompt)
       await ctx.plugin(ToolRuntime)

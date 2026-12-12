@@ -19,6 +19,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { SandboxPolicyService } from '@deepseek-ai/dsh-sandbox-policy'
 import type { Session } from '@deepseek-ai/dsh-session'
 import { SessionProjectionRegistry } from '@deepseek-ai/dsh-session-projection'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import { describe, expect, it } from 'vitest'
 import { NovelDisposedError, NovelService } from '../src/store.ts'
 import { FakeCanvas, provideCanvas } from './fake-canvas.ts'
@@ -166,6 +167,7 @@ describe('the session-less write fence (the hand-mirrored policy home)', () => {
 describe('the session-less write fence against the real harness policy chain', () => {
   function realChainBench(mode: 'workspace-write' | 'read-only') {
     const ctx = new Context()
+    new PersistedSessionDataService(ctx)
     new SessionProjectionRegistry(ctx)
     new SandboxPolicyService(ctx, { mode, workspaceRoot: '/host-cwd' })
     const fs = new FakeFs()

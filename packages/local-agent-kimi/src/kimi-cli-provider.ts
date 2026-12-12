@@ -308,7 +308,7 @@ export class KimiCliProvider implements SubagentProvider {
       if (sessions === undefined) {
         throw new Error('the sessions service is not mounted')
       }
-      childSession = sessions.get(runId) ?? await createMemberSession(sessions, runId, {
+      childSession = sessions.get(runId) ?? await createMemberSession(this.ctx, sessions, runId, {
         cwd,
         parentSession: request.parent.session.id,
         origin: 'subagent',

@@ -44,7 +44,7 @@ The room comes with 开发套件 (the dev suite); for editing or making games, �
 
 ## Compatibility
 
-Requires DSH 0.2.3-alpha.4 or later; verified through 0.2.3-alpha.4 Voice input needs DSH 0.2.2-rc.2 or later with an enabled speech provider; without it the composer shows no microphone and everything else is unchanged.
+Requires DSH 0.2.3-alpha.4 or later; verified through 0.3.0-alpha.1 Voice input needs DSH 0.2.2-rc.2 or later with an enabled speech provider; without it the composer shows no microphone and everything else is unchanged.
 
 ## For developers
 

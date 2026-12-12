@@ -10,7 +10,7 @@ import { fakeSessionPersistence } from './fake-persistence.ts'
 import { expectValidReleasedLog } from './expect-valid-log.ts'
 import { MIRROR_INTERRUPTED_TOOL_RESULT } from '@khorsheed/dsh-local-agent'
 import { appendClaudeTranscriptGroup, claudeVersionFromInit, parseClaudeStreamJson, startClaudeCliRun, ClaudeCliProvider, ClaudeStreamParser, REDACTED_THINKING_TEXT } from '../src/claude-cli-provider.ts'
-import { createSession, createSessionStoreFixture } from '../../../build/session-test.ts'
+import { createSession, provideSessionStoreFixture } from '../../../build/session-test.ts'
 
 
 /** The stream a real `claude -p --verbose --output-format stream-json` emits. */
@@ -892,7 +892,7 @@ describe('claude-cli-provider child session record', () => {
   it('appends the parent-side subagent/catalog row where the child descriptor lands', async () => {
     const ctx = new Context()
     const created: Session[] = []
-    ctx.provide('sessions', createSessionStoreFixture({ onCreate: session => { created.push(session) } }))
+    ctx.provide('sessions', provideSessionStoreFixture(ctx, { onCreate: session => { created.push(session) } }))
     ctx.provide('localAgent', {
       homeDir: () => '/tmp/claude-home',
       get: () => ({ displayName: 'Claude Code' }),
@@ -1295,7 +1295,7 @@ describe('claude-cli-provider observed model and cwd', () => {
     liveChild.append('subagent/descriptor', { version: 2, mode: 'one-shot', provider: 'claude-local', label: '任务' })
     liveChild.append('turn/start', { turn: 1 })
     liveChild.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
-    ctx.provide('sessions', createSessionStoreFixture(id => id === SessionId('child-1') ? liveChild : undefined))
+    ctx.provide('sessions', provideSessionStoreFixture(ctx, id => id === SessionId('child-1') ? liveChild : undefined))
     ctx.provide('localAgent', {
       homeDir: () => '/tmp/claude-home',
       get: () => ({ displayName: 'Claude Code' }),

@@ -23,11 +23,11 @@ describe('official whole-log statistics', () => {
   it('reads the native projections and never applies them to a filtered scope', async () => {
     const ctx = new Context()
     contexts.push(ctx)
+    await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SessionStats)
     await ctx.plugin(TokenMeter)
     await mountSessionStore(ctx)
-    await ctx.plugin(PersistedSessionDataService)
     const session = (await createLiveSession(ctx, SessionId('official-stats')))
     session.append('turn/start', { turn: 1 })
     session.append('step/start', { turn: 1, step: 1 })

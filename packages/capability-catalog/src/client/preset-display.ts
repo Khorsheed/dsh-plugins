@@ -1,7 +1,7 @@
 /**
  * Built-in preset display names, localized through the host's own copy keys.
  *
- * The four shipped presets (standard/ptc/minimal/cordis) publish NO name of
+ * The five shipped presets (standard/chat/ptc/minimal/cordis) publish NO name of
  * their own — surfaces are expected to resolve their copy through
  * `presetDisplayText` from `@deepseek-ai/dsh-agent-preset-registry/display`,
  * the pure fold the host ships exactly so browser bundles inline it. Rendering

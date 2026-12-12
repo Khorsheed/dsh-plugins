@@ -18,6 +18,7 @@ import type { SubagentToolConfig } from '../src/tool-factory.ts'
 import { mountSubagentDelegationTool } from '../src/tool-factory.ts'
 import { mountScriptedProvider } from './scripted-provider.ts'
 import { createSession } from '../../../build/session-test.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 
 
 const testToolSignal = new AbortController().signal
@@ -70,6 +71,7 @@ async function setup(
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(NativeToolExecutor)
   ctx.provide('workingDirectory', { ensure: async () => '/tmp' } as never)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry).await()
   await ctx.plugin(SubagentRuntime).await()
@@ -348,6 +350,7 @@ describe('dsh-local-agent tool-factory', () => {
     await ctx.plugin(NativeToolExecutor)
     // Host 0.2.1: the runtime's static inject requires workingDirectory.
     ctx.provide('workingDirectory', { ensure: async () => '/tmp' } as never)
+    await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SubagentRuntime).await()
     const registry = new LocalAgentRegistry(ctx, mkdtempSync(join(tmpdir(), 'tool-factory-homes-')), 10_000)
@@ -369,6 +372,7 @@ describe('dsh-local-agent tool-factory', () => {
     await ctx.plugin(NativeToolExecutor)
     // Host 0.2.1: the runtime's static inject requires workingDirectory.
     ctx.provide('workingDirectory', { ensure: async () => '/tmp' } as never)
+    await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry).await()
     await ctx.plugin(SubagentRuntime).await()

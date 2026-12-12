@@ -49,7 +49,7 @@
     "compat": {
       "minHost": "0.2.3-alpha.4",
       "notes": "DeepSeek account delegation and the tool-registry runtime require host 0.2.3-alpha.4; earlier hosts must use the previous release. Delegated sessions explicitly retain DeepSeek Search API and local HTTP fetch rather than following the 0.2.2-rc.5 model-routed search default, keeping custom gateway routing and evaluation behavior steady; Messages search needs separate configuration and acceptance. The additive turn/steer request accepts only the current turn; a stale turn returns accepted false so the caller can queue instead.",
-      "verifiedHost": "0.2.3-alpha.4"
+      "verifiedHost": "0.3.0-alpha.1"
     }
   },
   "files": [
@@ -58,7 +58,7 @@
   ],
   "license": "MIT",
   "engines": {
-    "dsh": ">=0.2.3-alpha.4 <0.3.0-0"
+    "dsh": ">=0.2.3-alpha.4 <0.4.0-0"
   },
   "dependencies": {
     "@deepseek-ai/dsh-cmdline": "^0.1.0-rc.8 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1",
@@ -69,12 +69,12 @@
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.1",
     "@deepseek-ai/cordis-plugin-loader": "^1.0.2",
-    "@deepseek-ai/dsh-agent": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1",
-    "@deepseek-ai/dsh-agent-default-model": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1",
-    "@deepseek-ai/dsh-deepseek-account": "^0.2.2-rc.2 || ^0.2.3-alpha.1",
-    "@deepseek-ai/dsh-llm": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1",
-    "@deepseek-ai/dsh-mcp-client": "^0.1.0-rc.8 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1",
-    "@deepseek-ai/dsh-session": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1"
+    "@deepseek-ai/dsh-agent": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1",
+    "@deepseek-ai/dsh-agent-default-model": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1",
+    "@deepseek-ai/dsh-deepseek-account": "^0.2.2-rc.2 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1",
+    "@deepseek-ai/dsh-llm": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1",
+    "@deepseek-ai/dsh-mcp-client": "^0.1.0-rc.8 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1",
+    "@deepseek-ai/dsh-session": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/dsh-deepseek-account": {

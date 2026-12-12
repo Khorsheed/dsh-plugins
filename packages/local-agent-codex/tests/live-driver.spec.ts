@@ -22,7 +22,7 @@ import { CodexLiveDriver, codexAppServerItemToLine } from '../src/live-driver.ts
 import { expectValidReleasedLog } from './expect-valid-log.ts'
 import { mirrorSnapshot, snapshotExecution, SNAPSHOT_NOW, until } from './mirror-snapshot.ts'
 import { CODEX_UNRECORDED } from '../src/index.ts'
-import { createSession, createSessionStoreFixture } from '../../../build/session-test.ts'
+import { createSession, provideSessionStoreFixture } from '../../../build/session-test.ts'
 
 
 /** One scripted turn: items to complete, optional deltas, terminal status. */
@@ -298,7 +298,7 @@ function mount(options: {
       return execHandle
     },
   })
-  ctx.provide('sessions', createSessionStoreFixture())
+  ctx.provide('sessions', provideSessionStoreFixture(ctx))
   ctx.provide('logger', { warn: () => {}, info: () => {} })
   const driver = new CodexLiveDriver(ctx, options.config ?? { sandbox: 'workspace-write' }, options.timeouts)
   return {

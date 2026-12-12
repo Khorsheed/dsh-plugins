@@ -1,5 +1,5 @@
 /**
- * Built-in preset display names: the four shipped presets publish no name, so
+ * Built-in preset display names: the five shipped presets publish no name, so
  * their copy must resolve through the host's locale keys — never the raw id —
  * while a user-authored preset keeps the name it published. Pins the fold's
  * three branches against both dictionaries.
@@ -14,6 +14,8 @@ const tEn = (key: keyof typeof en): string => en[key]
 describe('presetName', () => {
   it('localizes a shipped preset that publishes no name', () => {
     expect(presetName({ id: 'standard' }, tZh)).toBe('标准模式')
+    expect(presetName({ id: 'chat' }, tZh)).toBe('聊天模式')
+    expect(presetName({ id: 'chat' }, tEn)).toBe('Chat mode')
     expect(presetName({ id: 'cordis' }, tEn)).toBe('Creator mode')
   })
 
