@@ -654,9 +654,13 @@ export interface LocalAgentBackgroundTasksRequest {
   readonly selfExecutionOf: (taskId: string) => Promise<string | undefined>
 }
 
-/** A member's context occupancy, as the `memberContext` Remote answers it. */
+/** A member's durable display metadata, context occupancy, and live state. */
 export interface LocalAgentMemberContext {
   provider: string
+  /** Latest durable member label, when the child supplied one. */
+  label?: string
+  /** Latest admitted caller, when the member log records it. */
+  caller?: LocalAgentExecutionCaller
   /** The owning harness (`kimi`, `codex`, …) and its display name, when one claims the provider. */
   harness?: string
   harnessDisplayName?: string

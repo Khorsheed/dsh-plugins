@@ -60,6 +60,8 @@ function tokenTotal(summary: SessionListState['byId'][SessionId] | undefined): n
     : usage.uncachedInputTokens + usage.outputTokens + usage.cacheReadTokens + usage.cacheWriteTokens
 }
 
+type LocalAgentActivityItem = SessionPanelActivityItem & { readonly mergePriority?: number }
+
 export interface LocalAgentActivityActions {
   readonly readContext: (childId: string) => LocalAgentMemberContext | null | undefined
   readonly openHandler: (childId: SessionId, parentId: SessionId) => () => void
@@ -71,7 +73,7 @@ export function localAgentActivityItems(
   list: SessionListState,
   rootId: SessionId,
   actions: LocalAgentActivityActions,
-): SessionPanelActivityItem[] {
+): LocalAgentActivityItem[] {
   return externalEntries(list, rootId).flatMap(({ entry, parentId }) => {
     const summary = list.byId[entry.id]
     const context = actions.readContext(entry.id)
@@ -79,7 +81,7 @@ export function localAgentActivityItems(
     const running = context?.state === 'running' || context?.state === 'compacting'
     const timing = summary?.projectionValues?.subagentTiming
     const completed = !running && timing?.lastTurnCompleted === true
-    const text = entry.label || entry.name || summary?.title || entry.id
+    const text = context?.label || entry.label || entry.name || summary?.title || context?.harnessDisplayName || entry.id
     const tokens = tokenTotal(summary)
     const durationMs = running || timing === undefined ? undefined
       : timing.active === undefined ? timing.settledMs
@@ -87,9 +89,11 @@ export function localAgentActivityItems(
     const description = [
       ...entry.name === undefined || entry.name === text ? [] : [entry.name],
       ...context?.harnessDisplayName === undefined ? [] : [context.harnessDisplayName],
+      ...context?.caller === 'room' ? [actions.t('activity.source.room')] : [],
     ]
     return {
       id: entry.id,
+      mergePriority: 10,
       status: running ? 'running' : completed ? 'done' : 'inactive',
       text,
       time: running ? timing?.active?.since

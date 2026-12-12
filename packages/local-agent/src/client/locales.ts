@@ -168,7 +168,8 @@ export const zh = {
   'member.background.confirm': '会让 {count} 项后台工作失去联系，继续吗？',
   'member.background.go': '继续',
   'member.background.cancel': '取消',
-  'activity.title': '本机 Agent 运行',
+  'activity.title': 'Agent',
+  'activity.source.room': 'Room',
   'activity.inactive': '空闲',
 } as const
 
@@ -337,8 +338,9 @@ export const en: Record<LocalAgentKey, string> = {
   'member.background.confirm': 'This will lose contact with {count} background job(s). Continue?',
   'member.background.go': 'Continue',
   'member.background.cancel': 'Cancel',
-  'activity.title': 'Local Agent runs',
-  'activity.inactive': 'Inactive',
+  'activity.title': 'Agent',
+  'activity.source.room': 'Room',
+  'activity.inactive': 'Idle',
 }
 
 /** Key domain of the `local-agent` namespace (zh is the source of truth). */

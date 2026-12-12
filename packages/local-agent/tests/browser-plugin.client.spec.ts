@@ -132,6 +132,7 @@ describe('ui-local-agent browser half', () => {
   it('registers the external-run activity when the official panel exists and releases it with the fiber', async () => {
     const { ctx, fiber, activities, disposeActivity } = await bench({ activities: true })
     expect(activities.map(activity => activity.id)).toEqual(['local-agent-runs'])
+    expect(activities[0]).toMatchObject({ group: { id: 'subagents', order: 200 } })
     expect(ctx.slots.entries('conversation.session.panel.activity.icon').map(entry => entry.options.key)).toContain('local-agent-runs')
     const observed = activities[0]!.observe('root' as never)
     expect(observed.getSnapshot()).toEqual([])

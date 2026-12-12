@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { memberContextOf } from '../src/index.ts'
+import { memberActivityOf, memberContextOf } from '../src/index.ts'
 
 const event = (type: string, data: unknown, seq: number) => ({ type, data, seq }) as never
+
+describe('memberActivityOf', () => {
+  it('uses the latest durable descriptor and caller without inventing a workspace label', () => {
+    expect(memberActivityOf([
+      event('subagent/descriptor', { label: 'Reviewer' }, 1),
+      event('local-agent/execution', { phase: 'start', executionId: 'one', caller: 'room' }, 2),
+      event('subagent/descriptor', { label: 'Release reviewer' }, 3),
+      event('local-agent/execution', { phase: 'end', executionId: 'one', outcome: 'done' }, 4),
+    ])).toEqual({ label: 'Release reviewer', caller: 'room' })
+    expect(memberActivityOf([])).toEqual({})
+  })
+})
 
 describe('memberContextOf', () => {
   it('reads the latest occupancy; a later completed compaction replaces it with its after-count', () => {

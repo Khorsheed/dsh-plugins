@@ -235,6 +235,14 @@
 - **退役条件**：公开、可独立加载的帧接口发布，并由多帧日志、旧文件名和断裂尾部测试证明后，删除本地帧扫描，只保留官方调用。
 - **状态**：绕行中（@khorsheed/dsh-local-agent-dsh）；上游未修改。
 
+### S27. 会话活动注册表不能按 Agent 与任务归并不同来源
+
+- **需求**：Local Agent 的外部成员身份、Room 的执行记录、原生子代理与后台作业需要按“执行者／工作”归并，同一外部成员的静态目录与实时状态只能出现一次；各来源仍拥有自己的停止、跳转、展开内容和释放生命周期。
+- **现状绕行**：alpha.1 的 `sessionPanelActivities` 让每个插件独立注册分栏，Local Agent 与 Room 只能分别展示，Room 复用本机 CLI 的成员因此被重复计数。公开接口不能替换或合并原生分栏，社区集中聚合又会重复事实所有权。
+- **建议的官方改动**：为 `SessionPanelActivity` 增加可选 `group`，为条目增加 `mergePriority` 与 `sourceActivityId`。组内按条目 ID 去重，保留来源 Slot 与观察生命周期，Agent 与任务使用不同实体空间。提案：`docs/upstream-proposals/2026-12-13-session-activity-groups.md`。
+- **退役条件**：官方发布等价的归并接口，且原生子代理、外部成员、Room、后台作业与共享任务的浏览器验收证明不重复、不丢失操作和释放生命周期后，删除原始分栏回退。
+- **状态**：待实施（独立上游原型已通过聚焦测试与构建；官方 alpha.1 未包含，未修改跟踪的宿主检出）。
+
 - 2026-12-06 全量核对（`0.2.3-alpha.3 → 0.2.3-alpha.4`，区间 737 个非合并提交）：S8/S10/S12/S13/S14/S15/S17/S19/S20/S21/S22/S23/S25/S26 的退役条件均未满足，S5/S7 也未变化。S2 新增的官方 `workspace-changes` 可补足 live Git 工作树内的 shell 改动，但快照外与非 Git 路径不覆盖，摘要与 diff 又只随 live Session 保存，故持久 bash 写入采集与冷历史回读保留，file-preview 可接入官方实时数据而非整包退役。S12 的 `foldSurface` 虽迁至 `dsh-session-store`，投影计划仍不加入 surface，恢复角色绕行保留。新能力可独立接入：聊天选区交互（`uiConversation.interactions`）、用户消息动作槽、会话活动来源、普通会话自动续跑、IM 与运行时机器人、工具远程执行环境、Office/文档、SessionData/SessionQuery。聊天选区只关闭通用选区提案的会话区部分，文档预览与来源锚点仍未开放；`sessionActivities` 不是会话列表 running 租约，直接 `api-session/status` 的贡献仍需保留。四类去向与退役边界见 [alpha.4 能力盘点](../.agents/notes/proposed/architecture/2026-12-06-host-023-alpha4-capability-review.md)。
 
 - 2026-12-12 全量核对（`0.2.3-alpha.4 → 0.3.0-alpha.1`，区间 561 个非合并提交）：S8/S10/S12/S13/S14/S15/S17/S19/S20/S21/S22/S23/S25/S26 的退役条件均未满足，S5/S7 也未变化。S12 的投影仍不加入 surface 节点；S14 可由 `sessionPanelActivities` 展示 attention，但宿主 `AgentStatus` 仍是二元；S26 的 JSONL 包根仍不导出独立 Zstandard 运行时，S25 仍无公开 `./session`。新解锁：mobile 可改用一次性 QR、配对审批、Device Hub 逐设备撤销与在线状态，保留移动布局、iOS 壳和隧道；lab/eval 可在改名后的 `exec-host`、托管 Node/ripgrep、沙箱与文件复制上启动远程实验；local-agent-dsh 可用 `sdk-preset` 做一次性/续接 parity，S8 未闭合前 serve 不删；Connectors、Forge、Computer Use、Inspector 与源码行导航均可分项接入。侧聊和 rewind 是默认不安装的实验包：quote/reader 只做可选结合，message-tools 不用归档 fork 的 rewind 取代原位编辑/恢复。无整包直接退役。四类去向见 [alpha.1 能力盘点](../.agents/notes/proposed/architecture/2026-12-12-host-030-alpha1-capability-review.md)。

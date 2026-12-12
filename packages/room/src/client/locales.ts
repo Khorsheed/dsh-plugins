@@ -2,7 +2,7 @@
 
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
-  "activity.agents": "后台 Agent",
+  "activity.tasks": "任务",
   "activity.plan": "当前计划",
   "activity.planDetails": "计划详情与运行限制",
   "activity.limits": "运行限制",
@@ -795,7 +795,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 
 /** English dictionary, checked complete against the zh key set. */
 export const en = {
-  "activity.agents": "Background agents",
+  "activity.tasks": "Tasks",
   "activity.plan": "Current plan",
   "activity.planDetails": "Plan details and limits",
   "activity.limits": "Run limits",

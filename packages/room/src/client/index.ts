@@ -26,7 +26,7 @@ import { watchSpeechRemote } from '@khorsheed/dsh-client-ui-voice-input/src/spee
 // 'conversation.view', 'conversation.session.header.actions').
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session-panel/client'
-import { IconUsersOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconUsersOutlineRegular } from './icons.tsx'
 // Type-only: pulls ui-chat's SlotMap merge ('conversation.chat.node').
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 // Type-only: pulls the ctx.slots service merge (SlotRegistry).
@@ -353,11 +353,12 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
     }
   }
   ctx.inject(['sessionPanelActivities'], (scope) => {
-    scope.effect(() => scope.sessionPanelActivities.register({
+    const activity = {
       id: ROOM_ACTIVITY_ID,
+      group: { id: 'background-jobs', title: () => t('activity.tasks'), order: 300 },
       order: 240,
-      title: () => t('activity.agents'),
-      observe: sessionId => observeRoomActivity(sessionId, {
+      title: () => t('activity.tasks'),
+      observe: (sessionId: SessionId) => observeRoomActivity(sessionId, {
         store: roomStore,
         locale: ctx.locale,
         visible: id => roomChrome.show(id),
@@ -365,7 +366,8 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
         stopHandler: member => () => cancelMember(sessionId, member),
         t,
       }),
-    }), 'room: session activity')
+    }
+    scope.effect(() => scope.sessionPanelActivities.register(activity), 'room: session activity')
   })
   ctx.slots.inject('conversation.session.panel.activity.icon', () => ctx.slots.register({
     name: 'conversation.session.panel.activity.icon', key: ROOM_ACTIVITY_ID,

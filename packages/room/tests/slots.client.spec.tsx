@@ -138,6 +138,7 @@ describe('room client apply', () => {
     await fiber.await()
     await settled()
     expect(activities.map(activity => activity.id)).toEqual(['room-runs'])
+    expect(activities[0]).toMatchObject({ group: { id: 'background-jobs', order: 300 } })
     expect(slots.entries('conversation.session.panel.activity.icon').map(entry => entry.options.key)).toContain('room-runs')
     const observed = activities[0]!.observe('room-1' as never)
     const off = observed.subscribe(() => {})

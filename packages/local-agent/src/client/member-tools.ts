@@ -142,7 +142,7 @@ export class MemberContextStore {
 function sameContext(a: LocalAgentMemberContext | null | undefined, b: LocalAgentMemberContext | null): boolean {
   if (a === undefined || a === null || b === null) return a === b
   return a.usedTokens === b.usedTokens && a.contextWindow === b.contextWindow && a.state === b.state
-    && a.provider === b.provider && a.harness === b.harness
+    && a.provider === b.provider && a.harness === b.harness && a.label === b.label && a.caller === b.caller
 }
 
 /**

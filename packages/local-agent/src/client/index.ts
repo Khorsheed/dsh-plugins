@@ -43,7 +43,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session-panel/client'
-import { IconAgentsOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { IconAgentsOutlineRegular } from './icons.tsx'
 import localAgentRemote from '@khorsheed/dsh-local-agent/remote'
 import type { TypertRemoteNamespaceMap } from '@deepseek-ai/dsh-typert-protocol'
 import { MemberComposer, selectCliMember, type MemberComposerInjected } from './MemberComposer.tsx'
@@ -311,11 +312,12 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   const memberTools = new MemberToolRegistry()
   const memberContexts = new MemberContextStore(id => gateway.memberContext(id).then(result => (result.ok ? result.value : undefined), () => undefined))
   ctx.inject(['sessionPanelActivities', 'sessions'], (scope) => {
-    scope.effect(() => scope.sessionPanelActivities.register({
+    const activity = {
       id: LOCAL_AGENT_ACTIVITY_ID,
+      group: { id: 'subagents', title: () => t('activity.title'), order: 200 },
       order: 210,
       title: () => t('activity.title'),
-      observe: sessionId => observeLocalAgentActivity(sessionId, {
+      observe: (sessionId: SessionId) => observeLocalAgentActivity(sessionId, {
         sessions: scope.get('sessions') as unknown as LocalAgentActivityObservationOptions['sessions'],
         contexts: memberContexts,
         locale: ctx.locale,
@@ -335,7 +337,8 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         },
         t,
       }),
-    }), 'local-agent: session activity')
+    }
+    scope.effect(() => scope.sessionPanelActivities.register(activity), 'local-agent: session activity')
   })
   ctx.slots.inject('conversation.session.panel.activity.icon', () => ctx.slots.register({
     name: 'conversation.session.panel.activity.icon', key: LOCAL_AGENT_ACTIVITY_ID,

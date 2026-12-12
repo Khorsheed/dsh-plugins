@@ -100,6 +100,8 @@ import type {
   LocalAgentMemberToolsReloadOptions,
   LocalAgentMemberToolsStatus,
   LocalAgentExecutionIntent,
+  LocalAgentExecutionStartEvent,
+  LocalAgentExecutionEndEvent,
   LocalAgentUnrecordedDeclaration,
   LocalAgentExecutionAdmitted,
   LocalAgentExecutionCaller,
@@ -1206,6 +1208,25 @@ export function parseScopeFlag(input: string): { input: string; scope?: string; 
     return { input, error: `${JSON.stringify(scope)} is not a usable scope name — a scope is a name matching [a-z0-9-], never a path` }
   }
   return { input: rest.join(' ').trim(), ...scope === undefined ? {} : { scope } }
+}
+
+/**
+ * Read the member's latest durable label and admitted caller for activity presentation.
+ * @param events - the member's session events.
+ * @returns recorded presentation facts; no workspace or provider name is inferred as a label.
+ */
+export function memberActivityOf(events: readonly SessionEvent[]): Pick<LocalAgentMemberContext, 'label' | 'caller'> {
+  const presentation: Pick<LocalAgentMemberContext, 'label' | 'caller'> = {}
+  for (const event of events.map(localAgentEventOf)) {
+    if (event.type === 'subagent/descriptor') {
+      const label = (event.data as { label?: unknown }).label
+      if (typeof label === 'string' && label !== '') presentation.label = label
+    } else if (event.type === 'local-agent/execution') {
+      const data = event.data as LocalAgentExecutionStartEvent | LocalAgentExecutionEndEvent
+      if (data.phase === 'start') presentation.caller = data.caller
+    }
+  }
+  return presentation
 }
 
 /**
@@ -3069,7 +3090,7 @@ export class LocalAgentRegistry {
   /** The member's in-flight compaction round, by child session id. */
   private readonly compactingRuns = new Map<string, SubagentRun>()
   /** A cold member session's occupancy, read once from the stored log (it cannot move until a round revives the session). */
-  private readonly coldContexts = new Map<string, Promise<Omit<LocalAgentMemberContext, 'state'> | undefined>>()
+  private readonly coldContexts = new Map<string, Promise<(Omit<LocalAgentMemberContext, 'state' | 'provider'> & { provider?: string }) | undefined>>()
 
   /**
    * A member's context occupancy: the latest `local-agent/context`, or a
@@ -3083,10 +3104,11 @@ export class LocalAgentRegistry {
     if (record === undefined) return undefined
     const state = this.compactingRuns.has(childSessionId) ? 'compacting' : this.runs.has(childSessionId) ? 'running' : 'idle'
     const live = this.ctx.get('sessions')?.get(SessionId(childSessionId))
-    let reading: Omit<LocalAgentMemberContext, 'state'> | undefined
+    let reading: (Omit<LocalAgentMemberContext, 'state' | 'provider'> & { provider?: string }) | undefined
     if (live !== undefined) {
       this.coldContexts.delete(childSessionId)
-      reading = memberContextOf(localAgentEvents(live))
+      const events = localAgentEvents(live)
+      reading = { ...memberActivityOf(events), ...memberContextOf(events) }
     } else {
       let cold = this.coldContexts.get(childSessionId)
       if (cold === undefined) {
@@ -3103,13 +3125,14 @@ export class LocalAgentRegistry {
   }
 
   /** {@link memberContext}'s cold read; undefined when the log is unreadable. */
-  private async readStoredContext(childSessionId: string): Promise<Omit<LocalAgentMemberContext, 'state'> | undefined> {
+  private async readStoredContext(childSessionId: string): Promise<(Omit<LocalAgentMemberContext, 'state' | 'provider'> & { provider?: string }) | undefined> {
     const persistence = this.ctx.get('sessionPersistence')
     if (persistence === undefined) return undefined
     try {
       const reader = await persistence.open(SessionId(childSessionId), 'read')
       try {
-        return memberContextOf((await reader.read(0)).events)
+        const events = (await reader.read(0)).events
+        return { ...memberActivityOf(events), ...memberContextOf(events) }
       } finally {
         await reader.close()
       }

@@ -76,6 +76,7 @@ describe('local-agent Session panel activity', () => {
       status: 'done', time: 450, weight: 0, details: { usage: { durationMs: 200 } },
     })
     expect(items[0]?.details?.usage?.durationMs).toBeUndefined()
+    expect(items.every(item => item.mergePriority === 10)).toBe(true)
     expect(items[2]).toMatchObject({ id: 'facade', status: 'running', time: 140 })
     await expect(items[0]?.onStop?.()).resolves.toBe(true)
     expect(items[0]?.action).toEqual({ kind: 'goto', onClick: expect.any(Function) })
@@ -167,6 +168,17 @@ describe('local-agent Session panel activity', () => {
     expect(localeListeners.size).toBe(0)
     for (const listener of contextListeners.get('external') ?? []) listener()
     expect(notify).toHaveBeenCalledTimes(notificationsBeforeDispose)
+  })
+
+  it('prefers the durable member label and records a Room source without using the workspace as a name', () => {
+    const items = localAgentActivityItems(listState(), sid('root'), actions(id => id === 'facade'
+      ? { provider: 'acceptance-cli', label: 'tester', caller: 'room', state: 'running' }
+      : undefined))
+    expect(items[2]).toMatchObject({
+      text: 'tester',
+      mergePriority: 10,
+      details: { description: ['activity.source.room'] },
+    })
   })
 
   it('has an activity id distinct from the official jobs and subagent sections', () => {
