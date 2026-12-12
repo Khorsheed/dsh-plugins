@@ -56,12 +56,13 @@
       "inject": [
         "@deepseek-ai/dsh-client-ui-layout",
         "@deepseek-ai/dsh-client-locale",
-        "@deepseek-ai/dsh-client-connection"
+        "@deepseek-ai/dsh-client-connection",
+        "@deepseek-ai/dsh-client-remote-connection"
       ]
     },
     "compat": {
       "minHost": "0.2.3-alpha.4",
-      "notes": "React 19 and this member set require host 0.2.3-alpha.4. Mobile layout and iOS shell under validation; device pairing and push are not provided. The one-click Quick Tunnel entry needs a local cloudflared binary; without it the connect section falls back to static-origin configuration. On hosts before 0.2.2-rc.3, the two original Workspace directory flows remain available; the reusable workspace.picker directory flow registers only when the host declares it."
+      "notes": "React 19 and this member set require host 0.2.3-alpha.4. Mobile layout and iOS shell remain under real-device validation; on 0.3.0-alpha.1, official remote connection and Device Hub supply one-use pairing, per-device revocation and presence, while older hosts retain the existing login fallback. Push is not provided. The one-click Quick Tunnel entry needs a local cloudflared binary; without it the connect section falls back to static-origin configuration. On hosts before 0.2.2-rc.3, the two original Workspace directory flows remain available; the reusable workspace.picker directory flow registers only when the host declares it."
     }
   },
   "peerDependencies": {
@@ -72,8 +73,10 @@
     "@deepseek-ai/dsh-client-ui-layout": "^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1",
     "@deepseek-ai/dsh-client-ui-slots": "^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1",
     "@deepseek-ai/dsh-client-ui-renderer": "^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1",
+    "@deepseek-ai/dsh-client-remote-connection": "^0.3.0-alpha.1",
     "@deepseek-ai/dsh-client-ui-conversation": "^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1",
     "react": "^19.3.1",
+    "@deepseek-ai/dsh-device-hub": "^0.3.0-alpha.1",
     "@deepseek-ai/dsh-client-ui-workspace": "^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1",
     "@deepseek-ai/dsh-api-session-controller": "^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1",
     "@deepseek-ai/dsh-api-workspace-controller": "^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1"
@@ -83,6 +86,12 @@
       "optional": true
     },
     "@deepseek-ai/dsh-client-connection": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-client-remote-connection": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-device-hub": {
       "optional": true
     },
     "@deepseek-ai/dsh-client-locale": {
@@ -128,7 +137,9 @@
     "@deepseek-ai/dsh-client-ui-workspace": "^0.2.0-rc.1",
     "@deepseek-ai/dsh-api-session-controller": "^0.2.0-rc.1",
     "@deepseek-ai/dsh-api-workspace-controller": "^0.2.0-rc.1",
-    "@deepseek-ai/dsh-client-ui-settings": "^0.2.0-rc.1"
+    "@deepseek-ai/dsh-client-ui-settings": "^0.2.0-rc.1",
+    "@deepseek-ai/dsh-client-remote-connection": "^0.3.0-alpha.1",
+    "@deepseek-ai/dsh-device-hub": "^0.3.0-alpha.1"
   },
   "dependencies": {
     "qrcode-generator": "^2.0.4"

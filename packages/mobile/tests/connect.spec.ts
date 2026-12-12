@@ -86,3 +86,30 @@ it('re-reads the origin getter on every request so a managed rotation is picked 
   expect(await (await response(new Request('http://localhost/api/mobile/connect'))).json()).toEqual({ state: 'not-configured', origin: null })
   expect(f.issue).not.toHaveBeenCalled()
 })
+
+
+describe('official device lifecycle discovery', () => {
+  it('keeps the legacy fallback when the official capabilities are absent', async () => {
+    const { mobileHandshake } = await import('../src/protocol.ts')
+    expect(mobileHandshake().devicePairing).toBe(false)
+    expect(mobileHandshake().capabilities).not.toContain('official-device-hub')
+  })
+
+  it('reports official pairing only when remote connection and Device Hub are both available', async () => {
+    const { mobileHandshake } = await import('../src/protocol.ts')
+    expect(mobileHandshake(true).devicePairing).toBe(true)
+    expect(mobileHandshake(true).capabilities).toContain('official-device-hub')
+  })
+
+  it.each([
+    [{}, false],
+    [{ remoteConnection: {} }, false],
+    [{ deviceHub: {} }, false],
+    [{ remoteConnection: {}, deviceHub: {} }, true],
+  ])('checks direct Host services, not browser-only remote proxies: %o', async (services, expected) => {
+    const { hasOfficialDeviceLifecycle } = await import('../src/protocol.ts')
+    const get = vi.fn((name: string) => services[name as keyof typeof services])
+    expect(hasOfficialDeviceLifecycle({ get } as never)).toBe(expected)
+    expect(get.mock.calls.every(call => !call[0].startsWith('remote.'))).toBe(true)
+  })
+})

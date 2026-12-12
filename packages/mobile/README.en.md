@@ -4,7 +4,7 @@ English | [中文](README.md)
 
 Keep the conversation going away from your desk: scan a code with your phone and carry on your DSH sessions in the browser.
 
-The DSH web page is built for a computer screen — on a phone the sidebar eats half the view and the buttons are too small to hit, and reaching your home computer from outside means wrestling with domains and forwarding. With Mobile, open "Settings → Connect phone" on the computer and one click gives you an address reachable from anywhere; scan the QR code with your phone camera, open it in the browser, and you get a layout made for the phone. The computer still does the work; the phone is where you read and talk.
+The DSH web page is built for a computer screen — on a phone the sidebar eats half the view and the buttons are too small to hit, and reaching your home computer from outside means wrestling with domains and forwarding. With Mobile, open "Settings → Remote connection" on the computer and create a one-use login QR code to scan on your phone. Alternatively, request pairing from the phone's login page and approve its code on the computer. The browser opens a layout made for the phone. The computer still does the work; the phone is where you read and talk.
 
 <img src="https://raw.githubusercontent.com/Khorsheed/dsh-basic/main/docs/screenshots/mobile-library.png" width="260" alt="the mobile session home: time and workspace groups, a bottom search box and a scan entry">
 
@@ -28,17 +28,17 @@ In DSH, open Plugins → Add plugin, enter the package name below and click Inst
 @khorsheed/dsh-basic
 ```
 
-Mobile comes with Basic Essentials. Once installed, open "Settings → Connect phone" on the computer and follow the steps on the page. The one-click public entry needs cloudflared on the computer (for example `brew install cloudflared`); the page tells you what to do if it's missing.
+Mobile comes with Basic Essentials. Once installed, open "Settings → Remote connection" on the computer and follow the steps on the page. The one-click public entry needs cloudflared on the computer (for example `brew install cloudflared`); the page tells you what to do if it's missing.
 
 ## Known limitations
 
 - The computer has to stay on and online; after it sleeps or reboots the address changes and the phone has to scan again. For an address that never changes you need your own domain (see the full reference under "For developers").
-- The QR code works as this computer's sign-in — don't share it. Hiding the code does not sign out a phone that is already in.
-- Per-device sign-in management and push notifications are not there yet; on-device validation is still in progress.
+- A one-use pairing link contains sign-in credentials, so do not share it. Hiding the QR does not revoke a paired device; sign that device out from the device list instead.
+- On 0.3.0-alpha.1, official one-use pairing, per-device revocation and presence are available; older hosts keep the existing login fallback. Push notifications are not provided, and on-device validation is still in progress.
 
 ## Compatibility
 
-Requires DSH 0.2.3-alpha.4 or later (0.1.x hosts stay on this plugin's 0.1.4); no verified version is listed until on-device validation is done. Before 0.2.2-rc.3, the two original Workspace directory flows remain available; the reusable `workspace.picker` directory flow registers only when the host declares it.
+Requires DSH 0.2.3-alpha.4 or later (0.1.x hosts stay on this plugin's 0.1.4); no verified version is listed until on-device validation is done. On 0.3.0-alpha.1, official remote connection and Device Hub supply pairing, revocation and presence; older hosts keep the existing login fallback. Before 0.2.2-rc.3, the two original Workspace directory flows remain available; the reusable `workspace.picker` directory flow registers only when the host declares it.
 
 ## For developers
 

@@ -1,7 +1,7 @@
 /** Mobile's host face uses the official authenticated Connection registry. */
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-connection'
-import { CONNECT_PATH, DIRECTORY_PATH, HANDSHAKE_PATH, TUNNEL_PATH, mobileHandshake } from './protocol.ts'
+import { CONNECT_PATH, DIRECTORY_PATH, HANDSHAKE_PATH, TUNNEL_PATH, hasOfficialDeviceLifecycle, mobileHandshake } from './protocol.ts'
 import { connectResponse, officialLoginUrl } from './connect.ts'
 import { createTunnelSupervisor, tunnelResponse, type AgentRegistryLike, type ConfigEditorLike, type WebServerLike, type WebStartupLike } from './tunnel.ts'
 
@@ -29,15 +29,17 @@ export function apply(ctx: Context, config: { publicOrigin?: string; cloudflared
   })
   ctx.effect(() => () => tunnel.dispose())
   ctx.inject(['connection', 'connection.authentication'], (web) => {
-    web.connection.fetch.register({ path: CONNECT_PATH, methods: ['GET', 'POST'], requestBody: 'buffered',
-      fetch: connectResponse(web.connection, () => tunnel.managedOrigin() ?? config.publicOrigin ?? process.env.DSH_MOBILE_PUBLIC_ORIGIN, origin => officialLoginUrl(web, origin)) })
+    if (web.get('remoteConnection') === undefined) {
+      web.connection.fetch.register({ path: CONNECT_PATH, methods: ['GET', 'POST'], requestBody: 'buffered',
+        fetch: connectResponse(web.connection, () => tunnel.managedOrigin() ?? config.publicOrigin ?? process.env.DSH_MOBILE_PUBLIC_ORIGIN, origin => officialLoginUrl(web, origin)) })
+    }
     web.connection.fetch.register({ path: TUNNEL_PATH, methods: ['GET', 'POST'], requestBody: 'buffered', fetch: tunnelResponse(tunnel) })
     web.connection.fetch.register({ path: DIRECTORY_PATH, methods: ['GET'], requestBody: 'buffered', fetch: directoryResponse })
     web.connection.fetch.register({
       path: HANDSHAKE_PATH,
       methods: ['GET'],
       requestBody: 'buffered',
-      fetch: async () => Response.json(mobileHandshake(), {
+      fetch: async () => Response.json(mobileHandshake(hasOfficialDeviceLifecycle(web)), {
         headers: { 'cache-control': 'no-store' },
       }),
     })

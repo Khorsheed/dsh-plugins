@@ -40,6 +40,24 @@ describe('mobile plugin on the official Connection registry', () => {
     await again.dispose()
     await ctx.fiber.dispose()
   })
+  it('uses direct official Host services and removes the legacy login route', async () => {
+    const ctx = new Context()
+    ctx.provide('remoteConnection', {} as Context['remoteConnection'])
+    ctx.provide('deviceHub', {} as Context['deviceHub'])
+    new ConnectionAuthentication(ctx)
+    const connection = new HostConnectionService(ctx, [])
+    const carrier = connection.createSharedFetchHandler('/api')
+    const peer = connection.createPeer({ principal: { kind: 'owner' } })
+    const fiber = ctx.plugin(mobile)
+    await fiber.await()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(await (await carrier.fetch(new Request(`http://localhost${HANDSHAKE_PATH}`), peer)).json()).toMatchObject({
+      devicePairing: true, capabilities: expect.arrayContaining(['official-device-hub']),
+    })
+    expect((await carrier.fetch(new Request(`http://localhost${CONNECT_PATH}`), peer)).status).toBe(404)
+    await fiber.dispose()
+    await ctx.fiber.dispose()
+  })
   it('checks a configured public origin through current Connection admission', async () => {
     const ctx = new Context()
     new ConnectionAuthentication(ctx)

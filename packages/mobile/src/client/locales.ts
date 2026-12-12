@@ -3,6 +3,7 @@ export const NS = 'mobile'
 export const en = {
   panels: 'Panels', backToChat: 'Back to conversation', switchPanel: 'Switch panel', addPanel: 'Add panel', closePanel: 'Close current panel', panelError: 'Could not change this panel. Try again.',
   connectPhone: "Connect phone",
+  tunnelTitle: "Remote tunnel",
   connectIntro: "Continue your conversations from your phone's browser.",
   connectQR: "Scan with your phone to sign in",
   connectGenerate: "Show login QR code",
@@ -60,6 +61,7 @@ export const en = {
 export const zh: Record<keyof typeof en, string> = {
   panels: '面板', backToChat: '返回聊天', switchPanel: '切换面板', addPanel: '添加面板', closePanel: '关闭当前面板', panelError: '暂时无法操作面板，请重试。',
   connectPhone: "连接手机",
+  tunnelTitle: "远程隧道",
   connectIntro: "用手机浏览器继续你的会话。",
   connectQR: "用手机扫码登录",
   connectGenerate: "显示登录二维码",
