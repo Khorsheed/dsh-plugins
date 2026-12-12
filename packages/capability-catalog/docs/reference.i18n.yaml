@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/capability-catalog/docs/reference.en.md
-packages/capability-catalog/docs/reference.en.md: f442bcd781a650a3c750180e3ee2fd112edd8217
-packages/capability-catalog/docs/reference.md: b2aabcd16e0b2439805fdd5320f8c6354cd4941a
+packages/capability-catalog/docs/reference.en.md: 361dbd80825716d3b09550b32ec42329d29bd875
+packages/capability-catalog/docs/reference.md: e6c37b22d3d93120086e4a57786ac3b2bd3a4b8a

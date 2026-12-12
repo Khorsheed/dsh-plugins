@@ -61,7 +61,7 @@
     },
     "compat": {
       "minHost": "0.1.5-rc.1",
-      "notes": "React 18 and React 19 are supported; the floor is 0.1.5-rc.1. Older hosts retain the legacy MCP connector. On 0.2.2-rc.2, enabled unfiltered servers use the official manager; per-tool filtering retains the legacy bridge and its text-only limitation.",
+      "notes": "React 18 and React 19 are supported; the floor is 0.1.5-rc.1. Older hosts retain the legacy MCP connector. On 0.2.2-rc.2, enabled unfiltered servers use the official manager; per-tool filtering retains the legacy bridge and its text-only limitation. On 0.3.0-alpha.1, an available official Connectors service supplies discovery and revision-checked enable switches; existing credential references and per-tool grants remain community-owned, and only an unavailable official list uses the legacy snapshot. Disabling a single tool on an official-only server is explicitly refused rather than silently left enabled; the existing compatibility bridge remains required for that filter.",
       "verifiedHost": "0.3.0-alpha.1"
     },
     "runtimeDependencies": [

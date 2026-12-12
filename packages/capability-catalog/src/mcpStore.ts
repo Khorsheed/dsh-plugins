@@ -51,6 +51,7 @@ export interface PersistedMcpState {
 export class McpStore {
   private readonly servers = new Map<string, StoredServer>()
   private readonly official = new Set<string>()
+  private readonly connectorsManaged = new Set<string>()
   private readonly backups = new Map<string, PersistedMcpServer>()
   /** Persistence hook, set by the host after the settings scope is available. */
   onPersist: (() => void) | undefined = undefined
@@ -137,6 +138,7 @@ export class McpStore {
 
   remove(serverName: string): void {
     this.official.delete(serverName)
+    this.connectorsManaged.delete(serverName)
     this.backups.delete(serverName)
     if (this.servers.delete(serverName)) this.persist()
   }
@@ -165,6 +167,15 @@ export class McpStore {
 
   isOfficial(serverName: string): boolean {
     return this.official.has(serverName)
+  }
+
+  /** Official profile-row ownership is not the legacy Settings migration flag. */
+  markConnectorsManaged(serverName: string): void {
+    this.connectorsManaged.add(serverName)
+  }
+
+  isConnectorsManaged(serverName: string): boolean {
+    return this.connectorsManaged.has(serverName)
   }
 
   backup(serverName: string): PersistedMcpServer | undefined {
@@ -196,7 +207,7 @@ export class McpStore {
 
   setOfficialTools(serverName: string, tools: readonly CatalogMcpTool[]): void {
     const s = this.servers.get(serverName)
-    if (s === undefined || !this.official.has(serverName)) return
+    if (s === undefined || (!this.official.has(serverName) && !this.connectorsManaged.has(serverName))) return
     const enabled = new Map(s.tools.map(tool => [tool.name, tool.enabled]))
     const next = tools.map(tool => ({ ...tool, enabled: enabled.get(tool.name) ?? true }))
     if (JSON.stringify(next) === JSON.stringify(s.tools)) return

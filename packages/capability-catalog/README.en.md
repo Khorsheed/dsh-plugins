@@ -38,10 +38,11 @@ The capability catalog comes with the Basic Essentials suite. Once installed, op
 - A skill's keys are hidden from the agent by default, not locked away: an agent that deliberately prints them can still see them.
 - Some plugins don't label their own tools, so those show as Built-in for now; "Why is my plugin tool not here?" on the page explains the fix.
 - On 0.2.2-rc.2, fully enabled MCP servers use the official connection, reconnection, and credential rotation. Filtering a single tool moves that server to the compatibility connection, which passes text only — no images or attachments.
+- Disabling one tool on a newly discovered official Connectors server is explicitly refused rather than silently left enabled; use the existing compatibility bridge. Legacy migrated servers keep their per-tool fallback, and official probes do not use the legacy migration's Settings readiness condition.
 
 ## Compatibility
 
-Needs DSH 0.1.5-rc.1 or later; verified on 0.3.0-alpha.1. Official MCP management starts on 0.2.2-rc.2; older hosts keep the compatibility connection.
+Needs DSH 0.1.5-rc.1 or later; verified on 0.3.0-alpha.1. Official MCP management starts on 0.2.2-rc.2; older hosts keep the compatibility connection. With official Connectors mounted on 0.3.0-alpha.1, `watchServers` supplies server discovery and the official revision-checked interface owns enable switches. Existing credential references and per-tool grants stay in this package; only an unavailable official list falls back to the legacy snapshot.
 
 ## For developers
 

@@ -60,6 +60,8 @@ import { CapabilityCatalogSettingsSchema } from './settings.ts'
 import { capsTag, hashOf } from './capabilities.ts'
 import { resolvePresetScope, type PresetRosterRow, type PresetRosterSlice } from './preset-scope.ts'
 import { modeOptions, readModeFaces } from './modes.ts'
+import { officialConnectors, readOfficialMcpList, setOfficialMcpEnabled } from './official-connectors.ts'
+import { officialPublicToolName } from './mcp-official.ts'
 
 // Community tool-origin convention: re-export the tag helpers so any plugin can
 // `import { setToolOrigin } from '@khorsheed/dsh-capability-catalog'`.
@@ -714,6 +716,12 @@ export class CapabilityCatalogService extends TypertRemoteService {
 
   @Remote('mcpSetEnabled')
   async mcpSetEnabled(serverName: string, enabled: boolean): Promise<void> {
+    const connectors = officialConnectors(this.ctx)
+    if (connectors !== undefined) {
+      await setOfficialMcpEnabled(connectors, serverName, enabled)
+      this.afterMcpMutation()
+      return
+    }
     this.mcp.setEnabled(serverName, enabled)
     this.afterMcpMutation()
     if (this.mcp.isOfficial(serverName)) await this.mcpOfficial?.reconcile()
@@ -728,6 +736,9 @@ export class CapabilityCatalogService extends TypertRemoteService {
 
   @Remote('mcpSetToolEnabled')
   async mcpSetToolEnabled(serverName: string, tool: string, enabled: boolean): Promise<void> {
+    if (this.mcp.isConnectorsManaged(serverName) && !enabled) {
+      throw new Error(`per-tool disable for official Connectors server "${serverName}" requires the existing legacy bridge`)
+    }
     this.mcp.setToolEnabled(serverName, tool, enabled)
     this.afterMcpMutation()
     await this.mcpOfficial?.reconcile()
@@ -735,6 +746,25 @@ export class CapabilityCatalogService extends TypertRemoteService {
 
   @Remote('mcpDiscover')
   async mcpDiscover(serverName: string): Promise<readonly CatalogMcpTool[]> {
+    const connectors = officialConnectors(this.ctx)
+    if (connectors !== undefined) {
+      const discovered = await readOfficialMcpList(connectors, this.mcp.list())
+      const config = discovered?.servers.find(server => server.serverName === serverName)
+      if (config === undefined) throw new Error(`official MCP server is not present in the current list: ${serverName}`)
+      if (!this.mcp.list().some(server => server.serverName === serverName)) this.mcp.add(config)
+      if (!this.mcp.isOfficial(serverName)) this.mcp.markConnectorsManaged(serverName)
+      const manager = this.ctx.get('mcpManager')
+      if (manager === undefined) throw new Error('official MCP manager is unavailable for tool discovery')
+      const probe = this.mcpOfficial === undefined ? await manager.probe(serverName) : await this.mcpOfficial.probe(serverName)
+      if (!probe.ok || !probe.closeConfirmed || probe.cleanupError !== undefined) return this.mcp.toolsByServer()[serverName] ?? []
+      const schemas = toolSchemasFacing(this.toolsRegistry(), undefined)
+      this.mcp.setOfficialTools(serverName, (probe.toolNames ?? []).map((name: string) => {
+        const definition = schemas.find(tool => tool.name === officialPublicToolName(serverName, name))
+        return { name, description: definition?.description ?? '', ...definition?.parameters === undefined ? {} : { parameters: definition.parameters }, enabled: true }
+      }))
+      this.afterMcpMutation()
+      return this.mcp.toolsByServer()[serverName] ?? []
+    }
     const tools = this.mcpOfficial === undefined
       ? await this.mcp.discover(serverName)
       : await this.mcpOfficial.discover(serverName)
@@ -744,6 +774,17 @@ export class CapabilityCatalogService extends TypertRemoteService {
 
   @Remote('mcpSnapshot')
   async mcpSnapshot(): Promise<CatalogMcpSnapshot> {
+    const connectors = officialConnectors(this.ctx)
+    if (connectors !== undefined) {
+      try {
+        const official = await readOfficialMcpList(connectors, this.mcp.list())
+        if (official !== undefined) {
+          return { servers: official.servers, tools: this.mcp.toolsByServer(), credentials: this.mcp.credentials(), discovery: 'official-connectors' }
+        }
+      } catch (error) {
+        this.ctx.logger.warn(`capability-catalog: official MCP discovery failed; using the legacy snapshot: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
     return {
       servers: this.mcp.list().map(maskConfig),
       tools: this.mcp.toolsByServer(),

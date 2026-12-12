@@ -121,8 +121,10 @@ export interface CatalogMcpTool {
   readonly enabled: boolean
 }
 
-/** The catalog's own MCP server management snapshot. */
+/** MCP discovery plus community credential and per-tool grants, independent of who owns connection lifecycle. */
 export interface CatalogMcpSnapshot {
+  /** Present when official Connectors supplied the rows; absent on the legacy fallback. */
+  readonly discovery?: 'official-connectors'
   readonly servers: readonly CatalogMcpServerConfig[]
   readonly tools: Readonly<Record<string, readonly CatalogMcpTool[]>>
   readonly credentials: readonly CatalogMcpCredentialDecl[]

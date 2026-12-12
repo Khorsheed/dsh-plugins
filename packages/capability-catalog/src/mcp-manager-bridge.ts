@@ -82,7 +82,7 @@ export class McpManagerBridge {
 
   /** Do not create a second registration for any existing manager entry. */
   legacyServers(): CatalogMcpServerConfig[] {
-    return this.store.list().filter(config => !this.store.isOfficial(config.serverName)
+    return this.store.list().filter(config => !this.store.isOfficial(config.serverName) && !this.store.isConnectorsManaged(config.serverName)
       && (this.entry(config.serverName) === undefined || this.entry(config.serverName)!.enabled === false && !this.foreign(config.serverName, config)))
   }
 
@@ -116,6 +116,7 @@ export class McpManagerBridge {
   async reconcile(): Promise<void> {
     return this.enqueue(async () => {
       for (const config of this.store.list()) {
+        if (this.store.isConnectorsManaged(config.serverName)) continue
         if (this.store.isOfficial(config.serverName)) {
           if (this.hasDisabledTools(config.serverName)) await this.rollbackNow(config.serverName)
           else if (this.owned(config.serverName, config)) {
@@ -264,6 +265,11 @@ export class McpManagerBridge {
     if (config?.enabled && !await this.ready(name)) return this.store.toolsByServer()[name] ?? []
     this.store.setOfficialTools(name, this.officialTools(probe.toolNames ?? [], name))
     return this.store.toolsByServer()[name] ?? []
+  }
+
+  /** Probe an official profile-row server without applying the legacy migration's Settings-entry readiness rule. */
+  async probe(name: string): ReturnType<McpManagerSlice['probe']> {
+    return this.manager.probe(name)
   }
 
   async discover(name: string): Promise<readonly CatalogMcpTool[]> {

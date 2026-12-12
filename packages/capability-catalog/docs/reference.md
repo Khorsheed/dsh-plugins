@@ -137,6 +137,8 @@ hashOf(face) === face.sha  // true——`sha` 字段本身不进它摘要的那�
 
 **MCP 管理。** 0.2.2-rc.2 的组合启用 `McpManagerBridge`：完整启用且全部工具未过滤的服务器，逐台备份原配置，把 `secretRef:` 换成带稳定哈希名称的 `${credential:...}`，通过 Settings 写入 `mcp-manager`，探测成功后才标记为官方管理。旧配置与旧凭据保留用于回滚；同名不同配置不覆盖，失败恢复原凭据并禁用新建官方项。编辑、删除与回滚共用串行队列，回滚先等官方工具卸载；凭据服务晚到时重新绑定并恢复 load-failed 实例。工具名、参数与执行均读官方注册表，特殊字符名称按官方哈希规则匹配。关闭任一工具后该服务器退回旧桥，恢复全选后可再迁移。
 
+**官方 Connectors 清单。** 0.3.0-alpha.1 挂载 `connectors` 服务时，`watchServers` 的首份完整清单是服务器事实来源，读完立即关闭 watcher。启停重新读取 row id 与 revision，经 `setServerEnabled` 写入，不在官方读取失败时静默写旧路径。快照保留已有凭据引用和逐工具开关；env、header、URL 中的凭据引用和形似密钥的值只以脱敏形式回传。`discovery` 仅官方清单可用时标为 `official-connectors`，否则沿用旧快照。新增、删除和逐工具迁移仍走既有桥，后续基线再评估删除。官方探测直接复用 manager 的 `probe`，不套用旧迁移 Settings 条目的就绪条件。官方新增行单独记录连接生命周期，不进入旧迁移回滚；逐工具禁用尚无同等官方接口时明确拒绝，不把仍启用的工具伪装成已过滤。
+
 旧路径中，配置的 server 在两条宿上线都经 settings 服务持久化——0.1.5 的自由形 `settings.register` 命名空间，0.1.7 的 volatile 插件 Config 字段（经 SettingsForms，以 `settings/document-updated` 回合）——settings 缺失时降级为进程内 store。持久化块只存工具名与开关（描述和参数 schema 会撑大 `settings.yaml` 且会过期），所以 boot 时异步重连启用的 server 把它们补回来；boot 不被阻塞，各 server 的错误各自隔离。发现的工具按稳定的 `mcp__<serverName>__<rawName>` 契约注册到 `ctx.tools`，按函数名约束归一化（有损归一时追加 sha256 后缀消歧）；注册是「先 dispose 再 register」的 reconcile，且始终以可追踪服务代理上的成员调用发起 `register`。形似凭据的配置字段变成 `secretRef:` 标记，连接时经 `ctx.credentials` 解析——`mcpSnapshot` 只回 `configured` 状态，标记永不出宿主。
 
 **插件 skill 注册协议。** 目录渲染 skill 文件树所依赖的契约。skill 有两种被发现的方式：文件/提供者发现（`@deepseek-ai/dsh-skill-filesystem` 扫配置根目录里的 `<name>/SKILL.md`，这类自带 `resourceBase: { kind: 'directory', path }`，目录自动列出其 bundle 文件），以及运行时插件注册（`ctx.skills.register(...)`）——后者只有在你暴露了 bundle 时目录才能列出文件：
