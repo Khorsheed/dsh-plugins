@@ -1,47 +1,11 @@
 /**
- * Quote-anything (引用任意内容), browser half: one root-level surface — the
- * selection quote menu on the frame-wide `shell.overlay` list seat (the
- * side-chat dock precedent). Select any non-editable text and the card
- * appears beside the selection; its routes:
- *
- * - 「引用到当前会话」 inserts the quote into the current conversation's
- *   composer through the official input machine
- *   (`ctx.sessions.scope(id).get('conversation').input.for(scope)`, the
- *   ui-shortcuts/message-tools precedent) — never sends. On hosts with the
- *   insert-reference seam the insert is a structured reference chip (the
- *   `slash/input-insert-reference` scoped bail event; serialized back to the
- *   same block at submit by this plugin's own codec, carried by a headless
- *   trigger source on the probed `ctx.inputTriggers` service); older hosts
- *   and declined spans fall back to the merged plain-text `> quote` block;
- * - 「引用到侧边对话」 queues an opaque `{label, text}` ref on the side-chat
- *   context bound to the current session (contextKey = session id) through
- *   this package's own thin Remote (`remote.quote.addRef`), then surfaces
- *   the side-chat tab through the official navigation face (a structural
- *   mirror — the sidechat package is never imported);
- * - 「复制」 rides the official `writeClipboard` helper.
- *
- * Other plugins contribute their own menu rows through the action registry
- * this half provides as `ctx.quoteActions` (the ui-shortcuts `ctx.shortcuts`
- * precedent): a contribution owns its label, visibility gate and body, and
- * receives the same opaque `{text, label, sessionId}` target — the menu
- * never learns where a contributed row delivers to.
- *
- * Every capability is probed and degrades silently: the registration rides
- * `ctx.slots.inject` (a host without the overlay seat mounts nothing), the
- * conversation item hides with no current session, the side-chat item hides
- * when either Remote namespace is absent, the transcript card's rule and
- * keyed renderer skip on a host without the userText seam (sent messages
- * keep their raw wire form there), and the selection read itself is the
- * last-resort DOM anchor whose fallback is silent disappearance.
- *
- * The transcript pair: sent user messages carry the quote's wire blockquote,
- * which the `quote-block` UserTextRule matches and the keyed
- * `conversation.user.text.node` renderer shows as a styled card — so the
- * quote reads structured after send, not only in the composer. And a click on
- * a composer chip routes through the trigger source's `openReference` to the
- * overlay preview card (`quote-preview`), showing the quote's full text —
- * the chip label alone never tells you what you quoted.
- *
+ * Quote arbitrary non-editable text outside official Chat interaction sources.
+ * Native message quotations use the official Quote interaction and its action
+ * slot; this package adds side-chat and copy actions there without a second
+ * insertion path or inferred source offsets. Elsewhere the overlay retains
+ * attributed insertion, formula projection, side-chat and contributed actions.
+ * Every optional capability is probed through deferred slot/service injection.
+ * The DOM reader disappears silently on older hosts or a changed page structure.
  * @module @khorsheed/dsh-quote/client
  */
 import type { Context } from '@deepseek-ai/cordis'
@@ -62,7 +26,7 @@ import type { RemoteResult, TypertRemoteNamespaceMap } from '@deepseek-ai/dsh-ty
 import { writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
 import quoteRemote from '@khorsheed/dsh-quote/remote'
 import { mergedQuoteDraft, type QuoteAddRefOutcome, type QuoteAddRefRequest } from '../types.ts'
-import { registerQuoteChatInteraction } from './chat-interaction.ts'
+import { registerQuoteChatInteraction } from './chat-interaction.tsx'
 import type { QuoteMenuInjected } from './contract.ts'
 import { en, NS, zh } from './locales.ts'
 import {
@@ -122,7 +86,6 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     ctx.logger.error(error)
   }
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'quote: dictionaries')
-  registerQuoteChatInteraction(ctx)
 
   // The quote chip codec rides a headless trigger source on the input-trigger
   // service: the submit-time serializer resolves codecs by source name, so the
@@ -307,7 +270,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   })
 
   const face = (): QuoteMenuInjected => ({
-    selection: createSelectionSource(window),
+    selection: createSelectionSource(window, ctx.slots.spec('conversation.chat.selection-actions') !== undefined),
     sideChatAvailable,
     insertQuote,
     addSideChatRef: async (sessionId, ref, contextLabel) => {
@@ -320,6 +283,16 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     },
     copyText: writeClipboard,
     actions: registry,
+  })
+
+  registerQuoteChatInteraction(ctx, () => {
+    const routes = face()
+    return {
+      sideChatAvailable: routes.sideChatAvailable,
+      addSideChatRef: routes.addSideChatRef,
+      openSideChat: routes.openSideChat,
+      copyText: routes.copyText,
+    }
   })
 
   // The selection quote menu on the frame-wide overlay layer (root scope;

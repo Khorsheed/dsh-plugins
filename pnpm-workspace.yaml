@@ -11,6 +11,12 @@ allowBuilds:
   # in the lockfile already supply the binary, so the build is denied rather
   # than run — reviewed and declined, which is what clears strictDepBuilds.
   koffi: false
+  # The optional official SDK runtime brings the host's own native helpers.
+  # Keep the same reviewed policy: use the host's supplied artifacts rather
+  # than compiling addons or running their install-time generators here.
+  '@deepseek-ai/dsh-subprocess-local': false
+  node-pty: false
+  protobufjs: false
 minimumReleaseAgeExclude:
   - '@deepseek-ai/dsh-agent@0.3.0-alpha.1'
   - '@deepseek-ai/dsh-agent-loop-testkit@0.3.0-alpha.1'

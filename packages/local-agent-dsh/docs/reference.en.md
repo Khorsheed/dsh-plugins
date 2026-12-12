@@ -44,6 +44,7 @@ The scoped home (`$DSH_HOME/local-agent/dsh`) is kept on purpose — it holds th
 
 | field | default | meaning |
 | --- | --- | --- |
+| `sdkPreset` | unset (native headless / live) | Select official `standard` / `chat` / `ptc` / `minimal` / `cordis` through the SDK `sdk-preset` profile, with fresh and resumed Sessions |
 | `profileName` | `headless-local-agent-dsh` | sub-dsh profile under the scoped home |
 | `apiKeyRef` | Native DeepSeek route reference; falls back to `DEEPSEEK_API_KEY` | Optional native DeepSeek credential override |
 | `cliLaunch` | parent's own launch | dsh launch argv prefix override |
@@ -54,6 +55,16 @@ The scoped home (`$DSH_HOME/local-agent/dsh`) is kept on purpose — it holds th
 | `messagesSearch` | unset (Search API pinned) | On rc.5, explicitly select official Messages search; optional `baseURL` / `apiKeyEnv` / `model` / `maxTokens` / `maxUses`, see “Messages search” below |
 | `live` | `false` | live driver: one resident `--serve` sub-dsh process per member; a delegation round is a turn sent to the living runtime (runtime-level graceful interrupt, push-mode mirroring); off — or a channel that cannot come up — means the one-shot exec path |
 | `liveIdleMs` | `1800000` (30 min) | idle lifetime of a resident runtime before reclaim |
+
+### Official SDK preset (`sdkPreset`)
+
+Set `standard` / `chat` / `ptc` / `minimal` / `cordis` explicitly to delegate through `@deepseek-ai/dsh-sdk-client` and the official `sdk-preset` profile. A fresh round creates the named child Session; a later round restores that id in a new process. The custom headless/live driver remains the default and is never switched implicitly.
+
+- The preset is fixed per runtime process, not per call. A restored Session keeps its recorded preset.
+- Only API-key routes currently transfer. DeepSeek account sign-in stays on native headless. `cliLaunch`, a custom headless bundle and `messagesSearch` fail loudly rather than being silently ignored; container rounds keep the native CLI.
+- Each round owns a fresh process. Cancellation closes the runtime because the SDK has no prompt-level cancel. It does not claim the in-process interruption of serve, and the member-message bridge remains on native live for Room collaboration.
+- `permissions` becomes official permission rows. The launch patch has public model configuration but no credentials; keys travel only in the explicit environment. The existing disk mirror reads the official Session history.
+- `effectiveSettings.drive` is `exec` and `officialPreset` identifies the official composition, separate from custom child-profile presets in evaluation records.
 
 ### Default model (`model`)
 

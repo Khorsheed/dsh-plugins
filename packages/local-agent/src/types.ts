@@ -831,6 +831,8 @@ export interface LocalAgentEffectiveSettings {
    * to exec when its channel cannot come up.
    */
   drive: 'exec' | 'live'
+  /** An official SDK preset selected for isolated rounds, rather than a custom child-profile preset. */
+  officialPreset?: string
   /**
    * The file-effect boundary in force, in the harness's own vocabulary.
    * Codex: the sandbox policy every round passes to `codex exec --sandbox`.

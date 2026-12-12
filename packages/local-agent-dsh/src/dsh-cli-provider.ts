@@ -658,6 +658,10 @@ export async function startDshCliRun(
 ): Promise<SubagentRun> {
   const { config, ctx } = spec
   const task = dshTextTask(request.prompt)
+  if (config.sdkPreset !== undefined && spec.exec === undefined) {
+    const { startSdkPresetRun } = await import('./sdk-preset.ts')
+    return startSdkPresetRun(request, { ...spec, config, ctx, task })
+  }
   if (request.signal.aborted) {
     throw new Error('subagent-dsh: request was aborted before the CLI started')
   }

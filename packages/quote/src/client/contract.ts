@@ -1,6 +1,7 @@
 /**
- * Composed props contract for the selection quote menu — the plugin's one
- * browser surface, registered on the frame-wide `shell.overlay` list seat.
+ * Composed props contract for the arbitrary-selection overlay on `shell.overlay`.
+ * Official Chat interaction sources use the native Quote action and this
+ * package's secondary actions instead of this menu.
  *
  * Spelled structurally: `PropsRuntime` brings the seat's global standard kit
  * (`useSessions` — the menu is ROOT-scoped while both quote routes bind the

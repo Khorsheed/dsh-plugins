@@ -31,8 +31,8 @@ describe('packagesWithInstallScripts', () => {
     expect(found).toContain('esbuild')
   })
 
-  it('would have flagged koffi before it was declared', () => {
+  it('would flag every reviewed native-helper dependency before it was declared', () => {
     const before = declaredBuilds('allowBuilds:\n  esbuild: true\n')
-    expect(found.filter((n) => !before.has(n))).toEqual(['koffi'])
+    expect(found.filter((n) => !before.has(n))).toEqual(['@deepseek-ai/dsh-subprocess-local', 'koffi', 'node-pty', 'protobufjs'])
   })
 })

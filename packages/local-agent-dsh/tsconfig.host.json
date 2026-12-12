@@ -17,6 +17,9 @@
     "src/model-launch.ts",
     "src/session-mirror.ts",
     "src/session-log.ts",
+    "src/sdk-preset-client.d.ts",
+    "src/sdk-preset.ts",
+    "src/sdk-preset-types.ts",
     "src/tool.ts"
   ]
 }

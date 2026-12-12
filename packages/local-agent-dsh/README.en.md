@@ -30,6 +30,7 @@ This plugin comes with the 「多Agent协作」 (multi-agent) suite; all the loc
 
 - There's no separate sign-in: the second DSH can only use the model credentials set up in your current DSH.
 - The `/dsh` commands only work in web sessions.
+- Advanced `sdkPreset` configuration selects an official standard / chat / ptc / minimal / cordis composition. It uses an isolated SDK process per round and resumes the same session, but does not provide the resident driver, member-message bridge, or account-sign-in forwarding. API-key routes, the default live mode, and the original headless driver remain compatible.
 
 ## Compatibility
 

@@ -30,6 +30,7 @@
 
 - 没有单独的登录：子 DSH 只能用当前 DSH 里配好的模型凭据。
 - `/dsh` 这组命令只能在网页会话里用。
+- 高级配置 `sdkPreset` 可选用官方 standard / chat / ptc / minimal / cordis 组合；它每轮使用独立 SDK 进程，支持同一会话续接，但不提供常驻驱动、成员消息桥或账号登录透传。API Key、默认的常驻模式和原有 headless 路径保持兼容。
 
 ## Compatibility
 

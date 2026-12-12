@@ -92,6 +92,15 @@ describe('classifySelection', () => {
     expect(inner?.ref).toBeUndefined()
   })
 
+  it('leaves official interaction sources to the host only when its action seat is present', () => {
+    document.body.innerHTML = '<div data-text-interaction-source><p id="a">会话内选区</p></div>'
+    const selection = selectAllOf(document.querySelector('#a')!)
+    expect(classifySelection(selection, () => false, true)).toBeNull()
+    expect(classifySelection(selection, () => false, false)?.text).toBe('会话内选区')
+    document.body.innerHTML = '<article data-quote-source="外部文档"><p id="b">外部选区</p></article>'
+    expect(classifySelection(selectAllOf(document.querySelector('#b')!), () => false, true)?.source).toBe('外部文档')
+  })
+
   it('answers null inside a textarea (the editing exclusion)', () => {
     document.body.innerHTML = '<textarea id="a">正在编辑</textarea>'
     const selection = selectAllOf(document.querySelector('#a')!)

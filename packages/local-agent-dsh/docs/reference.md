@@ -44,6 +44,7 @@ scoped home（`$DSH_HOME/local-agent/dsh`）被有意保留——里面存着子
 
 | 字段 | 默认 | 含义 |
 | --- | --- | --- |
+| `sdkPreset` | 不写（原生 headless / live） | 显式选择官方 `standard` / `chat` / `ptc` / `minimal` / `cordis`，经官方 SDK 的 `sdk-preset` profile 创建及恢复子会话 |
 | `profileName` | `headless-local-agent-dsh` | scoped home 下的子 dsh profile |
 | `apiKeyRef` | 原生 DeepSeek 路线的引用；缺省 `DEEPSEEK_API_KEY` | 可覆盖原生 DeepSeek 的凭据引用 |
 | `cliLaunch` | 父级自身启动 | dsh 启动 argv 前缀覆盖 |
@@ -54,6 +55,16 @@ scoped home（`$DSH_HOME/local-agent/dsh`）被有意保留——里面存着子
 | `messagesSearch` | 不写（固定 Search API） | rc.5 起显式选用官方 Messages 搜索；可配 `baseURL` / `apiKeyEnv` / `model` / `maxTokens` / `maxUses`，见下文「Messages 搜索」 |
 | `live` | `false` | 长驻驱动：每成员常驻一个 `--serve` 子 dsh 进程，委派 = 向活着的 runtime 发 turn（runtime 级优雅中断、事件推送镜像）；关闭或通道不可用即回一次性 exec 路径 |
 | `liveIdleMs` | `1800000`（30 分钟） | 长驻 runtime 的空闲回收时限 |
+
+### 官方 SDK 预设（`sdkPreset`）
+
+显式设为 `standard` / `chat` / `ptc` / `minimal` / `cordis` 后，委派经官方 `@deepseek-ai/dsh-sdk-client` 启动 `sdk-preset` profile，首轮创建指定子会话，续接轮在新进程里恢复同一 id。原自定义 headless / live 仍是默认，不会因升级自动切换。
+
+- 官方 profile 选择按进程固定，不支持按单次调用更换预设；保留的会话继续读取自己记录的预设。
+- 当前只透传 API-key 路线；DeepSeek 账号登录请留在原生 headless。`cliLaunch`、自定义 headless bundle 与 `messagesSearch` 不与这条路径混用，配置后明确报错。容器执行继续走原生 CLI。
+- 每轮独立进程，取消时关闭整个 SDK 运行时，因为官方协议没有 prompt 级取消。不会伪称保留 serve 的进程内中断；成员消息桥也不接入此路径，原生 live 继续承担 Room 成员协作。
+- `permissions` 转成官方权限行，模型配置写入不含凭据的启动 patch，密钥只经显式环境传递。沿用原磁盘会话镜像，不重复保存密钥。
+- `effectiveSettings.drive` 为 `exec`，`officialPreset` 记录选中的官方预设，便于评测与旧自定义 preset 区分。
 
 ### 默认模型（`model`）
 

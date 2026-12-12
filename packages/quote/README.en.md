@@ -4,14 +4,14 @@ English | [中文](README.md)
 
 See a line you want to ask about? Select it and quote it into the composer in one click.
 
-To follow up on a passage from an assistant reply or a file preview, you used to copy it, switch back to the composer, paste, and then write "about what you said above…". With Quote, select any text in DSH and a small menu pops up beside it: click "Quote to current chat" and the passage lands in the composer with its source, ready for your question. It is never sent for you.
+To follow up on a passage from an assistant reply or a file preview, you used to copy it, switch back to the composer, paste, and then write "about what you said above…". Select an assistant reply and use the official "Quote text" action, with Copy and an optional side-chat action alongside. In a file preview or article, "Quote to current chat" carries the source into your draft. Nothing is sent for you.
 
 <img src="https://raw.githubusercontent.com/Khorsheed/dsh-basic/main/docs/screenshots/quote-1.png" width="560" alt="the quote action menu floating beside a selection in an assistant reply">
 
 ## What it does
 
 - **Select and quote**: in assistant replies, file previews and reader articles, selecting text brings up the menu; selecting inside the composer leaves you alone.
-- **The source comes along**: a quote from an assistant reply carries the current chat title, while a file or article quote carries its own name or title, so the agent knows exactly which passage you mean.
+- **Clear sources**: assistant replies use the official quotation format; a file or article quote carries its own name or title, so the agent knows which passage you mean.
 - **Your half-written message stays intact**: if the composer already has text, the quote goes after it as a new paragraph, never over it; the quote ends with a line break, so whatever you type next is your question.
 - **Check or remove what you quoted**: in the composer the quote is a small tag — click it to see the full text, then “Delete quote” to remove the whole tag without touching anything else you wrote.
 - **Easy to spot once sent**: in the sent message the quote shows as a card with its source, with math still typeset.

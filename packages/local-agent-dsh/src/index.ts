@@ -61,8 +61,13 @@ export const name = 'local-agent-dsh'
 /** Services required before the controller can mount. */
 export const inject = ['localAgent', 'subagents', 'subprocess', 'credentials', 'settings']
 
+/** Official preset compositions available to the opt-in SDK runtime. */
+export type OfficialSdkPreset = 'standard' | 'chat' | 'ptc' | 'minimal' | 'cordis'
+
 /** Plugin config: the sub-dsh profile and the credential it resolves. */
 export interface LocalAgentDshConfig {
+  /** Opt into the official SDK runtime and one shipped preset. Omit to retain the native headless/live driver. */
+  sdkPreset?: OfficialSdkPreset
   /** Sub-dsh profile name under the scoped home. */
   profileName?: string
   /** Credential reference resolving the sub-dsh API key. */
@@ -140,6 +145,7 @@ export interface LocalAgentDshConfig {
  * annotation trips TS2742; the interface stays the apply signature's contract.
  */
 export const Config: z = z.object({
+  sdkPreset: z.union([z.const('standard'), z.const('chat'), z.const('ptc'), z.const('minimal'), z.const('cordis')]),
   profileName: z.string().default(DEFAULT_SUB_PROFILE_NAME),
   apiKeyRef: z.string(),
   cliLaunch: z.array(z.string()),
@@ -258,7 +264,7 @@ export function apply(ctx: Context, config: LocalAgentDshConfig): void {
       discovered: () => modelCatalog.read().entries.filter(entry => !entry.hidden).map(entry => entry.value),
       catalog: modelCatalog,
       recentModels: () => face.get().recentModels ?? [],
-      live: () => face.get().live,
+      live: () => config.sdkPreset === undefined && face.get().live,
       overrides: memberModelOverrides,
       liveBoundModel: childSessionId => currentLiveSwitch?.boundModel(childSessionId) ?? null,
       retireRuntime: childSessionId => currentLiveSwitch?.retireRuntime(childSessionId) ?? Promise.resolve(),
@@ -287,6 +293,7 @@ export function apply(ctx: Context, config: LocalAgentDshConfig): void {
     }
     const harness: LocalAgentHarness = {
       prepareMember: async ({ binding, childSession, configuration, signal }) => {
+        if (config.sdkPreset !== undefined) throw new Error('Official SDK presets run one process per round and cannot prepare a resident coordinator')
         const driver = currentLiveSwitch?.resolve(binding.childSessionId)
         if (driver === undefined || driver.disabled) throw new Error('Enable the native live harness before preparing a coordinator')
         await driver.prepare({ cwd: binding.cwd, homeDir: ctx.localAgent.homeDir('dsh', binding.scope), childSession,
@@ -348,8 +355,9 @@ export function apply(ctx: Context, config: LocalAgentDshConfig): void {
         // otherwise inherit.
         const model = resolveModel() ?? hostDefaultModel()
         return {
-          drive: face.get().live ? 'live' : 'exec',
+          drive: config.sdkPreset !== undefined || !face.get().live ? 'exec' : 'live',
           baseUrlSet: false,
+          ...config.sdkPreset === undefined ? {} : { officialPreset: config.sdkPreset },
           // dsh is the only harness that needs an extra node flag to run
           // inside a container (undici does not read the proxy variables on
           // its own). The provider injects it unconditionally on a container
@@ -390,7 +398,7 @@ export function apply(ctx: Context, config: LocalAgentDshConfig): void {
     })
     currentLiveSwitch = liveSwitch
     disposers.push(ctx.subagents.registerProvider(
-      new DshCliProvider(ctx, config, liveSwitch.resolve, resolveModel, childSessionId => memberModelOverrides.get(childSessionId)),
+      new DshCliProvider(ctx, config, config.sdkPreset === undefined ? liveSwitch.resolve : () => undefined, resolveModel, childSessionId => memberModelOverrides.get(childSessionId)),
     ))
     // The switch's disposal runs after the provider unregisters, so no
     // in-flight round can re-spawn a runtime the teardown already reclaimed.
