@@ -4,8 +4,9 @@ import { describe, expect, it } from 'vitest'
 import { HostConnectionService } from '@deepseek-ai/dsh-client-connection/src/rpc-host'
 import { ConnectionAuthentication } from '@deepseek-ai/dsh-client-connection/src/authentication'
 import * as mobile from '../src/index.ts'
-import { connectInfo } from '../src/connect.ts'
-import { CONNECT_PATH, DIRECTORY_PATH, HANDSHAKE_PATH, TUNNEL_PATH } from '../src/protocol.ts'
+import { DIRECTORY_PATH, HANDSHAKE_PATH, TUNNEL_PATH } from '../src/protocol.ts'
+
+const LEGACY_CONNECT_PATH = '/api/mobile/connect'
 
 describe('mobile plugin on the official Connection registry', () => {
   it('unloads only its route and can reinstall without a duplicate registration', async () => {
@@ -25,13 +26,13 @@ describe('mobile plugin on the official Connection registry', () => {
     expect(answer.status).toBe(200)
     expect(answer.headers.get('cache-control')).toBe('no-store')
     expect(await answer.json()).toMatchObject({ bridgeVersion: 1, devicePairing: false, pushNotifications: false })
-    expect((await carrier.fetch(new Request(`http://localhost${CONNECT_PATH}`), peer)).status).toBe(200)
+    expect((await carrier.fetch(new Request(`http://localhost${LEGACY_CONNECT_PATH}`), peer)).status).toBe(404)
     const invalid = await carrier.fetch(new Request(`http://localhost${DIRECTORY_PATH}?path=relative`), peer)
     expect(invalid.status).toBe(400)
     await fiber.dispose()
     expect((await carrier.fetch(new Request(`http://localhost${DIRECTORY_PATH}`), peer)).status).toBe(404)
     expect((await carrier.fetch(new Request(`http://localhost${HANDSHAKE_PATH}`), peer)).status).toBe(404)
-    expect((await carrier.fetch(new Request(`http://localhost${CONNECT_PATH}`), peer)).status).toBe(404)
+    expect((await carrier.fetch(new Request(`http://localhost${LEGACY_CONNECT_PATH}`), peer)).status).toBe(404)
     expect(await (await carrier.fetch(new Request('http://localhost/api/other'), peer)).text()).toBe('other')
     const again = ctx.plugin(mobile)
     await again.await()
@@ -54,16 +55,8 @@ describe('mobile plugin on the official Connection registry', () => {
     expect(await (await carrier.fetch(new Request(`http://localhost${HANDSHAKE_PATH}`), peer)).json()).toMatchObject({
       devicePairing: true, capabilities: expect.arrayContaining(['official-device-hub']),
     })
-    expect((await carrier.fetch(new Request(`http://localhost${CONNECT_PATH}`), peer)).status).toBe(404)
+    expect((await carrier.fetch(new Request(`http://localhost${LEGACY_CONNECT_PATH}`), peer)).status).toBe(404)
     await fiber.dispose()
-    await ctx.fiber.dispose()
-  })
-  it('checks a configured public origin through current Connection admission', async () => {
-    const ctx = new Context()
-    new ConnectionAuthentication(ctx)
-    const connection = new HostConnectionService(ctx, ['phone.example.test'])
-    expect(connectInfo(connection, 'https://phone.example.test')).toEqual({ state: 'ready', origin: 'https://phone.example.test' })
-    expect(connectInfo(connection, 'https://other.example.test')).toEqual({ state: 'untrusted-origin', origin: 'https://other.example.test' })
     await ctx.fiber.dispose()
   })
   it('does not require a web carrier or any community plugin to load', async () => {

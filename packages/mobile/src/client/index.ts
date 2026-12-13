@@ -4,7 +4,6 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type { SettingsSectionOwnerProps } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
-import { ConnectPhone } from './ConnectPhone.tsx'
 import { TunnelConnectionSection } from './TunnelConnectionSection.tsx'
 import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client'
 import { BRIDGE_VERSION, MOBILE_VERSION } from '../protocol.ts'
@@ -61,15 +60,9 @@ export const MOBILE_DIRECTORY_FLOW_SLOTS = [
 export function apply(ctx: Context): void {
   markMobileStartup(MOBILE_STARTUP_MARK.applyStart)
   ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'mobile: dictionaries')
-  if (ctx.get('remote.remoteConnection') === undefined) {
-    ctx.slots.inject('settings.section', () => ctx.slots.register({
-      name: 'settings.section', id: 'mobile-connect', order: 25, label: () => ctx.locale.bind(NS)('connectPhone'), locale: NS,
-    }, ConnectPhone))
-  } else {
-    ctx.slots.inject('settings.remoteConnection.extensions', () => ctx.slots.register({
-      name: 'settings.remoteConnection.extensions', id: 'mobile-tunnel', order: 10, locale: NS,
-    }, TunnelConnectionSection))
-  }
+  ctx.slots.inject('settings.remoteConnection.extensions', () => ctx.slots.register({
+    name: 'settings.remoteConnection.extensions', id: 'mobile-tunnel', order: 10, locale: NS,
+  }, TunnelConnectionSection))
   const connection = ctx.get('connection') as ConnectionHandle
   const rooms = new MobileRooms(() => ctx.get('remote.room' as never) as unknown as RoomRemoteFace | undefined)
   ctx.effect(() => () => rooms.dispose(), 'mobile: room presentation')

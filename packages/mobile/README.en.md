@@ -34,11 +34,11 @@ Mobile comes with Basic Essentials. Once installed, open "Settings → Remote co
 
 - The computer has to stay on and online; after it sleeps or reboots the address changes and the phone has to scan again. For an address that never changes you need your own domain (see the full reference under "For developers").
 - A one-use pairing link contains sign-in credentials, so do not share it. Hiding the QR does not revoke a paired device; sign that device out from the device list instead.
-- On 0.3.0-alpha.1, official one-use pairing, per-device revocation and presence are available; older hosts keep the existing login fallback. Push notifications are not provided, and on-device validation is still in progress.
+- On 0.3.0-alpha.1, official one-use pairing, per-device revocation and presence are available; the legacy Connect phone page, endpoint and QR dependency are removed. Push notifications are not provided, and on-device validation is still in progress.
 
 ## Compatibility
 
-Requires DSH 0.2.3-alpha.4 or later (0.1.x hosts stay on this plugin's 0.1.4); no verified version is listed until on-device validation is done. On 0.3.0-alpha.1, official remote connection and Device Hub supply pairing, revocation and presence; older hosts keep the existing login fallback. Before 0.2.2-rc.3, the two original Workspace directory flows remain available; the reusable `workspace.picker` directory flow registers only when the host declares it.
+Requires DSH 0.3.0-alpha.1 or later; no verified version is listed until on-device validation is done. Official remote connection and Device Hub supply pairing, revocation and presence, and the legacy login fallback is removed. Mobile layout, the iOS shell and the public tunnel remain community-owned.
 
 ## For developers
 

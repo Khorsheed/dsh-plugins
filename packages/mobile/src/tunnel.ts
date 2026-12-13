@@ -17,8 +17,17 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { MobileTunnelReason, MobileTunnelStatus } from './protocol.ts'
 import { edgeReady, publicOriginReachable } from './reachability.ts'
-import { sameOriginAction } from './connect.ts'
 import { SIDECAR_HEARTBEAT_MS, leaseFile, type SidecarConfig, type SidecarState } from './tunnel-sidecar.ts'
+
+/** Explicit same-origin action guard for the official authenticated HTTP bridge. */
+function sameOriginAction(request: Request): boolean {
+  try {
+    const origin = new URL(request.headers.get('origin') ?? '')
+    const host = request.headers.get('host')
+    return !!host && ['http:', 'https:'].includes(origin.protocol) && origin.host === new URL(`http://${host}`).host
+  } catch { /* opaque or absent origin */ }
+  return false
+}
 
 /** Structural slices of optional host services — probed, never hard-required. */
 export interface ConfigEntryLike { options: { id?: string; name?: string; config?: unknown } }

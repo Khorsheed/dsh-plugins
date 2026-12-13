@@ -54,7 +54,7 @@
 | `@khorsheed/dsh-local-agent-dsh-headless` | `packages/local-agent-dsh-headless` | 0.2.3 | composition | sub-profile-patch | — | 0.2.3-alpha.4 | — |
 | `@khorsheed/dsh-local-agent-kimi` | `packages/local-agent-kimi` | 0.2.3 | bundle | — | web | 0.2.3-alpha.4 | eval |
 | `@khorsheed/dsh-local-files` | `packages/local-files` | 0.1.5 | bundle | — | web | 0.1.5-rc.1 | eval |
-| `@khorsheed/dsh-mobile` | `packages/mobile` | 0.2.2 | bundle | — | web | 0.2.3-alpha.4 | — |
+| `@khorsheed/dsh-mobile` | `packages/mobile` | 0.2.2 | bundle | — | web | 0.3.0-alpha.1 | — |
 | `@khorsheed/dsh-quote` | `packages/quote` | 0.1.6 | bundle | — | web | 0.1.5-rc.1 | — |
 | `@khorsheed/dsh-reader` | `packages/reader` | 0.3.3 | bundle | — | web | 0.1.5-rc.1 | — |
 | `@khorsheed/dsh-room` | `packages/room` | 0.2.6 | bundle | — | web | 0.2.3-alpha.4 | — |
