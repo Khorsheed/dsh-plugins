@@ -108,7 +108,6 @@ interface BenchOptions {
   /** Source ids whose payload arrives truncated — how the fetch cap arrives. */
   readonly truncatedIds?: readonly string[]
   readonly failedIds?: readonly string[]
-  readonly hasSideChat?: boolean
   readonly addAnswer?: AddAnswer
   /** The handshake's freshness facts; omitted = "never refreshed yet". */
   readonly lastRefreshAt?: string
@@ -201,12 +200,10 @@ function bench(options: BenchOptions = {}) {
       value: {
         protocolVersion: 1 as const,
         hasFs: true,
-        hasSideChat: options.hasSideChat ?? false,
         ...(options.lastRefreshAt === undefined ? {} : { lastRefreshAt: options.lastRefreshAt }),
         ...(options.nextRefreshAt === undefined ? {} : { nextRefreshAt: options.nextRefreshAt }),
       },
     })),
-    quoteToSideChat: vi.fn(async () => ({ ok: true as const, value: 'ok' as const })),
     refresh: vi.fn(async () => ({ ok: true as const, value: { results: [] } })),
     removeSource: vi.fn(async () => ({ ok: true as const, value: 'ok' as const })),
     openExternal: vi.fn(() => true),
@@ -358,7 +355,6 @@ function bench(options: BenchOptions = {}) {
     getBodies: mocks.getBodies,
     addSource: mocks.addSource,
     capabilities: mocks.capabilities,
-    quoteToSideChat: mocks.quoteToSideChat,
     updateSource: mocks.updateSource,
     removeSource: mocks.removeSource,
     refresh: mocks.refresh,

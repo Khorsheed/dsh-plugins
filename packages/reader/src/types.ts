@@ -489,8 +489,6 @@ export interface ReaderCapabilities {
   readonly protocolVersion: 1
   /** False when no filesystem is mounted: state lives in memory and is lost on restart. */
   readonly hasFs: boolean
-  /** False when no side-chat service is mounted: the side-chat gesture must hide. */
-  readonly hasSideChat: boolean
   /** ISO-8601 timestamp of the next scheduled refresh, when one is armed. */
   readonly nextRefreshAt?: string
   /**

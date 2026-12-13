@@ -295,15 +295,6 @@ export class ReaderRemoteService extends TypertRemoteService<ReaderRemoteConfig>
     return this.core.clearRecent()
   }
 
-  /** Forward a ref block to the side-chat service when one is composed. */
-  @Remote('quoteToSideChat')
-  quoteToSideChat(request: {
-    contextKey: string
-    label: string
-    text: string
-  }): Promise<'ok' | 'unavailable'> {
-    return this.core.quoteToSideChat(request)
-  }
   /* ------------------------------------------------------------------ notes */
 
   /** One article's notes and the conversations that discussed it. */

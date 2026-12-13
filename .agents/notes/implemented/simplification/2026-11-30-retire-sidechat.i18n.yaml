@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/simplification/2026-11-30-retire-sidechat.md
-.agents/notes/implemented/simplification/2026-11-30-retire-sidechat.md: df4c3c66b1b723c975a857692da1360ea3e8b74f
-.agents/notes/implemented/simplification/2026-11-30-retire-sidechat.zh.md: 68f6283d5f2e8825fa592fb74145636aea259309
+.agents/notes/implemented/simplification/2026-11-30-retire-sidechat.md: 7b3840dc8e3b92b0799aaa9e732e8fc71a937cd1
+.agents/notes/implemented/simplification/2026-11-30-retire-sidechat.zh.md: 4d60dc2e4de7e48e8c2e1f367590b34e8eeb963a

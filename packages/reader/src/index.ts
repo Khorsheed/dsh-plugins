@@ -69,10 +69,10 @@ export interface ReaderConfig {
 /**
  * Plugin body: provide the service core, then mount the Remote data face.
  *
- * No `static inject`: every optional capability (`fs`, `web`, `sideChat`) is
- * probed at the point of use, so the row boots in any composition and degrades
- * — memory-only state without `fs`, `unsupported-content` without `web`, a
- * hidden side-chat gesture without `sideChat`.
+ * No `static inject`: every optional capability (`fs`, `web`) is probed at the
+ * point of use, so the row boots in any composition and degrades — memory-only
+ * state without `fs`, `unsupported-content` without `web`. Side conversations
+ * belong to the community Quote menu and official Sidechat, not this service.
  *
  * @param ctx - owning Cordis context.
  * @param config - optional plugin config.

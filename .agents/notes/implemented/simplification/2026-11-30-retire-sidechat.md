@@ -27,7 +27,7 @@ The implementation notes for [M1](../feature/2026-09-16-side-chat-m1.md), [M2](.
 
 ## Consequences
 
-There is no community SideChat package to install, build or migrate. The official Sidechat can serve its own basic conversation-fork scenario without a duplicate community surface. At this package retirement Quote and Reader kept their independent optional probes. The [later official-Sidechat integration](2026-12-13-quote-official-sidechat.md) removes Quote's now-defunct bridge and uses the official message-selection route; Reader is outside that follow-up.
+There is no community SideChat package to install, build or migrate. The official Sidechat can serve its own basic conversation-fork scenario without a duplicate community surface. At this package retirement Quote and Reader kept their independent optional probes. The [later official-Sidechat integration](2026-12-13-quote-official-sidechat.md) removed Quote's defunct bridge. The [final community Quote UI](../feature/2026-12-14-community-quote-official-sidechat.md) composes official SideChat, and [Reader's cleanup](2026-12-14-reader-retire-dead-sidechat-remote.md) removes its dead Remote as well.
 
 What is given up for now is the general cross-context reference chat, its canvas integration and its custom transcript/dock presentation. Those capabilities need a new requirements and official-API review before reintroduction. No existing journal or state data is rewritten or deleted by this source change.
 

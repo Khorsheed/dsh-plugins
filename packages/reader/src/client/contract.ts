@@ -119,12 +119,6 @@ export interface ReaderPaneInjected {
   refresh: (ids?: string[]) => Promise<RemoteResult<{ results: ReaderRefreshResult[] }>>
   /** Raw payloads, for this process to parse (the host never parses). */
   getBodies: (ids: string[]) => Promise<RemoteResult<{ bodies: ReaderBody[] }>>
-  /** Offer a ref block to the side-chat service when one is composed. */
-  quoteToSideChat: (request: {
-    contextKey: string
-    label: string
-    text: string
-  }) => Promise<RemoteResult<'ok' | 'unavailable'>>
   /* ---------------------------------------------------- bodies and tags */
 
   /** What the plugin holds per entry: a body, a stored payload, or a failure. */

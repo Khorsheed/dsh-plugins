@@ -136,15 +136,6 @@ const TRANSLATION_WRITE_LIMIT = 2000
 /** One sentence's source or translation is never longer than a few paragraphs. */
 const TRANSLATION_TEXT_LIMIT = 4_000
 
-/** The probed side-chat service — structural, never imported. */
-interface SideChatSeam {
-  openWith(input: {
-    contextKey: string
-    label: string
-    refs: Array<{ label: string; text: string }>
-  }): Promise<unknown>
-}
-
 /** One fetch attempt's result. */
 interface FetchOutcome {
   readonly url: string
@@ -267,7 +258,6 @@ export class ReaderService {
       protocolVersion: 1,
       hasFs: this.store.available,
       ...(doc.lastRefreshAt === undefined ? {} : { lastRefreshAt: doc.lastRefreshAt }),
-      hasSideChat: this.sideChat() !== undefined,
       ...(doc.refresh.enabled
         ? { nextRefreshAt: new Date(Date.now() + delayUntilNext(new Date(), doc.refresh.timeOfDay)).toISOString() }
         : {}),
@@ -643,31 +633,6 @@ export class ReaderService {
         if (source.raw === undefined) return { id, error: source.error ?? 'no payload stored yet', ...carried }
         return { id, raw: source.raw, ...(source.truncated === true ? { truncated: true } : {}), ...carried }
       }),
-    }
-  }
-
-  /**
-   * Pass a ref block to the side-chat service when one is composed.
-   *
-   * @param request - the target context, its label, and the ref text.
-   * @returns `'ok'`, or `'unavailable'` when no side chat is mounted.
-   */
-  async quoteToSideChat(request: {
-    contextKey: string
-    label: string
-    text: string
-  }): Promise<'ok' | 'unavailable'> {
-    const sideChat = this.sideChat()
-    if (sideChat === undefined) return 'unavailable'
-    try {
-      await sideChat.openWith({
-        contextKey: request.contextKey,
-        label: request.label,
-        refs: [{ label: request.label, text: request.text }],
-      })
-      return 'ok'
-    } catch {
-      return 'unavailable'
     }
   }
 
@@ -1596,11 +1561,6 @@ export class ReaderService {
     } catch {
       return null
     }
-  }
-
-  /** The probed side-chat service. */
-  private sideChat(): SideChatSeam | undefined {
-    return this.ctx.get('sideChat') as SideChatSeam | undefined
   }
 
   /**

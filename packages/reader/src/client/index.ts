@@ -1,15 +1,13 @@
 /**
  * The reader's browser half: mount the Remote, register the dictionaries and
- * the right-Sidebar tab, and hand the pane the four gestures it cannot perform
- * for itself (the conversation draft, the clipboard, the browser, and the
- * side-chat hop).
+ * the right-Sidebar tab, and hand the pane the gestures it cannot perform for
+ * itself (the conversation draft, the clipboard and the browser).
  *
  * Failure policy is the repo's "degrade, don't explode": genuinely required
  * wiring (`slots`, `remote`, `locale`, `sidebarRightTabs`) is declared in
  * `inject` and logged when it fails, while every OPTIONAL capability is probed
- * per gesture — no `sideChat` hides the side-chat action, no conversation
- * surface makes the draft gestures no-ops, and an unavailable clipboard reports
- * failure instead of pretending to have copied.
+ * per gesture — no conversation surface makes the draft gestures no-ops, and
+ * an unavailable clipboard reports failure instead of pretending to have copied.
  *
  * @module @khorsheed/dsh-reader/client
  */
@@ -200,7 +198,6 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     removeSource: (id, entryIds) => remote.removeSource({ id, ...(entryIds === undefined ? {} : { entryIds }) }),
     refresh: ids => remote.refresh(ids === undefined ? {} : { ids }),
     getBodies: ids => remote.getBodies({ ids }),
-    quoteToSideChat: request => remote.quoteToSideChat(request),
     entryFetchStates: entryIds => remote.entryFetchStates({ entryIds }),
     getRawBody: entryId => remote.getRawBody({ entryId }),
     storeEntryBody: request => remote.storeEntryBody(request),

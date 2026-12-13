@@ -9,9 +9,9 @@
  * leaves every Remote call throwing into a proxy, and the visible result is a
  * tab that opens and stays blank.
  *
- * The context here is deliberately minimal: no `fs`, no `web`, no `sideChat`,
- * no `quote`. Those are the host's optional capabilities, so the composition
- * that must survive is the one that has none of them.
+ * The context here is deliberately minimal: no `fs`, no `web`, no `quote`.
+ * Those are the host's optional capabilities, so the composition that must
+ * survive is the one that has none of them.
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -104,7 +104,6 @@ describe('the host half boots and provides its service', () => {
     const viaCore = await ctx.get('reader').capabilities()
     expect(viaRemote.protocolVersion).toBe(viaCore.protocolVersion)
     expect(viaRemote.hasFs).toBe(viaCore.hasFs)
-    expect(viaRemote.hasSideChat).toBe(viaCore.hasSideChat)
     expect(typeof viaRemote.nextRefreshAt).toBe(typeof viaCore.nextRefreshAt)
   })
 
@@ -148,10 +147,10 @@ describe('the host half boots and provides its service', () => {
     expect(ctx.get('fs')).toBeDefined()
   })
 
-  it('boots in a composition with no web, sideChat or quote', async () => {
+  it('boots in a composition with no web or quote', async () => {
     const ctx = await boot()
     const service = ctx.get('reader') as ReaderService
-    expect((await service.capabilities()).hasSideChat).toBe(false)
+    expect((await service.capabilities()).protocolVersion).toBe(1)
     // No web seam: adding must not throw a boot failure and must not lose the
     // URL — it comes back as a saved link whose reason is classified.
     expect(await service.addSource({ url: 'https://example.com/feed.xml' }))

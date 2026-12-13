@@ -74,7 +74,7 @@ const face = {
   sessionId: 'preview', useStore, actions: instance.actions, t,
   listSources: () => ok({ sources }),
   getBodies: ids => ok({ bodies: ids.map(id => ({ id, raw: payloads[id], ...(id === 'anthropic' || id === 'arxiv' ? { truncated: true } : {}) })) }),
-  capabilities: () => ok({ protocolVersion: 1, hasFs: true, hasSideChat: false, lastRefreshAt: ago(2), nextRefreshAt: ago(-20) }),
+  capabilities: () => ok({ protocolVersion: 1, hasFs: true, lastRefreshAt: ago(2), nextRefreshAt: ago(-20) }),
   entryFetchStates: ids => ok({ states: Object.fromEntries(ids.map((id, index) => [id, index === 0 ? { state: 'ready' } : { state: 'none' }])) }),
   listTags: () => ok({ tags: [], counts: {} }), entryTags: () => ok({ tags: [] }),
   listBackfillCandidates: () => ok({ candidates: [] }), listRecent: () => ok({ entries: [] }),
@@ -144,7 +144,7 @@ const speakerNames: Record<string, string> = { 1: '嘉宾' }
 // The preview's stand-in for the model's reader_note writes (a screenshot driver pokes it).
 ;(window as any).__previewNotes = notes
 // Every other verb the pane may call answers an empty success.
-const quiet = ['addSource', 'refresh', 'removeSource', 'updateSource', 'quoteToSideChat', 'storeEntryBody', 'getRawBody', 'setCachePolicy',
+const quiet = ['addSource', 'refresh', 'removeSource', 'updateSource', 'storeEntryBody', 'getRawBody', 'setCachePolicy',
   'clearTranslations', 'createTag', 'tagEntry', 'renameTag', 'deleteTag', 'pruneTags', 'clearRecent', 'rememberSentences', 'fetchEntryBody', 'fetchImage']
 const props = { ...Object.fromEntries(quiet.map(name => [name, () => ok({})])), ...face }
 

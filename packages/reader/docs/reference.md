@@ -16,7 +16,7 @@
 - **译文落盘，重开零成本**——句子对写在宿主侧（全局句子记忆 + 按条目的段落映射，共享 64 MB 预算、按最近使用淘汰、无 TTL），刷新后点一下地球，整篇从磁盘重绘，模型一个请求都不发。
 - **抓取跑在宿主上**——卡片上的状态药丸（灰 = 未抓 / 蓝 = 抓取中 / 绿 = 已有全文 / 红 = 失败）点一下就开始，随后可以立刻离开页面：原始网页先落宿主磁盘，下次打开由浏览器半抽出正文。全文**自动补齐**（每次刷新最多 8 条、同时最多 2 个请求、失败 6 小时内不重试）；feed 自己发布全文的条目第一次打开零请求缓存。
 - **粘进来就知道是什么**——是 feed 就建订阅、是网页就存单篇；arxiv 的 abs/pdf 链接自动升级官方 HTML 版；DOI 链接先解析成 arXiv 版再落地；OpenReview 直接存「仅链接」并写明原因；抓不到的地址也一定存下来，原因分档写在卡片上（反爬 / 需要登录 / 不是网页 / 跨站跳转 / 连不上 / HTTP 错误）。
-- **引用进对话**——正文是应用级选区，`@khorsheed/dsh-quote` 的浮层菜单天然覆盖它；详情页另有「引用」（选区 + 来源标签经官方输入机合入当前会话草稿，读现有草稿合并、绝不覆盖、绝不发送）与「引用到侧边对话」（组合里真有 `sideChat` 服务时才显示）。
+- **引用进对话**——正文是应用级选区，`@khorsheed/dsh-quote` 的浮层菜单天然覆盖它；详情页另有「引用」（选区 + 来源标签经官方输入机合入当前会话草稿，读现有草稿合并、绝不覆盖、绝不发送）。需要侧边对话时，使用 Quote 菜单和官方 SideChat，不再经过 Reader 自己的旧 Remote。
 - **记笔记，带着笔记讨论**——在正文里划一句点「记笔记」（引用插件的选区菜单里，或详情页底栏），存下原文摘抄和你的评论；在译文视图里划的，存原文、另附译文。记过的句子在正文里有底色（CSS 自定义高亮，不改动正文 DOM，翻译切换不受影响）；详情页「正文 / 笔记」两个视图来回切，点摘抄跳回原文那一句。「带着笔记讨论」把选中的笔记（摘抄 + ¶ 编号 + 评论）合入会话草稿，同样绝不覆盖、绝不发送，文章记下讨论过它的会话、可一键回去。笔记单独存在 `notes.json`，不受正文缓存淘汰影响。
 - **模型能读这篇**——`reader_read` 工具（`./tool` 组合入口，目前全会话可见）：不带参数读最近打开的那篇，也可按 id、链接或标题片段找；正文按 ¶ 编号、长文分页，后附你的笔记。正文来自浏览器打开文章时交给宿主的原文快照（宿主自己从不解析文章）；从没打开过的文章如实说没有正文。
 - **结论写回笔记，让 Agent 考考我**——讨论时说一句「把结论记到笔记」，Agent 用 `reader_note` 把针对某条笔记的结论挂在那条笔记下（你可以追加一句、改写或删掉，改写过的署名变成「我（改自讨论结论）」），跨多条的成一条「讨论笔记」，每条都能回到原会话。读完点文末或笔记页的「让Agent考考我」：请求填进输入框，你发送后 Agent 当没读过的学生一次问 3–5 个「讲给我听」的问题，你一条消息答完，它对照原文只讲没讲到位的地方（带 ¶，点一下跳回那一段），并记成一条考考我笔记——不打分、没有重考，再点一次就是再多一条。细则在 `reader` 技能里。
@@ -83,15 +83,14 @@ dsh plugin --profile web remove @khorsheed/dsh-reader
 **引用**：正文是应用级选区，所以 `@khorsheed/dsh-quote` 的浮层菜单**本来就覆盖它**——本插件不自己造选区菜单。详情页底部另有：
 
 - **引用**：选区（没选区就是整条）+ 来源标签，经官方输入机合成进当前会话草稿（读现有草稿合并，绝不覆盖、绝不发送）；
-- **引用到侧边对话**：只有组合里真有 `sideChat` 服务时才显示（能力握手说了算），否则这一项隐藏。
 
 ### 内部机制
 
-**架构。** 抓取在**宿主半**完成（走 `ctx.web` 这条官方出网缝），浏览器半只做解析和渲染：宿主半提供 `reader` 服务核心（`ctx.provide('reader')`）并挂出薄 Typert Remote 面（namespace `reader`），订阅清单与最近一次抓回的原始 payload 落在 `$DSH_HOME/state/dsh-reader/state.json`（用 `node:fs` 原子写，不走 `ctx.fs`，见下），每日按点自动刷新由插件自带的 `setTimeout` 驱动（宿主没有调度服务可骑）。浏览器半两段式注册右侧栏：先把自己铸造的 tab 类型 `reader`（实现 id `@khorsheed/dsh-reader`，带 guide 卡片）注册进 `sidebarRightTabs` 注册表，再经 `slots.inject('sidebar.right.pane.tab', …)` 把面板本体挂到 keyed 座位；中英文字典随插件注册；Remote 经 `ctx.remote.$mount` 自行挂载。feed 解析必然在浏览器半——宿主侧没有 XML/DOM 解析器（`globalThis.DOMParser === false`），`getBodies` 只把原始 payload 交过去。没有 `static inject`：每个可选能力（`fs`、`web`、`sideChat`、`browser` tab 类型、capture Remote）都在使用时探测，缺席即降级，绝不抛错。
+**架构。** 抓取在**宿主半**完成（走 `ctx.web` 这条官方出网缝），浏览器半只做解析和渲染：宿主半提供 `reader` 服务核心（`ctx.provide('reader')`）并挂出薄 Typert Remote 面（namespace `reader`），订阅清单与最近一次抓回的原始 payload 落在 `$DSH_HOME/state/dsh-reader/state.json`（用 `node:fs` 原子写，不走 `ctx.fs`，见下），每日按点自动刷新由插件自带的 `setTimeout` 驱动（宿主没有调度服务可骑）。浏览器半两段式注册右侧栏：先把自己铸造的 tab 类型 `reader`（实现 id `@khorsheed/dsh-reader`，带 guide 卡片）注册进 `sidebarRightTabs` 注册表，再经 `slots.inject('sidebar.right.pane.tab', …)` 把面板本体挂到 keyed 座位；中英文字典随插件注册；Remote 经 `ctx.remote.$mount` 自行挂载。feed 解析必然在浏览器半——宿主侧没有 XML/DOM 解析器（`globalThis.DOMParser === false`），`getBodies` 只把原始 payload 交过去。没有 `static inject`：每个可选能力（`fs`、`web`、`browser` tab 类型、capture Remote）都在使用时探测，缺席即降级，绝不抛错。
 
 **状态为什么不走 `ctx.fs`**：`ctx.fs` 是**沙箱**文件系统，每一次写都由**调用会话**的文件策略把关；workspace-write 会话写 `$DSH_HOME/state` 会被拒（`FS_SANDBOX_DENIED`，验收实例上真实发生过）。这道栅栏本身是对的、要留着；错的是把「属于部署」的状态交给一个「属于会话」的能力。所以本包按仓库里其它宿主态包的写法（`packages/lab/src/state.ts`）用 `node:fs` 原子写（临时文件 + rename），目录不可写时降级为仅内存。
 
-**Remote 面。** namespace `reader`，verb 分组：源管理 `capabilities` / `listSources` / `addSource` / `updateSource` / `removeSource` / `refresh`；正文 `getBodies` / `getEntryBody` / `fetchEntryBody` / `storeEntryBody` / `getRawBody` / `entryFetchStates` / `listBackfillCandidates`；译文 `getEntryTranslation` / `getSentenceTranslations` / `rememberSentences` / `clearTranslations`；标签 `entryTags` / `listTags` / `createTag` / `tagEntry` / `renameTag` / `deleteTag` / `pruneTags`；阅读记录 `recordRead` / `listRecent` / `clearRecent`；缓存策略与读数 `getCachePolicy` / `setCachePolicy` / `getStorageStats`；以及 `quoteToSideChat`。宿主半**不解析** feed——解析在浏览器半。
+**Remote 面。** namespace `reader`，verb 分组：源管理 `capabilities` / `listSources` / `addSource` / `updateSource` / `removeSource` / `refresh`；正文 `getBodies` / `getEntryBody` / `fetchEntryBody` / `storeEntryBody` / `getRawBody` / `entryFetchStates` / `listBackfillCandidates`；译文 `getEntryTranslation` / `getSentenceTranslations` / `rememberSentences` / `clearTranslations`；标签 `entryTags` / `listTags` / `createTag` / `tagEntry` / `renameTag` / `deleteTag` / `pruneTags`；阅读记录 `recordRead` / `listRecent` / `clearRecent`；缓存策略与读数 `getCachePolicy` / `setCachePolicy` / `getStorageStats`。宿主半**不解析** feed——解析在浏览器半。
 
 **来源名用 feed 自己声明的标题**：宿主半不解析 feed（它没有 XML 解析器），所以新建时只能给一个从 URL 推出来的名字（就是你看到的那串 `raw.githubusercontent.com/...`）。浏览器半解析出 `<channel><title>` 后会用真实标题替换显示名，所以卡片上会出现「Anthropic Research」这样的名字，失败时回退成 URL。列表里报错时显示「{count} 天前」这种占位符也是同一类问题的另一面（参数没被插值），已修。
 
@@ -140,4 +139,4 @@ dsh plugin --profile web remove @khorsheed/dsh-reader
 
 **默认过滤是「全部」而不是「今日」**：RSS 源的最新条目经常不是今天的（验收实例那条 feed 最新一篇是 8 天前），默认「今日」会让刚订阅完的墙看起来像空的 —— 也就是「订阅成功了但什么都没有」。现在**没有「今日」这个过滤**：收窄墙的四种方式（未读 / 按来源 / 按类型 / 按标签）都在筛选弹层里，按钮自己的按下态、以及它写进搜索框的 `#源id` / `#rss` / `#link` / `@标签id`，让「被隐藏了什么」始终看得见。
 
-**降级矩阵**：无 `fs` → 状态只在内存里、重启即丢（握手会 `hasFs: false`，不假装有持久化）；无 `web` → 新增的链接照样存下来并标成「仅链接（连不上）」+「阅读原文」，不抛异常、更不丢 URL；无 `sideChat` → 侧边对话那一项隐藏；无 `quote` → 选区浮层缺席，但条目级「引用」按钮照常工作；无 capture 包 → 脚本插图提示处不出现「渲染抓取」；宿主低于 0.1.6-alpha.2（没有 `browser` 这个右栏 tab 类型）→ 需要真浏览器的地方（脚本插图提示、反爬卡片的动作）给的是普通外部链接，不报错。
+**降级矩阵**：无 `fs` → 状态只在内存里、重启即丢（握手会 `hasFs: false`，不假装有持久化）；无 `web` → 新增的链接照样存下来并标成「仅链接（连不上）」+「阅读原文」，不抛异常、更不丢 URL；无 `quote` → 选区浮层缺席，但条目级「引用」按钮照常工作；无 capture 包 → 脚本插图提示处不出现「渲染抓取」；宿主低于 0.1.6-alpha.2（没有 `browser` 这个右栏 tab 类型）→ 需要真浏览器的地方（脚本插图提示、反爬卡片的动作）给的是普通外部链接，不报错。
