@@ -6,16 +6,17 @@
 
 ## 概览
 
-想把助手回复里的一段话、文件预览里的一段内容拿来追问，以前只能手动复制、切换、粘贴。这个插件在聊天外选区旁浮出动作菜单：**引用到当前会话**（选中文本作为带来源标注的引用块进 composer，待编辑，绝不替你发送）和**复制**；其他插件可经 `ctx.quoteActions` 注册表往菜单里加自己的动作行（见[向菜单贡献动作](#向菜单贡献动作其他插件)）。主会话消息选区由官方 Quote 负责；另行安装官方实验 SideChat 后，其原生动作会创建带引用的侧边对话。本插件只在那里追加**复制**，不再提供第二套侧边会话或旧引用桥接。
+助手回复、文件预览和文章都使用同一套社区竖向选区菜单：**引用到当前会话**、**复制**，以及在完整官方 SideChat 能力存在时的**引用到侧边对话**。引用保留我们的来源标签、公式投影和结构化 chip；侧聊只复用官方的会话分叉、历史与右侧栏。其他插件可经 `ctx.quoteActions` 注册表往菜单里加自己的动作行（见[向菜单贡献动作](#向菜单贡献动作其他插件)）。本插件不恢复社区 SideChat，也不恢复旧 `quote.addRef` 桥接。
 
 ## 特性
 
-- **选中即出菜单**——聊天外的任意非输入区域选中文本，选区旁浮出小工具条；输入框、菜单自身内的选区不触发，滚动或缩放即隐藏。会话内官方 `data-text-interaction-source` 区域由官方 Quote 处理；本插件在官方 `conversation.chat.selection-actions` 上只追加复制，官方 SideChat 的选区动作保持不变。
+- **选中即出菜单**——助手回复和聊天外任意非输入区域使用同一竖向工具条；输入框、菜单自身内的选区不触发，滚动或缩放即隐藏。官方 `conversation.chat.text-interaction` 的 keyed Quote 表面由公开 `priority: -1` 遮蔽，两种加载顺序下都不会再出现一套横向胶囊；卸载本插件会恢复官方入口。
 - **引用到当前会话**——选中文本在支持引用 chip 的宿主线上变成 composer 草稿里的结构化引用 chip（行内标签带来源，发送时由本插件注册的 codec 序列化回带来源标注的 `> 引用块`；无此缝的宿主或插入被拒时回退纯文本块）：空白草稿直接填入，已有内容空一行后追加——绝不覆盖、绝不发送。**点击 chip 在点击处浮出全文预览卡**（×、Esc、点外部关闭），随时核对引了什么；预览里的「删除引用」只删除草稿中的这个 chip，保留其他文字和 chip，已发送的卡片不受影响。房间会话同样生效（房间作曲器的草稿即官方输入机草稿）。
+- **引用到侧边对话**——通过官方 `sidechat.fork` 创建子会话，把我们的出处和引用 chip 写入官方输入机，再打开官方右侧栏；会话与历史由官方持有，不自动发送。文件和文章也走同一路径，保留自己的出处。
 - **发出后渲染为引用卡片**——发出的消息里，引用块由本插件的 `quote-block` 用户文本规则匹配，经 keyed 槽位渲染为带来源行的卡片（两种语言的署名都能匹配，卡片来源行跟随当前语言）；宿主没有 user-text 缝时保持原始文本。
 - **复制**——选区文本经官方 `writeClipboard` 助手进剪贴板，带 annotation 的公式保留为 `$…$` / `$$…$$` TeX。
 - **菜单行可扩展**——其他插件经 `ctx.quoteActions` 注册表注册自己的动作行（比如画布插件注册「存为画布卡片」），收到同样的 `{ text, label, sessionId }` 不透明载荷；菜单不知道任何动作把内容投递到哪里。
-- **全程探测降级**——overlay 座位、当前会话和客户端能力逐项探测：缺席即隐藏对应功能（或整体不出现），任何组合都能正常启动。
+- **全程探测降级**——overlay 座位、当前会话和官方 SideChat 的 Remote、会话及侧栏能力逐项探测：缺席即隐藏对应功能（或整体不出现），任何组合都能正常启动。
 
 ## 选区浮层
 
@@ -30,13 +31,14 @@
 | 目标 | 机制 | 形态 |
 | --- | --- | --- |
 | 引用到当前会话 | 官方输入机：`slash/input-insert-reference` 作用域事件插入结构化引用 chip（本插件注册的 codec 在发送时序列化回引用块；缝缺席或插入被拒时回退 `setDraft` 合并纯文本）——绝不覆盖、绝不发送 | 引用 chip（回退时 `> 引用块`）+ 来源标注，进 composer 待编辑 |
+| 引用到侧边对话 | 官方 `sidechat.fork` + 子会话引用 + 同一社区 chip 插入 + 官方 `sidebarRight.openResourceIn` | 官方子会话里的社区引用 chip（或纯文本回退）与出处，进 composer 待编辑 |
 | 复制 | 官方 `writeClipboard` 助手 | 选区文本进剪贴板，公式保留为定界 TeX |
 
-**官方侧边对话边界**：宿主 0.3.0-alpha.1 的官方实验 SideChat 在主会话消息选区菜单注册自己的动作。它通过 `sidechat.fork` 在最新事件处创建子会话，经官方输入机把选中文本作为引用块预填到子会话 composer，再打开官方右侧栏 tab；不自动发送。该路径不经过本包，也不需要本包的 Remote、引用格式或会话存储。文件、文章等聊天外选区不在官方这条入口的覆盖范围内，本包不为它们伪装一个侧聊动作。
+**官方侧边对话边界**：官方 SideChat 的 `fork` Remote 只负责在最新事件处分叉；官方自己的选区控制器并未公开。`src/client/sidechat.ts` 用公开客户端服务组合这条路径：等待子会话进入列表，带 `conversation` facet 临时 retain，经官方输入机插入我们的 chip 或纯文本回退，再释放临时引用并打开 `dsh-resource://sidechat/session/<id>`。按钮显示前同时检查 `remote.sidechat`、`sessions`、`sidebarRight` 和 `sidebarRightTabs` 是否已有对应资源，不再仅凭 Remote 命名空间猜测可用性。Host 侧没有新增 Remote，也没有社区会话存储。
 
-**来源标签**：会话内官方 Quote 决定自己的插入格式，本包的复制动作只接收文本，不携带行号或文件位置。以下规则适用于聊天外任意选区。内容自己声明的出处优先——选区外层元素带 `data-quote-source`（文件预览写文件名、灵感空间写文章名）就用它；同一元素再带 `data-quote-ref`（绝对路径、链接）时，发给模型的署名行附上这个位置（`—— 引用自「README.md」（/abs/path/README.md）`），chip 上仍只显示短名字，点 chip 的预览卡底部列出位置。没有声明出处的选区（对话本身）回退为当前会话显示标题：chip、预览标题和模型署名都使用它；会话标题也不存在时才显示正文摘录，模型收到不带出处的引用块（`—— 引用`），发出后的卡片只显示正文。
+**来源标签**：同一规则覆盖会话消息与聊天外选区。内容自己声明的出处优先——选区外层元素带 `data-quote-source`（文件预览写文件名、灵感空间写文章名）就用它；同一元素再带 `data-quote-ref`（绝对路径、链接）时，发给模型的署名行附上这个位置（`—— 引用自「README.md」（/abs/path/README.md）`），chip 上仍只显示短名字，点 chip 的预览卡底部列出位置。没有声明出处的选区（对话本身）回退为当前会话显示标题：chip、预览标题和模型署名都使用它；会话标题也不存在时才显示正文摘录，模型收到不带出处的引用块（`—— 引用`），发出后的卡片只显示正文。侧聊使用同一个 block 和 chipLabel。
 
-**降级矩阵**：无当前会话 → 「引用到当前会话」隐藏，复制保留；没有官方 SideChat 或宿主较旧时，只是没有官方侧聊动作，本包其他能力不变。
+**降级矩阵**：无当前会话 → 两个引用项都隐藏（只剩复制）；官方 Remote、会话、右侧栏或侧栏 tab 类型任一缺席 → 「引用到侧边对话」隐藏；子智能体或侧聊自身作为主会话时也不显示，与官方限制一致。
 
 ## 向菜单贡献动作（其他插件）
 
@@ -59,7 +61,7 @@ if (registry !== undefined) {
 ```
 
 - **target 是不透明载荷**：`{ text, label, sessionId, ref? }`——选中文本（公式为定界 TeX）、best-effort 来源标签（内容声明的出处，否则当前会话显示名，否则引用摘录）、位置（内容声明了 `data-quote-ref` 时才有）、当前会话 id（无当前会话时为 `undefined`，动作要自己经 `available` 隐藏）。注册表不知道任何动作把内容投递到哪里，正如本插件不知道任何引用来源的类型。
-- **顺序**：内置两行（引用到当前会话 / 复制）恒在前，贡献行按注册顺序追加在后。
+- **顺序**：内置动作按「引用到当前会话 / 引用到侧边对话 / 复制」排列（侧聊不可用时隐藏），贡献行按注册顺序追加在后。
 - **降级**：quote 缺席 → 探测落空、动作永不出现（静默，不要 inject 本服务）；你的插件缺席 → 它的行不出现。两侧都不炸。
 - **时序**：注册发生在 boot 期；apply 时探测不到就说明 quote 未装或晚于你的插件加载——按降级处理即可。
 - **健壮性**：贡献的 `label` / `available` / `run` 抛错只进日志——label 降级为 id、available 降级为隐藏、run 静默，绝不拖垮菜单。
@@ -68,11 +70,11 @@ if (registry !== undefined) {
 ## Compatibility
 
 - npm 发布线（`@deepseek-ai/dsh@0.1.5-rc.1`）：✅ 社区引用能力完整——`shell.overlay` 座位（ui-layout 帧）与会话输入机（`conversation.input.for`）在该线均在，`minHost` 钉在 0.1.5-rc.1；官方 SideChat 的有无不影响这些能力。
-- 当前适配线：✅（verifiedHost: 0.3.0-alpha.1）——官方 Quote、SideChat 与社区复制的组合在本线验证。
-- **座位探测降级**：可见表面走 `ctx.slots.inject` 注册——宿主不声明 overlay 座位时浮层整体静默缺席，不影响启动；headless profile 没有浏览器消费者，本插件在那里不贡献任何东西。Host 入口只是让安装与客户端发现可见的空 UI 插件，不再挂载 Remote。
-- **Chat 使用官方引用入口**：官方 `conversation.chat.text-interaction` 负责会话内选区与引用插入；本插件在 `conversation.chat.selection-actions` 只追加复制。官方动作载荷只提供文本，不提供文件或行号，因此会话内扩展不从 DOM 推断来源位置。只有该动作位存在时，任意选区菜单才排除官方 `data-text-interaction-source` 区域；旧宿主继续使用原菜单。聊天外来源仍由内容显式声明。
+- 当前适配线：✅（verifiedHost: 0.3.0-alpha.1）——社区竖向 Quote 与官方 SideChat 后端的组合在本线验证。
+- **座位探测降级**：可见表面走 `ctx.slots.inject` 注册——宿主不声明 overlay 座位时浮层整体静默缺席，不影响启动；headless profile 没有浏览器消费者，本插件在那里不贡献任何东西。Host 入口只是让安装与客户端发现可见的空 UI 插件，不挂载 Remote。
+- **Chat 使用社区竖向引用入口**：`conversation.chat.text-interaction` 的官方 keyed Quote 由 `priority: -1` 遮蔽，两种加载顺序都只剩社区浮层，卸载即恢复官方入口。不再排除官方 `data-text-interaction-source`，也不向 `conversation.chat.selection-actions` 添加第二套动作。没有该 keyed 座位的旧宿主继续使用同一浮层。
 - **选区读取是 last-resort DOM anchor**：读取 `window.getSelection()` 的文本、矩形及标准公式 annotation；读取本身抛错时按「安静消失」兜底，绝不拖垮启动。
-- **侧边对话由官方独立提供**：未发布过的社区 `@khorsheed/dsh-sidechat` 已退役，Quote 的旧 `quote.addRef` / `openWith` 适配层也已删除，不维护新旧两套会话实现。官方实验 SideChat 需另行安装，本包不挂载、不依赖它；缺席时仅没有官方侧聊动作。
+- **侧边对话由官方独立提供**：未发布过的社区 `@khorsheed/dsh-sidechat` 和旧 `quote.addRef` / `openWith` 桥接均已退役，不维护新旧两套会话实现。官方实验 SideChat 需另行安装，本包只通过公开 Remote、会话、输入机及侧栏服务组合，不挂载或强制依赖它；完整能力缺席时社区侧聊行隐藏。文件和文章可以通过自己的出处进入官方侧聊，但不恢复退役包的通用 prompt、工具或画布契约。
 - **引用 chip 是探测降级**：`ctx.inputTriggers` 服务缺席（codec 无载体）或插入被宿主拒绝（旧宿主无监听、草稿修订号竞争、相位锁定）→ 自动回退纯文本 `> 引用块`，行为与旧版一致；`minHost` 不动。
 - **发出后的引用卡片**：`uiConversation.userText` 注册表与 `conversation.user.text.node` keyed 槽位同在 0.2.x 线；缺缝的旧宿主上消息保持原始 wire 文本（纯 `> ` 引用块），不影响发送。
 - **房间会话**：房间插件的作曲器草稿即官方输入机草稿（2026-10 起），引用直接落在房间输入框——chip 在房间 textarea 投影为其文本形态，编辑即摊平（刻意降级）；旧版房间插件下引用写进不可见的官方草稿（看似没反应），升级房间插件即修复。
@@ -100,7 +102,7 @@ if (registry !== undefined) {
 
 **删除草稿 chip**：预览删除回调携带 `openReference` 的 sessionId 与 ref，在对应输入机快照里找唯一的 quote occurrence；把目标及前序 chip 从 clipboard 坐标换算成 detect 坐标后，走 `slash/input-insert-text` 以空文本替换目标的单字符 span，草稿修订号 CAS 被拒时重读重试一次。它不调用 `setDraft`，所以其他文字和 chip 都保留；目标缺失、同 ref 重复、旧宿主缺少 occurrence 元数据或宿主拒绝时不改草稿，成功才关闭预览并聚焦 composer。
 
-**路由：官方侧边对话**：本包没有侧聊路由。官方 SideChat 在自己的 `conversation.chat.selection-actions` 条目中调用 `sidechat.fork`，等待子会话出现在客户端列表，经官方输入机 `insertQuote` 写入初始引用，再用 `sidebarRight.openResourceIn` 打开侧栏。组合测试把官方 Quote、官方 SideChat 和本包复制同时挂载，验证两种加载顺序及卸载只撤走本包条目。
+**路由：官方侧边对话**：`officialSideChatAvailable` 同时检查官方 Remote、会话服务、右侧栏和已注册的 Sidechat tab 类型，并排除 subagent/side 来源。`openOfficialSideChat` 调用 `sidechat.fork`，等待子会话入列，以 `connection: false` 和 `conversation` facet 临时 retain，把与「引用到当前会话」相同的 block 和 chipLabel 交给 `insertQuoteIntoScope`，再通过 `sidebarRight.openResourceIn` 打开官方资源。临时引用在官方 tab 接管后立即释放；插件卸载通过 AbortController 停止等待。该组合层没有 Host Remote，也不持有任何会话或 pending refs。
 
 **动作注册表**：`ctx.quoteActions`（`src/client/registry.ts`）在 client apply 最顶部 provide；注册即追加、dispose 即移除，菜单经 `useSyncExternalStore` 订阅，热增删同帧反映。`list()` 的引用在两次变更间保持稳定，直接充当 getSnapshot。
 

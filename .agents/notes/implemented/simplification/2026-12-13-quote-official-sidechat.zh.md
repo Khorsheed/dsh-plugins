@@ -12,6 +12,8 @@ Status: implemented
 
 ## Decision
 
+[后续社区界面集成](../feature/2026-12-14-community-quote-official-sidechat.zh.md)保留 Remote 删除和官方 SideChat 后端，但在会话内恢复社区竖向 Quote 菜单。下文的“只追加复制”是中间验收结果，不是最终归属决策。
+
 Quote 改为纯 UI 插件，Host 入口仅保留用于安装和客户端发现的空实现。删除其 Remote 服务、`/remote` 与 `/typert` 导出、生成登记、仅供线上载荷的类型和依赖、侧边对话菜单动作及相应测试；`/types` 保留作曲器与引用 chip 辅助类型。
 
 官方 Quote 负责消息引用。另行安装的官方实验插件 `@deepseek-ai/dsh-client-ui-sidechat` 负责侧边对话创建、初始引用、子会话、右侧栏标签页和历史。社区 Quote 只向官方选区动作位追加复制，在两种加载顺序下都不替换两个官方入口。

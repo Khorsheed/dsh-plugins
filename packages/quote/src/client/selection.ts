@@ -3,11 +3,11 @@
  * menu subscribes to, so component tests drive snapshots directly and never
  * touch the real `window.getSelection()`.
  *
- * Arbitrary text remains a last-resort DOM anchor. Official Chat sources use
- * the native interaction instead when its action seat exists. The fallback
- * preserves KaTeX/MathML TeX annotations and explicitly declared source labels,
- * never inferred file or line offsets. Editables and the menu itself do not
- * produce quotations; a failed DOM read silently hides the overlay.
+ * Arbitrary text remains a last-resort DOM anchor. The community menu owns
+ * Chat and other non-editable sources through the same vertical presentation.
+ * The fallback preserves KaTeX/MathML TeX annotations and explicitly declared
+ * source labels, never inferred file or line offsets. Editables and the menu
+ * itself do not produce quotations; a failed DOM read silently hides the overlay.
  *
  * @module @khorsheed/dsh-quote/client
  */
@@ -131,19 +131,14 @@ function isInteractive(node: Node): boolean {
 export function classifySelection(
   selection: Selection | null,
   own: (node: Node) => boolean,
-  excludeOfficial = false,
 ): SelectionSnapshot | null {
   if (selection === null || selection.isCollapsed || selection.rangeCount === 0) return null
   const plain = selection.toString()
   if (plain.trim() === '') return null
-  const official = (node: Node | null): boolean => {
-    const element = node instanceof Element ? node : node?.parentElement
-    return excludeOfficial && element?.closest('[data-text-interaction-source]') != null
-  }
   const anchor = selection.anchorNode
-  if (anchor !== null && (own(anchor) || isInteractive(anchor) || official(anchor))) return null
+  if (anchor !== null && (own(anchor) || isInteractive(anchor))) return null
   const focus = selection.focusNode
-  if (focus !== null && (own(focus) || isInteractive(focus) || official(focus))) return null
+  if (focus !== null && (own(focus) || isInteractive(focus))) return null
   const range = selection.getRangeAt(0)
   const rect = range.getBoundingClientRect()
   return {
@@ -171,7 +166,7 @@ const SETTLE_MS = 120
  * @param win - the host window (injectable for tests).
  * @returns the selection source.
  */
-export function createSelectionSource(win: Window, excludeOfficial = false): RootedSelectionSource {
+export function createSelectionSource(win: Window): RootedSelectionSource {
   let root: HTMLElement | null = null
   const own = (node: Node): boolean => root !== null && root.contains(node)
   return {
@@ -180,7 +175,7 @@ export function createSelectionSource(win: Window, excludeOfficial = false): Roo
       let timer: ReturnType<typeof setTimeout> | undefined
       const evaluate = (): void => {
         try {
-          listener(classifySelection(win.getSelection(), own, excludeOfficial))
+          listener(classifySelection(win.getSelection(), own))
         } catch {
           // The anchor read failed (a host redesign, a detached node): silent
           // disappearance is the documented fallback — never a thrown boot.

@@ -52,7 +52,7 @@ export interface QuoteActionTarget {
 export interface QuoteActionContribution {
   /**
    * Unique action id, conventionally `<plugin>.<action>` (the provider's
-   * built-ins own the bare ids `conversation` / `copy`).
+   * built-ins own the bare ids `conversation` / `sidechat` / `copy`).
    * Duplicate ids throw at registration.
    */
   readonly id: string

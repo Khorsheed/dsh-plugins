@@ -12,6 +12,8 @@ Keeping the old branch therefore produces a duplicate, nonfunctional gesture rat
 
 ## Decision
 
+The [follow-up community-UI integration](../feature/2026-12-14-community-quote-official-sidechat.md) keeps the Remote removal and official Sidechat backend but restores the community vertical Quote menu in Chat. The only-Copy presentation below was an intermediate acceptance result, not the final ownership decision.
+
 Quote is a pure UI plugin with an empty Host entry for installation and client discovery. Remove its Remote service, `/remote` and `/typert` exports, generation entry, wire-only types and dependencies, side-chat menu actions, and their tests. The `/types` export retains composer and reference-chip helpers.
 
 Official Quote owns message quotation. Separately installed official experimental `@deepseek-ai/dsh-client-ui-sidechat` owns side-conversation creation, initial quotation, child Sessions, Sidebar tabs, and history. Community Quote contributes only Copy to the official selection-action seat and leaves both official entries mounted in either load order.

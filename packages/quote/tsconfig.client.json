@@ -23,6 +23,7 @@
     "src/client/restore.ts",
     "src/client/registry.ts",
     "src/client/selection.ts",
+    "src/client/sidechat.ts",
     "src/client/SelectionMenu.tsx",
     "src/client/usertext.ts",
     "src/client/QuotePreview.tsx",

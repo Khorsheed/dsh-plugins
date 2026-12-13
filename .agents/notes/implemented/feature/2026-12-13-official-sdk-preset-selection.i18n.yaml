@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-12-13-official-sdk-preset-selection.md
-.agents/notes/implemented/feature/2026-12-13-official-sdk-preset-selection.md: 83d690c966e394d019dc6366e9041ac5011c015b
-.agents/notes/implemented/feature/2026-12-13-official-sdk-preset-selection.zh.md: 7f9ea9f15b52afba1b9a3cca8fa9765b236a2ff4
+.agents/notes/implemented/feature/2026-12-13-official-sdk-preset-selection.md: 0896f3e032c3ce2a6203109a62238f882a19b4a2
+.agents/notes/implemented/feature/2026-12-13-official-sdk-preset-selection.zh.md: 3ac3f07eea2e37ada85b94facf72c450551e12eb

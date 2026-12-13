@@ -14,7 +14,7 @@ Status: implemented
 
 SDK 驱动当前支持 API-key 路线、官方权限行和普通 exec 委派。它不支持按调用切换预设、prompt 级取消、常驻驱动、成员消息桥、账号登录透传、自定义 headless 启动参数或 Messages 搜索。这些场景留在原生 headless/live，或明确失败，不静默降级。评测记录报告 `officialPreset`。
 
-Quote 把官方 `data-text-interaction-source` 区域的选区与插入交给官方 Quote 交互，只在 `conversation.chat.selection-actions` 追加复制。该接口提供文本和会话，不提供文件或行号，因此会话内扩展不从 DOM 推断来源位置。区域外的任意选区菜单保留带来源 chip、公式、复制和第三方动作。官方动作位缺席时，原菜单仍可用于全部区域。[后续官方 SideChat 集成](../simplification/2026-12-13-quote-official-sidechat.zh.md)移除了旧侧边对话桥接，不再呈现第二套侧边会话实现。
+Quote 保留社区任意选区浮层，以及带来源 chip、公式、复制和第三方动作。[最终的社区界面与官方 SideChat 集成](2026-12-14-community-quote-official-sidechat.zh.md)在会话内使用同一竖向菜单，通过公开优先级遮蔽重复的官方 keyed Quote，并组合官方 fork、会话、输入机和侧栏服务，不恢复旧侧边对话桥接。官方动作不提供文件或行号，因此会话内扩展不从 DOM 推断来源位置。
 
 Message Tools 保留原位编辑、模型选择、恢复和撤回。SDK serve/interrupt 路径也保留，因为官方协议不能独立取消一个 prompt。
 

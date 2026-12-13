@@ -1,10 +1,9 @@
 /**
- * Quote arbitrary non-editable text outside official Chat interaction sources.
- * Native message quotations use the official Quote interaction and its action
- * slot; this package adds Copy there without a second insertion path or
- * inferred source offsets. The official optional Side conversation plugin owns
- * its own selection action and child composer. Elsewhere the overlay retains
- * attributed insertion, formula projection, copy and contributed actions.
+ * Quote Chat messages and arbitrary non-editable text through one community
+ * vertical menu. The official keyed Chat quotation surface is shadowed by its
+ * public priority so it cannot duplicate this menu. Official Sidechat supplies
+ * fork, Session history and the right-Sidebar resource; this package supplies
+ * its own attribution, formula projection and reference chip to that child.
  * Every optional capability is probed through deferred slot/service injection.
  * The DOM reader disappears silently on older hosts or a changed page structure.
  * @module @khorsheed/dsh-quote/client
@@ -33,6 +32,7 @@ import {
 import { arrivedBlocks, restoreQuoteChips } from './restore.ts'
 import { QuoteActionRegistryRuntime } from './registry.ts'
 import { createSelectionSource } from './selection.ts'
+import { officialSideChatAvailable, openOfficialSideChat } from './sidechat.ts'
 import { mainSessionId, SelectionQuoteMenu } from './SelectionMenu.tsx'
 import { QuotePreview } from './QuotePreview.tsx'
 import { QuoteTextNode } from './QuoteTextNode.tsx'
@@ -46,6 +46,7 @@ export type {
 export { classifySelection, createSelectionSource, QUOTE_REF_ATTR, QUOTE_SOURCE_ATTR } from './selection.ts'
 export type { RootedSelectionSource, SelectionRect, SelectionSnapshot, SelectionSource } from './selection.ts'
 export type { QuoteMenuInjected, QuoteMenuProps } from './contract.ts'
+export type { OfficialSideChatQuote } from './sidechat.ts'
 
 /** Required services: slots and the locale. */
 export const inject = ['slots', 'locale']
@@ -149,18 +150,19 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     locale: NS,
   }, QuoteTextNode))
 
-  // 「引用到当前会话」: the message-tools backfill path — resolve the session's
-  // scope, then prefer the structured chip (the insert-reference seam) and
-  // fall back to the merged plain-text blockquote when the seam is unprobed
-  // or declines. Every absence (scope gone, conversation service missing) is
-  // a silent no-op.
+  // Both current-chat and official-sidechat insertion use the same community
+  // chip and attribution. The caller supplies the real Session scope; no draft
+  // is addressed through an inferred context key.
+  const insertQuoteIntoScope = (scope: Context, block: string, chipLabel: string): boolean => {
+    const input = scope.get('conversation')?.input.for(scope)
+    if (input === undefined) return false
+    if (codecMounted && insertQuoteChip(scope as unknown as QuoteBailScope, input, block, chipLabel)) return true
+    input.setDraft(mergedQuoteDraft(input.state.getSnapshot().draft, block))
+    return true
+  }
   const insertQuote = (sessionId: SessionId, block: string, chipLabel: string): void => {
     const scope = ctx.get('sessions')?.scope(sessionId)
-    if (scope === undefined) return
-    const input = scope.get('conversation')?.input.for(scope)
-    if (input === undefined) return
-    if (codecMounted && insertQuoteChip(scope as unknown as QuoteBailScope, input, block, chipLabel)) return
-    input.setDraft(mergedQuoteDraft(input.state.getSnapshot().draft, block))
+    if (scope !== undefined) insertQuoteIntoScope(scope, block, chipLabel)
   }
 
   // Quote blocks that arrive whole in the current session's draft (a
@@ -232,14 +234,19 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     }, 'quote: draft chip restore')
   })
 
+  const sideChatController = new AbortController()
+  disposers.push(async () => { sideChatController.abort() })
   const face = (): QuoteMenuInjected => ({
-    selection: createSelectionSource(window, ctx.slots.spec('conversation.chat.selection-actions') !== undefined),
+    selection: createSelectionSource(window),
+    sideChatAvailable: sessionId => officialSideChatAvailable(ctx, sessionId),
     insertQuote,
+    openSideChat: request => openOfficialSideChat(ctx, request, insertQuoteIntoScope, sideChatController.signal,
+      message => ctx.logger.warn(message)),
     copyText: writeClipboard,
     actions: registry,
   })
 
-  registerQuoteChatInteraction(ctx, () => ({ copyText: writeClipboard }))
+  registerQuoteChatInteraction(ctx)
 
   // The selection quote menu on the frame-wide overlay layer (root scope;
   // degrades silently on a host without the seat — the plugin then adds no

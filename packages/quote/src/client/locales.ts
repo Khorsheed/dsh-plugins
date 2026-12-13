@@ -4,7 +4,9 @@
 export const zh = {
   'menu.title': '引用',
   'menu.quoteToConversation': '引用到当前会话',
+  'menu.quoteToSideChat': '引用到侧边对话',
   'menu.copy': '复制',
+  'sidechat.title': '侧边对话',
 
   'quote.attribution': '—— 引用自「{label}」',
   'quote.attributionAt': '—— 引用自「{label}」（{ref}）',
@@ -20,7 +22,9 @@ export const zh = {
 export const en: Record<keyof typeof zh, string> = {
   'menu.title': 'Quote',
   'menu.quoteToConversation': 'Quote to current chat',
+  'menu.quoteToSideChat': 'Quote to side conversation',
   'menu.copy': 'Copy',
+  'sidechat.title': 'Side conversation',
 
   'quote.attribution': '— quoted from “{label}”',
   'quote.attributionAt': '— quoted from “{label}” ({ref})',
