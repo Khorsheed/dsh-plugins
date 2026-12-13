@@ -27,7 +27,7 @@ Status: implemented
 
 ## Consequences
 
-社区 SideChat 不再可安装，也不再需要构建或迁移。官方 Sidechat 可以独立服务自己的基础会话分叉场景，不再叠加社区表面。Quote 和 Reader 保持独立，隐藏不可用入口。
+社区 SideChat 不再可安装，也不再需要构建或迁移。官方 Sidechat 可以独立服务自己的基础会话分叉场景，不再叠加社区表面。本次退役社区包时，Quote 和 Reader 仍保留各自的可选探测。[后续官方 SideChat 集成](2026-12-13-quote-official-sidechat.zh.md)删除了 Quote 已失效的桥接，改用官方消息选区路径；Reader 不受该后续变更影响。
 
 暂时放弃的是跨上下文的通用引用聊天、画布集成和自定义 transcript/dock。重新引入前必须重新评审需求和官方 API。本源码改动不重写、不删除任何已有日志或状态数据。
 

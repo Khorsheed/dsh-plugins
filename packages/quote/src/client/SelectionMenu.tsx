@@ -1,11 +1,10 @@
 /**
- * The selection quote menu (`shell.overlay`, root scope): select any text
- * anywhere in the app and this small floating card appears beside the
- * selection — 「引用到当前会话」 into the current composer, 「引用到侧边对话」
- * as a side-chat ref, 「复制」. Route items hide by the degrade matrix (no
- * current session, no side-chat); 复制 is always there. Rows contributed by
- * other plugins through the `ctx.quoteActions` registry render after the
- * built-ins, each gated by its own `available`.
+ * The selection quote menu (`shell.overlay`, root scope): select text outside
+ * official Chat interaction sources and this small floating card appears beside
+ * the selection — 「引用到当前会话」 into the current composer and 「复制」.
+ * Without a current session only 复制 remains. Rows contributed by other
+ * plugins through the `ctx.quoteActions` registry render after the built-ins,
+ * each gated by its own `available`.
  *
  * The menu subscribes to the injected selection source and captures the
  * text/rect at selection time, so a click never races the live selection.
@@ -20,7 +19,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 // Type-only: pulls the SessionReferenceSourceMap 'mainView' merge (retainedBy.mainView).
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
-import { IconCopyOutlineMedium, IconListPenOutlineMedium, IconRightUpOutlineMedium, IconSparkleMedium } from './icons.tsx'
+import { IconCopyOutlineMedium, IconListPenOutlineMedium, IconSparkleMedium } from './icons.tsx'
 import { excerptOf, formatQuoteBlock } from '../types.ts'
 import type { QuoteMenuProps } from './contract.ts'
 import type { QuoteActionTarget } from './registry.ts'
@@ -63,7 +62,7 @@ interface MenuAction {
 
 /** The floating selection quote menu. */
 export function SelectionQuoteMenu(props: QuoteMenuProps): ReactNode {
-  const { useSessions, t, selection, sideChatAvailable, insertQuote, addSideChatRef, openSideChat, copyText, actions: actionFeed } = props
+  const { useSessions, t, selection, insertQuote, copyText, actions: actionFeed } = props
   const [snapshot, setSnapshot] = useState<SelectionSnapshot | null>(null)
   const [placement, setPlacement] = useState<Placement | null>(null)
   const rootRef = useRef<HTMLDivElement | null>(null)
@@ -138,22 +137,6 @@ export function SelectionQuoteMenu(props: QuoteMenuProps): ReactNode {
         close()
       },
     })
-    if (sideChatAvailable()) {
-      actions.push({
-        id: 'sidechat',
-        icon: <IconRightUpOutlineMedium />,
-        label: t('menu.quoteToSideChat'),
-        run: () => {
-          close()
-          // The side chat wraps each ref in its own labeled block, so the
-          // locator rides the text as one trailing line.
-          const text = ref === undefined ? snapshot.text : `${snapshot.text}\n\n${t('quote.location', { ref })}`
-          void addSideChatRef(sessionId, { label: source ?? excerpt, text }, currentTitle).then((ok) => {
-            if (ok) openSideChat(sessionId)
-          })
-        },
-      })
-    }
   }
   actions.push({
     id: 'copy',

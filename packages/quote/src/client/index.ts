@@ -1,9 +1,10 @@
 /**
  * Quote arbitrary non-editable text outside official Chat interaction sources.
  * Native message quotations use the official Quote interaction and its action
- * slot; this package adds side-chat and copy actions there without a second
- * insertion path or inferred source offsets. Elsewhere the overlay retains
- * attributed insertion, formula projection, side-chat and contributed actions.
+ * slot; this package adds Copy there without a second insertion path or
+ * inferred source offsets. The official optional Side conversation plugin owns
+ * its own selection action and child composer. Elsewhere the overlay retains
+ * attributed insertion, formula projection, copy and contributed actions.
  * Every optional capability is probed through deferred slot/service injection.
  * The DOM reader disappears silently on older hosts or a changed page structure.
  * @module @khorsheed/dsh-quote/client
@@ -14,18 +15,14 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 // Type-only: pulls the ctx.locale service merge.
 import type {} from '@deepseek-ai/dsh-client-locale/client'
-// Type-only: pulls the generated Remote API and ctx.remote merge.
-import type {} from '@khorsheed/dsh-quote/remote'
 // Type-only: pulls the ctx.sessions service merge (ISessions).
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 // Type-only: pulls the conversation service merge (ctx.conversation / the input machine).
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 // Type-only: pulls the ui-layout frame's SlotMap merge ('shell.overlay').
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
-import type { RemoteResult, TypertRemoteNamespaceMap } from '@deepseek-ai/dsh-typert-protocol'
 import { writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
-import quoteRemote from '@khorsheed/dsh-quote/remote'
-import { mergedQuoteDraft, type QuoteAddRefOutcome, type QuoteAddRefRequest } from '../types.ts'
+import { mergedQuoteDraft } from '../types.ts'
 import { registerQuoteChatInteraction } from './chat-interaction.tsx'
 import type { QuoteMenuInjected } from './contract.ts'
 import { en, NS, zh } from './locales.ts'
@@ -50,23 +47,12 @@ export { classifySelection, createSelectionSource, QUOTE_REF_ATTR, QUOTE_SOURCE_
 export type { RootedSelectionSource, SelectionRect, SelectionSnapshot, SelectionSource } from './selection.ts'
 export type { QuoteMenuInjected, QuoteMenuProps } from './contract.ts'
 
-/** Required services: slots, the remote channel, and the locale. */
-export const inject = ['slots', 'remote', 'locale']
-
-/** The quote Remote namespace, as mounted by this plugin. */
-type QuoteRemote = TypertRemoteNamespaceMap['quote']
-
-/** The side-chat Remote's presence probe (structural — never imported). */
-type SideChatRemotePresence = { getState?: unknown }
-
-/** The right-Sidebar navigation face, mirrored structurally (the canvas precedent). */
-interface SidebarRightMirror {
-  openTab(kind: string, options?: { params?: Record<string, unknown> }): void
-}
+/** Required services: slots and the locale. */
+export const inject = ['slots', 'locale']
 
 /**
- * Client plugin body: mount the Remote, register the dictionaries, then the
- * overlay entry and its injected business face.
+ * Client plugin body: register the dictionaries, then the overlay entry and
+ * its injected business face.
  * @param ctx - client root context.
  */
 export async function apply(ctx: Context): Promise<() => Promise<void>> {
@@ -77,14 +63,6 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   // ui-shortcuts `ctx.shortcuts` precedent) — no manual disposal.
   const registry = new QuoteActionRegistryRuntime(error => ctx.logger.error(error))
   ctx.provide('quoteActions', registry)
-  try {
-    disposers.push(await ctx.remote.$mount(quoteRemote))
-  } catch (error) {
-    // A Remote already mounted by another composition fails loud at boot; the
-    // rest of the plugin still registers.
-    /* v8 ignore next -- double-mount is a composition error, not a runtime path */
-    ctx.logger.error(error)
-  }
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'quote: dictionaries')
 
   // The quote chip codec rides a headless trigger source on the input-trigger
@@ -171,21 +149,6 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     locale: NS,
   }, QuoteTextNode))
 
-  // Read lazily and through `ctx.get`: a composition without the host half
-  // yields undefined, and the gesture no-ops instead of the plugin pending
-  // forever on an inject it cannot satisfy.
-  const quoteNamespace = (): QuoteRemote | undefined => ctx.get('remote.quote') as QuoteRemote | undefined
-  const addRef = (request: QuoteAddRefRequest): Promise<RemoteResult<QuoteAddRefOutcome>> | undefined =>
-    quoteNamespace()?.addRef(request)
-
-  // The side-chat route's visibility gate: both Remote namespaces must be
-  // mounted — ours (the host half answers addRef) and sidechat's (its client
-  // half loaded). A click that still races a missing side-chat service gets
-  // the verb's 'unavailable' refusal and no-ops silently.
-  const sideChatAvailable = (): boolean =>
-    quoteNamespace() !== undefined
-    && (ctx.get('remote.sidechat') as SideChatRemotePresence | undefined) !== undefined
-
   // 「引用到当前会话」: the message-tools backfill path — resolve the session's
   // scope, then prefer the structured chip (the insert-reference seam) and
   // fall back to the merged plain-text blockquote when the seam is unprobed
@@ -271,29 +234,12 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
 
   const face = (): QuoteMenuInjected => ({
     selection: createSelectionSource(window, ctx.slots.spec('conversation.chat.selection-actions') !== undefined),
-    sideChatAvailable,
     insertQuote,
-    addSideChatRef: async (sessionId, ref, contextLabel) => {
-      const result = await addRef({ contextKey: sessionId, ...contextLabel === undefined ? {} : { label: contextLabel }, ref })
-      return result?.ok === true && result.value.ok
-    },
-    openSideChat: (contextKey) => {
-      const sidebarRight = ctx.get('sidebarRight') as SidebarRightMirror | undefined
-      sidebarRight?.openTab('sidechat', { params: { contextKey } })
-    },
     copyText: writeClipboard,
     actions: registry,
   })
 
-  registerQuoteChatInteraction(ctx, () => {
-    const routes = face()
-    return {
-      sideChatAvailable: routes.sideChatAvailable,
-      addSideChatRef: routes.addSideChatRef,
-      openSideChat: routes.openSideChat,
-      copyText: routes.copyText,
-    }
-  })
+  registerQuoteChatInteraction(ctx, () => ({ copyText: writeClipboard }))
 
   // The selection quote menu on the frame-wide overlay layer (root scope;
   // degrades silently on a host without the seat — the plugin then adds no

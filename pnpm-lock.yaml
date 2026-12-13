@@ -2876,16 +2876,10 @@ importers:
       katex:
         specifier: ^0.16.47
         version: 0.16.47
-      zod:
-        specifier: ^4.4.3
-        version: 4.6.5
     devDependencies:
       '@deepseek-ai/cordis':
         specifier: 4.2.0-alpha.4
         version: 4.2.0-alpha.4(@deepseek-ai/cordis-plugin-include@1.2.0-alpha.4)(@deepseek-ai/cordis-plugin-loader@1.2.0-alpha.4)
-      '@deepseek-ai/dsh-api-remotes':
-        specifier: 0.3.0-alpha.1
-        version: 0.3.0-alpha.1(@deepseek-ai/cordis@4.2.0-alpha.4)(@deepseek-ai/dsh-scope@0.3.0-alpha.1(@deepseek-ai/cordis@4.2.0-alpha.4))
       '@deepseek-ai/dsh-api-session-controller':
         specifier: 0.3.0-alpha.1
         version: 0.3.0-alpha.1(a0ef0c821e0cca2288aeef07b969fb76)
@@ -2910,18 +2904,12 @@ importers:
       '@deepseek-ai/dsh-client-ui-session':
         specifier: 0.3.0-alpha.1
         version: 0.3.0-alpha.1(@deepseek-ai/cordis@4.2.0-alpha.4)
-      '@deepseek-ai/dsh-client-ui-sidebar-right':
-        specifier: 0.3.0-alpha.1
-        version: 0.3.0-alpha.1(@deepseek-ai/cordis@4.2.0-alpha.4)
       '@deepseek-ai/dsh-client-ui-slots':
         specifier: 0.3.0-alpha.1
         version: 0.3.0-alpha.1(@deepseek-ai/cordis@4.2.0-alpha.4)
       '@deepseek-ai/dsh-session':
         specifier: 0.3.0-alpha.1
         version: 0.3.0-alpha.1(@deepseek-ai/cordis@4.2.0-alpha.4)(@deepseek-ai/dsh-llm@0.3.0-alpha.1(@deepseek-ai/cordis@4.2.0-alpha.4)(@deepseek-ai/dsh-error@0.3.0-alpha.1(@deepseek-ai/cordis@4.2.0-alpha.4)))
-      '@deepseek-ai/dsh-typert-protocol':
-        specifier: 0.3.0-alpha.1
-        version: 0.3.0-alpha.1(@deepseek-ai/cordis@4.2.0-alpha.4)(@deepseek-ai/dsh-error@0.3.0-alpha.1(@deepseek-ai/cordis@4.2.0-alpha.4))
       '@testing-library/react':
         specifier: ^16.1.0
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

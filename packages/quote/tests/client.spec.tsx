@@ -1,17 +1,15 @@
 // @vitest-environment jsdom
 /**
- * The selection quote menu under composed-props fakes: the degrade matrix
- * (no selection, no current session, no side-chat — each hides its item or
- * the whole card), the three routes (composer insert with the formatted
- * block, side-chat ref + tab surface, clipboard copy), the consumed echo
- * that keeps an acted selection from re-arming the menu, the source-label
- * fallback, and contributed rows from the `ctx.quoteActions` registry
- * (rendered after the built-ins, gated per open, hot-add/dispose live). The
- * selection source is a manual fake — these tests never touch the real
- * `window.getSelection()`.
+ * The selection quote menu under composed-props fakes: visibility with and
+ * without a selection or current session, composer insertion with attribution,
+ * clipboard copy, the consumed echo that keeps an acted selection from
+ * re-arming the menu, the source-label fallback, and contributed rows from
+ * the `ctx.quoteActions` registry (rendered after the built-ins, gated per
+ * open, hot-add/dispose live). The selection source is a manual fake — these
+ * tests never touch the real `window.getSelection()`.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, fireEvent } from '@testing-library/react'
 import type { QuoteMenuProps } from '../src/client/contract.ts'
 import { zh } from '../src/client/locales.ts'
 import { QuoteActionRegistryRuntime, type QuoteActionContribution } from '../src/client/registry.ts'
@@ -29,10 +27,7 @@ interface MenuHarness {
   /** The real registry runtime feeding the menu's contributed rows. */
   readonly registry: QuoteActionRegistryRuntime
   readonly mocks: {
-    sideChatAvailable: ReturnType<typeof vi.fn>
     insertQuote: ReturnType<typeof vi.fn>
-    addSideChatRef: ReturnType<typeof vi.fn>
-    openSideChat: ReturnType<typeof vi.fn>
     copyText: ReturnType<typeof vi.fn>
   }
 }
@@ -45,17 +40,12 @@ function menuBench(opts: {
   noTitle?: boolean
   /** Model the 0.1.6 shape: no legacy `current`; the row carries retainedBy.mainView. */
   mainView?: boolean
-  sideChat?: boolean
-  addRefResult?: boolean
   /** Contributions registered before render. */
   contribute?: readonly QuoteActionContribution[]
 } = {}): MenuHarness {
   let listener: SelectionListener | undefined
   const mocks = {
-    sideChatAvailable: vi.fn(() => opts.sideChat ?? false),
     insertQuote: vi.fn(),
-    addSideChatRef: vi.fn(async () => opts.addRefResult ?? true),
-    openSideChat: vi.fn(),
     copyText: vi.fn(async () => true),
   }
   const registry = new QuoteActionRegistryRuntime(vi.fn())
@@ -75,10 +65,7 @@ function menuBench(opts: {
       })) as QuoteMenuProps['useSessions'],
     t,
     selection: { start: (next: SelectionListener) => { listener = next; return () => {} } },
-    sideChatAvailable: mocks.sideChatAvailable,
     insertQuote: mocks.insertQuote as QuoteMenuProps['insertQuote'],
-    addSideChatRef: mocks.addSideChatRef as QuoteMenuProps['addSideChatRef'],
-    openSideChat: mocks.openSideChat,
     copyText: mocks.copyText,
     actions: registry,
   } as QuoteMenuProps
@@ -92,34 +79,26 @@ function menuBench(opts: {
 
 afterEach(cleanup)
 
-describe('SelectionQuoteMenu visibility (the degrade matrix)', () => {
+describe('SelectionQuoteMenu visibility', () => {
   it('renders nothing before a selection snapshot', () => {
-    menuBench({ current: 's-1', sideChat: true })
+    menuBench({ current: 's-1' })
     expect(screen.queryByRole('toolbar')).toBeNull()
   })
 
-  it('shows only 复制 with no current session (both route items hide)', () => {
-    const { emit } = menuBench({ current: undefined, sideChat: true })
+  it('shows only 复制 with no current session', () => {
+    const { emit } = menuBench({ current: undefined })
     emit(SNAPSHOT)
     expect(screen.queryByRole('button', { name: zh['menu.quoteToConversation'] })).toBeNull()
-    expect(screen.queryByRole('button', { name: zh['menu.quoteToSideChat'] })).toBeNull()
     expect(screen.getByRole('button', { name: zh['menu.copy'] })).toBeTruthy()
+    expect(screen.getAllByRole('button')).toHaveLength(1)
   })
 
-  it('hides 引用到侧边对话 when the side-chat namespaces are absent', () => {
-    const { emit } = menuBench({ current: 's-1', sideChat: false })
+  it('shows current-chat quotation and Copy with a session', () => {
+    const { emit } = menuBench({ current: 's-1' })
     emit(SNAPSHOT)
     expect(screen.getByRole('button', { name: zh['menu.quoteToConversation'] })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: zh['menu.quoteToSideChat'] })).toBeNull()
     expect(screen.getByRole('button', { name: zh['menu.copy'] })).toBeTruthy()
-  })
-
-  it('shows all three actions with a session and the side-chat seam wired', () => {
-    const { emit } = menuBench({ current: 's-1', sideChat: true })
-    emit(SNAPSHOT)
-    expect(screen.getByRole('button', { name: zh['menu.quoteToConversation'] })).toBeTruthy()
-    expect(screen.getByRole('button', { name: zh['menu.quoteToSideChat'] })).toBeTruthy()
-    expect(screen.getByRole('button', { name: zh['menu.copy'] })).toBeTruthy()
+    expect(screen.getAllByRole('button')).toHaveLength(2)
   })
 
   it('reads the 0.1.6 main-view marker (retainedBy.mainView, no legacy current)', () => {
@@ -147,21 +126,18 @@ describe('SelectionQuoteMenu routes', () => {
   })
 
   it('a selection inside a declared source names that source, not the session', () => {
-    const { emit, mocks } = menuBench({ current: 's-1', title: '主会话', sideChat: true })
+    const { emit, mocks } = menuBench({ current: 's-1', title: '主会话' })
     emit({ ...SNAPSHOT, source: '沙箱基础设施' })
     fireEvent.click(screen.getByRole('button', { name: zh['menu.quoteToConversation'] }))
     expect(mocks.insertQuote).toHaveBeenCalledWith('s-1', '> 两行\n> 文本\n> —— 引用自「沙箱基础设施」', '引用「沙箱基础设施」')
   })
 
-  it('a declared locator rides the attribution (and the side-chat text); the chip keeps the short name', async () => {
-    const { emit, mocks } = menuBench({ current: 's-1', title: '主会话', sideChat: true })
+  it('a declared locator rides the attribution; the chip keeps the short name', () => {
+    const { emit, mocks } = menuBench({ current: 's-1', title: '主会话' })
     const located = { ...SNAPSHOT, source: 'README.md', ref: '/home/user/repo/README.md' }
     emit(located)
     fireEvent.click(screen.getByRole('button', { name: zh['menu.quoteToConversation'] }))
     expect(mocks.insertQuote).toHaveBeenCalledWith('s-1', '> 两行\n> 文本\n> —— 引用自「README.md」（/home/user/repo/README.md）', '引用「README.md」')
-    emit({ ...located, rect: { ...located.rect, top: 200 } })
-    fireEvent.click(screen.getByRole('button', { name: zh['menu.quoteToSideChat'] }))
-    expect(mocks.addSideChatRef).toHaveBeenCalledWith('s-1', { label: 'README.md', text: '两行\n文本\n\n位置：/home/user/repo/README.md' }, '主会话')
   })
 
   it('cuts a long sourceless chip excerpt to one short line when no session title exists', () => {
@@ -169,25 +145,6 @@ describe('SelectionQuoteMenu routes', () => {
     emit({ ...SNAPSHOT, text: 'ined bundle. The base experience and the local-agent family are included.' })
     fireEvent.click(screen.getByRole('button', { name: zh['menu.quoteToConversation'] }))
     expect(mocks.insertQuote.mock.calls[0]?.[2]).toBe('引用「ined bundle. The…」')
-  })
-
-  it('引用到侧边对话 queues the ref on the session context, surfaces the tab, and closes', async () => {
-    const { emit, mocks } = menuBench({ current: 's-1', title: '主会话', sideChat: true })
-    emit(SNAPSHOT)
-    fireEvent.click(screen.getByRole('button', { name: zh['menu.quoteToSideChat'] }))
-    expect(screen.queryByRole('toolbar')).toBeNull()
-    expect(mocks.addSideChatRef).toHaveBeenCalledWith('s-1', { label: '主会话', text: '两行\n文本' }, '主会话')
-    await waitFor(() => expect(mocks.openSideChat).toHaveBeenCalledWith('s-1'))
-  })
-
-  it('a side-chat refusal no-ops silently (no tab surface, no throw)', async () => {
-    const { emit, mocks } = menuBench({ current: 's-1', sideChat: true, addRefResult: false })
-    emit(SNAPSHOT)
-    fireEvent.click(screen.getByRole('button', { name: zh['menu.quoteToSideChat'] }))
-    await waitFor(() => expect(mocks.addSideChatRef).toHaveBeenCalled())
-    await act(async () => { await Promise.resolve() })
-    expect(mocks.openSideChat).not.toHaveBeenCalled()
-    expect(screen.queryByRole('toolbar')).toBeNull()
   })
 
   it('复制 writes the selected text and closes', () => {
@@ -231,12 +188,11 @@ describe('contributed actions (the ctx.quoteActions registry)', () => {
   it('renders contributed rows after the built-ins, in registration order', () => {
     const { emit } = menuBench({
       current: 's-1',
-      sideChat: true,
       contribute: [saveCard(), { id: 'reader.excerpt', label: () => '摘录到灵感空间', run: vi.fn() }],
     })
     emit(SNAPSHOT)
     const ids = screen.getAllByRole('button').map(button => button.getAttribute('data-action'))
-    expect(ids).toEqual(['conversation', 'sidechat', 'copy', 'canvas.save', 'reader.excerpt'])
+    expect(ids).toEqual(['conversation', 'copy', 'canvas.save', 'reader.excerpt'])
   })
 
   it('a contributed row runs with the opaque target and closes the menu', () => {

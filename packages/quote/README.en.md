@@ -4,7 +4,7 @@ English | [中文](README.md)
 
 See a line you want to ask about? Select it and quote it into the composer in one click.
 
-To follow up on a passage from an assistant reply or a file preview, you used to copy it, switch back to the composer, paste, and then write "about what you said above…". Select an assistant reply and use the official "Quote text" action, with Copy and an optional side-chat action alongside. In a file preview or article, "Quote to current chat" carries the source into your draft. Nothing is sent for you.
+To follow up on a passage from an assistant reply or a file preview, you used to copy it, switch back to the composer, paste, and then write "about what you said above…". Select an assistant reply and use the official "Quote text" action, with Copy alongside. With the official Side conversation plugin also installed, the same menu can carry the selection into a new side conversation. In a file preview or article, "Quote to current chat" carries the source into your draft. Nothing is sent for you.
 
 <img src="https://raw.githubusercontent.com/Khorsheed/dsh-basic/main/docs/screenshots/quote-1.png" width="560" alt="the quote action menu floating beside a selection in an assistant reply">
 
@@ -28,7 +28,7 @@ In DSH, open Plugins → Add plugin, enter the package name below and click Inst
 @khorsheed/dsh-basic
 ```
 
-Quote comes with Basic Essentials. Once installed, open any session and select some text to try it.
+Quote comes with Basic Essentials. Once installed, open any session and select some text to try it. For “select a message → Side conversation”, also install the official experimental `@deepseek-ai/dsh-client-ui-sidechat`; the official plugin owns the side conversation and its history.
 
 ## Known limitations
 

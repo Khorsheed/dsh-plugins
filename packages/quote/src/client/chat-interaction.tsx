@@ -3,8 +3,7 @@ import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { QuoteMenuInjected, QuoteMenuProps } from './contract.ts'
-import { excerptOf } from '../types.ts'
-import { IconCopyOutlineMedium, IconRightUpOutlineMedium } from './icons.tsx'
+import { IconCopyOutlineMedium } from './icons.tsx'
 import css from './ChatActions.module.css'
 
 interface SelectionActionOwnerProps {
@@ -24,14 +23,12 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 }
 
 export type QuoteChatActionsProps = PropsRuntime<'conversation.chat.selection-actions'> & SelectionActionOwnerProps
-  & Pick<QuoteMenuProps, 't' | 'useSessions'>
-  & Pick<QuoteMenuInjected, 'sideChatAvailable' | 'addSideChatRef' | 'openSideChat' | 'copyText'>
+  & Pick<QuoteMenuProps, 't'>
+  & Pick<QuoteMenuInjected, 'copyText'>
 
-/** Supplement the official conversation Quote action without duplicating its insert behavior. */
+/** Add Copy without replacing the official Quote or Side conversation actions. */
 export function QuoteChatActions(props: QuoteChatActionsProps) {
-  const { useSession, useSessions, readText, clearSelection, dismiss, t, sideChatAvailable, addSideChatRef, openSideChat, copyText } = props
-  const sessionId = useSession(session => session.sessionId)
-  const title = useSessions(sessions => sessions.byId[sessionId]?.displayTitle)
+  const { readText, clearSelection, dismiss, t, copyText } = props
   const copy = (): void => {
     const text = readText()
     if (text === null) { dismiss(); return }
@@ -39,29 +36,15 @@ export function QuoteChatActions(props: QuoteChatActionsProps) {
     dismiss()
     void copyText(text)
   }
-  const sideChat = (): void => {
-    const text = readText()
-    if (text === null) { dismiss(); return }
-    clearSelection()
-    dismiss()
-    void addSideChatRef(sessionId, { label: title ?? excerptOf(text), text }, title).then(ok => { if (ok) openSideChat(sessionId) })
-  }
-  return <>
-    {sideChatAvailable() && <button type="button" className={css.action} onPointerDown={event => { event.preventDefault() }} onClick={sideChat}>
-      <IconRightUpOutlineMedium />{t('menu.quoteToSideChat')}
-    </button>}
-    <button type="button" className={css.action} onPointerDown={event => { event.preventDefault() }} onClick={copy}>
-      <IconCopyOutlineMedium />{t('menu.copy')}
-    </button>
-  </>
+  return <button type="button" className={css.action} onPointerDown={event => { event.preventDefault() }} onClick={copy}>
+    <IconCopyOutlineMedium />{t('menu.copy')}
+  </button>
 }
 
 /** Register secondary actions into the official selection surface when it exists. */
 export function registerQuoteChatInteraction(
   ctx: Context,
-  face: () => Pick<QuoteMenuInjected, 'sideChatAvailable' | 'addSideChatRef' | 'openSideChat' | 'copyText'> = () => ({
-    sideChatAvailable: () => false, addSideChatRef: async () => false, openSideChat: () => {}, copyText: async () => false,
-  }),
+  face: () => Pick<QuoteMenuInjected, 'copyText'> = () => ({ copyText: async () => false }),
 ): void {
   ctx.effect(() => ctx.slots.inject('conversation.chat.selection-actions', () => ctx.slots.register({
     name: 'conversation.chat.selection-actions',
