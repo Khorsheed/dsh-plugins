@@ -10,9 +10,9 @@
  *
  *   1. build + test the named package(s)     (GEN_TYPERT_ONLY scoped, so a
  *      neighbor's broken WIP cannot block you)
- *   2. pack-dist to dist-publish/ + copy to the profile tarball dir
- *      (~/.dsh-official/tarballs — deliberately OUTSIDE the workspace, see
- *      docs/ops.md step 3)
+ *   2. pack community packages with pack-dist into dist-publish/, or official
+ *      Host packages with pnpm pack (workspace edges expanded) into the profile
+ *      tarball dir (~/.dsh-official/tarballs — deliberately OUTSIDE the workspace)
  *   3. refresh the profile manifest (dep → file:<tgz>, version bumps handled)
  *      + family overrides, then a clean profile install. A named FAMILY bundle
  *      (`dsh.bundle.kind: 'family'` or `'mode'`) additionally retreats its members: each
@@ -37,9 +37,12 @@
  *
  * Usage:
  *   pnpm deploy:3080 --package packages/<dir> [--package packages/<dir2> ...]
+ *   pnpm deploy:3080 --official-package $DSH_HARNESS/packages/experimental/client-ui-sidechat
  *   pnpm deploy:3080 --package packages/<dir> --no-restart   # pack+refresh only
  *
  * Options:
+ *   --official-package DIR  pack an official bundle from DSH_HARNESS with pnpm pack,
+ *      preserving its @deepseek-ai identity; build/test/install/restart gates are unchanged
  *   --replace OLD=NEW  replace an old direct plugin with a co-deployed new identity
  *   --version X     override the tarball version (default: package.json)
  *   --initiator ID  session id the restart report is routed to. DEFAULT IS TO
@@ -63,10 +66,10 @@
 
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join, relative, resolve, sep } from 'node:path'
 import { clearMobileCommand, clearMobileProbe, quickTunnelOrigin, rotateMobileCommand, rotateMobileProbe } from './mobile-tunnel-config.mts'
 import { checkDeploymentLinks } from './dependency-links.mts'
 import { familySpecsFor, formatFamilySpecs, loadWorkspaceVersions } from './pack-dist.ts'
@@ -90,6 +93,7 @@ function usage(message) {
 
 const args = process.argv.slice(2)
 const packages = []
+const officialPackages = []
 const replacements: Array<{ oldName: string; newName: string }> = []
 let versionOverride
 // The restart report's routing session. Deliberately undefined by default:
@@ -107,6 +111,8 @@ for (let i = 0; i < args.length; i++) {
   const a = args[i]
   if (a === '--package') packages.push(args[++i])
   else if (a.startsWith('--package=')) packages.push(a.slice('--package='.length))
+  else if (a === '--official-package') officialPackages.push(args[++i])
+  else if (a.startsWith('--official-package=')) officialPackages.push(a.slice('--official-package='.length))
   else if (a === '--replace') {
     const match = /^(@khorsheed\/dsh-[a-z0-9-]+)=(@khorsheed\/dsh-[a-z0-9-]+)$/.exec(args[++i] ?? '')
     if (!match || match[1] === match[2]) usage('--replace requires distinct OLD=NEW community package names')
@@ -122,8 +128,9 @@ for (let i = 0; i < args.length; i++) {
 }
 if (mobileOrigin && clearMobile) usage('--mobile-origin and --clear-mobile-origin are mutually exclusive')
 if ((mobileOrigin || clearMobile) && (noRestart || !packages.includes('packages/mobile'))) usage('--mobile-origin / --clear-mobile-origin require packages/mobile and a guarded restart')
-if (packages.length === 0) usage('--package <dir> is required (repeatable)')
-if (versionOverride !== undefined && packages.length > 1) usage('--version only makes sense with a single package')
+if (packages.length === 0 && officialPackages.length === 0) usage('--package <dir> or --official-package <dir> is required (repeatable)')
+if (versionOverride !== undefined && packages.length + officialPackages.length > 1) usage('--version only makes sense with a single package')
+if (versionOverride !== undefined && officialPackages.length > 0) usage('--version cannot override an official Host package version')
 
 // A local-agent member (a Kimi / Codex / Claude CLI the family runs) carries
 // DSH_LOCAL_AGENT_MEMBER in its environment. A restart from inside it kills
@@ -299,11 +306,20 @@ const stamp = (label: string): void => {
   process.stdout.write(`[deploy-3080 +${Math.round((Date.now() - startedAt) / 1000)}s] ${label}\n`)
 }
 try {
-  const metas = packages.map((dir) => {
-    const manifestPath = join(dir, 'package.json')
-    if (!existsSync(manifestPath)) usage(`no package.json at ${dir}`)
+  const metas = [
+    ...packages.map((dir) => ({ dir, official: false })),
+    ...officialPackages.map((dir) => ({ dir, official: true })),
+  ].map((input) => {
+    const manifestPath = join(input.dir, 'package.json')
+    if (!existsSync(manifestPath)) usage(`no package.json at ${input.dir}`)
     const pkg = JSON.parse(readFileSync(manifestPath, 'utf8'))
-    return { dir, pkg, name: pkg.name, version: versionOverride ?? pkg.version }
+    if (input.official) {
+      if (!resolve(input.dir).startsWith(`${resolve(HARNESS)}${sep}`)) usage(`official package must live inside DSH_HARNESS: ${input.dir}`)
+      if (!pkg.name.startsWith('@deepseek-ai/dsh-')) usage(`official package must keep its @deepseek-ai identity: ${pkg.name}`)
+      if (!pkg.dsh?.bundle?.patch) usage(`official package must declare a self-mounting bundle: ${pkg.name}`)
+      if (!pkg.scripts?.bundle) usage(`official package must provide a bundle script: ${pkg.name}`)
+    }
+    return { ...input, pkg, name: pkg.name, version: versionOverride ?? pkg.version }
   })
 
   // Family member retreat: a named family-like bundle (`kind: 'family' | 'mode'`)
@@ -392,7 +408,9 @@ try {
   }
   const dirtyPackages = metas.map((m) => ({
     dir: m.dir,
-    status: execFileSync('git', ['status', '--porcelain', '--', m.dir], { encoding: 'utf8' }).trim(),
+    status: m.official
+      ? execFileSync('git', ['-C', HARNESS, 'status', '--porcelain', '--', relative(HARNESS, m.dir)], { encoding: 'utf8' }).trim()
+      : execFileSync('git', ['status', '--porcelain', '--', m.dir], { encoding: 'utf8' }).trim(),
   })).filter(m => m.status !== '')
   if (dirtyPackages.length > 0) {
     const details = dirtyPackages.map(m => `${m.dir}:\n${m.status.split('\n').slice(0, 10).join('\n')}`).join('\n')
@@ -407,9 +425,18 @@ try {
   const env = { ...process.env, GEN_TYPERT_ONLY: metas.map(m => m.name).join(',') }
   for (const m of metas) {
     process.stdout.write(`\n=== build ${m.name} ===\n`)
-    run('pnpm', ['--filter', m.name, 'build'], { env })
+    if (m.official) {
+      run('pnpm', ['--filter', m.name, 'exec', 'tsc', '-b', 'tsconfig.json'], { cwd: HARNESS, env })
+      run('pnpm', ['--filter', m.name, 'run', 'bundle'], { cwd: HARNESS, env })
+    } else {
+      run('pnpm', ['--filter', m.name, 'build'], { env })
+    }
     process.stdout.write(`\n=== test ${m.name} ===\n`)
-    run('pnpm', ['--filter', m.name, 'test'], { env })
+    if (m.official) {
+      run('pnpm', ['run', 'test', `${relative(HARNESS, m.dir)}/tests`], { cwd: HARNESS, env })
+    } else {
+      run('pnpm', ['--filter', m.name, 'test'], { env })
+    }
     stamp(`${m.name} build+test green`)
   }
 
@@ -423,14 +450,28 @@ try {
   const outDir = resolve('dist-publish')
   const buildStamp = new Date().toISOString().replace(/[-:T]/g, '').slice(2, 12) // yymmddhhmm
   for (const m of metas) {
-    const family = familySpecsFor(m.pkg, workspaceVersions)
-    const packArgs = ['scripts/pack-dist.ts', '--package', m.dir, '--scope', '@khorsheed', '--version', m.version, '--out', outDir]
-    if (family.length > 0) packArgs.push('--family', formatFamilySpecs(family))
-    run('npx', ['tsx', ...packArgs])
-    const canonical = `${m.name.replace('@khorsheed/', 'khorsheed-')}-${m.version}.tgz`
-    m.tgzName = `${m.name.replace('@khorsheed/', 'khorsheed-')}-${m.version}+${buildStamp}.tgz`
-    copyFileSync(join(outDir, canonical), join(TARBALLS, m.tgzName))
+    const basename = m.name.replace(m.official ? '@deepseek-ai/' : '@khorsheed/', m.official ? 'deepseek-ai-' : 'khorsheed-')
+    const canonical = `${basename}-${m.version}.tgz`
+    m.tgzName = `${basename}-${m.version}+${buildStamp}.tgz`
     m.tgzPath = join(TARBALLS, m.tgzName)
+    if (m.official) {
+      run('pnpm', ['pack', '--pack-destination', TARBALLS], { cwd: m.dir, env })
+      const tarball = join(TARBALLS, canonical)
+      const packed = JSON.parse(execFileSync('tar', ['-xzOf', tarball, 'package/package.json'], { encoding: 'utf8' }))
+      if (packed.name !== m.name || packed.version !== m.version) throw new Error(`${m.name}: official tarball identity/version mismatch`)
+      for (const section of ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']) {
+        for (const [name, spec] of Object.entries(packed[section] ?? {})) {
+          if (typeof spec === 'string' && spec.startsWith('workspace:')) throw new Error(`${m.name}: official tarball left ${section}.${name} as ${spec}`)
+        }
+      }
+      renameSync(tarball, m.tgzPath)
+    } else {
+      const family = familySpecsFor(m.pkg, workspaceVersions)
+      const packArgs = ['scripts/pack-dist.ts', '--package', m.dir, '--scope', '@khorsheed', '--version', m.version, '--out', outDir]
+      if (family.length > 0) packArgs.push('--family', formatFamilySpecs(family))
+      run('npx', ['tsx', ...packArgs])
+      copyFileSync(join(outDir, canonical), m.tgzPath)
+    }
   }
   stamp(`packed: ${metas.map(m => `${m.name}@${m.version}`).join(', ')}`)
 
@@ -591,7 +632,7 @@ try {
     // must end at a VERSION digit: `khorsheed-dsh-local-agent-` is a prefix of
     // `khorsheed-dsh-local-agent-codex-…`, and a bare startsWith pruned the
     // family's tarballs alive in the profile (ENOENT at profile install).
-    const base = m.name.replace('@khorsheed/', 'khorsheed-')
+    const base = m.name.replace(m.official ? '@deepseek-ai/' : '@khorsheed/', m.official ? 'deepseek-ai-' : 'khorsheed-')
     const prunePattern = new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-\\d.*\\+.*\\.tgz$`)
     for (const f of readdirSync(TARBALLS)) {
       if (f !== m.tgzName && prunePattern.test(f)) rmSync(join(TARBALLS, f), { force: true })

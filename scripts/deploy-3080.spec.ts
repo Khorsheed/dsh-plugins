@@ -29,8 +29,10 @@ fs.appendFileSync(process.env.CALL_LOG,JSON.stringify([cmd,...args])+'\\n');
 if(process.env.FAILURE==='add'&&cmd==='node'&&args[1]==='plugin')process.exit(3);
 if(process.env.FAILURE==='gate'&&cmd==='node'&&['preflight','schedule-exit'].includes(args[1]))process.exit(4);
 if(process.env.FAILURE==='build'&&cmd==='pnpm'&&args.includes('build'))process.exit(5);
-if(cmd==='git'){if(args[0]==='rev-parse')process.stdout.write((args[1]==='HEAD'?(process.env.GIT_HEAD??'fixture-main'):(process.env.GIT_MAIN??'fixture-main'))+'\\n');if(args[0]==='status'&&process.env.GIT_STATUS)process.stdout.write(process.env.GIT_STATUS+'\\n');process.exit(0);}
+if(cmd==='git'){const a=args[0]==='-C'?args.slice(2):args;if(a[0]==='rev-parse')process.stdout.write((a[1]==='HEAD'?(process.env.GIT_HEAD??'fixture-main'):(process.env.GIT_MAIN??'fixture-main'))+'\\n');if(a[0]==='status'&&process.env.GIT_STATUS)process.stdout.write(process.env.GIT_STATUS+'\\n');process.exit(0);}
 if(cmd==='npx') { const dir=args[args.indexOf('--package')+1],out=args[args.indexOf('--out')+1],p=JSON.parse(fs.readFileSync(path.join(dir,'package.json'),'utf8')); for(const sec of ['dependencies','peerDependencies','devDependencies'])for(const [n,s]of Object.entries(p[sec]??{}))if(String(s).startsWith('workspace:')){for(const d of fs.readdirSync('packages')){const q=path.join('packages',d,'package.json');if(fs.existsSync(q)){const w=JSON.parse(fs.readFileSync(q,'utf8'));if(w.name===n){p[sec][n]='^'+w.version;break}}}} fs.mkdirSync(out,{recursive:true});fs.writeFileSync(path.join(out,'khorsheed-'+p.name.replace('@khorsheed/','')+'-'+p.version+'.tgz'),JSON.stringify(p)); }
+if(cmd==='pnpm'&&args[0]==='pack') { const out=args[args.indexOf('--pack-destination')+1],p=JSON.parse(fs.readFileSync(path.join(process.cwd(),'package.json'),'utf8'));fs.mkdirSync(out,{recursive:true});fs.writeFileSync(path.join(out,'deepseek-ai-'+p.name.replace('@deepseek-ai/','')+'-'+p.version+'.tgz'),JSON.stringify(p)); }
+if(cmd==='tar'&&args[0]==='-xzOf')process.stdout.write(fs.readFileSync(args[1],'utf8'));
 if(cmd==='node'&&args[1]==='plugin') { const p=JSON.parse(fs.readFileSync(file));for(const tar of args.slice(args.indexOf('add')+1)){const pkg=JSON.parse(fs.readFileSync(tar));p.dependencies[pkg.name]='file:'+tar;if(process.env.FAILURE!=='registration'&&!p.dsh.profile.bundles.includes(pkg.name))p.dsh.profile.bundles.push(pkg.name);}fs.writeFileSync(file,JSON.stringify(p)); }
 if(cmd==='pnpm'&&args[0]==='install') { const p=JSON.parse(fs.readFileSync(file)),ws=fs.existsSync(path.join(profile,'pnpm-workspace.yaml'))?fs.readFileSync(path.join(profile,'pnpm-workspace.yaml'),'utf8'):'';
  const pin=(n)=>{const tag="'"+n+"': 'file:";const i=ws.indexOf(tag);if(i<0)return null;const rest=ws.slice(i+tag.length);return rest.slice(0,rest.indexOf("'"));};
@@ -63,7 +65,7 @@ function runOrchestrator(cwd: string, args: string[], env: Record<string, string
 }
 
 function writeStubs(bin: string) {
-  for (const command of ['node', 'pnpm', 'npx', 'git', 'sleep', 'curl']) { const p = join(bin, command); writeFileSync(p, STUB); chmodSync(p, 0o755) }
+  for (const command of ['node', 'pnpm', 'npx', 'git', 'sleep', 'curl', 'tar']) { const p = join(bin, command); writeFileSync(p, STUB); chmodSync(p, 0o755) }
 }
 
 function fixture({ dependency = true, bundle = true, selfMounting = true, failure = '' } = {}) {
@@ -160,6 +162,30 @@ describe('deploy 3080 flow', () => {
     expect(r.calls[add].slice(6).every(c => c.endsWith('.tgz'))).toBe(true)
     expect(r.calls[add + 1]).toEqual(['pnpm', 'install'])
     expect(JSON.parse(readFileSync(join(f.profile, 'package.json'), 'utf8')).dsh.profile.bundles).toContain('@khorsheed/dsh-demo')
+  })
+  it('packs and registers an official Host bundle without rescoping it', async () => {
+    const f = fixture()
+    const dir = join(f.harness, 'packages/experimental/client-ui-sidechat')
+    mkdirSync(dir, { recursive: true })
+    const pkg = {
+      name: '@deepseek-ai/dsh-client-ui-sidechat', version: '0.3.0-alpha.1',
+      scripts: { bundle: 'tsdown' },
+      dependencies: { '@deepseek-ai/dsh-brand': '0.3.0-alpha.1', zod: '4.6.6' },
+      dsh: { bundle: { patch: 'cordis.patch.yml' } },
+    }
+    writeFileSync(join(dir, 'package.json'), JSON.stringify(pkg))
+    const r = await f.run(true, ['--official-package', dir])
+    expect(r.status, r.output).toBe(0)
+    const manifest = JSON.parse(readFileSync(join(f.profile, 'package.json'), 'utf8'))
+    expect(manifest.dsh.profile.bundles).toContain(pkg.name)
+    expect(manifest.dependencies[pkg.name]).toMatch(/^file:.*deepseek-ai-dsh-client-ui-sidechat-0\.3\.0-alpha\.1\+.*\.tgz$/)
+    expect(manifest.dependencies['@khorsheed/dsh-client-ui-sidechat']).toBeUndefined()
+    expect(r.calls.some(c => c[0] === 'pnpm' && c[1] === 'pack' && c.includes('--pack-destination'))).toBe(true)
+    expect(r.calls.some(c => c[0] === 'git' && c[1] === '-C' && c[2] === f.harness && c.includes('status'))).toBe(true)
+    expect(r.calls.some(c => c[0] === 'pnpm' && c[1] === '--filter' && c[2] === pkg.name && c.includes('tsc'))).toBe(true)
+    expect(r.calls).toContainEqual(['pnpm', 'run', 'test', 'packages/experimental/client-ui-sidechat/tests'])
+    const tarball = readdirSync(join(f.home, 'tarballs')).find(name => name.startsWith('deepseek-ai-dsh-client-ui-sidechat-') && name.endsWith('.tgz'))
+    expect(JSON.parse(readFileSync(join(f.home, 'tarballs', tarball!), 'utf8'))).toEqual(pkg)
   })
   it.each(['add', 'registration', 'patch', 'installed-link'])('refuses %s failures before proof/restart, retains old artifact and releases lock', async failure => {
     const f = fixture({ bundle: false, failure }), r = await f.run()
