@@ -226,3 +226,19 @@ describe('mobile presentation ownership', () => {
   })
 
 })
+
+it('recognizes iPad Safari with a trackpad while honoring the desktop override', () => {
+  const touch = vi.spyOn(window.navigator, 'platform', 'get').mockReturnValue('MacIntel')
+  const points = Object.getOwnPropertyDescriptor(window.navigator, 'maxTouchPoints')
+  Object.defineProperty(window.navigator, 'maxTouchPoints', { configurable: true, value: 5 })
+  try {
+    const p = mount()
+    expect(p.getSnapshot().active).toBe(true)
+    p.setMode('desktop')
+    expect(p.getSnapshot().active).toBe(false)
+  } finally {
+    touch.mockRestore()
+    if (points) Object.defineProperty(window.navigator, 'maxTouchPoints', points)
+    else Reflect.deleteProperty(window.navigator, 'maxTouchPoints')
+  }
+})

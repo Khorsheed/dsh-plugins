@@ -184,8 +184,8 @@ describe('mobile session navigation', () => {
     expect(editor.value).toBe('unsent draft')
   })
 
-  it('collapses and reopens a wide library without replacing the official editor', () => {
-    vi.stubGlobal('innerWidth', 1024)
+  it.each([820, 1024, 1366])('keeps the editor when toggling the library at %ipx', width => {
+    vi.stubGlobal('innerWidth', width)
     const f = fixture(), navigation = new MobileNavigation()
     navigation.set(f.navigation)
     const snapshot = { active: true, drawer: false, supported: true, mode: 'mobile' }

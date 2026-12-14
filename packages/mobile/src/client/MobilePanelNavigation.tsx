@@ -11,13 +11,16 @@ export function MobilePanelNavigation({ panels, active, prepareNavigation, t }: 
   const prepare = useRef(prepareNavigation)
   prepare.current = prepareNavigation
   useEffect(() => {
+    document.documentElement.toggleAttribute('data-mobile-panel-docked', active && state.docked)
     document.documentElement.toggleAttribute('data-mobile-panel-managed', managed)
     document.documentElement.toggleAttribute('data-mobile-panel-open', managed && state.expanded)
-    return () => { document.documentElement.removeAttribute('data-mobile-panel-managed'); document.documentElement.removeAttribute('data-mobile-panel-open') }
-  }, [managed, state.expanded])
+    return () => {
+      for (const name of ['docked', 'managed', 'open']) document.documentElement.removeAttribute('data-mobile-panel-' + name)
+    }
+  }, [active, managed, state.docked, state.expanded])
   useEffect(() => {
     if (!managed || !state.expanded) return
-    const main = document.querySelector<HTMLElement>('[data-mobile-frame] > div:has(> [data-slot="main"])')
+    const main = document.querySelector<HTMLElement>('[data-mobile-frame] > div:has(> [data-slot="main"], > div > [data-slot="main"])')
     const previous = main?.inert
     if (main) main.inert = true
     const nav = navigation.current
@@ -56,7 +59,7 @@ export function MobilePanelNavigation({ panels, active, prepareNavigation, t }: 
       tabs.removeEventListener('selectstart', preventSelection, true)
       owner.removeEventListener('selectionchange', clearTabSelection)
     }
-  }, [managed, state.expanded])
+  }, [active, managed, state.docked, state.expanded])
   if (!managed || !state.expanded) return null
   return <nav ref={navigation} data-mobile-panel-navigation aria-label={t('panels')}>
     <button type="button" aria-label={t('backToChat')} onClick={() => { prepareNavigation(); panels.hide() }}><MobileIcon name="back"/></button>

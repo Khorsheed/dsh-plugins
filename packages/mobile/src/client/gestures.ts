@@ -1,3 +1,4 @@
+import { fitsLibrary } from './layout.ts'
 /** Horizontal navigation never claims text selection, editors or nested horizontal content. */
 export function navigationSwipe(dx: number, dy: number, width: number): 'open' | 'close' | undefined {
   if (Math.abs(dx) < Math.min(72, width * .18) || Math.abs(dx) < Math.abs(dy) * 1.6) return
@@ -24,7 +25,7 @@ export function installNavigationGestures(doc: Document, change: (open: boolean)
       if (node.scrollWidth > node.clientWidth + 4 && /auto|scroll/.test(doc.defaultView!.getComputedStyle(node).overflowX)) return
     }
     const viewport = doc.documentElement.clientWidth || doc.defaultView!.innerWidth
-    if (viewport >= 960) return // A pinned two-column layout is not a drawer.
+    if (fitsLibrary({ innerWidth: viewport, innerHeight: doc.defaultView!.innerHeight })) return // A pinned two-column layout is not a drawer.
     const right = target.closest<HTMLElement>('[data-sidebar-right-panel][data-sidebar-right-open]') ?? undefined
     // Panel bodies own horizontal canvas/terminal/file gestures. Return is explicit.
     if (right && doc.documentElement.hasAttribute('data-mobile-panel-managed')) return

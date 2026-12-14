@@ -1,3 +1,4 @@
+import { appleTouchDevice } from './layout.ts'
 import { MobilePickers } from './pickers.ts'
 import { MobileViewport } from './viewport.ts'
 import { MobileHomescreen } from './homescreen.ts'
@@ -112,7 +113,7 @@ export class MobilePresentation {
     const frame = candidate?.querySelector('[data-slot="main"]') && candidate.querySelector('[data-slot="sidebar"]') ? candidate : undefined
     if (this.frame !== frame) this.frame?.removeAttribute('data-mobile-frame')
     this.frame = frame
-    const active = !!frame && (this.snapshot.mode === 'mobile' || (this.snapshot.mode === 'auto' && (this.shell || this.media.matches)))
+    const active = !!frame && (this.snapshot.mode === 'mobile' || (this.snapshot.mode === 'auto' && (this.shell || this.media.matches || appleTouchDevice(this.win.navigator))))
     if (active && !this.activationMarked) {
       this.activationMarked = true
       markMobileStartup(MOBILE_STARTUP_MARK.layoutActive)

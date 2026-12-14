@@ -6,6 +6,7 @@ export interface MobilePanelService {
   openTabs?: Feed<readonly unknown[]>
   toggleExpanded(): void
   isExpanded(): boolean
+  isFullscreen?(): boolean
   active(): MobilePanelTab | undefined
   tabsIn?(sessionId: string): readonly MobilePanelTab[]
   focus?(tabId: string): void
@@ -16,12 +17,13 @@ export interface MobilePanelSnapshot {
   readonly available: boolean
   readonly managed: boolean
   readonly expanded: boolean
+  readonly docked: boolean
   readonly sessionId: string | undefined
   readonly activeId: string
   readonly tabs: readonly MobilePanelTab[]
   readonly failed: boolean
 }
-const EMPTY: MobilePanelSnapshot = { available: false, managed: false, expanded: false, sessionId: undefined, activeId: '', tabs: [], failed: false }
+const EMPTY: MobilePanelSnapshot = { available: false, managed: false, docked: false, expanded: false, sessionId: undefined, activeId: '', tabs: [], failed: false }
 const PANEL = '[data-sidebar-right-panel]'
 
 function affectsPanel(record: MutationRecord): boolean {
@@ -80,10 +82,14 @@ export class MobilePanels {
           .find(element => element.dataset.sidebarRightSession === sessionId)
         const tabs = service.tabsIn?.(sessionId) ?? []
         const active = service.active()
-        const managed = !!panel && !!panel.querySelector('[data-dockkit-host]') && tabs.length > 0
+        // Let wide, docked layouts use the host tab strip and split panes unchanged.
+        const expanded = service.isExpanded()
+        const docked = expanded && !!panel && (this.doc.defaultView?.innerWidth ?? 0) >= 960
+          && service.isFullscreen?.() === false
+        const managed = !docked && !!panel && !!panel.querySelector('[data-dockkit-host]') && tabs.length > 0
           && typeof service.focus === 'function' && typeof service.close === 'function' && typeof service.openTab === 'function'
           && !!active && tabs.some(tab => tab.id === active.id)
-        next = { available: true, managed, sessionId, expanded: service.isExpanded(), activeId: active?.id ?? '',
+        next = { available: true, managed, sessionId, expanded, docked, activeId: active?.id ?? '',
           tabs: tabs.map(({ id, title, kind }) => ({ id, title, kind })), failed: this.failed }
       }
     } catch { /* A newer host can withdraw this optional face during scope teardown. */ }
@@ -91,10 +97,14 @@ export class MobilePanels {
     if (shouldObserve !== this.observing) {
       this.observing = shouldObserve
       if (shouldObserve) {
+        this.doc.defaultView?.addEventListener('resize', this.sync)
         // The owner can mount or replace the anchor after publishing its session.
         this.observer.observe(this.doc.body, { subtree: true, childList: true, attributes: true,
           attributeFilter: ['data-sidebar-right-panel', 'data-sidebar-right-session', 'data-sidebar-right-open', 'data-dockkit-host', 'data-dockkit-pane-active', 'data-dockkit-float-active', 'aria-selected', 'hidden'] })
-      } else this.observer.disconnect()
+      } else {
+        this.doc.defaultView?.removeEventListener('resize', this.sync)
+        this.observer.disconnect()
+      }
     }
     if (JSON.stringify(next) !== JSON.stringify(this.snapshot)) {
       this.snapshot = next

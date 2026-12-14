@@ -290,3 +290,25 @@ it('observes the sidebar only during mobile display with a mounted session', asy
     disconnect.mockRestore()
   }
 })
+
+it('returns wide pushed panels to the host and restores touch tabs when compact', () => {
+  const f = fixture()
+  f.service.isFullscreen = () => false
+  const original = window.innerWidth
+  const resize = (width: number) => act(() => {
+    Object.defineProperty(window, 'innerWidth', { value: width, configurable: true })
+    window.dispatchEvent(new Event('resize'))
+  })
+  try {
+    resize(1194)
+    render(<MobilePanelNavigation panels={f.panels} active prepareNavigation={vi.fn()} t={t}/>)
+    act(() => f.panels.toggle())
+    expect(document.documentElement.hasAttribute('data-mobile-panel-docked')).toBe(true)
+    expect(screen.queryByRole('tablist')).toBeNull()
+    resize(820)
+    expect(document.documentElement.hasAttribute('data-mobile-panel-docked')).toBe(false)
+    expect(screen.getByRole('tablist')).toBeTruthy()
+    expect(f.service.toggleExpanded).toHaveBeenCalledOnce()
+    expect(document.querySelector('textarea')?.value).toBe('retained draft')
+  } finally { resize(original) }
+})

@@ -1,3 +1,4 @@
+import { fitsLibrary } from './layout.ts'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client'
@@ -52,8 +53,8 @@ export function MobileChrome({ presentation, presetNames, toggleSidebar, connect
   const wire = useSyncExternalStore(connection.state.subscribe, connection.state.getSnapshot)
   const available = useSyncExternalStore(navigation.subscribe, navigation.getSnapshot)
   const [library, setLibrary] = useState(false), [settings, setSettings] = useState(false)
-  const [wide, setWide] = useState(window.innerWidth >= 960)
-  useEffect(() => { const resize = () => setWide(window.innerWidth >= 960); window.addEventListener('resize', resize); return () => window.removeEventListener('resize', resize) }, [])
+  const [wide, setWide] = useState(fitsLibrary(window))
+  useEffect(() => { const resize = () => setWide(fitsLibrary(window)); window.addEventListener('resize', resize); return () => window.removeEventListener('resize', resize) }, [])
   const [connectionExpanded, setConnectionExpanded] = useState(false)
   useEffect(() => {
     setConnectionExpanded(false)
@@ -79,7 +80,7 @@ export function MobileChrome({ presentation, presetNames, toggleSidebar, connect
   useEffect(() => { reportChrome(state.active); return () => reportChrome(false) }, [state.active])
   useEffect(() => {
     if (!state.active || !library || !available || wide) return
-    const main = document.querySelector<HTMLElement>('[data-mobile-frame] > div:has(> [data-slot="main"])')
+    const main = document.querySelector<HTMLElement>('[data-mobile-frame] > div:has(> [data-slot="main"], > div > [data-slot="main"])')
     if (!main) return
     const previous = main.inert; main.inert = true
     return () => { main.inert = previous }
@@ -93,7 +94,7 @@ export function MobileChrome({ presentation, presetNames, toggleSidebar, connect
     return installNavigationGestures(document, open => { if (available) setLibrary(open); else if (open !== state.drawer) toggleSidebar() }, toggleSidebar)
   }, [state.active, available, settings, state.drawer, toggleSidebar])
   const openLibrary = () => {
-    panels?.hide()
+    if (window.innerWidth < 1180 || !panels?.getSnapshot().docked) panels?.hide()
     if (!available) { toggleSidebar(); return }
     if (state.drawer) toggleSidebar()
     setLibrary(current => wide ? !current : true)
@@ -103,7 +104,7 @@ export function MobileChrome({ presentation, presetNames, toggleSidebar, connect
     presentation.prepareNavigation()
     available?.workspace.startSession()
     if (state.drawer) toggleSidebar()
-    setSettings(false); setLibrary(false)
+    setSettings(false); if (!wide) setLibrary(false)
   }
   const openSettings = () => {
     if (hasNativeAction('settings')) requestNativeAction('settings')
@@ -125,7 +126,7 @@ export function MobileChrome({ presentation, presetNames, toggleSidebar, connect
     {state.active && <>
       {available && <aside data-mobile-library-pane hidden={!library}>
         <nav data-mobile-library-toolbar aria-label={t('menu')}><button aria-label={t('settings')} onClick={openSettings}><MobileIcon name="settings"/></button><button aria-label={t('newSession')} onClick={startSession}><MobileIcon name="compose"/></button></nav>
-        <MobileLibrary {...(rooms ? { rooms } : {})} navigation={available} visible={library} syncing={wire !== 'connected'} t={t} onBeforeOpen={presentation.prepareNavigation} onOpen={() => setLibrary(false)} /></aside>}
+        <MobileLibrary {...(rooms ? { rooms } : {})} navigation={available} visible={library} syncing={wire !== 'connected'} t={t} onBeforeOpen={presentation.prepareNavigation} onOpen={() => { if (!wide) setLibrary(false) }} /></aside>}
       {library && available && !wide && <button type="button" data-mobile-peek-close aria-label={t('returnToConversation')} onClick={() => { presentation.prepareNavigation(); setLibrary(false) }} />}
       {state.drawer && <button data-mobile-shade aria-label={t('close')} onClick={toggleSidebar} />}
       <nav data-mobile-toolbar data-library={false} aria-label={t('menu')}>
@@ -134,7 +135,7 @@ export function MobileChrome({ presentation, presetNames, toggleSidebar, connect
         </button>
         <div data-mobile-nav-title>{(available ? <ConversationTitle navigation={available} prepareNavigation={presentation.prepareNavigation} surface={presentation.surface} presetNames={presetNames} fallback={t('newSession')} t={t} /> : <strong>{t('brand')}</strong>)}{wire !== 'connected' && !connectionExpanded && <small role="status">{t(wire ?? 'connecting')}</small>}</div>
         <div data-mobile-header-actions>
-          {panels && <MobilePanelEntry panels={panels} t={t} beforeOpen={() => { presentation.prepareNavigation(); setLibrary(false); if (state.drawer) toggleSidebar() }}/>}
+          {panels && <MobilePanelEntry panels={panels} t={t} beforeOpen={() => { presentation.prepareNavigation(); if (window.innerWidth < 1180) setLibrary(false); if (state.drawer) toggleSidebar() }}/>}
           <button data-mobile-new={!!available} aria-label={available ? t('newSession') : t('settings')} onClick={available ? startSession : openSettings}><MobileIcon name={available ? "plus" : "settings"}/></button>
         </div>
         {available && rooms && <MobileRoomNavigation rooms={rooms} navigation={available} prepareNavigation={presentation.prepareNavigation} t={t}/>}

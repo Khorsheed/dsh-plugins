@@ -58,7 +58,6 @@ describe.skipIf(harness === undefined)('mobile real-composition acceptance', () 
     resources.browser = browser
     const owner = await browser.newPage({ locale: 'zh-CN' })
     await owner.goto(scaffold.authenticatedUrl)
-    owner.setDefaultTimeout(10000)
     await openSettings(owner, 'zh')
     await owner.getByRole('dialog', { name: '设置', exact: true }).getByRole('button', { name: '远程连接', exact: true }).click()
     const generated = owner.waitForResponse(response => new URL(response.url()).pathname === '/api/remoteConnection/create')
@@ -66,11 +65,27 @@ describe.skipIf(harness === undefined)('mobile real-composition acceptance', () 
     const ticket = (await (await generated).json()).result.value
     await owner.getByRole('img', { name: '一次性登录二维码' }).waitFor()
     expect(await owner.getByText('远程隧道', { exact: true }).count()).toBe(0)
-    const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true })
+    const phone = await browser.newPage({
+      viewport: { width: 390, height: 844 }, hasTouch: true,
+      userAgent: 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1',
+    })
     await phone.goto(ticket.url)
     await phone.locator('html[data-dsh-mobile] [data-mobile-toolbar]').waitFor({ state: 'attached' })
     expect(new URL(phone.url()).hash).toBe('')
     expect(new URL(phone.url()).searchParams.has('login')).toBe(false)
+    const pane = phone.locator('[data-mobile-library-pane]')
+    await pane.waitFor()
+    for (const [width, height] of [[820, 1180], [1194, 834], [1366, 1024]] as const) {
+      await phone.setViewportSize({ width, height })
+      await expect.poll(() => phone.locator('[data-mobile-frame] > div:has(> [data-slot="main"], > div > [data-slot="main"])').first().evaluate(el => el.getBoundingClientRect().x)).toBeGreaterThan(250)
+      const left = await pane.boundingBox()
+      const chat = await phone.locator('[data-mobile-frame] > div:has(> [data-slot="main"], > div > [data-slot="main"])').first().boundingBox()
+      expect(left!.x + left!.width).toBeLessThanOrEqual(chat!.x + 1)
+      expect(chat!.width).toBeGreaterThan(400)
+    }
+    await phone.setViewportSize({ width: 390, height: 844 })
+    await phone.locator('[data-mobile-peek-close]').click()
+    await pane.waitFor({ state: 'hidden' })
     const replay = await browser.newPage()
     await replay.goto(ticket.url)
     await replay.locator('#qr-notice').waitFor()
