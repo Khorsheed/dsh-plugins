@@ -163,14 +163,8 @@ pnpm deploy:check-links
 - 社区标准跟踪:oh-my-dsh/dsh-community-standard 定案后评估 manifest 映射
 
 
-## 移动端公网入口恢复
+## 移动设备远程连接
 
-首选插件托管的一键入口：Web「设置 → 连接手机 → 启用公网入口（临时域名）」。cloudflared 由插件拉起的 detached 守护进程持有（`$DSH_HOME/state/mobile-quick-tunnel.sidecar.json` 记心跳），**宿主重启和 deploy:3080 都不换域名**，手机不用重扫；只有电脑睡眠/重启或隧道掉线才换新域名，经官方 `configEditor` 运行时热绑，宿主不重启、不经 deploy 流程。启用状态在 `$DSH_HOME/state/mobile-quick-tunnel.json`，失败原因（「环节: 错误」）同时写入该文件和宿主日志 `[mobile] quick-tunnel …`，失败后持续退避重试。需要宿主 ≥ 0.2.0 与本机 cloudflared。注意：`configEditor` 会把 connection 行的字面量 `trustedHosts` 持久化进 `profiles/web/cordis.patch.yml`，deploy:3080 不改写这个文件，supervisor 也保留不归它管理的条目——从启动参数删掉的域名要手动从该文件里删。退役启动命令里的静态 Quick Tunnel 绑定（`DSH_MOBILE_PUBLIC_ORIGIN` 与对应的 `--trusted-host`）用 `pnpm deploy:3080 --package packages/mobile --clear-mobile-origin`，走与 `--mobile-origin` 相同的 reconfigure 事务路径。守护进程不随宿主退出；宿主停止 10 分钟后它自行结束，要立刻关掉入口请在设置页停用。
+安装客户端版 mobile 前，在旧版「设置 → 远程连接」中停用临时公网入口。先确认没有进行中的 Agent，信任列表变动可能重载连接。检查守护进程退出，并核对持久化的 connection 配置，清除退役的临时授权，保留操作者的其他域名。旧管理器 com.dsh.mobile-tunnel 也应停用。旧启动命令若仍含 DSH_MOBILE_PUBLIC_ORIGIN，通过受控 reconfigure 同步更新命令与候选预检，移除旧变量和相应临时域名授权。
 
-静态部署（自有域名/命名隧道）沿用原路径：公网连通性检查只提供状态和二维码可用性反馈，不能触发隧道重建、部署或 3080 重启。电脑端恢复可用地址后，用户从 Web「设置 → 连接手机」重新扫码。
-
-静态模式下需要手动轮换已配置的 Quick Tunnel 时，部署者在明确安排重启后使用 `pnpm deploy:3080 --package packages/mobile --mobile-origin https://new-link.trycloudflare.com`，沿用构建、测试及受控 `reconfigure` 流程。该命令会重启宿主，不能由后台健康检查调用。
-
-已移除 `mobile:tunnel` 常驻管理器。曾安装的机器须卸载 `com.dsh.mobile-tunnel` LaunchAgent 并删除其 plist，检查并停止遗留管理器及其部署子进程。管理器持有的公网隧道和转发也可能随停用而停止，必须核对电脑入口与公网入口各自的状态；不得为了恢复扫码擅自重启宿主。诊断日志可保留供排查。
-
-Web 生成二维码前匿名检查公网入口，并定期撤下已失效的二维码。更多配置和限制见 [mobile README](../packages/mobile/README.md#公网入口检查与重新扫码)。
+在私有部署层将 web-runtime 的 publicUrl 与 connection 的 trustedHosts 配成同一个可达入口。注意持久化数组可能覆盖启动参数。代理须保留外部 Host、支持 WebSocket 并对外强制 HTTPS。按本页的生产流程预检并切换。确认匿名根页显示官方配对，电脑「设置 → 远程连接」能生成二维码，手机能登录并在设备管理中退出。诊断时不要输出登录链接、邀请或 Cookie。详见 [mobile 参考](../packages/mobile/docs/reference.md)。

@@ -58,9 +58,6 @@
  *   --allow-uncommitted  emergency-only dirty-source override; requires explicit
  *      human approval and still requires HEAD == local main. Commit and redeploy
  *      from clean local main immediately after verification.
- *   --mobile-origin HTTPS  rotate an existing Quick Tunnel binding through reconfigure
- *   --clear-mobile-origin  retire the static Quick Tunnel binding (DSH_MOBILE_PUBLIC_ORIGIN
- *      and its --trusted-host) through reconfigure; the mobile plugin manages its own tunnel
  * @module scripts/deploy-3080
  */
 
@@ -70,7 +67,6 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpat
 import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
 import { join, relative, resolve, sep } from 'node:path'
-import { clearMobileCommand, clearMobileProbe, quickTunnelOrigin, rotateMobileCommand, rotateMobileProbe } from './mobile-tunnel-config.mts'
 import { checkDeploymentLinks } from './dependency-links.mts'
 import { familySpecsFor, formatFamilySpecs, loadWorkspaceVersions } from './pack-dist.ts'
 import { RETIRED_PACKAGES } from './retired-packages.ts'
@@ -105,8 +101,6 @@ let versionOverride
 let initiator
 let noRestart = false
 let allowUncommitted = false
-let mobileOrigin
-let clearMobile = false
 for (let i = 0; i < args.length; i++) {
   const a = args[i]
   if (a === '--package') packages.push(args[++i])
@@ -122,12 +116,8 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '--initiator') initiator = args[++i]
   else if (a === '--no-restart') noRestart = true
   else if (a === '--allow-uncommitted') allowUncommitted = true
-  else if (a === '--mobile-origin') mobileOrigin = quickTunnelOrigin(args[++i])
-  else if (a === '--clear-mobile-origin') clearMobile = true
   else usage(`unknown argument ${a}`)
 }
-if (mobileOrigin && clearMobile) usage('--mobile-origin and --clear-mobile-origin are mutually exclusive')
-if ((mobileOrigin || clearMobile) && (noRestart || !packages.includes('packages/mobile'))) usage('--mobile-origin / --clear-mobile-origin require packages/mobile and a guarded restart')
 if (packages.length === 0 && officialPackages.length === 0) usage('--package <dir> or --official-package <dir> is required (repeatable)')
 if (versionOverride !== undefined && packages.length + officialPackages.length > 1) usage('--version only makes sense with a single package')
 if (versionOverride !== undefined && officialPackages.length > 0) usage('--version cannot override an official Host package version')
@@ -186,21 +176,19 @@ function sha256(path) {
 function restartVerb() {
   const scheduleExit = ['schedule-exit', '--port', PORT, '--delay-ms', '5000', '--profile', 'web', '--repo', HARNESS, '--preflight-timeout-ms', '300000', ...(initiator === undefined ? [] : ['--initiator', initiator])]
   const specPath = join(DSH_HOME, 'state', 'launch-spec.json')
-  if (!existsSync(specPath)) { if (mobileOrigin || clearMobile) throw new Error('Mobile rotation requires a supervised launch spec'); return scheduleExit }
+  if (!existsSync(specPath)) { return scheduleExit }
   let active
-  try { active = JSON.parse(readFileSync(specPath, 'utf8')).active } catch { if (mobileOrigin || clearMobile) throw new Error('Cannot read mobile launch spec'); return scheduleExit }
+  try { active = JSON.parse(readFileSync(specPath, 'utf8')).active } catch { return scheduleExit }
   const pf = active?.preflight
-  if (typeof pf?.runnerPath !== 'string' || typeof pf?.runnerSha256 !== 'string' || !existsSync(pf.runnerPath)) { if (mobileOrigin || clearMobile) throw new Error('Mobile rotation requires a bound preflight runner'); return scheduleExit }
+  if (typeof pf?.runnerPath !== 'string' || typeof pf?.runnerSha256 !== 'string' || !existsSync(pf.runnerPath)) { return scheduleExit }
   const runnerDrift = sha256(pf.runnerPath) !== pf.runnerSha256
   const anchorDrift = typeof pf.installAnchor === 'string' && typeof pf.installAnchorSha256 === 'string'
     && existsSync(pf.installAnchor) && sha256(pf.installAnchor) !== pf.installAnchorSha256
-  const nextCommand = mobileOrigin ? rotateMobileCommand(active.command, mobileOrigin) : clearMobile ? clearMobileCommand(active.command) : active.command
-  const originDrift = nextCommand !== active.command
-  if (!runnerDrift && !anchorDrift && !originDrift) return scheduleExit
+  if (!runnerDrift && !anchorDrift) return scheduleExit
   if (typeof active?.command !== 'string' || typeof pf.installAnchor !== 'string' || typeof pf.candidateProbeCommand !== 'string') {
     throw new Error('the bound preflight runner or install anchor changed on disk and launch-spec.json lacks a field reconfigure needs (command / installAnchor / candidateProbeCommand) — rebind by hand per .agents/notes/implemented/process/2026-09-26-ankh-guard-self-deploy-reconfigure.md')
   }
-  const drift = [runnerDrift ? 'preflight runner' : '', anchorDrift ? 'install anchor' : '', originDrift ? 'mobile public origin' : ''].filter(Boolean).join(' and ')
+  const drift = [runnerDrift ? 'preflight runner' : '', anchorDrift ? 'install anchor' : ''].filter(Boolean).join(' and ')
   process.stdout.write(`\ndeploy-3080: bound ${drift} changed on disk — rebinding the launch spec through reconfigure (the transactional cutover path)\n`)
   if (initiator !== undefined) process.stdout.write('deploy-3080: note — --initiator report routing is schedule-exit-only; the reconfigure receipt lives in state/launch-cutover.json\n')
   // Re-record the green credential: reconfigure runs its composition preflight
@@ -209,7 +197,7 @@ function restartVerb() {
   runGuard(['record', 'build', '--trust-command', '--command', 'pnpm deploy:3080 (build+test green)', '--repo', HARNESS])
   return [
     'reconfigure',
-    '--start', nextCommand,
+    '--start', active.command,
     '--on-failure', 'restore-previous',
     '--port', String(active.port ?? PORT),
     '--home', active.home ?? DSH_HOME,
@@ -219,7 +207,7 @@ function restartVerb() {
     '--preflight-surface', pf.surface ?? 'built',
     '--preflight-runner', pf.runnerPath,
     '--preflight-install-anchor', pf.installAnchor,
-    '--candidate-probe-command', mobileOrigin ? rotateMobileProbe(pf.candidateProbeCommand, active.command, mobileOrigin) : clearMobile ? clearMobileProbe(pf.candidateProbeCommand) : pf.candidateProbeCommand,
+    '--candidate-probe-command', pf.candidateProbeCommand,
     '--preflight-timeout-ms', '300000',
   ]
 }
@@ -276,12 +264,6 @@ function verifyRetreatedMember(installed, ownerName, member, expectedVersion) {
 
 // Diagnose existing damage before build work or any deployment writes.
 checkDeploymentLinks(DSH_HOME, HARNESS)
-
-if (mobileOrigin || clearMobile) {
-  const active = JSON.parse(readFileSync(join(DSH_HOME, 'state', 'launch-spec.json'), 'utf8')).active
-  if (mobileOrigin) rotateMobileCommand(active.command, mobileOrigin)
-  else clearMobileCommand(active.command)
-}
 
 // Multi-agent deploy lock: two concurrent deploys would race the profile and
 // the restart. A live pidfile holder wins; stale locks are reclaimed.
