@@ -4,7 +4,7 @@
 
 - 宿主适配基线：main `04250c5dc0dda66a953116303937da33b132c64a`。此前完整 `pnpm gate` 的 17 步、全仓测试和 43 个 tarball 检查已通过。之后根据实际体验追加了 Canvas 选区动作修复，单独验证并提交。
 - 宿主：官方 `0.3.0-alpha.1` 工作树。
-- 尚未 push、发布 npm 或改动 3080。3080 仍为 `0.2.3-alpha.4`，现有 profile 尚未安装官方 SideChat。
+- 部署前，3080 为 `0.2.3-alpha.4` 且未安装官方 SideChat。后续已完成升级，结果见下节；未 push、未发布 npm。
 - 完整实例的安装修正只涉及被忽略的验收脚本 `packages/quote/scratch-acceptance/merged.ts`，不改共享安装器，因此未为该夹具修正重复全仓 gate。后续 Canvas 生产源码修复按包重新构建、测试，并进行真实选区验收。
 
 ## 验收安装修正
@@ -43,8 +43,13 @@
 4. **文章引用**：学习模式打开“灵感空间 → 社区引用验收文章”，选中正文并引用到侧边对话，确认标签为“引用「社区引用验收文章」”。文章原始地址故意使用不可达的 `example.test`，正文由固定验收数据写入，不要点“重新抓取”。
 5. **远程连接**：打开设置的官方远程连接，检查设备配对/登录流程；社区只保留隧道入口，旧 ConnectPhone 页面和旧接口已删除。
 
-## 体验后部署前置项
+## 3080 部署结果与后续边界
 
-- 提升宿主基线到 `0.3.0-alpha.1`，按跨宿主版本要求清缓存后重新构建、测试。
-- 通过官方插件安装流程登记官方 `@deepseek-ai/dsh-client-ui-sidechat`，不能用社区 pack-dist 重打包或改名的方式替代官方包；Quote 不会自动挂载它。
-- 从干净 main 运行 `deploy:3080`，完成组合 preflight、按闸重启和 canary；人工体验通过前不执行部署或 npm 发布。
+- main `2b183ef3a44c8a696de6e159a4e2c01e72318025` 已部署 44 个需要更新的社区包及官方 `@deepseek-ai/dsh-client-ui-sidechat@0.3.0-alpha.1`。官方包通过 `--official-package` 以 `pnpm pack` 保留身份，没有社区重打包或改名。
+- 完整 17 步门禁的构建、全仓测试和 43 个 tarball 检查通过；main 最终一致性检查 `gate PASSED`。官方 SideChat 的 81 项测试和真实隔离部署 preflight 通过。
+- 初次 reconfigure 因旧 watchdog 不存在而拒绝。通过官方 `supervise` 恢复受管启动后，同一 reconfigure 完成：`launch-cutover.json` 为 `ready`，canary `pass`，宿主版本 `0.3.0-alpha.1`，watchdog 正常监督。
+- 真实生产 `dump-config` 已核对：SideChat 启用，游戏/Reader/Canvas/Canvas Novel 工具行不根挂，写作、游戏、学习 preset 分别保留各自授予。
+- 实际 profile 显示 10 张社区套件卡及官方“侧边对话”卡，元数据正常；没有验收临时包、执行能力包或 `dsh-web-scaffold-defaults`。Quote、Mobile、Reader 没有已退役桥接，Canvas 使用按会话授予的 Quote 动作。
+- 自动化浏览器能打开官方“连接到此 Host”登录页，但没有登录态。**登录后的实际 Quote、模式菜单、历史会话和用户自定义设置尚未由自动化验收，需由用户登录后体验，不声称完整界面已通过。**
+- dump-config 另暴露历史自定义配置警告：`llm-deepseek` 与 `ui-shortcuts` 的模块名不匹配，相关自定义配置被跳过；若干旧工具行/已退役行不存在，其中部分是原注释明确允许的历史停用项。未擅自修改这些用户配置，后续是否迁移或清理由用户实际体验后决定。
+- 未执行 npm 发布或 git push。临时预验收实例可以停止，3080 保持 watchdog 运行。
