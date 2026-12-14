@@ -16,8 +16,8 @@
  *   line carries both parts. The CLI-total check compares the member's own
  *   calls only — like with like.
  *
- * A compaction's spend and context sizes are never part of a round's usage:
- * they are the compaction row's (see `RoomCompactionView`).
+ * A compaction's spend is shown separately and included in the CLI-total check;
+ * its context sizes remain compaction-row facts, never usage (see `RoomCompactionView`).
  * @module @khorsheed/dsh-room/client/round-usage
  */
 import type { LocalAgentCompactionEvent } from '@khorsheed/dsh-local-agent/types'
@@ -48,8 +48,10 @@ export interface RoundUsage {
   readonly breakdown?: RoomRunUsage
   /** Where the headline comes from: the CLI's own total, the per-call sum, or a legacy stored copy. */
   readonly source: 'cli' | 'calls' | 'stored'
-  /** The per-call sum, when the headline is the CLI's total (for the breakdown). */
+  /** The ordinary per-call sum, when the headline is the CLI's total (for the breakdown). */
   readonly callTokens?: number
+  /** Model-backed compactions, shown separately but included in the CLI-total check. */
+  readonly compactionTokens?: number
   /**
    * The per-call sum minus the CLI total, only when it is beyond the
    * tolerance: negative = the calls add up to less (likely CLI-internal
@@ -118,15 +120,22 @@ export function roundUsage(execution: RoomExecution | undefined): RoundUsage | u
 function memberRoundUsage(reading: NonNullable<RoomExecution['reading']>): RoundUsage | undefined {
   const cli = reading.providerReportedUsage
   const callTokens = reading.callUsage === undefined ? 0 : usageTotal(reading.callUsage)
+  const compactionTokens = reading.compactions.reduce((sum, compaction) => sum + (compaction.usage === undefined ? 0 : usageTotal(compaction.usage)), 0)
+  const visibleTokens = callTokens + compactionTokens
   if (cli !== undefined && usageTotal(cli) > 0) {
     const tokens = usageTotal(cli)
-    const gap = callTokens - tokens
+    const gap = visibleTokens - tokens
     return {
       tokens, breakdown: cli, source: 'cli', callTokens,
+      ...compactionTokens > 0 ? { compactionTokens } : {},
       ...Math.abs(gap) > usageGapTolerance(tokens) ? { gap } : {},
     }
   }
-  if (reading.callUsage !== undefined && callTokens > 0) return { tokens: callTokens, breakdown: reading.callUsage, source: 'calls' }
+  if (visibleTokens > 0) return {
+    tokens: visibleTokens, source: 'calls',
+    ...reading.callUsage === undefined ? {} : { breakdown: reading.callUsage },
+    ...compactionTokens > 0 ? { compactionTokens } : {},
+  }
   return undefined
 }
 

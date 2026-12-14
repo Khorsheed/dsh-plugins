@@ -95,6 +95,8 @@ export interface SessionLogCursor {
   /** Model-visible messages folded so far, in log order. */
   messages: FoldedMessage[]
   compactions: Map<string, { startedAt: number; hostTurn?: number; request?: BuiltLogRequest }>
+  /** Usage-host steps already represented by a CLI compaction fact. */
+  compactionSteps: Set<string>
   /** The latest step/start time — when the step was written. */
   stepStartAt: number | undefined
   /** The log mirrors an external agent (its descriptor names a provider that runs in its own process). */
@@ -295,6 +297,7 @@ export function openCursor(): SessionLogCursor {
     numberedFromStart: false,
     messages: [],
     compactions: new Map(),
+    compactionSteps: new Set(),
     stepStartAt: undefined,
     config: undefined,
     tools: undefined,
@@ -324,6 +327,13 @@ export function foldLogRows(
   sink: FoldSink = {},
 ): BuiltLogRequest[] {
   const built: BuiltLogRequest[] = []
+  for (const stored of rows) {
+    const row = communityEvent(stored)
+    if (row.type !== 'local-agent/compaction') continue
+    const data = (typeof row.data === 'object' && row.data !== null ? row.data : {}) as Record<string, unknown>
+    const mirror = data['mirror'] as { turn?: unknown; step?: unknown } | undefined
+    if (typeof mirror?.turn === 'number' && typeof mirror.step === 'number') cursor.compactionSteps.add(`${mirror.turn}:${mirror.step}`)
+  }
   for (const stored of rows) {
     const row = communityEvent(stored)
     if (cursor.consumed === 0) cursor.numberedFromStart = row.type === 'session' || row.seq === 0
@@ -414,6 +424,7 @@ export function foldLogRows(
         const hostTurn = typeof data['turn'] === 'number' ? data['turn'] : cursor.turnHost
         if (cursor.deferred !== undefined && cursor.deferred.hostTurn !== hostTurn) flushDeferred(cursor, built, sink)
         const message = fromLogMessage(data['message'])
+        if (typeof data['step'] === 'number' && cursor.compactionSteps.has(`${hostTurn}:${data['step']}`)) break
         if (message !== undefined && isMirrorAnnotation(cursor, data, message)) {
           // History, not a request: judged before buildRequest, so it neither
           // takes a request number nor moves the next request's diff baseline,

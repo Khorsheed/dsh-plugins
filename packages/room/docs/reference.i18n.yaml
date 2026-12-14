@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/room/docs/reference.en.md
-packages/room/docs/reference.en.md: 37dee4f8e3f32f4dab540f51a271764ecd5a269a
-packages/room/docs/reference.md: d91216f3cd1c7676161c61f7b9895e4068f3a9a1
+packages/room/docs/reference.en.md: 4eb9690b37027a76ce900900dbffaf42a95ee521
+packages/room/docs/reference.md: 0a483a0dbcb9a9ec4b2dce9840b3edb3f4451e3d

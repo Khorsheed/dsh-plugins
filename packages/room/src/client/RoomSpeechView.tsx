@@ -349,6 +349,7 @@ function UsageChip({ usage: line, execution, provider, durationMs, t }: {
       [t('usage.output'), `${exact(usage.outputTokens)} tok`],
     ] as [string, string][],
     ...line.source === 'cli' ? [[t('usage.callSum'), `${exact(line.callTokens ?? 0)} tok`] as [string, string]] : [],
+    ...line.compactionTokens === undefined ? [] : [[t('usage.compactions'), `${exact(line.compactionTokens)} tok`] as [string, string]],
     // The member CLI's own subagents are counted in: the member's part and theirs, two lines.
     ...line.subagents === undefined ? [] : [
       [t('usage.member'), `${exact(line.member?.tokens ?? 0)} tok`],

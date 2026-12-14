@@ -20,7 +20,7 @@ export function RequestFacts({ request: r, t, raw = false, onToggleRaw }: {
     { label: t('req.input'), value: u ? fmt(inputTotal(u)) : t('usage.unreported'), unit: u ? 'tok' : '', sub: t(r.compaction?.inputPartial ? 'compaction.recoveredChars' : 'chain.chars', { count: fmt(chars) }) },
     { label: t('lens.hit'), value: u ? (cachePct(u)?.toFixed(1) ?? '—') : '—', unit: '%', sub: u?.cacheReadTokens !== undefined ? `${fmt(u.cacheReadTokens)} tok` : '—' },
     { label: t('lens.miss'), value: u ? fmt(inputMiss(u)) : t('usage.unreported'), unit: u ? 'tok' : '', sub: r.config.maxTokens === undefined ? '' : t('lens.outputLimit', { count: fmtK(r.config.maxTokens) }) },
-    { label: t(r.compaction?.inputPartial ? 'compaction.interval' : 'lens.duration'), value: duration(r.timing.totalMs), unit: '', sub: `${t('req.output')} ${u ? `${fmt(u.outputTokens)} tok` : t('usage.unreported')} · ${t('lens.firstToken', { duration: duration(r.timing.waitMs) })}` },
+    { label: t(r.compaction?.inputPartial ? 'compaction.interval' : 'lens.duration'), value: r.compaction?.inputPartial && r.timing.totalMs === 0 ? t('compaction.durationUnknown') : duration(r.timing.totalMs), unit: '', sub: `${t('req.output')} ${u ? `${fmt(u.outputTokens)} tok` : t('usage.unreported')} · ${t('lens.firstToken', { duration: duration(r.timing.waitMs) })}` },
   ]
   return <>
     <div className={css.detailHead}>

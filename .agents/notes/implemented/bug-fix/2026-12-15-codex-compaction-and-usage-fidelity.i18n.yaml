@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record: the git blob hash of each side as of the
+# last confirmed-consistent state. Both languages carry equal authority; after
+# editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-12-15-codex-compaction-and-usage-fidelity.md
+.agents/notes/implemented/bug-fix/2026-12-15-codex-compaction-and-usage-fidelity.md: d703ef492c98e18470f3c6d59e8509daaca38d60
+.agents/notes/implemented/bug-fix/2026-12-15-codex-compaction-and-usage-fidelity.zh.md: 5f28f1c1d50b738928e8c71dae266e28865c728b

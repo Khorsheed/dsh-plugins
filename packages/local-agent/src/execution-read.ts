@@ -65,6 +65,11 @@ function isUsage(value: unknown): value is TokenUsage {
  */
 export function executionReadingsOf(events: readonly SessionEvent[]): Map<string, LocalAgentExecutionReading> {
   events = events.map(localAgentEventOf)
+  const compactionSteps = new Set(events.flatMap(event => {
+    if (event.type !== 'local-agent/compaction') return []
+    const mirror = (event.data as LocalAgentCompactionEvent).mirror
+    return mirror === undefined ? [] : [`${mirror.turn}:${mirror.step}`]
+  }))
   // Pass 1: the records, the per-turn call usage, and the execution record positions.
   const starts: Array<{ index: number; start: LocalAgentExecutionStartEvent }> = []
   const ends = new Map<string, { index: number; end: LocalAgentExecutionEndEvent }>()
@@ -77,8 +82,9 @@ export function executionReadingsOf(events: readonly SessionEvent[]): Map<string
       if (data.phase === 'start') starts.push({ index, start: data })
       else if (!ends.has(data.executionId)) ends.set(data.executionId, { index, end: data })
     } else if (event.type === 'assistant/message') {
-      const data = event.data as { turn?: unknown; usage?: unknown }
+      const data = event.data as { turn?: unknown; step?: unknown; usage?: unknown }
       if (typeof data.turn !== 'number' || !isUsage(data.usage)) return
+      if (typeof data.step === 'number' && compactionSteps.has(`${data.turn}:${data.step}`)) return
       const previous = perTurn.get(data.turn)
       perTurn.set(data.turn, { usage: addUsage(previous?.usage, data.usage), calls: (previous?.calls ?? 0) + 1 })
     }
