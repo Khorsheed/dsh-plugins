@@ -24,7 +24,7 @@ To collaborate through Machine Connections, bind a canvas to the shared conversa
 
 - **Pick some cards, have the agent write**: select cards and choose "Talk to the Agent" or "Have the Agent write it"; the card text goes into the chat box for you to add a line and send. Nothing is sent on its own.
 - **The manuscript gets its own page**: it keeps track of which cards it used and which it didn't; you and the agent can both edit it, and if you both changed it at once it asks you which to keep instead of choosing for you. When it's ready, save it to your workspace.
-- **Collect cards from anywhere**: select some text anywhere, pick "Save as canvas card" from the menu, and it lands on your canvas; notes from the Reader can be synced over too.
+- **Collect cards from anywhere**: in a canvas-enabled session, select some text, pick "Save as canvas card" from the menu, and it lands on your canvas; notes from the Reader can be synced over too.
 
 <img src="https://raw.githubusercontent.com/Khorsheed/dsh-basic/main/docs/screenshots/canvas-manuscript.png" width="560" alt="A manuscript page: the text in a reading column, title and version on top, and the cards used and unused listed at the bottom">
 

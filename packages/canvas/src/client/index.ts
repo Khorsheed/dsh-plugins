@@ -458,9 +458,11 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   ctx.provide('canvasInbox', inbox)
 
   // 「存为画布卡片」 in the quote plugin's selection menu (its `ctx.quoteActions`
-  // registry, probed — without quote the row does not exist). The card goes to
-  // the canvas the tab shows (or the only canvas there is); with none to pick,
-  // the tab opens so the user can choose one.
+  // registry, probed — without quote the row does not exist). It shares the
+  // tab's grant criterion: a session without canvas tools cannot offer a card
+  // destination whose tab is unavailable. The card goes to the canvas the tab
+  // shows (or the only canvas there is); with none to pick, the tab opens so
+  // the user can choose one.
   const quoteActions = ctx.get('quoteActions') as {
     registerAction(action: {
       id: string
@@ -473,7 +475,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     ctx.effect(() => quoteActions.registerAction({
       id: 'canvas.card',
       label: () => t('inbox.saveCard'),
-      available: target => target.sessionId !== undefined,
+      available: target => target.sessionId !== undefined && tabVisibility.show(target.sessionId),
       run: target => {
         const sessionId = target.sessionId
         if (sessionId === undefined) return

@@ -19,6 +19,7 @@
 | 提示词注入（`systemPrompt.section`） | 会话级 | 注册在伴生工具行里，随工具走（guidance 描述工具，所有权随注册） |
 | 会话级 UI（`conversation.view` tab、会话头徽标） | 会话级 | preset-visibility probe + RegistrationToggle / `return null`，**fail-open** |
 | 右栏 tab / panellist 入口，**内容或配套能力绑定会话**（worktrees 提交页、canvas 写作工作台） | 会话级 | 同上：preset 判据 + 注册级 toggle（host 注销语义支持，见第二层）；授予路径枚举完整（根挂 ∪ preset 挂） |
+| 选区菜单的会话级第三方动作（存为画布卡片） | 会话级 | 复用该能力的同一个 preset 判据，在 `QuoteAction.available(target)` 中按 `target.sessionId` 评估；不要在会话存在时恒显示 |
 | slash 命令 | 会话级 | 注册**搬进伴生工具行**——命令落进 preset 的 scope 层，只对该 preset 会话可见（官方 `/goal` `/plan` 同款机制，零上游改动）；handler 加 roster 兜底守卫 |
 | 设置卡（实例级配置，如 provider 凭据） | **安装层** | 内容绑定实例而非会话；设置页是全局页（无当前会话），preset 判据对它无定义——常驻，装不装由 profile 决定 |
 | 全局空间等**内容跨会话且无会话级能力语义**的 surface | **安装层** | 没有也不该有运行时开关；装/不装由 profile 的 dependencies 决定 |

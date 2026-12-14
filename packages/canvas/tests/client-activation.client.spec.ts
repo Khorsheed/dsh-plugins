@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 import { apply } from '../src/client/index.ts'
 import type { CanvasRemote } from '../src/client/contract.ts'
+import type { CanvasPluginInventorySnapshot } from '../src/client/preset-visibility.ts'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 
 interface Registration {
   readonly name: string
@@ -10,11 +12,20 @@ interface Registration {
   readonly inject?: (sessionId: string) => { readonly sharedApi?: CanvasRemote }
 }
 
-function fixture(remote: CanvasRemote) {
+interface RegisteredQuoteAction {
+  readonly id: string
+  readonly available?: (target: { sessionId: SessionId | undefined }) => boolean
+}
+
+function fixture(remote: CanvasRemote, options: {
+  rows?: Record<string, unknown>
+  composition?: CanvasPluginInventorySnapshot
+} = {}) {
   const registrations: Registration[] = []
+  const quoteActions: RegisteredQuoteAction[] = []
   const sessions = {
     list: {
-      getSnapshot: () => ({ byId: {} }),
+      getSnapshot: () => ({ byId: options.rows ?? {} }),
       subscribe: () => () => {},
     },
   }
@@ -40,10 +51,19 @@ function fixture(remote: CanvasRemote) {
     get: (key: string) => {
       if (key === 'remote.canvas') return remote
       if (key === 'sessions') return sessions
+      if (key === 'quoteActions') return {
+        registerAction: (action: RegisteredQuoteAction) => {
+          quoteActions.push(action)
+          return () => {}
+        },
+      }
+      if (key === 'remote.pluginInventory') return options.composition === undefined ? undefined : {
+        list: async () => ({ ok: true, value: options.composition }),
+      }
       return undefined
     },
   } as unknown as Context
-  return { ctx, registrations }
+  return { ctx, registrations, quoteActions }
 }
 
 function refusingRemote(): CanvasRemote {
@@ -75,6 +95,29 @@ describe('Canvas client activation', () => {
     const face = registration?.inject?.('s1')
     expect(face?.sharedApi).toBeDefined()
     expect(face?.sharedApi?.followSharedBoard).not.toBe((ctx.get('remote.canvas') as CanvasRemote).followSharedBoard)
+    await dispose()
+  })
+
+  it('offers the quote action only to sessions with canvas tools', async () => {
+    const { ctx, quoteActions } = fixture(refusingRemote(), {
+      rows: {
+        standard: { projectionValues: { agentPreset: 'standard' } },
+        writing: { projectionValues: { agentPreset: 'dsh-writing' } },
+      },
+      composition: {
+        entries: [{ moduleName: '@khorsheed/dsh-canvas', enabled: true }],
+        agentPresets: [
+          { id: 'standard', rows: [{ moduleName: '@deepseek-ai/dsh-tool-bash', enabled: true }] },
+          { id: 'dsh-writing', rows: [{ moduleName: '@khorsheed/dsh-canvas/agent', enabled: true }] },
+        ],
+      },
+    })
+    const dispose = await apply(ctx)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    const available = quoteActions.find(action => action.id === 'canvas.card')?.available
+    expect(available?.({ sessionId: 'standard' as SessionId })).toBe(false)
+    expect(available?.({ sessionId: 'writing' as SessionId })).toBe(true)
+    expect(available?.({ sessionId: undefined })).toBe(false)
     await dispose()
   })
 })
