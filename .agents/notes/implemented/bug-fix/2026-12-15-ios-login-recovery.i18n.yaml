@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-12-15-ios-login-recovery.md
-.agents/notes/implemented/bug-fix/2026-12-15-ios-login-recovery.md: bd8e0c97367287d14b8726cdfe1fc6453aaeb464
-.agents/notes/implemented/bug-fix/2026-12-15-ios-login-recovery.zh.md: 0972543de3795201b57d682ab96037b7277da9c2
+.agents/notes/implemented/bug-fix/2026-12-15-ios-login-recovery.md: e48cf3e21bafa75cd14a9903a263807d97b5b35d
+.agents/notes/implemented/bug-fix/2026-12-15-ios-login-recovery.zh.md: 289f7e97b236eb8c909a42e92dc7e0b8bfd38a63

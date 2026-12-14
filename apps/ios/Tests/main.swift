@@ -28,6 +28,7 @@ expect(scanned.loginURL.query == "token=qr-example", "QR login stays available f
 let secret = String(repeating: "a", count: 41) + "_-"
 let base = "https://host.example:8443/"
 let invitation = try HostAddress(base + "?login=qr#" + secret)
+expect(invitation.authority == "host.example:8443", "Recovery identifies the host and port without secrets")
 expect(invitation.isInvitation && !address.isInvitation, "Only QR invitations are single use")
 expect(invitation.loginURL.fragment == secret, "WebKit receives the invitation")
 expect(invitation.origin.absoluteString == base, "Preview and reload omit both query and fragment")

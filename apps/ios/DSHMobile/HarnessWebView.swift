@@ -133,7 +133,7 @@ struct HarnessWebView: UIViewRepresentable {
                   let type = body["type"] as? String else { return }
             if type == "ready", committed, !responseRejected {
                 pageBecameReady()
-                state.signIn = false
+                state.signIn = .none
                 state.mobileAvailable = true
                 if let layout = body["layout"] as? [String: Any], let mode = layout["mode"] as? String,
                    ["auto", "mobile", "desktop"].contains(mode) { state.displayMode = mode }
@@ -189,7 +189,7 @@ struct HarnessWebView: UIViewRepresentable {
             #endif
             state.failure = nil
             state.loading = true
-            state.signIn = false
+            state.signIn = .none
             state.mobileAvailable = false
             state.chromeVisible = false
             state.layoutDiagnostic = ""
@@ -206,8 +206,8 @@ struct HarnessWebView: UIViewRepresentable {
             if state.webView === webView, response.isForMainFrame,
                let http = response.response as? HTTPURLResponse {
                 switch host.page(status: http.statusCode, url: http.url, mimeType: http.mimeType) {
-                case .signIn: state.signIn = true
-                case .content: state.signIn = false
+                case .signIn: state.signIn = .fallback
+                case .content: state.signIn = .none
                 case .failed(let problem):
                     responseRejected = true
                     navigationWatch?.cancel()
@@ -221,11 +221,88 @@ struct HarnessWebView: UIViewRepresentable {
             }
             decisionHandler(.allow)
         }
+        // Only enhance the official challenge. Leave both forms, QR status and
+        // credentials to the host. Unknown markup keeps the native fallback.
+        private static let signInActions = """
+        (() => {
+          const card = document.querySelector('#auth-card.card');
+          const methods = card?.querySelector(':scope > .methods');
+          const title = card?.querySelector(':scope > #title');
+          const bridge = window.webkit?.messageHandlers?.dshMobile;
+          if (!methods || !title || !bridge) return false;
+          if (card.querySelector('[data-ios-scan]')) return true;
+          const zh = document.documentElement.lang.startsWith('zh');
+          const action = (type, label, path) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.setAttribute('aria-label', label);
+            button.addEventListener('click', () => bridge.postMessage({bridgeVersion: 1, type}));
+            button.append(icon(path));
+            return button;
+          };
+          const icon = path => {
+            const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            svg.setAttribute('viewBox', '0 0 24 24');
+            svg.setAttribute('width', '19');
+            svg.setAttribute('height', '19');
+            svg.setAttribute('aria-hidden', 'true');
+            const line = document.createElementNS(svg.namespaceURI, 'path');
+            line.setAttribute('d', path);
+            line.setAttribute('fill', 'none');
+            line.setAttribute('stroke', 'currentColor');
+            line.setAttribute('stroke-width', '1.7');
+            line.setAttribute('stroke-linecap', 'round');
+            line.setAttribute('stroke-linejoin', 'round');
+            svg.append(line);
+            return svg;
+          };
+          const row = document.createElement('div');
+          row.style.cssText = 'display:flex;align-items:center;gap:8px;font-size:14px;opacity:.72';
+          const host = document.createElement('span');
+          host.textContent = location.host;
+          host.style.cssText = 'flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+          const settings = action('settings', zh ? '连接设置' : 'Connection settings',
+            'M3 7h5m4 0h9M3 17h10m4 0h4M10 4v6m5 4v6');
+          settings.style.cssText = 'display:grid;place-items:center;width:44px;background:transparent;color:inherit';
+          row.append(icon('M4 17V5h16v12M2 19h20'), host, settings);
+          const label = zh ? '扫码登录' : 'Scan to sign in';
+          const scan = action('scan', label,
+            'M8 3H4v5m12-5h4v5M4 16v5h4m12-5v5h-4M3 12h18');
+          scan.dataset.iosScan = '';
+          scan.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:8px;margin:4px 0';
+          scan.append(label);
+          // Leave the host in charge of validation and disabled/pending states.
+          const style = document.createElement('style');
+          style.textContent = `
+            #auth-card .methods {gap:16px}
+            #auth-card #token-form:not(:focus-within) #token-submit,
+            #auth-card #auth-pair-request:not(:disabled) {
+              color:inherit;background:transparent;border:.5px solid color-mix(in srgb,currentColor 20%,transparent)
+            }
+            #auth-card button:active:not(:disabled) {opacity:.7}
+          `;
+          document.head.append(style);
+          card.insertBefore(row, title);
+          card.insertBefore(scan, methods);
+          return true;
+        })()
+        """
+
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             guard state.webView === webView, activeNavigation === navigation else { return }
             navigationWatch?.cancel()
             state.loading = false
-            if let url = webView.url, host.contains(url) { pageBecameReady() }
+            if let url = webView.url, host.contains(url) {
+                pageBecameReady()
+                if state.signIn == .fallback, !responseRejected {
+                    webView.evaluateJavaScript(Self.signInActions) { [weak self, weak webView] result, _ in
+                        guard let self, let webView, self.state.webView === webView,
+                              self.activeNavigation === navigation, self.state.signIn == .fallback,
+                              result as? Bool == true else { return }
+                        self.state.signIn = .inline
+                    }
+                }
+            }
             #if DEBUG
             print("DSH navigation finished")
             #endif

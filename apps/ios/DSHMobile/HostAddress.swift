@@ -6,6 +6,10 @@ struct HostAddress: Equatable {
     let origin: URL
     let isInvitation: Bool
 
+    var authority: String {
+        (origin.host() ?? "") + (origin.port.map { ":\($0)" } ?? "")
+    }
+
     /// The anonymous root intentionally returns a 401 HTML page with pairing controls.
     func isSignInPage(_ url: URL?, mimeType: String?) -> Bool {
         guard let url, contains(url), url.path == "/", mimeType?.lowercased() == "text/html" else { return false }

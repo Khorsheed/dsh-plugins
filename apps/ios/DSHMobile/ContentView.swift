@@ -11,7 +11,8 @@ final class BrowserState: ObservableObject {
     @Published var host: HostAddress?
     private(set) var connectionID = UUID()
     @Published var failure: ConnectionProblem?
-    @Published var signIn = false
+    enum SignIn { case none, fallback, inline }
+    @Published var signIn = SignIn.none
     @Published var loading = false
     @Published var mobileAvailable = false
     @Published var chromeVisible = false
@@ -40,7 +41,7 @@ final class BrowserState: ObservableObject {
         connectionID = UUID()
         host = address
         failure = nil
-        signIn = false
+        signIn = .none
         loading = true
         mobileAvailable = false
         chromeVisible = false
@@ -54,7 +55,7 @@ final class BrowserState: ObservableObject {
         reloadPage = nil
         host = nil
         failure = nil
-        signIn = false
+        signIn = .none
         loading = false
         mobileAvailable = false
         chromeVisible = false
@@ -85,19 +86,19 @@ struct ContentView: View {
                         .disabled(browser.failure != nil).accessibilityHidden(browser.failure != nil)
                     if browser.loading { ProgressView().padding(10).background(.regularMaterial, in: Capsule()).padding(.top, 6) }
                     if let failure = browser.failure {
-                        ConnectionRecovery(browser: browser, host: host, problem: failure)
+                        ConnectionPage(browser: browser, problem: failure)
                     }
                 }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if browser.failure == nil && browser.signIn {
+                    if browser.failure == nil && browser.signIn == .fallback {
                         HStack(spacing: 12) {
                             ScanLoginButton(browser: browser)
                             Button("连接设置", systemImage: "slider.horizontal.3") { browser.sheet = .settings }
-                                .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
+                                .labelStyle(.iconOnly).foregroundStyle(HostStyle.ink).frame(minWidth: 44, minHeight: 44)
                         }
                         .frame(maxWidth: 480).padding(.horizontal, 20).padding(.vertical, 10)
                         .frame(maxWidth: .infinity).background(.bar)
-                    } else if browser.failure == nil && !browser.chromeVisible {
+                    } else if browser.failure == nil && browser.signIn == .none && !browser.chromeVisible {
                         HStack {
                             Text("DSH Mobile")
                             Spacer()
@@ -105,9 +106,9 @@ struct ContentView: View {
                         }.font(.caption).padding(.horizontal, 16).padding(.vertical, 8).background(.bar)
                     }
                 }
-            } else { ConnectionView(browser: browser) }
+            } else { ConnectionPage(browser: browser, problem: nil) }
         }
-        .background(Color(uiColor: browser.pageBackground).ignoresSafeArea())
+        .background((browser.signIn == .none ? Color(uiColor: browser.pageBackground) : HostStyle.canvas).ignoresSafeArea())
         .tint(Color(red: 0.30, green: 0.42, blue: 1))
         .preferredColorScheme(appearance == "system" ? nil : appearance == "dark" ? .dark : .light)
         .sheet(item: $browser.sheet) { page in
@@ -124,41 +125,92 @@ struct ContentView: View {
     }
 }
 
-private struct ScanLoginButton: View {
-    let browser: BrowserState
+// Mirror the host challenge even when the origin is unreachable.
+private enum HostStyle {
+    static let canvas = adaptive(0xfafafa, 0x171717)
+    static let card = adaptive(0xffffff, 0x232324)
+    static let ink = adaptive(0x222222, 0xeeeeee)
+    static let inverse = adaptive(0xffffff, 0x222222)
+    static let edge = ink.opacity(0.16)
 
-    var body: some View {
-        Button { browser.sheet = .scan } label: {
-            Label("扫码登录", systemImage: "qrcode.viewfinder").font(.headline).frame(maxWidth: .infinity)
-        }
-        .buttonStyle(.borderedProminent).controlSize(.large)
-        .accessibilityHint("扫描电脑「设置 → 远程连接」中的一次性二维码")
+    private static func adaptive(_ light: Int, _ dark: Int) -> Color {
+        Color(uiColor: UIColor { traits in
+            let rgb = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: CGFloat(rgb >> 16) / 255, green: CGFloat(rgb >> 8 & 255) / 255,
+                           blue: CGFloat(rgb & 255) / 255, alpha: 1)
+        })
     }
 }
 
-private struct ConnectionRecovery: View {
+private struct HostButton: ButtonStyle {
+    var primary = true
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(primary ? HostStyle.inverse : HostStyle.ink)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(primary ? HostStyle.ink : .clear, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(HostStyle.edge, lineWidth: 0.5))
+            .opacity(configuration.isPressed ? 0.7 : 1)
+    }
+}
+
+private struct ScanLoginButton: View {
     let browser: BrowserState
-    let host: HostAddress
-    let problem: ConnectionProblem
+    var primary = true
+
+    var body: some View {
+        Button("扫码登录", systemImage: "qrcode.viewfinder") { browser.sheet = .scan }
+            .buttonStyle(HostButton(primary: primary))
+            .accessibilityHint("扫描电脑「设置 → 远程连接」中的一次性二维码")
+    }
+}
+
+private struct ConnectionPage: View {
+    let browser: BrowserState
+    let problem: ConnectionProblem?
 
     var body: some View {
         GeometryReader { proxy in
             ScrollView {
-                VStack(spacing: 16) {
-                    Image(systemName: "exclamationmark.icloud").font(.largeTitle).foregroundStyle(.secondary)
-                    Text(problem == .login ? "需要重新登录" : "连接中断").font(.title2.bold())
-                    Text(host.origin.absoluteString).font(.subheadline.monospaced()).foregroundStyle(.secondary)
-                    Text(problem.guidance).padding(.bottom, 8)
-                    ScanLoginButton(browser: browser)
-                    Button(host.isInvitation ? "检查登录状态" : "重新连接") { browser.reload() }
-                        .buttonStyle(.bordered).controlSize(.large)
-                    Button("更换地址或输入登录链接") { browser.sheet = .settings }
-                        .frame(minHeight: 44)
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 8) {
+                        Image(systemName: problem == nil ? "laptopcomputer" : "exclamationmark.icloud")
+                        Text(browser.host?.authority ?? "DSH Mobile")
+                            .lineLimit(1).truncationMode(.middle)
+                        Spacer()
+                        Button("连接设置", systemImage: "slider.horizontal.3") { browser.sheet = .settings }
+                            .labelStyle(.iconOnly).frame(width: 44, height: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).foregroundStyle(HostStyle.ink.opacity(0.72))
+                    Text(problem == nil ? "连接到此 Host" : problem == .login ? "需要重新登录" : "连接中断")
+                        .font(.title3.weight(.medium)).accessibilityAddTraits(.isHeader)
+                    Text(problem?.guidance ?? "在电脑的「设置 → 远程连接」生成一次性二维码，用此设备扫码登录。")
+                        .lineSpacing(4).foregroundStyle(HostStyle.ink.opacity(0.72))
+                    VStack(spacing: 12) {
+                        if let problem, problem != .login {
+                            Button(browser.host?.isInvitation == true ? "检查登录状态" : "重新连接",
+                                   systemImage: "arrow.clockwise") { browser.reload() }
+                                .buttonStyle(HostButton())
+                            ScanLoginButton(browser: browser, primary: false)
+                        } else {
+                            ScanLoginButton(browser: browser)
+                        }
+                        Button { browser.sheet = .settings } label: {
+                            Text(problem == nil ? "输入主机地址或登录链接" : "更换地址或输入登录链接")
+                                .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                    }
+                    .padding(24).background(HostStyle.card, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(HostStyle.edge, lineWidth: 0.5))
+                    .padding(.top, 4)
                 }
-                .multilineTextAlignment(.center).frame(maxWidth: 400).padding(24)
+                .font(.subheadline).foregroundStyle(HostStyle.ink)
+                .frame(maxWidth: 360).padding(.horizontal, 16).padding(.vertical, 24)
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
-            .background(Color(uiColor: .systemBackground))
+            .background(HostStyle.canvas.ignoresSafeArea())
         }
     }
 }
@@ -183,7 +235,7 @@ struct ConnectionView: View {
                     }
                 }
                 Section {
-                    ScanLoginButton(browser: browser)
+                    if browser.host != nil { ScanLoginButton(browser: browser) }
                     SecureField("主机地址或官方登录链接", text: $address)
                         .textContentType(.none).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                     Button("连接主机") {
@@ -227,7 +279,7 @@ struct ConnectionView: View {
                 Section { Text("电脑需保持唤醒和联网。跨网络访问使用已配置的 HTTPS 入口。").font(.footnote).foregroundStyle(.secondary) }
             }
             .navigationTitle(browser.host == nil ? "连接电脑" : "设置").navigationBarTitleDisplayMode(.inline)
-            .toolbar { if browser.host != nil { Button("完成") { dismiss() } } }
+            .toolbar { Button("完成") { dismiss() } }
             .confirmationDialog("清除本 App 的登录和缓存？", isPresented: $clearConfirmation, titleVisibility: .visible) {
                 Button("清除", role: .destructive) { Task { await browser.clearLogin(); dismiss() } }
             } message: { Text("不会删除电脑上的会话，也不会撤销其他设备的登录。") }
