@@ -19,6 +19,7 @@ import type { SubprocessHandle, SubprocessSpawnSpec } from '@deepseek-ai/dsh-sub
 import { ModelDirectoryCache, modelDirectoryContextKey, delegationEnv } from '@khorsheed/dsh-local-agent'
 import type { LocalAgentModelDirectory, LocalAgentModelDirectoryData, LocalAgentModelEntry } from '@khorsheed/dsh-local-agent/types'
 import { DEFAULT_DISPOSE_GRACE_MS } from './codex-cli-provider.ts'
+import { enrichWithOfficialCapabilities, officialHomePath } from './official-catalog.ts'
 import {
   ENDPOINT_AUTH_FILE, endpointAuthEnv, endpointConfigOverrides, fetchEndpointModels, hasEndpointCredential, OFFICIAL_BASE_URL,
   type CodexEndpointAuth, type EndpointCheckFetch,
@@ -55,6 +56,8 @@ export interface CodexModelCatalogDeps {
   readonly timeoutMs?: number
   /** Completed-probe cache lifetime; tests inject a small value. */
   readonly ttlMs?: number
+  /** Explicit official Codex home whose models_cache only fills missing reasoning metadata. */
+  readonly official?: () => string | undefined
   /** Clock, injectable for the TTL assertions. */
   readonly now?: () => number
 }
@@ -90,7 +93,7 @@ function catalogEntries(result: unknown): { entries: LocalAgentModelEntry[]; def
       value, label: typeof record['displayName'] === 'string' ? record['displayName'] : value,
       source: 'native', hidden: record['hidden'] === true,
       ...typeof record['description'] === 'string' ? { description: record['description'] } : {},
-      ...options === undefined ? {} : { reasoning: { options, ...typeof defaultEffort === 'string' ? { default: defaultEffort } : {} } },
+      ...options === undefined ? {} : { reasoning: { options, ...typeof defaultEffort === 'string' ? { default: defaultEffort } : {}, source: 'cli' } },
     })
   }
   return {
@@ -121,6 +124,8 @@ export class CodexModelCatalog {
     // endpoint-auth.json re-keys the cache: a card credential write changes
     // which catalog the probe would answer, so the next read re-probes.
     const files = [join(homeDir, 'config.toml'), join(homeDir, 'auth.json'), join(homeDir, ENDPOINT_AUTH_FILE)]
+    const official = this.deps.official?.()
+    if (official !== undefined) files.push(join(official, 'models_cache.json'))
     for (let directory = cwd; ; directory = dirname(directory)) {
       files.push(join(directory, '.codex', 'config.toml'))
       if (dirname(directory) === directory) break
@@ -137,6 +142,12 @@ export class CodexModelCatalog {
   follow(homeDir: string, signal: AbortSignal, cwd?: string): AsyncIterable<LocalAgentModelDirectory> { return this.cache.follow(() => this.key(homeDir, cwd), signal) }
   invalidate(homeDir: string, cwd?: string): void { this.cache.invalidate(this.key(homeDir, cwd)) }
   dispose(): void { this.cache.dispose() }
+
+  private async withOfficial(data: LocalAgentModelDirectoryData): Promise<LocalAgentModelDirectoryData> {
+    const home = officialHomePath(this.deps.official?.())
+    if (home === undefined) return data
+    return { ...data, entries: await enrichWithOfficialCapabilities(data.entries, home) }
+  }
 
   async refresh(homeDir: string, cwd?: string): Promise<readonly string[]> {
     const snapshot = await this.cache.refresh(this.key(homeDir, cwd))
@@ -180,7 +191,7 @@ export class CodexModelCatalog {
     if (result.kind === 'unreachable') {
       const previous = this.cache.read(key)
       if (native !== undefined && previous.refreshedAt === undefined) {
-        return { ...native, complete: false, unsupported: true, reason: 'The endpoint is unreachable; showing native metadata only, without endpoint confirmation' }
+        return this.withOfficial({ ...native, complete: false, unsupported: true, reason: 'The endpoint is unreachable; showing native metadata only, without endpoint confirmation' })
       }
       // A previous endpoint answer outranks native-only discovery. Without
       // either answer, the cache keeps its error state and retries.
@@ -192,7 +203,7 @@ export class CodexModelCatalog {
         return unsupported(`The endpoint rejected the credential (HTTP ${String(result.status)}) — the list loads once a valid key is saved`)
       }
       if (result.status >= 500 && native !== undefined) {
-        return { ...native, complete: false, unsupported: true, reason: `The endpoint model list is temporarily unavailable (HTTP ${String(result.status)}); showing native metadata only` }
+        return this.withOfficial({ ...native, complete: false, unsupported: true, reason: `The endpoint model list is temporarily unavailable (HTTP ${String(result.status)}); showing native metadata only` })
       }
       return unsupported(`The endpoint does not serve a model list (HTTP ${String(result.status)})`)
     }
@@ -206,10 +217,10 @@ export class CodexModelCatalog {
       nativeByValue.get(id) ?? { value: id, label: id, source: 'native' },
     )
     const defaultModel = native?.defaultModel
-    return {
+    return this.withOfficial({
       entries, complete: true, customInput: true,
       ...defaultModel === undefined ? {} : { defaultModel },
-    }
+    })
   }
 
   /**

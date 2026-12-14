@@ -27,6 +27,7 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import { extendModelDirectory } from '@khorsheed/dsh-local-agent'
+import { enrichWithOfficialCapabilities, officialHomePath } from './official-catalog.ts'
 import type { MemberConfigurationAdapter } from '@khorsheed/dsh-local-agent'
 import type { LocalAgentModelBroker, LocalAgentModelInfo, LocalAgentModelDirectory, LocalAgentMemberBinding, LocalAgentMemberConfiguration, LocalAgentResolvedConfiguration } from '@khorsheed/dsh-local-agent/types'
 import { listCodexConfigModels, readCodexModel, readCodexReasoningEffort } from './provision.ts'
@@ -72,6 +73,8 @@ export interface CodexModelBrokerDeps {
   readonly directory?: (homeDir: string, cwd?: string) => LocalAgentModelDirectory
   readonly refreshDirectory?: (homeDir: string, cwd?: string) => Promise<unknown>
   readonly followDirectory?: (homeDir: string, cwd: string | undefined, signal: AbortSignal) => AsyncIterable<LocalAgentModelDirectory>
+  /** Explicit official Codex home whose cache fills only missing reasoning metadata. */
+  readonly official?: () => string | undefined
   /** Whether the live driver is on (the member's rounds bind resident runtimes). */
   readonly live: () => boolean
   /**
@@ -126,7 +129,7 @@ function scopeServedDirectory(
   if (opts.member && opts.curated.length === 0) return directory
   const served = directory.entries.filter(entry => entry.source === 'native')
   if (!opts.member) return { ...directory, entries: served }
-  const byValue = new Map(served.flatMap(entry => entry.resolvedModel === undefined
+  const byValue = new Map(directory.entries.flatMap(entry => entry.resolvedModel === undefined
     ? [[entry.value, entry]] as const
     : [[entry.value, entry] as const, [entry.resolvedModel, entry] as const]))
   // Curated ORDER leads (the card's first row is the default); a curated value
@@ -254,6 +257,11 @@ export class CodexModelBroker implements LocalAgentModelBroker {
     // outside the endpoint's served catalog sneaks in. Empty falls back to
     // the pre-list chain (native candidates plus configuration and history).
     const curated = this.deps.modelList?.(homeDir) ?? []
+    const directory = this.deps.directory === undefined ? undefined : extendModelDirectory(this.deps.directory(homeDir, this.deps.cwd?.(childSessionId)), [settings, cliDefault, ...discovered], curated.length > 0 ? [] : this.deps.recentModels())
+    const officialHome = officialHomePath(this.deps.official?.())
+    const enriched = directory !== undefined && officialHome !== undefined
+      ? { ...directory, entries: await enrichWithOfficialCapabilities(directory.entries, officialHome) }
+      : directory
     return {
       ...effective === undefined ? {} : { effective },
       source,
@@ -261,7 +269,7 @@ export class CodexModelBroker implements LocalAgentModelBroker {
       ...delegation === undefined ? {} : { delegation },
       ...settings === undefined ? {} : { settings },
       ...cliDefault === undefined ? {} : { cliDefault },
-      ...this.deps.directory === undefined ? {} : { directory: extendModelDirectory(this.deps.directory(homeDir, this.deps.cwd?.(childSessionId)), [settings, cliDefault, ...discovered], curated.length > 0 ? [] : this.deps.recentModels()) },
+      ...enriched === undefined ? {} : { directory: enriched },
       choices: curated.length > 0 ? [...curated] : dedupeChoices([settings, cliDefault, ...discovered, ...this.deps.catalog(homeDir, this.deps.cwd?.(childSessionId)), ...this.deps.recentModels()]),
       live: this.deps.live(),
       switchable: !inFlight,

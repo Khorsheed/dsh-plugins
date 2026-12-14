@@ -229,6 +229,7 @@ export { delegationEnv, LOCAL_AGENT_MEMBER_ENV, LOCAL_AGENT_ROOM_ENV, memberIden
 export { credentialHint } from './credential-hint.ts'
 export type { MemberProcessIdentity } from './env.ts'
 export { ModelDirectoryCache, extendModelDirectory, modelDirectoryContextKey } from './model-directory.ts'
+export { enrichMissingReasoning } from './model-capabilities.ts'
 export { MODEL_LIST_FILE, firstModelOf, normalizeModelList, readModelDefaultEffortSync, readModelDefaultEfforts, readModelDefaultEffortsSync, readModelList, readModelListSync, writeModelDefaultEffort, writeModelList } from './model-list.ts'
 export type { ModelDefaultEfforts } from './model-list.ts'
 export { MemberConfigurationController } from './member-control.ts'

@@ -28,6 +28,10 @@ export interface CodexLiveSettings {
   model?: string
   /** Model identifiers saved before; the input's suggestions, capped at five. */
   recentModels?: readonly string[]
+  /** Execution endpoint only, or an explicit official Codex home for missing capabilities. */
+  capabilitySource?: 'execution' | 'official-cache'
+  /** The official home's models_cache.json, used only when capabilitySource is official-cache. */
+  officialHomeDir?: string
 }
 
 /** Injected face of the codex settings card. */
@@ -221,13 +225,15 @@ function CardBody({ state, active, auth, authT, modelList, modelDirectory, check
   // a settings card may have no main agent session to run a slash command.
   const [checking, setChecking] = useState(false)
   const [checkText, setCheckText] = useState<string | null>(null)
+  const [directoryRevision, setDirectoryRevision] = useState(0)
   const runCheck = (): void => {
     if (checkEndpoint === undefined) return
     setChecking(true)
     setCheckText(null)
-    void checkEndpoint().then(
-      (text) => {
+    void Promise.all([checkEndpoint(), modelDirectory?.(true)]).then(
+      ([text]) => {
         setCheckText(text ?? t('endpoint.checkUnavailable'))
+        setDirectoryRevision(value => value + 1)
         setChecking(false)
       },
       () => {
@@ -315,11 +321,28 @@ function CardBody({ state, active, auth, authT, modelList, modelDirectory, check
         </div>
         )}
       </section>
+      <section className={css.block}>
+        <h3 className={css.blockTitle}>{t('capability.title')}</h3>
+        <label className={css.endpointField}>
+          <span className={css.endpointLabel}>{t('capability.source')}</span>
+          <select className={css.modelInput} aria-label={t('capability.source')} value={snapshot.value?.capabilitySource ?? 'execution'} onChange={event => { write('capabilitySource', event.target.value) }}>
+            <option value="execution">{t('capability.source.execution')}</option>
+            <option value="official-cache">{t('capability.source.official')}</option>
+          </select>
+        </label>
+        {(snapshot.value?.capabilitySource ?? 'execution') === 'official-cache' && (
+          <label className={css.endpointField}>
+            <span className={css.endpointLabel}>{t('capability.home')}</span>
+            <input className={css.modelInput} aria-label={t('capability.home')} defaultValue={snapshot.value?.officialHomeDir ?? '~/.codex'} onBlur={event => { write('officialHomeDir', event.target.value) }} />
+            <small className={css.hint}>{t('capability.homeHint')}</small>
+          </label>
+        )}
+      </section>
       <ModelListSection
         active={active}
         modelList={modelList}
         modelDirectory={modelDirectory}
-        directoryRefresh={endpointSaved}
+        directoryRefresh={endpointSaved || directoryRevision}
         t={authT}
       />
       <section className={css.block}>
