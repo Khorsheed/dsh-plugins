@@ -51,5 +51,12 @@
 - 真实生产 `dump-config` 已核对：SideChat 启用，游戏/Reader/Canvas/Canvas Novel 工具行不根挂，写作、游戏、学习 preset 分别保留各自授予。
 - 实际 profile 显示 10 张社区套件卡及官方“侧边对话”卡，元数据正常；没有验收临时包、执行能力包或 `dsh-web-scaffold-defaults`。Quote、Mobile、Reader 没有已退役桥接，Canvas 使用按会话授予的 Quote 动作。
 - 自动化浏览器能打开官方“连接到此 Host”登录页，但没有登录态。**登录后的实际 Quote、模式菜单、历史会话和用户自定义设置尚未由自动化验收，需由用户登录后体验，不声称完整界面已通过。**
-- dump-config 另暴露历史自定义配置警告：`llm-deepseek` 与 `ui-shortcuts` 的模块名不匹配，相关自定义配置被跳过；若干旧工具行/已退役行不存在，其中部分是原注释明确允许的历史停用项。未擅自修改这些用户配置，后续是否迁移或清理由用户实际体验后决定。
+- dump-config 另暴露历史自定义配置警告：`llm-deepseek` 与 `ui-shortcuts` 的模块名不匹配，相关自定义配置被跳过；若干旧工具行/已退役行不存在，其中部分是原注释明确允许的历史停用项。后续已按用户确认完成迁移：DeepSeek 改用 API-key 模块、`imageMaxBytes` 改为 `imageTargetBytes`，保留四个别名；删除失效的鼠标覆盖，保留官方侧栏快捷键。修改前已备份 profile patch。
+- 迁移后的结构检查和组合 preflight 通过，watchdog 重启后 `ready`、canary `pass`。最小真实模型请求因启动 shell 缺少相应凭据而未完成，未读取或修改凭据，不能把真实模型回复记为已通过；由用户在已配置的模型页面中验收。
 - 未执行 npm 发布或 git push。临时预验收实例可以停止，3080 保持 watchdog 运行。
+
+## 会话面板与分支图标的区别
+
+- 会话面板默认的列表按钮来自官方 `ui-session-panel`；有活动时，官方 toggle 可以按活动来源显示不同图标和计数，不是一个固定的“人数”按钮。
+- 原生子智能体活动使用官方 `ui-subagent` 的 agents 图标；Local Agent 的外部运行活动使用社区补充的 agents 图标。Room 的 users 图标是 `92f82a47d` 为房间成员活动注册的社区图标，表示成员运行，不是人类用户数量。
+- `main +1 −0` 是 Worktrees 的分支变更徽章：`main` 为分支名，数字是新增/删除行数，未提交和已提交变更加总，悬停可拆分；不是 Agent 数、用户数或 ahead/behind 提交数。
