@@ -23,8 +23,14 @@ struct ScanConnectionView: View {
                     Text(candidate.origin.absoluteString).font(.callout).textSelection(.enabled)
                     Text("核对主机地址后，确认登录。").font(.footnote).foregroundStyle(.secondary)
                     Button("确认连接") {
-                        browser.connect(candidate.loginURL.absoluteString)
-                        if browser.failure == nil { self.candidate = nil; dismiss() }
+                        do {
+                            try browser.connect(candidate.loginURL.absoluteString)
+                            self.candidate = nil
+                            dismiss()
+                        } catch {
+                            self.candidate = nil
+                            failure = error.localizedDescription
+                        }
                     }.buttonStyle(.borderedProminent).controlSize(.large)
                     Button("重新扫描") { self.candidate = nil; scannerID = UUID() }
                 } else if checking {

@@ -39,4 +39,16 @@ expect(!invitation.isSignInPage(invitation.origin, mimeType: "application/json")
 for tail in ["?login=qr", "?login=qr#", "?login=qr#short", "?login=qr#" + secret + "a",
              "?login=qr&token=a#" + secret, "?login=qr&login=qr#" + secret,
              "?login=qr#" + String(secret.dropLast()) + "/", "#" + secret] { rejects(base + tail) }
+expect(address.page(status: 401, url: address.origin, mimeType: "text/html") == .signIn, "Show scan alongside pairing")
+expect(address.page(status: 200, url: address.origin, mimeType: "text/html") == .content, "No scan bar after sign-in")
+expect(invitation.page(status: 200, url: invitation.loginURL, mimeType: "text/html") == .signIn, "Offer another scan on the invitation page")
+expect(address.page(status: 401, url: address.loginURL, mimeType: "text/html") == .failed(.login), "Expired credential")
+expect(address.page(status: 401, url: address.origin, mimeType: "application/json") == .failed(.login), "Non-page rejection")
+expect(address.page(status: 503, url: address.origin, mimeType: "text/html") == .failed(.service(503)), "Gateway unavailable")
+for (code, cause) in [(NSURLErrorNotConnectedToInternet, ConnectionProblem.offline), (NSURLErrorCannotFindHost, .address),
+                      (NSURLErrorTimedOut, .timeout), (NSURLErrorServerCertificateUntrusted, .certificate)] {
+    let error = NSError(domain: NSURLErrorDomain, code: code, userInfo: [NSLocalizedDescriptionKey: invitation.loginURL.absoluteString])
+    expect(ConnectionProblem.network(error) == cause, "Choose relevant recovery")
+    expect(!cause.guidance.contains(secret), "Do not display the failing URL")
+}
 print("HostAddress: \(checks) checks passed")

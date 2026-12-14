@@ -10,7 +10,8 @@ enum MobileSheet: String, Identifiable {
 final class BrowserState: ObservableObject {
     @Published var host: HostAddress?
     private(set) var connectionID = UUID()
-    @Published var failure: String?
+    @Published var failure: ConnectionProblem?
+    @Published var signIn = false
     @Published var loading = false
     @Published var mobileAvailable = false
     @Published var chromeVisible = false
@@ -27,25 +28,24 @@ final class BrowserState: ObservableObject {
         #else
         let initial = UserDefaults.standard.string(forKey: "hostOrigin")
         #endif
-        if let initial { connect(initial) }
+        if let initial { try? connect(initial) }
     }
 
-    func connect(_ value: String) {
-        do {
-            #if DEBUG
-            let address = try HostAddress(value, allowLoopbackHTTP: true)
-            #else
-            let address = try HostAddress(value)
-            #endif
-            connectionID = UUID()
-            host = address
-            failure = nil
-            loading = true
-            mobileAvailable = false
-            chromeVisible = false
-            layoutDiagnostic = ""
-            UserDefaults.standard.set(address.origin.absoluteString, forKey: "hostOrigin")
-        } catch { failure = error.localizedDescription }
+    func connect(_ value: String) throws {
+        #if DEBUG
+        let address = try HostAddress(value, allowLoopbackHTTP: true)
+        #else
+        let address = try HostAddress(value)
+        #endif
+        connectionID = UUID()
+        host = address
+        failure = nil
+        signIn = false
+        loading = true
+        mobileAvailable = false
+        chromeVisible = false
+        layoutDiagnostic = ""
+        UserDefaults.standard.set(address.origin.absoluteString, forKey: "hostOrigin")
     }
 
     func disconnect() {
@@ -53,6 +53,8 @@ final class BrowserState: ObservableObject {
         webView = nil
         reloadPage = nil
         host = nil
+        failure = nil
+        signIn = false
         loading = false
         mobileAvailable = false
         chromeVisible = false
@@ -80,17 +82,22 @@ struct ContentView: View {
             if let host = browser.host {
                 ZStack(alignment: .top) {
                     HarnessWebView(host: host, state: browser).id(browser.connectionID)
+                        .disabled(browser.failure != nil).accessibilityHidden(browser.failure != nil)
                     if browser.loading { ProgressView().padding(10).background(.regularMaterial, in: Capsule()).padding(.top, 6) }
                     if let failure = browser.failure {
-                        VStack(spacing: 12) {
-                            Text(failure).font(.callout)
-                            Button("重新载入") { browser.reload() }
-                            Button("连接设置") { browser.sheet = .settings }
-                        }.padding(24).frame(maxWidth: .infinity).background(.regularMaterial)
+                        ConnectionRecovery(browser: browser, host: host, problem: failure)
                     }
                 }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if !browser.chromeVisible {
+                    if browser.failure == nil && browser.signIn {
+                        HStack(spacing: 12) {
+                            ScanLoginButton(browser: browser)
+                            Button("连接设置", systemImage: "slider.horizontal.3") { browser.sheet = .settings }
+                                .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
+                        }
+                        .frame(maxWidth: 480).padding(.horizontal, 20).padding(.vertical, 10)
+                        .frame(maxWidth: .infinity).background(.bar)
+                    } else if browser.failure == nil && !browser.chromeVisible {
                         HStack {
                             Text("DSH Mobile")
                             Spacer()
@@ -117,9 +124,49 @@ struct ContentView: View {
     }
 }
 
+private struct ScanLoginButton: View {
+    let browser: BrowserState
+
+    var body: some View {
+        Button { browser.sheet = .scan } label: {
+            Label("扫码登录", systemImage: "qrcode.viewfinder").font(.headline).frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent).controlSize(.large)
+        .accessibilityHint("扫描电脑「设置 → 远程连接」中的一次性二维码")
+    }
+}
+
+private struct ConnectionRecovery: View {
+    let browser: BrowserState
+    let host: HostAddress
+    let problem: ConnectionProblem
+
+    var body: some View {
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(spacing: 16) {
+                    Image(systemName: "exclamationmark.icloud").font(.largeTitle).foregroundStyle(.secondary)
+                    Text(problem == .login ? "需要重新登录" : "连接中断").font(.title2.bold())
+                    Text(host.origin.absoluteString).font(.subheadline.monospaced()).foregroundStyle(.secondary)
+                    Text(problem.guidance).padding(.bottom, 8)
+                    ScanLoginButton(browser: browser)
+                    Button(host.isInvitation ? "检查登录状态" : "重新连接") { browser.reload() }
+                        .buttonStyle(.bordered).controlSize(.large)
+                    Button("更换地址或输入登录链接") { browser.sheet = .settings }
+                        .frame(minHeight: 44)
+                }
+                .multilineTextAlignment(.center).frame(maxWidth: 400).padding(24)
+                .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+            }
+            .background(Color(uiColor: .systemBackground))
+        }
+    }
+}
+
 struct ConnectionView: View {
     @ObservedObject var browser: BrowserState
     @State private var address = ""
+    @State private var validation: String?
     @State private var clearConfirmation = false
     @AppStorage("appearance") private var appearance = "system"
     @Environment(\.dismiss) private var dismiss
@@ -136,15 +183,18 @@ struct ConnectionView: View {
                     }
                 }
                 Section {
-                    Button("扫码连接电脑", systemImage: "qrcode.viewfinder") { browser.sheet = .scan }
+                    ScanLoginButton(browser: browser)
                     SecureField("主机地址或官方登录链接", text: $address)
                         .textContentType(.none).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                     Button("连接主机") {
-                        browser.connect(address)
-                        if browser.failure == nil { address = ""; dismiss() }
+                        do {
+                            try browser.connect(address)
+                            address = ""
+                            dismiss()
+                        } catch { validation = error.localizedDescription }
                     }.disabled(address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 } header: { Text("连接") } footer: { Text("扫描电脑「远程连接」里的一次性二维码，或打开主机地址申请配对。仅保存主机地址。") }
-                if let failure = browser.failure { Section { Text(failure).foregroundStyle(.red) } }
+                if let validation { Section { Text(validation).foregroundStyle(.red) } }
                 Section("此设备") {
                     if browser.mobileAvailable {
                         Picker("布局", selection: Binding(get: { browser.displayMode }, set: { mode in

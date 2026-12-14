@@ -45,6 +45,8 @@ One-time invitations never retry automatically. Reload requests the clean root t
 
 Generate a one-time QR code in Settings → Remote connection after configuring a reachable HTTPS root and trusted host. Rebuild the app to scan invitations with fragments. Alternatively, open the root, request pairing and confirm the matching code on the computer.
 
+Tap the scan button on first launch or at the bottom of the sign-in page. If the connection fails, check the displayed host and follow the recovery instructions. You can scan a new code, retry, or change the address. After an invitation, checking sign-in status opens the host root without reusing the code.
+
 VisionKit previews only the origin before confirmation. Scanning requires camera permission and stops on dismissal or backgrounding. Credentials stay in memory. The same-origin root can show a 401 HTML sign-in page. Other 401 responses still show an authentication error. Physical camera acceptance is pending.
 
 ## Current limits

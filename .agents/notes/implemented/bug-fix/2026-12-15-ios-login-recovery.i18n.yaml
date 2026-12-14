@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record: the git blob hash of each side as of the
+# last confirmed-consistent state. Both languages carry equal authority; after
+# editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-12-15-ios-login-recovery.md
+.agents/notes/implemented/bug-fix/2026-12-15-ios-login-recovery.md: bd8e0c97367287d14b8726cdfe1fc6453aaeb464
+.agents/notes/implemented/bug-fix/2026-12-15-ios-login-recovery.zh.md: 0972543de3795201b57d682ab96037b7277da9c2

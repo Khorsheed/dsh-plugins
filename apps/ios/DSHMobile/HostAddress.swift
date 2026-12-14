@@ -58,3 +58,50 @@ struct HostAddress: Equatable {
             && url.host?.lowercased() == origin.host?.lowercased() && port(url) == port(origin)
     }
 }
+
+/// Classify main-frame responses only. Never include a request URL or an
+/// underlying WebKit error in text shown to the user.
+enum ConnectionProblem: Equatable {
+    case offline, address, timeout, certificate, login, service(Int), interrupted, unavailable
+
+    var guidance: String {
+        switch self {
+        case .offline: return String(localized: "设备已离线。请连接 Wi-Fi 或蜂窝网络后重试。")
+        case .address: return String(localized: "找不到主机。请核对地址，或在电脑的「设置 → 远程连接」生成新二维码。")
+        case .timeout: return String(localized: "连接超时。请确认电脑已唤醒、网络正常，然后重试。")
+        case .certificate: return String(localized: "无法验证安全连接。请核对主机地址，并检查电脑端的 HTTPS 证书。")
+        case .login: return String(localized: "登录未通过。请在电脑的「设置 → 远程连接」生成新二维码，或输入新的登录链接。")
+        case .service(let status): return String(localized: "服务暂时不可用（HTTP \(status)）。请检查电脑上的服务和远程入口后重试。")
+        case .interrupted: return String(localized: "页面已暂停。请重新连接以恢复会话。")
+        case .unavailable: return String(localized: "无法连接主机。请确认电脑上的服务已启动。如果地址已变更，请重新扫码。")
+        }
+    }
+
+    static func network(_ error: NSError) -> Self {
+        guard error.domain == NSURLErrorDomain else { return .unavailable }
+        switch error.code {
+        case NSURLErrorNotConnectedToInternet, NSURLErrorDataNotAllowed: return .offline
+        case NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed: return .address
+        case NSURLErrorTimedOut: return .timeout
+        case NSURLErrorSecureConnectionFailed, NSURLErrorServerCertificateHasBadDate,
+             NSURLErrorServerCertificateUntrusted, NSURLErrorServerCertificateHasUnknownRoot,
+             NSURLErrorServerCertificateNotYetValid: return .certificate
+        default: return .unavailable
+        }
+    }
+}
+
+extension HostAddress {
+    enum Page: Equatable {
+        case content, signIn, failed(ConnectionProblem)
+    }
+
+    func page(status: Int, url: URL?, mimeType: String?) -> Page {
+        if status == 401 && isSignInPage(url, mimeType: mimeType) { return .signIn }
+        if status == 401 || status == 403 { return .failed(.login) }
+        if (500...599).contains(status) { return .failed(.service(status)) }
+        if status == 200, let url, contains(url), url.path == "/", url.query == "login=qr",
+           mimeType?.lowercased() == "text/html" { return .signIn }
+        return .content
+    }
+}

@@ -65,7 +65,7 @@ struct HarnessWebView: UIViewRepresentable {
         private var activeNavigation: WKNavigation?
         private var committed = false
         private var canRetryConnection = false
-        private var authenticationRejected = false
+        private var responseRejected = false
         init(host: HostAddress, state: BrowserState) { self.host = host; self.state = state }
 
         func reload(_ webView: WKWebView) {
@@ -88,14 +88,14 @@ struct HarnessWebView: UIViewRepresentable {
             guard let navigation else { return }
             activeNavigation = navigation
             committed = false
-            authenticationRejected = false
+            responseRejected = false
             canRetryConnection = canRetry
             navigationWatch?.cancel()
             navigationWatch = Task { @MainActor [weak self, weak webView] in
                 do { try await Task.sleep(for: .seconds(30)) } catch { return }
                 guard let self, let webView, !Task.isCancelled,
                       self.state.webView === webView, self.activeNavigation === navigation,
-                      !self.authenticationRejected, !self.state.mobileAvailable else { return }
+                      !self.responseRejected, !self.state.mobileAvailable else { return }
                 #if DEBUG
                 print("DSH navigation deadline: committed=\(self.committed)")
                 #endif
@@ -103,12 +103,12 @@ struct HarnessWebView: UIViewRepresentable {
                 // Keep WebKit running so a slow document or resource can still finish.
                 self.state.loading = false
                 self.state.chromeVisible = false
-                self.state.failure = String(localized: "页面加载超时，请重新载入，或检查连接设置。")
+                self.state.failure = .timeout
             }
         }
 
         private func retryConnection(_ webView: WKWebView) -> Bool {
-            guard canRetryConnection, !committed, !authenticationRejected else { return false }
+            guard canRetryConnection, !committed, !responseRejected else { return false }
             #if DEBUG
             print("DSH retrying initial connection")
             #endif
@@ -119,7 +119,7 @@ struct HarnessWebView: UIViewRepresentable {
         // The app can be usable before WebKit finishes slow subresources.
         // A trusted bridge readiness signal also recovers a previously timed-out load.
         private func pageBecameReady() {
-            guard !authenticationRejected else { return }
+            guard !responseRejected else { return }
             navigationWatch?.cancel()
             navigationWatch = nil
             state.loading = false
@@ -131,8 +131,9 @@ struct HarnessWebView: UIViewRepresentable {
                   let url = message.frameInfo.request.url, host.contains(url),
                   let body = message.body as? [String: Any], body["bridgeVersion"] as? Int == 1,
                   let type = body["type"] as? String else { return }
-            if type == "ready", committed, !authenticationRejected {
+            if type == "ready", committed, !responseRejected {
                 pageBecameReady()
+                state.signIn = false
                 state.mobileAvailable = true
                 if let layout = body["layout"] as? [String: Any], let mode = layout["mode"] as? String,
                    ["auto", "mobile", "desktop"].contains(mode) { state.displayMode = mode }
@@ -188,6 +189,7 @@ struct HarnessWebView: UIViewRepresentable {
             #endif
             state.failure = nil
             state.loading = true
+            state.signIn = false
             state.mobileAvailable = false
             state.chromeVisible = false
             state.layoutDiagnostic = ""
@@ -202,16 +204,20 @@ struct HarnessWebView: UIViewRepresentable {
             if response.isForMainFrame { print("DSH main response: \((response.response as? HTTPURLResponse)?.statusCode ?? 0)") }
             #endif
             if state.webView === webView, response.isForMainFrame,
-               let http = response.response as? HTTPURLResponse, http.statusCode == 401,
-               !host.isSignInPage(http.url, mimeType: http.mimeType) {
-                authenticationRejected = true
-                navigationWatch?.cancel()
-                state.loading = false
-                state.chromeVisible = false
-                state.mobileAvailable = false
-                state.failure = String(localized: "登录已失效，请在连接设置中输入新的官方登录链接，或重新扫码。")
-                decisionHandler(.cancel)
-                return
+               let http = response.response as? HTTPURLResponse {
+                switch host.page(status: http.statusCode, url: http.url, mimeType: http.mimeType) {
+                case .signIn: state.signIn = true
+                case .content: state.signIn = false
+                case .failed(let problem):
+                    responseRejected = true
+                    navigationWatch?.cancel()
+                    state.loading = false
+                    state.chromeVisible = false
+                    state.mobileAvailable = false
+                    state.failure = problem
+                    decisionHandler(.cancel)
+                    return
+                }
             }
             decisionHandler(.allow)
         }
@@ -255,9 +261,9 @@ struct HarnessWebView: UIViewRepresentable {
             #if DEBUG
             print("DSH navigation failed: code=\(failure.code)")
             #endif
-            // Rejecting a 401 generates a subsequent policy-cancellation error.
-            // Preserve the actionable login explanation instead of replacing it.
-            if authenticationRejected || (failure.domain == NSURLErrorDomain && failure.code == NSURLErrorCancelled) { return }
+            // Rejecting a response generates a subsequent policy-cancellation error.
+            // Preserve the recovery guidance instead of replacing it.
+            if responseRejected || (failure.domain == NSURLErrorDomain && failure.code == NSURLErrorCancelled) { return }
             if failure.domain == NSURLErrorDomain,
                [NSURLErrorTimedOut, NSURLErrorCannotFindHost, NSURLErrorCannotConnectToHost,
                 NSURLErrorNetworkConnectionLost, NSURLErrorDNSLookupFailed].contains(failure.code),
@@ -266,7 +272,7 @@ struct HarnessWebView: UIViewRepresentable {
             state.loading = false
             state.chromeVisible = false
             // Network errors may embed an authenticated URL; display no raw error text.
-            state.failure = String(localized: "连接暂时不可用。请检查电脑和网络后重试。")
+            state.failure = .network(failure)
         }
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
             guard state.webView === webView else { return }
@@ -274,7 +280,7 @@ struct HarnessWebView: UIViewRepresentable {
             state.loading = false
             state.chromeVisible = false
             state.mobileAvailable = false
-            state.failure = String(localized: "页面已暂停，请重新载入以恢复会话。")
+            state.failure = .interrupted
         }
 
         @available(iOS 17.5, *)
