@@ -26,7 +26,7 @@ import { join } from 'node:path'
 function parse(version) {
   const m = /^(\d+)\.(\d+)\.(\d+)(?:-(rc|alpha)\.(\d+))?(?:\.(\d+))?$/.exec(version)
   if (!m) return null
-  return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? Infinity : m[4] === 'rc' ? 0 : 1, Number(m[5] ?? 0), Number(m[6] ?? 0)]
+  return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? Infinity : m[4] === 'rc' ? 1 : 0, Number(m[5] ?? 0), Number(m[6] ?? 0)]
 }
 
 function compare(a, b) {

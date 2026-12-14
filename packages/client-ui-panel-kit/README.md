@@ -24,7 +24,7 @@ import { PanelRoot, PanelHeader, UnderlineTabs, ChipRow, ListRow, panelVar } fro
 
 ## Compatibility
 
-需要 DSH 0.1.5-rc.1 或更新版本，已在 0.3.0-alpha.1 上验证。
+需要 DSH 0.1.5-rc.1 或更新版本，已在 0.3.0-rc.2 上验证。
 
 ## 给开发者
 

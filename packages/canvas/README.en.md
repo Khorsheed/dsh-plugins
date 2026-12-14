@@ -42,7 +42,7 @@ So that the canvas tools never affect other modes, the canvas only appears in se
 
 ## Compatibility
 
-Needs DSH 0.1.5-rc.1 or later; verified on 0.3.0-alpha.1. Shared boards follow live changes when available and fall back to timed refresh on older hosts or after a sync failure. Hosts without Toast actions keep archive notices but do not show an inline Undo button.
+Needs DSH 0.1.5-rc.1 or later; verified on 0.3.0-rc.2. Shared boards follow live changes when available and fall back to timed refresh on older hosts or after a sync failure. Hosts without Toast actions keep archive notices but do not show an inline Undo button.
 
 ## For developers
 

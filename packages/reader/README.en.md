@@ -40,7 +40,7 @@ The Reader only shows up in learning-mode sessions; not seeing it in other modes
 
 ## Compatibility
 
-Requires DSH 0.1.5-rc.1 or later; verified on 0.3.0-alpha.1.
+Requires DSH 0.1.5-rc.1 or later; verified on 0.3.0-rc.2.
 
 ## For developers
 
