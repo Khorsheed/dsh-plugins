@@ -8,12 +8,16 @@ Room round 114 in a real session showed only the directly addressed member even 
 
 ## Decision
 
-- A human dispatch still defines one numbered room round. Non-human dispatches contribute topology, not additional round numbers: `parent` and run-resolving `reportFor` edges connect descendant work, while `releases` connects through the held dispatch's `reportFor`. Traversal is record-driven, cycle-safe, and never falls back to time proximity. Unresolvable external markers such as cross-room help ids are not forced into the tree.
+- A human dispatch still defines one numbered room round. Non-human dispatches supply message text and collaboration links without adding round numbers. `parent` and run-resolving `reportFor` edges connect descendant work, while `releases` connects through the held dispatch's `reportFor`. Traversal is record-driven, cycle-safe, and never falls back to time proximity. Unresolvable external markers such as cross-room help ids are not forced into the tree.
 - Round construction shares one collaboration-tree walk with decision attribution. Legacy logs without links reduce to the existing direct-run behavior, and unrecorded rounds keep their fallback rather than inventing request ownership.
 - Scopes merge repeated executions of the same child: requests are chronologically ordered and deduplicated, compactions are claimed once, and usage is summed once. Multiple execution facts remain available through the additive `executions` field; the existing singular `execution` field remains for single-execution compatibility.
-- The UI keeps one tab per member and renders every recorded execution note. Ordinary tool-call subagent attribution is unchanged.
+- Each member keeps one tab. The request rail groups requests by run and shows the current cause in the detail pane. Readers can expand legacy execution facts with no request mapping.
+- Each entry in `runs` lists the request sequences for a delivery in the full room overview. Messages retain recipient edits, batches and released reports. A source link opens the first visible request of the recorded source run. Scoped reads and the session map omit these message bodies. Comparison uses the member's full request order.
+- The run picker offers adjacent steps and a searchable dropdown. A number selects a run, `#` plus a request number opens that request, and other text matches the sender or message.
 
 ## Alternatives considered
+
+**Replace the rail with a run directory.** This adds a mode switch each time someone compares neighboring runs. The dropdown keeps the reading position and the arrows step directly.
 
 **Give every coordinator or report dispatch its own numbered round.** This would expose some missing work but split one user-visible collaboration into implementation details, renumber every later human round, and still fail the expectation that the root round shows all participants.
 
@@ -24,6 +28,8 @@ Room round 114 in a real session showed only the directly addressed member even 
 **Infer descendants from elapsed time.** Rejected for the same reason as the earlier execution-record decision: concurrent and long-running members cannot be attributed honestly without following the journal's explicit links.
 
 ## Consequences
+
+Only the selected run opens in the reader, keeping header height independent of run count. A delivery link identifies the source run but cannot by itself establish which model request sent the message.
 
 The root round now contains the complete recorded collaboration, including nested decisions and compactions, without changing subsequent human ordinals or duplicating token totals. Repeated member executions no longer overwrite one another. Older logs and runs without explicit links behave exactly as before; work outside a resolvable run tree remains unassigned rather than being guessed into a round.
 

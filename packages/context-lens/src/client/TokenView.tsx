@@ -1,12 +1,13 @@
 /** Request navigation and the selected capture's structured / JSON detail. */
-import { Fragment, useState, type ReactNode } from 'react'
-import type { AgentScopeOverview, CapturedRequest, RequestLink, RequestListItem } from '../types.ts'
+import { Fragment, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import type { AgentScopeOverview, CapturedRequest, MemberRun, RequestLink, RequestListItem } from '../types.ts'
 import { requestNumberText, aggregateCategories, cachePct, duplicateStats, fmt, fmtSpan, fmtK, inputTotal, summaryText, type CompositionFilter } from './aggregate.ts'
 import type { InspectorTabProps } from './contract.ts'
 import { CacheFacts, RequestFacts } from './RequestFacts.tsx'
 import { SearchFacts } from './SearchFacts.tsx'
 import { RawView } from './RawView.tsx'
 import { Exchange, SegmentBlocks, categoryLabelKey, type SegmentBlocksProps } from './SegmentBlocks.tsx'
+import { groupRuns, LegacyFacts, RunOrigin, RunPicker, type RunGroup } from './RunPicker.tsx'
 import css from './TokenView.module.css'
 type T = InspectorTabProps['t']
 
@@ -14,8 +15,18 @@ function RequestCard({ request: r, selected, onSelect, t }: {
   readonly request: RequestListItem; readonly selected: boolean
   readonly onSelect: (seq: number) => void; readonly t: T
 }) {
+  const card = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    const item = card.current, rail = item?.parentElement
+    if (!selected || !item || !rail) return
+    const viewport = rail.getBoundingClientRect(), rect = item.getBoundingClientRect()
+    if (rect.left < viewport.left) rail.scrollLeft += rect.left - viewport.left
+    else if (rect.right > viewport.right) rail.scrollLeft += rect.right - viewport.right
+    if (rect.top < viewport.top) rail.scrollTop += rect.top - viewport.top
+    else if (rect.bottom > viewport.bottom) rail.scrollTop += rect.bottom - viewport.bottom
+  }, [selected, r.seq])
   const pct = r.usage === undefined ? null : cachePct(r.usage)
-  return <button type="button" className={selected ? css.reqItemSel : css.reqItem} title={r.requestNumber === undefined && r.responseSummary.kind !== 'compaction' ? t('req.numberUnknown') : undefined} aria-label={`${r.responseSummary.kind === 'compaction' ? '' : `#${requestNumberText(r)} · `}${summaryText(r.responseSummary, t('resp.directAnswer'), t('compaction.title'), t('resp.thinking'))}`} aria-pressed={selected} onClick={() => onSelect(r.seq)}>
+  return <button ref={card} type="button" className={selected ? css.reqItemSel : css.reqItem} title={r.requestNumber === undefined && r.responseSummary.kind !== 'compaction' ? t('req.numberUnknown') : undefined} aria-label={`${r.responseSummary.kind === 'compaction' ? '' : `#${requestNumberText(r)} · `}${summaryText(r.responseSummary, t('resp.directAnswer'), t('compaction.title'), t('resp.thinking'))}`} aria-pressed={selected} onClick={() => onSelect(r.seq)}>
     <span className={css.reqName}>{r.responseSummary.kind !== 'compaction' && <span>#{requestNumberText(r)} · </span>}{summaryText(r.responseSummary, t('resp.directAnswer'), t('compaction.title'), t('resp.thinking'))}</span>
     <span className={css.reqHit} data-low={pct === 0}>{pct === null ? '—' : `${pct.toFixed(1)}%`}</span>
     {/* No usage on a settled ok row is a mirror fold (e.g. a pure-thinking segment), not a failure — only an actual failed status earns the label. */}
@@ -37,6 +48,10 @@ export function SpawnLinks({ spawns, onOpenScope, t }: { readonly spawns: Reques
 }
 
 export interface TokenViewProps {
+  readonly emptyRun?: MemberRun | undefined
+  readonly onEmptyRun?: (run: MemberRun) => void
+  readonly scopes?: readonly AgentScopeOverview[]
+  readonly turnSeq?: number
   readonly scope: AgentScopeOverview
   /** Open another view of this turn (a CLI subagent this scope's request started). */
   readonly onOpenScope?: ((scopeId: string) => void) | undefined
@@ -59,22 +74,33 @@ export interface TokenViewProps {
   readonly t: T
 }
 
-export function TokenView({ scope, selectedSeq, request, filterCat, previousResponseNumber, onSelect, onOpenRequest, onOpenScope, onLocateCall, locateInMember, onReturn, onToggleFilter, focus, onFocusApplied, onFocusChange, t }: TokenViewProps): ReactNode {
+export function TokenView({ scope, scopes = [], turnSeq = 0, emptyRun, onEmptyRun, selectedSeq, request, filterCat, previousResponseNumber, onSelect, onOpenRequest, onOpenScope, onLocateCall, locateInMember, onReturn, onToggleFilter, focus, onFocusApplied, onFocusChange, t }: TokenViewProps): ReactNode {
   const [raw, setRaw] = useState(false)
   const selectedItem = scope.requests.find(r => r.seq === selectedSeq) ?? scope.requests[0]
+  const groups = useMemo(() => groupRuns(scope), [scope])
+  const active = groups.find(g => emptyRun ? g.run === emptyRun : g.requests.some(r => r.seq === selectedSeq)) ?? groups[0]
+  const pick = (group: RunGroup, seq: number | undefined) => {
+    if (seq === undefined) onEmptyRun?.(group.run)
+    else onSelect(seq)
+  }
   const cats = request === null ? [] : aggregateCategories(request).filter(c => c.chars > 0)
   const totalChars = cats.reduce((n, c) => n + c.chars, 0)
   const duplicates = duplicateStats(request ? [...request.segments.system, ...request.segments.history, ...request.segments.added] : [])
   return <div className={css.md}>
-    <nav className={css.reqList} aria-label={t('view.token')}>
-      {scope.requests.map(r => <Fragment key={r.seq}>
-        <RequestCard request={r} selected={selectedItem?.seq === r.seq} onSelect={onSelect} t={t} />
-        <SpawnLinks spawns={r.spawns} onOpenScope={onOpenScope} t={t} />
-      </Fragment>)}
-    </nav>
-    <div className={css.reqDetail} data-lens-detail="">
-      {request === null || selectedItem === undefined ? <div className={css.stateNote} role="status">{t('state.loading')}</div> : <>
-        {onReturn && <button type="button" className={css.jsonToggle} onClick={onReturn}>← {t('compaction.return')}</button>}
+    <div className={css.rail}>
+      {active && <RunPicker groups={groups} index={groups.indexOf(active)} selected={selectedSeq} count={scope.requests.length} onPick={pick} t={t} />}
+      <nav className={css.reqList} aria-label={t('view.token')}>
+        {(active?.requests ?? scope.requests).map(r => <Fragment key={r.seq}>
+          <RequestCard request={r} selected={selectedItem?.seq === r.seq} onSelect={onSelect} t={t} />
+          <SpawnLinks spawns={r.spawns} onOpenScope={onOpenScope} t={t} />
+        </Fragment>)}
+      </nav>
+    </div>
+    <div className={css.reqDetail} key={active?.run.id} data-lens-detail="">
+      {onReturn && <button type="button" className={css.jsonToggle} onClick={onReturn}>← {t('compaction.return')}</button>}
+      {active ? <RunOrigin group={active} scope={scope} scopes={scopes} turnSeq={turnSeq} onOpen={onOpenRequest} t={t} /> : <LegacyFacts scope={scope} t={t} />}
+      {active && !active.requests.length ? <div className={css.stateNote}>{t('state.noRequests')}</div>
+        : request === null || selectedItem === undefined || request.seq !== selectedItem.seq ? <div className={css.stateNote} role="status">{t('state.loading')}</div> : <>
         <RequestFacts request={request} t={t} raw={raw} onToggleRaw={() => setRaw(v => !v)} />
         <SearchFacts requests={scope.searchRequests ?? []} t={t} />
         {raw ? <RawView request={request} t={t} /> : <>

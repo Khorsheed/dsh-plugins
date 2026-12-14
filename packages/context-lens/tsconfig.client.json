@@ -34,6 +34,7 @@
     "src/client/ToolCatalog.tsx",
     "src/client/SchemaFields.tsx",
     "src/client/TimingView.tsx",
+    "src/client/RunPicker.tsx",
     "src/client/TokenView.tsx",
     "src/client/RoomDecisionsView.tsx",
     "src/client/RoomRecords.tsx",

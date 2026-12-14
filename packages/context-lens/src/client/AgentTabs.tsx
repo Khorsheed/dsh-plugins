@@ -1,24 +1,11 @@
-/**
- * The selected turn's participants as one flat row: the main conversation,
- * then every agent that ran in this turn (external agents and subagents
- * alike) and the turn's compactions. Nothing that did not take part shows.
- * Past four participants beside the main conversation, three stay visible
- * (the selected one always among them) and the rest fold into "+N", which
- * lists them all in the order they started. A note at the row's end holds
- * facts with a jump — the request that delegated the view, a compaction's
- * position — so the tabs keep the header's bottom edge. A failure shows as
- * the tab's ✗ and the failure card below, nowhere else.
- */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+/** Keep the natural tab row measurable while a compact selector is visible. */
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { AgentScopeOverview, ListTurnsResult, RequestLink } from '../types.ts'
 import { requestNumberText } from './aggregate.ts'
 import { selfRoundLabel, unrecordedText } from './RoomRecords.tsx'
 import type { InspectorTabProps } from './contract.ts'
 import css from './AgentTabs.module.css'
 type T = InspectorTabProps['t']
-
-/** Participants shown beside the main conversation before the rest fold behind "+N". */
-const VISIBLE = 3
 
 export interface AgentTabsProps {
   readonly scopes: readonly AgentScopeOverview[]
@@ -55,39 +42,11 @@ function Mark({ scope }: { readonly scope: AgentScopeOverview }): ReactNode {
 }
 
 function Tab({ scope, selected, onSelect, t }: { readonly scope: AgentScopeOverview; readonly selected: boolean; readonly onSelect: (id: string) => void; readonly t: T }): ReactNode {
-  return <button type="button" role="tab" aria-selected={selected} className={css.tab} onClick={() => onSelect(scope.scopeId)} title={labelOf(scope, t)}>
+  return <button type="button" role="tab" aria-selected={selected} className={css.tab} data-event={scope.kind === 'compaction' || undefined} onClick={() => onSelect(scope.scopeId)} title={labelOf(scope, t)}>
     <span className={css.label}>{labelOf(scope, t)}</span>
     <Mark scope={scope} />
     <span className={css.count}>{scope.requests.length}</span>
   </button>
-}
-
-function Overflow({ hidden, items, value, onSelect, t }: { readonly hidden: number; readonly items: readonly AgentScopeOverview[]; readonly value: string; readonly onSelect: (id: string) => void; readonly t: T }): ReactNode {
-  const [open, setOpen] = useState(false)
-  const box = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const onDown = (event: PointerEvent) => { if (!box.current?.contains(event.target as Node)) setOpen(false) }
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false) }
-    document.addEventListener('pointerdown', onDown)
-    document.addEventListener('keydown', onKey)
-    return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey) }
-  }, [open])
-  return <div ref={box} className={css.moreBox}>
-    <button type="button" className={css.more} aria-expanded={open} aria-haspopup="listbox" onClick={() => setOpen(v => !v)}>
-      +{hidden}
-      <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
-    </button>
-    {open && <div className={css.pop} role="listbox" aria-label={t('tabs.participants')}>
-      <div className={css.popHead}><span>{t('tabs.participants')} · {items.length}</span><span>{t('tabs.popCols')}</span></div>
-      {items.map(scope => <button key={scope.scopeId} type="button" role="option" aria-selected={scope.scopeId === value} className={css.popRow} title={labelOf(scope, t)} onClick={() => { onSelect(scope.scopeId); setOpen(false) }}>
-        <span className={css.label}>{labelOf(scope, t)}</span>
-        <span className={css.mark}><Mark scope={scope} /></span>
-        <span className={css.num}>{scope.delegatedBy ? `#${requestNumberText(scope.delegatedBy)}` : '—'}</span>
-        <span className={css.num}>{scope.requests.length}</span>
-      </button>)}
-    </div>}
-  </div>
 }
 
 /** How the selected view relates to the main conversation: facts with a jump, no explanations. */
@@ -145,25 +104,37 @@ export function AgentTabs({ scopes, value, onSelect, onOpenRequest, roomCount, t
     ...afterCallers(scopes.filter(scope => scope.kind === 'subagent').sort((a, b) => a.startedAt - b.startedAt)),
     ...scopes.filter(scope => scope.kind === 'compaction'),
   ]
-  let shown = others
-  if (others.length > VISIBLE + 1) {
-    shown = others.slice(0, VISIBLE)
-    const current = others.find(scope => scope.scopeId === value)
-    if (current !== undefined && !shown.includes(current)) shown = [...others.slice(0, VISIBLE - 1), current]
-  }
+  const items = [...main, ...others]
+  const hasRoom = roomCount !== undefined && roomCount > 0
+  const row = useRef<HTMLDivElement>(null)
+  const [compact, setCompact] = useState(false)
+  useLayoutEffect(() => {
+    const element = row.current
+    if (!element) return
+    const measure = () => setCompact(element.clientWidth > 0 && element.scrollWidth > element.clientWidth + 1)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    for (const child of element.children) observer.observe(child)
+    return () => observer.disconnect()
+  }, [scopes, roomCount, value, t])
   return <div className={css.root}>
-    <div className={css.row} role="tablist" aria-label={t('tab.title')}>
-      {[...main, ...shown].map(scope => <Tab key={scope.scopeId} scope={scope} selected={value !== ROOM_TAB && scope.scopeId === selected?.scopeId} onSelect={onSelect} t={t} />)}
-      {shown.length < others.length && <Overflow hidden={others.length - shown.length} items={others} value={value} onSelect={onSelect} t={t} />}
-      {/* The room's own decision-model calls this turn, after every agent. */}
-      {roomCount !== undefined && roomCount > 0 && (
-        <button type="button" role="tab" aria-selected={value === ROOM_TAB} className={css.tab} onClick={() => onSelect(ROOM_TAB)}>
-          <span className={css.label}>{t('room.tab')}</span>
-          <span className={css.count}>{roomCount}</span>
-        </button>
-      )}
-      {selected && value !== ROOM_TAB && <Relation scope={selected} onOpenRequest={onOpenRequest} t={t} />}
+    <div ref={row} className={css.row} role="tablist" aria-label={t('tab.title')} aria-hidden={compact} data-compact={compact}>
+      {items.map(scope => <Tab key={scope.scopeId} scope={scope} selected={value !== ROOM_TAB && scope.scopeId === selected?.scopeId} onSelect={onSelect} t={t} />)}
+      {hasRoom && <button type="button" role="tab" data-event="true" aria-selected={value === ROOM_TAB} className={css.tab} onClick={() => onSelect(ROOM_TAB)}>
+        <span className={css.label}>{t('room.tab')}</span>
+        <span className={css.count}>{roomCount}</span>
+      </button>}
     </div>
+    {compact && <select className={css.select} aria-label={t('run.participants')} value={value} onChange={e => onSelect(e.target.value)}>
+      {items.map(scope => <option key={scope.scopeId} value={scope.scopeId}>
+        {labelOf(scope, t)}{scope.status === 'failed' ? ' ✗' : ''} · {scope.requests.length}
+        {scope.delegatedBy ? ' · ' + t('rel.delegatedBy', { seq: requestNumberText(scope.delegatedBy) }) : ''}
+      </option>)}
+      {hasRoom && <option value={ROOM_TAB}>{t('room.tab')} · {roomCount}</option>}
+    </select>}
+    {selected && value !== ROOM_TAB && <Relation scope={selected} onOpenRequest={onOpenRequest} t={t} />}
   </div>
 }
 

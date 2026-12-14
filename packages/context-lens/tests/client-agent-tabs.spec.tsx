@@ -35,19 +35,25 @@ describe('agent tabs', () => {
     expect(screen.getByText('发生在 #23 之后')).toBeTruthy()
   })
 
-  it('folds participants past four behind +N and keeps the selected one visible', () => {
-    const subs = Array.from({ length: 9 }, (_, i) => scope(`s${i}`, { label: `子任务${i}`, startedAt: i, delegatedBy: { turnSeq: 1, scopeId: 'main', seq: 1, requestNumber: 30 + i } }))
+  it('uses the entire width and swaps to a full selector only when the row overflows', () => {
+    const subs = Array.from({ length: 9 }, (_, i) => scope('s' + i, { label: '子任务' + i, startedAt: i }))
     const select = vi.fn()
-    const { rerender } = render(<AgentTabs scopes={[main, ...subs]} value="main" onSelect={select} onOpenRequest={vi.fn()} t={t} />)
-    expect(titles()).toEqual(['主对话', '子任务0', '子任务1', '子任务2'])
-    fireEvent.click(screen.getByRole('button', { name: '+6' }))
-    const options = screen.getAllByRole('option')
-    expect(options).toHaveLength(9)
-    expect(options[6]!.textContent).toContain('#36')
-    fireEvent.click(options[6]!)
-    expect(select).toHaveBeenCalledWith('s6')
-    rerender(<AgentTabs scopes={[main, ...subs]} value="s6" onSelect={select} onOpenRequest={vi.fn()} t={t} />)
-    expect(titles()).toEqual(['主对话', '子任务0', '子任务1', '子任务6'])
+    const tabs = (value: string) => <AgentTabs scopes={[main, ...subs]} roomCount={2} value={value} onSelect={select} onOpenRequest={vi.fn()} t={t} />
+    const { rerender } = render(tabs('main'))
+    expect(titles()).toHaveLength(11)
+    const row = screen.getByRole('tablist')
+    Object.defineProperties(row, { clientWidth: { value: 350, configurable: true }, scrollWidth: { value: 860 } })
+    rerender(tabs('s6'))
+    expect(screen.queryByRole('tablist')).toBeNull()
+    const picker = screen.getByRole('combobox') as HTMLSelectElement
+    expect(picker.value).toBe('s6')
+    expect(picker.options).toHaveLength(11)
+    fireEvent.change(picker, { target: { value: 's8' } })
+    expect(select).toHaveBeenCalledWith('s8')
+    Object.defineProperty(row, 'clientWidth', { value: 900 })
+    rerender(tabs('s8'))
+    expect(screen.queryByRole('combobox')).toBeNull()
+    expect(screen.getByRole('tab', { selected: true }).textContent).toContain('子任务8')
   })
 
   it('names the parent of a session opened on its own', () => {

@@ -2,12 +2,12 @@ import type { SessionTrend } from '../types.ts'
 import { Trend } from './Trend.tsx'
 import { AgentTabs, ParentLine, ROOM_TAB } from './AgentTabs.tsx'
 import { RoomDecisionsView } from './RoomDecisionsView.tsx'
-import { continuesText, ExecutionNote, RoomFallbackCard, RoomRecordsNotice, UnattributedNote } from './RoomRecords.tsx'
+import { continuesText, RoomFallbackCard, RoomRecordsNotice, UnattributedNote } from './RoomRecords.tsx'
 /** Session/turn/scope navigation; request detail owns its JSON toggle. */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { PanelRoot } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import type {
-  AgentScopeOverview, BackfillInfo, CapturedRequest, ListTurnsResult, TurnListItem, TurnOverview, TurnTiming,
+  AgentScopeOverview, BackfillInfo, CapturedRequest, ListTurnsResult, MemberRun, TurnListItem, TurnOverview, TurnTiming,
 } from '../types.ts'
 import { WINDOW_TURNS, fmtSpan, gapShown, isHollowTurn, latestTurnSeq, requestOfLocate, resolveTurnSeq, turnGaps, turnNumber, turnOfLocate, type CompositionFilter, type TurnGap } from './aggregate.ts'
 import type { InspectorTabProps } from './contract.ts'
@@ -126,7 +126,12 @@ export function InspectorPanel({
   }
   const [requestTrail, setRequestTrail] = useState<{ turnSeq: number; scopeId: string; seq: number }[]>([])
   const [scopeId, setScopeId] = useState<string>(restored?.scopeId ?? 'main')
-  const [selectedSeq, setSelectedSeq] = useState<number | null>(restored?.selectedSeq ?? null)
+  const [selectedSeq, setRequestSeq] = useState<number | null>(restored?.selectedSeq ?? null)
+  const [emptyRun, setEmptyRun] = useState<MemberRun>()
+  const setSelectedSeq = useCallback((seq: number | null) => {
+    setEmptyRun(undefined)
+    setRequestSeq(seq)
+  }, [])
   const [error, setError] = useState<string | null>(null)
   const [turnMissing, setTurnMissing] = useState(false)
   /** Bump to re-run the pull (the error state's retry). */
@@ -305,7 +310,8 @@ export function InspectorPanel({
     const match = requestOfLocate(scopeRequests, wanted)
     if (match !== undefined) setSelectedSeq(match.seq)
   }, [scopeRequests])
-  const selectedItem = scopeRequests.find(candidate => candidate.seq === selectedSeq) ?? scopeRequests[0]
+  const selectedEmpty = emptyRun && effectiveScope?.runs?.includes(emptyRun) ? emptyRun : undefined
+  const selectedItem = selectedEmpty ? undefined : scopeRequests.find(candidate => candidate.seq === selectedSeq) ?? scopeRequests[0]
   const selectedRequestSeq = selectedItem?.seq ?? null
   const selectedIndex = selectedRequestSeq === null
     ? -1
@@ -401,6 +407,7 @@ export function InspectorPanel({
 
   /** The shared per-turn selection reset (no scrolling — the caller picks the anchor). */
   const selectTurnState = (next: number): void => {
+    setRequestTrail([])
     setTurnSeq(next)
     setScopeId('main')
     setSelectedSeq(null)
@@ -566,6 +573,7 @@ export function InspectorPanel({
     // On the room tab the effective scope falls back to the main agent, so
     // compare with the tab actually shown, or the main tab could never be re-picked.
     if (next === (scopeId === ROOM_TAB ? ROOM_TAB : effectiveScope?.scopeId)) return
+    setRequestTrail([])
     setScopeId(next)
     setSelectedSeq(null)
     setFilterCat(null)
@@ -632,9 +640,9 @@ export function InspectorPanel({
     )
   } else if (effectiveScope === undefined) {
     body = <div className={css.stateNote} role="status">{t('state.emptyScope')}</div>
-  } else if (effectiveScope.requests.length === 0 && effectiveScope.status !== 'failed') {
+  } else if (effectiveScope.requests.length === 0 && !(mainTab === 'token' && effectiveScope.runs?.length) && effectiveScope.status !== 'failed') {
     body = <div className={css.stateNote} role="status">{t('state.noRequests')}</div>
-  } else if (effectiveScope.status === 'failed' && effectiveScope.requests.length === 0) {
+  } else if (effectiveScope.status === 'failed' && effectiveScope.requests.length === 0 && !(mainTab === 'token' && effectiveScope.runs?.length)) {
     body = (
       <div className={css.scrollBody}>
         <FailureCard scope={effectiveScope} t={t} />
@@ -645,6 +653,9 @@ export function InspectorPanel({
       <div className={css.bodyFill}>
         {effectiveScope.status === 'failed' && <FailureCard scope={effectiveScope} t={t} />}
         <TokenView
+          key={JSON.stringify([sessionId, turnSeq, effectiveScope.scopeId])}
+          scopes={scopes}
+          turnSeq={overview.turn.turnSeq}
           onOpenRequest={link => {
             if (turnSeq !== null && selectedRequestSeq !== null) setRequestTrail(previous => [...previous, { turnSeq, scopeId: effectiveScope.scopeId, seq: selectedRequestSeq }])
             setTurnSeq(link.turnSeq); onOpenRequest(link.seq, link.scopeId)
@@ -656,6 +667,8 @@ export function InspectorPanel({
           scope={effectiveScope}
           onOpenScope={onSelectScope}
           selectedSeq={selectedRequestSeq}
+          emptyRun={selectedEmpty}
+          onEmptyRun={run => { setEmptyRun(run); setFocus(null); setFilterCat(null) }}
           request={request}
           filterCat={filterCat}
           previousResponseNumber={previousResponseNumber}
@@ -695,7 +708,7 @@ export function InspectorPanel({
           <span className={css.title}>{t('tab.title')}</span>
           <div className={css.stepper}>
             <button type="button" aria-label={t('lens.previous')} disabled={!canStep(-1)} onClick={() => onStep(-1)}>‹</button>
-            <TurnMenu turns={turns ?? []} turnSeq={turnSeq} onSelect={onSelectTurn} gaps={loadTurns ? gaps : []} lastTurn={range?.last ?? listMeta.total} onLoad={onLoadGap} t={t} />
+            <TurnMenu turns={turns ?? []} turnSeq={turnSeq} onSelect={onSelectTurn} gaps={loadTurns ? gaps : []} lastTurn={turn?.ordinal !== undefined ? listMeta.total ?? range?.last : range?.last ?? listMeta.total} onLoad={onLoadGap} t={t} />
             <button type="button" aria-label={t('lens.next')} disabled={!canStep(1)} onClick={() => onStep(1)}>›</button>
           </div>
           {latestRealTurn && (turnSeq !== latestRealTurn.turnSeq || (latestUnloaded && loadTurns)) && <button type="button" className={css.latestText} aria-label={t('turn.latest')} onClick={onLatest}>{t('lens.latest')}</button>}
@@ -714,7 +727,7 @@ export function InspectorPanel({
         </div>
         {parent && <ParentLine parent={parent} t={t} />}
         {/* The trend is the session map: always the main conversation, it picks the turn. */}
-        {trend && <Trend data={trend} turnSeq={turnSeq} selectedSeq={effectiveScope?.kind === 'main' ? selectedRequestSeq : null} scopeId="main" scopeLabel={t('scope.mainName')} gaps={loadTurns ? gaps : []} onLoadGap={onLoadGap} t={t} onSelect={(next, seq, targetScope) => {
+        {trend && <Trend data={trend} turnSeq={turnSeq} selectedSeq={scopeId === ROOM_TAB || mainTab === 'time' ? null : selectedRequestSeq} scopeId="main" scopeLabel={t('scope.mainName')} gaps={loadTurns ? gaps : []} onLoadGap={onLoadGap} t={t} onSelect={(next, seq, targetScope) => {
           // On the timing view the map picks the turn and stays there; on the request view it opens the request.
           onSelectTurn(next)
           if (next === turnSeq) syncScrollToTurn(next)
@@ -746,9 +759,6 @@ export function InspectorPanel({
             t={t}
           />
         )}
-        {/* A recorded room run: what its execution recorded about itself. */}
-        {scopeId !== ROOM_TAB && effectiveScope?.execution !== undefined && <ExecutionNote execution={effectiveScope.execution} t={t} />}
-        {scopeId !== ROOM_TAB && effectiveScope?.executions?.map(execution => <ExecutionNote key={execution.executionId} execution={execution} t={t} />)}
       </div>
       <div className={css.body} ref={bodyRef}>{body}</div>
     </PanelRoot>

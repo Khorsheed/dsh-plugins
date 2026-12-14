@@ -30,6 +30,7 @@ import type {
   CliSubagentInfo,
   ContinuesInfo,
   ExecutionFacts,
+  MemberRun,
   RoomDecisionRow,
   RoomFallbackMember,
   BackfillInfo,
@@ -61,7 +62,7 @@ import { prefixTextChange } from './prefix-diff.ts'
 import { diffRequests, messagesOf, type FactLookup, type ReplacementFact } from './changes.ts'
 import { answersMatch, askView, isAskTool, type RoomQuestionRecord } from './ask.ts'
 import {
-  HUMAN_MESSAGE_LOOKBACK, ROOM_UNATTRIBUTED_TURN, applyRoomEvent, collaborationRoots, collaborationRuns, emptyRoom, isCompactCommand, roomQueuedMs, roomTurnSeq, runRecorded, runsOf, selfCauseOf,
+  HUMAN_MESSAGE_LOOKBACK, ROOM_UNATTRIBUTED_TURN, applyRoomEvent, collaborationRoots, collaborationRuns, emptyRoom, isCompactCommand, roomQueuedMs, roomTurnSeq, runMessages, runRecorded, runsOf, selfCauseOf,
   type RoomRun, type RoomState, type SelfCause,
 } from './room.ts'
 
@@ -245,6 +246,8 @@ export interface ScopeRecord {
   provider?: string
   /** A room round's member runs: what their executions recorded (built on read). */
   executions?: ExecutionFacts[]
+  /** Only the selected room overview needs the messages and per-run membership. */
+  deliveries?: { run: RoomRun; requests: StoredRequest[] }[]
   /** A member's self-started round shown in a room view (built on read). */
   continues?: ContinuesInfo
   /** A member CLI's own subagent opened from the member's log (stored grandchild scope): the member's child id. */
@@ -1573,6 +1576,10 @@ export class InspectorStore {
 
   /** One turn's scope/request overview, without segments. */
   getTurn(sessionId: string, turnSeq: number, filter?: ScopeFilter): TurnOverview | undefined {
+    return this.turnOverview(sessionId, turnSeq, filter, true)
+  }
+
+  private turnOverview(sessionId: string, turnSeq: number, filter: ScopeFilter | undefined, includeRuns: boolean): TurnOverview | undefined {
     const session = this.sessions.get(sessionId)
     if (session !== undefined) session.lastAccess = this.now()
     const turn = session === undefined ? undefined : this.findTurn(session, turnSeq, filter)
@@ -1580,7 +1587,7 @@ export class InspectorStore {
     const item = this.turnItem(sessionId, turn, filter)
     const scopes: AgentScopeOverview[] = withSubagentLinks(this.viewScopes(session, turn, filter)
       .filter(scope => scopeAuthorized(scope.scopeId, filter))
-      .map(scope => this.scopeOverview(session, turn, scope)))
+      .map(scope => this.scopeOverview(session, turn, scope, includeRuns ? this.memberRuns(session, scope, filter) : undefined)))
       // A self-started turn of the member's own lens: its main view says where the task was started.
       .map(scope => scope.kind === 'main' && item.continues !== undefined ? { ...scope, continues: item.continues } : scope)
     // Compactions attach to the turn they happened in, as one more view beside the agents.
@@ -1732,7 +1739,8 @@ export class InspectorStore {
       }
       for (const [scopeId, group] of groups) {
         const { child, label } = group
-        const matched = [...new Map(group.runs.flatMap(run => child === undefined ? [] : this.runRequests(run, child))
+        const deliveries = group.runs.map(run => ({ run, requests: child === undefined ? [] : this.runRequests(run, child) }))
+        const matched = [...new Map(deliveries.flatMap(row => row.requests)
           .map(request => [request.seq, request])).values()]
           .sort((a, b) => a.startedAt - b.startedAt || a.seq - b.seq)
         const requests = matched.filter(request => request.purpose !== 'compaction')
@@ -1760,6 +1768,7 @@ export class InspectorStore {
           label,
           ...child?.provider === undefined ? {} : { provider: child.provider },
           status,
+          deliveries,
           ...executions.length === 0 ? {} : { executions },
           config: child?.config ?? {},
           requests,
@@ -2221,7 +2230,44 @@ export class InspectorStore {
     }
   }
 
-  private scopeOverview(session: SessionRecord, turn: TurnRecord, scope: ScopeRecord): AgentScopeOverview {
+  private memberRuns(session: SessionRecord, scope: ScopeRecord, filter?: ScopeFilter): MemberRun[] | undefined {
+    // Dispatch bodies and cross-member links belong to the full room view.
+    if (filter?.scopes !== undefined) return undefined
+    if (scope.cliSubagent && scope.executions?.length) {
+      const members = new Map(scope.executions.map(e => [e.executionId, {
+        id: e.executionId, executionId: e.executionId, messages: [], requestSeqs: [] as number[],
+      }]))
+      for (const row of scope.requests) {
+        if (row.executionId) members.get(row.executionId)?.requestSeqs.push(row.seq)
+      }
+      return [...members.values()].some(run => run.requestSeqs.length) ? [...members.values()] : undefined
+    }
+    const room = session.room
+    if (!room || !scope.deliveries) return undefined
+    const facts = new Map(scope.executions?.map(fact => [fact.executionId, fact]))
+    const assigned = new Set<number>()
+    const runs = new Map<string, MemberRun>()
+    for (const { run, requests } of scope.deliveries) {
+      const key = run.executionId ?? run.runId
+      const entry: MemberRun = runs.get(key) ?? {
+        id: run.runId, requestSeqs: [], messages: [],
+        ...run.executionId === undefined ? {} : { executionId: run.executionId },
+        ...run.startedAt === undefined ? {} : { startedAt: run.startedAt },
+      }
+      const fact = run.executionId === undefined ? undefined : facts.get(run.executionId)
+      entry.messages.push(...runMessages(room, run, fact?.fromMember))
+      for (const request of requests) {
+        if (request.purpose === 'compaction' || assigned.has(request.seq)) continue
+        if (request.executionId && request.executionId !== run.executionId && facts.has(request.executionId)) continue
+        entry.requestSeqs.push(request.seq)
+        assigned.add(request.seq)
+      }
+      runs.set(key, entry)
+    }
+    return [...runs.values()]
+  }
+
+  private scopeOverview(session: SessionRecord, turn: TurnRecord, scope: ScopeRecord, runs?: MemberRun[]): AgentScopeOverview {
     const origin = scopeOrigin(scope)
     const host = this.attachedTurn(session, turn)
     const scopeId = host === undefined ? scope.scopeId : `compaction:${turn.turnSeq}`
@@ -2254,6 +2300,7 @@ export class InspectorStore {
       } },
       status: scope.status,
       ...scope.error === undefined ? {} : { error: scope.error },
+      ...runs === undefined ? {} : { runs },
       ...scope.executions?.length === 1 ? { execution: scope.executions[0] } : {},
       ...scope.executions === undefined || scope.executions.length < 2 ? {} : { executions: scope.executions },
       ...scope.continues === undefined ? {} : { continues: scope.continues },
@@ -2586,7 +2633,7 @@ export class InspectorStore {
   getSessionTrend(sessionId: string, filter?: ScopeFilter): SessionTrend {
     const list = this.listTurns(sessionId, filter)
     return { ...list, requests: list.turns.flatMap(turn =>
-      (this.getTurn(sessionId, turn.turnSeq, filter)?.scopes ?? []).flatMap(scope =>
+      (this.turnOverview(sessionId, turn.turnSeq, filter, false)?.scopes ?? []).flatMap(scope =>
         scope.requests.map(request => ({ ...request, turnSeq: turn.turnSeq })))) }
   }
 

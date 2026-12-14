@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { reconstructSession, type BuiltLogRequest, type ExecutionRecord, type SessionLogRow } from '../src/log-lane.ts'
-import { collaborationRuns, applyRoomEvent, emptyRoom } from '../src/room.ts'
+import { collaborationRuns, applyRoomEvent, emptyRoom, runMessages } from '../src/room.ts'
 import { InspectorStore } from '../src/store.ts'
 
 const rows: SessionLogRow[] = [
@@ -71,6 +71,30 @@ describe('room collaboration tree', () => {
     expect(scopes[0]?.execution).toBeUndefined()
     expect(scopes[0]?.executions?.map(execution => execution.executionId)).toEqual(['e1', 'e3'])
     expect(scopes[1]?.execution).toMatchObject({ executionId: 'e2', cause: 'member', fromMember: 'a' })
+  })
+
+  it('keeps dispatch text, sender and request membership through a report round trip', () => {
+    const store = load()
+    const turn = store.listTurns('s').turns[0]!
+    const [a, b] = store.getTurn('s', turn.turnSeq)!.scopes
+    expect(a!.runs).toMatchObject([
+      { id: '10:a', requestSeqs: [a!.requests[0]!.seq], messages: [{ origin: 'human', text: 'root' }] },
+      { id: '14:a', requestSeqs: [a!.requests[1]!.seq], messages: [{ sender: 'Agent B', sourceRunId: '12:b', text: 'report' }] },
+    ])
+    expect(b!.runs).toMatchObject([{ requestSeqs: [b!.requests[0]!.seq], messages: [{ sender: 'Agent A', sourceRunId: '10:a', text: 'nested' }] }])
+    expect(store.getTurn('s', turn.turnSeq, { scopes: ['child-b'] })!.scopes[0]?.runs).toBeUndefined()
+    expect(store.getSessionTrend('s').requests).toHaveLength(3)
+  })
+
+  it('shows held reports separately, honoring recipient edits and the recorded batch', () => {
+    const room = emptyRoom()
+    for (const row of rows) applyRoomEvent(room, row.type, row.data, row.seq, row.time)
+    applyRoomEvent(room, 'room/dispatch', { origin: 'report', reportFor: '10:a', text: 'other' }, 32, 400)
+    applyRoomEvent(room, 'room/dispatch', { origin: 'report', releases: [14, 32], text: 'trailer' }, 33, 405)
+    applyRoomEvent(room, 'room/delivery-state', { memberId: 'a', dispatchSeq: 32, edit: 'edited' }, 34, 410)
+    applyRoomEvent(room, 'room/delivery-state', { memberId: 'a', dispatchSeq: 33, batch: [12] }, 35, 415)
+    const messages = runMessages(room, { runId: '33:a', dispatchSeq: 33, memberId: 'a' })
+    expect(messages.map(m => m.text)).toEqual(['report', 'edited', 'nested'])
   })
 
   it('connects released reports only through recorded run links and tolerates cycles', () => {

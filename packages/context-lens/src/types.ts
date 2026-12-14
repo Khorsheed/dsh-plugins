@@ -644,6 +644,8 @@ export interface AgentScopeOverview {
   /** `cancelled`: a room member run the human or the room stopped. */
   status: 'running' | 'ok' | 'failed' | 'cancelled'
   error?: string
+  /** Ordered local runs. Request seqs address the unchanged scope-wide request list. */
+  runs?: MemberRun[]
   /** A room round's member run: what its execution recorded (cause, not-recorded declarations). */
   execution?: ExecutionFacts
   /**
@@ -711,6 +713,23 @@ export interface ContinuesInfo {
   startedBy?: RequestLink & { viaTask: boolean }
   /** A room round holding several of one member's self rounds: this one's 1-based position. */
   index?: number
+}
+
+/** One delivery can carry several messages, e.g. reports released together. */
+export interface RunMessage {
+  origin: string
+  sender?: string
+  text?: string
+  /** Identifies a source run in this overview, never a guessed sending request. */
+  sourceRunId?: string
+}
+
+export interface MemberRun {
+  id: string
+  executionId?: string
+  startedAt?: number
+  requestSeqs: number[]
+  messages: RunMessage[]
 }
 
 /**

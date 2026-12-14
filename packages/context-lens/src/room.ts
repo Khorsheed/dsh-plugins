@@ -25,7 +25,7 @@
  *
  * @module @khorsheed/dsh-context-lens/room
  */
-import type { LensJsonValue, RoomDecisionRow } from './types.ts'
+import type { LensJsonValue, RoomDecisionRow, RunMessage } from './types.ts'
 import { readAnswers, readQuestions, type RoomQuestionRecord } from './ask.ts'
 
 /**
@@ -97,6 +97,8 @@ export interface RoomDispatch {
 export interface RoomDispatchLink {
   seq: number
   origin: string
+  from?: string
+  text?: string
   parent?: string
   reportFor?: string
   /** The task the dispatch belongs to (the human message id that started it), when room recorded one. */
@@ -110,6 +112,7 @@ export interface RoomState {
   dispatches: RoomDispatch[]
   dispatchLinks: Map<number, RoomDispatchLink>
   runs: Map<string, RoomRun>
+  deliveries: Map<string, { edit?: string; batch?: number[]; steers?: number[] }>
   handoffs: { seq: number; at: number; memberId: string }[]
   /** The decision-model calls the room recorded (`room/decision` with a call). */
   decisions: RoomDecisionRow[]
@@ -120,7 +123,7 @@ export interface RoomState {
 }
 
 export function emptyRoom(): RoomState {
-  return { members: new Map(), dispatches: [], dispatchLinks: new Map(), runs: new Map(), handoffs: [], decisions: [], questions: new Map(), seen: new Set() }
+  return { members: new Map(), dispatches: [], dispatchLinks: new Map(), deliveries: new Map(), runs: new Map(), handoffs: [], decisions: [], questions: new Map(), seen: new Set() }
 }
 
 /**
@@ -167,9 +170,10 @@ export function applyRoomEvent(room: RoomState, type: string, data: unknown, seq
       if (seq === undefined || at === undefined) return true
       const origin = str(d['origin']) ?? ''
       if (origin !== 'human') {
+        const from = str(d['from']), text = str(d['text'])
         const parent = str(d['parent']), reportFor = str(d['reportFor']), task = str(d['task'])
         const releases = Array.isArray(d['releases']) ? d['releases'].filter((value): value is number => typeof value === 'number' && Number.isSafeInteger(value)) : []
-        room.dispatchLinks.set(seq, { seq, origin, ...parent === undefined ? {} : { parent }, ...reportFor === undefined ? {} : { reportFor }, ...task === undefined ? {} : { task }, releases })
+        room.dispatchLinks.set(seq, { seq, origin, ...from === undefined ? {} : { from }, ...text === undefined ? {} : { text }, ...parent === undefined ? {} : { parent }, ...reportFor === undefined ? {} : { reportFor }, ...task === undefined ? {} : { task }, releases })
         return true
       }
       const targets = Array.isArray(d['targets']) ? d['targets'].filter((t): t is string => typeof t === 'string') : []
@@ -181,6 +185,26 @@ export function applyRoomEvent(room: RoomState, type: string, data: unknown, seq
         ...d['via'] === 'auto-continue' ? { via: 'auto-continue' as const } : {},
         ...continues === undefined ? {} : { continues },
       })
+      return true
+    }
+    case 'room/delivery-state': {
+      const dispatch = num(d['dispatchSeq']), member = str(d['memberId'])
+      if (dispatch === undefined || !member) return true
+      const key = dispatch + ':' + member
+      const edit = str(d['edit']), batch = d['batch']
+      if (edit !== undefined || Array.isArray(batch)) {
+        const delivery = room.deliveries.get(key) ?? {}
+        if (edit !== undefined) delivery.edit = edit
+        if (Array.isArray(batch)) delivery.batch = batch.filter(Number.isSafeInteger)
+        room.deliveries.set(key, delivery)
+      }
+      const steer = d['steerOf']
+      const target = steer && typeof steer === 'object' ? str((steer as Record<string, unknown>)['runId']) : undefined
+      if (target) {
+        const delivery = room.deliveries.get(target) ?? {}
+        delivery.steers = [...new Set([...(delivery.steers ?? []), dispatch])]
+        room.deliveries.set(target, delivery)
+      }
       return true
     }
     case 'room/run-state': {
@@ -340,3 +364,24 @@ export const roomTurnSeq = (dispatchSeq: number): number => ROOM_TURN_BASE - dis
 
 /** The room's 未归轮 group's panel address (no dispatch has seq 0: that is the log header). */
 export const ROOM_UNATTRIBUTED_TURN = ROOM_TURN_BASE
+
+/** Follow only recorded delivery edges. A release's own text is a trailer. */
+export function runMessages(room: RoomState, run: RoomRun, fromMember?: string): RunMessage[] {
+  if (run.dispatchSeq === undefined) return []
+  const delivery = room.deliveries.get(run.runId)
+  const head = room.dispatchLinks.get(run.dispatchSeq)
+  const seqs = new Set([...(head?.releases.length ? head.releases : [run.dispatchSeq]),
+    ...delivery?.batch ?? [], ...delivery?.steers ?? []])
+  return [...seqs].map(seq => {
+    const link = room.dispatchLinks.get(seq)
+    const human = link ? undefined : room.dispatches.find(row => row.seq === seq)
+    const origin = human ? human.via === 'auto-continue' ? 'restart' : 'human' : link?.origin ?? 'unknown'
+    const text = room.deliveries.get(seq + ':' + run.memberId)?.edit ?? link?.text ?? human?.text
+    const sourceRunId = link?.reportFor ?? link?.parent
+    const source = sourceRunId ? room.runs.get(sourceRunId) : undefined
+    const id = link?.from ?? source?.memberId ?? (seq === run.dispatchSeq ? fromMember : undefined)
+    const sender = id ? room.members.get(id) ?? source?.member ?? id : source?.member
+    return { origin, ...text === undefined ? {} : { text }, ...sender ? { sender } : {},
+      ...source === undefined ? {} : { sourceRunId: source.runId } }
+  })
+}

@@ -11,6 +11,7 @@ When you're tuning a prompt or building a plugin, the questions are always the s
 ## What it does
 
 - **Open it from the conversation**: every answer gets an extra icon underneath that jumps to that turn; the icon at the top of the session opens the latest one, and "Jump to the latest turn" always brings you back to the end.
+- **Trace a member's work.** When a member runs several times in a turn, step between runs or search the dropdown by sender, message or run number. Enter `#14` to open request 14. Follow a linked sender to the source run when recorded.
 - **See what's in the request**: each request is split into system prompt, tool definitions, history and what's new this time; every part of the system prompt is labeled with where it came from, and you can expand the full text.
 - **Find out why the cache broke**: it shows how much really hit the cache, and pinpoints, down to the character, what changed since the previous request.
 - **Catch duplicated content**: press "Duplicates only" to pick out the same text sent more than once, counting only the extra copies.

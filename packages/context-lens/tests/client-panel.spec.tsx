@@ -449,7 +449,7 @@ describe('InspectorPanel · a room member\'s calls', () => {
     cleanup()
     memberBench(open, 'room-view')
     // Back on the member run with the same row open (its full text shows).
-    await waitFor(() => expect(screen.getByText('Replaced 1 occurrence in 第1章.md')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('Replaced 1 occurrence in 第1章.md', { selector: 'pre' })).toBeTruthy())
   })
 
   it('no hand-over without a way to open sessions: no button', async () => {
@@ -578,6 +578,11 @@ describe('InspectorPanel · empty and error states', () => {
   it('uses the full log range as the switcher denominator when only a window is loaded', async () => {
     bench({ range: { first: 1, last: 103 }, total: 2 })
     await waitFor(() => expect(screen.getByRole('button', { name: zh['turn.switch'] }).textContent).toContain('2 / 103'))
+  })
+
+  it('uses room ordinals for both numbers when host turns cover only the first round', async () => {
+    bench({ turns: [TURNS[0]!, { ...TURNS[1]!, ordinal: 5, room: { targets: ['Ada'] } }], range: { first: 1, last: 1 }, total: 5 })
+    await waitFor(() => expect(screen.getByRole('button', { name: zh['turn.switch'] }).textContent).toContain('5 / 5'))
   })
 
   it('reports a listTurns failure', async () => {
@@ -1055,7 +1060,80 @@ describe('Context Lens room rounds without records (batch 5 S8)', () => {
     expect(screen.getByText(zh['exec.callBoundaries'])).toBeTruthy()
   })
 
-  it('renders every execution note when one member runs more than once in a round', async () => {
+  it('switches by sender, query, run or exact request without replacing the session map', async () => {
+    const runs = [
+      { id: 'a', requestSeqs: [101], messages: [{ origin: 'human', text: '检查场景' }] },
+      { id: 'b', requestSeqs: [102], messages: [{ origin: 'report', sender: '美术', text: '栈道已更新', sourceRunId: 'c' }] },
+    ]
+    const target = { ...OVERVIEW2.scopes[0]!, runs }
+    const source = { ...OVERVIEW2.scopes[1]!, runs: [{ id: 'c', requestSeqs: [201], messages: [{ origin: 'member', sender: '协调员', text: '请延长码头' }] }] }
+    bench({ overview: () => ({ ...OVERVIEW2, scopes: [target, source] }) })
+    const first = await screen.findByRole('button', { name: '第 1 次运行' })
+    const chart = screen.getByRole('button', { name: /turn 2 #102/ })
+    expect(screen.queryByRole('button', { name: /^#102 ·/ })).toBeNull()
+    fireEvent.click(first)
+    const field = screen.getByRole('combobox')
+    for (const value of ['美术', '栈道', '2', '#102']) {
+      fireEvent.change(field, { target: { value } })
+      expect(screen.getAllByRole('option')).toHaveLength(1)
+      expect(screen.getByRole('option').textContent).toContain('栈道')
+    }
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(screen.queryByRole('combobox')).toBeNull()
+    expect(chart.getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: /^#102 ·/ }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByText('请延长码头', { exact: false })).toBeTruthy()
+    fireEvent.click(screen.getByTitle(zh['run.source']))
+    expect(await screen.findByText('请延长码头')).toBeTruthy()
+    fireEvent.click(await screen.findByRole('button', { name: /返回来源请求/ }))
+    fireEvent.click(await screen.findByRole('button', { name: '第 2 次运行' }))
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Escape' })
+    expect(screen.queryByRole('listbox')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: zh['run.prev'] }))
+    expect(screen.getByText('检查场景')).toBeTruthy()
+    fireEvent.click(chart)
+    expect(screen.getByText('栈道已更新')).toBeTruthy()
+  })
+
+  it('keeps both an empty run and unmapped requests accessible without copying the previous detail', async () => {
+    const multi = { ...OVERVIEW2.scopes[0]!, runs: [
+      { id: 'a', requestSeqs: [101], messages: [{ origin: 'human', text: '原始任务' }] },
+      { id: 'b', requestSeqs: [], messages: [{ origin: 'report', sender: 'Ada', text: '第一条汇报' }, { origin: 'report', sender: 'Bea', text: '第二条汇报' }] },
+    ] }
+    bench({ overview: () => ({ ...OVERVIEW2, scopes: [multi] }) })
+    fireEvent.click(await screen.findByRole('button', { name: zh['run.next'] }))
+    expect(screen.getByText(zh['state.noRequests'])).toBeTruthy()
+    expect(screen.getByText('第一条汇报')).toBeTruthy()
+    expect(screen.queryByText('第二条汇报')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '展开全部 2 条消息' }))
+    expect(screen.getByText('第二条汇报')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: zh['run.next'] }))
+    expect(screen.getByRole('button', { name: /^#102 ·/ }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: zh['run.unassigned'] })).toBeTruthy()
+    expect(screen.queryByText('第二条汇报')).toBeNull()
+  })
+
+  it('preserves the current request on cancel and can select a later request within the same run', async () => {
+    const multi = { ...OVERVIEW2.scopes[0]!, runs: [
+      { id: 'a', requestSeqs: [101, 102], messages: [{ origin: 'human', text: '第一条任务' }] },
+      { id: 'b', requestSeqs: [], messages: [{ origin: 'member', sender: 'Ada', text: '后续任务' }] },
+    ] }
+    bench({ overview: () => ({ ...OVERVIEW2, scopes: [multi] }) })
+    const trigger = await screen.findByRole('button', { name: '第 1 次运行' })
+    fireEvent.click(trigger)
+    const field = screen.getByRole('combobox')
+    fireEvent.change(field, { target: { value: '#999' } })
+    expect(screen.getByText(zh['run.empty'])).toBeTruthy()
+    fireEvent.change(field, { target: { value: '#102' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    fireEvent.click(trigger)
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'ArrowDown' })
+    fireEvent.pointerDown(document.body)
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(screen.getByRole('button', { name: /^#102 ·/ }).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('keeps legacy execution notes under one disclosure in the reader', async () => {
     const repeated = { ...member, execution: undefined, executions: [member.execution!, { executionId: 'e4', cause: 'execution' }] }
     const repeatedOverview = (seq: number): TurnOverview | undefined => seq === NEW.turnSeq
       ? { ...OVERVIEW2, turn: NEW, scopes: [repeated] } as never : overview(seq)

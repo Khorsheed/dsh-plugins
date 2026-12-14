@@ -75,10 +75,10 @@ export function selfRoundLabel(scope: Pick<AgentScopeOverview, 'label' | 'scopeI
   return `${scope.label ?? scope.scopeId} · ${continuesText(scope.continues.taskStatus, t)}${scope.continues.index === undefined ? '' : ` ${scope.continues.index}`}`
 }
 
-function causeText(execution: ExecutionFacts, t: T): string {
+export function causeText(execution: ExecutionFacts, t: T): string {
   switch (execution.cause) {
     case undefined: return t('exec.cause.none')
-    case 'member': return t('exec.cause.member', { name: execution.fromMember ?? '' })
+    case 'member': return t('exec.cause.member', { name: execution.fromMember?.replace(/^([a-f0-9]{8})-[a-f0-9-]{27}$/i, '$1…') ?? '' })
     case 'help': return t('exec.cause.help', { room: execution.fromRoom ?? '' })
     case 'human': return t('exec.cause.human')
     case 'decision': return t('exec.cause.decision')
@@ -92,10 +92,11 @@ function causeText(execution: ExecutionFacts, t: T): string {
 }
 
 /** A recorded member run's own facts: its cause, and what its source does not report. */
-export function ExecutionNote({ execution, t }: { readonly execution: ExecutionFacts; readonly t: T }): ReactNode {
+export function ExecutionNote({ execution, t, hideCause }: { readonly hideCause?: boolean; readonly execution: ExecutionFacts; readonly t: T }): ReactNode {
   const unrecorded = execution.unrecorded ?? []
+  if (hideCause && !unrecorded.length) return null
   return <div className={css.facts}>
-    <span>{t('exec.cause', { cause: causeText(execution, t) })}</span>
+    {!hideCause && <span>{t('exec.cause', { cause: causeText(execution, t) })}</span>}
     {unrecorded.length > 0 && <span>{t('exec.unrecorded', { items: unrecordedText(unrecorded, t) })}</span>}
     {unrecorded.includes('call-boundaries') && <span className={css.warn}>{t('exec.callBoundaries')}</span>}
   </div>
