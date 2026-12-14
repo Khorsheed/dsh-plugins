@@ -2,30 +2,13 @@ import { Fragment, useEffect, useId, useRef, useState, useSyncExternalStore } fr
 import { createPortal } from 'react-dom'
 import type { DirectoryFlowOwnerProps } from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
-import type { MobileDirectoryListing } from '../protocol.ts'
-import type { MobileDirectory } from './directory.ts'
+import type { MobileDirectory, MobileDirectoryListing } from './directory.ts'
 import type { MobileNavigation } from './navigation.ts'
 import { MobileIcon } from './MobileIcon.tsx'
 
 export interface DirectoryInjected { directory: MobileDirectory; navigation: MobileNavigation }
 const emptySubscribe = () => () => {}
 const emptyWorkspaces: readonly { path: string; title: string }[] = []
-
-function directoryCrumbs({ path, parent }: MobileDirectoryListing, home: string | undefined, homeLabel: string) {
-  // The host normalizes paths. Keep Windows drive and UNC share roots intact.
-  const root = /^(?:\/|[a-z]:\\|\\\\[^\\]+\\[^\\]+(?:\\|$))/i.exec(path)?.[0]
-  if (!root) return [...(parent ? [{ path: parent, label: parent }] : []), { path, label: path }]
-
-  const separator = root === '/' ? '/' : '\\'
-  const crumbs = [{ path: root, label: root }]
-  let full = root
-  for (const segment of path.slice(root.length).split(separator).filter(Boolean)) {
-    full += (full.endsWith(separator) ? '' : separator) + segment
-    crumbs.push({ path: full, label: full === home ? homeLabel : segment })
-  }
-  const homeIndex = crumbs.findIndex(crumb => crumb.path === home)
-  return crumbs.slice(Math.max(0, crumbs.length - 3, path === home ? 0 : homeIndex))
-}
 
 /** Both workspace adoption and a pure member path pick use the same read-only browser. */
 export function DirectoryFlow({ open, busy, onPicked, onCancel, directory, navigation, preferSaved = false, t }: DirectoryFlowOwnerProps & DirectoryInjected & PropsLocale<'mobile'> & { preferSaved?: boolean }) {
@@ -34,7 +17,6 @@ export function DirectoryFlow({ open, busy, onPicked, onCancel, directory, navig
   const heading = useRef<HTMLHeadingElement>(null)
   const more = useRef<HTMLButtonElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
-  const home = useRef<string>(undefined)
   const controller = useRef<AbortController>(undefined)
   const [listing, setListing] = useState<MobileDirectoryListing>()
   const [requestedPath, setRequestedPath] = useState<string>()
@@ -65,7 +47,6 @@ export function DirectoryFlow({ open, busy, onPicked, onCancel, directory, navig
     try {
       const next = await directory.list(target, request.signal)
       if (request.signal.aborted) return
-      if (target === undefined) home.current = next.path
       setListing(next)
       if (submittedDraft !== undefined) setDraft(current => current === submittedDraft ? null : current)
     } catch {
@@ -145,12 +126,12 @@ export function DirectoryFlow({ open, busy, onPicked, onCancel, directory, navig
     </header>
 
     {browsing && listing && <nav data-directory-crumbs aria-label={t('directoryLocation')}>
-      {directoryCrumbs(listing, home.current, t('directoryHome')).map((crumb, index) => (
+      {listing.crumbs.slice(-3).map((crumb, index) => (
         <Fragment key={crumb.path}>
           {index > 0 && <MobileIcon name="right" size={14}/>}
           {crumb.path === listing.path
-            ? <span aria-current="location" title={crumb.path}>{crumb.label}</span>
-            : <button type="button" title={crumb.path} disabled={busy} onClick={() => { setDraft(null); void browse(crumb.path) }}>{crumb.label}</button>}
+            ? <span aria-current="location" title={crumb.path}>{crumb.path === listing.home ? t('directoryHome') : crumb.name}</span>
+            : <button type="button" title={crumb.path} disabled={busy} onClick={() => { setDraft(null); void browse(crumb.path) }}>{crumb.path === listing.home ? t('directoryHome') : crumb.name}</button>}
         </Fragment>
       ))}
     </nav>}

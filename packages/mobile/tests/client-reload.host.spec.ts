@@ -20,7 +20,7 @@ afterEach(async () => {
 }, 60_000)
 
 describe.skipIf(harness === undefined)('mobile real-composition acceptance', () => {
-  it('uses the official handshake and browser-session authentication without a legacy login route', async () => {
+  it('uses official browser authentication with no mobile endpoints', async () => {
     const { launchWebScaffold } = await import(pathToFileURL(join(harness!, 'apps/web/tests/scaffold.ts')).href) as {
       launchWebScaffold(options: object): Promise<{ authenticatedUrl: string; baseUrl: string; ctx: import('@deepseek-ai/cordis').Context; close(): Promise<void> }>
     }
@@ -29,25 +29,52 @@ describe.skipIf(harness === undefined)('mobile real-composition acceptance', () 
       scaffold = await launchWebScaffold({ remoteAuthority: 'dsh.localhost', profile: { packages: [{ dir: process.cwd(), enabled: true }] } })
       resources.scaffold = scaffold
       const carrier = scaffold.ctx.connection.createSharedFetchHandler('/api')
-      const retired = await carrier.fetch(new Request(`${scaffold.baseUrl}/api/mobile/connect`), scaffold.ctx.connection.browserPeer)
-      expect(retired.status).toBe(404)
-      const direct = await carrier.fetch(new Request(`${scaffold.baseUrl}/api/mobile/handshake`), scaffold.ctx.connection.browserPeer)
-      expect(direct.status).toBe(200)
-      expect(await direct.json()).toMatchObject({
-        bridgeVersion: 1, devicePairing: true, authentication: 'official-browser-session',
-        capabilities: expect.arrayContaining(['official-device-hub']),
-      })
       const exchanged = await fetch(scaffold.authenticatedUrl, { redirect: 'manual' })
       expect(exchanged.status).toBe(303)
       const cookie = exchanged.headers.getSetCookie()[0]?.split(';', 1)[0]
       expect(cookie).toBeDefined()
-      const response = await fetch(`${scaffold.baseUrl}/api/mobile/handshake`, { headers: { cookie: cookie! } })
-      expect(response.status).toBe(200)
-      expect(await response.json()).toMatchObject({ devicePairing: true, authentication: 'official-browser-session' })
+      for (const path of ['connect', 'handshake', 'directories', 'tunnel']) {
+        const response = await carrier.fetch(new Request(`${scaffold.baseUrl}/api/mobile/${path}`), scaffold.ctx.connection.browserPeer)
+        expect(response.status).toBe(404)
+      }
+      expect((await fetch(scaffold.baseUrl, { headers: { cookie: cookie! } })).status).toBe(200)
     } finally {
       await scaffold?.close()
       resources.scaffold = undefined
     }
+  }, 120_000)
+  it('redeems a host-issued invitation on a touch device with mobile installed', async () => {
+    const tests = join(harness!, 'apps/web/tests')
+    const { launchWebScaffold } = await import(pathToFileURL(join(tests, 'scaffold.ts')).href)
+    const { openSettings } = await import(pathToFileURL(join(tests, 'support.ts')).href)
+    const { chromium } = createRequire(pathToFileURL(join(tests, 'scaffold.ts')))('playwright') as typeof import('playwright')
+    const scaffold = await launchWebScaffold({
+      remoteAuthority: 'qr-login.test',
+      extraOverlayPath: join(tests, 'remote-connection-reachable.overlay.yml'),
+      profile: { packages: [{ dir: process.cwd(), enabled: true }] },
+    })
+    resources.scaffold = scaffold
+    const browser = await chromium.launch({ proxy: { server: 'http://127.0.0.1:9', bypass: '*' }, args: ['--host-resolver-rules=MAP qr-login.test 127.0.0.1'] })
+    resources.browser = browser
+    const owner = await browser.newPage({ locale: 'zh-CN' })
+    await owner.goto(scaffold.authenticatedUrl)
+    owner.setDefaultTimeout(10000)
+    await openSettings(owner, 'zh')
+    await owner.getByRole('dialog', { name: '设置', exact: true }).getByRole('button', { name: '远程连接', exact: true }).click()
+    const generated = owner.waitForResponse(response => new URL(response.url()).pathname === '/api/remoteConnection/create')
+    await owner.getByRole('button', { name: '生成二维码', exact: true }).click()
+    const ticket = (await (await generated).json()).result.value
+    await owner.getByRole('img', { name: '一次性登录二维码' }).waitFor()
+    expect(await owner.getByText('远程隧道', { exact: true }).count()).toBe(0)
+    const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true })
+    await phone.goto(ticket.url)
+    await phone.locator('html[data-dsh-mobile] [data-mobile-toolbar]').waitFor({ state: 'attached' })
+    expect(new URL(phone.url()).hash).toBe('')
+    expect(new URL(phone.url()).searchParams.has('login')).toBe(false)
+    const replay = await browser.newPage()
+    await replay.goto(ticket.url)
+    await replay.locator('#qr-notice').waitFor()
+    expect(await replay.locator('html[data-dsh-mobile]').count()).toBe(0)
   }, 120_000)
   it.skipIf(!currentRoomRuntime)('replaces Room through the official watcher without duplicate or orphaned styles', async () => {
     const packageRoot = process.cwd()

@@ -30,6 +30,7 @@ describe.skipIf(harness === undefined)('the reusable Workspace picker on a mobil
       connectFreshWorkspace(page: import('playwright').Page, root: string): Promise<void>
     }
     const scaffold = await launchWebScaffold({
+      remoteAuthority: 'dsh.localhost',
       profile: { packages: [
         { dir: packageRoot, enabled: true },
         { dir: join(harness!, 'packages/experimental/deepseek-chat-import'), enabled: true },
@@ -93,7 +94,8 @@ describe.skipIf(harness === undefined)('the reusable Workspace picker on a mobil
     const { connectFreshWorkspace } = await import(pathToFileURL(join(harness!, 'apps/web/tests/support.ts')).href) as {
       connectFreshWorkspace(page: import('playwright').Page, root: string): Promise<void>
     }
-    const scaffold = await launchWebScaffold({ profile: { packages: [{ dir: packageRoot, enabled: true }] } })
+    const scaffold = await launchWebScaffold({
+      remoteAuthority: 'dsh.localhost', profile: { packages: [{ dir: packageRoot, enabled: true }] } })
     resources.scaffold = scaffold
     const browser = await chromium.launch()
     resources.browser = browser

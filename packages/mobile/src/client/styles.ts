@@ -112,9 +112,9 @@ html[data-dsh-mobile] [data-mobile-toolbar] { border-bottom:0; padding:0 12px; }
 [data-mobile-connection-status] { position:absolute; top:var(--mobile-bar); left:12px; right:12px; display:flex; align-items:center; justify-content:space-between; gap:12px; border-radius:12px; padding:0 12px; font-size:12px; background:var(--dsw-alias-bg-module-platform,#f2f3f6); pointer-events:auto; z-index:1; }
 [data-mobile-connection-status] button { border:0; background:none; color:var(--mobile-accent,#4d6bfe); min-height:40px; }
 [data-mobile-connection-status] small { color:var(--dsw-alias-label-secondary); line-height:1.5; }
-html[data-dsh-mobile]:has([data-mobile-connection-status]:not([data-mobile-origin-changed])) { --mobile-bar:96px; }
-html[data-dsh-mobile]:has([data-mobile-connection-status]:not([data-mobile-origin-changed])) [data-mobile-toolbar] { height:56px; }
-html[data-dsh-mobile]:has([data-mobile-connection-status]:not([data-mobile-origin-changed])) [data-mobile-connection-status]:not([data-mobile-origin-changed]) { top:56px; }
+html[data-dsh-mobile]:has([data-mobile-connection-status]) { --mobile-bar:96px; }
+html[data-dsh-mobile]:has([data-mobile-connection-status]) [data-mobile-toolbar] { height:56px; }
+html[data-dsh-mobile]:has([data-mobile-connection-status]) [data-mobile-connection-status] { top:56px; }
 [data-mobile-dialog] [data-mobile-option] { width:100%; display:block; text-align:left; border-radius:0; border-bottom:1px solid var(--dsw-alias-border-l3,#e8e9ee); padding:14px 0; }
 /* Preserve the official composer, controls, confirmations and message actions. */
 html[data-dsh-mobile] [data-composer-card] { border-radius:20px; box-shadow:none; background:var(--dsw-alias-bg-module-platform,#f2f3f6); }
@@ -156,9 +156,9 @@ html[data-mobile-native-insets] [data-mobile-frame] { padding-bottom:0; }
 html[data-mobile-native-insets] [data-mobile-search-dock] { padding-bottom:8px; }
 html[data-dsh-mobile] [data-mobile-toolbar] { height:64px; padding:8px 16px; }
 html[data-dsh-mobile] { --mobile-bar:64px; }
-html[data-dsh-mobile]:has([data-mobile-connection-status]:not([data-mobile-origin-changed])) { --mobile-bar:104px; }
-html[data-dsh-mobile]:has([data-mobile-connection-status]:not([data-mobile-origin-changed])) [data-mobile-toolbar] { height:64px; }
-html[data-dsh-mobile]:has([data-mobile-connection-status]:not([data-mobile-origin-changed])) [data-mobile-connection-status]:not([data-mobile-origin-changed]) { top:64px; }
+html[data-dsh-mobile]:has([data-mobile-connection-status]) { --mobile-bar:104px; }
+html[data-dsh-mobile]:has([data-mobile-connection-status]) [data-mobile-toolbar] { height:64px; }
+html[data-dsh-mobile]:has([data-mobile-connection-status]) [data-mobile-connection-status] { top:64px; }
 [data-mobile-toolbar] button { display:grid; place-items:center; width:44px; height:44px; padding:0; border-radius:50%; corner-shape:round; background:var(--mobile-face); box-shadow:var(--mobile-shadow); color:var(--dsw-alias-label-primary,#202226); }
 [data-mobile-nav-title] strong { font-weight:500; letter-spacing:0; }
 [data-mobile-library] h1 { font-size:26px; font-weight:500; letter-spacing:-.7px; }
@@ -359,7 +359,7 @@ html[data-dsh-mobile] [data-mobile-frame] { --mobile-pane-width:min(84vw,380px);
 [data-mobile-library-pane][hidden] { display:none; }
 html[data-dsh-mobile] [data-mobile-frame][data-sidebar-collapsed]:has([data-mobile-library-pane]) > div:has(> [data-slot="sidebar"]) { display:none; }
 [data-mobile-library-pane] [data-mobile-library] { inset:var(--mobile-bar,64px) 0 0; }
-html[data-mobile-library-open] [data-mobile-connection-status]:not([data-mobile-origin-changed]) { right:calc(100% - var(--mobile-pane-width) + 12px); }
+html[data-mobile-library-open] [data-mobile-connection-status] { right:calc(100% - var(--mobile-pane-width) + 12px); }
 [data-mobile-library-toolbar] { height:64px; padding:8px 16px; display:flex; align-items:center; justify-content:space-between; box-sizing:border-box; }
 [data-mobile-library-toolbar] button { display:grid; place-items:center; width:44px; height:44px; padding:0; border-radius:50%; border:1px solid var(--mobile-edge); background:var(--mobile-glass); color:var(--dsw-alias-label-primary); box-shadow:var(--mobile-shadow); }
 [data-mobile-library-pane] [data-mobile-library-header] { padding:12px 16px; gap:8px; }
@@ -497,8 +497,8 @@ html[data-dsh-mobile] [data-mobile-toolbar] [data-mobile-header-actions] button 
    stretch the tabs. Tabs are flat labels; the active one carries an accent
    underline spanning its label and its close button. */
 html[data-dsh-mobile] { --mobile-panel-bar:52px; --mobile-panel-offset:52px; }
-html[data-dsh-mobile]:has([data-mobile-connection-status]:not([data-mobile-origin-changed])) { --mobile-panel-offset:92px; }
-html[data-dsh-mobile][data-mobile-panel-open] [data-mobile-connection-status]:not([data-mobile-origin-changed]) { top:var(--mobile-panel-bar); }
+html[data-dsh-mobile]:has([data-mobile-connection-status]) { --mobile-panel-offset:92px; }
+html[data-dsh-mobile][data-mobile-panel-open] [data-mobile-connection-status] { top:var(--mobile-panel-bar); }
 [data-mobile-panel-navigation] { position:absolute; inset:0 0 auto; height:var(--mobile-panel-bar,52px); display:flex; align-items:center; gap:4px; padding:0 6px; box-sizing:border-box; background:var(--dsw-alias-bg-layer-1,var(--mobile-soft)); color:var(--dsw-alias-label-primary); box-shadow:inset 0 -1px var(--dsw-alias-border-l2); pointer-events:auto; }
 [data-mobile-panel-navigation] button { display:grid; place-items:center; flex:none; width:40px; height:44px; padding:0; border:0; border-radius:10px; background:transparent; color:inherit; cursor:pointer; }
 [data-mobile-panel-navigation] > button { color:var(--dsw-alias-label-secondary); }
@@ -540,18 +540,6 @@ html[data-dsh-mobile][data-mobile-panel-open] [data-mobile-frame] > [data-rightb
 }
 /* Keep the host affordance as fallback whenever the mobile entry is unavailable. */
 html[data-dsh-mobile]:has([data-mobile-toolbar] [data-mobile-panel-entry]) [data-sidebar-right-expand] { display:none; }
-/* A stale public entry replaces the generic guard retry with one global action. */
-html[data-dsh-mobile] [data-mobile-connection-status][data-mobile-origin-changed] {
-  position:fixed; top:calc(env(safe-area-inset-top,0px) + 12px); left:12px; right:12px;
-  display:grid; justify-content:stretch; gap:4px; max-width:520px; margin:0 auto; padding:12px 16px 6px;
-  border:1px solid var(--mobile-edge); border-radius:16px; background:var(--mobile-face);
-  box-shadow:var(--mobile-shadow); font-size:var(--mobile-text,17px); line-height:1.5; z-index:2147483647;
-}
-[data-mobile-origin-changed] > span { font-weight:600; }
-[data-mobile-origin-changed] > small { font-size:15px; }
-[data-mobile-origin-changed] > button { justify-self:start; min-height:44px; padding:0; font:inherit; font-size:16px; }
-html[data-dsh-mobile]:has([data-mobile-origin-changed]) #ankh-guard-browser-handoff[data-kind=disconnected] { display:none !important; }
-
 /* Only the session's own context: bindings, worktree, and the direct request inspector. */
 html[data-dsh-mobile] [data-mobile-session-context] { display:flex; align-items:center; gap:8px; box-sizing:border-box; min-height:48px; padding:4px 16px 10px; }
 html[data-dsh-mobile] [data-mobile-session-context] > div,

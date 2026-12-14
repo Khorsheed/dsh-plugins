@@ -33,3 +33,7 @@ No baseline-wide merge, production deployment, npm publication, or push is impli
 ## Testing
 
 A clean Mobile build passes. All 211 Mobile tests pass, with three pre-existing conditional skips. Real host composition returns official `devicePairing: true`, `official-device-hub`, and `authentication: 'official-browser-session'`, while `/api/mobile/connect` returns 404. The tunnel's same-origin guard and reachability suites remain green. The lockfile removes only `qrcode-generator`.
+
+## Related
+
+[Browser-only Mobile](../simplification/2026-12-14-mobile-browser-only.md) retires the remaining tunnel and HTTP endpoints.

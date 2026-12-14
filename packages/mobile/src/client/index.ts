@@ -2,16 +2,14 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
-import type { SettingsSectionOwnerProps } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
-import { TunnelConnectionSection } from './TunnelConnectionSection.tsx'
 import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client'
 import { BRIDGE_VERSION, MOBILE_VERSION } from '../protocol.ts'
 import { MobilePresentation } from './presentation.ts'
 import { MobilePresetNames } from './presetNames.ts'
 import { DirectoryFlow, MobileDirectoryOverlay } from './DirectoryFlow.tsx'
 import { injectMobileDirectoryFlow, type MobileDirectoryFlowSlot } from './directory-slots.ts'
-import { MobileDirectory, installMobileDirectoryPicker } from './directory.ts'
+import { MobileDirectory, canBrowseDirectories, installMobileDirectoryPicker } from './directory.ts'
 import { MobileNavigation, mainSessionId } from './navigation.ts'
 import { MobileWelcome } from './MobileSeats.tsx'
 import { MobileSubmissionFocus } from './SubmissionFocus.tsx'
@@ -27,7 +25,6 @@ import { MessageMenu } from './messageMenu.ts'
 import { installSheetGestures } from './sheetGestures.ts'
 import { installForegroundRecovery } from './foreground.ts'
 import { createMobileSessionRecovery } from './sessionRecovery.ts'
-import { installOriginRecovery, MobileOriginRecovery } from './originRecovery.ts'
 import { NS, en, zh } from './locales.ts'
 import { MOBILE_STARTUP_MARK, markMobileStartup } from './performance.ts'
 
@@ -35,16 +32,6 @@ declare global {
   interface Window {
     __DSH_MOBILE_SHELL__?: { bridgeVersion: number; capabilities?: readonly string[] }
     webkit?: { messageHandlers?: { dshMobile?: { postMessage(value: unknown): void } } }
-  }
-}
-
-declare module '@deepseek-ai/dsh-client-ui-slots/client' {
-  interface SlotMap {
-    'settings.remoteConnection.extensions': {
-      kind: 'list'
-      scope: 'root'
-      owner: SettingsSectionOwnerProps
-    }
   }
 }
 
@@ -60,9 +47,6 @@ export const MOBILE_DIRECTORY_FLOW_SLOTS = [
 export function apply(ctx: Context): void {
   markMobileStartup(MOBILE_STARTUP_MARK.applyStart)
   ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'mobile: dictionaries')
-  ctx.slots.inject('settings.remoteConnection.extensions', () => ctx.slots.register({
-    name: 'settings.remoteConnection.extensions', id: 'mobile-tunnel', order: 10, locale: NS,
-  }, TunnelConnectionSection))
   const connection = ctx.get('connection') as ConnectionHandle
   const rooms = new MobileRooms(() => ctx.get('remote.room' as never) as unknown as RoomRemoteFace | undefined)
   ctx.effect(() => () => rooms.dispose(), 'mobile: room presentation')
@@ -79,7 +63,6 @@ export function apply(ctx: Context): void {
     panels.set(scoped.get('sidebarRight' as never))
     scoped.effect(() => () => panels.set(undefined), 'mobile: sidebar capability')
   })
-  const directory = new MobileDirectory()
   const presentation = new MobilePresentation(window, window.__DSH_MOBILE_SHELL__?.bridgeVersion === BRIDGE_VERSION)
   ctx.effect(() => presentation.whileActive(() => {
     panels.setActive(true)
@@ -102,8 +85,20 @@ export function apply(ctx: Context): void {
   }, 'mobile: preset display names')
   ctx.inject(['sessions', 'workspaces', 'uiWorkspace'], scoped => {
     navigation.set({ sessions: scoped.sessions, workspaces: scoped.workspaces, workspace: scoped.uiWorkspace })
-    scoped.effect(() => installMobileDirectoryPicker(scoped.uiWorkspace, directory, () => presentation.getSnapshot().active), 'mobile: path picker')
     scoped.effect(() => () => { navigation.set(undefined) }, 'mobile: optional navigation')
+    const workspace = scoped.uiWorkspace
+    if (!canBrowseDirectories(window, workspace)) return
+    const directory = new MobileDirectory((path, signal) => workspace.listDirectory(path, signal))
+    scoped.effect(() => installMobileDirectoryPicker(workspace, directory, () => presentation.getSnapshot().active), 'mobile: path picker')
+    scoped.effect(() => { const off = presentation.subscribe(() => { if (!presentation.getSnapshot().active) directory.finish(null) }); return () => { off(); directory.finish(null) } }, 'mobile: pending directory')
+    scoped.slots.inject('shell.overlay', () => scoped.slots.register({ name: 'shell.overlay', id: 'mobile-directory', locale: NS, inject: () => ({ directory, navigation }) }, MobileDirectoryOverlay))
+    // Shadow only these public flow slots while this client is in mobile mode.
+    for (const name of MOBILE_DIRECTORY_FLOW_SLOTS) {
+      scoped.effect(() => injectMobileDirectoryFlow(scoped, name, declared =>
+        presentation.whileActive(() => scoped.slots.register({
+          name: declared, priority: -100, locale: NS, inject: () => ({ directory, navigation }),
+        }, DirectoryFlow))), `mobile: directory flow ${name}`)
+    }
   })
 
   const sessionsForRecovery = () => {
@@ -121,18 +116,14 @@ export function apply(ctx: Context): void {
     const offNavigation = navigation.subscribe(requestSessionRecovery)
     return () => { offGeneration(); offNavigation() }
   }), 'mobile: session recovery')
-  ctx.effect(() => { const off = presentation.subscribe(() => { if (!presentation.getSnapshot().active) directory.finish(null) }); return () => { off(); directory.finish(null) } }, 'mobile: pending directory')
-  ctx.slots.inject('shell.overlay', () => ctx.slots.register({ name: 'shell.overlay', id: 'mobile-directory', locale: NS, inject: () => ({ directory, navigation }) }, MobileDirectoryOverlay))
   ctx.effect(() => installSheetGestures(document), 'mobile: sheet dismissal')
   ctx.effect(() => () => { presentation.dispose() }, 'mobile: presentation')
-  const originRecovery = new MobileOriginRecovery()
-  ctx.effect(() => presentation.whileActive(() => installOriginRecovery(window, originRecovery)), 'mobile: origin recovery')
   ctx.effect(() => presentation.whileActive(() => installForegroundRecovery(
     window, () => connection.reconnect(), () => connection.state.getSnapshot(), requestSessionRecovery,
   )), 'mobile: foreground reconnect')
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay', id: 'mobile-navigation', locale: NS,
-    inject: (): MobileChromeInjected => ({ presentation, presetNames, connection, navigation, rooms, panels, originRecovery, toggleSidebar: () => { ctx.layout.toggleSidebar() } }),
+    inject: (): MobileChromeInjected => ({ presentation, presetNames, connection, navigation, rooms, panels, toggleSidebar: () => { ctx.layout.toggleSidebar() } }),
   }, MobileChrome))
   for (const name of ['conversation.input.dock', 'conversation.session.header.actions'] as const) {
     ctx.slots.inject(name, () => ctx.slots.register({ name, id: 'mobile-send-focus' }, MobileSubmissionFocus))
@@ -178,13 +169,6 @@ export function apply(ctx: Context): void {
         return actx !== undefined && typeof service?.sessionOf === 'function' && openMobileCommands(service.sessionOf(actx), draft, span)
       },
     }) }, MobileTools)))
-  // Shadow only these public flow slots while this client is in mobile mode.
-  for (const name of MOBILE_DIRECTORY_FLOW_SLOTS) {
-    ctx.effect(() => injectMobileDirectoryFlow(ctx, name, declared =>
-      presentation.whileActive(() => ctx.slots.register({
-        name: declared, priority: -100, locale: NS, inject: () => ({ directory, navigation }),
-      }, DirectoryFlow))), `mobile: directory flow ${name}`)
-  }
   const post = (type: 'ready' | 'unloaded') => {
     if (window.__DSH_MOBILE_SHELL__?.bridgeVersion !== BRIDGE_VERSION) return
     window.webkit?.messageHandlers?.dshMobile?.postMessage({ type, bridgeVersion: BRIDGE_VERSION, mobileVersion: MOBILE_VERSION, layout: presentation.getSnapshot(), navigation: !!navigation.getSnapshot(), anchors: { root: document.querySelectorAll('[data-slot="root"]').length, overlay: document.querySelectorAll('[data-shell-overlay]').length, main: document.querySelectorAll('[data-slot="main"]').length, sidebar: document.querySelectorAll('[data-slot="sidebar"]').length } })

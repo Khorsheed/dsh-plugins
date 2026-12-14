@@ -41,3 +41,7 @@ The same change raises the mobile host floor to 0.2.0-rc.2 and deletes the 0.1.x
 - Once `configEditor` persists a literal `trustedHosts` list in `profiles/web/cordis.patch.yml`, it stays: `deploy:3080` does not rewrite that file, and the supervisor keeps every entry it does not manage. A domain removed from the launch `--trusted-host` flags therefore lingers in the literal until it is deleted from the profile patch by hand (done for 3080's stale static domain on 2026-10-24, together with `deploy:3080 --clear-mobile-origin`).
 - The mobile package no longer installs on 0.1.x hosts; 0.1.x stays on mobile 0.1.4.
 - Tests drive the supervisor through a fake `SidecarControl` with real state files (adoption, port change, rotation, sidecar death, wake, unbounded retry keeping the tunnel, observed-state disappearance, short-backoff recovery, edge failure, disable), and four real-process tests run the sidecar against a fake cloudflared script for SIGTERM, lease expiry, sanitized child-exit diagnostics and replacement-state ownership. The 2026-11-07 production deployment confirmed immediate `tunnel-exited` reporting and repeated automatic retries with the new backoff. Cloudflare registration continued timing out, including a direct launch of the production sidecar, so no `ready` or public-reachability claim is recorded; external Quick Tunnel availability remains a separate limitation.
+
+## Related
+
+[Browser-only Mobile](../simplification/2026-12-14-mobile-browser-only.md) retires the remaining tunnel and HTTP endpoints.

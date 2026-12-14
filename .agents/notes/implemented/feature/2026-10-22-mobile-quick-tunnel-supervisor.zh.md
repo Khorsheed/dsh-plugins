@@ -41,3 +41,7 @@ mobile 插件现在可选地接管 Quick Tunnel 全生命周期，并**通过官
 - `configEditor.edit` 会把字面量 `trustedHosts` 持久化进 `profiles/web/cordis.patch.yml`，在下一次 deploy 或启动重绑前掩盖 bundle 表达式。使用 deploy 管理 profile 的部署（3080）必须知道运行时会写这个文件——已写入 [docs/ops.md](../../../docs/ops.md)；卸载后残留的死域名授权是无害的（域名不可猜且已死），下次绑定时剔除。
 - iOS 壳保持可选增强；无 App Store 的社区路径是"相机扫码 → 浏览器使用 → 添加到主屏幕"。0.2.x 宿主上的真实 WebKit 恢复验收仍是待办手工项。
 - 测试覆盖信任列表轮换（剔除/保留/去重）、enable→ready、崩溃与探测失败恢复、冷却节流、error 停驻、停用剔除、持久化驱动的自动启动、换址时间在接管与轮换中的持久化及旧状态补齐、启动窗口内服务迟到的激活、端点守卫与设置页各状态和时间显示。生产切换前还在一个临时 web profile 实例上用真实 cloudflared 跑通了全链：启用 → 边缘 401 → 登录链接签发 → 杀隧道后自动轮换（约 13 秒新域名就绪，宿主未重启）→ 停用剔除（授权移除，边缘 530）。
+
+## Related
+
+[纯客户端 Mobile](../simplification/2026-12-14-mobile-browser-only.zh.md) 退役了剩余的隧道和 HTTP 接口。

@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-10-24-mobile-tunnel-detached-sidecar.md
-.agents/notes/implemented/architecture/2026-10-24-mobile-tunnel-detached-sidecar.md: 5eaad4026d0fb990a4f1c13bafd4beaa9f55d554
-.agents/notes/implemented/architecture/2026-10-24-mobile-tunnel-detached-sidecar.zh.md: 28b19b776147dfc34594866e9f16cef6dabcd7d3
+.agents/notes/implemented/architecture/2026-10-24-mobile-tunnel-detached-sidecar.md: e6b3e0443ac4d42ac10ad5fcbc3d51ef507c29af
+.agents/notes/implemented/architecture/2026-10-24-mobile-tunnel-detached-sidecar.zh.md: ee115f8d2a7e737e2c3fa91ed7ce68d1d56bb94b

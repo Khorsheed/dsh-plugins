@@ -41,3 +41,7 @@ Why this no longer violates the 2026-09-28 removal: the removed manager's failur
 - `configEditor.edit` persists a literal `trustedHosts` into `profiles/web/cordis.patch.yml`, masking the bundle expression until the next deploy or boot re-bind. Operators of deploy-managed profiles (3080) must know the runtime writes this file — documented in [docs/ops.md](../../../docs/ops.md) — and a dead grant left after uninstall is inert (the domain is unguessable and gone) and pruned on the next bind.
 - The iOS shell stays an optional enhancement; the App-Store-less community story is "scan with the phone camera, use the browser, add to home screen". Real-WebKit resume acceptance on 0.2.x hosts remains an open manual item.
 - Tests cover the trust-list rotation (prune/keep/dedupe), enable→ready, crash and probe-failure recovery, cooldown throttling, error parking, disable pruning, persistence-driven auto-start, origin timestamp persistence across adoption and rotation plus legacy backfill, late service activation through the boot window, endpoint guards, and the settings UI states and timestamp. Before the production cutover the full flow was also exercised live against a scratch web-profile instance with a real cloudflared binary: enable → edge 401 → login-URL mint → killed-tunnel auto-rotation (new domain live in ~13 s, no host restart) → disable pruning (grant removed, edge 530).
+
+## Related
+
+[Browser-only Mobile](../simplification/2026-12-14-mobile-browser-only.md) retires the remaining tunnel and HTTP endpoints.

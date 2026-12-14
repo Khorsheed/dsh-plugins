@@ -33,3 +33,7 @@ Mobile 只有一个连接入口：官方远程连接，社区隧道控制附着�
 ## Testing
 
 Mobile 干净构建通过，全部 211 项测试通过，另有 3 个既有条件跳过。真实宿主组合返回官方 `devicePairing: true`、`official-device-hub` 和 `authentication: 'official-browser-session'`，旧 `/api/mobile/connect` 返回 404。隧道同源校验与可达性测试保持通过。锁文件只移除 `qrcode-generator`。
+
+## Related
+
+[纯客户端 Mobile](../simplification/2026-12-14-mobile-browser-only.zh.md) 退役了剩余的隧道和 HTTP 接口。

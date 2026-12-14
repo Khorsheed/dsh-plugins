@@ -41,3 +41,7 @@ cloudflared 现在由一个 detached、零依赖的守护进程 `lib/tunnel-side
 - `configEditor` 一旦把字面量 `trustedHosts` 列表写进 `profiles/web/cordis.patch.yml`，它就一直留着：`deploy:3080` 不改写这个文件，supervisor 也保留所有不归它管理的条目。所以从启动参数 `--trusted-host` 里删掉的域名，会一直留在这份字面量里，直到手动从 profile patch 中删除（2026-10-24 已配合 `deploy:3080 --clear-mobile-origin` 为 3080 清掉过期的静态域名）。
 - mobile 不再能装在 0.1.x 宿主上；0.1.x 停留在 mobile 0.1.4。
 - 测试经伪造的 `SidecarControl` 和真实状态文件驱动 supervisor（接管、端口变化、轮换、守护进程死亡、唤醒、无限重试且保留隧道、已观察状态消失、短退避恢复、边缘失败、停用），另有四条真实进程测试用伪造的 cloudflared 脚本跑守护进程，覆盖 SIGTERM、lease 过期、脱敏的子进程退出诊断和替换记录归属。2026-11-07 的生产部署确认了即时 `tunnel-exited` 报告和按新退避策略持续自动重试。Cloudflare 注册持续超时，包括直接启动生产 sidecar 的验证，因此不记录 `ready` 或公网可达结论；Quick Tunnel 的外部可用性仍是独立限制。
+
+## Related
+
+[纯客户端 Mobile](../simplification/2026-12-14-mobile-browser-only.zh.md) 退役了剩余的隧道和 HTTP 接口。

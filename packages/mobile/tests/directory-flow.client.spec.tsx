@@ -3,10 +3,10 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { DirectoryFlow } from '../src/client/DirectoryFlow.tsx'
 import { MOBILE_DIRECTORY_FLOW_SLOTS } from '../src/client/index.ts'
-import { MobileDirectory, installMobileDirectoryPicker } from '../src/client/directory.ts'
+import { MobileDirectory, canBrowseDirectories, installMobileDirectoryPicker } from '../src/client/directory.ts'
 import { MobileNavigation, type NavigationCapabilities } from '../src/client/navigation.ts'
 import { en } from '../src/client/locales.ts'
-import type { MobileDirectoryListing } from '../src/protocol.ts'
+import type { MobileDirectoryListing } from '../src/client/directory.ts'
 
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () { this.open = true }
@@ -14,7 +14,8 @@ beforeAll(() => {
 })
 afterEach(cleanup)
 const t = (key: keyof typeof en) => en[key]
-const level = (path = '/home/user'): MobileDirectoryListing => ({ path, parent: path.slice(0, path.lastIndexOf('/')) || '/', entries: [{ name: 'project', path: '/home/user/project', hidden: false }, { name: '.hidden', path: '/home/user/.hidden', hidden: true }], truncated: false })
+const level = (path = '/home/user'): MobileDirectoryListing => ({ path, home: '/home/user',
+  crumbs: path.split('/').map((name, i, parts) => ({ name: name || '/', path: parts.slice(0, i + 1).join('/') || '/', hidden: false })), entries: [{ name: 'project', path: '/home/user/project', hidden: false }, { name: '.hidden', path: '/home/user/.hidden', hidden: true }], truncated: false })
 const more = () => fireEvent.click(screen.getByRole('button', { name: en.directoryOptions }))
 const enterPath = () => {
   more()
@@ -22,9 +23,10 @@ const enterPath = () => {
   return screen.getByRole('textbox', { name: en.hostPath })
 }
 function setup() {
-  const directory = new MobileDirectory(), navigation = new MobileNavigation()
+  const navigation = new MobileNavigation()
   const picked = vi.fn(), cancel = vi.fn()
-  const list = vi.spyOn(directory, 'list').mockImplementation(async path => level(path))
+  const list = vi.fn(async (path: string | undefined, _signal: AbortSignal) => level(path))
+  const directory = new MobileDirectory(list)
   return { directory, navigation, list, picked, cancel, props: { open: true, busy: false, preferSaved: true, onPicked: picked, onCancel: cancel, onError: vi.fn(), directory, navigation, t } }
 }
 describe('remote workspace directory flow', () => {
@@ -85,7 +87,7 @@ describe('remote workspace directory flow', () => {
     await act(async () => { requests[1]!.resolve(level('/home/user/new')); requests[0]!.resolve(level('/old')) })
     expect(screen.getByText('new', { selector: '[aria-current]' }).getAttribute('title')).toBe('/home/user/new')
     expect(screen.queryByRole('textbox')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'user' }))
+    fireEvent.click(screen.getByRole('button', { name: en.directoryHome }))
     expect(list).toHaveBeenLastCalledWith('/home/user', expect.any(AbortSignal))
     view.rerender(<DirectoryFlow {...props} open={false}/>); expect(requests[2]!.signal.aborted).toBe(true)
   })
@@ -106,7 +108,7 @@ it('keeps Windows network shares intact when navigating breadcrumbs', async () =
   const { props, list } = setup()
   const share = '\\\\files\\work\\'
   const project = share + 'Project'
-  list.mockResolvedValueOnce({ ...level(project), parent: share })
+  list.mockResolvedValueOnce({ ...level(project), crumbs: [{ path: share, name: share, hidden: false }, { path: project, name: 'project', hidden: false }] })
   render(<DirectoryFlow {...props} preferSaved={false}/>)
   const parent = await screen.findByRole('button', { name: share })
   fireEvent.click(parent)
@@ -116,7 +118,7 @@ it('keeps Windows network shares intact when navigating breadcrumbs', async () =
 it('routes all mobile picks to one pending choice and restores desktop ownership on unload', async () => {
   const native = vi.fn(async () => '/desktop')
   const owner = Object.create({ pickDirectory: native }) as { pickDirectory(): Promise<string | null> }
-  const directory = new MobileDirectory(); let active = true
+  const directory = new MobileDirectory(vi.fn()); let active = true
   const restore = installMobileDirectoryPicker(owner, directory, () => active)
   const first = owner.pickDirectory(); expect(owner.pickDirectory()).toBe(first); expect(native).not.toHaveBeenCalled()
   directory.finish('/selected'); await expect(first).resolves.toBe('/selected')
@@ -142,4 +144,12 @@ it('covers the reusable Workspace picker as well as both original directory flow
     'sidebar.workspaces.directoryFlow',
     'workspace.picker.directoryFlow',
   ])
+})
+
+it('only takes over a host-advertised, usable browse backend', () => {
+  const workspace = { listDirectory: vi.fn() }
+  const page = (kind: string) => ({ __DSH_DIRECTORY_PICKER_BACKEND__: { kind } })
+  expect(canBrowseDirectories(page('browse'), workspace)).toBe(true)
+  for (const value of [page('native'), page('unknown'), {}]) expect(canBrowseDirectories(value, workspace)).toBe(false)
+  expect(canBrowseDirectories(page('browse'), {} as typeof workspace)).toBe(false)
 })

@@ -1,7 +1,17 @@
-import { DIRECTORY_PATH, type MobileDirectoryListing } from '../protocol.ts'
+import type { UiWorkspace } from '@deepseek-ai/dsh-client-ui-workspace/client'
+
+export type MobileDirectoryListing = Awaited<ReturnType<UiWorkspace['listDirectory']>>
+
+/** Follow the adaptive picker advertisement. Leave unknown and native hosts untouched. */
+export function canBrowseDirectories(page: object, workspace: Pick<UiWorkspace, 'listDirectory'>): boolean {
+  const backend = (page as { __DSH_DIRECTORY_PICKER_BACKEND__?: { kind?: unknown } }).__DSH_DIRECTORY_PICKER_BACKEND__
+  return backend?.kind === 'browse' && typeof workspace.listDirectory === 'function'
+}
 
 /** One pending path choice shared by every mobile caller of the Host picker. */
 export class MobileDirectory {
+  constructor(readonly list: (path: string | undefined, signal: AbortSignal) => Promise<MobileDirectoryListing>) {}
+
   private pending: { promise: Promise<string | null>; resolve: (path: string | null) => void } | undefined
   private listeners = new Set<() => void>()
   readonly getSnapshot = () => !!this.pending
@@ -19,11 +29,6 @@ export class MobileDirectory {
     const pending = this.pending; this.pending = undefined
     pending?.resolve(path)
     for (const listener of this.listeners) listener()
-  }
-  readonly list = async (path: string | undefined, signal: AbortSignal): Promise<MobileDirectoryListing> => {
-    const response = await fetch(`${DIRECTORY_PATH}${path === undefined ? '' : `?path=${encodeURIComponent(path)}`}`, { signal, credentials: 'same-origin', cache: 'no-store' })
-    if (!response.ok) throw new Error('directory-unavailable')
-    return response.json()
   }
 }
 
