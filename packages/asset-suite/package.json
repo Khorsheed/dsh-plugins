@@ -67,7 +67,7 @@
     ],
     "compat": {
       "minHost": "0.1.7-rc.1",
-      "verifiedHost": "0.3.0-alpha.1",
+      "verifiedHost": "0.3.0-rc.2",
       "notes": "The member set requires host 0.1.7-rc.1. Pure composition: the bundle mounts the asset-manager core row and the dsh-assets preset row. The preset grants asset tools, its prompt, and on-demand official web tools only to asset-management sessions."
     }
   }

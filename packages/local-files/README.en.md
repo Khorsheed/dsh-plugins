@@ -37,7 +37,7 @@ It also comes with 基础体验 (the basic suite, `@khorsheed/dsh-basic`). Once 
 
 ## Compatibility
 
-Requires DSH 0.1.5-rc.1 or later; verified on 0.3.0-alpha.1.
+Requires DSH 0.1.5-rc.1 or later; verified on 0.3.0-rc.2.
 
 ## For developers
 

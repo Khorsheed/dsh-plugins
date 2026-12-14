@@ -186,7 +186,7 @@
     "compat": {
       "minHost": "0.2.0-rc.1",
       "notes": "React 18 and React 19 are supported; the floor is 0.2.0-rc.1. 主面板是 page-type 右栏 tab（sidebar.right.pane.tab + sidebarRightTabs 注册表，local-files/canvas 先例）。turn 动作行图标走 conversation.chat.assistant-actions，会话头部另有入口——所有注册都走 ctx.slots.inject，缺席位即不挂表面，不炸 boot。JSON 展示组装层捕获；尚未实现 adapter 投影后的 wire body 采集，不显示占位入口。采集面（llm/stream、system-prompt/assemble、session/event）全程只读瀑布监听，不改写任何请求。On 0.2.2-rc.2, the optional sessionStats/tokenUsage projections supply native whole-log totals beside the existing per-request analysis; missing projections keep the original windowed view. On 0.2.2-rc.5, web/deepseek-search-llm-request supplies separate Messages request facts without response usage or fabricated costs; older hosts simply emit no such fact.",
-      "verifiedHost": "0.3.0-alpha.1"
+      "verifiedHost": "0.3.0-rc.2"
     }
   }
 }

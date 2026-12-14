@@ -35,7 +35,7 @@ Inline Cards come with the Basic Essentials suite. Once installed, tell the agen
 
 ## Compatibility
 
-Needs DSH 0.1.2-rc.1 or later; verified on 0.3.0-alpha.1. New hosts render through the official Markdown fence slot; older hosts keep the DOM fallback.
+Needs DSH 0.1.2-rc.1 or later; verified on 0.3.0-rc.2. New hosts render through the official Markdown fence slot; older hosts keep the DOM fallback.
 
 ## For developers
 

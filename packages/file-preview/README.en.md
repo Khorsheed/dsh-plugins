@@ -41,7 +41,7 @@ It also comes with 基础体验 (the basic suite, `@khorsheed/dsh-basic`). Once 
 
 ## Compatibility
 
-Requires DSH 0.2.3-alpha.4 or later; verified on 0.3.0-alpha.1. On 0.3.0-alpha.1, explicit line navigation opens the official text preview when the file is in the workspace and its selected renderer supports source lines. Other files keep this package's detail view and change history. The official preview has many body renderers, but its page does not also cover persistent products, shell writes, cold history and diffs, so this migration keeps the shared content pane.
+Requires DSH 0.2.3-alpha.4 or later; verified on 0.3.0-rc.2. On 0.3.0-alpha.1, explicit line navigation opens the official text preview when the file is in the workspace and its selected renderer supports source lines. Other files keep this package's detail view and change history. The official preview has many body renderers, but its page does not also cover persistent products, shell writes, cold history and diffs, so this migration keeps the shared content pane.
 
 ## For developers
 

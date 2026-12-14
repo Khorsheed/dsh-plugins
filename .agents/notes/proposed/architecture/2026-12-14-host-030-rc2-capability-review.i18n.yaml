@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record: the git blob hash of each side as of the
+# last confirmed-consistent state. Both languages carry equal authority; after
+# editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/proposed/architecture/2026-12-14-host-030-rc2-capability-review.md
+.agents/notes/proposed/architecture/2026-12-14-host-030-rc2-capability-review.md: 3f0bd5c5ae4bb012d2a81f3200fa403b033ffa02
+.agents/notes/proposed/architecture/2026-12-14-host-030-rc2-capability-review.zh.md: f22a0097dbc01683bb3182900cd67c6c7d62da0b

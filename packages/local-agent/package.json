@@ -70,7 +70,7 @@
     ],
     "compat": {
       "minHost": "0.2.3-alpha.4",
-      "verifiedHost": "0.3.0-alpha.1",
+      "verifiedHost": "0.3.0-rc.2",
       "notes": "Participant member calls declare session resources on 0.2.2-rc.3; parent access alone does not grant child access. End-to-end participant identity, queued revocation and CLI execution confinement remain unverified. Execution steering is registered only for live Codex, Claude Code and DSH rounds; Kimi and every one-shot exec round remain queued. On 0.3.0-alpha.1, the optional Session panel lists external member runs under Agent with navigation and stop controls. Room-created members stay in the full member inventory, and hosts with activity groups merge them with native subagents without duplication; older hosts keep the existing member surfaces without that section."
     }
   },

@@ -49,7 +49,7 @@
     },
     "compat": {
       "minHost": "0.1.2-rc.1",
-      "verifiedHost": "0.3.0-alpha.1",
+      "verifiedHost": "0.3.0-rc.2",
       "notes": "React 18 and React 19 are supported; the floor is 0.1.2-rc.1. The settings card mounts only on host 0.1.7-alpha.1+ (the Plugins page plugins.item seat, gated by configForms.whileServed on the served context-guard namespace); older lines render the composer button only."
     }
   },

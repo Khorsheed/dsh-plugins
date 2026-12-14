@@ -60,7 +60,7 @@
     "compat": {
       "minHost": "0.2.3-alpha.4",
       "notes": "React 19 and this member set require host 0.2.3-alpha.4. The thinkingEffort config item (default high, provision-time only) and the effectiveSettings eval snapshot are plugin-level — scoped-file provisioning and reads with no host-API dependency. Member tools require Kimi Code CLI 2.8.1 or later because earlier releases can freeze the first prompt's MCP baseline before discovery.",
-      "verifiedHost": "0.3.0-alpha.1"
+      "verifiedHost": "0.3.0-rc.2"
     }
   },
   "files": [

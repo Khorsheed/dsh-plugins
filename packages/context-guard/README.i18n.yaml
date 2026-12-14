@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/context-guard/README.en.md
-packages/context-guard/README.en.md: f358d692381b2806dd1b54773f5263c945f95665
-packages/context-guard/README.md: 2e2b4db6f247fb09d06ff4fd54b1ef6301b3bb75
+packages/context-guard/README.en.md: ae4d56053f1db3c532180fedceb97271a343c565
+packages/context-guard/README.md: fb18b7c8d7cbacd082b36a027453ee432db49b15

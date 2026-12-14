@@ -59,7 +59,7 @@
     },
     "compat": {
       "minHost": "0.2.3-alpha.4",
-      "verifiedHost": "0.3.0-alpha.1",
+      "verifiedHost": "0.3.0-rc.2",
       "notes": "React 19 and this member set require host 0.2.3-alpha.4."
     }
   },

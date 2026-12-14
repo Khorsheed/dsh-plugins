@@ -34,7 +34,7 @@ This plugin comes with the 「多Agent协作」 (multi-agent) suite; all the loc
 
 ## Compatibility
 
-Needs DSH 0.2.3-alpha.4 or later; use the previous release on earlier hosts. Delegated sessions default to DeepSeek Search API and local HTTP fetch instead of following the 0.2.2-rc.5 model-routed search default. Advanced configuration can explicitly select Messages search on rc.5; verified on that release. A live turn accepts mid-turn steering; one-shot exec rounds keep FIFO queueing. The official context-pressure projection is bundled into the published provider, so loading it neither requires token-meter nor reads its TypeScript sources.
+Needs DSH 0.2.3-alpha.4 or later; verified on 0.3.0-rc.2; use the previous release on earlier hosts. Delegated sessions default to DeepSeek Search API and local HTTP fetch instead of following the 0.2.2-rc.5 model-routed search default. Advanced configuration can explicitly select Messages search on rc.5; verified on that release. A live turn accepts mid-turn steering; one-shot exec rounds keep FIFO queueing. The official context-pressure projection is bundled into the published provider, so loading it neither requires token-meter nor reads its TypeScript sources.
 
 ## For developers
 

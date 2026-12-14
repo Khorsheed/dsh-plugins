@@ -71,7 +71,7 @@ if (registry !== undefined) {
 ## Compatibility
 
 - npm release line (`@deepseek-ai/dsh@0.1.5-rc.1`): ✅ community quotation complete — the `shell.overlay` seat (ui-layout's frame) and the conversation input machine (`conversation.input.for`) both exist on this line, so `minHost` pins 0.1.5-rc.1. Official Sidechat is irrelevant to these capabilities.
-- Current adaptation line: ✅ (verifiedHost: 0.3.0-alpha.1) — the community vertical Quote UI with the official Sidechat backend is verified on this line.
+- Current adaptation line: ✅ (verifiedHost: 0.3.0-rc.2) — the community vertical Quote UI with the official Sidechat backend is verified on this line.
 - **Seat-probe degrade**: visible surfaces register through `ctx.slots.inject` — a host without the overlay seat mounts nothing, and boot is unaffected. A headless profile has no browser consumer. The Host entry is an empty UI plugin for installation and client discovery, with no Remote.
 - **Chat uses the community vertical quotation entry**: the official keyed `conversation.chat.text-interaction` Quote is shadowed with `priority: -1`, leaving one community overlay in either load order and restoring the official entry on unload. Official `data-text-interaction-source` regions are not excluded, and this package adds no second action set to `conversation.chat.selection-actions`. Older hosts without the keyed seat keep the same overlay.
 - **The selection read is a last-resort DOM anchor**: it reads `window.getSelection()`'s text, rect, and standard formula annotations; if the read itself throws, the fallback is silent disappearance, never a boot failure.
