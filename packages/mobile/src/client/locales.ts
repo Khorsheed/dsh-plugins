@@ -1,6 +1,7 @@
 /** Copy for controls owned by mobile; all conversation copy stays with its owner. */
 export const NS = 'mobile'
 export const en = {
+  expandPanel: 'Full screen', dockPanel: 'Show beside chat',
   panels: 'Panels', backToChat: 'Back to conversation', switchPanel: 'Switch panel', addPanel: 'Add panel', closePanel: 'Close current panel', panelError: 'Could not change this panel. Try again.',
 
   directoryTitle: 'Choose working directory', directoryWorkspaces: 'Choose workspace', directoryAdd: 'Add workspace', directoryAddCurrent: 'Add this directory',
@@ -30,6 +31,7 @@ export const en = {
   workspace: 'Open workspace', hostPath: 'Computer directory', hostPathHelp: 'Enter an existing absolute directory on your computer. This does not select a folder on your phone.', openWorkspace: 'Open', cancel: 'Cancel',
 } as const
 export const zh: Record<keyof typeof en, string> = {
+  expandPanel: '全屏显示', dockPanel: '与聊天并排显示',
   panels: '面板', backToChat: '返回聊天', switchPanel: '切换面板', addPanel: '添加面板', closePanel: '关闭当前面板', panelError: '暂时无法操作面板，请重试。',
 
   directoryTitle: '选择工作目录', directoryWorkspaces: '选择工作区', directoryAdd: '添加工作区', directoryAddCurrent: '添加此目录',

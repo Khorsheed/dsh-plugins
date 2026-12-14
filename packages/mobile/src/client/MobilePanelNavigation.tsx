@@ -6,6 +6,7 @@ import type { MobilePanels } from './panels.ts'
 export function MobilePanelNavigation({ panels, active, prepareNavigation, t }: { panels: MobilePanels; active: boolean; prepareNavigation: () => void } & PropsLocale<'mobile'>) {
   const state = useSyncExternalStore(panels.subscribe, panels.getSnapshot)
   const managed = active && state.managed
+  const overlay = managed && state.expanded && !state.docked
   const navigation = useRef<HTMLElement>(null)
   const tabList = useRef<HTMLDivElement>(null)
   const prepare = useRef(prepareNavigation)
@@ -13,13 +14,13 @@ export function MobilePanelNavigation({ panels, active, prepareNavigation, t }: 
   useEffect(() => {
     document.documentElement.toggleAttribute('data-mobile-panel-docked', active && state.docked)
     document.documentElement.toggleAttribute('data-mobile-panel-managed', managed)
-    document.documentElement.toggleAttribute('data-mobile-panel-open', managed && state.expanded)
+    document.documentElement.toggleAttribute('data-mobile-panel-open', overlay)
     return () => {
       for (const name of ['docked', 'managed', 'open']) document.documentElement.removeAttribute('data-mobile-panel-' + name)
     }
-  }, [active, managed, state.docked, state.expanded])
+  }, [active, managed, state.docked, overlay])
   useEffect(() => {
-    if (!managed || !state.expanded) return
+    if (!overlay) return
     const main = document.querySelector<HTMLElement>('[data-mobile-frame] > div:has(> [data-slot="main"], > div > [data-slot="main"])')
     const previous = main?.inert
     if (main) main.inert = true
@@ -37,7 +38,7 @@ export function MobilePanelNavigation({ panels, active, prepareNavigation, t }: 
         document.querySelector<HTMLButtonElement>('[data-mobile-panel-entry]')?.focus({ preventScroll: true })
       }
     }
-  }, [managed, state.expanded, panels])
+  }, [overlay, panels])
   useEffect(() => {
     if (!managed || !state.expanded) return
     navigation.current?.querySelector<HTMLElement>('[data-mobile-panel-tab][data-active=true]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
@@ -62,7 +63,7 @@ export function MobilePanelNavigation({ panels, active, prepareNavigation, t }: 
   }, [active, managed, state.docked, state.expanded])
   if (!managed || !state.expanded) return null
   return <nav ref={navigation} data-mobile-panel-navigation aria-label={t('panels')}>
-    <button type="button" aria-label={t('backToChat')} onClick={() => { prepareNavigation(); panels.hide() }}><MobileIcon name="back"/></button>
+    {overlay && <button type="button" aria-label={t('backToChat')} onClick={() => { prepareNavigation(); panels.hide() }}><MobileIcon name="back"/></button>}
     <div ref={tabList} role="tablist" aria-label={t('switchPanel')} data-mobile-panel-tabs onKeyDown={event => {
       const index = state.tabs.findIndex(tab => tab.id === state.activeId)
       const next = event.key === 'ArrowRight' ? (index + 1) % state.tabs.length
@@ -82,6 +83,8 @@ export function MobilePanelNavigation({ panels, active, prepareNavigation, t }: 
       </div>)}
     </div>
     <button type="button" aria-label={t('addPanel')} onClick={panels.add}><MobileIcon name="plus" size={20}/></button>
+    {state.canResize && <button type="button" data-mobile-panel-resize aria-label={t(state.docked ? 'expandPanel' : 'dockPanel')}
+      onClick={panels.toggleSize}><MobileIcon name={state.docked ? 'expand' : 'shrink'} size={20}/></button>}
     {state.failed && <span role="alert" data-mobile-panel-error>{t('panelError')}</span>}
   </nav>
 }

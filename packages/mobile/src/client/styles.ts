@@ -362,7 +362,7 @@ html[data-dsh-mobile] [data-mobile-frame][data-sidebar-collapsed]:has([data-mobi
 html[data-mobile-library-open] [data-mobile-connection-status] { right:calc(100% - var(--mobile-pane-width) + 12px); }
 [data-mobile-library-toolbar] { height:64px; padding:8px 16px; display:flex; align-items:center; justify-content:space-between; box-sizing:border-box; }
 [data-mobile-library-toolbar] button { display:grid; place-items:center; width:44px; height:44px; padding:0; border-radius:50%; border:1px solid var(--mobile-edge); background:var(--mobile-glass); color:var(--dsw-alias-label-primary); box-shadow:var(--mobile-shadow); }
-[data-mobile-library-pane] [data-mobile-library-header] { padding:12px 16px; gap:8px; }
+[data-mobile-library-pane] [data-mobile-library-header] { padding:12px 16px; gap:8px; flex-wrap:wrap; }
 [data-mobile-library-pane] [data-mobile-library-header] h1 { font-size:26px; }
 [data-mobile-library-pane] [data-mobile-recents] { padding:0 12px 12px; }
 [data-mobile-library-pane] [data-mobile-session] { padding:12px; }
@@ -499,7 +499,15 @@ html[data-dsh-mobile] [data-mobile-picker=workspace] [data-mobile-picker-footer]
  html[data-dsh-mobile][data-mobile-panel-docked] [data-mobile-frame] > [data-rightbar-col] {
    position:relative; inset:auto; width:auto; height:100%; z-index:auto;
  }
+ /* The frame already reserves the header above the pushed column. */
+ html[data-dsh-mobile][data-mobile-panel-docked][data-mobile-panel-managed] [data-sidebar-right-panel=push] { top:0; }
  html[data-mobile-panel-docked] [data-sidebar-right-panel=push] { width:100%; }
+ html[data-mobile-panel-docked] [data-mobile-panel-navigation] {
+   left:auto; width:var(--mobile-dock); height:64px; border-left:1px solid var(--mobile-edge);
+   background:var(--dsw-alias-bg-base,white);
+ }
+ html[data-mobile-panel-docked] [data-mobile-panel-navigation] > button { width:44px; }
+ html[data-mobile-panel-docked] [data-mobile-panel-navigation] [data-mobile-panel-tab-close] { width:36px; }
  html[data-dsh-mobile][data-mobile-panel-docked] [data-mobile-toolbar] { right:var(--mobile-dock); }
 }
 @media (min-width:960px) and (max-width:1179px) {

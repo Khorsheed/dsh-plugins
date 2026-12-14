@@ -7,6 +7,8 @@ export interface MobilePanelService {
   toggleExpanded(): void
   isExpanded(): boolean
   isFullscreen?(): boolean
+  enterFullscreen?(): void
+  exitFullscreen?(): void
   active(): MobilePanelTab | undefined
   tabsIn?(sessionId: string): readonly MobilePanelTab[]
   focus?(tabId: string): void
@@ -18,12 +20,13 @@ export interface MobilePanelSnapshot {
   readonly managed: boolean
   readonly expanded: boolean
   readonly docked: boolean
+  readonly canResize: boolean
   readonly sessionId: string | undefined
   readonly activeId: string
   readonly tabs: readonly MobilePanelTab[]
   readonly failed: boolean
 }
-const EMPTY: MobilePanelSnapshot = { available: false, managed: false, docked: false, expanded: false, sessionId: undefined, activeId: '', tabs: [], failed: false }
+const EMPTY: MobilePanelSnapshot = { available: false, managed: false, docked: false, canResize: false, expanded: false, sessionId: undefined, activeId: '', tabs: [], failed: false }
 const PANEL = '[data-sidebar-right-panel]'
 
 function affectsPanel(record: MutationRecord): boolean {
@@ -82,14 +85,16 @@ export class MobilePanels {
           .find(element => element.dataset.sidebarRightSession === sessionId)
         const tabs = service.tabsIn?.(sessionId) ?? []
         const active = service.active()
-        // Let wide, docked layouts use the host tab strip and split panes unchanged.
+        // Docking only changes where the touch strip lives. Keep the same tab bodies.
         const expanded = service.isExpanded()
-        const docked = expanded && !!panel && (this.doc.defaultView?.innerWidth ?? 0) >= 960
-          && service.isFullscreen?.() === false
-        const managed = !docked && !!panel && !!panel.querySelector('[data-dockkit-host]') && tabs.length > 0
+        const wide = (this.doc.defaultView?.innerWidth ?? 0) >= 960
+        const docked = expanded && !!panel && wide && service.isFullscreen?.() === false
+        const canResize = wide && typeof service.isFullscreen === 'function'
+          && typeof service.enterFullscreen === 'function' && typeof service.exitFullscreen === 'function'
+        const managed = !!panel && !!panel.querySelector('[data-dockkit-host]') && tabs.length > 0
           && typeof service.focus === 'function' && typeof service.close === 'function' && typeof service.openTab === 'function'
           && !!active && tabs.some(tab => tab.id === active.id)
-        next = { available: true, managed, sessionId, expanded, docked, activeId: active?.id ?? '',
+        next = { available: true, managed, sessionId, expanded, docked, canResize, activeId: active?.id ?? '',
           tabs: tabs.map(({ id, title, kind }) => ({ id, title, kind })), failed: this.failed }
       }
     } catch { /* A newer host can withdraw this optional face during scope teardown. */ }
@@ -118,6 +123,11 @@ export class MobilePanels {
   }
   readonly toggle = () => this.run(service => service.toggleExpanded())
   readonly hide = () => this.run(service => { if (service.isExpanded()) service.toggleExpanded() })
+  readonly toggleSize = () => this.run(service => {
+    if (!this.snapshot.canResize || !this.snapshot.expanded) return
+    if (this.snapshot.docked) service.enterFullscreen?.()
+    else service.exitFullscreen?.()
+  })
   readonly select = (id: string) => this.run(service => {
     if (this.snapshot.tabs.some(tab => tab.id === id)) service.focus?.(id)
   })

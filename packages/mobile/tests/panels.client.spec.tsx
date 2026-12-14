@@ -291,9 +291,14 @@ it('observes the sidebar only during mobile display with a mounted session', asy
   }
 })
 
-it('returns wide pushed panels to the host and restores touch tabs when compact', () => {
+it('keeps one touch strip across dock, fullscreen and compact without blocking docked chat', () => {
   const f = fixture()
-  f.service.isFullscreen = () => false
+  let fullscreen = false
+  f.service.isFullscreen = () => fullscreen
+  f.service.enterFullscreen = () => { fullscreen = true }
+  f.service.exitFullscreen = () => { fullscreen = false }
+  document.body.insertAdjacentHTML('beforeend', '<div data-mobile-frame><div><div data-slot="main"></div></div></div>')
+  const main = document.querySelector<HTMLElement>('[data-mobile-frame] > div')!
   const original = window.innerWidth
   const resize = (width: number) => act(() => {
     Object.defineProperty(window, 'innerWidth', { value: width, configurable: true })
@@ -304,8 +309,17 @@ it('returns wide pushed panels to the host and restores touch tabs when compact'
     render(<MobilePanelNavigation panels={f.panels} active prepareNavigation={vi.fn()} t={t}/>)
     act(() => f.panels.toggle())
     expect(document.documentElement.hasAttribute('data-mobile-panel-docked')).toBe(true)
-    expect(screen.queryByRole('tablist')).toBeNull()
+    const tabs = screen.getByRole('tablist')
+    expect(main.inert).toBeFalsy()
+    expect(screen.queryByRole('button', { name: en.backToChat })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: en.expandPanel }))
+    expect(main.inert).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: en.dockPanel }))
+    expect(main.inert).toBe(false)
+    expect(screen.getByRole('tablist')).toBe(tabs)
     resize(820)
+    expect(main.inert).toBe(true)
+    expect(screen.queryByRole('button', { name: en.expandPanel })).toBeNull()
     expect(document.documentElement.hasAttribute('data-mobile-panel-docked')).toBe(false)
     expect(screen.getByRole('tablist')).toBeTruthy()
     expect(f.service.toggleExpanded).toHaveBeenCalledOnce()
