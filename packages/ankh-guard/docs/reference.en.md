@@ -229,3 +229,7 @@ Process integration tests run up to 4 shards concurrently by default; the unit l
 ## Changelog
 
 See [CHANGELOG.md](../CHANGELOG.md).
+
+## Fixed HTTPS entry
+
+For a supervised HTTP loopback listener with a separate publicUrl, enable `loopbackReadiness: true` in ankh-guard (default off). Set web-runtime `printUrl` and `openBrowser` to false to prevent public credentials from being printed. The watchdog verifies local login through the existing private startup capture. Verify proxy reachability, QR login and WebSockets separately.

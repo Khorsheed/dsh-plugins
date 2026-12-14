@@ -228,3 +228,7 @@ dsh-ankh-guard restart \
 ## 变更记录
 
 见 [CHANGELOG.md](../CHANGELOG.md)。
+
+## 固定 HTTPS 入口
+
+Web 监听在 HTTP 回环地址、另配 publicUrl 时，可在受监督部署的 ankh-guard 配置启用 `loopbackReadiness: true`（默认关闭）。同时将 web-runtime 的 `printUrl` 和 `openBrowser` 设为 false，避免打印公网凭据。守护进程通过原有私有启动输出验证本机登录。代理可达性、手机扫码和 WebSocket 需另行验收。

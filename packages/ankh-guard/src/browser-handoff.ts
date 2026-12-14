@@ -26,9 +26,9 @@
  * one-shot generation check and strand it on an unusable page.
  */
 import { createHash, randomBytes } from 'node:crypto'
-import { chmodSync, linkSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { fstatSync, lstatSync, writeSync, chmodSync, linkSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type {} from '@deepseek-ai/dsh-host-webserver'
+import type { WebEntryUrl } from '@deepseek-ai/dsh-host-webserver'
 import { dirname } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { activeCutover, readCutoverReceipt, type CutoverProcessOwnership, type LaunchRole } from './launch-spec.ts'
@@ -665,8 +665,41 @@ export function createBrowserHandoffHandler(dependencies: BrowserHandoffDependen
   }
 }
 
+/**
+ * Only the watchdog's private boot capture can receive the local entry.
+ * Preflight probes, terminal runs and later reloads must never print a bearer.
+ */
+export function privateBootCapture(stateDir: string, fd: number): boolean {
+  try {
+    const file = stateFile(stateDir, 'bootAttemptLog')
+    const target = lstatSync(file)
+    const output = fstatSync(fd)
+    return target.isFile() && target.nlink === 1 && target.uid === process.getuid?.()
+      && (target.mode & 0o777) === 0o600 && output.dev === target.dev && output.ino === target.ino
+      && !readFileSync(file, 'utf8').includes('[launch-url-redacted]')
+  } catch { return false }
+}
+
+/** Ask the actual listener's provider for a fresh entry. Never rewrite an advertised URL. */
+export function localBootEntry(ctx: Context): string | undefined {
+  const server = ctx.get('webServer')
+  if (!server) return
+  const origin = server.getOrigin()
+  if (!/^http:\/\/127\.0\.0\.1:[0-9]+$/.test(origin)) return
+  const entries: WebEntryUrl[] = []
+  ctx.emit(server, 'webserver/entry-url', origin, entries)
+  for (const entry of entries) {
+    if (entry.label !== 'dsh web') continue
+    try {
+      const url = new URL(entry.url)
+      if (url.origin === origin && url.pathname === '/' && url.search && !url.username
+        && !url.password && !url.hash && url.href === entry.url) return url.href
+    } catch { /* Ignore malformed provider entries without echoing them. */ }
+  }
+}
+
 /** Register the optional Web-profile bridge; headless/TUI compositions simply never activate it. */
-export function registerBrowserHandoff(ctx: Context, stateDir: string): void {
+export function registerBrowserHandoff(ctx: Context, stateDir: string, loopbackReadiness = false): void {
   let currentConnection: ConnectionSlice | undefined
   ctx.inject(['connection', 'connection.authentication'], (connectionCtx) => {
     const connection = connectionCtx.get('connection') as ConnectionSlice
@@ -679,6 +712,7 @@ export function registerBrowserHandoff(ctx: Context, stateDir: string): void {
     let entryUrl: string | undefined
     webCtx.on('webserver/entry-url', (baseUrl: string, entries: readonly { label: string; url: string }[]) => {
       const origin = new URL(baseUrl).origin
+      if (loopbackReadiness && origin !== webCtx.webServer.getOrigin()) return
       const candidate = entries.find((entry) => {
         if (entry.label !== 'dsh web') return false
         try {
@@ -688,6 +722,20 @@ export function registerBrowserHandoff(ctx: Context, stateDir: string): void {
       })
       if (candidate !== undefined) entryUrl = candidate.url
     })
+    if (loopbackReadiness && process.env.DSH_ANKH_SUPERVISED === '1') {
+      let disposed = false
+      webCtx.effect(() => () => { disposed = true })
+      const settled = (webCtx.get('loader') as LoaderReadiness | undefined)?.await()
+      void settled?.then(() => {
+        if (disposed || !privateBootCapture(stateDir, 1)) return
+        const entry = localBootEntry(webCtx)
+        if (!entry || disposed) return
+        entryUrl = entry
+        // Same channel as the standard startup line. The watchdog exchanges
+        // the URL locally, checks the cookie, and redacts the captured line.
+        writeSync(1, `dsh web: ${entry}\n`)
+      }).catch(() => { /* Fail closed. A missing entry blocks authenticated readiness. */ })
+    }
     const handler = createBrowserHandoffHandler({
       stateDir,
       connectionProvider: () => {

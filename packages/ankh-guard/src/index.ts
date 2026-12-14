@@ -197,6 +197,8 @@ async function readColdLog(
 
 /** Plugin configuration. */
 export interface SelfRestartGuardConfig {
+  /** A supervised reverse proxy deployment disables WebApp URL printing and uses local readiness. */
+  loopbackReadiness?: boolean | undefined
   /** Credential freshness window in minutes (default 10). */
   maxAgeMinutes?: number | undefined
   /** State directory; defaults to $DSH_HOME/state, else `<cwd>/.dsh-guard-state`. */
@@ -236,6 +238,7 @@ export interface SelfRestartGuardConfig {
 }
 
 export const Config: z = z.object({
+  loopbackReadiness: z.boolean().default(false),
   maxAgeMinutes: z.natural().min(1).default(10),
   stateDir: z.string().default(''),
   repoDir: z.string().default(''),
@@ -471,7 +474,7 @@ export function apply(ctx: Context, config: SelfRestartGuardConfig): void {
   // (default-on!) with no warning — a misconfiguration failing silent.
   const followupReport = reportMode === 'followup'
   registerRestartSkill(ctx, stateDir)
-  registerBrowserHandoff(ctx, stateDir)
+  registerBrowserHandoff(ctx, stateDir, config.loopbackReadiness)
 
   if (followupReport || resumeInterrupted) {
     type FollowupAgent = { followup: (message: ReturnType<typeof createUserMessage>) => void }

@@ -1,5 +1,5 @@
 /** Original-tab browser handoff protocol: hashed registration, final-process URL, and real page acknowledgement. */
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { chmodSync, closeSync, openSync, writeFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,7 +8,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { apply as applyConnection } from '@deepseek-ai/dsh-client-connection'
 import WebServer from '@deepseek-ai/dsh-host-webserver'
 import {
-  createBrowserHandoffHandler, readBrowserHandoffAcknowledgement,
+  localBootEntry, privateBootCapture, createBrowserHandoffHandler, readBrowserHandoffAcknowledgement,
   readBrowserHandoffRequest, registerBrowserHandoff,
 } from '../src/browser-handoff.ts'
 import { fallbackCutoverId } from '../src/client/index.ts'
@@ -87,6 +87,36 @@ async function post(origin: string, body: unknown, cookie?: string, originHeader
 }
 
 describe('browser handoff host bridge', () => {
+  it('only accepts the private boot capture until watchdog redaction', () => {
+    const dir = stateDir(), file = join(dir, 'boot-attempt.log')
+    const fd = openSync(file, 'wx', 0o600)
+    try {
+      expect(privateBootCapture(dir, fd)).toBe(true)
+      expect(privateBootCapture(dir, 1)).toBe(false)
+      chmodSync(file, 0o644)
+      expect(privateBootCapture(dir, fd)).toBe(false)
+      chmodSync(file, 0o600)
+      writeFileSync(file, '[launch-url-redacted]')
+      expect(privateBootCapture(dir, fd)).toBe(false)
+    } finally { closeSync(fd) }
+  })
+
+  it('requests the real loopback entry from the auth provider and rejects other authorities', async () => {
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    await ctx.plugin(WebServer, { host: '127.0.0.1', port: 0 }).await()
+    const origin = ctx.webServer.getOrigin()
+    expect(localBootEntry(ctx)).toBeUndefined()
+    ctx.on('webserver/entry-url', (_, entries) => {
+      entries.push({ label: 'dsh web', url: 'https://external.example/?test=1', open: true })
+    })
+    expect(localBootEntry(ctx)).toBeUndefined()
+    ctx.on('webserver/entry-url', (base, entries) => {
+      entries.push({ label: 'dsh web', url: base + '/?test=1', open: true })
+    })
+    expect(localBootEntry(ctx)).toBe(origin + '/?test=1')
+  })
+
   it('registers the request middleware beside current Connection authentication services', async () => {
     const ctx = new Context()
     onTestFinished(() => ctx.fiber.dispose())
