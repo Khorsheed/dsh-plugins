@@ -39,10 +39,10 @@ describe('mobile hero geometry', () => {
     document.head.append(style)
     const media = Array.from(style.sheet!.cssRules).find((rule): rule is CSSMediaRule => rule.type === CSSRule.MEDIA_RULE
       && (rule as CSSMediaRule).conditionText.replaceAll(' ', '') === '(min-width:768px)and(min-height:600px)'
-      && Array.from((rule as CSSMediaRule).cssRules).some(inner => inner.cssText.includes('--mobile-modal-shift')))
+      && Array.from((rule as CSSMediaRule).cssRules).some(inner => inner.cssText.includes('--mobile-modal-start')))
     const centered = Array.from(media!.cssRules).find((rule): rule is CSSStyleRule => rule.type === CSSRule.STYLE_RULE
       && (rule as CSSStyleRule).selectorText === 'html[data-dsh-mobile]')
-    expect(centered!.style.getPropertyValue('--mobile-modal-shift')).toBe('-50%')
+    expect(centered!.style.getPropertyValue('--mobile-modal-start')).toBe('var(--mobile-top,0px)')
     expect(centered!.style.getPropertyValue('--mobile-modal-radius')).toBe('24px')
   })
 
@@ -126,7 +126,7 @@ describe('mobile workspace picker footer', () => {
     expect(Array.from(centered.cssRules).some(rule => rule.cssText.includes('display:grid'))).toBe(false)
 
     const pinned = Array.from(style.sheet!.cssRules).find((rule): rule is CSSStyleRule => rule.type === CSSRule.STYLE_RULE
-      && (rule as CSSStyleRule).selectorText === 'html[data-dsh-mobile] [data-mobile-picker=workspace] > [data-mobile-picker-footer]')!
+      && (rule as CSSStyleRule).selectorText.endsWith('[data-mobile-picker=workspace] > [data-mobile-picker-footer]'))!
     expect(pinned.style.borderTopWidth).toBe('0px')
     expect(pinned.style.marginTop).toBe('0px')
     expect(pinned.style.paddingTop).toBe('12px')
@@ -154,7 +154,8 @@ describe('mobile binding menu surfaces', () => {
     const viewport = document.querySelector<HTMLElement>('[role=menu] > [role=presentation]')!
     const heading = document.querySelector<HTMLElement>('[role=menu] > [role=presentation] > [role=presentation]')!
     expect(getComputedStyle(menu).position).toBe('fixed')
-    expect(getComputedStyle(menu).inset).toBe('var(--mobile-modal-y) 0 auto')
+    expect(getComputedStyle(menu).inset).toBe('var(--mobile-modal-start) 0 var(--mobile-modal-end)')
+    expect(getComputedStyle(menu).transform).toBe('none')
     expect(getComputedStyle(menu).maxHeight).toBe('var(--mobile-modal-limit)')
     expect(getComputedStyle(menu).overflow).toBe('hidden')
     expect(getComputedStyle(viewport).overflowY).toBe('auto')

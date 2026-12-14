@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record: the git blob hash of each side as of the
+# last confirmed-consistent state. Both languages carry equal authority; after
+# editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-12-15-mobile-sheet-anchors.md
+.agents/notes/implemented/bug-fix/2026-12-15-mobile-sheet-anchors.md: 56730a2cde2b9e65c6be19b01f9bd173aac23ada
+.agents/notes/implemented/bug-fix/2026-12-15-mobile-sheet-anchors.zh.md: cf074f2b93e3c66da306eba8c8b1ac23209b1de6

@@ -391,16 +391,19 @@ html[data-dsh-mobile] [data-mobile-rename] { display:grid; place-items:center; f
 
 [data-mobile-picker-shade] { position:fixed; inset:0; z-index:1099; }
 [data-mobile-picker-chrome] { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding:4px 8px 16px; }
-[data-mobile-picker-chrome] strong { font-size:20px; font-weight:600; }
-[data-mobile-picker-chrome] button { border:0; background:none; color:var(--mobile-accent); min-height:44px; font:inherit; font-size:16px; }
-[data-mobile-picker-chrome] input { width:100%; min-height:46px; box-sizing:border-box; border:1px solid var(--mobile-edge); border-radius:16px; padding:10px 14px; font:inherit; font-size:17px; background:var(--mobile-soft); color:inherit; }
+[data-mobile-picker-chrome] :is(strong,h2) { margin:0; font-size:20px; font-weight:600; }
+html[data-dsh-mobile] [data-mobile-picker-chrome] button { padding:0 6px; border:0; background:none; color:var(--mobile-accent); min-height:44px; font:inherit; font-size:16px; }
+html[data-dsh-mobile] [data-mobile-picker-chrome] input { margin:0; width:100%; min-height:46px; box-sizing:border-box; border:1px solid var(--mobile-edge); border-radius:16px; padding:10px 14px; font:inherit; font-size:17px; background:var(--mobile-soft); color:inherit; }
 html[data-dsh-mobile] [data-mobile-picker] > [role=presentation] { max-height:none; overflow:visible; }
 html[data-dsh-mobile] [data-mobile-picker] [role=menuitem] { min-height:52px; padding:12px; border-radius:14px; font-size:17px; }
 html[data-dsh-mobile] [data-mobile-picker] [role=menuitem][hidden] { display:none; }
 /* Keep the scrolling list clear of the pinned add action on short screens. */
-html[data-dsh-mobile] [data-mobile-picker=workspace] > [data-mobile-picker-chrome] { flex:none; gap:8px; padding:0 0 8px; }
+html[data-dsh-mobile] :is([data-mobile-picker=workspace],[data-mobile-directory]) > [data-mobile-picker-chrome] { flex:none; gap:8px; padding:0 0 8px; }
+/* An auto-height iPad sheet needs the list's intrinsic height, even in WebKit. */
+html[data-dsh-mobile] [data-mobile-directory] > [data-directory-scroll],
 html[data-dsh-mobile] [data-mobile-picker=workspace] > [data-mobile-picker-list] { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
 html[data-dsh-mobile] [data-mobile-picker=workspace] > [data-mobile-picker-list] > * { flex:none; }
+html[data-dsh-mobile] [data-mobile-directory] > footer,
 html[data-dsh-mobile] [data-mobile-picker=workspace] > [data-mobile-picker-footer] { flex:none; margin:0; padding:12px 0 0; border:0; }
 html[data-dsh-mobile] [data-mobile-picker=workspace] [role=menuitem] { box-sizing:border-box; min-height:52px; padding:12px; line-height:28px; }
 html[data-dsh-mobile] [data-mobile-picker=workspace] [data-mobile-picker-footer] [role=menuitem] > span { flex:0 1 auto; color:inherit; }
@@ -465,13 +468,11 @@ html[data-dsh-mobile] [data-mobile-picker=preset] [role=menuitem] > span > span:
 [data-directory-manual] input { flex:1; min-width:0; height:44px; margin:0; padding:0 8px; border:1px solid var(--mobile-edge); border-radius:10px; background:var(--mobile-soft); color:inherit; }
 [data-directory-manual] button { padding-inline:8px; color:var(--mobile-accent); white-space:nowrap; }
 [data-directory-manual] button:last-child { display:grid; place-items:center; color:var(--dsw-alias-label-secondary); }
-[data-directory-scroll] { min-height:0; flex:1; overflow-y:auto; overscroll-behavior:contain; }
-[data-mobile-directory] [data-directory-row] { display:flex; gap:10px; align-items:center; width:100%; min-height:48px; padding:8px 4px; text-align:left; border-radius:0; border-bottom:1px solid var(--mobile-line); }
+[data-mobile-directory] [data-directory-row] { box-sizing:border-box; display:flex; gap:10px; align-items:center; width:100%; min-height:52px; padding:8px 12px; text-align:left; border-radius:0; border-bottom:1px solid var(--mobile-line); }
 [data-directory-row] > span { flex:1; min-width:0; overflow-wrap:anywhere; }
 [data-directory-row] strong { display:block; font-weight:500; }
 [data-directory-row] small { display:block; color:var(--dsw-alias-label-secondary); font-size:13px; margin-top:4px; }
 [data-directory-row] svg { flex:none; color:var(--dsw-alias-label-secondary); }
-[data-mobile-directory] footer { flex:none; padding-top:12px; }
 html[data-dsh-mobile] [data-mobile-picker=workspace] [data-mobile-picker-footer] [role=menuitem],
 [data-mobile-directory] footer > button {
   display:flex; align-items:center; justify-content:center; gap:6px; width:100%; min-height:46px;
@@ -594,8 +595,7 @@ html[data-dsh-mobile] [data-mobile-request-details] svg { width:19px; height:19p
 /* Modal geometry belongs to the mobile viewport. Menus still own choices,
    dismissal and focus, and the host Modal still owns its interactive mask. */
 html[data-dsh-mobile] {
-  --mobile-modal-y:calc(var(--mobile-top,0px) + var(--mobile-height,100dvh));
-  --mobile-modal-shift:-100%;
+  --mobile-modal-start:auto;
   --mobile-modal-width:100vw;
   --mobile-modal-limit:min(75dvh,calc(var(--mobile-height,100dvh) - 12px));
   --mobile-modal-bottom:max(16px,env(safe-area-inset-bottom,0px));
@@ -605,22 +605,25 @@ html[data-dsh-mobile] {
 html[data-dsh-mobile][data-mobile-native-insets] { --mobile-modal-bottom:16px; }
 @media (min-width:768px) and (min-height:600px) {
   html[data-dsh-mobile] {
-    --mobile-modal-y:calc(var(--mobile-top,0px) + var(--mobile-height,100dvh) / 2);
-    --mobile-modal-shift:-50%;
+    --mobile-modal-start:var(--mobile-top,0px);
     --mobile-modal-width:calc(100vw - 32px);
     --mobile-modal-limit:min(720px,calc(var(--mobile-height,100dvh) - 40px));
     --mobile-modal-bottom:18px;
     --mobile-modal-radius:24px;
   }
   html[data-dsh-mobile] [data-mobile-tools-handle] { display:none; }
+  html[data-dsh-mobile] :is([data-mobile-dialog],[data-mobile-tools-dialog],[data-mobile-room-form],[data-mobile-picker],[data-mobile-binding-menu]) { height:fit-content; }
 }
 
 html[data-dsh-mobile] :is([data-mobile-dialog],[data-mobile-tools-dialog],[data-mobile-room-form],[data-mobile-picker],[data-mobile-binding-menu]) {
-  position:fixed!important; inset:var(--mobile-modal-y) 0 auto!important;
-  transform:translateY(calc(var(--mobile-modal-shift) + var(--mobile-sheet-drag,0px)))!important;
+  /* WebKit positions body-portaled menus against the untransformed anchor.
+     Center the actual box with auto margins, or pin its bottom on phones. */
+  --mobile-modal-end:calc(100% - var(--mobile-top,0px) - var(--mobile-height,100dvh) - var(--mobile-sheet-drag,0px));
+  position:fixed!important; inset:var(--mobile-modal-start) 0 var(--mobile-modal-end)!important;
+  transform:none!important;
   width:min(var(--mobile-modal-width),var(--mobile-modal-max-width,560px))!important;
   max-width:100%; min-width:0; max-height:var(--mobile-modal-limit)!important;
-  margin:0 auto; padding:16px 18px var(--mobile-modal-bottom); box-sizing:border-box;
+  margin:auto; padding:16px 18px var(--mobile-modal-bottom); box-sizing:border-box;
   background:var(--mobile-face); color:var(--dsw-alias-label-primary); border:1px solid var(--mobile-edge);
   border-radius:var(--mobile-modal-radius); box-shadow:var(--mobile-shadow);
   overflow:auto; overscroll-behavior:contain;
@@ -640,7 +643,7 @@ html[data-dsh-mobile] [data-mobile-room-form] [data-room-dialog-footer] {
   background:var(--mobile-face); padding:10px 0 var(--mobile-modal-bottom);
   margin-bottom:calc(0px - var(--mobile-modal-bottom));
 }
-html[data-dsh-mobile] [data-mobile-picker=workspace] { overflow:hidden; }
+html[data-dsh-mobile] :is([data-mobile-picker=workspace],[data-mobile-directory]) { overflow:hidden; }
 html[data-dsh-mobile] :is([data-mobile-picker],[data-mobile-binding-menu]) { position-anchor:none!important; position-try-fallbacks:none; z-index:1100; }
 html[data-dsh-mobile] [data-mobile-binding-menu]:not([role="menu"] [role="menu"]) {
   --dsw-menu-surface-fill:var(--mobile-face); --dsw-menu-backdrop-filter:none;

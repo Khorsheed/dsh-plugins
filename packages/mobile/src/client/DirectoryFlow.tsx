@@ -107,12 +107,17 @@ export function DirectoryFlow({ open, busy, onPicked, onCancel, directory, navig
       }
     }}
     onCancel={event => { event.preventDefault(); if (!busy) onCancel() }}>
-    <header>
+    {!browsing ? <div data-mobile-picker-chrome>
+      <h2 ref={heading} id={id} tabIndex={-1}>{title}</h2>
+      <button type="button" disabled={busy} onClick={onCancel}>{t('cancel')}</button>
+      {saved.length > 0 && <input type="search" aria-label={searchLabel} placeholder={searchLabel}
+        disabled={busy} value={savedQuery} onChange={event => setSavedQuery(event.target.value)}/>}
+    </div> : <header>
       <button type="button" aria-label={t(canGoBack ? 'directoryBack' : 'cancel')} disabled={busy} onClick={canGoBack ? showSaved : onCancel}>
         <MobileIcon name={canGoBack ? 'back' : 'close'}/>
       </button>
       <h2 ref={heading} id={id} tabIndex={-1}>{title}</h2>
-      {browsing && <div data-directory-options>
+      <div data-directory-options>
         <button ref={more} type="button" aria-label={t('directoryOptions')} disabled={busy} aria-expanded={options}
           aria-controls={id + '-options'} onClick={() => setOptions(!options)}><MobileIcon name="more"/></button>
         <div id={id + '-options'} data-directory-popover hidden={!options}>
@@ -122,8 +127,8 @@ export function DirectoryFlow({ open, busy, onPicked, onCancel, directory, navig
           </label>
           <button type="button" disabled={busy} onClick={() => { setDraft(draft ?? (failed ? requestedPath ?? '' : '')); setOptions(false) }}>{t('directoryManual')}</button>
         </div>
-      </div>}
-    </header>
+      </div>
+    </header>}
 
     {browsing && listing && <nav data-directory-crumbs aria-label={t('directoryLocation')}>
       {listing.crumbs.slice(-3).map((crumb, index) => (
@@ -135,10 +140,10 @@ export function DirectoryFlow({ open, busy, onPicked, onCancel, directory, navig
         </Fragment>
       ))}
     </nav>}
-    {(browsing ? listing !== undefined : saved.length > 0) && <label data-directory-search>
+    {browsing && listing && <label data-directory-search>
       <MobileIcon name="search" size={18}/>
       <input type="search" aria-label={searchLabel} placeholder={searchLabel}
-        disabled={busy} value={browsing ? query : savedQuery} onChange={event => (browsing ? setQuery : setSavedQuery)(event.target.value)}/>
+        disabled={busy} value={query} onChange={event => setQuery(event.target.value)}/>
     </label>}
     {browsing && draft !== null && <form data-directory-manual onSubmit={event => {
       event.preventDefault()
@@ -157,7 +162,7 @@ export function DirectoryFlow({ open, busy, onPicked, onCancel, directory, navig
         {visibleSaved.map(item => <button data-directory-row type="button" key={item.path} disabled={busy} onClick={() => { void browse(item.path) }}>
           <MobileIcon name="folder"/><span><strong>{item.title || item.path.split(/[\\/]/).filter(Boolean).at(-1) || item.path}</strong><small>{item.path}</small></span><MobileIcon name="right" size={16}/>
         </button>)}
-        {!visibleSaved.length && <p>{t(saved.length ? 'noMatches' : 'directoryNoSaved')}</p>}
+        {!visibleSaved.length && <p>{t(saved.length ? 'directoryNoMatch' : 'directoryNoSaved')}</p>}
       </> : <>
         {loading && <p role="status">{t('directoryLoading')}</p>}
         {failed && <p role="alert">{t('directoryError')} <button type="button" disabled={busy} onClick={() => {
@@ -167,7 +172,7 @@ export function DirectoryFlow({ open, busy, onPicked, onCancel, directory, navig
           setDraft(null)
           void browse(entry.path)
         }}><MobileIcon name="folder"/><span>{entry.name}</span><MobileIcon name="right" size={16}/></button>)}
-        {visibleEntries?.length === 0 && <p>{t(filter ? 'noMatches' : 'directoryEmpty')}</p>}
+        {visibleEntries?.length === 0 && <p>{t(filter ? 'directoryNoFolderMatch' : 'directoryEmpty')}</p>}
         {listing?.truncated && <p>{t('directoryTruncated')}</p>}
       </>}
     </div>

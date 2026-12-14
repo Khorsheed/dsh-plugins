@@ -5,7 +5,7 @@ export const en = {
   panels: 'Panels', backToChat: 'Back to conversation', switchPanel: 'Switch panel', addPanel: 'Add panel', closePanel: 'Close current panel', panelError: 'Could not change this panel. Try again.',
 
   directoryTitle: 'Choose working directory', directoryWorkspaces: 'Choose workspace', directoryAdd: 'Add workspace', directoryAddCurrent: 'Add this directory',
-  directoryComputer: 'Browse computer', directoryNoSaved: 'No saved workspaces yet.', directoryBack: 'Back to workspaces', directoryLocation: 'Current computer directory', directoryHome: 'Home folder',
+  directoryComputer: 'Browse computer', directoryNoSaved: 'No saved workspaces yet.', directoryNoMatch: 'No matching workspaces.', directoryNoFolderMatch: 'No matching folders.', directoryBack: 'Back to workspaces', directoryLocation: 'Current computer directory', directoryHome: 'Home folder',
   directoryOptions: 'More directory options', directoryManual: 'Enter a path…', directoryPathPlaceholder: 'Paste the full path', directoryGo: 'Go', directoryHidden: 'Show hidden folders',
   directoryLoading: 'Loading folders…', directoryError: 'Could not read this folder. Check the path, permissions and connection.', directoryRetry: 'Retry', directorySearch: 'Filter current folders', directoryWorkspaceSearch: 'Search workspaces',
   directoryEmpty: 'No visible subfolders.', directoryTruncated: 'Only some folders are listed. Enter a full path from More options to open another folder.', directorySelect: 'Use this directory',
@@ -35,7 +35,7 @@ export const zh: Record<keyof typeof en, string> = {
   panels: '面板', backToChat: '返回聊天', switchPanel: '切换面板', addPanel: '添加面板', closePanel: '关闭当前面板', panelError: '暂时无法操作面板，请重试。',
 
   directoryTitle: '选择工作目录', directoryWorkspaces: '选择工作区', directoryAdd: '添加工作区', directoryAddCurrent: '添加此目录',
-  directoryComputer: '浏览电脑', directoryNoSaved: '暂无工作区。', directoryBack: '返回工作区列表', directoryLocation: '当前电脑目录', directoryHome: '个人目录',
+  directoryComputer: '浏览电脑', directoryNoSaved: '暂无工作区。', directoryNoMatch: '没有匹配的工作区。', directoryNoFolderMatch: '没有匹配的文件夹。', directoryBack: '返回工作区列表', directoryLocation: '当前电脑目录', directoryHome: '个人目录',
   directoryOptions: '更多目录选项', directoryManual: '输入路径…', directoryPathPlaceholder: '粘贴完整路径', directoryGo: '前往', directoryHidden: '显示隐藏目录',
   directoryLoading: '正在读取目录…', directoryError: '暂时无法读取此目录，请检查路径、权限和连接。', directoryRetry: '重试', directorySearch: '筛选当前文件夹', directoryWorkspaceSearch: '搜索工作区',
   directoryEmpty: '此目录下没有可见的子文件夹。', directoryTruncated: '仅显示部分子目录。可在「更多目录选项」中输入完整路径前往。', directorySelect: '使用此目录',
