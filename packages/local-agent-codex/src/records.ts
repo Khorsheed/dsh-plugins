@@ -573,8 +573,8 @@ async function readRolloutFacts(path: string, windowStart: number | undefined, i
     const tail = Buffer.alloc(tailLength)
     const tailRead = await handle.read(tail, 0, tailLength, size - tailLength)
     const scan = scanRolloutText(tail.subarray(0, tailRead.bytesRead).toString('utf8'), windowStart)
-    const compactionsComplete = !includeCompactions || (scan.compactions ?? []).every(compaction =>
-      compaction.startedAt !== undefined && compaction.endedAt !== undefined && compaction.usage !== undefined && compaction.summary !== undefined)
+    const compactionsComplete = !includeCompactions || (scan.compactions !== undefined && scan.compactions.length > 0 && scan.compactions.every(compaction =>
+      compaction.startedAt !== undefined && compaction.endedAt !== undefined && compaction.usage !== undefined && compaction.summary !== undefined))
     if ((scan.usage !== undefined && scan.model !== undefined && compactionsComplete) || size <= TAIL_BYTES) return scan
     const full = Buffer.alloc(Math.min(FULL_BYTES, size))
     const fullRead = await handle.read(full, 0, full.length, 0)

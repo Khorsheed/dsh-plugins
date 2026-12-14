@@ -197,6 +197,8 @@ describe('codex rollout token_count recovery', () => {
       { type: 'compacted', payload: { message: '摘要正文' } },
       tokenCountLine({ last_token_usage: { input_tokens: 0, cached_input_tokens: 0, cache_write_input_tokens: 0, output_tokens: 0, total_tokens: 16179 }, model_context_window: 258400 }),
       { type: 'event_msg', payload: { type: 'item/completed', turn_id: turnId, item: { type: 'ContextCompaction', id: 'compact-1' }, started_at_ms: 1000, completed_at_ms: 80983 } },
+      ...Array.from({ length: 40 }, () => JSON.stringify({ type: 'response_item', payload: { type: 'reasoning', text: 'x'.repeat(4096) } })),
+      turnContextLine('2026-08-16T01:00:02.000Z', 'gpt-6.3-astra', '/work'),
       tokenCountLine(tokenCountInfo({ input_tokens: 10, cached_input_tokens: 0, output_tokens: 2 })),
     ]
     writeFileSync(join(dir, `rollout-2026-08-16T01-00-00-${threadId}.jsonl`), rows.map(row => typeof row === 'string' ? row : JSON.stringify(row)).join('\n') + '\n')
