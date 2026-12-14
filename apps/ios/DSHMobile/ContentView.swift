@@ -143,7 +143,7 @@ struct ConnectionView: View {
                         browser.connect(address)
                         if browser.failure == nil { address = ""; dismiss() }
                     }.disabled(address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                } header: { Text("连接") } footer: { Text("首次连接使用电脑提供的官方登录链接。仅保存主机地址，登录 token 不保存到设置中。") }
+                } header: { Text("连接") } footer: { Text("扫描电脑「远程连接」里的一次性二维码，或打开主机地址申请配对。仅保存主机地址。") }
                 if let failure = browser.failure { Section { Text(failure).foregroundStyle(.red) } }
                 Section("此设备") {
                     if browser.mobileAvailable {

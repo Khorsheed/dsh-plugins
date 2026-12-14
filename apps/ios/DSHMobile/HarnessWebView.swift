@@ -71,7 +71,9 @@ struct HarnessWebView: UIViewRepresentable {
         func reload(_ webView: WKWebView) {
             guard state.webView === webView else { return }
             state.failure = nil
-            if let current = webView.backForwardList.currentItem, host.contains(current.url) {
+            if host.isInvitation {
+                track(webView.load(URLRequest(url: host.origin)), in: webView)
+            } else if let current = webView.backForwardList.currentItem, host.contains(current.url) {
                 track(webView.reload(), in: webView)
             } else {
                 loadConnection(webView)
@@ -79,7 +81,7 @@ struct HarnessWebView: UIViewRepresentable {
         }
 
         func loadConnection(_ webView: WKWebView, canRetry: Bool = true) {
-            track(webView.load(URLRequest(url: host.loginURL)), in: webView, canRetry: canRetry)
+            track(webView.load(URLRequest(url: host.loginURL)), in: webView, canRetry: canRetry && !host.isInvitation)
         }
 
         private func track(_ navigation: WKNavigation?, in webView: WKWebView, canRetry: Bool = false) {
@@ -200,7 +202,8 @@ struct HarnessWebView: UIViewRepresentable {
             if response.isForMainFrame { print("DSH main response: \((response.response as? HTTPURLResponse)?.statusCode ?? 0)") }
             #endif
             if state.webView === webView, response.isForMainFrame,
-               let http = response.response as? HTTPURLResponse, http.statusCode == 401 {
+               let http = response.response as? HTTPURLResponse, http.statusCode == 401,
+               !host.isSignInPage(http.url, mimeType: http.mimeType) {
                 authenticationRejected = true
                 navigationWatch?.cancel()
                 state.loading = false

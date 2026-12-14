@@ -25,4 +25,18 @@ for code in ["dsh://pair?token=x", "https://host.example/?token=a&redirect=https
 let scanned = try HostAddress("  https://host.example:8443/?token=qr-example  ")
 expect(scanned.origin.absoluteString == "https://host.example:8443/", "QR preview contains authority only")
 expect(scanned.loginURL.query == "token=qr-example", "QR login stays available for explicit confirmation")
+let secret = String(repeating: "a", count: 41) + "_-"
+let base = "https://host.example:8443/"
+let invitation = try HostAddress(base + "?login=qr#" + secret)
+expect(invitation.isInvitation && !address.isInvitation, "Only QR invitations are single use")
+expect(invitation.loginURL.fragment == secret, "WebKit receives the invitation")
+expect(invitation.origin.absoluteString == base, "Preview and reload omit both query and fragment")
+expect(invitation.isSignInPage(invitation.origin, mimeType: "text/html"), "Render the pairing page")
+for url in [base + "api", base + "?other=1", "https://other.example/", "https://host.example/"] {
+    expect(!invitation.isSignInPage(URL(string: url), mimeType: "text/html"), "Only same-origin root")
+}
+expect(!invitation.isSignInPage(invitation.origin, mimeType: "application/json"), "Reject non-HTML 401")
+for tail in ["?login=qr", "?login=qr#", "?login=qr#short", "?login=qr#" + secret + "a",
+             "?login=qr&token=a#" + secret, "?login=qr&login=qr#" + secret,
+             "?login=qr#" + String(secret.dropLast()) + "/", "#" + secret] { rejects(base + tail) }
 print("HostAddress: \(checks) checks passed")

@@ -4,6 +4,13 @@ import Foundation
 struct HostAddress: Equatable {
     let loginURL: URL
     let origin: URL
+    let isInvitation: Bool
+
+    /// The anonymous root intentionally returns a 401 HTML page with pairing controls.
+    func isSignInPage(_ url: URL?, mimeType: String?) -> Bool {
+        guard let url, contains(url), url.path == "/", mimeType?.lowercased() == "text/html" else { return false }
+        return url.query == nil
+    }
 
     enum Failure: LocalizedError {
         case invalid, insecure
@@ -20,10 +27,19 @@ struct HostAddress: Equatable {
               let host = parts.host, !host.isEmpty,
               parts.user == nil, parts.password == nil,
               parts.path.isEmpty || parts.path == "/",
-              parts.fragment == nil,
-              parts.port.map({ (1...65535).contains($0) }) ?? true,
-              parts.queryItems?.allSatisfy({ $0.name == "token" && !($0.value ?? "").isEmpty }) ?? true,
-              (parts.queryItems?.count ?? 0) <= 1 else { throw Failure.invalid }
+              parts.port.map({ (1...65535).contains($0) }) ?? true else { throw Failure.invalid }
+        // The official invitation carries a base64url-encoded 32-byte secret.
+        if parts.percentEncodedQuery == "login=qr" {
+            guard let secret = parts.percentEncodedFragment, secret.utf8.count == 43,
+                  secret.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") })
+            else { throw Failure.invalid }
+            isInvitation = true
+        } else {
+            guard parts.fragment == nil,
+                  parts.queryItems?.allSatisfy({ $0.name == "token" && !($0.value ?? "").isEmpty }) ?? true,
+                  (parts.queryItems?.count ?? 0) <= 1 else { throw Failure.invalid }
+            isInvitation = false
+        }
         let local = ["localhost", "127.0.0.1", "[::1]", "::1"].contains(host.lowercased())
         guard parts.scheme?.lowercased() == "https" ||
                 (allowLoopbackHTTP && local && parts.scheme?.lowercased() == "http") else { throw Failure.insecure }
@@ -31,6 +47,7 @@ struct HostAddress: Equatable {
         guard let login = parts.url else { throw Failure.invalid }
         loginURL = login
         parts.query = nil
+        parts.fragment = nil
         guard let clean = parts.url else { throw Failure.invalid }
         origin = clean
     }
