@@ -6,6 +6,7 @@ import type { Navigation } from './navigation.ts'
 import { groupProjects, preferred, projectKey, readShortcut, rememberProject, rememberSession } from './projects.ts'
 import type { Assistant } from './assistant.ts'
 import { Chat, type ChatRuntime, type Request } from './Chat.tsx'
+import { linkFor } from './context.ts'
 import type { Link } from './tasks.ts'
 import { PERSON_NAME } from '../personal.ts'
 import css from './Panel.module.css'
@@ -18,6 +19,7 @@ export interface Face {
   dismiss(): void
   subscribe(listener: () => void): () => void
   catalog(): string
+  previous(): string | undefined
   sessionTitle(id: string): string
   back(): void
 }
@@ -79,15 +81,21 @@ export function Panel(props: Props) {
   const [error, setError] = useState(props.failure)
   const results = useProjects(entries, ids, revision, active)
   const [recent] = useState(readShortcut)
+  const [previous] = useState(props.previous)
   const [request, showChat] = useState<Request>()
   const ask = props.assistant && ((link?: Link) => {
     navigation.cancel()
     setPending(undefined)
-    showChat(link ? { link } : {})
+    showChat(link ? { link } : { mode: entries.find(entry => entry.id === active)?.title() })
   })
   const last = recent && !query && !active && entries.find(entry =>
     results.get(entry)?.some(item => projectKey(entry, item) === recent))
   const resume = last && results.get(last)?.find(item => projectKey(last, item) === recent)
+  const selected = entries.flatMap(entry => (results.get(entry) ?? [])
+    .filter(row => row.objectId && row.sessionId === previous)
+    .map(row => linkFor(entry, row, sessionTitle(row.sessionId))))
+  const current = selected.length === 1 ? selected[0]
+    : last && resume && resume.objectId ? linkFor(last, resume, sessionTitle(resume.sessionId)) : undefined
   function switchMode(id: string) {
     navigation.cancel()
     setPending(undefined)
@@ -128,10 +136,10 @@ export function Panel(props: Props) {
         {ask && !request && <section className={css.mainChat} aria-label={PERSON_NAME}>
           <div className={css.summary}>
             <span className={css.bubble}><ChatIcon /></span>
-            <div><h2>{PERSON_NAME}</h2><p>{t('agentHint')}</p></div>
+            <div><h2>{PERSON_NAME}</h2><p>{current?.label || entries.find(entry => entry.id === active)?.title() || t('agentHint')}</p></div>
           </div>
           <div className={css.controls}>
-            <button type="button" className={css.primary} onClick={() => ask()}>{t('talk')} <Arrow /></button>
+            <button type="button" className={css.primary} onClick={() => ask(current)}>{t('talk')} <Arrow /></button>
           </div>
         </section>}
         {last && resume && <button type="button" className={css.resume} disabled={pending === resume.actions[0]}
@@ -209,7 +217,7 @@ function Group({ navigationCancel, entry, items, t, query, sessionTitle, open, a
             <div className={css.actions}>
               {item.actions.map((target, i) => <button type="button" key={i} disabled={pending === target}
                 onClick={() => open(entry, item, target)}>{pending === target ? t('opening') : target.label}{!i && <Arrow />}</button>)}
-              {ask && item.objectId && <button type="button" onClick={() => ask({ provider: entry, project: item, label: entry.title() + ' · ' + item.title, title: sessionTitle(item.sessionId) })}>{t('ask')}</button>}
+              {ask && item.objectId && <button type="button" onClick={() => ask(linkFor(entry, item, sessionTitle(item.sessionId)))}>{t('ask')}</button>}
               {item.objectId && <button type="button" disabled={pending === item} onClick={() => open(entry, item)}>
                 <ChatIcon />{pending === item ? t('opening') : t('projectChat')}
               </button>}

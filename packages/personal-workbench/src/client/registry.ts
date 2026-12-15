@@ -14,6 +14,8 @@ export interface Project {
   sessionId: string
   title: string
   subtitle?: string
+  /** Optional short public outline, read only when the user asks about this project. */
+  context?(signal: AbortSignal): Promise<readonly string[] | undefined>
   actions: readonly Destination[]
 }
 

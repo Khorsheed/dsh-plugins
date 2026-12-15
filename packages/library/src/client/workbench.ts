@@ -1,7 +1,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
-import type { LibraryBoundProject } from '../types.ts'
+import type { LibraryBoundProject, LibraryTocEntry } from '../types.ts'
 import type { LibraryNavParams } from '../nav-line.ts'
 import { LIBRARY_KIND, LIBRARY_TAB_ID } from './definition.tsx'
 import { IconBookOutlineMedium } from './icons-local.tsx'
@@ -80,6 +80,13 @@ export function contribute(ctx: Context, visibility: LibraryTabVisibility, t: Tr
         id: JSON.stringify([projectId, resourceId, sessionId]), objectId: JSON.stringify([projectId, resourceId]),
         sessionId, title: projectName,
         subtitle: resourceTitle === projectName ? undefined : resourceTitle,
+        async context(signal: AbortSignal) {
+          if (!resourceId || signal.aborted || !allowed(sessionId)) return
+          const result = await remote.getResource({ projectId, resourceId })
+          if (signal.aborted || !allowed(sessionId) || !result.ok || !result.value.ok ||
+            result.value.resource.title !== resourceTitle) throw Error('library: unavailable')
+          return result.value.resource.toc?.map((entry: LibraryTocEntry) => entry.n + ' · ' + entry.title)
+        },
         actions: [...(quizId ? [action(t('workbench.quiz'), quizId)] : []), action(t('workbench.open'))],
       }
     }

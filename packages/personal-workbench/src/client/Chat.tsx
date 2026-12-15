@@ -1,6 +1,5 @@
 import { useEffect, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
 import type { SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Assistant } from './assistant.ts'
 import { PERSON_NAME } from '../personal.ts'
@@ -26,7 +25,7 @@ export function ChatContent({ renderFactorySlot }: {
   }, { slots: { views: ChatViews } })}</>
 }
 
-export interface Request { link?: Link }
+export interface Request { link?: Link, mode?: string | undefined }
 
 type Props = PropsLocale<'personalWorkbench'> & ChatRuntime & {
   assistant: Assistant
@@ -39,7 +38,8 @@ export function Chat({ assistant, request, dismiss, t, subscribe, SessionProvide
   const [reference, set] = useState<SessionReference>()
   const [error, fail] = useState<'agentError' | 'multiple' | undefined>()
   const [quoteError, setQuoteError] = useState(false)
-  const [label, select] = useState(request.link?.label)
+  const [attempt, retry] = useState(0)
+  const [label, select] = useState(request.link?.label ?? request.mode)
   const [editor, edit] = useState<Link | Mode>()
   const [showTasks, toggle] = useState(false)
   const [submitted, sent] = useState(false)
@@ -47,7 +47,7 @@ export function Chat({ assistant, request, dismiss, t, subscribe, SessionProvide
   const canAssign = tasks.available()
   const current = useSyncExternalStore(subscribe, assistant.current)
   useEffect(() => {
-    select(request.link?.label)
+    select(request.link?.label ?? request.mode)
     setQuoteError(false)
     toggle(false)
     sent(false)
@@ -70,12 +70,16 @@ export function Chat({ assistant, request, dismiss, t, subscribe, SessionProvide
   }, [assistant])
   const valid = reference && current === reference.sessionId
   const issue = error ?? (reference && !valid ? 'agentError' : undefined)
-  function quote(id: SessionId) {
-    if (!label) return
-    const ok = assistant.quote(id, t('projectLabel') + ' ' + JSON.stringify(label))
-    setQuoteError(!ok)
-    if (ok) select(undefined)
-  }
+  useEffect(() => {
+    const target = request.link ?? request.mode
+    if (!target || !valid || !label) return
+    const controller = new AbortController()
+    setQuoteError(false)
+    void assistant.quote(reference.sessionId, target, controller.signal).then(ok => {
+      if (!controller.signal.aborted) setQuoteError(!ok)
+    })
+    return () => controller.abort()
+  }, [request, reference, assistant, valid, label, attempt])
   return <aside className={css.chat} aria-label={PERSON_NAME} data-personal-agent="">
     <header className={css.chatHead}>
       <strong>{PERSON_NAME}</strong>
@@ -91,9 +95,9 @@ export function Chat({ assistant, request, dismiss, t, subscribe, SessionProvide
       {!editor && !showTasks && submitted && <small role="status" className={css.receipt}>{t('accepted')}</small>}
       {!editor && !showTasks && label && <div className={css.quote}>
         <span>{label}</span>
-        <button type="button" onClick={() => quote(reference.sessionId)}>{t('quote')}</button>
+        <button type="button" onClick={() => retry(n => n + 1)}>{t('quote')}</button>
         {canAssign && request.link && <button type="button" onClick={() => edit(request.link)}>{t('assign')}</button>}
-        <button type="button" aria-label={t('removeQuote')} onClick={() => select(undefined)}>×</button>
+
         {quoteError && <span role="alert">{t('draftError')}</span>}
       </div>}
       <div className={css.chatBody} hidden={showTasks || !!editor} data-sidebar-chat="">

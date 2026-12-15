@@ -1,5 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
-import { assignmentPrefix, DELEGATE, newTaskPrefix, taskPreset } from './personal.ts'
+import { assignmentPrefix, PERSONAL, DELEGATE, newTaskPrefix, taskPreset } from './personal.ts'
 
 const PACKAGE_NAME = '@khorsheed/dsh-personal-workbench'
 export const name = 'personal-workbench-tool'
@@ -112,6 +112,7 @@ function setToolOrigin<T extends object>(definition: T, origin: { channel: 'plug
 }
 
 export function apply(ctx: Context) {
+  installGuide(ctx)
   ctx.inject(['room' as never, 'tools' as never, 'sessionReferenceResolver' as never], scope => {
     const room = scope.get('room' as never) as Room | undefined
     const resolver = scope.get('sessionReferenceResolver' as never) as Resolver | undefined
@@ -120,5 +121,53 @@ export function apply(ctx: Context) {
     const controller = () => scope.get('sessionController' as never) as Sessions | undefined
     const tool = setToolOrigin(delegationTool(room, resolver, controller), { channel: 'plugin', owner: PACKAGE_NAME })
     scope.effect(() => tools.register(tool), 'workbench: explicit project assignment')
+  })
+}
+
+interface Presentation { sections: { name: string, text: string }[] }
+interface PromptHook {
+  on(name: 'system-prompt/assemble', handler: (input: Presentation, context: { session?: object },
+    next: () => Promise<Presentation>) => Promise<Presentation>): void
+}
+
+/** Keep the host's consent, focus and locked-screen rules inline. Only split a known program guide. */
+export function compactGuide(text: string) {
+  const start = text.indexOf('Signatures show resolved return values after await.')
+  const end = text.lastIndexOf('Before dispatch, macOS checks')
+  if (start < 0 || end <= start || !text.includes('cua.getCapabilities()') || !text.includes('## Accessibility tree')) return text
+  return text.slice(0, start) + 'Before using cua_run_code, read personal_computer_guide for the complete operating rules and API.\n\n' + text.slice(end)
+}
+
+// Installed in the personal preset's own scope. Never edit history or another preset's assembly.
+function installGuide(ctx: Context) {
+  ctx.inject(['tools' as never, 'cuaPrograms' as never, 'agentPresets' as never], scope => {
+    const presets = scope.get('agentPresets' as never) as undefined | { presetForSession(session: object): string | null }
+    const tools = scope.get('tools' as never) as undefined | { register(tool: object): () => void }
+    if (!presets?.presetForSession || !tools?.register) return
+    const guides = new WeakMap<object, string>()
+    const tool = setToolOrigin({
+      name: 'personal_computer_guide',
+      description: 'Read the full host guide before using cua_run_code.',
+      parameters: { type: 'object', properties: {}, additionalProperties: false, required: [] },
+      output: {
+        schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'], additionalProperties: false },
+        render: (_: unknown, result: { text: string }) => [{ type: 'text', text: result.text }],
+      },
+      async execute(_args: unknown, { agent }: Execution) {
+        return { text: agent && guides.get(agent.session) || 'Guide unavailable. Do not operate this computer.' }
+      },
+    }, { channel: 'plugin', owner: PACKAGE_NAME })
+    scope.effect(() => tools.register(tool), 'workbench: on-demand computer guide')
+    const hook = scope as unknown as PromptHook
+    hook.on('system-prompt/assemble', async (_, { session }, next) => {
+      const result = await next()
+      if (!session || presets.presetForSession(session) !== PERSONAL) return result
+      guides.delete(session)
+      return { ...result, sections: result.sections.map(section => {
+        if (section.name !== 'computer-use:dsh-cua' || typeof section.text !== 'string') return section
+        guides.set(session, section.text)
+        return { ...section, text: compactGuide(section.text) }
+      }) }
+    })
   })
 }

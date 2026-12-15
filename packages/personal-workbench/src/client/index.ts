@@ -6,6 +6,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
+import { projectQuote } from './context.ts'
 import { Registry } from './registry.ts'
 import { Navigation } from './navigation.ts'
 import { NS, en, zh } from './locales.ts'
@@ -25,10 +26,9 @@ interface Roster {
 interface SessionList {
   list(request: object): Promise<{ ok: boolean, value?: { items: readonly HostRow[] } }>
 }
-interface Span { start: number, end: number, draftRev: number }
 interface Input {
-  actions: { captureInsertion(): Span, insertText(text: string, span: Span): boolean }
-  focus?(): void
+  state: { getSnapshot(): { draft: string } }
+  insertQuote(text: string, summary: { label: string, title: string, body: string }): boolean
 }
 
 declare module '@deepseek-ai/cordis' {
@@ -149,21 +149,34 @@ export function apply(ctx: Context) {
       ctx.uiWorkspace.openSession(id)
       revealChat()
     },
-    quote(id, text) {
-      if (!inPicker() || uniquePersonal() !== id) return false
+    async quote(id, link, signal) {
+      const valid = () => !signal.aborted && inPicker() && uniquePersonal() === id &&
+        (typeof link === 'string' || registry.snapshot().includes(link.provider) && ids().includes(link.project.sessionId as SessionId))
+      if (!valid()) return false
       try {
+        const data = typeof link === 'string' ? JSON.stringify({ mode: link }) : await projectQuote(link, signal)
+        const label = typeof link === 'string' ? link : link.label
+        const text = '[Workbench] ' + data
         const scope = ctx.sessions.scope(id)
         const service = scope?.get('conversation' as never) as { input?: { for(s: unknown): Input } } | undefined
         const input = service?.input?.for(scope)
-        if (!input) return false
-        const span = input.actions.captureInsertion()
-        if (!input.actions.insertText((span.end ? '\n\n' : '') + text + '\n', { ...span, start: span.end })) return false
-        input.focus?.()
-        return true
+        if (!input || !valid()) return false
+        const draft = input.state.getSnapshot().draft
+        if (draft.includes('[Workbench] ')) return draft.includes(text)
+        return input.insertQuote(text, { label: t('projectLabel'), title: label, body: data })
       } catch { return false }
     },
   }
+  let previous: string | undefined
+  const trackMain = () => {
+    const active = Object.values(list.getSnapshot().byId).find(row =>
+      ((row.retainedBy as { mainView?: number } | undefined)?.mainView ?? 0) > 0)
+    if (active) previous = active.id
+  }
+  trackMain()
+  ctx.effect(() => list.subscribe(trackMain), 'workbench: remember the originating Web chat')
   const face: Face = {
+    previous: () => previous,
     registry, navigation, assistant,
     failure: () => failed,
     dismiss() { failed = false },

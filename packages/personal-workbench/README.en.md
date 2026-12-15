@@ -11,7 +11,7 @@ When you study several subjects, the book title may be easier to remember than t
 ## What you can do
 
 - **Talk to Personal Agent.** Choose **Open chat** to start a dedicated conversation or continue it on the same host. Choose **Full chat** to open it in Web chat.
-- **Ask about a project.** Choose **Ask assistant** on its card, then **Add to draft** to insert the mode and project name. Edit before sending. Answers, notes and chat histories stay out of the reference.
+- **Ask about a project.** Choose **Ask assistant** to add a removable reference with the mode, project and resource name. A book can include up to 20 chapter headings. **Open chat** uses the last project or selected mode shown above the list. Review the reference before sending. Answers, notes and chat histories stay private.
 - **Delegate to a project.** Select the linked chat and choose **Ask assistant → Delegate**. Check the recipient, enter the task and confirm. The assistant forwards the task as written, without other messages. The first request may require approval in chat.
 - **Start a separate task.** In **Tasks**, select an installed mode and choose **New task**. Once you confirm, the assistant can create a conversation in that mode without linking the original project.
 - **Read the reply.** Expand a task to see its status, reply and execution chat. Check Room for the delivery record after sending to the assistant. Both chats may use model quota.

@@ -1,4 +1,4 @@
-import type { Assignments } from './tasks.ts'
+import type { Assignments, Link } from './tasks.ts'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
 import { PERSONAL } from '../personal.ts'
@@ -52,7 +52,7 @@ export interface Assistant {
   connect(): Promise<SessionId>
   retain(id: SessionId): SessionReference
   expand(id: SessionId): void
-  quote(id: SessionId, text: string): boolean
+  quote(id: SessionId, link: Link | string, signal: AbortSignal): Promise<boolean>
 }
 
 type Host = {
