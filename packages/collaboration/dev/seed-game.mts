@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { GameService } from '../../game/src/store.ts'
 
 export async function seedGame(home: string, rpc: (method: string, args: object) => Promise<any>, title: string) {
-  const store = new GameService({} as any, { stateRoot: join(home, 'state/game') }, {
+  const store = new GameService({ get: () => undefined } as any, { stateRoot: join(home, 'state/game') }, {
     writer: async (path, contents) => { await mkdir(join(path, '..'), { recursive: true }); await writeFile(path, contents) },
   })
   try {

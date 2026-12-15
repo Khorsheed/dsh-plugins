@@ -1,0 +1,32 @@
+# Personal workbench · Web panel acceptance
+
+This development fixture tests whether four existing Sessions can share the original Library and Game panels with a project switcher. It runs outside the package workspace. Nothing from this directory belongs in a production profile.
+
+## Run from the repository root
+
+Use Node 24, the workspace pnpm and a built DSH checkout at `DSH_HARNESS` (default `~/code/deepseek-harness`). The CLI, Web app and experimental llm-mock must be built. Run `pnpm install && pnpm run build` once in a new worktree. The probe uses the Playwright dev dependency installed with `packages/client-session-title-edit`. Supply its Chromium or set `CHROME_PATH` to a Chrome executable. On macOS it falls back to the Chrome channel when Playwright Chromium is missing.
+
+```sh
+pnpm exec tsx scripts/workbench-m0/start.mts
+pnpm exec tsx scripts/workbench-m0/start.mts --interactive
+```
+
+The first command runs the assertions. The second opens a fresh desktop fixture for manual testing. Pick 数学甲, enter some text, draw on the third question, select 全屏, open 流星甲, change 速度, then return to 数学甲. In 流星乙 choose 先试玩候选 to inspect v2. 退出 removes the controls until reload and releases fullscreen requested by the probe. Close the browser window to end the interactive run.
+
+The launcher links only the lab builds into a fresh profile, starts the Web CLI on a random loopback port with isolated home and credentials, and removes that run's directory on normal exit. Authentication stays in the test process and browser. Each fixture Session receives one fixed local mock reply before the browser opens. This preserves its preset through the host's blank-Session reuse logic. Synthetic data is discarded on exit.
+
+## Observations on DSH 0.3.0-rc.2 (3c8592f5417)
+
+Tested with Library 0.1.2, Game 0.1.2, Mobile 0.2.2, the base and Web bundles, and minimal learning and game presets. The temporary toolbar checks bindings and opens native tabs. It uses no extra business renderer.
+
+| Operation | Observed result |
+| --- | --- |
+| Answer one choice, type text and draw a stroke on paper A, enter and exit fullscreen | One single-question receipt. Same editor node and original dock width on return. |
+| Switch to paper B, enter different text, return to A and reload | Text and stroke geometry match A. One assessment per project, zero completed attempts. |
+| Change game A speed from 3 to 4 and inspect game B | One parameter write. A keeps its draft marker. B stays at 3 with live v1 and a distinct playable candidate v2. |
+| Repeat A game → A quiz three times | One player during play, none on departure. The quiz stream is cancelled on departure and settles at one on return within each document. |
+| Hold a game response until the next quiz opens, then try a stale shortcut | The newer quiz retains focus. A mismatched shortcut prompts reselection without rebinding. |
+| Exit the toolbar and use native fullscreen controls | The original right column remains operable. Presets and bindings stay unchanged. No browser prompt requests. |
+| Change viewport from 1420×900 to Mobile at 1194×834, 834×1194 and 390×844 | Docked at landscape width. Portrait opens a dedicated panel. Narrow view supports back and re-entry. Focus and text survive shrinking to 390×460. |
+
+The desktop case uses a single docked column. A mounted Session can precede the actual tab renderer, so assertions wait for the expected Session **and** its business content. The probe observes assessment streams per document. It does not count every internal listener. A game loses its running frame on departure. Reopening offers the live version and requires a separate candidate choice. Phone checks use Chromium viewport changes with Mobile enabled. They do not cover iOS Safari, a physical stylus, keyboard occlusion, arbitrary dock arrangements or cross-device drafts.

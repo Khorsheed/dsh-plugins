@@ -1,0 +1,19 @@
+{
+  "name": "@khorsheed/dsh-workbench-m0",
+  "private": true,
+  "type": "module",
+  "version": "0.0.0",
+  "engines": { "dsh": ">=0.3.0-rc.2 <0.4.0-0" },
+  "exports": { ".": "./lib/index.js", "./client": "./lib/client.js", "./package.json": "./package.json" },
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-sidebar-right",
+        "@deepseek-ai/dsh-client-ui-workspace",
+        "@deepseek-ai/dsh-api-remotes"
+      ]
+    }
+  }
+}
