@@ -3,10 +3,14 @@ import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import { PanelRoot } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import type { Project, Registry, Workbench, Destination } from './registry.ts'
 import type { Navigation } from './navigation.ts'
-import { groupProjects, preferred, projectKey, readShortcut, rememberProject, rememberSession, setMainChat } from './projects.ts'
+import { groupProjects, preferred, projectKey, readShortcut, rememberProject, rememberSession } from './projects.ts'
+import type { Assistant } from './assistant.ts'
+import { Chat, type ChatRuntime, type Request } from './Chat.tsx'
+import { PERSON_NAME } from '../personal.ts'
 import css from './Panel.module.css'
 
 export interface Face {
+  assistant: Assistant | undefined
   registry: Registry
   navigation: Navigation
   failure(): boolean
@@ -16,7 +20,7 @@ export interface Face {
   sessionTitle(id: string): string
   back(): void
 }
-type Props = Face & PropsLocale<'personalWorkbench'>
+type Props = Face & ChatRuntime & PropsLocale<'personalWorkbench'>
 
 export function Mark({ size = 18 }: { size?: number }) {
   return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
@@ -33,50 +37,6 @@ function ChatIcon() {
   return <svg width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
     <path d="M6 18H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-5 4zM8 9h8M8 13h5"/>
   </svg>
-}
-
-function MainChat({ t, ids, sessionTitle, open }: Pick<Props, 't' | 'sessionTitle'> & {
-  ids: string
-  open(id: string): void
-}) {
-  const [main, setMain] = useState(() => readShortcut('main'))
-  const [draft, edit] = useState<string>()
-  const [failed, fail] = useState(false)
-  const available: string[] = ids ? JSON.parse(ids) : []
-  const valid = available.includes(main)
-  const title = (id: string) => sessionTitle(id) || t('untitled')
-  function save(id: string) {
-    if (id && !available.includes(id)) return
-    if (!setMainChat(id)) { fail(true); return }
-    fail(false)
-    setMain(id)
-    edit(undefined)
-  }
-  if (!available.length && !main) return null
-  return <section className={css.mainChat} aria-label={t('main')}>
-    <div className={css.summary}>
-      <span className={css.bubble}><ChatIcon /></span>
-      <div>
-        <h2>{t('main')}</h2>
-        {draft === undefined && <p>{valid ? title(main) : !ids ? t('loading') : main ? t('missing') : t('mainHint')}</p>}
-      </div>
-    </div>
-    {draft === undefined ? <div className={css.controls}>
-      {valid && <button type="button" className={css.primary} onClick={() => open(main)}>{t('chat')} <Arrow /></button>}
-      <button type="button" onClick={() => edit(valid ? main : '')}>{t(valid ? 'change' : 'setMain')}</button>
-    </div> : <>
-      <select className={css.sessions} aria-label={t('choose')} value={available.includes(draft) ? draft : ''} onChange={e => edit(e.target.value)}>
-        <option value="" disabled>{t('choose')}</option>
-        {available.map((id, index) => <option key={id} value={id}>{index + 1} · {title(id)}</option>)}
-      </select>
-      <div className={css.controls}>
-        <button type="button" className={css.primary} disabled={!available.includes(draft)} onClick={() => save(draft)}>{t('save')}</button>
-        {main && <button type="button" onClick={() => save('')}>{t('unset')}</button>}
-        <button type="button" onClick={() => { fail(false); edit(undefined) }}>{t('cancel')}</button>
-      </div>
-    </>}
-    {failed && <p role="alert">{t('storage')}</p>}
-  </section>
 }
 
 /** Load each provider once for both the shortcut and the project grid. */
@@ -117,7 +77,13 @@ export function Panel(props: Props) {
   const [pending, setPending] = useState<Destination | Project>()
   const [error, setError] = useState(props.failure)
   const results = useProjects(entries, ids, revision, active)
-  const [recent] = useState(() => readShortcut('recent'))
+  const [recent] = useState(readShortcut)
+  const [request, showChat] = useState<Request>()
+  const ask = props.assistant && ((label?: string) => {
+    navigation.cancel()
+    setPending(undefined)
+    showChat(label ? { label } : {})
+  })
   const last = recent && !query && !active && entries.find(entry =>
     results.get(entry)?.some(item => projectKey(entry, item) === recent))
   const resume = last && results.get(last)?.find(item => projectKey(last, item) === recent)
@@ -151,16 +117,22 @@ export function Panel(props: Props) {
     setPending(previous => previous === action ? undefined : previous)
   }
   return <PanelRoot className={css.root} data-personal-workbench="">
+    <div className={css.split}>
     <div className={css.scroll}>
       <div className={css.page}>
         <header className={css.header}>
           <h1>{t('desk')}</h1>
           <button type="button" className={css.back} onClick={back}><ChatIcon />{t('back')} <Arrow /></button>
         </header>
-        <MainChat {...{ t, ids, sessionTitle }} open={async id => {
-          dismiss()
-          setError(await navigation.chat(id) === 'unavailable')
-        }} />
+        {ask && !request && <section className={css.mainChat} aria-label={PERSON_NAME}>
+          <div className={css.summary}>
+            <span className={css.bubble}><ChatIcon /></span>
+            <div><h2>{PERSON_NAME}</h2><p>{t('agentHint')}</p></div>
+          </div>
+          <div className={css.controls}>
+            <button type="button" className={css.primary} onClick={() => ask()}>{t('talk')} <Arrow /></button>
+          </div>
+        </section>}
         {last && resume && <button type="button" className={css.resume} disabled={pending === resume.actions[0]}
           onClick={() => open(last, resume, resume.actions[0])}>
           <span>{t('resume')}</span><strong>{last.title()} · {resume.title}</strong>
@@ -185,13 +157,16 @@ export function Panel(props: Props) {
         </div>}
         {error && <div role="alert" className={css.alert}>{t('unavailable')} <button type="button" onClick={refresh}>{t('refresh')}</button></div>}
         {entries.length === 0 && <p className={css.empty}>{t('noProvider')}</p>}
-        {entries.filter(entry => !active || entry.id === active).map(entry => <Group key={entry.id} items={results.get(entry)} navigationCancel={navigation.cancel} {...{ t, entry, query, sessionTitle, open, pending, refresh }} />)}
+        {entries.filter(entry => !active || entry.id === active).map(entry => <Group key={entry.id} items={results.get(entry)} navigationCancel={navigation.cancel} {...{ t, entry, query, sessionTitle, open, ask, pending, refresh }} />)}
       </div>
+    </div>
+    {props.assistant && request && <Chat t={t} assistant={props.assistant} request={request}
+      SessionProvider={props.SessionProvider} renderSlot={props.renderSlot} subscribe={subscribe} dismiss={() => showChat(undefined)} />}
     </div>
   </PanelRoot>
 }
 
-function Group({ navigationCancel, entry, items, t, query, sessionTitle, open, pending, refresh }: {
+function Group({ navigationCancel, entry, items, t, query, sessionTitle, open, ask, pending, refresh }: {
   navigationCancel(): void
   entry: Workbench
   items: readonly Project[] | null | undefined
@@ -199,6 +174,7 @@ function Group({ navigationCancel, entry, items, t, query, sessionTitle, open, p
   query: string
   sessionTitle: Face['sessionTitle']
   open(provider: Workbench, item: Project, target?: Destination): void
+  ask: ((label?: string) => void) | undefined
   pending: Destination | Project | undefined
   refresh(): void
 }) {
@@ -232,6 +208,7 @@ function Group({ navigationCancel, entry, items, t, query, sessionTitle, open, p
             <div className={css.actions}>
               {item.actions.map((target, i) => <button type="button" key={i} disabled={pending === target}
                 onClick={() => open(entry, item, target)}>{pending === target ? t('opening') : target.label}{!i && <Arrow />}</button>)}
+              {ask && item.objectId && <button type="button" onClick={() => ask(entry.title() + ' · ' + item.title)}>{t('ask')}</button>}
               {item.objectId && <button type="button" disabled={pending === item} onClick={() => open(entry, item)}>
                 <ChatIcon />{pending === item ? t('opening') : t('projectChat')}
               </button>}

@@ -10,6 +10,25 @@ import { Registry } from './registry.ts'
 import { Navigation } from './navigation.ts'
 import { NS, en, zh } from './locales.ts'
 import { Panel, Mark, type Face } from './Panel.tsx'
+import { ChatContent } from './Chat.tsx'
+import { findPersonal, PersonalSession, personalIds, type Assistant, type HostRow } from './assistant.ts'
+import { PERSONAL, PERSON_NAME } from '../personal.ts'
+
+declare module '@deepseek-ai/dsh-api-session-controller/client' {
+  interface SessionReferenceSourceMap { personalDesk: unknown }
+}
+
+interface Roster {
+  list(): Promise<{ ok: boolean, value?: { presets: { id: string, name?: string, broken?: unknown }[] } }>
+}
+interface SessionList {
+  list(request: object): Promise<{ ok: boolean, value?: { items: readonly HostRow[] } }>
+}
+interface Span { start: number, end: number, draftRev: number }
+interface Input {
+  actions: { captureInsertion(): Span, insertText(text: string, span: Span): boolean }
+  focus?(): void
+}
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -34,6 +53,11 @@ export function apply(ctx: Context) {
   })
   const list = ctx.sessions.list
   const spaces = ctx.workspaces.list
+  const personal = () => personalIds(list.getSnapshot(), spaces.getSnapshot().archivedSessionIds)
+  const uniquePersonal = () => {
+    const ids = personal()
+    return ids.length === 1 ? ids[0]! : ''
+  }
   function ids() {
     const snapshot = list.getSnapshot()
     const archived = new Set(spaces.getSnapshot().archivedSessionIds)
@@ -68,8 +92,55 @@ export function apply(ctx: Context) {
     returnToPicker() { failed = true; ctx.layout.selectPanel(ID) },
     nextFrame: () => new Promise(resolve => requestAnimationFrame(() => resolve())),
   })
+  const member = !!(globalThis as { __DSH_COLLABORATION_MEMBER__?: unknown }).__DSH_COLLABORATION_MEMBER__
+  const identity = new PersonalSession({
+    async available() {
+      const roster = ctx.get('remote.agentPresets' as never) as Roster | undefined
+      const result = await roster?.list()
+      return !!result?.ok && !!result.value?.presets.some(row => row.id === PERSONAL && row.name === PERSON_NAME && !row.broken)
+    },
+    async lookup() {
+      const service = ctx.get('remote.session' as never) as SessionList | undefined
+      const result = await service?.list({})
+      const workspace = spaces.getSnapshot()
+      if (!result?.ok || !result.value || workspace.phase !== 'ready' || workspace.state === 'error') {
+        throw Error('unavailable')
+      }
+      return findPersonal(result.value.items, workspace.archivedSessionIds)
+    },
+    refresh: () => ctx.sessions.refresh(),
+    ids: personal,
+    create: () => ctx.sessions.create({ agentPreset: PERSONAL }),
+    async rename(id) {
+      await ctx.sessions.using(id, { source: 'workspaceOperation' }, ref => ref.binding.session.rename(PERSON_NAME))
+    },
+  })
+  const assistant: Assistant | undefined = member ? undefined : {
+    current: uniquePersonal,
+    connect: identity.connect,
+    retain: id => ctx.sessions.retain(id, { source: 'personalDesk', facets: { conversation: true } }),
+    expand(id) {
+      if (!inPicker() || uniquePersonal() !== id) return
+      navigation.cancel()
+      ctx.uiWorkspace.openSession(id)
+      revealChat()
+    },
+    quote(id, text) {
+      if (!inPicker() || uniquePersonal() !== id) return false
+      try {
+        const scope = ctx.sessions.scope(id)
+        const service = scope?.get('conversation' as never) as { input?: { for(s: unknown): Input } } | undefined
+        const input = service?.input?.for(scope)
+        if (!input) return false
+        const span = input.actions.captureInsertion()
+        if (!input.actions.insertText((span.end ? '\n\n' : '') + text + '\n', { ...span, start: span.end })) return false
+        input.focus?.()
+        return true
+      } catch { return false }
+    },
+  }
   const face: Face = {
-    registry, navigation,
+    registry, navigation, assistant,
     failure: () => failed,
     dismiss() { failed = false },
     subscribe: listener => {
@@ -92,13 +163,20 @@ export function apply(ctx: Context) {
     register(options: Record<string, unknown>, component: unknown): () => void
   }
   ctx.effect(() => slots.inject('main', () => {
-    const remove = slots.register({ name: 'main', key: ID, locale: NS, inject: () => face }, Panel)
+    const remove = slots.register({
+      name: 'main', key: ID, locale: NS, inject: () => face,
+      children: { 'personalWorkbench.chat': { kind: 'single', scope: 'session' } },
+    }, Panel)
+    const chat = slots.inject('personalWorkbench.chat', () => slots.register({
+      name: 'personalWorkbench.chat',
+    }, ChatContent))
     const unlink = slots.inject('sidebar.panellist', () => slots.register({
       name: 'sidebar.panellist', id: ID, order: 10, locale: NS, label: () => t('title'),
     }, Mark))
     return () => {
       navigation.cancel()
       if (inPicker()) ctx.layout.selectPanel(null)
+      chat()
       unlink()
       remove()
     }

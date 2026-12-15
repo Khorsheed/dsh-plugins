@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { groupProjects, preferred, projectKey, readShortcut, rememberProject, rememberSession, setMainChat } from '../src/client/projects.ts'
+import { groupProjects, preferred, projectKey, readShortcut, rememberProject, rememberSession } from '../src/client/projects.ts'
 import type { Workbench } from '../src/client/registry.ts'
 
 const provider: Workbench = { owner: 'sample', id: 'track', kind: 'sheet', title: () => 'Track', list: async () => [] }
@@ -8,30 +8,23 @@ const b = { ...a, id: 'b', sessionId: 'two' }
 const c = { ...a, id: 'c', objectId: 'other' }
 afterEach(() => vi.unstubAllGlobals())
 
-it('keeps the pinned chat independent of the last project, its title and linked conversation', () => {
+it('keeps the last project independent of its title and linked conversation', () => {
   const storage = new Map<string, string>()
   vi.stubGlobal('localStorage', {
     getItem: storage.get.bind(storage), setItem: storage.set.bind(storage), removeItem: storage.delete.bind(storage),
   })
-  expect(setMainChat('personal')).toBe(true)
   rememberProject(provider, a)
   rememberSession(provider, b)
-  expect(readShortcut('main')).toBe('personal')
-  expect(readShortcut('recent')).toBe(projectKey(provider, { ...a, title: 'Renamed' }))
-  expect(readShortcut('recent')).not.toBe(projectKey(provider, b))
-  expect(readShortcut('recent')).not.toContain(a.title)
+  expect(readShortcut()).toBe(projectKey(provider, { ...a, title: 'Renamed' }))
+  expect(readShortcut()).not.toBe(projectKey(provider, b))
+  expect(readShortcut()).not.toContain(a.title)
   expect(preferred(provider, [a, b])).toEqual(b)
-  expect(setMainChat('')).toBe(true)
-  expect(readShortcut('main')).toBe('')
-  expect(readShortcut('recent')).toBe(projectKey(provider, a))
 })
 
-it('reports unavailable shortcut storage instead of claiming to pin the chat', () => {
+it('tolerates unavailable shortcut storage', () => {
   vi.stubGlobal('localStorage', null)
-  expect(setMainChat('personal')).toBe(false)
-  expect(readShortcut('main')).toBe('')
   rememberProject(provider, b)
-  expect(readShortcut('recent')).toBe('')
+  expect(readShortcut()).toBe('')
 })
 
 it('groups by object, keeps same-title projects apart and deduplicates bindings', () => {

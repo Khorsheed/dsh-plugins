@@ -10,9 +10,10 @@ When you study several subjects, the book title may be easier to remember than t
 
 ## What you can do
 
-- **Pin a main chat.** In Personal Workbench, choose an existing conversation and select **Pin**. Use **Open chat** to return to it from any project. You can change or unpin it at any time in this browser.
-- **Switch between projects and chats.** **Project chat** opens the conversation linked to the card. **Back to chat** returns to the current conversation. Both keep your main chat pinned.
-- **Pick up where you left off.** After opening a project from the desk, use the shortcut at the top to resume it. Switching views never creates a conversation or sends a message.
+- **Talk to Personal Agent.** Choose **Open chat** to start a dedicated conversation or continue it on the same host. Choose **Full chat** to open it in Web chat.
+- **Ask about a project.** Choose **Ask assistant** on its card, then **Add to draft** to insert the mode and project name. Edit before sending. Answers, notes and chat histories stay out of the reference.
+- **Open a project conversation.** **Project chat** takes you to the coach or project agent. **Back to chat** returns to the current Web conversation.
+- **Pick up where you left off.** Use the shortcut at the top to resume the last project you opened from the desk.
 - **Switch modes.** Filter by All, Learning or Game dev and search by project or textbook title.
 - **Resume game development.** See live and candidate versions separately. Return to Design, Elements or Versions, or enter Play.
 - **Choose a linked conversation.** If several conversations share a project, select one and open it. The picker remembers your choice.
@@ -29,6 +30,7 @@ With a compatible Library or Game, link a project in the corresponding mode. Ope
 
 ## Known limits
 
+- Previously pinned chats remain in the chat list. Archiving your personal chat starts a new one next time. If several personal chats contain messages, archive the extras before opening the assistant.
 - Only linked projects are listed. Choose other games in the original panel. Play restarts on re-entry and a candidate needs an explicit selection.
 - Linked textbooks are available in other browsers and devices. Unsubmitted drafts and quiz shortcuts stay in the original browser.
 - Refresh the project list to choose again after a binding or quiz changes.

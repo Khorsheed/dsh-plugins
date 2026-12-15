@@ -8,6 +8,8 @@ Status: implemented
 
 ## Decision
 
+The [dedicated personal assistant](2026-12-15-personal-workbench-assistant.md) supersedes the manual main-chat pin described below. Current chat, project chat and recent-project navigation remain in effect.
+
 The global desk offers three routes. Back to chat preserves the host selection. A manually pinned main chat opens an existing ordinary Session from the current eligible list. Project chat re-reads the provider for the chosen Session and requires the same row and object before opening the host conversation. A superseding navigation cancels that lookup. Explicit chat jumps collapse the destination panel after mount. Back retains docked panels on wide screens.
 
 The browser stores a main Session ID separately from the last successful project shortcut and each object's preferred conversation. The shortcut resolves only against fresh rows and uses the provider's first action. The desk retains no titles, messages or authorization. It neither creates Sessions nor calls a model.

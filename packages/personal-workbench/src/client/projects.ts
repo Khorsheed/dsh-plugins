@@ -15,19 +15,10 @@ export function groupProjects(items: readonly Project[]) {
 const preference = (owner: Workbench, id: string) =>
   'dsh.workbench.session.' + JSON.stringify([owner.owner, owner.id, id])
 
-const mainKey = 'dsh.workbench.mainChat'
 const recentKey = 'dsh.workbench.lastProject'
 
-export function readShortcut(key: 'main' | 'recent'): string {
-  try { return localStorage.getItem(key === 'main' ? mainKey : recentKey) ?? '' } catch { return '' }
-}
-
-export function setMainChat(id: string) {
-  try {
-    if (id) localStorage.setItem(mainKey, id)
-    else localStorage.removeItem(mainKey)
-    return true
-  } catch { return false }
+export function readShortcut(): string {
+  try { return localStorage.getItem(recentKey) ?? '' } catch { return '' }
 }
 
 /** A shortcut is a lookup key, never a cached title, command or grant. */
