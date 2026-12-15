@@ -51,9 +51,9 @@ import { provisionCodexConfig, readCodexBaseUrl, readCodexModel, readCodexReason
  *   compaction item, so an auto-compaction's summary call is an
  *   `internal-calls`.
  * - live: an auto-compaction inside a round arrives as a `contextCompaction`
- *   item with no usage of its own (live-driver.ts `recordRoundContext`), so
- *   its summary call is `internal-calls`. Call boundaries ARE on the wire
- *   (`thread/tokenUsage/updated`).
+ *   item; its spend rides a linked usage-host step and the compaction fact,
+ *   while other calls internal to the CLI remain `internal-calls`. Call
+ *   boundaries ARE on the wire (`thread/tokenUsage/updated`).
  * - compact: `thread/compact/start` writes a `local-agent/compaction` with
  *   the call's usage — nothing declared.
  */
@@ -124,6 +124,10 @@ export interface Config {
   liveMirrorGranularity?: 'event' | 'token'
   /** Model identifiers the settings card saved before (settings field). */
   recentModels?: readonly string[]
+  /** Execution endpoint only, or an explicit official Codex home for missing capabilities. */
+  capabilitySource?: 'execution' | 'official-cache'
+  /** The official home's models_cache.json, used only when capabilitySource is official-cache. */
+  officialHomeDir?: string
 }
 
 /** The settings row id: the namespace `settings/document-updated` emits for this provider. */
@@ -153,6 +157,8 @@ export const Config: z = z.object({
   liveIdleMs: z.number().default(DEFAULT_LIVE_IDLE_MS),
   liveMirrorGranularity: z.union([z.const('event'), z.const('token')]).default('token').volatile(),
   recentModels: z.array(z.string()).default([]).volatile(),
+  capabilitySource: z.union([z.const('execution'), z.const('official-cache')]).default('execution').volatile(),
+  officialHomeDir: z.string().default('~/.codex').volatile(),
 })
 
 /** The sandbox policy a fresh delegation defaults to. */
@@ -188,6 +194,8 @@ export function apply(ctx: Context, config: Config): void {
         liveMirrorGranularity: vol(config.liveMirrorGranularity) ?? 'token',
         ...model === undefined ? {} : { model },
         ...recentModels === undefined ? {} : { recentModels },
+        capabilitySource: vol(config.capabilitySource) ?? 'execution',
+        officialHomeDir: vol(config.officialHomeDir) ?? '~/.codex',
       }
     }
     const face = settingsFace<CodexLiveSettings>(ctx, {
@@ -237,6 +245,7 @@ export function apply(ctx: Context, config: Config): void {
       spawn: spec => ctx.subprocess.spawn(spec),
       warn: message => ctx.logger.warn(message),
       endpoint: resolveEndpoint,
+      official: () => face.get().capabilitySource === 'official-cache' ? face.get().officialHomeDir : undefined,
     })
     // Eager warmup: kick one background probe of the DEFAULT scoped home
     // shortly after apply completes (never blocking it — read() is the
@@ -272,6 +281,7 @@ export function apply(ctx: Context, config: Config): void {
       directory: (home, cwd) => modelCatalog.directory(home, cwd),
       refreshDirectory: (home, cwd) => modelCatalog.refresh(home, cwd),
       followDirectory: (home, cwd, signal) => modelCatalog.follow(home, signal, cwd),
+      official: () => face.get().capabilitySource === 'official-cache' ? face.get().officialHomeDir : undefined,
       live: () => face.get().live,
       overrides: memberModelOverrides,
       liveBoundModel: childSessionId => liveSwitch.boundModel(childSessionId),

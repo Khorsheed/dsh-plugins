@@ -21,6 +21,10 @@ export interface CodexLiveSettings {
   model?: string
   /** Model identifiers the card has saved before (its input's suggestions). */
   recentModels?: readonly string[]
+  /** Execution endpoint only, or an explicit official Codex home for missing capabilities. */
+  capabilitySource?: 'execution' | 'official-cache'
+  /** The official home's models_cache.json, used only when capabilitySource is official-cache. */
+  officialHomeDir?: string
 }
 
 export class LiveDriverSwitch extends LiveDriverGenerations<CodexLiveDriver> {

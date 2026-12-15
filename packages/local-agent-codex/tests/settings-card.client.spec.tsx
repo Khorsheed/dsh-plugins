@@ -196,6 +196,19 @@ describe('CodexCardSection', () => {
     expect(screen.getByText(zh['live.applied'])).toBeTruthy()
   })
 
+  it('writes the capability source and official home through the scope', async () => {
+    const { scope } = renderCard({ value: { live: true, capabilitySource: 'official-cache', officialHomeDir: '~/.codex' } })
+    const source = screen.getByLabelText(zh['capability.source'])
+    fireEvent.change(source, { target: { value: 'execution' } })
+    expect(scope.set).toHaveBeenCalledWith('capabilitySource', 'execution')
+    fireEvent.change(source, { target: { value: 'official-cache' } })
+    expect(scope.set).toHaveBeenCalledWith('capabilitySource', 'official-cache')
+    const home = screen.getByLabelText(zh['capability.home'])
+    fireEvent.change(home, { target: { value: '~/.codex-official' } })
+    fireEvent.blur(home)
+    expect(scope.set).toHaveBeenCalledWith('officialHomeDir', '~/.codex-official')
+  })
+
   it('disables the live controls and explains while the namespace is unavailable', async () => {
     renderCard({
       snapshot: { status: 'unavailable', value: undefined, base: undefined, user: undefined, revision: undefined, writable: false, mode: 'memory' },
@@ -209,13 +222,15 @@ describe('CodexCardSection', () => {
   it('verifies the saved endpoint from the card and shows the verdict', async () => {
     const checkEndpoint = vi.fn().mockResolvedValue('Endpoint reachable (https://relay.example.com/openai/v1): 3 model(s) served — gpt-a, gpt-b, gpt-c')
     const endpointAuth = { read: vi.fn(async () => ({ apiKeySet: true, authTokenSet: false })), write: vi.fn() }
-    renderCard({ checkEndpoint, endpointAuth })
+    const modelDirectory = vi.fn(async () => null)
+    renderCard({ checkEndpoint, endpointAuth, modelDirectory })
     await openCard()
     // The card's own mount read of the endpoint state lands before the button.
     await act(async () => {})
 
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: zh['endpoint.check'] })) })
     expect(checkEndpoint).toHaveBeenCalledTimes(1)
+    expect(modelDirectory).toHaveBeenCalledWith(true)
     expect(screen.getByText(/Endpoint reachable/)).toBeTruthy()
   })
 

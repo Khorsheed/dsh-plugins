@@ -95,6 +95,7 @@ export async function readKimiModelConfiguration(home: string, selectedModel?: s
       ...!Array.isArray(efforts) ? {} : { reasoning: {
         options: efforts.flatMap(value => typeof value === 'string' ? [{ value, label: value }] : []),
         ...defaultEffort === undefined ? {} : { default: defaultEffort },
+        source: 'configuration',
       } },
     }
   })

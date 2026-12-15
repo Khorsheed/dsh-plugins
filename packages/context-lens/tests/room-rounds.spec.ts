@@ -219,6 +219,21 @@ describe('room rounds', () => {
     expect(store.getTurn('s', round.turnSeq)!.scopes.flatMap(s => s.requests.map(r => r.startedAt))).toEqual([71_000, 72_000])
   })
 
+  it('an automatic compaction between turns keeps its source instead of becoming /compact', () => {
+    const rows = [...all,
+      { type: 'room/dispatch', seq: 50, time: 90_000, data: { origin: 'human', text: '/compact', targets: ['coco'], targetIds: ['m-coco'] } },
+      { type: 'room/run-state', seq: 51, time: 90_050, data: { runId: '50:m-coco', member: 'coco', state: 'done', operation: 'compact', startedAt: 90_050, elapsedMs: 900, childSessionId: 'child-coco', executionId: 'e4' } },
+    ] satisfies SessionLogRow[]
+    const store = load(rows, s => {
+      memberLog(s)
+      s.noteExecution('child-coco', execution({ phase: 'start', executionId: 'e4', caller: 'room', operation: 'compact' }))
+      s.appendLogRequest('s', 'child-coco', compaction(90_100, undefined, 'e4', { source: 'auto', unrecorded: ['usage'] }))
+      s.noteExecution('child-coco', execution({ phase: 'end', executionId: 'e4', outcome: 'done', turns: [] }))
+    })
+    const round = store.listTurns('s').turns.at(-1)!
+    expect(store.getTurn('s', round.turnSeq)!.scopes[0]!.compaction?.member).toMatchObject({ source: 'auto', unrecorded: ['usage'] })
+  })
+
   it('a compaction inside an execution no round claims (a member-page round) goes to 未归轮', () => {
     const store = load(all, s => {
       memberLog(s)

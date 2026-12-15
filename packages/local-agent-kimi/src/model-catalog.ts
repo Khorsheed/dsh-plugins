@@ -41,7 +41,7 @@ export function kimiNativeConfiguration(value: unknown): KimiNativeConfiguration
       const entries: LocalAgentModelEntry[] = options(model['options']).map(option => ({
         ...option, source: 'native',
         // Dependent options describe the CURRENT model only, not every candidate.
-        ...effort === undefined || option.value !== currentModel ? {} : { reasoning: { options: options(effort['options']) } },
+        ...effort === undefined || option.value !== currentModel ? {} : { reasoning: { options: options(effort['options']), source: 'acp' } },
       }))
       return {
         directory: { entries, complete: true, customInput: false },
@@ -193,6 +193,7 @@ export class KimiModelCatalog {
         ...efforts === undefined || efforts.length === 0 ? {} : { reasoning: {
           options: efforts.map((effort): LocalAgentReasoningOption => ({ value: effort, label: effort })),
           ...defaultEffort === undefined ? {} : { default: defaultEffort },
+          source: model.efforts === undefined ? 'configuration' : 'endpoint',
         } },
       }
     })

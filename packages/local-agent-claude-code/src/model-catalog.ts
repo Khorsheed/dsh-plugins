@@ -28,7 +28,7 @@ export function claudeDirectory(result: JsonObject): LocalAgentModelDirectoryDat
       value, label: typeof model['displayName'] === 'string' ? model['displayName'] : value, source: 'native',
       ...typeof model['resolvedModel'] === 'string' ? { resolvedModel: model['resolvedModel'] } : {},
       ...typeof model['description'] === 'string' ? { description: model['description'] } : {},
-      ...options === undefined ? {} : { reasoning: { options } },
+      ...options === undefined ? {} : { reasoning: { options, source: 'cli' } },
     })
   }
   return { entries: [...entries.values()], complete: true, customInput: true, ...entries.has('default') ? { defaultModel: 'default' } : {} }
@@ -121,7 +121,7 @@ export class ClaudeModelCatalog {
       value: model.id,
       label: model.displayName ?? model.id,
       source: 'native',
-      ...model.efforts === undefined ? {} : { reasoning: { options: model.efforts.map(effort => ({ value: effort, label: effort })) } },
+      ...model.efforts === undefined ? {} : { reasoning: { options: model.efforts.map(effort => ({ value: effort, label: effort })), source: 'endpoint' } },
     }))
     if (entries.length === 0) return unsupported('The endpoint serves no models')
     return { entries, complete: true, customInput: true }

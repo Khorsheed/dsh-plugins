@@ -67,6 +67,17 @@ describe('appendMirrorStep', () => {
     expect((results[1]!.data as { meta?: unknown }).meta).toBeUndefined()
   })
 
+  it('writes a usage-host message for a model call with no visible blocks', () => {
+    const session = child()
+    appendMirrorStep(session, 1, 1, { blocks: [], stream: [], usage: { inputTokens: 7, outputTokens: 2 } }, source)
+    const message = localAgentEvents(session).at(-2)!
+    expect(message.type).toBe('assistant/message')
+    expect(message.data).toMatchObject({
+      message: { content: [], source: { kind: 'model', provider: 'test-local', model: 'test-model' } },
+      stream: [], usage: { inputTokens: 7, outputTokens: 2 },
+    })
+  })
+
   it('an explicit stream wins over the block generations; interrupted marks a partial', () => {
     const session = child()
     session.append('step/start', { turn: 1, step: 1 })

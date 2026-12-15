@@ -11,7 +11,7 @@
  * shared in-flight probe, and native-failure demotion to a warn.
  */
 import { spawn } from 'node:child_process'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -36,6 +36,7 @@ function mount(options: {
   ttlMs?: number
   credential?: CodexEndpointAuth
   fetch?: EndpointCheckFetch
+  official?: () => string | undefined
 } = {}): {
   catalog: CodexModelCatalog
   homeDir: string
@@ -87,6 +88,7 @@ function mount(options: {
     }),
     ...options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs },
     ...options.ttlMs === undefined ? {} : { ttlMs: options.ttlMs },
+    ...options.official === undefined ? {} : { official: options.official },
   })
   return { catalog, homeDir, spawns, warnings, fetches }
 }
@@ -115,7 +117,7 @@ describe('codex model catalog: the endpoint is the vocabulary', () => {
     expect(directory.entries).toEqual([
       {
         value: 'gpt-5.6-sol', label: 'GPT-5.6-Sol', source: 'native', hidden: false, description: 'fixture',
-        reasoning: { default: 'high', options: [{ value: 'high', label: 'high', description: 'More reasoning' }] },
+        reasoning: { default: 'high', options: [{ value: 'high', label: 'high', description: 'More reasoning' }], source: 'cli' },
       },
       { value: 'gpt-5.5', label: 'GPT-5.5', source: 'native', hidden: false },
       // Served but unknown to the CLI's registry: a plain entry.
@@ -123,6 +125,35 @@ describe('codex model catalog: the endpoint is the vocabulary', () => {
     ])
     // The registry's other candidates (gpt-5-legacy, only-model-field) are
     // NOT served, so they are not listed.
+  })
+
+  it('an explicit official cache fills only missing reasoning and refreshes when the file changes', async () => {
+    const officialHome = mkdtempSync(join(tmpdir(), 'codex-official-cache-'))
+    const writeCache = (defaultEffort: string): void => {
+      writeFileSync(join(officialHome, 'models_cache.json'), JSON.stringify({
+        fetched_at: '2026-12-14T16:11:20.000Z', client_version: '0.177.3',
+        models: [
+          {
+            slug: 'gpt-6.3-astra', display_name: 'GPT-6.3-Astra', default_reasoning_level: defaultEffort,
+            supported_reasoning_levels: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'].map(effort => ({ effort, description: `${effort} reasoning` })),
+          },
+          { slug: 'gpt-5.6-sol', display_name: 'Official fallback', default_reasoning_level: 'low', supported_reasoning_levels: [{ effort: 'low' }] },
+        ],
+      }))
+    }
+    writeCache('medium')
+    const m = mount({ credential: { apiKey: 'sk-test' }, fetch: serving(['gpt-6.3-astra', 'gpt-5.6-sol']), official: () => officialHome })
+    await m.catalog.refresh(m.homeDir)
+    const target = m.catalog.directory(m.homeDir).entries.find(entry => entry.value === 'gpt-6.3-astra')
+    expect(target?.reasoning).toMatchObject({
+      default: 'medium', source: 'official-cache', fetchedAt: Date.parse('2026-12-14T16:11:20.000Z'),
+      options: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'].map(value => ({ value, label: value, description: `${value} reasoning` })),
+    })
+    const known = m.catalog.directory(m.homeDir).entries.find(entry => entry.value === 'gpt-5.6-sol')
+    expect(known?.reasoning).toMatchObject({ default: 'high', options: [{ value: 'high', label: 'high', description: 'More reasoning' }] })
+    writeCache('high')
+    await m.catalog.refresh(m.homeDir)
+    expect(m.catalog.directory(m.homeDir).entries.find(entry => entry.value === 'gpt-6.3-astra')?.reasoning?.default).toBe('high')
   })
 
   it('a served id keeps its native hidden flag (read filters it; the directory carries it)', async () => {

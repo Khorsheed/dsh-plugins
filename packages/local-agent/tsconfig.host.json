@@ -38,6 +38,7 @@
     "src/cli-subagent.ts",
     "src/subagent-calls.ts",
     "src/model-directory.ts",
+    "src/model-capabilities.ts",
     "src/model-list.ts",
     "src/member-control.ts",
     "src/member-control-storage.ts",

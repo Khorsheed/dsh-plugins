@@ -289,6 +289,8 @@ export interface CodexRolloutLocator {
    * them apart (an orchestrator gives every cell its own directory).
    */
   readonly cwd?: string | undefined
+  /** Include the rollout's model-backed context compactions in the read-back. */
+  readonly includeCompactions?: boolean | undefined
 }
 
 /**
@@ -401,10 +403,49 @@ async function locateCodexRollout(
   return inWindow.length === 1 ? inWindow[0] : undefined
 }
 
+/** One model-backed context compaction recovered from a rollout. */
+export interface CodexCompactionFacts {
+  id?: string | undefined
+  turnId?: string | undefined
+  startedAt?: number | undefined
+  endedAt?: number | undefined
+  beforeTokens?: number | undefined
+  afterTokens?: number | undefined
+  contextWindow?: number | undefined
+  usage?: TokenUsage | undefined
+  summary?: string | undefined
+}
+
 /** What one scan of a rollout file's text yielded. */
 interface RolloutScan {
   usage?: TokenUsage
   model?: string
+  compactions?: CodexCompactionFacts[]
+}
+
+function finiteNumber(value: unknown): number | undefined {
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed : undefined
+}
+
+function epochMs(value: unknown): number | undefined {
+  const parsed = finiteNumber(value)
+  return parsed !== undefined && Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : undefined
+}
+
+function billingUsage(value: unknown): boolean {
+  const usage = value as { input_tokens?: unknown; cached_input_tokens?: unknown; cache_write_input_tokens?: unknown; output_tokens?: unknown }
+  return [usage.input_tokens, usage.cached_input_tokens, usage.cache_write_input_tokens, usage.output_tokens]
+    .some(entry => (finiteNumber(entry) ?? 0) > 0)
+}
+
+function contextCheckpoint(value: unknown): boolean {
+  const usage = value as { total_tokens?: unknown }
+  return !billingUsage(value) && (finiteNumber(usage.total_tokens) ?? 0) > 0
+}
+
+function inputTokens(value: unknown): number | undefined {
+  return finiteNumber((value as { input_tokens?: unknown } | undefined)?.input_tokens)
 }
 
 /**
@@ -418,6 +459,11 @@ interface RolloutScan {
 function scanRolloutText(text: string, windowStart: number | undefined): RolloutScan {
   const usage = codexRolloutTokenUsage(text)
   const scan: RolloutScan = usage === undefined ? {} : { usage }
+  const active = new Map<string, CodexCompactionFacts & { usage?: TokenUsage; summary?: string }>()
+  const lastUsage = new Map<string, { turn_id?: unknown; usage?: unknown }>()
+  let latestActive: (CodexCompactionFacts & { usage?: TokenUsage; summary?: string }) | undefined
+  let pendingSummary: string | undefined
+  let contextWindow: number | undefined
   for (const raw of text.split('\n')) {
     const line = raw.trim()
     if (line === '') continue
@@ -427,13 +473,80 @@ function scanRolloutText(text: string, windowStart: number | undefined): Rollout
     } catch {
       continue
     }
-    if (event.type !== 'turn_context' || typeof event.payload !== 'object' || event.payload === null) continue
-    if (windowStart !== undefined) {
-      const stamped = typeof event.timestamp === 'string' ? Date.parse(event.timestamp) : undefined
-      if (stamped === undefined || !Number.isFinite(stamped) || stamped < windowStart) continue
+    if (event.type === 'turn_context' && typeof event.payload === 'object' && event.payload !== null) {
+      if (windowStart !== undefined) {
+        const stamped = typeof event.timestamp === 'string' ? Date.parse(event.timestamp) : undefined
+        if (stamped === undefined || !Number.isFinite(stamped) || stamped < windowStart) continue
+      }
+      const candidate = (event.payload as { model?: unknown }).model
+      if (typeof candidate === 'string' && candidate !== '') scan.model = candidate
+      continue
     }
-    const candidate = (event.payload as { model?: unknown }).model
-    if (typeof candidate === 'string' && candidate !== '') scan.model = candidate
+    const payload = event.payload as {
+      type?: unknown
+      turn_id?: unknown
+      item?: { type?: unknown; id?: unknown }
+      info?: { last_token_usage?: unknown; model_context_window?: unknown }
+      message?: unknown
+      started_at_ms?: unknown
+      completed_at_ms?: unknown
+      usage?: unknown
+    } | undefined
+    if (payload === undefined) continue
+    if (event.type === 'token_usage_record') {
+      const turnId = typeof payload.turn_id === 'string' ? payload.turn_id : undefined
+      if (turnId !== undefined) {
+        const current = active.get(turnId)
+        if (current !== undefined && billingUsage(payload.usage)) current.usage = usageFromCodex(payload.usage)
+        lastUsage.set(turnId, payload)
+      }
+      continue
+    }
+    if (event.type === 'compacted') {
+      pendingSummary = typeof payload.message === 'string' && payload.message !== '' ? payload.message : undefined
+      if (latestActive !== undefined && pendingSummary !== undefined) latestActive.summary = pendingSummary
+      continue
+    }
+    if (event.type !== 'event_msg') continue
+    if (payload.type === 'token_count') {
+      contextWindow = finiteNumber(payload.info?.model_context_window) ?? contextWindow
+      if (latestActive !== undefined && contextCheckpoint(payload.info?.last_token_usage)) {
+        latestActive.afterTokens = finiteNumber((payload.info?.last_token_usage as { total_tokens?: unknown })?.total_tokens)
+        latestActive.contextWindow = contextWindow
+      }
+      continue
+    }
+    const itemType = typeof payload.item?.type === 'string' ? payload.item.type.toLowerCase() : ''
+    if (itemType !== 'contextcompaction') continue
+    const turnId = typeof payload.turn_id === 'string' ? payload.turn_id : ''
+    const id = typeof payload.item?.id === 'string' ? payload.item.id : undefined
+    if (payload.type === 'item/started') {
+      const previous = lastUsage.get(turnId)
+      const current: CodexCompactionFacts & { usage?: TokenUsage; summary?: string } = {
+        id, turnId,
+        startedAt: epochMs(payload.started_at_ms) ?? epochMs(Date.parse(event.timestamp as string)),
+        ...previous === undefined ? {} : { beforeTokens: inputTokens(previous.usage) },
+        ...contextWindow === undefined ? {} : { contextWindow },
+      }
+      active.set(turnId, current)
+      latestActive = current
+      continue
+    }
+    if (payload.type !== 'item/completed') continue
+    const previous = lastUsage.get(turnId)
+    const current = active.get(turnId) ?? { ...id === undefined ? {} : { id }, turnId }
+    current.id = id ?? current.id
+    current.turnId = turnId
+    current.startedAt = epochMs(payload.started_at_ms) ?? current.startedAt ?? epochMs(Date.parse(event.timestamp as string))
+    current.endedAt = epochMs(payload.completed_at_ms) ?? epochMs(Date.parse(event.timestamp as string))
+    if (current.usage === undefined && previous !== undefined && billingUsage(previous.usage)) current.usage = usageFromCodex(previous.usage)
+    if (current.summary === undefined && pendingSummary !== undefined) current.summary = pendingSummary
+    current.contextWindow ??= contextWindow
+    scan.compactions ??= []
+    scan.compactions.push(current)
+    active.delete(turnId)
+    latestActive = [...active.values()].at(-1)
+    pendingSummary = undefined
   }
   return scan
 }
@@ -451,7 +564,7 @@ function scanRolloutText(text: string, windowStart: number | undefined): Rollout
  * tail leaves either fact missing, a bounded full read from offset 0 fills it
  * in.
  */
-async function readRolloutFacts(path: string, windowStart: number | undefined): Promise<RolloutScan> {
+async function readRolloutFacts(path: string, windowStart: number | undefined, includeCompactions: boolean): Promise<RolloutScan> {
   const handle = await open(path, 'r')
   try {
     const { size } = await handle.stat()
@@ -460,7 +573,9 @@ async function readRolloutFacts(path: string, windowStart: number | undefined): 
     const tail = Buffer.alloc(tailLength)
     const tailRead = await handle.read(tail, 0, tailLength, size - tailLength)
     const scan = scanRolloutText(tail.subarray(0, tailRead.bytesRead).toString('utf8'), windowStart)
-    if ((scan.usage !== undefined && scan.model !== undefined) || size <= TAIL_BYTES) return scan
+    const compactionsComplete = !includeCompactions || (scan.compactions !== undefined && scan.compactions.length > 0 && scan.compactions.every(compaction =>
+      compaction.startedAt !== undefined && compaction.endedAt !== undefined && compaction.usage !== undefined && compaction.summary !== undefined))
+    if ((scan.usage !== undefined && scan.model !== undefined && compactionsComplete) || size <= TAIL_BYTES) return scan
     const full = Buffer.alloc(Math.min(FULL_BYTES, size))
     const fullRead = await handle.read(full, 0, full.length, 0)
     const wide = scanRolloutText(full.subarray(0, fullRead.bytesRead).toString('utf8'), windowStart)
@@ -471,6 +586,9 @@ async function readRolloutFacts(path: string, windowStart: number | undefined): 
     return {
       ...usage === undefined ? {} : { usage },
       ...model === undefined ? {} : { model },
+      ...scan.compactions !== undefined || wide.compactions !== undefined
+        ? { compactions: compactionsComplete ? scan.compactions : wide.compactions ?? scan.compactions }
+        : {},
     }
   } finally {
     await handle.close()
@@ -485,6 +603,8 @@ export interface CodexRoundFacts {
   readonly model?: string
   /** The codex build that served the round (`session_meta.cli_version`). */
   readonly cliVersion?: string
+  /** Model-backed compactions recovered in rollout order. */
+  readonly compactions?: readonly CodexCompactionFacts[]
 }
 
 /**
@@ -516,7 +636,7 @@ export async function codexRolloutRoundFacts(
     : locator.windowStart - ROLLOUT_CONTEXT_SLACK_MS
   let scan: RolloutScan = {}
   try {
-    scan = await readRolloutFacts(located.path, windowStart)
+    scan = await readRolloutFacts(located.path, windowStart, locator.includeCompactions === true)
   } catch {
     // An unreadable file still yields the head fact the locator already read.
   }
@@ -524,5 +644,6 @@ export async function codexRolloutRoundFacts(
     ...scan.usage === undefined ? {} : { usage: scan.usage },
     ...scan.model === undefined ? {} : { model: scan.model },
     ...located.cliVersion === undefined ? {} : { cliVersion: located.cliVersion },
+    ...scan.compactions === undefined ? {} : { compactions: scan.compactions },
   }
 }

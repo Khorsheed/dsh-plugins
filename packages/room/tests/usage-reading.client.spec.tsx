@@ -73,6 +73,16 @@ describe('roundUsage', () => {
     expect(roundUsage(run({ reading: reading({ providerReportedUsage: CLI, callUsage: { inputTokens: 3_000, cacheReadTokens: 10_000, outputTokens: 400 } }) }))?.gap).toBe(1_000)
   })
 
+  it('compaction usage is separate in the breakdown and included in the CLI-total check', () => {
+    const line = roundUsage(run({ reading: reading({
+      providerReportedUsage: CLI,
+      callUsage: { inputTokens: 800, cacheReadTokens: 10_000, outputTokens: 400 },
+      compactions: [{ source: 'auto', outcome: 'completed', provider: 'codex-local', usage: { inputTokens: 1_200, outputTokens: 0 }, startedAt: 1, endedAt: 2, boundarySeq: 3 }],
+    }) }))
+    expect(line).toMatchObject({ tokens: 12_400, callTokens: 11_200, compactionTokens: 1_200 })
+    expect(line?.gap).toBeUndefined()
+  })
+
   it('no CLI total (kimi, dsh): the per-call sum; nothing at all: no line', () => {
     expect(roundUsage(run({ reading: reading({ callUsage: { inputTokens: 300, outputTokens: 50 } }) }))).toEqual({ tokens: 350, breakdown: { inputTokens: 300, outputTokens: 50 }, source: 'calls' })
     expect(roundUsage(run({ reading: reading({ calls: 0 }) }))).toBeUndefined()
@@ -122,6 +132,17 @@ describe('the reply\'s usage line, fed by the reading', () => {
     const panel = screen.getByRole('tooltip').textContent ?? ''
     expect(panel).toContain('本轮用量（CLI 报告）12,400 tok')
     expect(panel).toContain('逐次合计12,400 tok')
+  })
+
+  it('shows compaction usage separately without raising a gap', async () => {
+    await speech(run({ reading: reading({
+      providerReportedUsage: CLI,
+      callUsage: { inputTokens: 800, cacheReadTokens: 10_000, outputTokens: 400 },
+      compactions: [{ source: 'auto', outcome: 'completed', provider: 'codex-local', usage: { inputTokens: 1_200, outputTokens: 0 }, startedAt: 1, endedAt: 2, boundarySeq: 3 }],
+    }) }))
+    expect(screen.queryByTestId('usage-gap')).toBeNull()
+    fireEvent.mouseEnter(screen.getByText('用量 12.4K tok').parentElement!)
+    expect(screen.getByRole('tooltip').textContent).toContain('压缩调用1,200 tok')
   })
 
   it('a mismatch: a quiet hint next to the round, in both languages', async () => {

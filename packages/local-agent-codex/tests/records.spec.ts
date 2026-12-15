@@ -183,6 +183,35 @@ describe('codex rollout token_count recovery', () => {
     expect(facts.usage).toEqual({ inputTokens: 10, outputTokens: 2, cacheReadTokens: 0 })
   })
 
+  it('recovers compaction timing, usage, summary, and context sizes without treating its checkpoint as spend', async () => {
+    const home = tempHome('codex-facts-compaction-')
+    const dir = join(home, 'sessions', '2026', '08', '16')
+    mkdirSync(dir, { recursive: true })
+    const threadId = 'thread-compaction'
+    const turnId = 'turn-compaction'
+    const rows = [
+      { type: 'session_meta', payload: { id: threadId, timestamp: '2026-08-16T01:00:00.000Z', cwd: '/work', cli_version: '0.172.0' } },
+      { type: 'token_usage_record', payload: { turn_id: turnId, usage: { input_tokens: 184540, cached_input_tokens: 183680, output_tokens: 268 } } },
+      { type: 'event_msg', payload: { type: 'item/started', turn_id: turnId, item: { type: 'ContextCompaction', id: 'compact-1' }, started_at_ms: 1000 } },
+      { type: 'token_usage_record', payload: { turn_id: turnId, response_id: 'summary-call', usage: { input_tokens: 176218, cached_input_tokens: 0, output_tokens: 2951 } } },
+      { type: 'compacted', payload: { message: '摘要正文' } },
+      tokenCountLine({ last_token_usage: { input_tokens: 0, cached_input_tokens: 0, cache_write_input_tokens: 0, output_tokens: 0, total_tokens: 16179 }, model_context_window: 258400 }),
+      { type: 'event_msg', payload: { type: 'item/completed', turn_id: turnId, item: { type: 'ContextCompaction', id: 'compact-1' }, started_at_ms: 1000, completed_at_ms: 80983 } },
+      ...Array.from({ length: 40 }, () => JSON.stringify({ type: 'response_item', payload: { type: 'reasoning', text: 'x'.repeat(4096) } })),
+      turnContextLine('2026-08-16T01:00:02.000Z', 'gpt-6.3-astra', '/work'),
+      tokenCountLine(tokenCountInfo({ input_tokens: 10, cached_input_tokens: 0, output_tokens: 2 })),
+    ]
+    writeFileSync(join(dir, `rollout-2026-08-16T01-00-00-${threadId}.jsonl`), rows.map(row => typeof row === 'string' ? row : JSON.stringify(row)).join('\n') + '\n')
+    const facts = await codexRolloutRoundFacts(home, { threadId, windowStart: Date.parse('2026-08-16T01:00:00.000Z'), includeCompactions: true })
+    expect(facts.compactions).toEqual([{
+      id: 'compact-1', turnId,
+      startedAt: 1000, endedAt: 80983,
+      beforeTokens: 184540, afterTokens: 16179, contextWindow: 258400,
+      usage: { inputTokens: 176218, outputTokens: 2951, cacheReadTokens: 0 },
+      summary: '摘要正文',
+    }])
+  })
+
   it('ignores an earlier round\u2019s turn_context: only this round\u2019s window counts', async () => {
     const home = tempHome('codex-facts-resume-')
     const dir = join(home, 'sessions', '2026', '08', '16')

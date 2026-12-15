@@ -346,6 +346,7 @@ describe('codex app-server item fold (transport → shared line shape)', () => {
     expect(codexAppServerItemToLine({ type: 'webSearch', id: 'ws-1', query: action.query, action }))
       .toEqual({ kind: 'tool', id: 'ws-1', name: 'WebSearch', args: action.query, result: JSON.stringify(action) })
     expect(codexAppServerItemToLine({ type: 'webSearch' })).toMatchObject({ kind: 'tool', name: 'WebSearch' })
+    expect(codexAppServerItemToLine({ type: 'imageView', id: 'image-1' })).toEqual({ kind: 'tool', id: 'image-1', name: 'view_image', args: '{"id":"image-1"}', result: 'completed' })
     expect(codexAppServerItemToLine({ type: 'mcpToolCall', server: 'dsh-member', tool: 'member_message' }))
       .toMatchObject({ kind: 'tool', name: 'dsh-member/member_message' })
     // A member-bridge call keeps its arguments and its outcome (ask_user_question's questions and answers).
@@ -666,28 +667,91 @@ describe('codex live driver rounds', () => {
     await m.driver.disposeAll()
   })
 
-  it('a round records the thread occupancy and a compaction codex ran on its own', async () => {
+  it('records an automatic compaction with its usage-host step, timing, summary, and context sizes', async () => {
     const m = mount()
     const child = createSession(SessionId('child-codex-context'))
-    m.queueChild(new FakeAppServer({ turn: () => ({
-      items: [{ type: 'contextCompaction' }, { type: 'agentMessage', text: '好的', phase: 'final_answer' }],
-      usage: { inputTokens: 42_000, cachedInputTokens: 30_000, outputTokens: 20 },
-      window: 400_000,
-    }) }))
+    const fake = new FakeAppServer({ turn: () => ({ hang: true }) })
+    m.queueChild(fake)
     const run = await m.driver.startRound(request() as never, roundSpec(m, child))
+    fake.notify('thread/tokenUsage/updated', {
+      threadId: 'thread-1', turnId: 'turn-1',
+      tokenUsage: { last: { inputTokens: 184540, cachedInputTokens: 183680, outputTokens: 268, reasoningOutputTokens: 28, totalTokens: 184808 }, total: {}, modelContextWindow: 258400 },
+    })
+    fake.notify('item/started', { threadId: 'thread-1', turnId: 'turn-1', item: { id: 'compact-1', type: 'contextCompaction' }, started_at_ms: 1000 })
+    fake.notify('thread/tokenUsage/updated', {
+      threadId: 'thread-1', turnId: 'turn-1',
+      tokenUsage: { last: { inputTokens: 176218, cachedInputTokens: 0, outputTokens: 2951, reasoningOutputTokens: 7, totalTokens: 179169 }, total: {}, modelContextWindow: 258400 },
+    })
+    fake.notify('thread/tokenUsage/updated', {
+      threadId: 'thread-1', turnId: 'turn-1',
+      tokenUsage: { last: { inputTokens: 0, cachedInputTokens: 0, cacheWriteInputTokens: 0, outputTokens: 0, reasoningOutputTokens: 0, totalTokens: 16179 }, total: {}, modelContextWindow: 258400 },
+    })
+    fake.notify('item/completed', { threadId: 'thread-1', turnId: 'turn-1', item: { id: 'compact-1', type: 'contextCompaction' }, started_at_ms: 1000, completed_at_ms: 80983 })
+    fake.notify('item/completed', { threadId: 'thread-1', turnId: 'turn-1', item: { id: 'answer-1', type: 'agentMessage', text: '好的', phase: 'final_answer' } })
+    fake.notify('thread/tokenUsage/updated', {
+      threadId: 'thread-1', turnId: 'turn-1',
+      tokenUsage: { last: { inputTokens: 42000, cachedInputTokens: 30000, outputTokens: 20, reasoningOutputTokens: 0, totalTokens: 42020 }, total: {}, modelContextWindow: 400000 },
+    })
+    const now = new Date()
+    const dir = join(m.homeDir, 'sessions', String(now.getFullYear()), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0'))
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, `rollout-${now.toISOString().replace(/[:.]/g, '-')}-thread-1.jsonl`), [
+      JSON.stringify({ type: 'session_meta', payload: { id: 'thread-1', timestamp: now.toISOString(), cwd: '/tmp', cli_version: '0.172.0' } }),
+      JSON.stringify({ type: 'token_usage_record', payload: { turn_id: 'turn-1', usage: { input_tokens: 184540, cached_input_tokens: 183680, output_tokens: 268 } } }),
+      JSON.stringify({ type: 'event_msg', payload: { type: 'item/started', turn_id: 'turn-1', item: { type: 'ContextCompaction', id: 'compact-1' }, started_at_ms: 1000 } }),
+      JSON.stringify({ type: 'token_usage_record', payload: { turn_id: 'turn-1', response_id: 'summary-call', usage: { input_tokens: 176218, cached_input_tokens: 0, output_tokens: 2951 } } }),
+      JSON.stringify({ type: 'compacted', payload: { message: '摘要正文' } }),
+      JSON.stringify({ type: 'event_msg', payload: { type: 'token_count', info: { last_token_usage: { input_tokens: 0, cached_input_tokens: 0, cache_write_input_tokens: 0, output_tokens: 0, total_tokens: 16179 }, model_context_window: 258400 } } }),
+      JSON.stringify({ type: 'event_msg', payload: { type: 'item/completed', turn_id: 'turn-1', item: { type: 'ContextCompaction', id: 'compact-1' }, started_at_ms: 1000, completed_at_ms: 80983 } }),
+      '',
+    ].join('\n'))
+    fake.notify('turn/completed', { threadId: 'thread-1', turn: { id: 'turn-1', status: 'completed' } })
     expect((await run.result).stopReason).toBe('completed')
-    // Written before the round's result settles, so inside the core's
-    // execution range; codex states no spend for it, marked at write time.
+    await vi.waitFor(() => { expect(m.settles).toHaveLength(1) })
     const events = localAgentEvents(child)
-    expect(child.snapshotEvents().some(event => event.type === 'plugin:local-agent/compaction' && event.ignorable === true)).toBe(true)
-    expect(child.snapshotEvents().some(event => event.type === 'local-agent/compaction')).toBe(false)
-    expect(events.filter(event => event.type === 'local-agent/compaction').map(event => event.data)).toEqual([expect.objectContaining({
-      source: 'auto', outcome: 'completed', provider: 'codex-local', unrecorded: ['usage'],
-    })])
-    expect(events.find(event => event.type === 'local-agent/compaction')?.data).not.toHaveProperty('usage')
+    const compaction = events.find(event => event.type === 'local-agent/compaction')?.data
+    expect(compaction).toMatchObject({
+      source: 'auto', outcome: 'completed', provider: 'codex-local',
+      startedAt: 1000, endedAt: 80983,
+      beforeTokens: 184540, afterTokens: 16179, contextWindow: 258400,
+      usage: { inputTokens: 176218, outputTokens: 2951, cacheReadTokens: 0 },
+      summary: '摘要正文', mirror: { turn: 1, step: 1 },
+    })
+    expect(compaction).not.toHaveProperty('unrecorded')
+    expect(events.filter(event => event.type === 'assistant/message').some(event => {
+      const data = event.data as { message: { content: unknown[] }; usage?: unknown }
+      return data.message.content.length === 0 && JSON.stringify(data.usage) === JSON.stringify({ inputTokens: 176218, outputTokens: 2951, cacheReadTokens: 0 })
+    })).toBe(true)
     expect(events.filter(event => event.type === 'local-agent/context').map(event => event.data)).toEqual([
-      { provider: 'codex-local', usedTokens: 42_000, contextWindow: 400_000 },
+      { provider: 'codex-local', usedTokens: 42000, contextWindow: 400000 },
     ])
+    expectValidReleasedLog(child)
+    await m.driver.disposeAll()
+  })
+
+  it('writes usage for a model call whose items have no transcript mapping', async () => {
+    const m = mount()
+    const child = createSession(SessionId('child-codex-usage-only'))
+    const fake = new FakeAppServer({ turn: () => ({ hang: true }) })
+    m.queueChild(fake)
+    const run = await m.driver.startRound(request() as never, roundSpec(m, child))
+    fake.notify('item/completed', { threadId: 'thread-1', turnId: 'turn-1', item: { id: 'future-1', type: 'futureUnmappedItem' } })
+    fake.notify('thread/tokenUsage/updated', {
+      threadId: 'thread-1', turnId: 'turn-1',
+      tokenUsage: { last: { inputTokens: 10, cachedInputTokens: 4, outputTokens: 2, reasoningOutputTokens: 0, totalTokens: 12 }, total: {}, modelContextWindow: 258400 },
+    })
+    fake.notify('item/completed', { threadId: 'thread-1', turnId: 'turn-1', item: { id: 'answer-1', type: 'agentMessage', text: '好了', phase: 'final_answer' } })
+    fake.notify('thread/tokenUsage/updated', {
+      threadId: 'thread-1', turnId: 'turn-1',
+      tokenUsage: { last: { inputTokens: 5, cachedInputTokens: 0, outputTokens: 1, reasoningOutputTokens: 0, totalTokens: 6 }, total: {}, modelContextWindow: 258400 },
+    })
+    fake.notify('turn/completed', { threadId: 'thread-1', turn: { id: 'turn-1', status: 'completed' } })
+    expect((await run.result).stopReason).toBe('completed')
+    const messages = localAgentEvents(child).filter(event => event.type === 'assistant/message')
+    expect(messages).toHaveLength(2)
+    expect(messages[0]?.data).toMatchObject({ message: { content: [] }, usage: { inputTokens: 6, outputTokens: 2, cacheReadTokens: 4 } })
+    expect(messages[1]?.data).toMatchObject({ message: { content: [{ type: 'text', text: '好了' }] }, usage: { inputTokens: 5, outputTokens: 1, cacheReadTokens: 0 } })
+    expectValidReleasedLog(child)
     await m.driver.disposeAll()
   })
 

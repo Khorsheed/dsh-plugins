@@ -46,6 +46,30 @@ describe('CLI member compactions', () => {
     expect(built[1]!.executionId).toBeUndefined()
   })
 
+  it('counts the host usage message only through its compaction request', () => {
+    const rows: SessionLogRow[] = [
+      { type: 'turn/start', seq: 1, time: 100, data: { turn: 1 } },
+      { type: 'step/start', seq: 2, time: 101, data: { turn: 1, step: 1 } },
+      { type: 'assistant/message', seq: 3, time: 102, surfaceOp: 'append', data: {
+        turn: 1, step: 1, message: { id: 'usage-compact', role: 'assistant', content: [], source: { kind: 'model', provider: 'codex-local', model: 'gpt-6.3-astra' } },
+        stream: [], usage: { inputTokens: 176218, outputTokens: 2951 },
+      } },
+      { type: 'step/end', seq: 4, time: 103, data: { turn: 1, step: 1 } },
+      { type: 'local-agent/compaction', seq: 5, time: 104, data: {
+        source: 'auto', outcome: 'completed', provider: 'codex-local', model: 'gpt-6.3-astra', summary: '压缩摘要',
+        usage: { inputTokens: 176218, outputTokens: 2951 }, startedAt: 20, endedAt: 80_983, boundarySeq: 4, mirror: { turn: 1, step: 1 },
+      } },
+      { type: 'turn/end', seq: 6, time: 105, data: { turn: 1, reason: { kind: 'completed' } } },
+    ]
+    const built = foldLogRows(openCursor(), rows)
+    expect(built.filter(request => request.purpose === 'compaction')).toHaveLength(1)
+    expect(built.filter(request => request.purpose !== 'compaction' && request.usage !== undefined)).toHaveLength(0)
+    expect(built.find(request => request.purpose === 'compaction')).toMatchObject({
+      usage: { inputTokens: 176218, outputTokens: 2951 }, startedAt: 20, settledAt: 80_983,
+      compaction: { source: 'auto', hostTurn: 1 }, responseSummary: { kind: 'compaction' },
+    })
+  })
+
   it('carries what the source did not report, as written', () => {
     const rows: SessionLogRow[] = [
       ...turn(1, 100),

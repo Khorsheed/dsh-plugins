@@ -65,7 +65,7 @@ import {
   webSearchOutcome,
   type CodexTranscriptLine,
 } from './codex-cli-provider.ts'
-import { codexRolloutRoundFacts } from './records.ts'
+import { codexRolloutRoundFacts, type CodexCompactionFacts } from './records.ts'
 import { endpointAuthEnv, endpointConfigOverrides, type CodexEndpointAuth } from './endpoint-auth.ts'
 
 /** Default idle lifetime of an unused resident runtime before reclaim. */
@@ -104,6 +104,17 @@ export const DEFAULT_SNAPSHOT_MIN_CHARS = 0
  * written as ONE step — one assistant/message with every block, the call's
  * usage once, then each tool's call/result pair.
  */
+interface CodexAutoCompaction {
+  id?: string | undefined
+  startedAt?: number | undefined
+  endedAt?: number | undefined
+  beforeTokens?: number | undefined
+  afterTokens?: number | undefined
+  contextWindow?: number | undefined
+  usage?: TokenUsage | undefined
+  mirrorStep?: number | undefined
+}
+
 interface CodexCall {
   /** Item ids in first-seen order (start, first delta, or completion): the call's block order. */
   readonly items: string[]
@@ -283,6 +294,14 @@ export function codexAppServerItemToLine(item: JsonObject): CodexTranscriptLine 
         ...webSearchOutcome(item['query'], item['action']),
         ...item['status'] === 'failed' ? { failed: true } : {},
       }
+    case 'imageView':
+      return {
+        kind: 'tool',
+        id: itemId ?? `codex-live-${randomUUID()}`,
+        name: 'view_image',
+        ...itemId === undefined ? {} : { args: JSON.stringify({ id: itemId }) },
+        result: 'completed',
+      }
     case 'fileChange': {
       // A patch application: {id, changes: [{path, kind, diff?}], status}.
       // Without this case codex's file edits were invisible in the mirror.
@@ -415,6 +434,13 @@ function breakdownMinus(total: JsonObject, before: JsonObject): JsonObject {
 }
 
 /** Map the app-server's per-turn usage breakdown onto the shared usage contract. */
+function isContextCheckpoint(breakdown: JsonObject | undefined): boolean {
+  if (breakdown === undefined) return false
+  const billed = ['inputTokens', 'cachedInputTokens', 'cacheWriteInputTokens', 'outputTokens']
+    .some(key => Number.isFinite(Number(breakdown[key])) && Number(breakdown[key]) > 0)
+  return !billed && Number.isFinite(Number(breakdown['totalTokens'])) && Number(breakdown['totalTokens']) > 0
+}
+
 function usageFromAppServer(breakdown: JsonObject): TokenUsage {
   const input = Number(breakdown['inputTokens'])
   const cached = Number(breakdown['cachedInputTokens'])
@@ -1153,7 +1179,7 @@ export class CodexLiveDriver {
    * `contextCompaction` item), and the round holds the member's queue until
    * that turn completes — codex refuses a `turn/start` meanwhile
    * (`ActiveTurnNotSteerable { turn_kind: Compact }`). Writes no turn: one
-   * `local-agent/compaction` event (codex gives no summary text).
+   * `local-agent/compaction` event; its summary is recovered from the rollout when available.
    */
   private async compactLocked(request: SubagentStartRequest, spec: CodexLiveRoundSpec): Promise<SubagentRun> {
     if (request.signal.aborted) throw new Error('subagent-codex: request was aborted before the compaction started')
@@ -1181,7 +1207,7 @@ export class CodexLiveDriver {
       if (method === 'thread/tokenUsage/updated' && turnOf === compactTurn) {
         const reported = params['tokenUsage'] as JsonObject | undefined
         const last = reported?.['last'] as JsonObject | undefined
-        if (last !== undefined) usage = usageFromAppServer(last)
+        if (last !== undefined && !isContextCheckpoint(last)) usage = usageFromAppServer(last)
         const window = Number(reported?.['modelContextWindow'])
         if (Number.isFinite(window) && window > 0) rt.contextWindow = window
       }
@@ -1202,14 +1228,26 @@ export class CodexLiveDriver {
         rt.onWireNotification = undefined
         if (compactTurn !== undefined) rt.retiredTurnIds.add(compactTurn)
       }
+      const recoveredFacts = await codexRolloutRoundFacts(spec.homeDir, {
+        threadId: rt.threadId, windowStart: startedAt, cwd: spec.cwd, includeCompactions: true,
+      })
+      const recovered = recoveredFacts.compactions?.find(candidate => candidate.turnId === compactTurn) ?? recoveredFacts.compactions?.at(-1)
+      usage ??= recovered?.usage
+      const before = beforeTokens ?? recovered?.beforeTokens
+      const after = recovered?.afterTokens
+      const contextWindow = rt.contextWindow ?? recovered?.contextWindow
       appendLocalAgentEvent(childSession, 'local-agent/compaction', {
         source: 'manual', outcome: outcome.ok ? 'completed' : 'failed', provider: 'codex-local',
         ...rt.boundModel === undefined ? {} : { model: rt.boundModel },
-        ...beforeTokens === undefined ? {} : { beforeTokens },
-        ...rt.contextWindow === undefined ? {} : { contextWindow: rt.contextWindow },
+        ...before === undefined ? {} : { beforeTokens: before },
+        ...after === undefined ? {} : { afterTokens: after },
+        ...contextWindow === undefined ? {} : { contextWindow },
         ...usage === undefined ? {} : { usage },
+        ...recovered?.summary === undefined ? {} : { summary: recovered.summary },
         ...outcome.ok ? {} : { error: outcome.error },
-        startedAt, endedAt: Date.now(), boundarySeq,
+        startedAt: recovered?.startedAt ?? startedAt,
+        endedAt: recovered?.endedAt ?? Date.now(),
+        boundarySeq,
       })
       await persistChildSession(this.ctx, childSession).catch((error: unknown) => {
         this.ctx.logger.warn(`subagent-codex: compaction persistence failed: ${thrown(error).message}`)
@@ -1263,8 +1301,8 @@ export class CodexLiveDriver {
     let lastText = ''
     /** Final-answer selection per the harness wire: final_answer phase beats unphased. */
     let lastFinalAnswer: string | undefined
-    /** Compactions codex ran on its own inside this turn (a `contextCompaction` item), with the occupancy before each. */
-    const autoCompactions: { at: number; beforeTokens?: number }[] = []
+    /** Compactions codex ran on its own inside this turn, with their usage-host step and whatever the wire reported. */
+    const autoCompactions: CodexAutoCompaction[] = []
     let lastUnphasedAnswer: string | undefined
     /** Transcript lines written to the log (the settle's progress report). */
     let mirrored = 0
@@ -1379,6 +1417,18 @@ export class CodexLiveDriver {
       openStep = lastStep
       call.step = lastStep
       return lastStep
+    }
+    const writeAutoMirror = (compaction: CodexAutoCompaction): void => {
+      if (compaction.mirrorStep !== undefined) return
+      closeOpenStep()
+      lastStep += 1
+      childSession.append('step/start', { turn, step: lastStep })
+      appendMirrorContent(childSession, turn, lastStep, {
+        blocks: [], stream: [],
+        ...compaction.usage === undefined ? {} : { usage: compaction.usage },
+      }, mirrorSource())
+      childSession.append('step/end', { turn, step: lastStep })
+      compaction.mirrorStep = lastStep
     }
     const openStreamStep = (stream: CodexStream): void => {
       const joined = stream.call.step !== undefined && stream.call.step === openStep
@@ -1519,7 +1569,7 @@ export class CodexLiveDriver {
         blocks.push(streamBlock(stream, now))
         if (!call.completed.has(itemId)) partial = true
       }
-      if (blocks.length > 0) {
+      if (blocks.length > 0 || call.usage !== undefined) {
         const step = takeStep(call)
         appendMirrorContent(childSession, turn, step, {
           blocks,
@@ -1591,6 +1641,15 @@ export class CodexLiveDriver {
         const item = params['item'] as JsonObject | undefined
         const id = item?.['id']
         if (typeof id === 'string') {
+          if (item?.['type'] === 'contextCompaction') {
+            const startedAt = Number(params['started_at_ms'])
+            autoCompactions.push({
+              id,
+              startedAt: Number.isSafeInteger(startedAt) ? startedAt : observedAt,
+              ...runtime?.contextTokens === undefined ? {} : { beforeTokens: runtime.contextTokens },
+              ...runtime?.contextWindow === undefined ? {} : { contextWindow: runtime.contextWindow },
+            })
+          }
           toolStarts.set(id, observedAt)
           if (previousAt !== undefined) toolArgStarts.set(id, previousAt)
           // The item joins the open call and holds it until it completes.
@@ -1601,8 +1660,25 @@ export class CodexLiveDriver {
       if (method === 'item/completed') {
         const item = params['item'] as JsonObject
         if (item['type'] === 'contextCompaction') {
-          const beforeTokens = runtime?.contextTokens
-          autoCompactions.push({ at: observedAt, ...beforeTokens === undefined ? {} : { beforeTokens } })
+          const itemId = typeof item['id'] === 'string' ? item['id'] : undefined
+          let compaction = autoCompactions.find(candidate => candidate.id === itemId)
+          if (compaction === undefined) {
+            const latest = autoCompactions.at(-1)
+            if (latest?.endedAt === undefined) compaction = latest
+          }
+          if (compaction === undefined) {
+            compaction = {
+              ...itemId === undefined ? {} : { id: itemId },
+              ...runtime?.contextTokens === undefined ? {} : { beforeTokens: runtime.contextTokens },
+            }
+            autoCompactions.push(compaction)
+          }
+          const startedAt = Number(params['started_at_ms'])
+          const endedAt = Number(params['completed_at_ms'])
+          compaction.startedAt = Number.isSafeInteger(startedAt) ? startedAt : compaction.startedAt ?? observedAt
+          compaction.endedAt = Number.isSafeInteger(endedAt) ? endedAt : observedAt
+          if (compaction.contextWindow === undefined && runtime?.contextWindow !== undefined) compaction.contextWindow = runtime.contextWindow
+          writeAutoMirror(compaction)
         }
         const itemId = typeof item['id'] === 'string' ? item['id'] : undefined
         const startedAt = itemId === undefined ? undefined : toolStarts.get(itemId)
@@ -1662,15 +1738,24 @@ export class CodexLiveDriver {
         return
       }
       if (method === 'thread/tokenUsage/updated') {
-        // The thread's occupancy: what the last request sent, against the window.
         const reported = params['tokenUsage'] as JsonObject | undefined
-        const sent = Number((reported?.['last'] as JsonObject | undefined)?.['inputTokens'])
-        if (runtime !== undefined && Number.isFinite(sent)) runtime.contextTokens = sent
+        const last = reported?.['last'] as JsonObject | undefined
+        const total = reported?.['total'] as JsonObject | undefined
         const window = Number(reported?.['modelContextWindow'])
         if (runtime !== undefined && Number.isFinite(window) && window > 0) runtime.contextWindow = window
-        const tokenUsage = params['tokenUsage'] as JsonObject | undefined
-        const last = tokenUsage?.['last'] as JsonObject | undefined
-        const total = tokenUsage?.['total'] as JsonObject | undefined
+        if (isContextCheckpoint(last)) {
+          const compaction = autoCompactions.at(-1)
+          const afterTokens = Number(last?.['totalTokens'])
+          if (compaction !== undefined && compaction.endedAt === undefined) {
+            compaction.afterTokens = afterTokens
+            if (Number.isFinite(window) && window > 0) compaction.contextWindow = window
+            if (runtime !== undefined && Number.isFinite(afterTokens)) runtime.contextTokens = afterTokens
+          }
+          return
+        }
+        // The thread's occupancy: what the last request sent, against the window.
+        const sent = Number(last?.['inputTokens'])
+        if (runtime !== undefined && Number.isFinite(sent)) runtime.contextTokens = sent
         // Codex re-emits an unchanged reading (a rate-limit refresh carries
         // the last token info again — seen mid-call in real rollouts, and at
         // a turn's start carried over from the previous round). The thread
@@ -1686,6 +1771,8 @@ export class CodexLiveDriver {
           totalUsage = usageFromAppServer(breakdownMinus(total, threadTotalBefore))
         }
         if (repeated) return
+        const compacting = autoCompactions.at(-1)
+        if (compacting !== undefined && compacting.endedAt === undefined && last !== undefined) compacting.usage = usageFromAppServer(last)
         if (last !== undefined) usage = usageFromAppServer(last)
         // One fresh reading closes one model call — codex emits it right
         // after the call's last item (the rollout's token_count position) —
@@ -1845,7 +1932,10 @@ export class CodexLiveDriver {
         streams.clear()
         activeStream = undefined
         closeMirrorTurn(childSession, turn, settled.stopReason, settled.diagnostic ?? 'the live round did not complete')
-        if (runtime !== undefined) recordRoundContext(childSession, runtime, autoCompactions)
+        if (runtime?.contextTokens !== undefined) {
+          recordContextOccupancy(childSession, { provider: 'codex-local', usedTokens: runtime.contextTokens, contextWindow: runtime.contextWindow },
+            { force: autoCompactions.length > 0 })
+        }
       }
       // Settlement retires the turn: its late notifications are tagged out,
       // and the round's sink is cleared so a stray notification drops dead.
@@ -1881,6 +1971,7 @@ export class CodexLiveDriver {
             threadId: runtime?.threadId,
             windowStart: startedAtMs,
             cwd: spec.cwd,
+            includeCompactions: autoCompactions.length > 0,
           })
           // The settled report wants the round TOTAL: prefer the wire's
           // tokenUsage.total diffed to this round (the per-call `last`
@@ -1897,6 +1988,9 @@ export class CodexLiveDriver {
             // round totals (batch 5 S1).
             ...totalUsage === undefined ? {} : { providerReportedUsage: totalUsage },
           }
+          if (runtime !== undefined) recordRoundContext(childSession, runtime, autoCompactions, facts.compactions ?? [], turn)
+          persist()
+          await persistQueue
           localAgent?.recordRoundSettled(childSession.id, round)
         }
       } catch (error) {
@@ -1956,33 +2050,36 @@ export class CodexLiveDriver {
   }
 }
 
-/**
- * After a round: each compaction codex ran on its own (one
- * `local-agent/compaction`, source `auto`, marked `unrecorded: ['usage']` —
- * codex states no spend for it, and no summary and no after-count), and the thread's occupancy (one `local-agent/context`, when
- * it moved).
- */
+/** Record automatic compactions with their usage-host mirror link and any rollout-recovered facts. */
 function recordRoundContext(
   childSession: Session,
   rt: { contextTokens: number | undefined; contextWindow: number | undefined; boundModel?: string | undefined },
-  autoCompactions: readonly { at: number; beforeTokens?: number }[],
+  autoCompactions: readonly CodexAutoCompaction[],
+  recovered: readonly CodexCompactionFacts[],
+  turn: number,
 ): void {
-  for (const compaction of autoCompactions) {
+  for (const [index, compaction] of autoCompactions.entries()) {
+    const facts = recovered.find(candidate => candidate.id !== undefined && candidate.id === compaction.id)
+      ?? (recovered.length === autoCompactions.length ? recovered[index] : undefined)
+    const usage = compaction.usage ?? facts?.usage
+    const before = compaction.beforeTokens ?? facts?.beforeTokens
+    const after = compaction.afterTokens ?? facts?.afterTokens
+    const contextWindow = compaction.contextWindow ?? facts?.contextWindow ?? rt.contextWindow
     appendLocalAgentEvent(childSession, 'local-agent/compaction', {
       source: 'auto', outcome: 'completed', provider: 'codex-local',
       ...rt.boundModel === undefined ? {} : { model: rt.boundModel },
-      ...compaction.beforeTokens === undefined ? {} : { beforeTokens: compaction.beforeTokens },
-      ...rt.contextWindow === undefined ? {} : { contextWindow: rt.contextWindow },
-      startedAt: compaction.at, endedAt: compaction.at, boundarySeq: childSession.snapshotEvents().at(-1)?.seq ?? -1,
-      // Codex states no spend for a compaction it runs on its own: marked
-      // here, when written, so a reader never mistakes it for a missing field.
-      unrecorded: ['usage'],
+      ...before === undefined ? {} : { beforeTokens: before },
+      ...after === undefined ? {} : { afterTokens: after },
+      ...contextWindow === undefined ? {} : { contextWindow },
+      ...usage === undefined ? {} : { usage },
+      ...facts?.summary === undefined ? {} : { summary: facts.summary },
+      ...compaction.mirrorStep === undefined ? {} : { mirror: { turn, step: compaction.mirrorStep } },
+      startedAt: compaction.startedAt ?? facts?.startedAt ?? compaction.endedAt ?? Date.now(),
+      endedAt: compaction.endedAt ?? facts?.endedAt ?? Date.now(),
+      boundarySeq: childSession.snapshotEvents().at(-1)?.seq ?? -1,
+      ...usage === undefined ? { unrecorded: ['usage'] } : {},
     })
   }
-  if (rt.contextTokens === undefined) return
-  // A compaction just ran: the same number is news, so it is written anyway.
-  recordContextOccupancy(childSession, { provider: 'codex-local', usedTokens: rt.contextTokens, contextWindow: rt.contextWindow },
-    { force: autoCompactions.length > 0 })
 }
 
 /** Each resident runtime's member-bridge token (the round-start tool check asks by it). */

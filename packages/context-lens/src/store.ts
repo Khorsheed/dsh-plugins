@@ -2292,7 +2292,7 @@ export class InspectorStore {
         ...compaction.hostTurn === undefined && compaction.source === undefined ? { betweenTurns: true } : {},
         ...compaction.source === undefined ? {} : { member: {
           ...scope.label === undefined ? {} : { name: scope.label },
-          source: compaction.betweenTurns === true ? 'manual' : compaction.source,
+          source: compaction.source,
           ...compaction.beforeTokens === undefined ? {} : { beforeTokens: compaction.beforeTokens },
           ...compaction.afterTokens === undefined ? {} : { afterTokens: compaction.afterTokens },
           ...compaction.unrecorded === undefined ? {} : { unrecorded: compaction.unrecorded },

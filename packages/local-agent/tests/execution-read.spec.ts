@@ -85,6 +85,16 @@ describe('executionReadingsOf', () => {
     expect(readings.get('e1')?.callUsage).toEqual({ inputTokens: 5, outputTokens: 1 })
   })
 
+  it('a linked usage-host mirror is counted only in the compaction fact, not again in callUsage', () => {
+    const fact = { source: 'auto', outcome: 'completed', provider: 'codex-local', usage: { inputTokens: 20, outputTokens: 4 }, startedAt: 1, endedAt: 2, boundarySeq: 3, mirror: { turn: 1, step: 2 } }
+    const readings = executionReadingsOf([
+      start('e1'), turn(1), call(1, { inputTokens: 5, outputTokens: 1 }),
+      ev('assistant/message', { turn: 1, step: 2, message: { role: 'assistant', content: [] }, stream: [], usage: { inputTokens: 20, outputTokens: 4 } }),
+      ev('local-agent/compaction', fact), end('e1', [1]),
+    ])
+    expect(readings.get('e1')).toMatchObject({ callUsage: { inputTokens: 5, outputTokens: 1 }, calls: 1, compactions: [fact] })
+  })
+
   it('an open execution reads its turns after its start record; a log without records reads nothing', () => {
     const readings = executionReadingsOf([start('e1'), turn(4), call(4, { inputTokens: 3, outputTokens: 1 })])
     expect(readings.get('e1')).toMatchObject({ turns: [4], callUsage: { inputTokens: 3, outputTokens: 1 }, unrecorded: [] })

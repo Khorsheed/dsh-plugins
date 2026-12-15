@@ -27,6 +27,7 @@ function mount(options: {
   records?: Readonly<Record<string, { model?: string }>>
   active?: readonly string[]
   boundModel?: string | undefined | null
+  official?: () => string | undefined
 } = {}): {
   broker: CodexModelBroker
   overrides: Map<string, string>
@@ -59,6 +60,7 @@ function mount(options: {
     live: () => options.live ?? false,
     overrides,
     liveBoundModel: () => options.boundModel === undefined ? null : options.boundModel,
+    ...options.official === undefined ? {} : { official: options.official },
     retireRuntime,
   }
   return { broker: new CodexModelBroker(deps), overrides, retireRuntime, settingsModel }
@@ -253,6 +255,27 @@ describe('codex model broker directory scoping (the member dialog vs the card ad
     const { broker } = mount({ settingsModel: 'gpt-6.1-sol', directory: SERVED, modelList: ['gpt-6-astra', 'gpt-6.1-sol'] })
     const directory = await broker.modelDirectory(CHILD)
     expect(directory.entries.map(entry => entry.value)).toEqual(['gpt-6-astra', 'gpt-6.1-sol'])
+  })
+
+  it('official enrichment also covers a configured model absent from the native directory', async () => {
+    const officialHome = mkdtempSync(join(tmpdir(), 'codex-broker-official-'))
+    writeFileSync(join(officialHome, 'models_cache.json'), JSON.stringify({
+      fetched_at: '2026-12-14T16:11:20.000Z', client_version: '0.177.3',
+      models: [{
+        slug: 'gpt-6.3-astra', display_name: 'GPT-6.3-Astra', default_reasoning_level: 'medium',
+        supported_reasoning_levels: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'].map(effort => ({ effort })),
+      }],
+    }))
+    const { broker } = mount({
+      settingsModel: 'gpt-6.3-astra', modelList: ['gpt-6.3-astra'],
+      directory: { ...SERVED, entries: [] }, official: () => officialHome,
+    })
+    const directory = await broker.modelDirectory(CHILD)
+    expect(directory.entries).toHaveLength(1)
+    expect(directory.entries[0]).toMatchObject({
+      value: 'gpt-6.3-astra', source: 'configuration',
+      reasoning: { default: 'medium', source: 'official-cache', options: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'].map(value => ({ value, label: value })) },
+    })
   })
 
   it('a member without a curated list keeps the legacy extended vocabulary (settings extended in)', async () => {

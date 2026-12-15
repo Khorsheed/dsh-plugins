@@ -173,9 +173,9 @@ export interface LocalAgentCompactionEvent {
   beforeTokens?: number
   afterTokens?: number
   contextWindow?: number
-  /** The compaction call's own spend (never a round's); the only place it is recorded. */
+  /** The compaction call's own spend (never a round's); its usage-host mirror link prevents double counting. */
   usage?: TokenUsage
-  /** The CLI's summary text, when it gives one (Kimi does, Codex does not). */
+  /** The CLI's summary text, when it gives one. */
   summary?: string
   /** The text the CLI puts in its context in place of the history, when it differs from `summary` (Kimi wraps it). */
   contextSummary?: string
@@ -186,6 +186,8 @@ export interface LocalAgentCompactionEvent {
   endedAt: number
   /** Every message before this seq is replaced by the summary in later requests. */
   boundarySeq: number
+  /** The usage-host mirror step for this compaction, used by readers to avoid counting it twice. */
+  mirror?: { turn: number; step: number }
   /**
    * What the source does not report about this compaction, marked when it is
    * written (never inferred later from an absent field):
@@ -195,9 +197,10 @@ export interface LocalAgentCompactionEvent {
    *
    * The core writes the event itself, with all three, for a `/compact`
    * execution whose provider wrote none (Claude Code, DSH): the command ran,
-   * nothing more is known, and `outcome` is the execution's. Codex's own
-   * automatic compaction carries `['usage']`. Absent = the source reported
-   * every field it has (a missing field is then just not applicable).
+   * nothing more is known, and `outcome` is the execution's. Absent = the
+   * source reported every field it has (a missing field is then just not
+   * applicable). Codex automatic compactions mark only facts still absent
+   * after the rollout read-back.
    */
   unrecorded?: LocalAgentCompactionUnrecorded[]
 }
@@ -1144,6 +1147,9 @@ export interface LocalAgentReasoningOption {
   description?: string
 }
 
+/** Where one model's reasoning capabilities came from. */
+export type LocalAgentReasoningSource = 'endpoint' | 'cli' | 'acp' | 'configuration' | 'official-cache'
+
 /** A catalog candidate is not proof that an account can successfully run it. */
 export interface LocalAgentModelEntry {
   value: string
@@ -1152,7 +1158,12 @@ export interface LocalAgentModelEntry {
   description?: string
   source: 'native' | 'configuration' | 'history'
   hidden?: boolean
-  reasoning?: { options: readonly LocalAgentReasoningOption[]; default?: string }
+  reasoning?: {
+    options: readonly LocalAgentReasoningOption[]
+    default?: string
+    source?: LocalAgentReasoningSource
+    fetchedAt?: number
+  }
 }
 
 export interface LocalAgentModelDirectoryData {
