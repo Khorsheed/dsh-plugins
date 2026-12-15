@@ -88,6 +88,9 @@ export function GameTab(props: GameTabProps): ReactNode {
     t, sessionId, api, refresh, toast, insertDraft: text => insertDraft(sessionId, text), insertRef: ref => props.insertRef(sessionId, ref),
   }
   const project = state?.bound ?? null
+  useEffect(() => {
+    if (project && !picking) props.rememberView?.(project.id, view)
+  }, [project?.id, view, picking])
   const choose = (projectId: string | null): void => {
     if (projectId !== null && projectId === project?.id) { setPicking(false); return }
     void api.bind(sessionId, projectId).then(() => {

@@ -28,6 +28,7 @@ import {
 import { encodeGameRef, GAME_REF_SOURCE, gameRefCodec } from './refs.ts'
 import { GAME_KIND, GAME_TAB_ID, gameDefinition } from './definition.tsx'
 import { WorkspacePlay } from './WorkspacePlay.tsx'
+import { contribute, rememberView } from './workbench.ts'
 import { GameTab } from './GameTab.tsx'
 import { DeskAttachment } from './DeskAttachment.tsx'
 import { DeskOpenRow, type DeskOpenRowFace } from './DeskOpenRow.tsx'
@@ -199,7 +200,11 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     }), 'game: destination follower')
   }
   const memberView = !!(globalThis as { __DSH_COLLABORATION_MEMBER__?: unknown }).__DSH_COLLABORATION_MEMBER__
+  if (!memberView) contribute(ctx, remote, tabVisibility, t, go)
   const face: GameTabInjected = {
+    rememberView: (id, view) => {
+      if (!memberView && ctx.get('personalWorkbench' as never)) rememberView(id, view)
+    },
     go,
     api,
     insertDraft: (sessionId, text) => {

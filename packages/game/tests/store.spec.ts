@@ -61,6 +61,24 @@ async function created() {
 }
 
 describe('GameService', () => {
+  it('only returns requested bindings and skips a missing or replaced manifest', async () => {
+    const project = await created()
+    await store.bind('other', project.id)
+    await store.bind('unlisted', project.id)
+    const row = { projectId: project.id, title: 'Lighthouse', current: null, candidate: null }
+    expect(await store.boundProjects(['unknown', 'other', 's1', 's1'])).toEqual([
+      { sessionId: 'other', ...row }, { sessionId: 's1', ...row },
+    ])
+    await store.bind('s1', null)
+    expect(await store.boundProjects(['s1'])).toEqual([])
+    const file = join(project.root, 'game.json')
+    const manifest = JSON.parse(await readFile(file, 'utf8'))
+    await put(file, JSON.stringify({ ...manifest, id: 'replacement' }))
+    expect(await store.boundProjects(['other'])).toEqual([])
+    await rename(file, file + '.old')
+    expect(await store.boundProjects(['other'])).toEqual([])
+  })
+
   it('assigns a nested project to its closest registered workspace and serializes competing slider updates', async () => {
     const outer = await realpath(workspace)
     const nested = join(outer, 'nested')

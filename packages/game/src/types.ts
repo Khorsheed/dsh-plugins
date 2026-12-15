@@ -531,6 +531,15 @@ export interface ProjectView {
   readonly candidateDiff: { readonly changed: readonly string[]; readonly added: readonly string[] } | null
 }
 
+/** Picker metadata. Never return workspace paths, source files or private notes. */
+export interface GameBoundProject {
+  readonly sessionId: string
+  readonly projectId: string
+  readonly title: string
+  readonly current: number | null
+  readonly candidate: number | null
+}
+
 export interface GameBindingOverview {
   readonly bound: { readonly id: string; readonly title: string } | null
   readonly projects: readonly { readonly id: string; readonly title: string }[]

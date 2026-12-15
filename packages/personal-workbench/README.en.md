@@ -2,7 +2,7 @@
 
 English | [中文](README.md)
 
-Open a textbook from Personal Workbench and pick up an unfinished quiz.
+Switch between textbooks and games in Personal Workbench to resume a quiz or try a build.
 
 When you study several subjects, the book title may be easier to remember than the conversation. Search by project or book and choose **Resume quiz**. The original conversation and Library panel reopen together.
 
@@ -10,7 +10,9 @@ When you study several subjects, the book title may be easier to remember than t
 
 ## What you can do
 
-- **Find a textbook.** Search linked learning projects by project or book title.
+- **Switch modes.** Filter by All, Learning or Game dev and search by project or textbook title.
+- **Resume game development.** See live and candidate versions separately. Return to Design, Elements or Versions, or enter Play.
+- **Choose a linked conversation.** If several conversations share a project, select one and open it. The picker remembers your choice.
 - **Return to the conversation.** Choose **Open project** to continue with the same coach.
 - **Resume a quiz.** Open a quiz once in this browser to get a shortcut back to the same paper. Library keeps the text and ink drafts.
 - **Focus on your work.** On wide screens choose **Focus** to open the panel fullscreen. **Auto** follows the existing layout.
@@ -22,11 +24,11 @@ When you study several subjects, the book title may be easier to remember than t
 
 This version is unreleased. Once published, enter `@khorsheed/dsh-personal-workbench` in Plugins → Add plugin and install it.
 
-With a compatible Library, link a project or textbook in a learning conversation. Open Personal Workbench from the desktop sidebar or the top of the conversation list in a compatible Mobile version.
+With a compatible Library or Game, link a project in the corresponding mode. Open Personal Workbench from the desktop sidebar or the top of the conversation list in a compatible Mobile version.
 
 ## Known limits
 
-- This version supports learning. If you have no suitable conversation, open Library in learning mode and link a textbook first.
+- Only linked projects are listed. Choose other games in the original panel. Play restarts on re-entry and a candidate needs an explicit selection.
 - Linked textbooks are available in other browsers and devices. Unsubmitted drafts and quiz shortcuts stay in the original browser.
 - Refresh the project list to choose again after a binding or quiz changes.
 

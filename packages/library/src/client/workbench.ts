@@ -77,7 +77,8 @@ export function contribute(ctx: Context, visibility: LibraryTabVisibility, t: Tr
         },
       })
       return {
-        id: JSON.stringify([projectId, resourceId, sessionId]), sessionId, title: projectName,
+        id: JSON.stringify([projectId, resourceId, sessionId]), objectId: JSON.stringify([projectId, resourceId]),
+        sessionId, title: projectName,
         subtitle: resourceTitle === projectName ? undefined : resourceTitle,
         actions: [...(quizId ? [action(t('workbench.quiz'), quizId)] : []), action(t('workbench.open'))],
       }

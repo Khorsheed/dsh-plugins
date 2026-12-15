@@ -8,6 +8,8 @@ export interface Destination {
 }
 
 export interface Project {
+  /** Same logical object in multiple conversations, unique within this provider. */
+  objectId?: string
   id: string
   sessionId: string
   title: string

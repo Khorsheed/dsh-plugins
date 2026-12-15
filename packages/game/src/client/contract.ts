@@ -61,6 +61,7 @@ export interface GameNavParams {
 
 /** What the tab body gets from the plugin. */
 export interface GameTabInjected {
+  rememberView?: (projectId: string, view: GameNavParams['view']) => void
   /** Open the game tab at a place — the one way in (turn card doors, the desk row, the destination follower). */
   go: (params: GameNavParams) => void
   api: GameApi

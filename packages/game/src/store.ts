@@ -39,7 +39,7 @@ import {
 } from './project.ts'
 import {
   CHAPTERS, LORE_MAX, MANIFEST_FILE, PANEL_CHANGES_MARK, STATE_DIR,
-  type AnyLook, type BundleFile, type ChapterView, type CommitResult, type VersionSource, type WorkingChanges, type LiveVersion, type DeleteProjectResult, type CheckFailure, type CheckRecord, type GameBindingOverview, type GameManifest, type GameResult,
+  type AnyLook, type BundleFile, type ChapterView, type CommitResult, type VersionSource, type WorkingChanges, type LiveVersion, type DeleteProjectResult, type CheckFailure, type CheckRecord, type GameBindingOverview, type GameBoundProject, type GameManifest, type GameResult,
   type LogEntry, type LookProposal, type PendingChange, type PlayBundle, type ProjectCard, type ProjectRow, type ProjectView, type TurnReport,
   type WorkspaceGame, type SessionGameState, type VersionDiff, type VersionRecord, type VersionRow,
 } from './types.ts'
@@ -370,6 +370,31 @@ export class GameService {
       })
     }
     return cards
+  }
+
+  /** One registry read, with each requested game's metadata loaded only once. */
+  async boundProjects(sessionIds: readonly string[]): Promise<GameBoundProject[]> {
+    const registry = await this.readRegistry()
+    const sessions = [...new Set(sessionIds)]
+    const requested = new Set(sessions.map(id => registry.bindings[id]))
+    const rows = new Map<string, Omit<GameBoundProject, 'sessionId'>>()
+    for (const row of registry.projects) {
+      if (!requested.has(row.id)) continue
+      const [manifest, current, candidate] = await Promise.all([
+        this.manifestOf(row.root),
+        readJson<VersionRecord>(join(row.root, STATE_DIR, 'current.json')),
+        readJson<VersionRecord>(join(row.root, STATE_DIR, 'candidate.json')),
+      ])
+      if (!manifest || manifest.id !== row.id) continue
+      rows.set(row.id, {
+        projectId: row.id, title: manifest.title,
+        current: current?.version ?? null, candidate: candidate?.version ?? null,
+      })
+    }
+    return sessions.flatMap(sessionId => {
+      const data = rows.get(registry.bindings[sessionId] ?? '')
+      return data ? [{ sessionId, ...data }] : []
+    })
   }
 
   /** The project a session is bound to, if any. */

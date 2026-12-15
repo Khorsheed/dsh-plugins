@@ -44,3 +44,9 @@ pnpm exec tsx scripts/workbench-m0/start.mts --empty-workbench
 The first opens the real project picker. Choose 打开项目 → 直接考试 → 开始作答, type a draft, then select 个人工作台 → 继续答题. The second automates this path for two existing learning Sessions, including a deliberate binding removal in the disposable profile, a reload and three Mobile widths. Both use only the installed workbench, Library and Mobile alongside the Web host and mock. The third omits Library as well and checks that the empty picker can return to chat. The original default run omits Personal Workbench and still exercises Library, Game and Mobile through the M0 controls.
 
 Providers use the optional client service `personalWorkbench` and scope their registration to its lifetime. The [local contribution types](../../packages/personal-workbench/src/client/registry.ts) are experimental. A contribution lists projects only for supplied Session IDs. Each action checks its binding and returns the owning plugin's navigation callback. The picker rechecks membership and waits for the matching native tab type before calling it. The workbench does not own answers or create Sessions.
+
+## Cross-mode checks
+
+Run `pnpm exec tsx scripts/workbench-m0/start.mts --projects` with the same prerequisites plus a built Game. Add `--interactive` to explore the fixture. Two papers and two games share the real picker. One game has two eligible conversations and the other has both a live build and an unapproved candidate.
+
+The browser switches modes, selects a conversation, checks a parameter change and a candidate preview, returns to the draft, reloads and checks the last game tab. Removing the chosen binding must invalidate the shortcut. Removing the last one must remove the card. Only synthetic projects are modified.

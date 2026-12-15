@@ -28,6 +28,7 @@
     "src/client/ElementsView.tsx",
     "src/client/GameTab.tsx",
     "src/client/index.ts",
+    "src/client/workbench.ts",
     "src/client/locales.ts",
     "src/client/looks.tsx",
     "src/client/markdown.tsx",

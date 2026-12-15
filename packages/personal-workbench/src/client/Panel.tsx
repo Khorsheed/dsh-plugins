@@ -3,6 +3,7 @@ import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import { PanelRoot } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import type { Project, Registry, Workbench, Destination } from './registry.ts'
 import type { Navigation } from './navigation.ts'
+import { groupProjects, preferred, rememberSession } from './projects.ts'
 import css from './Panel.module.css'
 
 export interface Face {
@@ -33,10 +34,17 @@ export function Panel(props: Props) {
   const entries = useSyncExternalStore(registry.subscribe, registry.snapshot)
   const ids = useSyncExternalStore(subscribe, catalog)
   const [revision, reload] = useState(0)
+  const [mode, selectMode] = useState('')
+  const active = entries.some(item => item.id === mode) ? mode : ''
   const [query, search] = useState('')
   const [focus, setFocus] = useState(false)
   const [pending, setPending] = useState<Destination>()
   const [error, setError] = useState(props.failure)
+  function switchMode(id: string) {
+    navigation.cancel()
+    setPending(undefined)
+    selectMode(id)
+  }
   function refresh() {
     navigation.cancel()
     dismiss()
@@ -49,7 +57,11 @@ export function Panel(props: Props) {
     dismiss()
     setError(false)
     const outcome = await navigation.open(entry, item, target, focus)
-    if (outcome === 'unavailable') setError(true)
+    if (outcome === 'ok') rememberSession(entry, item)
+    if (outcome === 'unavailable') {
+      setError(true)
+      reload(n => n + 1)
+    }
     setPending(previous => previous === target ? undefined : previous)
   }
   return <PanelRoot className={css.root} data-personal-workbench="">
@@ -71,15 +83,21 @@ export function Panel(props: Props) {
             <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M16 8a6.5 6.5 0 1 0 0 5m0-10v5h-5"/></svg>
           </button>
         </div>
+        {entries.length > 1 && <div className={css.filters} role="group" aria-label={t('modes')}>
+          <button type="button" aria-pressed={!active} onClick={() => switchMode('')}>{t('all')}</button>
+          {entries.map(entry => <button type="button" key={entry.id} aria-pressed={active === entry.id}
+            onClick={() => switchMode(entry.id)}>{entry.title()}</button>)}
+        </div>}
         {error && <div role="alert" className={css.alert}>{t('unavailable')} <button type="button" onClick={refresh}>{t('refresh')}</button></div>}
         {entries.length === 0 && <p className={css.empty}>{t('noProvider')}</p>}
-        {entries.map(entry => <Group key={entry.id} {...{ t, entry, ids, revision, query, sessionTitle, open, pending, refresh }} />)}
+        {entries.filter(entry => !active || entry.id === active).map(entry => <Group key={entry.id} navigationCancel={navigation.cancel} {...{ t, entry, ids, revision, query, sessionTitle, open, pending, refresh }} />)}
       </div>
     </div>
   </PanelRoot>
 }
 
-function Group({ entry, ids, revision, t, query, sessionTitle, open, pending, refresh }: {
+function Group({ navigationCancel, entry, ids, revision, t, query, sessionTitle, open, pending, refresh }: {
+  navigationCancel(): void
   entry: Workbench
   ids: string
   revision: number
@@ -104,7 +122,9 @@ function Group({ entry, ids, revision, t, query, sessionTitle, open, pending, re
     return () => controller.abort()
   }, [entry, ids, revision])
   const Icon = entry.icon ?? Mark
-  const matches = items?.filter(item => [item.title, item.subtitle].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
+  const [choices, choose] = useState<Record<string, string>>({})
+  const matches = items && groupProjects(items.filter(item =>
+    [entry.title(), item.title, item.subtitle].join(' ').toLowerCase().includes(query.trim().toLowerCase())))
   return <section className={css.group}>
     <h2><Icon size={21} />{entry.title()} {matches && <small>{matches.length}</small>}</h2>
     {items === undefined && <p role="status">{t('loading')}</p>}
@@ -112,18 +132,29 @@ function Group({ entry, ids, revision, t, query, sessionTitle, open, pending, re
     {items?.length === 0 && <div className={css.empty}><strong>{t('empty')}</strong><p>{t('hint')}</p></div>}
     {items && items.length > 0 && !matches?.length && <p>{t('noMatch')}</p>}
     <div className={css.grid}>
-      {matches?.map(item => <article key={item.id} className={css.project}>
-        <div className={css.art} aria-hidden="true"><Icon size={28} /></div>
-        <div className={css.details}>
-          <h3>{item.title}</h3>
-          {item.subtitle && <p>{item.subtitle}</p>}
-          {items?.some(other => other !== item && other.title === item.title && other.subtitle === item.subtitle) && <p>{sessionTitle(item.sessionId)}</p>}
-          <div className={css.actions}>
-            {item.actions.map((target, i) => <button type="button" key={i} disabled={pending === target}
-              onClick={() => open(entry, item, target)}>{pending === target ? t('opening') : target.label}{!i && <Arrow />}</button>)}
+      {matches?.map(({ key, rows }) => {
+        const item = rows.find(row => row.sessionId === choices[key]) ?? preferred(entry, rows)
+        return <article key={key} className={css.project}>
+          <div className={css.art} aria-hidden="true"><Icon size={28} /></div>
+          <div className={css.details}>
+            <h3>{item.title}</h3>
+            {item.subtitle && <p>{item.subtitle}</p>}
+            {rows.length > 1 && <select className={css.sessions} aria-label={t('discussion')} value={item.sessionId}
+              onChange={event => {
+                navigationCancel()
+                choose({ ...choices, [key]: event.target.value })
+              }}>
+              {rows.map((row, index) => <option key={row.sessionId} value={row.sessionId}>
+                {index + 1} · {sessionTitle(row.sessionId)}
+              </option>)}
+            </select>}
+            <div className={css.actions}>
+              {item.actions.map((target, i) => <button type="button" key={i} disabled={pending === target}
+                onClick={() => open(entry, item, target)}>{pending === target ? t('opening') : target.label}{!i && <Arrow />}</button>)}
+            </div>
           </div>
-        </div>
-      </article>)}
+        </article>
+      })}
     </div>
   </section>
 }

@@ -10,7 +10,9 @@ import { verify } from './verify.mts'
 import { seed } from './seed.mts'
 
 const empty = process.argv.includes('--empty-workbench')
-const workbench = empty || process.argv.includes('--workbench')
+const projects = process.argv.includes('--projects')
+const workbench = projects || empty || process.argv.includes('--workbench')
+const games = projects || !workbench
 const lab = import.meta.dirname
 const repo = resolve(lab, '../..')
 const harness = process.env.DSH_HARNESS ?? join(homedir(), 'code/deepseek-harness')
@@ -38,7 +40,7 @@ async function run() {
   const documents = join(home, 'documents')
   await mkdir(documents)
   await mkdir(profile, { recursive: true })
-  const plugins = workbench ? ['personal-workbench', 'mobile', ...(empty ? [] : ['library'])]
+  const plugins = workbench ? ['personal-workbench', 'mobile', ...(empty ? [] : ['library']), ...(projects ? ['game'] : [])]
     : ['library', 'game', 'mobile', 'workbench-m0']
   const dependencies = Object.fromEntries(plugins.map(id =>
     ['@khorsheed/dsh-' + id, 'link:' + (id === 'workbench-m0' ? lab : join(repo, 'packages', id))]))
@@ -64,9 +66,9 @@ async function run() {
     { id: 'ui-settings-general', config: { welcomeNoticeVersion: '2026-09-28.1' } },
     { id: 'workspace-controller', config: { documentsDirectory: documents } },
     { id: 'session-query-sqlite', config: { path: ':memory:', openAt: 'first-search' } },
-    ...(!workbench ? [{ id: 'game-agent', disabled: true }] : []),
+    ...(games ? [{ id: 'game-agent', disabled: true }] : []),
     ...(!empty ? [{ insert: [preset('dsh-learning', '学习', 'library/tool'),
-      ...(!workbench ? [preset('dsh-gamedev', '游戏开发', 'game/agent')] : [])] }] : []),
+      ...(games ? [preset('dsh-gamedev', '游戏开发', 'game/agent')] : [])] }] : []),
   ]))
   execFileSync('pnpm', ['install', '--ignore-workspace', '--offline'], { cwd: profile, stdio: 'inherit' })
   const child = spawn(process.execPath, [join(harness, 'apps/cli/lib/bin.js'), '--profile', 'm0', '--patch', patch,
@@ -107,7 +109,16 @@ async function run() {
       try { await rpc('session/list', { _request: {} }); break }
       catch (e) { if (Date.now() > deadline) throw e; await sleep(200) }
     }
-    const places = empty ? [] : await seed(home, rpc, !workbench)
+    const places = empty ? [] : await seed(home, rpc, games)
+    if (projects) {
+      const { workspace } = await rpc('workspace/create', { request: { path: await mkdtemp(join(documents, 'discussion-')) } })
+      const { sessionId } = await rpc('session/create', { request: { workspaceId: workspace.workspaceId, agentPreset: 'dsh-gamedev' } })
+      const title = '另一段对话'
+      await rpc('session/rename', { request: { sessionId, title } })
+      const first = places[1]
+      assert((await rpc('game/bind', { sessionId, request: { projectId: first.params.projectId } })).ok)
+      places.push({ ...first, sessionId, title })
+    }
     // Pin the existing presets. A blank Session can be reused under a different default on page load.
     for (const { sessionId, title } of places) {
       await rpc('session/prompt', { request: { sessionId, requestId: crypto.randomUUID(), mode: 'queue',
@@ -115,7 +126,7 @@ async function run() {
       const settled = await rpc('session/wait', { request: { sessionId } })
       assert(JSON.stringify(settled).includes('本地固定回复'), JSON.stringify(settled).slice(0, 350))
     }
-    if (!workbench) {
+    if (games) {
       const { sessionId, params: { projectId } } = places[3]
       const { bound } = await rpc('game/state', { sessionId })
       assert((await rpc('game/setAutoConfirm', { sessionId, request: { projectId, on: false } })).ok)
