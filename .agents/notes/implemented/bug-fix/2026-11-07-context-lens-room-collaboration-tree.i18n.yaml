@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-11-07-context-lens-room-collaboration-tree.md
-.agents/notes/implemented/bug-fix/2026-11-07-context-lens-room-collaboration-tree.md: 8492525d0999cbd251e029bb862da83e90229aeb
-.agents/notes/implemented/bug-fix/2026-11-07-context-lens-room-collaboration-tree.zh.md: 887ff8a5ade14080fc7ec7badfaa57949def0171
+.agents/notes/implemented/bug-fix/2026-11-07-context-lens-room-collaboration-tree.md: be9fa6bf6ee8814b37f1251ecfa9a4613ce50cea
+.agents/notes/implemented/bug-fix/2026-11-07-context-lens-room-collaboration-tree.zh.md: 40de8f47f20f3b99b658bb38f74e8ac8b029e924

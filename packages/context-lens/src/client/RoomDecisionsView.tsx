@@ -62,16 +62,18 @@ export function RoomDecisionsView({ decisions, selectedId, onSelect, t }: {
   const index = Math.max(0, decisions.findIndex(row => row.id === selectedId))
   const row = decisions[index]
   return <div className={css.md}>
-    <nav className={css.reqList} aria-label={t('room.tab')}>
-      {decisions.map((entry, i) => (
-        <button key={entry.id} type="button" className={entry === row ? css.reqItemSel : css.reqItem} aria-pressed={entry === row} onClick={() => onSelect(entry.id)}>
-          <span className={css.reqName}>#{i + 1} · {scenarioName(entry.scenario, t)}</span>
-          <span className={entry.failure === undefined ? own.prob : own.failed}>{entry.failure !== undefined ? t('room.failed') : entry.probability === undefined ? '—' : entry.probability.toFixed(2)}</span>
-          <span className={css.reqIo}>{entry.inputTokens === undefined ? '—' : `${fmt(entry.inputTokens)} → ${fmt(entry.outputTokens ?? 0)}`}</span>
-          <span className={css.reqTime}>{entry.latencyMs === undefined ? '—' : `${(entry.latencyMs / 1000).toFixed(1)}s`}</span>
-        </button>
-      ))}
-    </nav>
+    <div className={css.rail}>
+      <nav className={css.reqList} aria-label={t('room.tab')}>
+        {decisions.map((entry, i) => (
+          <button key={entry.id} type="button" className={entry === row ? css.reqItemSel : css.reqItem} aria-pressed={entry === row} onClick={() => onSelect(entry.id)}>
+            <span className={css.reqName}>#{i + 1} · {scenarioName(entry.scenario, t)}</span>
+            <span className={entry.failure === undefined ? own.prob : own.failed}>{entry.failure !== undefined ? t('room.failed') : entry.probability === undefined ? '—' : entry.probability.toFixed(2)}</span>
+            <span className={css.reqIo}>{entry.inputTokens === undefined ? '—' : `${fmt(entry.inputTokens)} → ${fmt(entry.outputTokens ?? 0)}`}</span>
+            <span className={css.reqTime}>{entry.latencyMs === undefined ? '—' : `${(entry.latencyMs / 1000).toFixed(1)}s`}</span>
+          </button>
+        ))}
+      </nav>
+    </div>
     {row !== undefined && <div className={css.reqDetail}>
       <div className={css.detailHead}>
         <b>#{index + 1} · {scenarioName(row.scenario, t)}</b>

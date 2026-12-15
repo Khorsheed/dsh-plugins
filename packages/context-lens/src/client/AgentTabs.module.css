@@ -1,7 +1,7 @@
 .root { position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 /* Underline tabs: the header's bottom edge; the selected one's line sits on the divider. */
 .row { position: relative; display: flex; overflow: hidden; align-items: flex-end; gap: 12px; min-width: 0; }
-.tab { flex: none; position: relative; display: inline-flex; align-items: baseline; gap: 5px; min-width: 0; padding: 6px 0 9px; border: 0; background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: var(--dsh-panel-text-body, 12.5px); cursor: pointer; }
+.tab { flex: none; position: relative; display: inline-flex; align-items: center; gap: 5px; min-width: 0; padding: 6px 0 9px; border: 0; background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: var(--dsh-panel-text-body, 12.5px); line-height: 1.45; cursor: pointer; }
 .tab:hover { color: var(--dsw-alias-label-primary); }
 .tab[aria-selected="true"] { color: var(--dsw-alias-label-primary); font-weight: 600; }
 .tab[aria-selected="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 1px; background: var(--dsw-alias-state-business-primary); }

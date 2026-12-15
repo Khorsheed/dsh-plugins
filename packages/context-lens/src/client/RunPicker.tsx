@@ -136,7 +136,9 @@ export function RunPicker({ groups, index, selected, count, onPick, t }: {
       </button>
       <button type="button" aria-label={t('run.next')} disabled={index === groups.length - 1} onClick={() => pick(index + 1)}>›</button>
     </div>
-    {open && <div ref={popup} className={css.popup}>
+    {/* Mark the whole popup as a control so the sidebar's pointerdown capture
+        doesn't focus the pane and dismiss the list before click. */}
+    {open && <div ref={popup} className={css.popup} tabIndex={-1}>
       <input ref={input} role="combobox" aria-expanded="true" aria-controls={id} aria-label={t('run.search')} placeholder={t('run.search')}
         aria-autocomplete="list" autoComplete="off" aria-activedescendant={matches[active] ? id + '-' + active : undefined} value={search}
         onChange={e => { setSearch(e.target.value); setActive(e.target.value.trim() ? 0 : index) }} />

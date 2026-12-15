@@ -1095,6 +1095,30 @@ describe('Context Lens room rounds without records (batch 5 S8)', () => {
     expect(screen.getByText('栈道已更新')).toBeTruthy()
   })
 
+  it('keeps the search field focused until a sidebar pointer click selects a run', async () => {
+    const scope = { ...OVERVIEW2.scopes[0]!, runs: [
+      { id: 'first', requestSeqs: [101], messages: [{ origin: 'human', text: '检查场景' }] },
+      { id: 'second', requestSeqs: [102], messages: [{ origin: 'member', sender: '美术', text: '更新栈道' }] },
+    ] }
+    const { container: pane } = bench({ overview: () => ({ ...OVERVIEW2, scopes: [scope] }) })
+    const trigger = await screen.findByRole('button', { name: '第 1 次运行' })
+    // The sidebar captures pointerdown and focuses its pane for non-control targets.
+    pane.tabIndex = -1
+    pane.addEventListener('pointerdown', event => {
+      const control = (event.target as Element).closest('button, input, textarea, select, a, [contenteditable], [tabindex]')
+      if (!control || control === pane) pane.focus()
+    }, true)
+    fireEvent.click(trigger)
+    const field = screen.getByRole('combobox')
+    const title = within(screen.getByRole('listbox')).getByText('更新栈道')
+    fireEvent.pointerDown(title)
+    expect(document.activeElement).toBe(field)
+    fireEvent.click(title)
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(screen.getByRole('button', { name: '第 2 次运行' })).toBe(document.activeElement)
+    expect(screen.getByRole('button', { name: /^#102 ·/ }).getAttribute('aria-pressed')).toBe('true')
+  })
+
   it('keeps both an empty run and unmapped requests accessible without copying the previous detail', async () => {
     const multi = { ...OVERVIEW2.scopes[0]!, runs: [
       { id: 'a', requestSeqs: [101], messages: [{ origin: 'human', text: '原始任务' }] },

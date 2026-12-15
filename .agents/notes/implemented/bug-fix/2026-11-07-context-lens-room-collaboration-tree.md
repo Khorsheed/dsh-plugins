@@ -13,7 +13,7 @@ Room round 114 in a real session showed only the directly addressed member even 
 - Scopes merge repeated executions of the same child: requests are chronologically ordered and deduplicated, compactions are claimed once, and usage is summed once. Multiple execution facts remain available through the additive `executions` field; the existing singular `execution` field remains for single-execution compatibility.
 - Each member keeps one tab. The request rail groups requests by run and shows the current cause in the detail pane. Readers can expand legacy execution facts with no request mapping.
 - Each entry in `runs` lists the request sequences for a delivery in the full room overview. Messages retain recipient edits, batches and released reports. A source link opens the first visible request of the recorded source run. Scoped reads and the session map omit these message bodies. Comparison uses the member's full request order.
-- The run picker offers adjacent steps and a searchable dropdown. A number selects a run, `#` plus a request number opens that request, and other text matches the sender or message.
+- The run picker offers adjacent steps and a searchable dropdown. A number selects a run, `#` plus a request number opens that request, and other text matches the sender or message. The popup uses `tabIndex={-1}` so the sidebar recognizes its entire scrollable area as a control during pointer capture. This keeps focus in the search field until selection and adds no extra Tab stop.
 
 ## Alternatives considered
 
