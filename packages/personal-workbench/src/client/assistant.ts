@@ -1,3 +1,4 @@
+import type { Assignments } from './tasks.ts'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
 import { PERSONAL } from '../personal.ts'
@@ -46,6 +47,7 @@ export function findPersonal(rows: readonly HostRow[], archived: readonly Sessio
 }
 
 export interface Assistant {
+  tasks: Assignments
   current(): string
   connect(): Promise<SessionId>
   retain(id: SessionId): SessionReference

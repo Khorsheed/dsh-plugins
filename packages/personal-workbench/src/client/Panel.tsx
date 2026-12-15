@@ -6,6 +6,7 @@ import type { Navigation } from './navigation.ts'
 import { groupProjects, preferred, projectKey, readShortcut, rememberProject, rememberSession } from './projects.ts'
 import type { Assistant } from './assistant.ts'
 import { Chat, type ChatRuntime, type Request } from './Chat.tsx'
+import type { Link } from './tasks.ts'
 import { PERSON_NAME } from '../personal.ts'
 import css from './Panel.module.css'
 
@@ -79,10 +80,10 @@ export function Panel(props: Props) {
   const results = useProjects(entries, ids, revision, active)
   const [recent] = useState(readShortcut)
   const [request, showChat] = useState<Request>()
-  const ask = props.assistant && ((label?: string) => {
+  const ask = props.assistant && ((link?: Link) => {
     navigation.cancel()
     setPending(undefined)
-    showChat(label ? { label } : {})
+    showChat(link ? { link } : {})
   })
   const last = recent && !query && !active && entries.find(entry =>
     results.get(entry)?.some(item => projectKey(entry, item) === recent))
@@ -174,7 +175,7 @@ function Group({ navigationCancel, entry, items, t, query, sessionTitle, open, a
   query: string
   sessionTitle: Face['sessionTitle']
   open(provider: Workbench, item: Project, target?: Destination): void
-  ask: ((label?: string) => void) | undefined
+  ask: ((link?: Link) => void) | undefined
   pending: Destination | Project | undefined
   refresh(): void
 }) {
@@ -208,7 +209,7 @@ function Group({ navigationCancel, entry, items, t, query, sessionTitle, open, a
             <div className={css.actions}>
               {item.actions.map((target, i) => <button type="button" key={i} disabled={pending === target}
                 onClick={() => open(entry, item, target)}>{pending === target ? t('opening') : target.label}{!i && <Arrow />}</button>)}
-              {ask && item.objectId && <button type="button" onClick={() => ask(entry.title() + ' · ' + item.title)}>{t('ask')}</button>}
+              {ask && item.objectId && <button type="button" onClick={() => ask({ provider: entry, project: item, label: entry.title() + ' · ' + item.title, title: sessionTitle(item.sessionId) })}>{t('ask')}</button>}
               {item.objectId && <button type="button" disabled={pending === item} onClick={() => open(entry, item)}>
                 <ChatIcon />{pending === item ? t('opening') : t('projectChat')}
               </button>}

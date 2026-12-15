@@ -27,6 +27,11 @@
       "types": "./lib/types/client/index.d.ts",
       "default": "./lib/client.js"
     },
+    "./tool": {
+      "types": "./lib/types/tool.d.ts",
+      "default": "./lib/tool.js"
+    },
+    "./tool/locale/*.json": "./locale/*.json",
     "./locale/*.json": "./locale/*.json",
     "./src/*": "./src/*",
     "./package.json": "./package.json"
@@ -49,7 +54,7 @@
     "compat": {
       "minHost": "0.3.0-rc.2",
       "verifiedHost": "0.3.0-rc.2",
-      "notes": "Project entries require a compatible provider. 项目入口需要相应插件提供。"
+      "notes": "Project entries require a compatible provider. Assignments require Room and session references. 项目入口需要相应插件提供。交办需要协作间和会话引用能力。"
     }
   },
   "scripts": {

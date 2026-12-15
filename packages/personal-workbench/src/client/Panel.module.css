@@ -205,3 +205,36 @@
 @media (pointer: coarse) {
   .chatHead button, .quote button { min-height: 44px; min-width: 44px; }
 }
+
+.chatBody[hidden] { display: none; }
+.startTask { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+.startTask .sessions { flex: 1; min-width: 100px; margin: 0; padding-block: 9px; }
+.assignments .startTask button { background: var(--accent); color: var(--dsw-alias-label-primary-inverted); }
+.startTask button:disabled { opacity: .5; cursor: default; }
+.receipt { padding: 8px 15px; color: var(--muted); }
+.assignment, .assignments {
+  padding: 18px; overflow: auto; min-height: 0; overflow-wrap: anywhere;
+}
+.assignment { display: flex; flex-direction: column; gap: 12px; }
+.assignment > span, .assignment small { color: var(--muted); }
+.assignment textarea {
+  border-radius: 12px; background: var(--dsw-alias-bg-layer-1); color: inherit;
+  padding: 12px; font: inherit; border: 1px solid var(--line); resize: vertical; min-height: 100px;
+}
+.assignment button, .assignments button {
+  font: inherit; cursor: pointer; background: transparent; border: none; padding: 8px 12px;
+  border-radius: 20px; color: var(--accent);
+}
+.assignment button:disabled { opacity: .5; cursor: default; }
+.chatHead button[aria-pressed=true], .assignments button:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.task { border-top: 1px solid var(--line); margin-top: 12px; padding: 14px 4px; }
+.task summary { cursor: pointer; }
+.task summary span { color: var(--accent); }
+.task summary small { color: var(--muted); display: inline-block; margin-inline-start: 10px; }
+.task summary div { color: var(--muted); white-space: nowrap; text-overflow: ellipsis; overflow: hidden; margin-top: 6px; }
+.task[open] summary div { display: none; }
+.task p { white-space: pre-wrap; }
+@media (pointer: coarse) {
+  .assignment button, .assignments button { min-height: 44px; }
+  .assignment textarea { font-size: var(--dsh-panel-text-body, 16px); }
+}

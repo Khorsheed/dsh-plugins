@@ -12,6 +12,9 @@ When you study several subjects, the book title may be easier to remember than t
 
 - **Talk to Personal Agent.** Choose **Open chat** to start a dedicated conversation or continue it on the same host. Choose **Full chat** to open it in Web chat.
 - **Ask about a project.** Choose **Ask assistant** on its card, then **Add to draft** to insert the mode and project name. Edit before sending. Answers, notes and chat histories stay out of the reference.
+- **Delegate to a project.** Select the linked chat and choose **Ask assistant → Delegate**. Check the recipient, enter the task and confirm. The assistant forwards the task as written, without other messages. The first request may require approval in chat.
+- **Start a separate task.** In **Tasks**, select an installed mode and choose **New task**. Once you confirm, the assistant can create a conversation in that mode without linking the original project.
+- **Read the reply.** Expand a task to see its status, reply and execution chat. Check Room for the delivery record after sending to the assistant. Both chats may use model quota.
 - **Open a project conversation.** **Project chat** takes you to the coach or project agent. **Back to chat** returns to the current Web conversation.
 - **Pick up where you left off.** Use the shortcut at the top to resume the last project you opened from the desk.
 - **Switch modes.** Filter by All, Learning or Game dev and search by project or textbook title.
@@ -37,7 +40,7 @@ With a compatible Library or Game, link a project in the corresponding mode. Ope
 
 ## Compatibility
 
-Requires DSH 0.3.0-rc.2, verified on that version. Project entries require a compatible provider.
+Requires DSH 0.3.0-rc.2, verified on that version. Project entries require a compatible provider. Assignments require Room and session references.
 
 ## For developers
 

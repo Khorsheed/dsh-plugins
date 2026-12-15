@@ -10,9 +10,10 @@ import { Registry } from './registry.ts'
 import { Navigation } from './navigation.ts'
 import { NS, en, zh } from './locales.ts'
 import { Panel, Mark, type Face } from './Panel.tsx'
+import { Assignments, type RoomGateway } from './tasks.ts'
 import { ChatContent } from './Chat.tsx'
 import { findPersonal, PersonalSession, personalIds, type Assistant, type HostRow } from './assistant.ts'
-import { PERSONAL, PERSON_NAME } from '../personal.ts'
+import { PERSONAL, PERSON_NAME, taskPreset } from '../personal.ts'
 
 declare module '@deepseek-ai/dsh-api-session-controller/client' {
   interface SessionReferenceSourceMap { personalDesk: unknown }
@@ -116,6 +117,29 @@ export function apply(ctx: Context) {
     },
   })
   const assistant: Assistant | undefined = member ? undefined : {
+    tasks: new Assignments({
+      gateway: () => ctx.get('remote.room' as never) as RoomGateway | undefined,
+      current: () => inPicker() ? uniquePersonal() : '',
+      async modes() {
+        const roster = ctx.get('remote.agentPresets' as never) as Roster | undefined
+        const response = await roster?.list()
+        if (!response?.ok || !response.value) throw Error('unavailable')
+        return response.value.presets.filter(row => !row.broken && taskPreset(row.id))
+          .map(row => ({ id: row.id, label: row.name || row.id }))
+      },
+      valid(id, link) {
+        if (!inPicker()) return false
+        if (!link) return ids().includes(id as SessionId)
+        return id === uniquePersonal() && registry.snapshot().includes(link.provider)
+          && ids().includes(link.project.sessionId as SessionId)
+          && (list.getSnapshot().byId[link.project.sessionId as SessionId]?.displayTitle ?? '') === link.title
+      },
+      open(id) {
+        navigation.cancel()
+        ctx.uiWorkspace.openSession(id as SessionId)
+        revealChat()
+      },
+    }),
     current: uniquePersonal,
     connect: identity.connect,
     retain: id => ctx.sessions.retain(id, { source: 'personalDesk', facets: { conversation: true } }),

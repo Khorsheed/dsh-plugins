@@ -1,5 +1,11 @@
 export const NS = 'personalWorkbench'
 export const zh = {
+  chooseMode: '选择执行模式', newTask: '新建任务', separate: '将在宿主新建独立会话，不绑定已有项目',
+  assign: '交办', heading: '[交办]', sendTask: '确认交办', target: '执行会话', cancel: '取消', tasks: '任务',
+  taskHint: '写下要交办的任务…', privacy: '个人助理将原文转交任务，可能消耗两边的模型额度。首次联系可能还需允许。',
+  accepted: '已提交给个人助理，派发结果请看对话。', invalid: '项目关联已变化或暂不可用，请重新打开项目。', unknown: '提交状态不明，请查看对话后再决定是否重试。',
+  noTasks: '还没有跨会话任务。', refreshTasks: '刷新任务', taskError: '暂时无法读取任务。', goTask: '查看执行对话',
+  queued: '排队中', running: '执行中', asking: '需要回复', replied: '已回复', taskFailed: '执行失败',
   talk: '和我聊聊', agentHint: '一段持续的个人对话，切换项目时也能接着聊。', projectChat: '项目对话',
   fullChat: '完整对话', closeChat: '收起个人助理', ask: '问助理', quote: '引用到输入框', removeQuote: '移除引用',
   agentError: '暂时无法打开个人助理，请收起后重试。', multiple: '有多个个人助理会话，请在聊天列表中归档多余的会话。',
@@ -13,6 +19,12 @@ export const zh = {
   noProvider: '安装支持工作台的插件后，就可以在这里继续项目。',
 }
 export const en: Record<keyof typeof zh, string> = {
+  chooseMode: 'Choose a mode', newTask: 'New task', separate: 'Start a separate host session with no project binding',
+  assign: 'Delegate', heading: '[Delegate]', sendTask: 'Confirm task', target: 'Target chat', cancel: 'Cancel', tasks: 'Tasks',
+  taskHint: 'What should the agent do?', privacy: 'Your assistant forwards this task verbatim. Both chats can use model quota. First contact may require approval.',
+  accepted: 'Submitted to your assistant. Check the chat for delivery.', invalid: 'Project link changed or unavailable. Reopen the project.', unknown: 'Submission uncertain. Check the chat before retrying.',
+  noTasks: 'No cross-session tasks yet.', refreshTasks: 'Refresh tasks', taskError: 'Could not load tasks.', goTask: 'Open execution chat',
+  queued: 'Queued', running: 'Running', asking: 'Needs a reply', replied: 'Replied', taskFailed: 'Failed',
   talk: 'Open chat', agentHint: 'One ongoing personal conversation across projects.', projectChat: 'Project chat',
   fullChat: 'Full chat', closeChat: 'Close personal assistant', ask: 'Ask assistant', quote: 'Add to draft', removeQuote: 'Remove reference',
   agentError: 'Could not open Personal Agent. Close it and try again.', multiple: 'Multiple personal chats found. Archive the extras in the chat list.',

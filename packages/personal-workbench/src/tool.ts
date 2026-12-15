@@ -1,0 +1,124 @@
+import type { Context } from '@deepseek-ai/cordis'
+import { assignmentPrefix, DELEGATE, newTaskPrefix, taskPreset } from './personal.ts'
+
+const PACKAGE_NAME = '@khorsheed/dsh-personal-workbench'
+export const name = 'personal-workbench-tool'
+
+interface Event {
+  type: string
+  data: {
+    source?: { kind?: string, rpcId?: string, principal?: unknown }
+    content?: { type: string, text?: string }[]
+    name?: string
+    callId?: string
+  }
+}
+interface Agent { session: { id: string, snapshotEvents(): readonly Event[] } }
+interface Execution { agent?: Agent, callId: string, signal: AbortSignal }
+
+interface Room {
+  ensureRoom(id: string): Promise<{
+    ok: boolean
+    state?: { linked?: readonly { sessionId: string, title: string, machine?: { name: string } }[] }
+  }>
+  askHelp(request: { sessionId: string, session: string, text: string }, agent: Agent): Promise<string>
+}
+
+interface Resolver {
+  listCandidates(agent: Agent, query: string, limit: number, signal: AbortSignal): Promise<{ sessionId: string }[]>
+}
+
+interface Sessions {
+  create(request: { agentPreset: string }): Promise<{ sessionId: string, agentPreset?: string }>
+  rename(request: { sessionId: string, title: string }): Promise<unknown>
+}
+
+/** Read only the current turn's single owner request. Never take a target or text from the model. */
+export function assignment(events: readonly Event[], callId: string) {
+  const start = events.findLastIndex(event => event.type === 'turn/start')
+  if (start < 0) return
+  const turn = events.slice(start + 1)
+  if (turn.some(event => event.type === 'turn/end')) return
+  const first = turn.find(event => event.type === 'tool/call' && event.data.name === DELEGATE)
+  if (!callId || first?.data.callId !== callId || turn.some(event =>
+    event.type === 'tool/result' && event.data.callId === callId)) return
+  const messages = turn.filter(event => event.type === 'user/message' && event.data.source?.kind === 'user')
+  if (messages.length !== 1) return
+  const { source, content } = messages[0]!.data
+  const receipt = source?.rpcId
+  if (source?.principal !== undefined || !receipt?.startsWith(assignmentPrefix)) return
+  const fields = receipt.slice(assignmentPrefix.length).split('/')
+  if (fields.length !== 2 || !fields[0] || !fields[1]) return
+  let target: string
+  try { target = decodeURIComponent(fields[0]) } catch { return }
+  if (target.startsWith(newTaskPrefix) ? !taskPreset(target.slice(newTaskPrefix.length)) : !/^[a-zA-Z0-9_-]{1,160}$/.test(target)) return
+  if (content?.length !== 1 || content[0]?.type !== 'text') return
+  const message = content[0].text ?? ''
+  const match = /^\[(?:交办|Delegate)\] [^\n]+\n([\s\S]+)$/u.exec(message)
+  const text = match?.[1]?.trim()
+  if (!text || text.length > 4000) return
+  return { target, text, receipt }
+}
+
+export function delegationTool(room: Room, resolver: Resolver, controller: () => Sessions | undefined) {
+  const active = new WeakMap<Agent, string>()
+  return {
+    name: DELEGATE,
+    description: 'Deliver the current workbench assignment unchanged to its selected project or start a new session in the user-selected mode. Only for explicit [交办] or [Delegate] workbench submissions. Call once. No arguments. The worker replies asynchronously.',
+    parameters: { type: 'object', properties: {}, additionalProperties: false, required: [] },
+    output: {
+      schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'], additionalProperties: false },
+      render: (_: unknown, result: { text: string }) => [{ type: 'text', text: result.text }],
+    },
+    async execute(_args: unknown, { agent, callId, signal }: Execution) {
+      const request = agent && assignment(agent.session.snapshotEvents(), callId)
+      if (!agent || !request || request.target === agent.session.id) {
+        return { text: 'No eligible assignment. Do not retry. Ask the user to choose a project in Personal Workbench.' }
+      }
+      if (active.get(agent) === request.receipt) return { text: 'This assignment has already been handled. Do not repeat it.' }
+      active.set(agent, request.receipt)
+      let { target } = request
+      const { text } = request
+      signal.throwIfAborted()
+      if (target.startsWith(newTaskPrefix)) {
+        const sessions = controller()
+        if (!sessions?.create) return { text: 'This host cannot start a task session.' }
+        const agentPreset = target.slice(newTaskPrefix.length)
+        const created = await sessions.create({ agentPreset })
+        if (created.agentPreset !== agentPreset) return { text: 'Mode unavailable. No task was sent.' }
+        target = created.sessionId
+        await sessions.rename({ sessionId: target, title: agentPreset + ' · ' + target.slice(-6) }).catch(() => {})
+        signal.throwIfAborted()
+      }
+      const matches = await resolver.listCandidates(agent, target, 8, signal)
+      if (!matches.some(row => row.sessionId === target)) return { text: 'The selected session is unavailable. No task was sent.' }
+      signal.throwIfAborted()
+      const personal = await room.ensureRoom(agent.session.id)
+      if (!personal.ok) return { text: 'The personal room is unavailable. No task was sent.' }
+      // Room resolves linked machines before local sessions. This entry only confirms local targets.
+      if (personal.state?.linked?.some(entry => entry.machine &&
+        [entry.sessionId, entry.title, entry.machine.name].includes(target))) {
+        return { text: 'Ambiguous local and remote destination. No task was sent.' }
+      }
+      signal.throwIfAborted()
+      return { text: await room.askHelp({ sessionId: agent.session.id, session: target, text }, agent) }
+    },
+  }
+}
+
+// Portable capability-catalog origin tag, shared across module loaders.
+function setToolOrigin<T extends object>(definition: T, origin: { channel: 'plugin', owner: string }) {
+  return Object.assign(definition, { [Symbol.for('dsh.tool.origin')]: origin })
+}
+
+export function apply(ctx: Context) {
+  ctx.inject(['room' as never, 'tools' as never, 'sessionReferenceResolver' as never], scope => {
+    const room = scope.get('room' as never) as Room | undefined
+    const resolver = scope.get('sessionReferenceResolver' as never) as Resolver | undefined
+    const tools = scope.get('tools' as never) as { register(tool: object): () => void } | undefined
+    if (!room?.ensureRoom || !room.askHelp || !resolver?.listCandidates || !tools?.register) return
+    const controller = () => scope.get('sessionController' as never) as Sessions | undefined
+    const tool = setToolOrigin(delegationTool(room, resolver, controller), { channel: 'plugin', owner: PACKAGE_NAME })
+    scope.effect(() => tools.register(tool), 'workbench: explicit project assignment')
+  })
+}

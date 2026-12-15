@@ -8,6 +8,8 @@ Status: implemented
 
 ## Decision
 
+The follow-up [explicit task handoff](2026-12-15-personal-workbench-assignments.md) adds one conditional Room tool to the personal preset. The no-dispatch scope below describes the initial release.
+
 The plugin registers the optional dsh-personal preset with the host registry. It contributes a persona and no project tools. The owner's first explicit open checks the roster and requests a fresh authorized Session list. Only a successful lookup with no eligible root permits creation. Creation specifies the preset alone. The title is cosmetic. Previously pinned IDs are ignored.
 
 The desk and full chat render the same Session through the native conversation factory. Closing the desk pane releases its reference. Project cards offer a removable label. Only explicit insertion copies mode and project name into the editable draft. Nothing submits a prompt on open. Project conversations and their grants stay separate.
