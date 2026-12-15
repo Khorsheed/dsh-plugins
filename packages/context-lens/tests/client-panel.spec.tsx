@@ -869,6 +869,24 @@ describe('Context Lens room decisions', () => {
     response: [{ id: 'deliver_now', answer: 0.31 }],
   }
 
+  it('defaults to 房间决策 when the latest room round has decisions but no agent scopes', async () => {
+    const onlyDecisions: TurnListItem = {
+      ...TURNS[1]!, hostTurn: undefined, room: { targets: ['codex-game-master'] },
+      requestCount: 0, scopeCount: 0, closingMessageId: undefined,
+    }
+    bench({
+      turns: [TURNS[0]!, onlyDecisions],
+      overview: seq => seq === onlyDecisions.turnSeq
+        ? { turn: onlyDecisions, scopes: [], roomDecisions: [decision] } as never
+        : OVERVIEW1,
+    })
+    const tab = await screen.findByRole('tab', { name: /房间决策/ })
+    await waitFor(() => expect(tab.getAttribute('aria-selected')).toBe('true'))
+    expect(screen.queryByText(zh['state.emptyScope'])).toBeNull()
+    expect(screen.getByRole('button', { name: /#1 · 自动判断汇报时机/ }).textContent).toContain('538 → 6')
+    expect(screen.getByText('等两位都改完再看', { exact: false })).toBeTruthy()
+  })
+
   it('a 房间 tab after the agents lists the room\'s model calls; the detail shows the state, question, candidates and toggles to JSON; a jump lands on it', async () => {
     const turns = TURNS.map(turn => turn.turnSeq === 2 ? { ...turn, roomDecisionIds: ['d1'] } : turn)
     bench({ turns, overview: seq => seq === 2 ? { ...OVERVIEW2, roomDecisions: [decision] } as never : seq === 1 ? OVERVIEW1 : undefined,

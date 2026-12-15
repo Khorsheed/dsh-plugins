@@ -298,6 +298,8 @@ export function InspectorPanel({
   }, [sessionId, turnSeq, getTurn, tab.signal])
 
   const scopes = overview?.scopes ?? []
+  const roomDecisionCount = overview?.roomDecisions?.length ?? 0
+  const roomTabSelected = roomDecisionCount > 0 && (scopeId === ROOM_TAB || scopes.length === 0)
   const scope = scopes.find(candidate => candidate.scopeId === scopeId)
     ?? scopes.find(candidate => candidate.kind === 'main')
     ?? scopes[0]
@@ -617,7 +619,7 @@ export function InspectorPanel({
     body = <div className={css.stateNote} role="status">{t('state.turnMissing')}</div>
   } else if (overview === null) {
     body = <div className={css.stateNote} role="status">{t('state.loading')}</div>
-  } else if ((scopeId === ROOM_TAB || (effectiveScope === undefined && turn?.roomUnattributed === true)) && (overview.roomDecisions?.length ?? 0) > 0) {
+  } else if (roomTabSelected || (effectiveScope === undefined && turn?.roomUnattributed === true && roomDecisionCount > 0)) {
     body = (
       <div className={css.bodyFill}>
         <RoomDecisionsView decisions={overview.roomDecisions!} selectedId={decisionId} onSelect={setDecisionId} t={t} />
@@ -727,7 +729,7 @@ export function InspectorPanel({
         </div>
         {parent && <ParentLine parent={parent} t={t} />}
         {/* The trend is the session map: always the main conversation, it picks the turn. */}
-        {trend && <Trend data={trend} turnSeq={turnSeq} selectedSeq={scopeId === ROOM_TAB || mainTab === 'time' ? null : selectedRequestSeq} scopeId="main" scopeLabel={t('scope.mainName')} gaps={loadTurns ? gaps : []} onLoadGap={onLoadGap} t={t} onSelect={(next, seq, targetScope) => {
+        {trend && <Trend data={trend} turnSeq={turnSeq} selectedSeq={roomTabSelected || mainTab === 'time' ? null : selectedRequestSeq} scopeId="main" scopeLabel={t('scope.mainName')} gaps={loadTurns ? gaps : []} onLoadGap={onLoadGap} t={t} onSelect={(next, seq, targetScope) => {
           // On the timing view the map picks the turn and stays there; on the request view it opens the request.
           onSelectTurn(next)
           if (next === turnSeq) syncScrollToTurn(next)
@@ -753,7 +755,7 @@ export function InspectorPanel({
           <AgentTabs
             scopes={scopes}
             roomCount={overview?.roomDecisions?.length}
-            value={scopeId === ROOM_TAB && (overview?.roomDecisions?.length ?? 0) > 0 ? ROOM_TAB : effectiveScope?.scopeId ?? 'main'}
+            value={roomTabSelected ? ROOM_TAB : effectiveScope?.scopeId ?? 'main'}
             onSelect={onSelectScope}
             onOpenRequest={link => { setTurnSeq(link.turnSeq); onOpenRequest(link.seq, link.scopeId) }}
             t={t}

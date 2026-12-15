@@ -14,6 +14,7 @@ Room round 114 in a real session showed only the directly addressed member even 
 - Each member keeps one tab. The request rail groups requests by run and shows the current cause in the detail pane. Readers can expand legacy execution facts with no request mapping.
 - Each entry in `runs` lists the request sequences for a delivery in the full room overview. Messages retain recipient edits, batches and released reports. A source link opens the first visible request of the recorded source run. Scoped reads and the session map omit these message bodies. Comparison uses the member's full request order.
 - The run picker offers adjacent steps and a searchable dropdown. A number selects a run, `#` plus a request number opens that request, and other text matches the sender or message. The popup uses `tabIndex={-1}` so the sidebar recognizes its entire scrollable area as a control during pointer capture. This keeps focus in the search field until selection and adds no extra Tab stop.
+- A round with no agent scopes and at least one room decision selects the 房间决策 tab by default. This reading fallback does not move requests or decisions between rounds; rounds with agent scopes keep their existing default.
 
 ## Alternatives considered
 
@@ -33,9 +34,11 @@ Only the selected run opens in the reader, keeping header height independent of 
 
 The root round now contains the complete recorded collaboration, including nested decisions and compactions, without changing subsequent human ordinals or duplicating token totals. Repeated member executions no longer overwrite one another. Older logs and runs without explicit links behave exactly as before; work outside a resolvable run tree remains unassigned rather than being guessed into a round.
 
+A human steer round whose only recorded work is task classification now opens on that decision instead of an empty main scope. The latest human round remains selected; its requests are neither duplicated nor pulled away from their owning collaboration root.
+
 ## Testing
 
-Regression coverage drives human → A → B → report A with execution-backed child logs, checks both member tabs, repeated A executions, nested decisions, request/token deduplication, and unchanged human ordinals. A second case pins held-report releases, cycle termination, and rejection of unrelated help markers. The original room log is replayed read-only to verify round 114 and the following human round.
+Regression coverage drives human → A → B → report A with execution-backed child logs, checks both member tabs, repeated A executions, nested decisions, request/token deduplication, and unchanged human ordinals. A second case pins held-report releases, cycle termination, and rejection of unrelated help markers. The original room log is replayed read-only to verify round 114 and the following human round. Panel coverage pins the decision-only landing: the latest room round selects 房间决策, renders its detail, and never shows the empty-scope state.
 
 ## Related
 
