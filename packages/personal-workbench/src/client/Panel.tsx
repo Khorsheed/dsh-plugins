@@ -55,7 +55,7 @@ function useProjects(entries: readonly Workbench[], ids: string, revision: numbe
     const available: string[] = JSON.parse(ids)
     const known = new Set(available)
     for (const entry of entries) {
-      if (active && active !== entry.id) continue
+      if (entry.launch || (entry.pageSize && !active) || (active && active !== entry.id)) continue
       void Promise.resolve().then(() => entry.list(available, signal))
         .then(rows => rows.filter(row => known.has(row.sessionId) && row.actions.length))
         .catch(() => null)
@@ -79,7 +79,19 @@ export function Panel(props: Props) {
   const [focus, setFocus] = useState(false)
   const [pending, setPending] = useState<Destination | Project>()
   const [error, setError] = useState(props.failure)
-  const results = useProjects(entries, ids, revision, active)
+  const pageSize = entries.find(entry => entry.id === active)?.pageSize
+  const [offset, setOffset] = useState(0)
+  const [term, setTerm] = useState('')
+  useEffect(() => {
+    const timer = setTimeout(() => setTerm(query.trim().toLowerCase()), 250)
+    return () => clearTimeout(timer)
+  }, [query])
+  const candidates: string[] = pageSize && ids ? JSON.parse(ids).filter((id: string) =>
+    sessionTitle(id).toLowerCase().includes(term)) : []
+  const start = offset < candidates.length ? offset : 0
+  const end = Math.min(candidates.length, start + (pageSize ?? 0))
+  const pageIds = pageSize && ids ? JSON.stringify(candidates.slice(start, end)) : ids
+  const results = useProjects(entries, pageIds, revision, active)
   const [recent] = useState(readShortcut)
   const [previous] = useState(props.previous)
   const [request, showChat] = useState<Request>()
@@ -99,6 +111,7 @@ export function Panel(props: Props) {
   function switchMode(id: string) {
     navigation.cancel()
     setPending(undefined)
+    setOffset(0)
     selectMode(id)
   }
   function refresh() {
@@ -150,7 +163,7 @@ export function Panel(props: Props) {
         <div className={css.tools}>
           <label className={css.find}>
             <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6"><circle cx="8.5" cy="8.5" r="6"/><path d="m13 13 5 5"/></svg>
-            <input type="search" value={query} onChange={event => search(event.target.value)} placeholder={t('search')} aria-label={t('search')} />
+            <input type="search" value={query} onChange={event => { setOffset(0); search(event.target.value) }} placeholder={t('search')} aria-label={t('search')} />
           </label>
           <div className={css.segment} role="group" aria-label={t('layout')}>
             {[false, true].map(full => <button key={String(full)} type="button" aria-pressed={focus === full} onClick={() => setFocus(full)}>{t(full ? 'focus' : 'dock')}</button>)}
@@ -159,14 +172,23 @@ export function Panel(props: Props) {
             <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M16 8a6.5 6.5 0 1 0 0 5m0-10v5h-5"/></svg>
           </button>
         </div>
-        {entries.length > 1 && <div className={css.filters} role="group" aria-label={t('modes')}>
+        {(entries.length > 1 || entries[0]?.launch || entries[0]?.pageSize) && <div className={css.filters} role="group" aria-label={t('modes')}>
           <button type="button" aria-pressed={!active} onClick={() => switchMode('')}>{t('all')}</button>
-          {entries.map(entry => <button type="button" key={entry.id} aria-pressed={active === entry.id}
+          {entries.map(entry => entry.launch ? <button type="button" key={entry.id}
+            onClick={() => {
+              navigation.cancel()
+              try { setError(!entry.launch?.()) } catch { setError(true) }
+            }}>{entry.title()} <Arrow /></button> : <button type="button" key={entry.id} aria-pressed={active === entry.id}
             onClick={() => switchMode(entry.id)}>{entry.title()}</button>)}
+        </div>}
+        {pageSize && <div className={css.paging}>
+          <small>{t('pageHint')} · {end ? start + 1 : 0}–{end} / {candidates.length}</small>
+          <button type="button" disabled={!start} onClick={() => setOffset(start - pageSize)}>{t('prev')}</button>
+          <button type="button" disabled={end >= candidates.length} onClick={() => setOffset(end)}>{t('next')}</button>
         </div>}
         {error && <div role="alert" className={css.alert}>{t('unavailable')} <button type="button" onClick={refresh}>{t('refresh')}</button></div>}
         {entries.length === 0 && <p className={css.empty}>{t('noProvider')}</p>}
-        {entries.filter(entry => !active || entry.id === active).map(entry => <Group key={entry.id} items={results.get(entry)} navigationCancel={navigation.cancel} {...{ t, entry, query, sessionTitle, open, ask, pending, refresh }} />)}
+        {entries.filter(entry => !entry.launch && (active ? entry.id === active : !entry.pageSize)).map(entry => <Group key={entry.id} items={results.get(entry)} navigationCancel={navigation.cancel} {...{ t, entry, query, sessionTitle, open, ask, pending, refresh }} />)}
       </div>
     </div>
     {props.assistant && request && <Chat t={t} assistant={props.assistant} request={request}
@@ -190,12 +212,12 @@ function Group({ navigationCancel, entry, items, t, query, sessionTitle, open, a
   const Icon = entry.icon ?? Mark
   const [choices, choose] = useState<Record<string, string>>({})
   const matches = items && groupProjects(items.filter(item =>
-    [entry.title(), item.title, item.subtitle].join(' ').toLowerCase().includes(query.trim().toLowerCase())))
+    entry.pageSize || [entry.title(), item.title, item.subtitle].join(' ').toLowerCase().includes(query.trim().toLowerCase())))
   return <section className={css.group}>
     <h2><Icon size={21} />{entry.title()} {matches && <small>{matches.length}</small>}</h2>
     {items === undefined && <p role="status">{t('loading')}</p>}
     {items === null && <div role="alert" className={css.alert}>{t('failed')} <button type="button" onClick={refresh}>{t('retry')}</button></div>}
-    {items?.length === 0 && <div className={css.empty}><strong>{t('empty')}</strong><p>{t('hint')}</p></div>}
+    {items?.length === 0 && <div className={css.empty}><strong>{t(entry.pageSize ? 'noRooms' : 'empty')}</strong>{!entry.pageSize && <p>{t('hint')}</p>}</div>}
     {items && items.length > 0 && !matches?.length && <p>{t('noMatch')}</p>}
     <div className={css.grid}>
       {matches?.map(({ key, rows }) => {

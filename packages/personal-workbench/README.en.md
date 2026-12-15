@@ -2,7 +2,7 @@
 
 English | [中文](README.md)
 
-Switch between textbooks and games in Personal Workbench to resume a quiz or try a build.
+Use Personal Workbench to return to your textbook, game, manuscript, video or code.
 
 When you study several subjects, the book title may be easier to remember than the conversation. Search by project or book and choose **Resume quiz**. The original conversation and Library panel reopen together.
 
@@ -11,13 +11,17 @@ When you study several subjects, the book title may be easier to remember than t
 ## What you can do
 
 - **Talk to Personal Agent.** Choose **Open chat** to start a dedicated conversation or continue it on the same host. Choose **Full chat** to open it in Web chat.
-- **Ask about a project.** Choose **Ask assistant** to add a removable reference with the mode, project and resource name. A book can include up to 20 chapter headings. **Open chat** uses the last project or selected mode shown above the list. Review the reference before sending. Answers, notes and chat histories stay private.
+- **Ask about a project.** Choose **Ask assistant** to add a removable reference with the mode, project and resource name. A book can include up to 20 chapter headings. **Open chat** uses the originating chat’s project, last project or selected mode shown above the list. Review the reference before sending. Answers, notes and chat histories stay private.
 - **Delegate to a project.** Select the linked chat and choose **Ask assistant → Delegate**. Check the recipient, enter the task and confirm. The assistant forwards the task as written, without other messages. The first request may require approval in chat.
 - **Start a separate task.** In **Tasks**, select an installed mode and choose **New task**. Once you confirm, the assistant can create a conversation in that mode without linking the original project.
 - **Read the reply.** Expand a task to see its status, reply and execution chat. Check Room for the delivery record after sending to the assistant. Both chats may use model quota.
 - **Open a project conversation.** **Project chat** takes you to the coach or project agent. **Back to chat** returns to the current Web conversation.
 - **Pick up where you left off.** Use the shortcut at the top to resume the last project you opened from the desk.
-- **Switch modes.** Filter by All, Learning or Game dev and search by project or textbook title.
+- **Continue writing.** Find the canvas by title and resume the previous view or open the chapters and story settings.
+- **Continue editing.** Open the video transcript and preview, sources or export view. Opening the view never starts an export.
+- **Develop and evaluate.** Choose a workspace to browse changes, commits and files. Open the evaluation lab directly.
+- **Review assets.** Open the overview or records. Balances and transactions stay off the desk.
+- **Collaborate.** In **Rooms**, search by chat title and page through teams and tasks. **Connected devices** opens the connection manager.
 - **Resume game development.** See live and candidate versions separately. Return to Design, Elements or Versions, or enter Play.
 - **Choose a linked conversation.** If several conversations share a project, select one and open it. The picker remembers your choice.
 - **Resume a quiz.** Open a quiz once in this browser to get a shortcut back to the same paper. Library keeps the text and ink drafts.
@@ -29,7 +33,7 @@ When you study several subjects, the book title may be easier to remember than t
 
 This version is unreleased. Once published, enter `@khorsheed/dsh-personal-workbench` in Plugins → Add plugin and install it.
 
-With a compatible Library or Game, link a project in the corresponding mode. Open Personal Workbench from the desktop sidebar or the top of the conversation list in a compatible Mobile version.
+Install the modes you need and link projects in their conversations. Open Personal Workbench from the desktop sidebar or the top of the conversation list in a compatible Mobile version.
 
 ## Known limits
 

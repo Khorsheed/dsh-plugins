@@ -1,5 +1,11 @@
 export const NS = 'personalWorkbench'
 export const zh = {
+  writing: '写作', continueWriting: '继续写作', board: '看板', storySettings: '设定', chapters: '章节', manuscripts: '文稿',
+  video: '剪辑', transcript: '逐字稿与预览', sources: '素材', exportView: '导出页',
+  dev: '编程', changes: '工作区', commits: '提交历史', repo: '仓库',
+  assets: '资产管理', ledger: '我的资产', overview: '总览', records: '记录',
+  rooms: '协作间', team: '团队', evaluation: '评测实验室', devices: '协作设备',
+  prev: '上一页', next: '下一页', noRooms: '这页对话中没有协作间', pageHint: '按对话名称搜索，每页检查以下范围的对话',
   chooseMode: '选择执行模式', newTask: '新建任务', separate: '将在宿主新建独立会话，不绑定已有项目',
   assign: '交办', heading: '[交办]', sendTask: '确认交办', target: '执行会话', cancel: '取消', tasks: '任务',
   taskHint: '写下要交办的任务…', privacy: '个人助理将原文转交任务，可能消耗两边的模型额度。首次联系可能还需允许。',
@@ -7,7 +13,7 @@ export const zh = {
   noTasks: '还没有跨会话任务。', refreshTasks: '刷新任务', taskError: '暂时无法读取任务。', goTask: '查看执行对话',
   queued: '排队中', running: '执行中', asking: '需要回复', replied: '已回复', taskFailed: '执行失败',
   talk: '和我聊聊', agentHint: '一段持续的个人对话，切换项目时也能接着聊。', projectChat: '项目对话',
-  fullChat: '完整对话', closeChat: '收起个人助理', ask: '问助理', quote: '引用到输入框', removeQuote: '移除引用',
+  fullChat: '完整对话', closeChat: '收起个人助理', ask: '问助理', quote: '重新引用', removeQuote: '移除引用',
   agentError: '暂时无法打开个人助理，请收起后重试。', multiple: '有多个个人助理会话，请在聊天列表中归档多余的会话。',
   projectLabel: '工作台', draftError: '未添加引用，请检查项目或先移除草稿中的旧引用。',
   resume: '继续上次的工作', desk: '个人桌面',
@@ -19,6 +25,12 @@ export const zh = {
   noProvider: '安装支持工作台的插件后，就可以在这里继续项目。',
 }
 export const en: Record<keyof typeof zh, string> = {
+  writing: 'Writing', continueWriting: 'Resume writing', board: 'Board', storySettings: 'Story settings', chapters: 'Chapters', manuscripts: 'Manuscripts',
+  video: 'Video', transcript: 'Transcript & preview', sources: 'Sources', exportView: 'Export view',
+  dev: 'Development', changes: 'Working tree', commits: 'Commits', repo: 'Repository',
+  assets: 'Assets', ledger: 'My assets', overview: 'Overview', records: 'Records',
+  rooms: 'Rooms', team: 'Team', evaluation: 'Evaluation lab', devices: 'Connected devices',
+  prev: 'Previous', next: 'Next', noRooms: 'No rooms on this page', pageHint: 'Search by chat title. Checking conversations',
   chooseMode: 'Choose a mode', newTask: 'New task', separate: 'Start a separate host session with no project binding',
   assign: 'Delegate', heading: '[Delegate]', sendTask: 'Confirm task', target: 'Target chat', cancel: 'Cancel', tasks: 'Tasks',
   taskHint: 'What should the agent do?', privacy: 'Your assistant forwards this task verbatim. Both chats can use model quota. First contact may require approval.',
@@ -26,7 +38,7 @@ export const en: Record<keyof typeof zh, string> = {
   noTasks: 'No cross-session tasks yet.', refreshTasks: 'Refresh tasks', taskError: 'Could not load tasks.', goTask: 'Open execution chat',
   queued: 'Queued', running: 'Running', asking: 'Needs a reply', replied: 'Replied', taskFailed: 'Failed',
   talk: 'Open chat', agentHint: 'One ongoing personal conversation across projects.', projectChat: 'Project chat',
-  fullChat: 'Full chat', closeChat: 'Close personal assistant', ask: 'Ask assistant', quote: 'Add to draft', removeQuote: 'Remove reference',
+  fullChat: 'Full chat', closeChat: 'Close personal assistant', ask: 'Ask assistant', quote: 'Add reference again', removeQuote: 'Remove reference',
   agentError: 'Could not open Personal Agent. Close it and try again.', multiple: 'Multiple personal chats found. Archive the extras in the chat list.',
   projectLabel: 'Workbench', draftError: 'Check the project or remove the old draft reference before retrying.',
   resume: 'Pick up where you left off', desk: 'Personal desk',

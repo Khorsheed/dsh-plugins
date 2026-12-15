@@ -7,6 +7,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import { projectQuote } from './context.ts'
+import { registerModes } from './modes.ts'
 import { Registry } from './registry.ts'
 import { Navigation } from './navigation.ts'
 import { NS, en, zh } from './locales.ts'
@@ -27,7 +28,8 @@ interface SessionList {
   list(request: object): Promise<{ ok: boolean, value?: { items: readonly HostRow[] } }>
 }
 interface Input {
-  state: { getSnapshot(): { draft: string } }
+  state: { getSnapshot(): { draft: string, phase: string, attachmentIds: readonly string[] } }
+  setDraft(text: string): void
   insertQuote(text: string, summary: { label: string, title: string, body: string }): boolean
 }
 
@@ -94,6 +96,7 @@ export function apply(ctx: Context) {
     nextFrame: () => new Promise(resolve => requestAnimationFrame(() => resolve())),
   })
   const member = !!(globalThis as { __DSH_COLLABORATION_MEMBER__?: unknown }).__DSH_COLLABORATION_MEMBER__
+  if (!member) registerModes(ctx, registry, t)
   const identity = new PersonalSession({
     async available() {
       const roster = ctx.get('remote.agentPresets' as never) as Roster | undefined
@@ -116,6 +119,7 @@ export function apply(ctx: Context) {
       await ctx.sessions.using(id, { source: 'workspaceOperation' }, ref => ref.binding.session.rename(PERSON_NAME))
     },
   })
+  const automatic = new WeakMap<Input, string>()
   const assistant: Assistant | undefined = member ? undefined : {
     tasks: new Assignments({
       gateway: () => ctx.get('remote.room' as never) as RoomGateway | undefined,
@@ -161,9 +165,17 @@ export function apply(ctx: Context) {
         const service = scope?.get('conversation' as never) as { input?: { for(s: unknown): Input } } | undefined
         const input = service?.input?.for(scope)
         if (!input || !valid()) return false
-        const draft = input.state.getSnapshot().draft
-        if (draft.includes('[Workbench] ')) return draft.includes(text)
-        return input.insertQuote(text, { label: t('projectLabel'), title: label, body: data })
+        const { draft, phase, attachmentIds } = input.state.getSnapshot()
+        if (phase !== 'plain') return false
+        if (draft.includes(text)) return true
+        // Replace only our own untouched quote. A user edit or attachment stays with its draft.
+        const replace = !attachmentIds.length && draft === automatic.get(input)
+        if (draft.includes('[Workbench] ') && !replace) return false
+        if (replace) input.setDraft('')
+        const inserted = input.insertQuote(text, { label: t('projectLabel'), title: label, body: data })
+        if (inserted && (!draft || replace)) automatic.set(input, '> ' + text + ' ')
+        else automatic.delete(input)
+        return inserted
       } catch { return false }
     },
   }

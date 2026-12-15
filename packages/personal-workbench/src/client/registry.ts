@@ -24,6 +24,10 @@ export interface Workbench {
   owner: string
   kind: string
   title(): string
+  /** A deployment-wide surface can open without inventing a conversation. */
+  launch?(): boolean
+  /** Session-log-backed providers load one explicit page at a time. */
+  pageSize?: number
   icon?: ComponentType<{ size: number }>
   list(sessionIds: readonly string[], signal: AbortSignal): Promise<readonly Project[]>
 }
