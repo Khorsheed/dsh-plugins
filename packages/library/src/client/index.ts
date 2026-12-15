@@ -34,6 +34,7 @@ import type { LibraryPaneInjected } from './contract.ts'
 import type { LibraryNavParams } from '../nav-line.ts'
 import { LIBRARY_KIND, LIBRARY_TAB_ID, libraryDefinition } from './definition.tsx'
 import { LibraryPane } from './LibraryPane.tsx'
+import { contribute, rememberPaper } from './workbench.ts'
 import { openLibraryDestination } from './destination.ts'
 import { LibraryBindChip, type LibraryBindInjected } from './bind/BindChip.tsx'
 import { createLibraryStore } from './store.ts'
@@ -232,6 +233,9 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     recentRecords: () => remote.recentRecords({ limit: 3 }),
     recentChanges: () => remote.recentChanges({ limit: 5 }),
     createRetake: (projectId, resourceId, nodeId, keys) => remote.createRetake({ projectId, ...(resourceId === undefined ? {} : { resourceId }), ...(nodeId === undefined ? {} : { nodeId }), ...(keys === undefined ? {} : { keys }) }),
+    rememberQuiz: (projectId, quizId, open) => {
+      if (ctx.get('personalWorkbench' as never)) rememberPaper(sessionId, projectId, quizId, open)
+    },
     boundTarget: () => remote.boundTarget(sessionId),
     bindTarget: binding => remote.bindTarget(sessionId, { binding }),
     sendMessage: text => {
@@ -281,6 +285,8 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     const unsubscribe = tabVisibility.subscribe(() => { toggle.sync() })
     return () => { unsubscribe(); toggle.setReady(false) }
   }, 'library: tab type visibility')
+
+  contribute(ctx, tabVisibility, t, go)
 
   // Stage two: the tab body, under this package's id in the keyed pane seat.
   ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({

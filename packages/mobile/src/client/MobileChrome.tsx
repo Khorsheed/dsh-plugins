@@ -10,7 +10,7 @@ import { MobileIcon } from './MobileIcon.tsx'
 import { MobilePanelEntry, MobilePanelNavigation } from './MobilePanelNavigation.tsx'
 import type { MobilePanels } from './panels.ts'
 import { MobileLibrary } from './MobileLibrary.tsx'
-import type { MobileNavigation, NavigationCapabilities } from './navigation.ts'
+import type { MobileNavigation, NavigationCapabilities, WorkbenchLink, OptionalCapability } from './navigation.ts'
 import { mainSessionId } from './navigation.ts'
 import type { MobilePresentation, DisplayMode } from './presentation.ts'
 import type { MobilePresetNames } from './presetNames.ts'
@@ -18,6 +18,7 @@ import type { MobileSurface } from './surface.ts'
 import { hasNativeAction, reportChrome, requestNativeAction } from './native.ts'
 
 export interface MobileChromeInjected {
+  workbench?: OptionalCapability<WorkbenchLink>
   panels?: MobilePanels
   rooms?: MobileRooms
   navigation: MobileNavigation
@@ -28,6 +29,7 @@ export interface MobileChromeInjected {
 }
 
 const emptySubscribe = () => () => {}
+const noLink = () => undefined
 const emptyPreset = () => ''
 const EMPTY_PRESET_NAMES: Readonly<Record<string, string>> = {}
 const emptyPresetNames = () => EMPTY_PRESET_NAMES
@@ -48,8 +50,13 @@ function ConversationTitle({ navigation, fallback, prepareNavigation, surface, p
 }
 
 /** One visible navigation bar, with native connection sheets when supported. */
-export function MobileChrome({ presentation, presetNames, toggleSidebar, connection, navigation, rooms, panels, t }: MobileChromeInjected & PropsLocale<'mobile'>) {
+export function MobileChrome({ presentation, presetNames, toggleSidebar, connection, navigation, rooms, panels, workbench, t }: MobileChromeInjected & PropsLocale<'mobile'>) {
   const state = useSyncExternalStore(presentation.subscribe, presentation.getSnapshot)
+  const link = useSyncExternalStore(workbench?.subscribe ?? emptySubscribe, workbench?.getSnapshot ?? noLink)
+  useLayoutEffect(() => {
+    document.documentElement.toggleAttribute('data-mobile-workbench-open', !!link?.active && state.active)
+    return () => document.documentElement.removeAttribute('data-mobile-workbench-open')
+  }, [link?.active, state.active])
   const wire = useSyncExternalStore(connection.state.subscribe, connection.state.getSnapshot)
   const available = useSyncExternalStore(navigation.subscribe, navigation.getSnapshot)
   const [library, setLibrary] = useState(false), [settings, setSettings] = useState(false)
@@ -125,11 +132,19 @@ export function MobileChrome({ presentation, presetNames, toggleSidebar, connect
     {!state.active && state.mode === 'desktop' && <button data-mobile-restore onClick={() => presentation.setMode('mobile')}>{t('restoreMobile')}</button>}
     {state.active && <>
       {available && <aside data-mobile-library-pane hidden={!library}>
-        <nav data-mobile-library-toolbar aria-label={t('menu')}><button aria-label={t('settings')} onClick={openSettings}><MobileIcon name="settings"/></button><button aria-label={t('newSession')} onClick={startSession}><MobileIcon name="compose"/></button></nav>
+        <nav data-mobile-library-toolbar aria-label={t('menu')}>
+          <button aria-label={t('settings')} onClick={openSettings}><MobileIcon name="settings"/></button>
+          {link && <button type="button" data-mobile-workbench onClick={() => {
+            presentation.prepareNavigation()
+            setLibrary(false)
+            link.open()
+          }}>{link.title()}</button>}
+          <button aria-label={t('newSession')} onClick={startSession}><MobileIcon name="compose"/></button>
+        </nav>
         <MobileLibrary {...(rooms ? { rooms } : {})} navigation={available} visible={library} syncing={wire !== 'connected'} t={t} onBeforeOpen={presentation.prepareNavigation} onOpen={() => { if (!wide) setLibrary(false) }} /></aside>}
       {library && available && !wide && <button type="button" data-mobile-peek-close aria-label={t('returnToConversation')} onClick={() => { presentation.prepareNavigation(); setLibrary(false) }} />}
       {state.drawer && <button data-mobile-shade aria-label={t('close')} onClick={toggleSidebar} />}
-      <nav data-mobile-toolbar data-library={false} aria-label={t('menu')}>
+      {!link?.active && <nav data-mobile-toolbar data-library={false} aria-label={t('menu')}>
         <button aria-label={t('menu')} aria-expanded={available ? library : state.drawer} onClick={openLibrary}>
           <MobileIcon name="back"/>
         </button>
@@ -139,7 +154,7 @@ export function MobileChrome({ presentation, presetNames, toggleSidebar, connect
           <button data-mobile-new={!!available} aria-label={available ? t('newSession') : t('settings')} onClick={available ? startSession : openSettings}><MobileIcon name={available ? "plus" : "settings"}/></button>
         </div>
         {available && rooms && <MobileRoomNavigation rooms={rooms} navigation={available} prepareNavigation={presentation.prepareNavigation} t={t}/>}
-      </nav>
+      </nav>}
       {panels && <MobilePanelNavigation panels={panels} active={state.active} prepareNavigation={presentation.prepareNavigation} t={t}/>}
       {wire !== 'connected' && connectionExpanded && <div data-mobile-connection-status role="status"><span>{t(wire ?? 'connecting')}</span><button onClick={() => connection.reconnect()}>{t('reconnect')}</button></div>}
     </>}

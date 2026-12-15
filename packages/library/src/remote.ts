@@ -24,6 +24,7 @@ import type {
   LibraryAttachmentRef,
   LibraryAttempt,
   LibraryBinding,
+  LibraryBoundProject,
   LibraryBindingLabel,
   LibraryBookKind,
   LibraryCapabilities,
@@ -345,6 +346,12 @@ export class LibraryRemoteService extends TypertRemoteService<LibraryRemoteConfi
   @Remote('boundTarget')
   async boundTarget(sessionId: SessionId): Promise<LibraryBinding | null> {
     return this.core.getBinding(String(sessionId)) ?? null
+  }
+
+  /** Only address metadata for Sessions supplied by the current Web catalog. */
+  @Remote('boundProjects')
+  async boundProjects(request: { sessionIds: string[] }): Promise<{ projects: LibraryBoundProject[] }> {
+    return { projects: this.core.boundProjects(request.sessionIds) }
   }
 
   @Remote('bindingLabel')

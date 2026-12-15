@@ -54,15 +54,23 @@ export function pageSessionGroups(groups: SessionGroup[], limit: number): Sessio
 }
 
 /** Optional official services can disappear without removing basic mobile presentation. */
-export class MobileNavigation {
-  private value: NavigationCapabilities | undefined
+export class OptionalCapability<T> {
+  private value: T | undefined
   private listeners = new Set<() => void>()
   readonly getSnapshot = () => this.value
   readonly subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener) } }
-  set(value: NavigationCapabilities | undefined) {
+  set(value: T | undefined) {
     this.value = value
     for (const listener of this.listeners) listener()
   }
+}
+
+export class MobileNavigation extends OptionalCapability<NavigationCapabilities> {}
+
+export interface WorkbenchLink {
+  title(): string
+  open(): void
+  active: boolean
 }
 
 /** The Host owns metadata and membership; this projection only orders visible ordinary sessions. */

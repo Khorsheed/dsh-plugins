@@ -18,6 +18,7 @@
     "src/nav-line.ts",
     "src/mastery.ts",
     "src/profiles.ts",
+    "src/client/workbench.ts",
     "src/client/contract.ts",
     "src/client/handwriting.tsx",
     "src/client/covers.tsx",

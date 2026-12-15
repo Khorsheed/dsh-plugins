@@ -998,6 +998,11 @@ describe('bindings', () => {
     expect(service.getBindingLabel('s1')).toEqual({
       binding: { projectId, resourceId: bookId }, title: 'Principles of Neural Science',
     })
+    expect(service.boundProjects(['other', 's1', 's1'])).toEqual([{
+      sessionId: 's1', projectId, resourceId: bookId, resourceTitle: 'Principles of Neural Science',
+      projectName: service.projectName(projectId),
+    }])
+    expect(service.boundProjects(['other'])).toEqual([])
     expect(service.getBindingLabel('other')).toBeNull()
     expect((await service.setBinding('s1', { projectId, resourceId: 'b_none' })).ok).toBe(false)
     await service.setBinding('s1', null)

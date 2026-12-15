@@ -10,7 +10,7 @@ import { MobilePresetNames } from './presetNames.ts'
 import { DirectoryFlow, MobileDirectoryOverlay } from './DirectoryFlow.tsx'
 import { injectMobileDirectoryFlow, type MobileDirectoryFlowSlot } from './directory-slots.ts'
 import { MobileDirectory, canBrowseDirectories, installMobileDirectoryPicker } from './directory.ts'
-import { MobileNavigation, mainSessionId } from './navigation.ts'
+import { MobileNavigation, mainSessionId, OptionalCapability, type WorkbenchLink } from './navigation.ts'
 import { MobileWelcome } from './MobileSeats.tsx'
 import { MobileSubmissionFocus } from './SubmissionFocus.tsx'
 import { openMobileCommands } from './commands.ts'
@@ -57,6 +57,18 @@ export function apply(ctx: Context): void {
   const messages = new MessageMenu(document)
   ctx.effect(() => () => messages.dispose(), 'mobile: message actions')
   const navigation = new MobileNavigation()
+  const workbench = new OptionalCapability<WorkbenchLink>()
+  ctx.inject(['personalWorkbench' as never], scoped => {
+    const entry = scoped.get('personalWorkbench' as never) as
+      { open(): void; title(): string; active(): boolean } | undefined
+    if (!entry?.open || !entry.title || !entry.active) return
+    const sync = () => workbench.set({ open: entry.open, title: entry.title, active: entry.active() })
+    scoped.effect(() => {
+      const off = scoped.layout.panelInfo.subscribe(sync)
+      sync()
+      return () => { off(); workbench.set(undefined) }
+    }, 'mobile: optional workbench entry')
+  })
   const panels = new MobilePanels(document)
   ctx.effect(() => () => panels.dispose(), 'mobile: optional panels')
   ctx.inject(['sidebarRight' as never], scoped => {
@@ -123,7 +135,7 @@ export function apply(ctx: Context): void {
   )), 'mobile: foreground reconnect')
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay', id: 'mobile-navigation', locale: NS,
-    inject: (): MobileChromeInjected => ({ presentation, presetNames, connection, navigation, rooms, panels, toggleSidebar: () => { ctx.layout.toggleSidebar() } }),
+    inject: (): MobileChromeInjected => ({ presentation, presetNames, connection, navigation, rooms, panels, workbench, toggleSidebar: () => { ctx.layout.toggleSidebar() } }),
   }, MobileChrome))
   for (const name of ['conversation.input.dock', 'conversation.session.header.actions'] as const) {
     ctx.slots.inject(name, () => ctx.slots.register({ name, id: 'mobile-send-focus' }, MobileSubmissionFocus))

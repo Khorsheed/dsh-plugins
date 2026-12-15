@@ -880,6 +880,15 @@ export interface LibraryBindingLabel {
   title?: string
 }
 
+/** A live project address for one requested Session. No previous bindings or answer data. */
+export interface LibraryBoundProject {
+  sessionId: string
+  projectId: string
+  projectName: string
+  resourceId?: string
+  resourceTitle?: string
+}
+
 /** Which project (and optionally which resource) one session works on. */
 export interface LibraryBinding {
   readonly projectId: string

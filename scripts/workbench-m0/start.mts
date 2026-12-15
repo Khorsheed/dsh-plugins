@@ -9,10 +9,12 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { verify } from './verify.mts'
 import { seed } from './seed.mts'
 
+const empty = process.argv.includes('--empty-workbench')
+const workbench = empty || process.argv.includes('--workbench')
 const lab = import.meta.dirname
 const repo = resolve(lab, '../..')
 const harness = process.env.DSH_HARNESS ?? join(homedir(), 'code/deepseek-harness')
-execFileSync(join(repo, 'node_modules/.bin/tsdown'), [], { cwd: lab, stdio: 'inherit' })
+if (!workbench) execFileSync(join(repo, 'node_modules/.bin/tsdown'), [], { cwd: lab, stdio: 'inherit' })
 const host = '127.0.0.1'
 const server = createServer()
 server.listen(0, host)
@@ -36,7 +38,9 @@ async function run() {
   const documents = join(home, 'documents')
   await mkdir(documents)
   await mkdir(profile, { recursive: true })
-  const dependencies = Object.fromEntries(['library', 'game', 'mobile', 'workbench-m0'].map(id =>
+  const plugins = workbench ? ['personal-workbench', 'mobile', ...(empty ? [] : ['library'])]
+    : ['library', 'game', 'mobile', 'workbench-m0']
+  const dependencies = Object.fromEntries(plugins.map(id =>
     ['@khorsheed/dsh-' + id, 'link:' + (id === 'workbench-m0' ? lab : join(repo, 'packages', id))]))
   await writeFile(join(profile, 'package.json'), JSON.stringify({
     name: 'workbench-lab', private: true, dependencies,
@@ -60,8 +64,9 @@ async function run() {
     { id: 'ui-settings-general', config: { welcomeNoticeVersion: '2026-09-28.1' } },
     { id: 'workspace-controller', config: { documentsDirectory: documents } },
     { id: 'session-query-sqlite', config: { path: ':memory:', openAt: 'first-search' } },
-    { id: 'game-agent', disabled: true },
-    { insert: [preset('dsh-learning', '学习', 'library/tool'), preset('dsh-gamedev', '游戏开发', 'game/agent')] },
+    ...(!workbench ? [{ id: 'game-agent', disabled: true }] : []),
+    ...(!empty ? [{ insert: [preset('dsh-learning', '学习', 'library/tool'),
+      ...(!workbench ? [preset('dsh-gamedev', '游戏开发', 'game/agent')] : [])] }] : []),
   ]))
   execFileSync('pnpm', ['install', '--ignore-workspace', '--offline'], { cwd: profile, stdio: 'inherit' })
   const child = spawn(process.execPath, [join(harness, 'apps/cli/lib/bin.js'), '--profile', 'm0', '--patch', patch,
@@ -102,7 +107,7 @@ async function run() {
       try { await rpc('session/list', { _request: {} }); break }
       catch (e) { if (Date.now() > deadline) throw e; await sleep(200) }
     }
-    const places = await seed(home, rpc)
+    const places = empty ? [] : await seed(home, rpc, !workbench)
     // Pin the existing presets. A blank Session can be reused under a different default on page load.
     for (const { sessionId, title } of places) {
       await rpc('session/prompt', { request: { sessionId, requestId: crypto.randomUUID(), mode: 'queue',
@@ -110,13 +115,15 @@ async function run() {
       const settled = await rpc('session/wait', { request: { sessionId } })
       assert(JSON.stringify(settled).includes('本地固定回复'), JSON.stringify(settled).slice(0, 350))
     }
-    const { sessionId, params: { projectId } } = places[3]
-    const { bound } = await rpc('game/state', { sessionId })
-    assert((await rpc('game/setAutoConfirm', { sessionId, request: { projectId, on: false } })).ok)
-    await appendFile(join(bound.root, 'src/main.js'), '\ndocument.querySelector("b").textContent = "候选版"\n')
-    const candidate = await rpc('game/commit', { sessionId, request: { projectId } })
-    assert(candidate.ok && candidate.kind === 'candidate' && candidate.version === 2)
-    await verify({ origin, cookie, places, rpc }, process.argv.includes('--interactive'))
+    if (!workbench) {
+      const { sessionId, params: { projectId } } = places[3]
+      const { bound } = await rpc('game/state', { sessionId })
+      assert((await rpc('game/setAutoConfirm', { sessionId, request: { projectId, on: false } })).ok)
+      await appendFile(join(bound.root, 'src/main.js'), '\ndocument.querySelector("b").textContent = "候选版"\n')
+      const candidate = await rpc('game/commit', { sessionId, request: { projectId } })
+      assert(candidate.ok && candidate.kind === 'candidate' && candidate.version === 2)
+    }
+    await verify({ origin, cookie, places, rpc }, process.argv.includes('--interactive'), workbench)
   } catch (error) {
     if (!token) console.error(diagnostic.replace(/token=[^\s&]+/g, 'token=<redacted>'))
     throw error

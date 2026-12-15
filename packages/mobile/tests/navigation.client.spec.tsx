@@ -5,7 +5,7 @@ import type { SessionListState, SessionSummary } from '@deepseek-ai/dsh-api-sess
 import { MobileChrome } from '../src/client/MobileChrome.tsx'
 import type { MobileChromeInjected } from '../src/client/MobileChrome.tsx'
 import { MobileLibrary } from '../src/client/MobileLibrary.tsx'
-import { GROUPING_KEY, SESSION_PAGE_SIZE, groupSessions, MobileNavigation, pageSessionGroups, recentSessions } from '../src/client/navigation.ts'
+import { GROUPING_KEY, SESSION_PAGE_SIZE, groupSessions, MobileNavigation, OptionalCapability, type WorkbenchLink, pageSessionGroups, recentSessions } from '../src/client/navigation.ts'
 import type { NavigationCapabilities } from '../src/client/navigation.ts'
 import { en } from '../src/client/locales.ts'
 
@@ -142,6 +142,29 @@ describe('mobile session navigation', () => {
     source.set(f.navigation); source.set(undefined)
     expect(source.getSnapshot()).toBeUndefined(); expect(changed).toHaveBeenCalledTimes(2)
     dispose(); source.set(f.navigation); expect(changed).toHaveBeenCalledTimes(2)
+  })
+  it('offers the workbench only while its owner is installed and restores the chat toolbar', () => {
+    const navigation = new MobileNavigation(), workbench = new OptionalCapability<WorkbenchLink>()
+    navigation.set(fixture().navigation)
+    const snapshot = { active: true, drawer: false, supported: true, mode: 'mobile' }
+    const props = {
+      navigation, workbench, toggleSidebar: vi.fn(),
+      presentation: { prepareNavigation: vi.fn(), getSnapshot: () => snapshot, subscribe: () => () => {} },
+      connection: { state: { getSnapshot: () => 'connected', subscribe: () => () => {} } },
+    } as unknown as MobileChromeInjected
+    HTMLDialogElement.prototype.close = function () { this.open = false }
+    const page = render(<MobileChrome {...props} t={t}/>)
+    expect(screen.queryByText('Workbench')).toBeNull()
+    const link = { title: () => 'Workbench', open: vi.fn(), active: false }
+    act(() => workbench.set(link))
+    fireEvent.click(screen.getByText('Workbench'))
+    expect(link.open).toHaveBeenCalledOnce()
+    act(() => workbench.set({ ...link, active: true }))
+    expect(page.container.querySelector('[data-mobile-toolbar]')).toBeNull()
+    act(() => workbench.set(undefined))
+    expect(screen.queryByText('Workbench')).toBeNull()
+    expect(page.container.querySelector('[data-mobile-toolbar]')).not.toBeNull()
+    expect(document.documentElement.hasAttribute('data-mobile-workbench-open')).toBe(false)
   })
   it('keeps the official editor mounted while browsing and restores it when optional navigation disappears', () => {
     const f = fixture(), navigation = new MobileNavigation()

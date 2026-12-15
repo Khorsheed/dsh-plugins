@@ -10,6 +10,10 @@
 export const NS = 'library'
 
 export const zh = {
+  'workbench.title': '学习',
+  'workbench.quiz': '继续答题',
+  'workbench.open': '打开项目',
+  'workbench.home': '打开图书馆',
   'tab.label': '图书馆',
   'deskrow.bound': '{member} 打开了{target}',
   'deskrow.boundOwn': '打开了{target}',
@@ -657,6 +661,10 @@ export const zh = {
 export type LibraryKey = keyof typeof zh
 
 export const en: Record<LibraryKey, string> = {
+  'workbench.title': 'Learning',
+  'workbench.quiz': 'Resume quiz',
+  'workbench.open': 'Open project',
+  'workbench.home': 'Open Library',
   'tab.label': 'Library',
   'deskrow.bound': '{member} opened {target}',
   'deskrow.boundOwn': 'Opened {target}',

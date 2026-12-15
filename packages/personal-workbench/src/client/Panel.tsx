@@ -1,0 +1,129 @@
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import { PanelRoot } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
+import type { Project, Registry, Workbench, Destination } from './registry.ts'
+import type { Navigation } from './navigation.ts'
+import css from './Panel.module.css'
+
+export interface Face {
+  registry: Registry
+  navigation: Navigation
+  failure(): boolean
+  dismiss(): void
+  subscribe(listener: () => void): () => void
+  catalog(): string
+  sessionTitle(id: string): string
+  back(): void
+}
+type Props = Face & PropsLocale<'personalWorkbench'>
+
+export function Mark({ size = 18 }: { size?: number }) {
+  return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+    <rect x="3" y="3" width="7" height="10" rx="2"/><rect x="14" y="3" width="7" height="6" rx="2"/>
+    <rect x="3" y="17" width="7" height="4" rx="2"/><rect x="14" y="13" width="7" height="8" rx="2"/>
+  </svg>
+}
+
+function Arrow() {
+  return <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M3 10h14m-6-6 6 6-6 6"/></svg>
+}
+
+export function Panel(props: Props) {
+  const { t, registry, navigation, subscribe, catalog, sessionTitle, back, dismiss } = props
+  const entries = useSyncExternalStore(registry.subscribe, registry.snapshot)
+  const ids = useSyncExternalStore(subscribe, catalog)
+  const [revision, reload] = useState(0)
+  const [query, search] = useState('')
+  const [focus, setFocus] = useState(false)
+  const [pending, setPending] = useState<Destination>()
+  const [error, setError] = useState(props.failure)
+  function refresh() {
+    navigation.cancel()
+    dismiss()
+    setError(false)
+    setPending(undefined)
+    reload(n => n + 1)
+  }
+  async function open(entry: Workbench, item: Project, target: Destination) {
+    setPending(target)
+    dismiss()
+    setError(false)
+    const outcome = await navigation.open(entry, item, target, focus)
+    if (outcome === 'unavailable') setError(true)
+    setPending(previous => previous === target ? undefined : previous)
+  }
+  return <PanelRoot className={css.root} data-personal-workbench="">
+    <div className={css.scroll}>
+      <div className={css.page}>
+        <header className={css.header}>
+          <h1>{t('title')}</h1>
+          <button type="button" className={css.back} onClick={back}>{t('back')} <Arrow /></button>
+        </header>
+        <div className={css.tools}>
+          <label className={css.find}>
+            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6"><circle cx="8.5" cy="8.5" r="6"/><path d="m13 13 5 5"/></svg>
+            <input type="search" value={query} onChange={event => search(event.target.value)} placeholder={t('search')} aria-label={t('search')} />
+          </label>
+          <div className={css.segment} role="group" aria-label={t('layout')}>
+            {[false, true].map(full => <button key={String(full)} type="button" aria-pressed={focus === full} onClick={() => setFocus(full)}>{t(full ? 'focus' : 'dock')}</button>)}
+          </div>
+          <button type="button" className={css.refresh} aria-label={t('refresh')} title={t('refresh')} onClick={refresh}>
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M16 8a6.5 6.5 0 1 0 0 5m0-10v5h-5"/></svg>
+          </button>
+        </div>
+        {error && <div role="alert" className={css.alert}>{t('unavailable')} <button type="button" onClick={refresh}>{t('refresh')}</button></div>}
+        {entries.length === 0 && <p className={css.empty}>{t('noProvider')}</p>}
+        {entries.map(entry => <Group key={entry.id} {...{ t, entry, ids, revision, query, sessionTitle, open, pending, refresh }} />)}
+      </div>
+    </div>
+  </PanelRoot>
+}
+
+function Group({ entry, ids, revision, t, query, sessionTitle, open, pending, refresh }: {
+  entry: Workbench
+  ids: string
+  revision: number
+  t: Props['t']
+  query: string
+  sessionTitle: Face['sessionTitle']
+  open(provider: Workbench, item: Project, target: Destination): void
+  pending: Destination | undefined
+  refresh(): void
+}) {
+  const [items, set] = useState<readonly Project[] | null>()
+  useEffect(() => {
+    set(undefined)
+    if (!ids) return
+    const controller = new AbortController()
+    const { signal } = controller
+    const available: string[] = JSON.parse(ids)
+    const known = new Set(available)
+    void Promise.resolve().then(() => entry.list(available, signal)).then(rows => {
+      if (!signal.aborted) set(rows.filter(row => known.has(row.sessionId) && row.actions.length))
+    }).catch(() => { if (!signal.aborted) set(null) })
+    return () => controller.abort()
+  }, [entry, ids, revision])
+  const Icon = entry.icon ?? Mark
+  const matches = items?.filter(item => [item.title, item.subtitle].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
+  return <section className={css.group}>
+    <h2><Icon size={21} />{entry.title()} {matches && <small>{matches.length}</small>}</h2>
+    {items === undefined && <p role="status">{t('loading')}</p>}
+    {items === null && <div role="alert" className={css.alert}>{t('failed')} <button type="button" onClick={refresh}>{t('retry')}</button></div>}
+    {items?.length === 0 && <div className={css.empty}><strong>{t('empty')}</strong><p>{t('hint')}</p></div>}
+    {items && items.length > 0 && !matches?.length && <p>{t('noMatch')}</p>}
+    <div className={css.grid}>
+      {matches?.map(item => <article key={item.id} className={css.project}>
+        <div className={css.art} aria-hidden="true"><Icon size={28} /></div>
+        <div className={css.details}>
+          <h3>{item.title}</h3>
+          {item.subtitle && <p>{item.subtitle}</p>}
+          {items?.some(other => other !== item && other.title === item.title && other.subtitle === item.subtitle) && <p>{sessionTitle(item.sessionId)}</p>}
+          <div className={css.actions}>
+            {item.actions.map((target, i) => <button type="button" key={i} disabled={pending === target}
+              onClick={() => open(entry, item, target)}>{pending === target ? t('opening') : target.label}{!i && <Arrow />}</button>)}
+          </div>
+        </div>
+      </article>)}
+    </div>
+  </section>
+}

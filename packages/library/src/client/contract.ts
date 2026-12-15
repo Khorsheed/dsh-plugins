@@ -54,6 +54,7 @@ type Answer<T> = Promise<RemoteResult<LibraryOutcome<T>>>
  * pane cannot perform itself (priming the conversation, binding the session).
  */
 export interface LibraryPaneInjected {
+  rememberQuiz?: (projectId: string, quizId: string, open: boolean) => void
   /** The host's optional speech Remote, watched (it installs after apply): voice input hides itself without it. */
   voice?: SpeechWatch
   listProjects: () => Promise<RemoteResult<{ projects: LibraryProjectSummary[] }>>

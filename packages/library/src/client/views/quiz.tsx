@@ -315,6 +315,10 @@ function QuizPaper({ p, projectId, resourceId, quizId, redoFrom, storage, loaded
     if (quiz === undefined || handedOver || settledResult !== undefined) return
     return holdInteraction(ANSWERING_MARK_MS)
   }, [quiz?.id, handedOver, settledResult])
+  useEffect(() => {
+    if (quiz?.id !== quizId || redoFrom !== undefined) return
+    p.rememberQuiz?.(projectId, quizId, !handedOver && !settledResult && !quiz.supersededBy)
+  }, [p.sessionId, projectId, quizId, quiz?.id, quiz?.supersededBy, redoFrom, handedOver, settledResult])
   const total = quiz?.questions.length ?? 0
   const done = quiz === undefined ? 0 : quiz.questions.filter(item => answers[item.id] !== undefined).length
   // The questions still holding 交卷 back, by paper number. 交卷 stays clickable: pressing it early lands on the first of

@@ -30,3 +30,17 @@ Tested with Library 0.1.2, Game 0.1.2, Mobile 0.2.2, the base and Web bundles, a
 | Change viewport from 1420×900 to Mobile at 1194×834, 834×1194 and 390×844 | Docked at landscape width. Portrait opens a dedicated panel. Narrow view supports back and re-entry. Focus and text survive shrinking to 390×460. |
 
 The desktop case uses a single docked column. A mounted Session can precede the actual tab renderer, so assertions wait for the expected Session **and** its business content. The probe observes assessment streams per document. It does not count every internal listener. A game loses its running frame on departure. Reopening offers the live version and requires a separate candidate choice. Phone checks use Chromium viewport changes with Mobile enabled. They do not cover iOS Safari, a physical stylus, keyboard occlusion, arbitrary dock arrangements or cross-device drafts.
+
+## Installed workbench checks
+
+After building Personal Workbench, Library and Mobile, run these profiles from the repository root.
+
+```sh
+pnpm exec tsx scripts/workbench-m0/start.mts --workbench --interactive
+pnpm exec tsx scripts/workbench-m0/start.mts --workbench
+pnpm exec tsx scripts/workbench-m0/start.mts --empty-workbench
+```
+
+The first opens the real project picker. Choose 打开项目 → 直接考试 → 开始作答, type a draft, then select 个人工作台 → 继续答题. The second automates this path for two existing learning Sessions, including a deliberate binding removal in the disposable profile, a reload and three Mobile widths. Both use only the installed workbench, Library and Mobile alongside the Web host and mock. The third omits Library as well and checks that the empty picker can return to chat. The original default run omits Personal Workbench and still exercises Library, Game and Mobile through the M0 controls.
+
+Providers use the optional client service `personalWorkbench` and scope their registration to its lifetime. The [local contribution types](../../packages/personal-workbench/src/client/registry.ts) are experimental. A contribution lists projects only for supplied Session IDs. Each action checks its binding and returns the owning plugin's navigation callback. The picker rechecks membership and waits for the matching native tab type before calling it. The workbench does not own answers or create Sessions.

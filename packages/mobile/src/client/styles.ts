@@ -361,6 +361,10 @@ html[data-dsh-mobile] [data-mobile-frame][data-sidebar-collapsed]:has([data-mobi
 [data-mobile-library-pane] [data-mobile-library] { inset:var(--mobile-bar,64px) 0 0; }
 html[data-mobile-library-open] [data-mobile-connection-status] { right:calc(100% - var(--mobile-pane-width) + 12px); }
 [data-mobile-library-toolbar] { height:64px; padding:8px 16px; display:flex; align-items:center; justify-content:space-between; box-sizing:border-box; }
+/* A global picker supplies its own title and return action. Release the chat toolbar's space. */
+html[data-mobile-workbench-open] [data-mobile-frame] { padding-top:0; }
+html[data-mobile-workbench-open] [data-mobile-frame] [data-sidebar-opener] { display:none; }
+[data-mobile-library-toolbar] button[data-mobile-workbench] { width:auto; max-width:60%; padding:0 16px; font-size:15px; font-weight:550; border-radius:24px; }
 [data-mobile-library-toolbar] button { display:grid; place-items:center; width:44px; height:44px; padding:0; border-radius:50%; border:1px solid var(--mobile-edge); background:var(--mobile-glass); color:var(--dsw-alias-label-primary); box-shadow:var(--mobile-shadow); }
 [data-mobile-library-pane] [data-mobile-library-header] { padding:12px 16px; gap:8px; flex-wrap:wrap; }
 [data-mobile-library-pane] [data-mobile-library-header] h1 { font-size:26px; }

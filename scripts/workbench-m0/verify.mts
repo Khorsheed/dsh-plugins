@@ -21,7 +21,7 @@ async function until(check: () => boolean | Promise<boolean>, label: string) {
   }
 }
 
-export async function verify({ origin, cookie, places, rpc }: Fixture, interactive: boolean) {
+export async function verify({ origin, cookie, places, rpc }: Fixture, interactive: boolean, workbench = false) {
   const executablePath = process.env.CHROME_PATH
   const channel = !executablePath && process.platform === 'darwin' && !existsSync(chromium.executablePath())
     ? 'chrome' : undefined
@@ -88,6 +88,110 @@ export async function verify({ origin, cookie, places, rpc }: Fixture, interacti
     await context.addCookies(cookie.split('; ').map(pair => ({
       name: pair.split('=')[0], value: pair.slice(pair.indexOf('=') + 1), url: origin,
     })))
+    if (workbench) {
+      await page.goto(origin, { waitUntil: 'domcontentloaded' })
+      const picker = page.locator('[data-personal-workbench]')
+      const entry = page.getByText('个人工作台', { exact: true }).first()
+      await entry.waitFor()
+      assert.equal(await bar.count(), 0)
+      if (interactive) {
+        await entry.click()
+        await page.waitForEvent('close', { timeout: 0 })
+        return
+      }
+      await entry.click()
+      if (!places.length) {
+        await picker.getByText('安装支持工作台的插件后，就可以在这里继续项目。').waitFor()
+        assert.equal(await picker.locator('article').count(), 0)
+        await picker.getByText('回到对话').click()
+        await picker.waitFor({ state: 'detached' })
+        assert.deepEqual(errors, [])
+        console.log('PASS workbench without a provider, return to chat')
+        return
+      }
+      const project = (i: number) => picker.locator('article').filter({ hasText: places[i].title })
+      const action = (i: number, label: string) => project(i).getByText(label, { exact: true }).click()
+      const paper = async (i: number) => {
+        await panel.getByText(places[i].title + ' · 写出公式').waitFor()
+        await answer.waitFor()
+        assert.equal(await panel.getAttribute('data-sidebar-right-session'), places[i].sessionId)
+      }
+      await project(0).waitFor()
+      assert.equal(await picker.locator('article').count(), 2)
+      const search = picker.getByRole('searchbox')
+      await search.fill('甲')
+      assert.equal(await picker.locator('article').count(), 1)
+      await search.fill('')
+      for (const i of [0, 1]) {
+        await action(i, '打开项目')
+        await panel.getByText('直接考试', { exact: true }).click()
+        await panel.getByText('开始作答', { exact: true }).click()
+        await paper(i)
+        assert.equal(await answer.inputValue(), '')
+        await answer.fill('独立草稿' + i)
+        await entry.click()
+        await project(i).getByText('继续答题').waitFor()
+      }
+      await picker.getByText('专注').click()
+      await action(0, '继续答题')
+      await paper(0)
+      await mode('fullscreen')
+      assert.equal(await answer.inputValue(), '独立草稿0')
+      await panel.getByRole('button', { name: '退出全屏', exact: true }).click()
+      await page.reload({ waitUntil: 'domcontentloaded' })
+      await entry.click()
+      await action(1, '继续答题')
+      await paper(1)
+      assert.equal(await answer.inputValue(), '独立草稿1')
+      console.log('PASS installed workbench, two linked books, independent quizzes, search, focus, reload')
+      await entry.click()
+      await project(0).waitFor()
+      const { sessionId, params } = places[0]
+      const bind = (binding: object | null) => rpc('library/bindTarget', { sessionId, request: { binding } })
+      assert((await bind(null)).ok)
+      await action(0, '继续答题')
+      await picker.getByRole('alert').waitFor()
+      assert.equal(await rpc('library/boundTarget', { sessionId }), null)
+      await picker.getByRole('button', { name: '刷新项目' }).first().click()
+      await project(0).waitFor({ state: 'detached' })
+      await project(1).waitFor()
+      assert((await bind({ projectId: params.projectId, resourceId: params.resourceId })).ok)
+      console.log('PASS stale binding refused, refresh and recovery')
+      // The native shell restores an open paper on reload. Use its own back button
+      // before opening the conversation drawer in portrait.
+      await picker.getByText('回到对话').click()
+      await panel.getByRole('button', { name: '收起右侧边栏' }).click()
+      await panel.waitFor({ state: 'detached' })
+      await page.setViewportSize({ width: 1194, height: 834 })
+      await page.goto(origin + '/?mobile=1', { waitUntil: 'domcontentloaded' })
+      for (const [width, height] of [[1194, 834], [834, 1194], [390, 844]]) {
+        await page.setViewportSize({ width, height })
+        if (width !== 1194) {
+          await page.locator('html[data-mobile-panel-open]').waitFor()
+          await page.locator('[data-mobile-panel-navigation] > button').first().click()
+          await page.locator('[data-mobile-toolbar] button').first().click()
+        }
+        await page.locator('[data-mobile-workbench]').click()
+        await project(0).waitFor()
+        assert(await picker.evaluate(node => node.scrollWidth <= node.clientWidth))
+        await action(0, '继续答题')
+        await paper(0)
+        assert.equal(await answer.inputValue(), '独立草稿0')
+        if (width === 390) {
+          await page.locator('[data-mobile-panel-navigation] > button').first().click()
+          await page.locator('[data-mobile-toolbar] button').first().click()
+          await page.locator('[data-mobile-workbench]').click()
+          await picker.getByText('回到对话').click()
+          await page.locator('[data-mobile-toolbar]').waitFor()
+        }
+      }
+      for (const endpoint of ['session/prompt', 'library/bindTarget', 'library/createRetake', 'library/saveSittingAnswer', 'library/finishSitting']) {
+        assert(!requests.includes('/api/' + endpoint), endpoint)
+      }
+      assert.deepEqual(errors, [])
+      console.log('PASS Mobile entry at 1194/834/390, native return, zero browser prompts or answer writes')
+      return
+    }
     await page.addInitScript(destinations => {
       if (window !== window.top) return
       if (location.hash === '#stale') destinations[3].params.projectId = destinations[1].params.projectId

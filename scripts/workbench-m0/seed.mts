@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { LibraryService } from '../../packages/library/src/service.ts'
 import { seedGame } from '../../packages/collaboration/dev/seed-game.mts'
 
-export async function seed(home: string, rpc: (method: string, args: object) => Promise<any>) {
+export async function seed(home: string, rpc: (method: string, args: object) => Promise<any>, games = true) {
   const service = new LibraryService({ get: () => undefined, effect: () => () => {} } as any,
     { stateRoot: join(home, 'state/dsh-library') })
   const places = []
@@ -35,6 +35,7 @@ export async function seed(home: string, rpc: (method: string, args: object) => 
     assert((await service.setBinding(sessionId, { projectId, resourceId })).ok)
     assert.equal((await rpc('library/boundTarget', { sessionId })).projectId, projectId)
     places.push({ title, sessionId, kind: 'library', params: { projectId, resourceId, quizId: paper.quiz.id, view: 'quiz' } })
+    if (!games) continue
     const gameTitle = '流星' + label
     const game = await seedGame(home, (method, args: any) => {
       if (method === 'session/create') args.request.agentPreset = 'dsh-gamedev'
