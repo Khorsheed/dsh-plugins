@@ -43,6 +43,18 @@ export function apply(ctx: Context) {
     })
   }
   let failed = false
+  function revealChat(keepDock = false) {
+    const selected = panel.mounted.getSnapshot()
+    if (!selected) return
+    // The host selects synchronously but the destination's panel mounts in React.
+    // A later navigation, including a switch away and back, owns its own layout.
+    const leaving = ctx.layout.beginNavigation()
+    requestAnimationFrame(() => {
+      if (leaving.aborted || panel.mounted.getSnapshot() !== selected) return
+      if (!keepDock && panel.isExpanded()) panel.toggleExpanded()
+      else if (panel.isFullscreen()) panel.exitFullscreen()
+    })
+  }
   const navigation = new Navigation(registry, {
     visible: id => ids().includes(id as SessionId),
     inPicker,
@@ -52,6 +64,7 @@ export function apply(ctx: Context) {
     registered: kind => Boolean(ctx.sidebarRightTabs.get(kind)),
     active: () => panel.active()?.kind,
     fullscreen: () => panel.enterFullscreen(),
+    revealChat,
     returnToPicker() { failed = true; ctx.layout.selectPanel(ID) },
     nextFrame: () => new Promise(resolve => requestAnimationFrame(() => resolve())),
   })
@@ -67,7 +80,11 @@ export function apply(ctx: Context) {
     // Ignore streaming changes to running/title. Only a new catalog invalidates the list.
     catalog: () => list.getSnapshot().phase === 'pending' ? '' : JSON.stringify(ids()),
     sessionTitle: id => list.getSnapshot().byId[id as SessionId]?.displayTitle ?? '',
-    back: () => ctx.layout.selectPanel(null),
+    back() {
+      navigation.cancel()
+      ctx.layout.selectPanel(null)
+      revealChat(true)
+    },
   }
   // Register both halves together so a missing main seat never leaves a dead link.
   const slots = ctx.slots as unknown as {

@@ -9,6 +9,7 @@ export interface Host {
   registered(kind: string): boolean
   active(): string | undefined
   fullscreen(): void
+  revealChat(): void
   returnToPicker(): void
   nextFrame(): Promise<void>
 }
@@ -52,5 +53,37 @@ export class Navigation {
     }
     if (switched && host.mounted() === sessionId) host.returnToPicker()
     return 'unavailable'
+  }
+
+  /** A project conversation is only valid while this exact binding still exists. */
+  async chat(sessionId: string, link?: { provider: Workbench, project: Project }): Promise<'ok' | 'cancelled' | 'unavailable'> {
+    this.cancel()
+    const host = this.host
+    const valid = () => host.visible(sessionId) && (!link || (
+      link.project.sessionId === sessionId && this.providers.snapshot().includes(link.provider)
+    ))
+    if (!host.inPicker() || !valid()) return 'unavailable'
+    const controller = this.pending = new AbortController()
+    const signal = AbortSignal.any([controller.signal, host.beginNavigation()])
+    if (link) {
+      const { provider, project } = link
+      try {
+        const rows = await provider.list([sessionId], signal)
+        if (signal.aborted || !host.inPicker()) return 'cancelled'
+        if (!valid() || !rows.some(row => row.sessionId === sessionId && row.id === project.id &&
+          row.objectId === project.objectId && row.actions.length)) return 'unavailable'
+      } catch {
+        return signal.aborted ? 'cancelled' : 'unavailable'
+      }
+    }
+    // openSession selects the conversation, which itself invalidates beginNavigation().
+    try {
+      host.openSession(sessionId)
+    } catch {
+      return 'unavailable'
+    }
+    if (host.mounted() !== sessionId) return 'cancelled'
+    host.revealChat()
+    return 'ok'
   }
 }

@@ -22,14 +22,60 @@ function fixture() {
     registered: () => true,
     active: () => provider.kind,
     fullscreen: vi.fn(),
+    revealChat: vi.fn(),
     returnToPicker: vi.fn(),
     nextFrame: vi.fn(async () => {}),
   }
   const navigator = new Navigation(registry, host)
   const open = (prepare: () => Promise<(() => void) | null> = async () => go) =>
     navigator.open(provider, project, { label: 'Open', prepare }, true)
-  return { host, warn, registry, go, unload, open, leaving }
+  return { host, warn, registry, go, unload, open, leaving, navigator }
 }
+
+it('opens an existing main chat without touching a project tab and cancels a pending switch', async () => {
+  const { host, open, navigator, go } = fixture()
+  const slow = Promise.withResolvers<() => void>()
+  const first = open(() => slow.promise)
+  expect(await navigator.chat('s1')).toBe('ok')
+  slow.resolve(go)
+  expect(await first).toBe('cancelled')
+  expect(go).not.toHaveBeenCalled()
+  expect(host.openSession).toHaveBeenCalledExactlyOnceWith('s1')
+  expect(host.revealChat).toHaveBeenCalledOnce()
+  host.visible = () => false
+  expect(await navigator.chat('s1')).toBe('unavailable')
+  expect(host.openSession).toHaveBeenCalledOnce()
+})
+
+it('refreshes the exact project binding before a chat jump and respects a later navigation', async () => {
+  const { host, navigator, registry, leaving } = fixture()
+  const item = { ...project, objectId: 'p', actions: [{ label: 'Open', prepare: vi.fn() }] }
+  const list = vi.fn<Workbench['list']>().mockResolvedValue([item])
+  const entry = { ...provider, id: 'photos', list }
+  const remove = registry.register(entry)
+  const jump = () => navigator.chat(item.sessionId, { provider: entry, project: item })
+  list.mockResolvedValueOnce([{ ...item, objectId: 'other' }])
+  expect(await jump()).toBe('unavailable')
+  list.mockResolvedValueOnce([{ ...item, sessionId: 'different' }])
+  expect(await jump()).toBe('unavailable')
+  expect(host.openSession).not.toHaveBeenCalled()
+  expect(await jump()).toBe('ok')
+  expect(item.actions[0].prepare).not.toHaveBeenCalled()
+  expect(host.revealChat).toHaveBeenCalledOnce()
+  const superseded = jump()
+  leaving.abort()
+  expect(await superseded).toBe('cancelled')
+  remove()
+  expect(await jump()).toBe('unavailable')
+  expect(host.openSession).toHaveBeenCalledOnce()
+})
+
+it('does not collapse a different conversation after the user moved on', async () => {
+  const { host, navigator } = fixture()
+  host.mounted = () => 's2'
+  expect(await navigator.chat('s1')).toBe('cancelled')
+  expect(host.revealChat).not.toHaveBeenCalled()
+})
 
 it('rejects duplicate ids without giving the second owner a disposer for the first', () => {
   const { warn, registry, unload } = fixture()

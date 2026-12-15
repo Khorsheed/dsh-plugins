@@ -10,13 +10,14 @@ When you study several subjects, the book title may be easier to remember than t
 
 ## What you can do
 
+- **Pin a main chat.** In Personal Workbench, choose an existing conversation and select **Pin**. Use **Open chat** to return to it from any project. You can change or unpin it at any time in this browser.
+- **Switch between projects and chats.** **Project chat** opens the conversation linked to the card. **Back to chat** returns to the current conversation. Both keep your main chat pinned.
+- **Pick up where you left off.** After opening a project from the desk, use the shortcut at the top to resume it. Switching views never creates a conversation or sends a message.
 - **Switch modes.** Filter by All, Learning or Game dev and search by project or textbook title.
 - **Resume game development.** See live and candidate versions separately. Return to Design, Elements or Versions, or enter Play.
 - **Choose a linked conversation.** If several conversations share a project, select one and open it. The picker remembers your choice.
-- **Return to the conversation.** Choose **Open project** to continue with the same coach.
 - **Resume a quiz.** Open a quiz once in this browser to get a shortcut back to the same paper. Library keeps the text and ink drafts.
 - **Focus on your work.** On wide screens choose **Focus** to open the panel fullscreen. **Auto** follows the existing layout.
-- **Go back to chat.** Use the top-right button to return without switching projects.
 
 <img src="https://raw.githubusercontent.com/Khorsheed/dsh-basic/main/docs/screenshots/personal-workbench-phone.png" width="320" alt="Search and projects in one column at phone width">
 
