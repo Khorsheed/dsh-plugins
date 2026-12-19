@@ -43,9 +43,11 @@ One-time invitations never retry automatically. Reload requests the clean root t
 
 ## QR login and native settings
 
+Enter the reachable HTTPS root and request pairing. On a signed-in device, compare the codes before approving under Settings → Remote connection or Connection settings → View pairing requests. While waiting, return to your code from connection settings. Reconnecting for pairing reuses a valid session. Both methods require a reachable host.
+
 Generate a one-time QR code in Settings → Remote connection after configuring a reachable HTTPS root and trusted host. Rebuild the app to scan invitations with fragments. Alternatively, open the root, request pairing and confirm the matching code on the computer.
 
-Tap the scan button on first launch or above the other sign-in methods. If the connection fails, check the displayed host and follow the recovery instructions. You can scan a new code, retry, or change the address. After an invitation, checking sign-in status opens the host root without reusing the code.
+Tap the scan button on first launch or on the sign-in page. If the connection fails, check the displayed host and follow the recovery instructions. You can scan a new code, retry, or change the address. After an invitation, checking sign-in status opens the host root without reusing the code.
 
 VisionKit previews only the origin before confirmation. Scanning requires camera permission and stops on dismissal or backgrounding. Credentials stay in memory. The same-origin root can show a 401 HTML sign-in page. Other 401 responses still show an authentication error. Physical camera acceptance is pending.
 

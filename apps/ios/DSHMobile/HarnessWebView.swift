@@ -11,7 +11,7 @@ struct HarnessWebView: UIViewRepresentable {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
         config.userContentController.addUserScript(WKUserScript(
-            source: "window.__DSH_MOBILE_SHELL__ = Object.freeze({ bridgeVersion: 1, capabilities: Object.freeze(['settings', 'scan', 'pencilDoubleTap']) });",
+            source: "window.__DSH_MOBILE_SHELL__ = Object.freeze({ bridgeVersion: 1, capabilities: Object.freeze(['settings', 'scan', 'pencilDoubleTap', 'pairingSettings']) });",
             injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController.add(context.coordinator, name: "dshMobile")
         let view = WKWebView(frame: .zero, configuration: config)
@@ -66,10 +66,12 @@ struct HarnessWebView: UIViewRepresentable {
         private var committed = false
         private var canRetryConnection = false
         private var responseRejected = false
+        private var requestOnArrival = false
         init(host: HostAddress, state: BrowserState) { self.host = host; self.state = state }
 
         func reload(_ webView: WKWebView) {
             guard state.webView === webView else { return }
+            requestOnArrival = false
             state.failure = nil
             if host.isInvitation {
                 track(webView.load(URLRequest(url: host.origin)), in: webView)
@@ -103,6 +105,7 @@ struct HarnessWebView: UIViewRepresentable {
                 // Keep WebKit running so a slow document or resource can still finish.
                 self.state.loading = false
                 self.state.chromeVisible = false
+                self.requestOnArrival = false
                 self.state.failure = .timeout
             }
         }
@@ -162,9 +165,16 @@ struct HarnessWebView: UIViewRepresentable {
                 state.webView?.scrollView.backgroundColor = color
                 state.webView?.underPageBackgroundColor = color
             }
+            if type == "pairingSettings", committed, !responseRejected {
+                state.canViewRequests = body["available"] as? Bool == true
+            }
+            if type == "pairingStatus", state.signIn != .none, committed, !responseRejected {
+                state.canRequestPairing = true
+                state.pairingPending = body["pending"] as? Bool == true
+            }
             if type == "settings" { state.sheet = .settings }
             if type == "scan" { state.sheet = .scan }
-            if type == "unloaded" { state.mobileAvailable = false; state.chromeVisible = false }
+            if type == "unloaded" { state.resetPairing(); state.mobileAvailable = false; state.chromeVisible = false }
         }
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
@@ -189,6 +199,8 @@ struct HarnessWebView: UIViewRepresentable {
             #endif
             state.failure = nil
             state.loading = true
+            requestOnArrival = state.pairOnArrival || (requestOnArrival && !committed && webView.url == host.origin)
+            state.resetPairing()
             state.signIn = .none
             state.mobileAvailable = false
             state.chromeVisible = false
@@ -223,6 +235,18 @@ struct HarnessWebView: UIViewRepresentable {
         }
         // Only enhance the official challenge. Leave both forms, QR status and
         // credentials to the host. Unknown markup keeps the native fallback.
+        static let requestPairing = """
+        (() => {
+          const action = document.querySelector('dsh-device-pairing #auth-pair-request');
+          const panel = document.querySelector('dsh-device-pairing #auth-pair-panel');
+          if (!action || !panel || document.querySelector('#auth-card')?.hidden) return false;
+          // Never replace a pending request, even on a second tap in Settings.
+          if (panel.hidden && !action.disabled) action.click();
+          panel.scrollIntoView({block:'nearest'});
+          return true;
+        })()
+        """
+
         private static let signInActions = """
         (() => {
           const card = document.querySelector('#auth-card.card');
@@ -265,6 +289,17 @@ struct HarnessWebView: UIViewRepresentable {
             'M3 7h5m4 0h9M3 17h10m4 0h4M10 4v6m5 4v6');
           settings.style.cssText = 'display:grid;place-items:center;width:44px;background:transparent;color:inherit';
           row.append(icon('M4 17V5h16v12M2 19h20'), host, settings);
+          const pairing = methods.querySelector('dsh-device-pairing');
+          const panel = pairing?.querySelector('#auth-pair-panel');
+          const hasPairing = panel && pairing.querySelector('#auth-pair-request');
+          if (hasPairing) {
+            // Reorder visually only. Detaching the host element would cancel its polling.
+            pairing.style.order = '-1';
+            const sync = () => bridge.postMessage({ bridgeVersion: 1, type: 'pairingStatus',
+              pending: !panel.hidden && panel.dataset.state === 'waiting' });
+            new MutationObserver(sync).observe(panel, {attributes:true, attributeFilter:['hidden','data-state']});
+            sync();
+          }
           const label = zh ? '扫码登录' : 'Scan to sign in';
           const scan = action('scan', label,
             'M8 3H4v5m12-5h4v5M4 16v5h4m12-5v5h-4M3 12h18');
@@ -276,14 +311,15 @@ struct HarnessWebView: UIViewRepresentable {
           style.textContent = `
             #auth-card .methods {gap:16px}
             #auth-card #token-form:not(:focus-within) #token-submit,
-            #auth-card #auth-pair-request:not(:disabled) {
+            #auth-card .methods [data-ios-scan] {
               color:inherit;background:transparent;border:.5px solid color-mix(in srgb,currentColor 20%,transparent)
             }
             #auth-card button:active:not(:disabled) {opacity:.7}
           `;
           document.head.append(style);
           card.insertBefore(row, title);
-          card.insertBefore(scan, methods);
+          if (hasPairing) methods.prepend(scan);
+          else card.insertBefore(scan, methods);
           return true;
         })()
         """
@@ -294,12 +330,23 @@ struct HarnessWebView: UIViewRepresentable {
             state.loading = false
             if let url = webView.url, host.contains(url) {
                 pageBecameReady()
+                // The response policy has already checked the HTML challenge.
+                let shouldRequest = requestOnArrival && url == host.origin
+                requestOnArrival = false
                 if state.signIn == .fallback, !responseRejected {
                     webView.evaluateJavaScript(Self.signInActions) { [weak self, weak webView] result, _ in
                         guard let self, let webView, self.state.webView === webView,
                               self.activeNavigation === navigation, self.state.signIn == .fallback,
                               result as? Bool == true else { return }
                         self.state.signIn = .inline
+                        if shouldRequest {
+                            webView.evaluateJavaScript(Self.requestPairing) { [weak self] value, _ in
+                                guard let self, self.activeNavigation === navigation else { return }
+                                if value as? Bool != true {
+                                    self.state.pairingNotice = "此主机未提供配对，请使用其他登录方式。"
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -349,6 +396,7 @@ struct HarnessWebView: UIViewRepresentable {
             state.loading = false
             state.chromeVisible = false
             // Network errors may embed an authenticated URL; display no raw error text.
+            requestOnArrival = false
             state.failure = .network(failure)
         }
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {

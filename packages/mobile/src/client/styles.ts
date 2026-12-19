@@ -616,10 +616,10 @@ html[data-dsh-mobile][data-mobile-native-insets] { --mobile-modal-bottom:16px; }
     --mobile-modal-radius:24px;
   }
   html[data-dsh-mobile] [data-mobile-tools-handle] { display:none; }
-  html[data-dsh-mobile] :is([data-mobile-dialog],[data-mobile-tools-dialog],[data-mobile-room-form],[data-mobile-picker],[data-mobile-binding-menu]) { height:fit-content; }
+  html[data-dsh-mobile] :is([data-mobile-dialog],[data-mobile-tools-dialog],[data-mobile-remote],[data-mobile-room-form],[data-mobile-picker],[data-mobile-binding-menu]) { height:fit-content; }
 }
 
-html[data-dsh-mobile] :is([data-mobile-dialog],[data-mobile-tools-dialog],[data-mobile-room-form],[data-mobile-picker],[data-mobile-binding-menu]) {
+html[data-dsh-mobile] :is([data-mobile-dialog],[data-mobile-tools-dialog],[data-mobile-remote],[data-mobile-room-form],[data-mobile-picker],[data-mobile-binding-menu]) {
   /* WebKit positions body-portaled menus against the untransformed anchor.
      Center the actual box with auto margins, or pin its bottom on phones. */
   --mobile-modal-end:calc(100% - var(--mobile-top,0px) - var(--mobile-height,100dvh) - var(--mobile-sheet-drag,0px));
@@ -633,7 +633,10 @@ html[data-dsh-mobile] :is([data-mobile-dialog],[data-mobile-tools-dialog],[data-
   overflow:auto; overscroll-behavior:contain;
 }
 html[data-dsh-mobile] [data-mobile-rename-dialog] { --mobile-modal-max-width:360px; }
-html[data-dsh-mobile] :is([data-mobile-dialog],[data-mobile-tools-dialog])::backdrop,
+/* Keep the host settings section's own buttons, including its approval controls. */
+[data-mobile-remote] > header { position:sticky; top:-16px; background:var(--mobile-face); z-index:1; display:flex; justify-content:flex-end; }
+[data-mobile-remote] > header > button { border:0; min-height:44px; background:transparent; font:inherit; color:var(--mobile-accent); }
+html[data-dsh-mobile] :is([data-mobile-dialog],[data-mobile-tools-dialog],[data-mobile-remote])::backdrop,
 html[data-dsh-mobile] [data-mobile-room-overlay] > [aria-hidden=true]::after,
 [data-mobile-picker-shade] { background:var(--mobile-modal-mask); backdrop-filter:blur(3px); }
 html[data-dsh-mobile] [data-mobile-room-overlay] > [aria-hidden=true] { backdrop-filter:blur(3px); }

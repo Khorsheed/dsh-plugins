@@ -17,6 +17,7 @@ import { openMobileCommands } from './commands.ts'
 import type { MobileCommandService } from './commands.ts'
 import { MobileTools, type MobileToolsInjected } from './MobileTools.tsx'
 import { MobileChrome } from './MobileChrome.tsx'
+import { observePairingSettings } from './pairing.ts'
 import { MobilePanels } from './panels.ts'
 import type { MobileChromeInjected } from './MobileChrome.tsx'
 import { MobileQueue } from './MobileQueue.tsx'
@@ -69,6 +70,7 @@ export function apply(ctx: Context): void {
       return () => { off(); workbench.set(undefined) }
     }, 'mobile: optional workbench entry')
   })
+  const pairingSettings = observePairingSettings(ctx)
   const panels = new MobilePanels(document)
   ctx.effect(() => () => panels.dispose(), 'mobile: optional panels')
   ctx.inject(['sidebarRight' as never], scoped => {
@@ -135,7 +137,7 @@ export function apply(ctx: Context): void {
   )), 'mobile: foreground reconnect')
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay', id: 'mobile-navigation', locale: NS,
-    inject: (): MobileChromeInjected => ({ presentation, presetNames, connection, navigation, rooms, panels, workbench, toggleSidebar: () => { ctx.layout.toggleSidebar() } }),
+    inject: (): MobileChromeInjected => ({ presentation, presetNames, connection, navigation, rooms, panels, workbench, pairingSettings, toggleSidebar: () => { ctx.layout.toggleSidebar() } }),
   }, MobileChrome))
   for (const name of ['conversation.input.dock', 'conversation.session.header.actions'] as const) {
     ctx.slots.inject(name, () => ctx.slots.register({ name, id: 'mobile-send-focus' }, MobileSubmissionFocus))

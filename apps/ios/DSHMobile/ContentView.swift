@@ -13,6 +13,11 @@ final class BrowserState: ObservableObject {
     @Published var failure: ConnectionProblem?
     enum SignIn { case none, fallback, inline }
     @Published var signIn = SignIn.none
+    @Published var canViewRequests = false
+    @Published var canRequestPairing = false
+    @Published var pairingPending = false
+    @Published var pairingNotice: String?
+    var pairOnArrival = false
     @Published var loading = false
     @Published var mobileAvailable = false
     @Published var chromeVisible = false
@@ -32,12 +37,15 @@ final class BrowserState: ObservableObject {
         if let initial { try? connect(initial) }
     }
 
-    func connect(_ value: String) throws {
+    func connect(_ value: String, pair: Bool = false) throws {
         #if DEBUG
         let address = try HostAddress(value, allowLoopbackHTTP: true)
         #else
         let address = try HostAddress(value)
         #endif
+        if pair && address.loginURL != address.origin { throw HostAddress.Failure.invalid }
+        resetPairing()
+        pairOnArrival = pair
         connectionID = UUID()
         host = address
         failure = nil
@@ -49,7 +57,35 @@ final class BrowserState: ObservableObject {
         UserDefaults.standard.set(address.origin.absoluteString, forKey: "hostOrigin")
     }
 
+    func resetPairing() {
+        canViewRequests = false
+        canRequestPairing = false
+        pairingPending = false
+        pairingNotice = nil
+        pairOnArrival = false
+    }
+
+    // Explicit user actions only. The host owns the code, expiry, cancellation and approval.
+    func showPairing() {
+        if let host, failure != nil {
+            do { try connect(host.origin.absoluteString, pair: true) }
+            catch { pairingNotice = error.localizedDescription; return }
+            sheet = nil
+            return
+        }
+        guard let webView, let url = webView.url, host?.contains(url) == true else { return }
+        let script = canViewRequests
+            ? "!window.dispatchEvent(new Event('dsh-mobile-pairing-settings', {cancelable:true}))"
+            : HarnessWebView.Coordinator.requestPairing
+        webView.evaluateJavaScript(script) { [weak self, weak webView] result, _ in
+            guard let self, let webView, self.webView === webView else { return }
+            if result as? Bool == true { self.sheet = nil }
+            else { self.pairingNotice = "配对入口暂不可用，请重新载入主机页面。" }
+        }
+    }
+
     func disconnect() {
+        resetPairing()
         webView?.stopLoading()
         webView = nil
         reloadPage = nil
@@ -90,6 +126,9 @@ struct ContentView: View {
                     }
                 }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if let notice = browser.pairingNotice, browser.failure == nil && browser.signIn != .none {
+                        Text(notice).font(.footnote).padding().frame(maxWidth: .infinity).background(.bar)
+                    }
                     if browser.failure == nil && browser.signIn == .fallback {
                         HStack(spacing: 12) {
                             ScanLoginButton(browser: browser)
@@ -170,6 +209,8 @@ private struct ScanLoginButton: View {
 private struct ConnectionPage: View {
     let browser: BrowserState
     let problem: ConnectionProblem?
+    @State private var pairingAddress = ""
+    @State private var validation: String?
 
     var body: some View {
         GeometryReader { proxy in
@@ -186,17 +227,29 @@ private struct ConnectionPage: View {
                     .buttonStyle(.plain).foregroundStyle(HostStyle.ink.opacity(0.72))
                     Text(problem == nil ? "连接到此 Host" : problem == .login ? "需要重新登录" : "连接中断")
                         .font(.title3.weight(.medium)).accessibilityAddTraits(.isHeader)
-                    Text(problem?.guidance ?? "在电脑的「设置 → 远程连接」生成一次性二维码，用此设备扫码登录。")
+                    Text(problem?.guidance ?? "输入电脑的 HTTPS 地址申请配对，再在已登录设备的「设置 → 远程连接」核对配对码并批准。")
                         .lineSpacing(4).foregroundStyle(HostStyle.ink.opacity(0.72))
                     VStack(spacing: 12) {
-                        if let problem, problem != .login {
-                            Button(browser.host?.isInvitation == true ? "检查登录状态" : "重新连接",
-                                   systemImage: "arrow.clockwise") { browser.reload() }
-                                .buttonStyle(HostButton())
-                            ScanLoginButton(browser: browser, primary: false)
+                        if problem == nil {
+                            TextField("https://", text: $pairingAddress)
+                                .accessibilityLabel("主机 HTTPS 地址")
+                                .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                                .textFieldStyle(.roundedBorder)
+                            Button("申请配对", systemImage: "link") {
+                                do { try browser.connect(pairingAddress, pair: true) }
+                                catch { validation = error.localizedDescription }
+                            }.buttonStyle(HostButton())
+                            if let validation { Text(validation).foregroundStyle(.red) }
                         } else {
-                            ScanLoginButton(browser: browser)
+                            if problem != .login {
+                                Button(browser.host?.isInvitation == true ? "检查登录状态" : "重新连接",
+                                       systemImage: "arrow.clockwise") { browser.reload() }
+                                    .buttonStyle(HostButton())
+                            }
+                            Button("连接并申请配对", systemImage: "link") { browser.showPairing() }
+                                .buttonStyle(HostButton(primary: problem == .login))
                         }
+                        ScanLoginButton(browser: browser, primary: false)
                         Button { browser.sheet = .settings } label: {
                             Text(problem == nil ? "输入主机地址或登录链接" : "更换地址或输入登录链接")
                                 .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
@@ -234,10 +287,25 @@ struct ConnectionView: View {
                         Button("重新载入") { browser.reload(); dismiss() }
                     }
                 }
+                if browser.canViewRequests || browser.canRequestPairing || (browser.host != nil && browser.failure != nil) {
+                    Section {
+                        Button(browser.failure != nil ? "连接并申请配对" : browser.canViewRequests ? "查看配对申请" :
+                               browser.pairingPending ? "查看我的配对码" : "申请配对", systemImage: "link") {
+                            browser.showPairing()
+                        }
+                        if let notice = browser.pairingNotice { Text(notice).foregroundStyle(.secondary) }
+                    } header: { Text("设备配对") } footer: {
+                        Text(browser.canViewRequests ? "核对两台设备上的配对码，只批准你认识的设备。" : "在已登录设备的「设置 → 远程连接」核对配对码并批准。")
+                    }
+                }
                 Section {
-                    if browser.host != nil { ScanLoginButton(browser: browser) }
+                    if browser.host != nil { ScanLoginButton(browser: browser, primary: false) }
                     SecureField("主机地址或官方登录链接", text: $address)
                         .textContentType(.none).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                    Button("使用上面的地址申请配对") {
+                        do { try browser.connect(address, pair: true); address = ""; dismiss() }
+                        catch { validation = error.localizedDescription }
+                    }.disabled(address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     Button("连接主机") {
                         do {
                             try browser.connect(address)
@@ -245,7 +313,7 @@ struct ConnectionView: View {
                             dismiss()
                         } catch { validation = error.localizedDescription }
                     }.disabled(address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                } header: { Text("连接") } footer: { Text("扫描电脑「远程连接」里的一次性二维码，或打开主机地址申请配对。仅保存主机地址。") }
+                } header: { Text("连接") } footer: { Text("配对只需输入主机根地址。使用登录链接时，请点「连接主机」。仅保存主机地址。") }
                 if let validation { Section { Text(validation).foregroundStyle(.red) } }
                 Section("此设备") {
                     if browser.mobileAvailable {

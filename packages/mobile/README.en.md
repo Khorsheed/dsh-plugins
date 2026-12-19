@@ -17,6 +17,8 @@ Enter `@khorsheed/dsh-mobile` in Plugins → Add plugin. Basic already includes 
 2. If the QR button is missing, ask your administrator to set a reachable address. The computer's `127.0.0.1` works only on that computer. Mobile does not enable public access.
 3. Optionally add the page to your home screen. Layout preferences stay on this device.
 
+On a signed-in device, open Mobile settings → View pairing requests. This requires host support and approval access. Check the code on both devices before approving.
+
 Before upgrading, disable the temporary public entry in the previous Remote connection settings and confirm another address works. See [connection and upgrade notes](docs/reference.en.md).
 
 ## Compatibility

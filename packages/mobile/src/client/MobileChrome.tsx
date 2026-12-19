@@ -1,3 +1,4 @@
+import { PAIRING_SETTINGS_EVENT } from './pairing.ts'
 import { fitsLibrary } from './layout.ts'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
@@ -15,10 +16,11 @@ import { mainSessionId } from './navigation.ts'
 import type { MobilePresentation, DisplayMode } from './presentation.ts'
 import type { MobilePresetNames } from './presetNames.ts'
 import type { MobileSurface } from './surface.ts'
-import { hasNativeAction, reportChrome, requestNativeAction } from './native.ts'
+import { hasNativeAction, reportPairingSettings, supportsPairingSettings, reportChrome, requestNativeAction } from './native.ts'
 
 export interface MobileChromeInjected {
   workbench?: OptionalCapability<WorkbenchLink>
+  pairingSettings?: OptionalCapability<boolean>
   panels?: MobilePanels
   rooms?: MobileRooms
   navigation: MobileNavigation
@@ -50,7 +52,9 @@ function ConversationTitle({ navigation, fallback, prepareNavigation, surface, p
 }
 
 /** One visible navigation bar, with native connection sheets when supported. */
-export function MobileChrome({ presentation, presetNames, toggleSidebar, connection, navigation, rooms, panels, workbench, t }: MobileChromeInjected & PropsLocale<'mobile'>) {
+export function MobileChrome({ presentation, presetNames, toggleSidebar, connection, navigation, rooms, panels, workbench, pairingSettings, renderFactorySlot, t }: MobileChromeInjected & PropsLocale<'mobile'> & {
+  renderFactorySlot?: (name: 'settings.section.view', props: { id: string; close: () => void }) => import('react').ReactNode
+}) {
   const state = useSyncExternalStore(presentation.subscribe, presentation.getSnapshot)
   const link = useSyncExternalStore(workbench?.subscribe ?? emptySubscribe, workbench?.getSnapshot ?? noLink)
   useLayoutEffect(() => {
@@ -60,6 +64,28 @@ export function MobileChrome({ presentation, presetNames, toggleSidebar, connect
   const wire = useSyncExternalStore(connection.state.subscribe, connection.state.getSnapshot)
   const available = useSyncExternalStore(navigation.subscribe, navigation.getSnapshot)
   const [library, setLibrary] = useState(false), [settings, setSettings] = useState(false)
+  const pairingAllowed = useSyncExternalStore(pairingSettings?.subscribe ?? emptySubscribe, pairingSettings?.getSnapshot ?? noLink)
+  const canViewRequests = !!(pairingAllowed && renderFactorySlot)
+  const [requests, setRequests] = useState(false)
+  const remoteDialog = useRef<HTMLDialogElement>(null)
+  const viewRequests = useCallback(() => {
+    setSettings(false)
+    setRequests(true)
+  }, [])
+  useEffect(() => {
+    if (!canViewRequests) { setRequests(false); return }
+    const open = (event: Event) => { event.preventDefault(); viewRequests() }
+    window.addEventListener(PAIRING_SETTINGS_EVENT, open)
+    reportPairingSettings(true)
+    return () => {
+      window.removeEventListener(PAIRING_SETTINGS_EVENT, open)
+      reportPairingSettings(false)
+    }
+  }, [canViewRequests, viewRequests])
+  useEffect(() => {
+    if (requests && canViewRequests) remoteDialog.current?.showModal()
+    else remoteDialog.current?.close()
+  }, [requests, canViewRequests])
   const [wide, setWide] = useState(fitsLibrary(window))
   useEffect(() => { const resize = () => setWide(fitsLibrary(window)); window.addEventListener('resize', resize); return () => window.removeEventListener('resize', resize) }, [])
   const [connectionExpanded, setConnectionExpanded] = useState(false)
@@ -114,20 +140,20 @@ export function MobileChrome({ presentation, presetNames, toggleSidebar, connect
     setSettings(false); if (!wide) setLibrary(false)
   }
   const openSettings = () => {
-    if (hasNativeAction('settings')) requestNativeAction('settings')
+    if (hasNativeAction('settings') && (!canViewRequests || supportsPairingSettings())) requestNativeAction('settings')
     else setSettings(true)
   }
   useEffect(() => { if (settings) dialog.current?.showModal(); else dialog.current?.close() }, [settings])
   useEffect(() => {
     const escape = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || settings) return
+      if (e.key !== 'Escape' || settings || requests) return
       if (library) setLibrary(false)
       else if (state.drawer) toggleSidebar()
     }
     window.addEventListener('keydown', escape)
     return () => window.removeEventListener('keydown', escape)
-  }, [state.drawer, settings, library, toggleSidebar])
-  if (!state.active && !settings && state.mode !== 'desktop') return null
+  }, [state.drawer, settings, requests, library, toggleSidebar])
+  if (!state.active && !requests && !settings && state.mode !== 'desktop') return null
   return <>
     {!state.active && state.mode === 'desktop' && <button data-mobile-restore onClick={() => presentation.setMode('mobile')}>{t('restoreMobile')}</button>}
     {state.active && <>
@@ -158,10 +184,15 @@ export function MobileChrome({ presentation, presetNames, toggleSidebar, connect
       {panels && <MobilePanelNavigation panels={panels} active={state.active} prepareNavigation={presentation.prepareNavigation} t={t}/>}
       {wire !== 'connected' && connectionExpanded && <div data-mobile-connection-status role="status"><span>{t(wire ?? 'connecting')}</span><button onClick={() => connection.reconnect()}>{t('reconnect')}</button></div>}
     </>}
+    {canViewRequests && <dialog ref={remoteDialog} data-mobile-remote onClose={() => setRequests(false)} aria-label={t('pairingRequests')}>
+      <header><button type="button" onClick={() => setRequests(false)}>{t('done')}</button></header>
+      {requests && renderFactorySlot?.('settings.section.view', { id: 'remote-connection', close: () => setRequests(false) })}
+    </dialog>}
     <dialog ref={dialog} data-mobile-dialog onClose={() => setSettings(false)} aria-label={t('settings')}>
       <h2>{t('settings')}</h2>
       {available && <button data-mobile-option onClick={startSession}>{t('newSession')}</button>}
       <button data-mobile-option onClick={() => { setSettings(false); setLibrary(false); if (!state.drawer) { drawerWanted.current = true; toggleSidebar() } }}>{t('workspaces')}</button>
+      {canViewRequests && <button data-mobile-option onClick={viewRequests}>{t('pairingRequests')}</button>}
       {hasNativeAction('settings') ? <button data-mobile-option onClick={() => { setSettings(false); requestNativeAction('settings') }}>{t('connectionSettings')}</button> : <><h3>{t('connection')}</h3><p>{window.location.host}</p><p>{t(wire ?? 'connecting')}</p><button onClick={() => connection.reconnect()}>{t('reconnect')}</button></>}
       <h3>{t('display')}</h3><div role="group" aria-label={t('display')}>
         {(['auto', 'mobile', 'desktop'] as const).map((mode: DisplayMode) => <button key={mode} aria-pressed={state.mode === mode} onClick={() => presentation.setMode(mode)}>{t(mode === 'auto' ? 'automatic' : mode)}</button>)}

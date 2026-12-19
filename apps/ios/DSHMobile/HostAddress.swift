@@ -72,9 +72,9 @@ enum ConnectionProblem: Equatable {
         switch self {
         case .offline: return String(localized: "设备已离线。请连接 Wi-Fi 或蜂窝网络后重试。")
         case .address: return String(localized: "找不到主机。请核对地址，或在电脑的「设置 → 远程连接」生成新二维码。")
-        case .timeout: return String(localized: "连接超时。请确认电脑已唤醒、网络正常，然后重试。")
+        case .timeout: return String(localized: "连接超时。请确认电脑已唤醒且远程地址可访问。配对也需要先连上主机。")
         case .certificate: return String(localized: "无法验证安全连接。请核对主机地址，并检查电脑端的 HTTPS 证书。")
-        case .login: return String(localized: "登录未通过。请在电脑的「设置 → 远程连接」生成新二维码，或输入新的登录链接。")
+        case .login: return String(localized: "登录未通过。请申请配对、扫描新二维码，或输入新的登录链接。")
         case .service(let status): return String(localized: "服务暂时不可用（HTTP \(status)）。请检查电脑上的服务和远程入口后重试。")
         case .interrupted: return String(localized: "页面已暂停。请重新连接以恢复会话。")
         case .unavailable: return String(localized: "无法连接主机。请确认电脑上的服务已启动。如果地址已变更，请重新扫码。")

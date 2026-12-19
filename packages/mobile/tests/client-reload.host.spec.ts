@@ -43,6 +43,45 @@ describe.skipIf(harness === undefined)('mobile real-composition acceptance', () 
       resources.scaffold = undefined
     }
   }, 120_000)
+  it('shows official pairing requests in mobile settings and admits only the approved browser', async () => {
+    const tests = join(harness!, 'apps/web/tests')
+    const { launchWebScaffold } = await import(pathToFileURL(join(tests, 'scaffold.ts')).href)
+    const { chromium } = createRequire(pathToFileURL(join(tests, 'scaffold.ts')))('playwright') as typeof import('playwright')
+    const scaffold = await launchWebScaffold({ profile: { packages: [{ dir: process.cwd(), enabled: true }] } })
+    resources.scaffold = scaffold
+    const browser = await chromium.launch()
+    resources.browser = browser
+    const owner = await browser.newPage({ locale: 'zh-CN', hasTouch: true, viewport: { width: 390, height: 844 } })
+    const errors: string[] = []
+    owner.on('pageerror', error => { errors.push(error.message) })
+    await owner.addInitScript(() => {
+      window.__DSH_MOBILE_SHELL__ = { bridgeVersion: 1, capabilities: ['settings', 'pairingSettings'] }
+      window.webkit = { messageHandlers: { dshMobile: { postMessage(value: unknown) {
+        const message = value as { type: string; available?: boolean }
+        if (message.type === 'pairingSettings') document.documentElement.toggleAttribute('data-can-pair', !!message.available)
+      } } } }
+    })
+    await owner.goto(scaffold.authenticatedUrl)
+    await owner.locator('html[data-can-pair]').waitFor({ timeout: 10_000 })
+    expect(await owner.evaluate(() => window.dispatchEvent(new Event('dsh-mobile-pairing-settings', { cancelable: true })))).toBe(false)
+    const dialog = owner.locator('dialog[data-mobile-remote][open]')
+    const requests = dialog.getByRole('region', { name: '配对申请', exact: true })
+    await requests.waitFor({ timeout: 8000 })
+    const applicant = await browser.newPage({ locale: 'zh-CN' })
+    expect((await applicant.goto(scaffold.baseUrl))?.status()).toBe(401)
+    await applicant.locator('#auth-pair-request').click()
+    await applicant.locator('#auth-pair-panel[data-state="waiting"]').waitFor()
+    const code = await applicant.locator('#auth-pair-code').innerText()
+    await requests.getByText(code, { exact: true }).waitFor()
+    expect(await applicant.evaluate(() => '__DSH_BOOT__' in window)).toBe(false)
+    await requests.getByRole('button', { name: '批准', exact: true }).click()
+    await applicant.waitForFunction(() => '__DSH_BOOT__' in window)
+    expect((await applicant.reload())?.status()).toBe(200)
+    await dialog.getByRole('button', { name: '完成', exact: true }).click()
+    await dialog.waitFor({ state: 'hidden' })
+    expect(errors).toEqual([])
+  }, 90_000)
+
   it('redeems a host-issued invitation on a touch device with mobile installed', async () => {
     const tests = join(harness!, 'apps/web/tests')
     const { launchWebScaffold } = await import(pathToFileURL(join(tests, 'scaffold.ts')).href)
