@@ -29,3 +29,5 @@ The editor test covers appending to 302 strokes, undo and context loss. Tests al
 Tests cover surface clipping, delayed acknowledgement, a single document edit, tool changes and a visibility gap.
 
 Delayed foreground input still occurred with the preview on the web view's own layer. The shell now observes Pencil touches on the parent and clips temporary ink to each trace's painted bounds in a noninteractive sibling view. The diagnostic button requests page-local counts of available surfaces, Pencil contacts, previews and web acknowledgements, plus peak native input age. It sends no samples or answers. A simulator bridge smoke test verified register and remove round trips with fractional coordinates. This does not measure physical Pencil input.
+
+Eraser input refreshes the paper bounds once per dispatched event. A moved or resized sheet starts a new erase segment in the same undo step. The cursor uses the final sample and clears on Pencil lift and inner scroll. Tests move a scaled paper mid-gesture and check that intervening ink survives.

@@ -519,14 +519,30 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     return { ...point, x: Math.max(0, Math.min(currentDocument.width, point.x)), y: Math.max(0, Math.min(currentDocument.height, point.y)) }
   }
 
-  const updateEraserCursor = (event: ReactPointerEvent<SVGSVGElement>): void => {
+  const hideCursor = (): void => { eraserCursorRef.current?.setAttribute('visibility', 'hidden') }
+
+  // The page can move under a captured pointer. Read layout once per eraser
+  // event, never per coalesced sample. Don't erase across a scroll or zoom.
+  const refreshEraserRect = (svg: SVGSVGElement): void => {
+    if (pointerToolRef.current !== 'eraser') return
+    const previous = rectRef.current
+    const next = svg.getBoundingClientRect()
+    if (previous && (previous.left !== next.left || previous.top !== next.top
+      || previous.width !== next.width || previous.height !== next.height)) {
+      flushPending()
+      lastEraserPoint.current = undefined
+    }
+    rectRef.current = next
+  }
+
+  const updateEraserCursor = (event: ReactPointerEvent<SVGSVGElement>, sample?: HandwritingPoint): void => {
     const circle = eraserCursorRef.current
     if (circle === null) return
     if (toolRef.current !== 'eraser' || eraserMode === 'stroke' || event.pointerType === 'touch' || props.readOnly === true) {
       circle.setAttribute('visibility', 'hidden')
       return
     }
-    const point = pointOf(event)
+    const point = sample ?? pointOf(event)
     circle.setAttribute('cx', String(point.x))
     circle.setAttribute('cy', String(point.y))
     circle.setAttribute('visibility', 'visible')
@@ -632,6 +648,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
 
   const onPointerDown = (event: ReactPointerEvent<SVGSVGElement>): void => {
     if (!canDrawWithPointer(event.nativeEvent)) {
+      if (pointerRef.current === undefined) hideCursor()
       if (event.isPrimary && pointerRef.current === undefined) {
         touchScroll.current = { id: event.pointerId, y: event.clientY, moving: false }
         event.currentTarget.setPointerCapture(event.pointerId)
@@ -649,8 +666,8 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     strokeActivity.current?.(true)
     rectRef.current = event.currentTarget.getBoundingClientRect()
     pendingPointsRef.current = []
-    updateEraserCursor(event)
     const point = pointOf(event)
+    updateEraserCursor(event, point)
     if (pointerTool === 'eraser') {
       lastEraserPoint.current = undefined
       eraseAlong([point])
@@ -694,14 +711,16 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
       drag.moving = true
       return
     }
-    updateEraserCursor(event)
+    if (pointerRef.current === undefined) { updateEraserCursor(event); return }
     if (pointerRef.current !== event.pointerId || props.readOnly === true) return
+    refreshEraserRect(event.currentTarget)
     event.preventDefault()
     trackInput(event)
     const native = event.nativeEvent
     const coalesced = typeof native.getCoalescedEvents === 'function' ? native.getCoalescedEvents() : []
     const samples = coalesced.length > 0 ? coalesced : [native]
     for (const sample of samples) pendingPointsRef.current.push(pointOf(sample as PointerEvent))
+    if (pointerToolRef.current === 'eraser') updateEraserCursor(event, pendingPointsRef.current.at(-1))
     if (preview.current && liveRef.current?.rendering === 'direct') flushPending()
     else scheduleFlush()
   }
@@ -710,8 +729,9 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     if (touchScroll.current?.id === event.pointerId) touchScroll.current = undefined
     if (pointerRef.current !== event.pointerId) return
     trackInput(event)
-    if (event.type === 'pointerup') updateEraserCursor(event)
-    else eraserCursorRef.current?.setAttribute('visibility', 'hidden')
+    if (event.type === 'pointerup') refreshEraserRect(event.currentTarget)
+    if (event.type === 'pointerup' && event.pointerType === 'mouse') updateEraserCursor(event)
+    else hideCursor()
     const activeTool = pointerToolRef.current
     const end = event.type === 'pointerup' ? pointOf(event) : undefined
     if (activeTool === 'eraser' && end !== undefined) pendingPointsRef.current.push(end)
@@ -918,7 +938,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
         {props.onInsertImage !== undefined && <button type="button" className={css.tool} aria-label={labels.image} disabled={props.readOnly || busy} onClick={() => { void insertImage() }}><ToolIcon kind="image" /></button>}
       </div>
       {renderPopover()}
-      <div className={css.scroller} ref={scrollerRef}>
+      <div className={css.scroller} ref={scrollerRef} onScroll={hideCursor}>
         <div className={css.paper} data-background={document.background} data-paper-color={document.paperColor} style={{ width: `${zoom * 100}%`, backgroundColor: document.paperColor }}>
           {cached && <>
             <InkBacking document={document} fallback={fallbackLive} />
@@ -929,7 +949,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
           <svg
             ref={svgRef} viewBox={`0 0 ${document.width} ${document.height}`} style={{ aspectRatio: `${document.width} / ${document.height}` }}
             role="img" aria-label="手写区域" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onLostPointerCapture={onPointerUp}
-            onPointerLeave={() => { eraserCursorRef.current?.setAttribute('visibility', 'hidden') }}
+            onPointerLeave={hideCursor}
           >
             {document.images.map(image => {
               const href = props.resolveImage?.(image.src)

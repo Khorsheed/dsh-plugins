@@ -165,6 +165,33 @@ describe('HandwritingEditor', () => {
     expect(screen.getAllByRole('button', { name: /颜色槽/ })).toHaveLength(3)
   })
 
+  it('keeps the eraser and its hit area aligned across a scrolled, scaled paper', () => {
+    const strokes = [20, 120, 220].map(y => ({
+      id: String(y), tool: 'pen' as const, color: '#252a33', size: 3,
+      points: [{ x: 15, y, pressure: 0.7 }, { x: 25, y, pressure: 0.7 }],
+    }))
+    render(<Harness initial={createHandwritingDocument({ strokes })} />)
+    fireEvent.click(screen.getByRole('button', { name: '橡皮' }))
+    const svg = screen.getByRole('img', { name: '手写区域' })
+    const cursor = svg.querySelector('[data-eraser-cursor]')!
+    const rect = vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue(new DOMRect(25, 400, 1440, 900))
+    Object.defineProperty(svg, 'setPointerCapture', { value: () => undefined })
+    const pen = { pointerType: 'pen', pointerId: 1, button: 0, clientX: 55, clientY: 430 }
+    fireEvent.pointerDown(svg, pen)
+    expect(cursor.getAttribute('cy')).toBe('20')
+    rect.mockReturnValue(new DOMRect(25, 100, 1440, 900))
+    fireEvent.scroll(svg.parentElement!.parentElement!)
+    expect(cursor.getAttribute('visibility')).toBe('hidden')
+    fireEvent.pointerMove(svg, pen)
+    expect(cursor.getAttribute('cx')).toBe('20')
+    expect(cursor.getAttribute('cy')).toBe('220')
+    fireEvent.pointerUp(svg, pen)
+    expect(cursor.getAttribute('visibility')).toBe('hidden')
+    expect(svg.querySelectorAll('path')).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: '撤销' }))
+    expect(svg.querySelectorAll('path')).toHaveLength(3)
+  })
+
   it('switches the toolbar and the next contact together on double tap', () => {
     const line = { id: 'existing', tool: 'pen' as const, color: '#252a33', size: 3, points: [
       { x: 15, y: 20, pressure: 0.7 }, { x: 25, y: 20, pressure: 0.7 },
