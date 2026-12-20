@@ -373,3 +373,38 @@ it('marks a retained running row as stale while the connection is not ready', ()
   page.rerender(<MobileLibrary navigation={navigation} onOpen={f.onOpen} syncing={false} t={t}/>)
   expect(screen.getByText(en.running)).toBeTruthy()
 })
+
+it('opens a recent title through the workspace before the official list replaces the preview', async () => {
+  const f = fixture()
+  window.__DSH_MOBILE_SHELL__ = { bridgeVersion: 1 }
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json([{ id: 'one', title: 'Recent title' }])))
+  let state = { ...list([]), phase: 'pending' } as SessionListState
+  let notify = () => {}
+  const feed = { getSnapshot: () => state, subscribe(fn: () => void) { notify = fn; return () => {} } }
+  const navigation = { ...f.navigation, sessions: { list: feed } } as unknown as NavigationCapabilities
+  render(<MobileLibrary navigation={navigation} onOpen={f.onOpen} t={t}/>)
+  fireEvent.click(await screen.findByText('Recent title'))
+  expect(f.openSession).toHaveBeenCalledWith('one')
+  act(() => { state = list([]); notify() })
+  expect(screen.queryByText('Recent title')).toBeNull()
+  expect(screen.getByText(en.noSessions)).toBeTruthy()
+})
+
+it('retries a pending catalog once, leaves a refresh action and stops when ready', async () => {
+  vi.useFakeTimers()
+  const f = fixture()
+  let state = { ...list([]), phase: 'pending' } as SessionListState
+  let notify = () => {}
+  const refresh = vi.fn(async () => {})
+  const feed = { getSnapshot: () => state, subscribe(fn: () => void) { notify = fn; return () => {} } }
+  const navigation = { ...f.navigation, sessions: { list: feed, refresh } } as unknown as NavigationCapabilities
+  render(<MobileLibrary navigation={navigation} onOpen={f.onOpen} t={t}/>)
+  await act(async () => { vi.advanceTimersByTime(30_000) })
+  expect(refresh).toHaveBeenCalledOnce()
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.retryList })) })
+  expect(refresh).toHaveBeenCalledTimes(2)
+  act(() => { state = list([]); notify() })
+  expect(screen.queryByText(en.retryList)).toBeNull()
+  act(() => vi.advanceTimersByTime(30_000))
+  expect(refresh).toHaveBeenCalledTimes(2)
+})

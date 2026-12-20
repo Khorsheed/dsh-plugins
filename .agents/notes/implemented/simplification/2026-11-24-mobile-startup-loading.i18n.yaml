@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/simplification/2026-11-24-mobile-startup-loading.md
-.agents/notes/implemented/simplification/2026-11-24-mobile-startup-loading.md: 5d619d644d9b0c0f1b9a22f2708f60446383b228
-.agents/notes/implemented/simplification/2026-11-24-mobile-startup-loading.zh.md: fd54800f903d670c9937d03eb1a3f268d7c561ad
+.agents/notes/implemented/simplification/2026-11-24-mobile-startup-loading.md: 0fc2c352bb6d0e4449852cb878f279828f7cc7ad
+.agents/notes/implemented/simplification/2026-11-24-mobile-startup-loading.zh.md: 1a6809f600a8bfe9a7d22ef772c5305b366ae6c9

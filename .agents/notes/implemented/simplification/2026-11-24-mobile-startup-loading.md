@@ -14,6 +14,8 @@ Current-session Room reads use the existing cache on startup and explicit resume
 
 The library filters, sorts, and groups the complete official snapshot but initially renders only 50 rows. Load More reveals 50 more rows. Search and workspace counts still cover the complete result, while query or grouping changes reset the render limit. Derived lists are memoized. Optional title and Room metadata enrichment starts after the first visible paint and continues through the existing IntersectionObserver and two-concurrency queue. The official session and workspace stores remain the only catalog caches.
 
+While the official catalog is pending, the iOS shell requests up to 16 recent titles. The Host requires authenticated owner admission, excludes archives, children, side conversations and known blanks, and reads only cached title and recency projections. No messages, directory paths or credentials are returned. Preview rows use official workspace navigation and disappear on the first authoritative list, even if empty. The preview is never persisted. After 12 seconds the visible list can request one shared refresh and expose a manual retry. Tests cover admission, filtering, navigation and replacement.
+
 ## Alternatives considered
 
 **Start with bundle splitting.** The QR dependency and stylesheet remain worthwhile later candidates, but they do not remove repeated Remote reads or excess session DOM. No loader or shared build change is made here.

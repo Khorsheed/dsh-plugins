@@ -41,6 +41,12 @@ describe.skipIf(harness === undefined)('mobile real-composition acceptance', () 
       expect(desktop.status).toBe(200)
       expect(await desktop.text()).not.toContain('dsh-mobile-static/')
       const headers = { cookie: cookie!, 'user-agent': 'AppleWebKit DSHMobileCache/1' }
+      const recent = new URL('/dsh-mobile/recent', scaffold.baseUrl)
+      expect((await fetch(recent)).status).toBe(401)
+      const initial = await fetch(recent, { headers })
+      expect(initial.status).toBe(200)
+      expect(initial.headers.get('cache-control')).toContain('no-store')
+      expect(Array.isArray(await initial.json())).toBe(true)
       const page = await (await fetch(scaffold.baseUrl, { headers })).text()
       const path = page.match(/dsh-mobile-static\/[0-9a-f]{64}\.js/)?.[0]
       expect(path).toBeDefined()

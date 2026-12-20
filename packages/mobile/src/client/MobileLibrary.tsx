@@ -38,10 +38,43 @@ export function MobileLibrary({ rooms, navigation, onOpen, onBeforeOpen, visible
       markMobileStartup(MOBILE_STARTUP_MARK.libraryPaint)
     })
   }, [visible, sessions.phase])
+  const pending = sessions.phase !== 'ready'
+  const [recent, setRecent] = useState<{ id: typeof sessions.ids[number]; title: string }[]>([])
+  const [slow, setSlow] = useState(false)
+  const [retrying, setRetrying] = useState(false)
+  const refresh = useCallback(() => navigation.sessions.refresh().catch(() => {}), [navigation.sessions])
+  useEffect(() => {
+    setRecent([])
+    setSlow(false)
+    if (!pending || !visible) return
+    const controller = new AbortController()
+    // A failed initial read stays pending until another pull succeeds.
+    // The official service shares an existing pull within the same generation.
+    const timer = window.setTimeout(() => {
+      setSlow(true)
+      if (document.visibilityState === 'visible' && navigator.onLine !== false) void refresh()
+    }, 12_000)
+    if (window.__DSH_MOBILE_SHELL__?.bridgeVersion === 1 && typeof window.fetch === 'function') {
+      void window.fetch('/dsh-mobile/recent', { cache: 'no-store', signal: controller.signal })
+        .then(async response => response.ok ? response.json() : [])
+        .then(items => {
+          if (controller.signal.aborted || !Array.isArray(items)) return
+          setRecent(items.slice(0, 16).filter(item => typeof item?.id === 'string' && typeof item?.title === 'string'))
+        }).catch(() => { /* Legacy hosts and viewers wait for the regular feed. */ })
+    }
+    return () => { controller.abort(); window.clearTimeout(timer) }
+  }, [sessionFeed, pending, visible, refresh])
   const rows = useMemo(() => recentSessions(sessions, workspaces.archivedSessionIds, query), [sessions, workspaces.archivedSessionIds, query])
+  const preview = pending && !rows.length && !sessions.ids.length
+    ? recent.filter(row => !workspaces.archivedSessionIds.includes(row.id)
+      && row.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())) : []
   const current = useMemo(() => mainSessionId(sessions), [sessions])
   const groups = useMemo(() => groupSessions(rows, grouping, { today: t('today'), yesterday: t('yesterday'), earlier: t('earlier'), workspace: t('unassignedWorkspace') }), [rows, grouping, t])
   const pageGroups = useMemo(() => pageSessionGroups(groups, limit), [groups, limit])
+  const openSession = (id: typeof sessions.ids[number]) => {
+    try { onBeforeOpen?.(); navigation.workspace.openSession(id); setError(false); onOpen() }
+    catch { setError(true) }
+  }
   const chooseGrouping = (value: LibraryGrouping) => {
     setLimit(SESSION_PAGE_SIZE)
     setGrouping(value)
@@ -57,16 +90,23 @@ export function MobileLibrary({ rooms, navigation, onOpen, onBeforeOpen, visible
     </header>
     <div data-mobile-recents>
       {error && <p role="alert">{t('navigationError')}</p>}
-      {sessions.phase !== 'ready' && !rows.length ? <p role="status">{t('loadingSessions')}</p> : rows.length === 0 ? <p data-mobile-empty role="status">{query ? t('noMatches') : t('noSessions')}</p> : pageGroups.map(group => {
+      {pending && !rows.length ? <section data-mobile-session-group>
+        <h2 role="status">{t(preview.length ? 'recentSync' : 'loadingSessions')}</h2>
+        {slow && <button type="button" data-mobile-load-more disabled={retrying} onClick={() => {
+          setRetrying(true)
+          void refresh().finally(() => setRetrying(false))
+        }}>{t('retryList')}</button>}
+        {preview.length > 0 && <ul>{preview.map(row => <li key={row.id}>
+          <button type="button" data-mobile-session data-mobile-session-id={row.id} onClick={() => openSession(row.id)}><span data-mobile-session-copy><strong>{row.title}</strong></span></button>
+        </li>)}</ul>}
+      </section> : rows.length === 0 ? <p data-mobile-empty role="status">{query ? t('noMatches') : t('noSessions')}</p> : pageGroups.map(group => {
         const open = grouping === 'time' || !!query.trim() || !collapsed.has(group.key)
         return <section key={group.key} data-mobile-session-group>
           {grouping === 'workspace' ? <button data-mobile-workspace-group aria-expanded={open} onClick={() => setCollapsed(previous => {
             const next = new Set(previous); next.has(group.key) ? next.delete(group.key) : next.add(group.key); return next
           })}><MobileIcon name="folder" size={18}/><strong>{group.label}</strong><small>{group.total}</small><MobileIcon name={open ? "down" : "right"} size={18}/></button> : <h2>{group.label}</h2>}
           {open && <ul>{group.rows.map(row => <li key={row.id}>
-            <button data-mobile-session data-mobile-session-id={row.id} aria-current={current === row.id ? 'page' : undefined} onClick={() => {
-              try { onBeforeOpen?.(); navigation.workspace.openSession(row.id); setError(false); onOpen() } catch { setError(true) }
-            }}>
+            <button data-mobile-session data-mobile-session-id={row.id} aria-current={current === row.id ? 'page' : undefined} onClick={() => openSession(row.id)}>
               <span data-mobile-session-copy><strong>{row.title || (row.blank ? t('newSession') : row.displayTitle)}</strong><SessionMetadata row={row} sessions={navigation.sessions} reads={reads} visible={visible && metadataReady} {...(rooms ? { rooms } : {})} t={t}/></span>
               {row.running ? <span data-mobile-activity role="status">{t(syncing ? 'syncing' : 'running')}</span> : <time dateTime={new Date(row.updatedAt).toISOString()}>{new Date(row.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</time>}
             </button>
