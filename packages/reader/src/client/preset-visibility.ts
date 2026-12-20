@@ -16,6 +16,7 @@
  * preset, and the no-session home state. Hidden means NOT registered.
  * @module @khorsheed/dsh-reader/client/preset-visibility
  */
+import { readVisibilityInventory } from '@khorsheed/dsh-client-ui-panel-kit/src/visibility-inventory.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 // Type-only: pulls the ctx.sessions service merge (ISessions).
@@ -74,7 +75,7 @@ export class ReaderTabVisibility {
     pluginInventory: { list: () => Promise<RemoteResult<ReaderPluginInventorySnapshot>> } | undefined,
   ) {
     if (pluginInventory !== undefined) {
-      void pluginInventory.list().then(result => {
+      void readVisibilityInventory(ctx, pluginInventory).then(result => {
         if (!result.ok) return
         this.composition = result.value ?? null
         this.notify()

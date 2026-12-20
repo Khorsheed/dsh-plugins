@@ -1677,6 +1677,9 @@ importers:
       '@deepseek-ai/schemastery':
         specifier: 3.20.0
         version: 3.20.0
+      '@khorsheed/dsh-client-ui-panel-kit':
+        specifier: workspace:*
+        version: link:../client-ui-panel-kit
       '@testing-library/react':
         specifier: ^16.1.0
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1838,6 +1841,9 @@ importers:
       '@deepseek-ai/schemastery':
         specifier: 3.20.0
         version: 3.20.0
+      '@khorsheed/dsh-client-ui-panel-kit':
+        specifier: workspace:*
+        version: link:../client-ui-panel-kit
       '@testing-library/react':
         specifier: ^16.1.0
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -3467,6 +3473,9 @@ importers:
       '@deepseek-ai/dsh-working-directory':
         specifier: 0.3.0-rc.2
         version: 0.3.0-rc.2(6d4a951ed8864013190cde208d1d2b69)
+      '@khorsheed/dsh-client-ui-panel-kit':
+        specifier: workspace:*
+        version: link:../client-ui-panel-kit
       '@khorsheed/dsh-client-ui-voice-input':
         specifier: workspace:*
         version: link:../client-ui-voice-input

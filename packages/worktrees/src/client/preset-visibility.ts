@@ -20,6 +20,7 @@
  * state, not a leak).
  * @module @khorsheed/dsh-worktrees/client/preset-visibility
  */
+import { readVisibilityInventory } from '@khorsheed/dsh-client-ui-panel-kit/src/visibility-inventory.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 // Type-only: pulls the ctx.sessions service merge (ISessions).
@@ -77,7 +78,7 @@ export class WorktreesTabVisibility {
       this.notify()
     })
     if (pluginInventory === undefined) this.composition = null
-    else void pluginInventory.list().catch(() => null).then(result => {
+    else void readVisibilityInventory(ctx, pluginInventory).catch(() => null).then(result => {
       this.composition = (result?.ok ? result.value : undefined) ?? null
       this.notify()
     })

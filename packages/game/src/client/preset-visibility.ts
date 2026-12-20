@@ -20,6 +20,7 @@
  * kind renders the host's `tab.unavailable` fallback).
  * @module @khorsheed/dsh-game/client/preset-visibility
  */
+import { readVisibilityInventory } from '@khorsheed/dsh-client-ui-panel-kit/src/visibility-inventory.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 // Type-only: pulls the ctx.sessions service merge (ISessions).
@@ -89,7 +90,7 @@ export class GameTabVisibility {
     pluginInventory: { list: () => Promise<RemoteResult<GamePluginInventorySnapshot>> } | undefined,
   ) {
     if (pluginInventory !== undefined) {
-      void pluginInventory.list().then(result => {
+      void readVisibilityInventory(ctx, pluginInventory).then(result => {
         if (!result.ok) return
         this.composition = result.value ?? null
         this.notify()

@@ -24,6 +24,7 @@
  * is invented.
  * @module @khorsheed/dsh-datasets/client/preset-visibility
  */
+import { readVisibilityInventory } from '@khorsheed/dsh-client-ui-panel-kit/src/visibility-inventory.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 // Type-only: pulls the ctx.sessions service merge (ISessions).
@@ -128,7 +129,7 @@ export class DatasetsPresetVisibility implements DatasetsChromeVisibility {
       list: () => Promise<{ ok: true; value: DatasetsPluginInventorySnapshot } | { ok: false }>
     } | undefined
     if (pluginInventory !== undefined) {
-      void pluginInventory.list().then(result => {
+      void readVisibilityInventory(ctx, pluginInventory).then(result => {
         if (!result.ok) return
         this.composition = result.value
         this.notify()

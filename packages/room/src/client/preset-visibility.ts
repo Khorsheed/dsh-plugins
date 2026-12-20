@@ -14,6 +14,7 @@
  * room (the E1 regression rule).
  * @module @khorsheed/dsh-room/client/preset-visibility
  */
+import { readVisibilityInventory } from '@khorsheed/dsh-client-ui-panel-kit/src/visibility-inventory.ts'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { RoomClientContext } from './room-store.ts'
 // Type-only: pulls the ctx.sessions service merge (ISessions).
@@ -79,7 +80,7 @@ export class RoomPresetVisibility implements RoomChromeVisibility {
       list: () => Promise<{ ok: true; value: RoomPluginInventorySnapshot } | { ok: false }>
     } | undefined
     if (pluginInventory !== undefined) {
-      void pluginInventory.list().then(result => {
+      void readVisibilityInventory(ctx, pluginInventory).then(result => {
         if (!result.ok) return
         this.composition = result.value
         this.notify()

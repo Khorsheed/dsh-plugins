@@ -21,6 +21,7 @@
  * same reasoning mission's copy of this states).
  * @module @khorsheed/dsh-eval/client/preset-visibility
  */
+import { readVisibilityInventory } from '@khorsheed/dsh-client-ui-panel-kit/src/visibility-inventory.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 // Type-only: pulls the ctx.sessions service merge (ISessions).
@@ -125,7 +126,7 @@ export class EvalPresetVisibility implements EvalChromeVisibility {
       list: () => Promise<{ ok: true; value: EvalPluginInventorySnapshot } | { ok: false }>
     } | undefined
     if (pluginInventory !== undefined) {
-      void pluginInventory.list().then((result) => {
+      void readVisibilityInventory(ctx, pluginInventory).then((result) => {
         if (!result.ok) return
         this.composition = result.value
         this.notify()

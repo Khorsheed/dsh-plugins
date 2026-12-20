@@ -1,3 +1,4 @@
+import { readVisibilityInventory } from '@khorsheed/dsh-client-ui-panel-kit/src/visibility-inventory.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
@@ -23,7 +24,7 @@ export class AssetTabVisibility {
   private readonly listeners = new Set<() => void>()
 
   constructor(private readonly ctx: Context, pluginInventory: { list: () => Promise<RemoteResult<AssetPluginInventorySnapshot>> } | undefined) {
-    if (pluginInventory !== undefined) void pluginInventory.list().then(result => {
+    if (pluginInventory !== undefined) void readVisibilityInventory(ctx, pluginInventory).then(result => {
       if (!result.ok) return
       this.composition = result.value ?? null
       this.notify()
