@@ -12,6 +12,8 @@ Library opts into two bounded canvases under the SVG input surface. Each new str
 
 Direct pen input appends only newly sampled geometry to the live layer and passes the accumulated path to the backing on release. Smoothed markers recompute their shape once per frame. The mobile layout, panel and queue observers skip mutations inside the editor while handling its removal and other mutations in the same batch. New pen contact cancels deferred draft work. A pause allows a bounded idle save with a timer fallback, followed by background sync. Hiding or leaving the page still flushes completed strokes immediately.
 
+The optional iOS pencilPreview bridge mirrors Pencil contact inside visible, editable pen surfaces in the UI process. The bridge carries clipped bounds, brush metadata and a paint acknowledgement. Only WebKit edits the answer. Temporary traces expire after ten seconds or 48 queued strokes and disappear on navigation or surface change. Preview width approximates pressure. The foreground diagnostic resets when visibility changes to exclude suspended animation callbacks.
+
 ## Alternatives considered
 
 Reducing the number of samples would change the learner's writing. The backing leaves geometry, undo history and export unchanged.
@@ -23,3 +25,5 @@ The cache uses up to four million backing pixels and 1.2 million live pixels per
 ## Testing
 
 The editor test covers appending to 302 strokes, undo and context loss. Tests also cover incremental geometry, mid-contact fallback, mixed observer batches and offline exit during a pending save. A macOS WKWebView smoke test added 40 strokes to 302 and checked live pixels before release, backing pixels after release and zero extra shell scans. Physical Pencil latency still requires device testing.
+
+Tests cover surface clipping, delayed acknowledgement, a single document edit, tool changes and a visibility gap.

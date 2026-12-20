@@ -1,5 +1,6 @@
 import SwiftUI
 import WebKit
+import UIKit.UIGestureRecognizerSubclass
 
 struct HarnessWebView: UIViewRepresentable {
     let host: HostAddress
@@ -13,13 +14,14 @@ struct HarnessWebView: UIViewRepresentable {
         // Append to WebKit's mobile identity. Older hosts ignore this capability.
         config.applicationNameForUserAgent = (config.applicationNameForUserAgent ?? "") + " DSHMobileCache/1"
         config.userContentController.addUserScript(WKUserScript(
-            source: "window.__DSH_MOBILE_SHELL__ = Object.freeze({ bridgeVersion: 1, capabilities: Object.freeze(['settings', 'scan', 'pencilDoubleTap', 'pairingSettings']) });",
+            source: "window.__DSH_MOBILE_SHELL__ = Object.freeze({ bridgeVersion: 1, capabilities: Object.freeze(['settings', 'scan', 'pencilDoubleTap', 'pencilPreview', 'pairingSettings']) });",
             injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController.add(context.coordinator, name: "dshMobile")
         let view = WKWebView(frame: .zero, configuration: config)
         let pencilInteraction = UIPencilInteraction()
         pencilInteraction.delegate = context.coordinator
         view.addInteraction(pencilInteraction)
+        view.addGestureRecognizer(context.coordinator.ink)
         context.coordinator.pencilInteraction = pencilInteraction
         view.navigationDelegate = context.coordinator
         view.uiDelegate = context.coordinator
@@ -51,6 +53,8 @@ struct HarnessWebView: UIViewRepresentable {
         }
         if let pencilInteraction = coordinator.pencilInteraction { view.removeInteraction(pencilInteraction) }
         coordinator.pencilInteraction = nil
+        coordinator.ink.clear()
+        view.removeGestureRecognizer(coordinator.ink)
         view.configuration.userContentController.removeScriptMessageHandler(forName: "dshMobile")
         view.configuration.userContentController.removeAllUserScripts()
         view.navigationDelegate = nil
@@ -62,6 +66,7 @@ struct HarnessWebView: UIViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, UIPencilInteractionDelegate {
         let host: HostAddress
         let state: BrowserState
+        fileprivate let ink = PencilPreview()
         var pencilInteraction: UIPencilInteraction?
         var navigationWatch: Task<Void, Never>?
         private var activeNavigation: WKNavigation?
@@ -187,6 +192,10 @@ struct HarnessWebView: UIViewRepresentable {
                   let url = message.frameInfo.request.url, host.contains(url),
                   let body = message.body as? [String: Any], body["bridgeVersion"] as? Int == 1,
                   let type = body["type"] as? String else { return }
+            if committed, !responseRejected, type == "inkSurface" || type == "inkPainted" {
+                ink.receive(type, body)
+                return
+            }
             if type == "ready", committed, !responseRejected {
                 pageBecameReady()
                 state.signIn = .none
@@ -246,6 +255,7 @@ struct HarnessWebView: UIViewRepresentable {
 
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
             guard state.webView === webView else { return }
+            ink.clear()
             if activeNavigation !== navigation { track(navigation, in: webView) }
             #if DEBUG
             print("DSH navigation started")
@@ -453,6 +463,7 @@ struct HarnessWebView: UIViewRepresentable {
         }
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
             guard state.webView === webView else { return }
+            ink.clear()
             showFailure(.interrupted)
         }
 
@@ -463,5 +474,127 @@ struct HarnessWebView: UIViewRepresentable {
                   let webView = state.webView, let url = webView.url, host.contains(url) else { return }
             webView.evaluateJavaScript("window.dispatchEvent(new CustomEvent('dsh-mobile-pencil-double-tap', { detail: { version: 1 } }))", completionHandler: nil)
         }
+    }
+}
+
+// Observe only. WebKit still owns all input, document edits and persistence.
+// A stalled WebContent process cannot delay the UI process's temporary ink.
+@MainActor
+private final class PencilPreview: UIGestureRecognizer {
+    private struct Paper {
+        let clip: CGRect
+        let color: CGColor
+        let width: CGFloat
+    }
+    private struct Trace {
+        let id: Int
+        let layer = CAShapeLayer()
+        let path = UIBezierPath()
+    }
+    private var papers: [Int: Paper] = [:]
+    private var pending: [Trace] = []
+    private var live: Trace?
+
+    init() {
+        super.init(target: nil, action: nil)
+        allowedTouchTypes = [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
+        cancelsTouchesInView = false
+        delaysTouchesBegan = false
+        delaysTouchesEnded = false
+    }
+
+    override func canPrevent(_ other: UIGestureRecognizer) -> Bool { false }
+    override func canBePrevented(by other: UIGestureRecognizer) -> Bool { false }
+
+    func clear() {
+        papers.removeAll()
+        live?.layer.removeFromSuperlayer()
+        live = nil
+        pending.forEach { $0.layer.removeFromSuperlayer() }
+        pending.removeAll()
+    }
+
+    func receive(_ type: String, _ body: [String: Any]) {
+        guard let id = body["id"] as? Int, let view else { return }
+        if type == "inkPainted" {
+            if let index = pending.firstIndex(where: { $0.id == id }) {
+                pending.remove(at: index).layer.removeFromSuperlayer()
+            }
+            return
+        }
+        papers[id] = nil
+        if live?.id == id { live?.layer.removeFromSuperlayer(); live = nil }
+        pending.removeAll { trace in
+            guard trace.id == id else { return false }
+            trace.layer.removeFromSuperlayer()
+            return true
+        }
+        guard papers.count < 32, let values = body["geometry"] as? [Double], values.count == 6,
+              values.allSatisfy({ $0.isFinite && $0 >= 0 && $0 < 100_000 }),
+              values[4] >= 1, values[5] > 0, let rgb = body["rgb"] as? Int,
+              (0...0xffffff).contains(rgb) else { return }
+        let scale = view.bounds.width / values[4]
+        let rect = CGRect(x: values[0] * scale, y: values[1] * scale,
+                          width: values[2] * scale, height: values[3] * scale).intersection(view.bounds)
+        guard !rect.isEmpty else { return }
+        let color = UIColor(red: CGFloat(rgb >> 16) / 255, green: CGFloat((rgb >> 8) & 255) / 255,
+                            blue: CGFloat(rgb & 255) / 255, alpha: 0.94)
+        papers[id] = Paper(clip: rect, color: color.cgColor, width: min(48, max(0.5, values[5] * scale)))
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard let view, let touch = touches.first, touch.type == .pencil,
+              let (id, paper) = papers.first(where: { $0.value.clip.contains(touch.preciseLocation(in: view)) })
+        else { state = .failed; return }
+        let trace = Trace(id: id)
+        trace.layer.frame = paper.clip
+        trace.layer.masksToBounds = true
+        trace.layer.fillColor = nil
+        trace.layer.strokeColor = paper.color
+        trace.layer.lineWidth = paper.width
+        trace.layer.lineCap = .round
+        trace.layer.lineJoin = .round
+        trace.layer.actions = ["path": NSNull()]
+        view.layer.addSublayer(trace.layer)
+        live = trace
+        append(touch, event)
+    }
+
+    private func append(_ touch: UITouch, _ event: UIEvent) {
+        guard let trace = live, let view else { return }
+        for sample in event.coalescedTouches(for: touch) ?? [touch] {
+            let p = sample.preciseLocation(in: view)
+            let local = CGPoint(x: p.x - trace.layer.frame.minX, y: p.y - trace.layer.frame.minY)
+            if trace.path.isEmpty { trace.path.move(to: CGPoint(x: local.x + 0.01, y: local.y)) }
+            trace.path.addLine(to: local)
+        }
+        trace.layer.path = trace.path.cgPath
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        if let touch = touches.first { append(touch, event) }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        defer { state = .failed }
+        guard let trace = live, let touch = touches.first else { return }
+        append(touch, event)
+        live = nil
+        if pending.count >= 48 { pending.removeFirst().layer.removeFromSuperlayer() }
+        pending.append(trace)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self, weak layer = trace.layer] in
+            layer?.removeFromSuperlayer()
+            self?.pending.removeAll { $0.layer === layer }
+        }
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        state = .failed
+    }
+
+    override func reset() {
+        live?.layer.removeFromSuperlayer()
+        live = nil
+        super.reset()
     }
 }

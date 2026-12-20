@@ -7,6 +7,7 @@ import { canDrawWithPointer, pressureForPointer } from '../input.ts'
 import { DARK_PAPER_COLOR, HANDWRITING_PREFERENCES_EVENT, loadHandwritingPreferences, saveHandwritingPreferences, type HandwritingEditorTool, type HandwritingPreferences, type HandwritingToolSettings } from '../preferences.ts'
 import { activatePencilEditor, deactivatePencilEditor, isActivePencilEditor, nextToolAfterPencilDoubleTap, PENCIL_DOUBLE_TAP_EVENT } from '../pencil.ts'
 import { LiveInk } from './liveInk.ts'
+import { pencilPreview } from './pencilPreview.ts'
 import { InkTiming } from './inkTiming.ts'
 import css from './HandwritingEditor.module.css'
 
@@ -206,6 +207,12 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
   const preview = useRef<LiveInk>(undefined)
   const timing = useRef<InkTiming>(undefined)
   const [diagnostics, setDiagnostics] = useState<string>()
+  useEffect(() => {
+    if (!diagnostics) return
+    const reset = () => setDiagnostics(undefined)
+    window.document.addEventListener('visibilitychange', reset)
+    return () => window.document.removeEventListener('visibilitychange', reset)
+  }, [diagnostics])
   const immediateInk = useRef<SVGGElement>(null)
   const livePath = useRef<SVGPathElement>(undefined)
   const finishedPaths = useRef<SVGPathElement[]>([])
@@ -237,6 +244,13 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
   const liveScale = Math.min(2, 8192 / document.height, Math.sqrt(1_200_000 / (document.width * document.height)))
   const active = settings[activeKind]
   const activeColor = defaultInkForPaper(document.paperColor, active.colors[active.slot]!)
+  const nativeInk = useRef<ReturnType<typeof pencilPreview>>(undefined)
+  useLayoutEffect(() => {
+    if (!props.cacheInk || props.readOnly || tool !== 'pen' || popover || !svgRef.current) return
+    const scale = active.penStyle === 'pencil' ? 0.75 : active.penStyle === 'ballpoint' ? 0.85 : 1
+    nativeInk.current = pencilPreview(svgRef.current, activeColor, active.size * scale, document.width)
+    return () => { nativeInk.current?.dispose(); nativeInk.current = undefined }
+  }, [props.cacheInk, props.readOnly, tool, popover, activeColor, active.size, active.penStyle, document.width, zoom])
   const eraserSizeNames = [labels.small, labels.medium, labels.large]
   const showEraserSizes = tool === 'eraser' && eraserMode !== 'stroke'
 
@@ -744,6 +758,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
       finishedPaths.current.push(path)
     }
     emit({ ...documentRef.current, strokes: [...documentRef.current.strokes, stroke] })
+    if (activeTool === 'pen' && event.pointerType === 'pen' && event.type === 'pointerup') nativeInk.current?.painted()
   }
 
   const undo = (): void => {

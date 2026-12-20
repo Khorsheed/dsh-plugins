@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
+import { InkTiming } from '../src/client/inkTiming.ts'
 import { HandwritingEditor } from '../src/client/HandwritingEditor.tsx'
 import { createHandwritingDocument, type HandwritingDocument as Document } from '../src/model.ts'
 import * as handwritingRender from '../src/render.ts'
@@ -30,6 +31,52 @@ function Harness({ initial = createHandwritingDocument() }: { initial?: Document
 }
 
 describe('HandwritingEditor', () => {
+  it('previews only visible pen surfaces, acknowledges after painting and keeps edits in the editor', () => {
+    const postMessage = vi.fn(), change = vi.fn()
+    vi.stubGlobal('__DSH_MOBILE_SHELL__', { bridgeVersion: 1, capabilities: ['pencilPreview'] })
+    vi.stubGlobal('webkit', { messageHandlers: { dshMobile: { postMessage } } })
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback))
+    vi.stubGlobal('cancelAnimationFrame', vi.fn())
+    const tick = () => act(() => { for (const f of frames.splice(0)) f(performance.now()) })
+    const view = render(<HandwritingEditor cacheInk document={createHandwritingDocument()} onChange={change} />)
+    const svg = screen.getByRole('img', { name: '手写区域' })
+    Object.defineProperty(svg, 'setPointerCapture', { value: () => undefined })
+    vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue(new DOMRect(5, -10, 480, 300))
+    window.dispatchEvent(new Event('scroll'))
+    tick()
+    const surface = postMessage.mock.calls.at(-1)?.[0]
+    expect(surface?.type).toBe('inkSurface')
+    expect(surface.geometry.slice(0, 4)).toEqual([5, 0, 480, 290])
+    fireEvent.pointerDown(svg, { pointerType: 'pen', pointerId: 1, button: 0, clientX: 35, clientY: 30 })
+    fireEvent.pointerUp(svg, { pointerType: 'pen', pointerId: 1, clientX: 45, clientY: 35 })
+    tick()
+    expect(postMessage).toHaveBeenCalledTimes(1)
+    tick()
+    expect(postMessage.mock.calls.at(-1)?.[0]).toEqual({ bridgeVersion: 1, type: 'inkPainted', id: surface.id, rgb: surface.rgb })
+    expect(change).toHaveBeenCalledTimes(1)
+    expect(change.mock.calls[0]![0].strokes).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: '橡皮' }))
+    expect(postMessage.mock.calls.at(-1)?.[0]).toEqual({ bridgeVersion: 1, type: 'inkSurface', id: surface.id, rgb: surface.rgb })
+    view.unmount()
+  })
+
+  it('does not count a suspended page or stale contacts as foreground drawing latency', () => {
+    vi.useFakeTimers()
+    const timing = new InkTiming()
+    timing.begin()
+    try {
+      vi.advanceTimersByTime(100)
+      timing.sample(1)
+      expect(timing.summary()).toContain('最大输入延迟 99 ms')
+      document.dispatchEvent(new Event('visibilitychange'))
+      vi.advanceTimersByTime(108_000)
+      document.dispatchEvent(new Event('visibilitychange'))
+      timing.sample(1)
+      expect(timing.summary()).toContain('最大输入延迟 0 ms · 最长等帧 0 ms')
+    } finally { timing.dispose() }
+  })
+
   it('opens the active tool on a second click and still supports long press', () => {
     render(<Harness />)
     const eraser = screen.getByRole('button', { name: '橡皮' })
