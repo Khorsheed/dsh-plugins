@@ -64,8 +64,8 @@ function registries(ctx: Context) {
 }
 
 describe('the core row', () => {
-  it('declares cancellation for the extra getSitting argument used to confirm a save', () => {
-    const method = libraryRemote.descriptors.find(method => method.namespace === 'library' && method.method === 'getSitting')
+  it.each(['getSitting', 'getHandwritingReceipt'])('declares cancellation for %s', name => {
+    const method = libraryRemote.descriptors.find(method => method.namespace === 'library' && method.method === name)
     expect(method?.parameters.map(parameter => parameter.name)).toEqual(['request'])
     expect(method?.cancellation).toEqual({ parameter: 'signal' })
   })

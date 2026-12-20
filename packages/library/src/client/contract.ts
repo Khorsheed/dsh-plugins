@@ -19,6 +19,7 @@ import type {} from '@khorsheed/dsh-library/remote'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {
   LibraryAnswer,
+  LibraryHandwritingReceipt,
   LibraryAssessResult,
   LibraryAssessment,
   LibraryAssessmentSync,
@@ -88,6 +89,7 @@ export interface LibraryPaneInjected {
   getAssessment: (projectId: string, assessmentId: string) => Answer<{ assessment: LibraryAssessment }>
   getSitting: (projectId: string, assessmentId: string, signal?: AbortSignal) => Answer<{ sitting?: LibrarySitting }>
   followAssessment: (projectId: string, assessmentId: string, signal: AbortSignal) => AsyncIterable<LibraryAssessmentSync>
+  getHandwritingReceipt?: (projectId: string, assessmentId: string, questionId: string, signal: AbortSignal) => Answer<{ receipt?: LibraryHandwritingReceipt }>
   saveSittingAnswer: (projectId: string, assessmentId: string, questionId: string, content: LibraryAnswer['content'], signal: AbortSignal) => Answer<{ revision: number; submittedAt: string }>
   finishSitting: (projectId: string, assessmentId: string, verdicts: readonly LibraryVerdict[]) => Answer<LibraryAssessResult>
   savePhoto: (data: string, mediaType: string, signal?: AbortSignal) => Answer<{ attachment: LibraryAttachmentRef }>
