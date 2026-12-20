@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-09-13-ios-blank-navigation-recovery.md
-.agents/notes/implemented/bug-fix/2026-09-13-ios-blank-navigation-recovery.md: 2085b38c7717f94edb60a272e8c4d54ff7cbb969
-.agents/notes/implemented/bug-fix/2026-09-13-ios-blank-navigation-recovery.zh.md: 494fd48a8b880a878a3434a41e1370245454a826
+.agents/notes/implemented/bug-fix/2026-09-13-ios-blank-navigation-recovery.md: bb6dde9ee54232f8c418a01213e36fc3ebdd8f21
+.agents/notes/implemented/bug-fix/2026-09-13-ios-blank-navigation-recovery.zh.md: 5a382964e92fb97ae2cd9d2a7a2d906d4375d5fc

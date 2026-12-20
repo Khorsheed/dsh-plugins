@@ -25,3 +25,11 @@ This requires a native app update, not a Host source change. A genuinely expired
 An iPad could scan and confirm a working public login URL, then time out at a blank page. The 30-second watchdog previously stopped WebKit even after a document had committed, cutting off the same slow resources that could eventually signal readiness. A repeated confirmation of an identical QR code also reused the same SwiftUI view identity, so it could skip the login request entirely.
 
 Allow a single retry of the confirmed login GET when the initial navigation has yet to commit and either reaches the deadline or reports a transient network failure. Once a page commits, or once the retry is used, the deadline shows the recovery actions and lets WebKit finish. A finish or trusted readiness signal clears the banner. Keep the authentication error on HTTP 401. Use a fresh view identity for each explicit connection confirmation, and use WebKit's current history item to distinguish manual refresh from recovery of a blank page.
+
+## Host restart recovery
+
+A process change can trigger a reload inside a previously connected client. A main document receiving 503 then leaves the native error page outside the web connection loop. Manual recovery could refresh stale history.
+
+Use foreground retries after 2, 4, 8, 15 and then every 30 seconds. Request only the confirmed clean root using the default website data store. Pause in the background and during sheets. Cancel on host changes, readiness, authentication rejection or certificate errors. Allow 30 more seconds for a late ready signal on committed timeouts. Manual recovery replaces the view without clearing website data or replaying writes or invitations. Healthy documents retain official connection recovery.
+
+Policy tests cover backoff, rejection and late readiness. An iPad simulator page reloaded through two consecutive 503 responses and recovered to 200 with its test cookie intact. A separate 403 stopped recovery. Simulator checks cannot establish the availability of the public route.

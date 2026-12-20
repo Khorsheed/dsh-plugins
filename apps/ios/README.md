@@ -39,7 +39,7 @@ For cellular access, provision HTTPS/WSS forwarding separately and retain upstre
 
 On iOS 17.5 and later, an Apple Pencil (2nd generation or Pro) double-tap on the pencil body is forwarded through `UIPencilInteraction` only when the current page is same-origin and the system action is Switch Eraser or Switch to Previous Tool. The active handwriting editor toggles between eraser and the previous non-eraser tool. Other system actions, older systems, older App versions and desktop browsers keep the toolbar controls. Native simulator build and Web event tests are verified; physical Pencil delivery and gesture recognition remain device-acceptance items.
 
-One-time invitations never retry automatically. Reload requests the clean root to check the session. Ordinary URLs and token links retain one automatic retry after an initial timeout or transient network error before commit.
+During a Host restart or transient outage, the foreground connection screen retries after 2, 4, 8, 15 and then every 30 seconds. A slow committed document gets 30 extra seconds to finish. Reconnect opens a fresh view of the Host root with the existing website data. Authentication rejection and certificate errors stop recovery. Invitations are never replayed. A token link retains one initial retry on transient failure before commit.
 
 ## QR login and native settings
 

@@ -67,14 +67,20 @@ struct HarnessWebView: UIViewRepresentable {
         private var canRetryConnection = false
         private var responseRejected = false
         private var requestOnArrival = false
+        private var recovery = HostRecovery()
+        private var reachedRoot = false
+        private var recovering = false
         init(host: HostAddress, state: BrowserState) { self.host = host; self.state = state }
 
         func reload(_ webView: WKWebView) {
             guard state.webView === webView else { return }
             requestOnArrival = false
-            state.failure = nil
-            if host.isInvitation {
-                track(webView.load(URLRequest(url: host.origin)), in: webView)
+            if state.failure != nil || host.isInvitation {
+                reachedRoot = true
+                recovering = state.failure != nil
+                state.retry = nil
+                state.loading = true
+                track(webView.load(URLRequest(url: host.origin, cachePolicy: .reloadIgnoringLocalCacheData)), in: webView)
             } else if let current = webView.backForwardList.currentItem, host.contains(current.url) {
                 track(webView.reload(), in: webView)
             } else {
@@ -83,11 +89,13 @@ struct HarnessWebView: UIViewRepresentable {
         }
 
         func loadConnection(_ webView: WKWebView, canRetry: Bool = true) {
-            track(webView.load(URLRequest(url: host.loginURL)), in: webView, canRetry: canRetry && !host.isInvitation)
+            let request = URLRequest(url: host.loginURL, cachePolicy: .reloadIgnoringLocalCacheData)
+            track(webView.load(request), in: webView, canRetry: canRetry && !host.isInvitation && host.loginURL != host.origin)
         }
 
         private func track(_ navigation: WKNavigation?, in webView: WKWebView, canRetry: Bool = false) {
-            guard let navigation else { return }
+            state.retry = nil
+            guard let navigation else { showFailure(.unavailable); return }
             activeNavigation = navigation
             committed = false
             responseRejected = false
@@ -103,11 +111,20 @@ struct HarnessWebView: UIViewRepresentable {
                 #endif
                 if self.retryConnection(webView) { return }
                 // Keep WebKit running so a slow document or resource can still finish.
-                self.state.loading = false
-                self.state.chromeVisible = false
-                self.requestOnArrival = false
-                self.state.failure = .timeout
+                self.showFailure(.timeout)
             }
+        }
+
+        private func showFailure(_ problem: ConnectionProblem) {
+            navigationWatch?.cancel()
+            requestOnArrival = false
+            state.loading = false
+            state.chromeVisible = false
+            state.mobileAvailable = false
+            state.failure = problem
+            let delay = recovery.nextDelay(for: problem, cleanRoot: reachedRoot || host.loginURL == host.origin,
+                                           committed: committed)
+            state.retry = delay.map { BrowserState.PendingRetry(seconds: $0) }
         }
 
         private func retryConnection(_ webView: WKWebView) -> Bool {
@@ -125,6 +142,9 @@ struct HarnessWebView: UIViewRepresentable {
             guard !responseRejected else { return }
             navigationWatch?.cancel()
             navigationWatch = nil
+            recovery = HostRecovery()
+            recovering = false
+            state.retry = nil
             state.loading = false
             state.failure = nil
         }
@@ -197,7 +217,7 @@ struct HarnessWebView: UIViewRepresentable {
             #if DEBUG
             print("DSH navigation started")
             #endif
-            state.failure = nil
+            if !recovering { state.failure = nil }
             state.loading = true
             requestOnArrival = state.pairOnArrival || (requestOnArrival && !committed && webView.url == host.origin)
             state.resetPairing()
@@ -209,6 +229,7 @@ struct HarnessWebView: UIViewRepresentable {
         func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
             guard state.webView === webView, activeNavigation === navigation else { return }
             committed = true
+            if webView.url == host.origin { reachedRoot = true }
         }
 
         func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
@@ -222,11 +243,7 @@ struct HarnessWebView: UIViewRepresentable {
                 case .content: state.signIn = .none
                 case .failed(let problem):
                     responseRejected = true
-                    navigationWatch?.cancel()
-                    state.loading = false
-                    state.chromeVisible = false
-                    state.mobileAvailable = false
-                    state.failure = problem
+                    showFailure(problem)
                     decisionHandler(.cancel)
                     return
                 }
@@ -392,20 +409,11 @@ struct HarnessWebView: UIViewRepresentable {
                [NSURLErrorTimedOut, NSURLErrorCannotFindHost, NSURLErrorCannotConnectToHost,
                 NSURLErrorNetworkConnectionLost, NSURLErrorDNSLookupFailed].contains(failure.code),
                retryConnection(webView) { return }
-            navigationWatch?.cancel()
-            state.loading = false
-            state.chromeVisible = false
-            // Network errors may embed an authenticated URL; display no raw error text.
-            requestOnArrival = false
-            state.failure = .network(failure)
+            showFailure(.network(failure))
         }
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
             guard state.webView === webView else { return }
-            navigationWatch?.cancel()
-            state.loading = false
-            state.chromeVisible = false
-            state.mobileAvailable = false
-            state.failure = .interrupted
+            showFailure(.interrupted)
         }
 
         @available(iOS 17.5, *)

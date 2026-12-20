@@ -52,4 +52,17 @@ for (code, cause) in [(NSURLErrorNotConnectedToInternet, ConnectionProblem.offli
     expect(ConnectionProblem.network(error) == cause, "Choose relevant recovery")
     expect(!cause.guidance.contains(secret), "Do not display the failing URL")
 }
+var recovery = HostRecovery()
+for problem in [ConnectionProblem.login, .certificate, .service(403), .service(404), .service(501)] {
+    expect(recovery.nextDelay(for: problem, cleanRoot: true, committed: false) == nil, "Permanent errors stop recovery")
+}
+expect(recovery.nextDelay(for: .timeout, cleanRoot: false, committed: false) == nil, "Never replay an invitation")
+for delay in [2, 4, 8, 15, 30, 30] {
+    expect(recovery.nextDelay(for: .service(503), cleanRoot: true, committed: false) == delay, "Capped recovery after restart")
+}
+recovery = HostRecovery()
+expect(recovery.nextDelay(for: .timeout, cleanRoot: true, committed: true) == 30, "Allow late readiness")
+for problem in [ConnectionProblem.unavailable, .offline, .address, .interrupted, .service(502), .service(504)] {
+    expect(recovery.nextDelay(for: problem, cleanRoot: true, committed: false) != nil, "Recover transient failures")
+}
 print("HostAddress: \(checks) checks passed")

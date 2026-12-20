@@ -10,6 +10,11 @@ enum MobileSheet: String, Identifiable {
 final class BrowserState: ObservableObject {
     @Published var host: HostAddress?
     private(set) var connectionID = UUID()
+    struct PendingRetry {
+        let id = UUID()
+        let seconds: Int
+    }
+    @Published var retry: PendingRetry?
     @Published var failure: ConnectionProblem?
     enum SignIn { case none, fallback, inline }
     @Published var signIn = SignIn.none
@@ -46,6 +51,9 @@ final class BrowserState: ObservableObject {
         if pair && address.loginURL != address.origin { throw HostAddress.Failure.invalid }
         resetPairing()
         pairOnArrival = pair
+        retry = nil
+        webView = nil
+        reloadPage = nil
         connectionID = UUID()
         host = address
         failure = nil
@@ -86,6 +94,7 @@ final class BrowserState: ObservableObject {
 
     func disconnect() {
         resetPairing()
+        retry = nil
         webView?.stopLoading()
         webView = nil
         reloadPage = nil
@@ -99,7 +108,15 @@ final class BrowserState: ObservableObject {
         UserDefaults.standard.removeObject(forKey: "hostOrigin")
     }
 
-    func reload() { reloadPage?() }
+    func reload() {
+        if failure != nil, let host {
+            // A failed WebView may hold a stale history item or no process.
+            // Replace only this view, keeping the default website data store.
+            try? connect(host.origin.absoluteString)
+        } else {
+            reloadPage?()
+        }
+    }
 
     func clearLogin() async {
         // The App owns this website data store. This clears local cookies, not
@@ -154,8 +171,19 @@ struct ContentView: View {
             if page == .scan { ScanConnectionView(browser: browser) }
             else { ConnectionView(browser: browser).presentationDetents([.large]) }
         }
+        .task(id: phase == .active && browser.sheet == nil ? browser.retry?.id : nil) {
+            guard phase == .active, browser.sheet == nil, let retry = browser.retry else { return }
+            do { try await Task.sleep(for: .seconds(retry.seconds)) } catch { return }
+            guard !Task.isCancelled, browser.retry?.id == retry.id, browser.failure != nil,
+                  browser.sheet == nil, UIApplication.shared.applicationState == .active else { return }
+            browser.reloadPage?()
+        }
         .onChange(of: phase) { _, newValue in
             if newValue == .active {
+                if browser.failure != nil {
+                    if browser.retry != nil && browser.sheet == nil { browser.reloadPage?() }
+                    return
+                }
                 // Reconnect belongs to the official Client; this event
                 // never replays a send/edit/withdraw command.
                 browser.webView?.evaluateJavaScript("window.dispatchEvent(new Event('dsh-mobile-foreground'))", completionHandler: nil)
@@ -207,7 +235,7 @@ private struct ScanLoginButton: View {
 }
 
 private struct ConnectionPage: View {
-    let browser: BrowserState
+    @ObservedObject var browser: BrowserState
     let problem: ConnectionProblem?
     @State private var pairingAddress = ""
     @State private var validation: String?
@@ -229,6 +257,11 @@ private struct ConnectionPage: View {
                         .font(.title3.weight(.medium)).accessibilityAddTraits(.isHeader)
                     Text(problem?.guidance ?? "输入电脑的 HTTPS 地址申请配对，再在已登录设备的「设置 → 远程连接」核对配对码并批准。")
                         .lineSpacing(4).foregroundStyle(HostStyle.ink.opacity(0.72))
+                    if let retry = browser.retry {
+                        Text("将在 \(retry.seconds) 秒后自动重连").font(.footnote).foregroundStyle(HostStyle.ink.opacity(0.72))
+                    } else if problem != nil && browser.loading {
+                        Text("正在重新连接…").font(.footnote).foregroundStyle(HostStyle.ink.opacity(0.72))
+                    }
                     VStack(spacing: 12) {
                         if problem == nil {
                             TextField("https://", text: $pairingAddress)

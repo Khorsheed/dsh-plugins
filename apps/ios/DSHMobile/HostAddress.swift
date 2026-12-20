@@ -109,3 +109,23 @@ extension HostAddress {
         return .content
     }
 }
+
+/// Retry a clean root GET only. Leave authentication, certificates and
+/// one-time invitations to explicit user action.
+struct HostRecovery {
+    private var attempt = 0
+    mutating func nextDelay(for problem: ConnectionProblem, cleanRoot: Bool, committed: Bool) -> Int? {
+        guard cleanRoot else { return nil }
+        switch problem {
+        case .offline, .address, .timeout, .unavailable, .interrupted,
+             .service(408), .service(500), .service(502), .service(503), .service(504):
+            break
+        default: return nil
+        }
+        let delays = [2, 4, 8, 15, 30]
+        let delay = delays[attempt]
+        attempt = min(attempt + 1, delays.count - 1)
+        // A committed document may still send ready after the 30s watchdog.
+        return committed && problem == .timeout ? 30 : delay
+    }
+}
