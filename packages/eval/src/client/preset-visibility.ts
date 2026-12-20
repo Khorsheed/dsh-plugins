@@ -264,7 +264,7 @@ export class RegistrationToggle {
 // Keep this probe inline in non-panel-kit packages (docs/plugin-visibility.md).
 // Each consumer bundles this file independently. Share only the pending read,
 // scoped to the Cordis application and the current connection generation.
-const key = Symbol.for('@khorsheed/dsh/visibility-inventory/v1')
+const key = Symbol.for('dsh.community.visibility-inventory.v1')
 type Pending = { generation: unknown; read: Promise<unknown> }
 const realm = globalThis as typeof globalThis & { [key]?: WeakMap<object, Pending> }
 
