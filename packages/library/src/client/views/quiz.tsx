@@ -21,6 +21,7 @@ import { LEITNER_INTERVAL_DAYS, type LibraryAssessResult, type LibraryAssessment
 import { choiceIndex, judgeFill } from '../judge.ts'
 import { profileOf, type LibraryProfile } from '../../profiles.ts'
 import { hasHandwritingContent, openQuizDraft, type QuizDraftAnswer, type QuizDraftStore } from '../quiz-drafts.ts'
+import { documentDigest, followHandwritingSave, pendingHandwriting, type Confirmation, type PendingHandwritingSave } from '../handwriting-recovery.ts'
 import { useSittingSync } from '../sitting-sync.ts'
 import { HandwritingPreview, handwritingImage, handwritingPaperImage } from '../handwriting.tsx'
 import { IconMicrophone, useVoiceSnapshot, VoiceInput, VoiceInputBar, type VoiceErrorKind } from '@khorsheed/dsh-client-ui-voice-input/src/index.ts'
@@ -47,13 +48,6 @@ interface SittingDraft {
   readonly handwritings: Readonly<Record<string, HandwritingDocument>>
   readonly handedOver: boolean
   readonly at: string
-}
-
-interface PendingHandwritingSave {
-  readonly draft: HandwritingDocument
-  readonly encoded: string
-  readonly received: Promise<void>
-  readonly acknowledge: () => void
 }
 
 function matchesHandwritingSave(save: PendingHandwritingSave, draft: HandwritingDocument | undefined, entry: Answered): boolean {
@@ -256,7 +250,17 @@ function QuizPaper({ p, projectId, resourceId, quizId, redoFrom, storage, loaded
   const quiz = assessment !== undefined && (assessment.type === 'quiz' || assessment.type === 'retake') && assessment.questions !== undefined
     ? { ...assessment, questions: assessment.questions }
     : undefined
-  const liveSync = useSittingSync(p, projectId, quizId, inkSyncDelay)
+  const onBaseline = useCallback(() => {
+    for (const save of handwritingSaves.current.values()) save.wake?.()
+  }, [])
+  useEffect(() => {
+    const saves = handwritingSaves.current
+    return () => {
+      for (const save of saves.values()) save.controller.abort()
+      saves.clear()
+    }
+  }, [projectId, quizId])
+  const liveSync = useSittingSync(p, projectId, quizId, inkSyncDelay, onBaseline)
   const sitting = liveSync === undefined ? loaded.data?.sitting : liveSync.sitting
   const loadedAttempt = loaded.data?.attempts.find(attempt => attempt.assessmentId === quizId)
   const liveAttempt = liveSync?.attempts.find(attempt => attempt.assessmentId === quizId)
@@ -272,6 +276,8 @@ function QuizPaper({ p, projectId, resourceId, quizId, redoFrom, storage, loaded
     const changed: string[] = []
     for (const [id, answer] of submittedAnswers) {
       const previous = current.answers[id]
+      // A full-paper refresh can arrive after the small receipt for a later revision.
+      if (previous?.revision !== undefined && previous.revision > answer.revision) continue
       if (answer.content.kind === 'handwriting' && previous?.handwriting !== undefined && previous.void !== true
         && previous.revision === answer.revision && previous.review?.at === answer.review?.at) continue
       const entry = answeredFromSitting(answer, questions.get(id), profile)
@@ -390,8 +396,13 @@ function QuizPaper({ p, projectId, resourceId, quizId, redoFrom, storage, loaded
     updateDraft({ answers: { ...latestDraft.current.answers, [id]: entry } }, [id])
   }
 
-  const recordDraft = (id: string, text: string): void => {
+  const forgetSave = (id: string): void => {
+    handwritingSaves.current.get(id)?.controller.abort()
     handwritingSaves.current.delete(id)
+  }
+
+  const recordDraft = (id: string, text: string): void => {
+    forgetSave(id)
     updateDraft({ drafts: { ...latestDraft.current.drafts, [id]: text } }, [id])
   }
 
@@ -400,7 +411,7 @@ function QuizPaper({ p, projectId, resourceId, quizId, redoFrom, storage, loaded
     const hasContent = hasHandwritingContent(document)
     if (current.answers[id] === undefined && hasContent) editing.current.add(id)
     const pending = handwritingSaves.current.get(id)
-    if (pending !== undefined && pending.draft !== document) handwritingSaves.current.delete(id)
+    if (pending !== undefined && pending.draft !== document) forgetSave(id)
     // The editor paints each stroke. The paper only needs to refresh when the
     // question starts or stops counting as an unsubmitted, nonempty answer.
     const refresh = hasHandwritingContent(current.handwritings[id]) !== hasContent
@@ -408,6 +419,7 @@ function QuizPaper({ p, projectId, resourceId, quizId, redoFrom, storage, loaded
   }
 
   const submitText = async (question: LibraryQuizQuestion, entry: Answered): Promise<void> => {
+    forgetSave(question.id)
     const controller = new AbortController()
     const timeout = new Error(t('quiz.submitTimeout'))
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -429,21 +441,48 @@ function QuizPaper({ p, projectId, resourceId, quizId, redoFrom, storage, loaded
     }
   }
 
-  const confirmHandwritingSave = async (id: string, save: PendingHandwritingSave): Promise<boolean> => {
+  const readConfirmation = async (id: string, save: PendingHandwritingSave): Promise<Confirmation> => {
     try {
-      const { sitting } = await outcome(p.getSitting(projectId, quizId, AbortSignal.timeout(4_000)))
-      const answer = sitting?.answers[id]
-      if (answer?.content.kind !== 'handwriting' || handwritingSaves.current.get(id) !== save) return false
-      const entry = answeredFromSitting(answer)
-      if (!matchesHandwritingSave(save, latestDraft.current.handwritings[id], entry)) return false
+      const deadline = AbortSignal.timeout(4_000)
+      const signal = typeof AbortSignal.any === 'function' ? AbortSignal.any([save.controller.signal, deadline]) : deadline
+      let entry: Answered
+      if (p.getHandwritingReceipt !== undefined && globalThis.crypto?.subtle !== undefined) {
+        save.digest ??= documentDigest(save.encoded)
+        const [{ receipt }, digest] = await Promise.all([
+          outcome(p.getHandwritingReceipt(projectId, quizId, id, signal)), save.digest,
+        ])
+        if (receipt?.documentSha256 !== digest) return 'different'
+        entry = {
+          given: '', handwriting: save.draft, revision: receipt.revision,
+          ...(receipt.review === undefined ? {} : { review: receipt.review, pass: receipt.review.verdict.pass }),
+        }
+      } else {
+        // Web Crypto may be unavailable on a local HTTP origin.
+        const { sitting } = await outcome(p.getSitting(projectId, quizId, signal))
+        const answer = sitting?.answers[id]
+        if (answer?.content.kind !== 'handwriting') return 'different'
+        entry = answeredFromSitting(answer)
+        if (!matchesHandwritingSave(save, save.draft, entry)) return 'different'
+      }
+      if (signal.aborted || save.controller.signal.aborted || !draftOpen.current || activeStrokes.current.has(id)
+        || handwritingSaves.current.get(id) !== save || latestDraft.current.handwritings[id] !== save.draft) return 'unknown'
       handwritingSaves.current.delete(id)
       editing.current.delete(id)
       record(id, entry)
       save.acknowledge()
-      return true
+      setNotice(t('quiz.answerSaved'))
+      return 'saved'
     } catch {
-      return false
+      return 'unknown'
     }
+  }
+
+  const confirmHandwritingSave = (id: string, save: PendingHandwritingSave): Promise<Confirmation> => {
+    save.checking ??= Promise.race([
+      save.received.then(() => 'saved' as const),
+      readConfirmation(id, save),
+    ]).finally(() => { delete save.checking })
+    return save.checking
   }
 
   const submitHandwriting = async (question: LibraryQuizQuestion): Promise<void> => {
@@ -451,7 +490,12 @@ function QuizPaper({ p, projectId, resourceId, quizId, redoFrom, storage, loaded
     const document = latestDraft.current.handwritings[id] ?? EMPTY_HANDWRITING
     flushDraft()
     const previous = handwritingSaves.current.get(id)
-    if (previous?.draft === document && await Promise.race([previous.received.then(() => true), confirmHandwritingSave(id, previous)])) return
+    if (previous?.draft === document) {
+      const result = await confirmHandwritingSave(id, previous)
+      if (result === 'saved' || handwritingSaves.current.get(id) !== previous) return
+      if (result === 'unknown') throw new Error(t('quiz.confirmHandwriting'))
+      forgetSave(id)
+    }
     const controller = new AbortController()
     const timeout = new Error(t('quiz.submitTimeout'))
     let save: PendingHandwritingSave | undefined
@@ -463,21 +507,24 @@ function QuizPaper({ p, projectId, resourceId, quizId, redoFrom, storage, loaded
       const image = await Promise.race([handwritingImage(document), deadline])
       const stored = await Promise.race([outcome(p.savePhoto(image.data, 'image/png', controller.signal)), deadline])
       const content = { kind: 'handwriting' as const, document: image.document, attachment: stored.attachment }
-      let acknowledge!: () => void
-      const received = new Promise<void>(resolve => { acknowledge = resolve })
-      save = { draft: document, encoded: JSON.stringify(content.document), received, acknowledge }
+      if (!draftOpen.current || latestDraft.current.handwritings[id] !== document) return
+      save = pendingHandwriting(document, JSON.stringify(content.document))
       handwritingSaves.current.set(id, save)
-      const saved = await Promise.race([outcome(p.saveSittingAnswer(projectId, quizId, id, content, controller.signal)), received, deadline])
+      const saved = await Promise.race([outcome(p.saveSittingAnswer(projectId, quizId, id, content, controller.signal)), save.received, deadline])
       if (saved !== undefined && handwritingSaves.current.get(id) === save) {
         handwritingSaves.current.delete(id)
         editing.current.delete(id)
         record(id, answeredFromSitting({ ...saved, content }))
+        save.acknowledge()
       }
       setNotice(t('quiz.answerSaved'))
     } catch (error) {
-      if (save !== undefined && await Promise.race([save.received.then(() => true), confirmHandwritingSave(id, save)])) {
-        setNotice(t('quiz.answerSaved'))
-        return
+      if (save !== undefined) {
+        const pending = save
+        if (await confirmHandwritingSave(id, pending) === 'saved') return
+        if (handwritingSaves.current.get(id) !== pending) return
+        followHandwritingSave(pending, () => confirmHandwritingSave(id, pending), inkSyncDelay)
+        if (error === timeout || controller.signal.aborted) throw new Error(t('quiz.confirmHandwriting'))
       }
       throw error
     } finally {
@@ -895,7 +942,16 @@ function QuestionCard({ p, profile, question, number, answered, draft, getHandwr
       )}
       {question.kind !== 'choice' && mode === 'handwriting' && answered === undefined && (
         <>
-          <HandwritingEditor document={editingDocument} readOnly={submitting} onChange={onHandwritingDraft} onStrokeActivityChange={active => { onStrokeActivity(question.id, active) }} />
+          <HandwritingEditor
+            cacheInk
+            document={editingDocument}
+            readOnly={submitting}
+            onChange={value => {
+              if (submitError !== undefined) setSubmitError(undefined)
+              onHandwritingDraft(value)
+            }}
+            onStrokeActivityChange={active => { onStrokeActivity(question.id, active) }}
+          />
           {hasHandwritingContent(handwritingDraft) && <div className={css.muted} role="status">{t(draftSaveFailed ? 'quiz.localDraftFailed' : 'quiz.localDraft')}</div>}
         </>
       )}

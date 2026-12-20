@@ -614,6 +614,13 @@ export interface LibraryAnswerReview {
   readonly at: string
 }
 
+export interface LibraryHandwritingReceipt {
+  readonly documentSha256: string
+  readonly revision: number
+  readonly submittedAt: string
+  readonly review?: LibraryAnswerReview
+}
+
 export type LibrarySittingAnswer = LibraryAnswer & { readonly review?: LibraryAnswerReview }
 
 /** The durable, not-yet-settled answers of one assessment. */

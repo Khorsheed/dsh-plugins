@@ -1,3 +1,4 @@
+import { documentDigest } from '../src/client/handwriting-recovery.ts'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -69,6 +70,21 @@ afterEach(() => {
 })
 
 describe('persistent quiz sittings', () => {
+  it('checks only the requested document and returns its current review without ink or attachments', async () => {
+    const query = { projectId, assessmentId: quizId, questionId: 'q1' }
+    expect(unwrap(await service.getHandwritingReceipt(query)).receipt).toBeUndefined()
+    const { answer } = unwrap(await service.putSittingAnswer({ ...query, content: handwriting }))
+    unwrap(await service.recordQuestionVerdict({ ...query, revision: 1, verdict: verdict('q1'), feedback: '正确' }))
+    const { receipt } = unwrap(await service.getHandwritingReceipt(query))
+    if (handwriting.kind !== 'handwriting') throw new Error('expected ink')
+    expect(receipt).toEqual({
+      documentSha256: await documentDigest(JSON.stringify(handwriting.document)),
+      revision: 1, submittedAt: answer.submittedAt,
+      review: expect.objectContaining({ feedback: '正确' }),
+    })
+    expect(unwrap(await service.getHandwritingReceipt({ ...query, questionId: 'q2' })).receipt).toBeUndefined()
+  })
+
   it('increments revisions, persists answers and rejects a stale verdict', async () => {
     const first = unwrap(await service.putSittingAnswer({ projectId, assessmentId: quizId, questionId: 'q1', content: handwriting }))
     expect(first.answer.revision).toBe(1)

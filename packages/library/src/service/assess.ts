@@ -17,6 +17,7 @@ import {
   MAX_BOX,
   type LibraryAcceptanceLine,
   type LibraryAnswer,
+  type LibraryHandwritingReceipt,
   type LibraryAssessResult,
   type LibraryPointChange,
   type LibraryAssessment,
@@ -333,6 +334,20 @@ export class LibraryServiceAssess extends LibraryServicePages {
     if (this.store.readAssessment(project.value.id, request.assessmentId) === undefined) return refuse('not-found', `no assessment ${JSON.stringify(request.assessmentId)}`)
     const sitting = this.store.readSitting(project.value.id, request.assessmentId)
     return { ok: true, ...(sitting === undefined ? {} : { sitting }) }
+  }
+
+  /** Let a slow client verify one exact document without downloading the paper. */
+  async getHandwritingReceipt(request: { projectId: string; assessmentId: string; questionId: string }): Promise<LibraryOutcome<{ receipt?: LibraryHandwritingReceipt }>> {
+    const result = await this.getSitting(request)
+    if (!result.ok) return result
+    const answer = result.sitting?.answers[request.questionId]
+    if (answer?.content.kind !== 'handwriting') return { ok: true }
+    return { ok: true, receipt: {
+      documentSha256: createHash('sha256').update(JSON.stringify(answer.content.document)).digest('hex'),
+      revision: answer.revision,
+      submittedAt: answer.submittedAt,
+      ...(answer.review === undefined ? {} : { review: answer.review }),
+    } }
   }
 
   /** Follow one assessment's versions without putting answers or history on the wire. */

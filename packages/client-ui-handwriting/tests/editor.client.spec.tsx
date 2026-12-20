@@ -344,6 +344,37 @@ describe('HandwritingEditor', () => {
     expect(screen.getByRole('button', { name: '笔画粗细 12 px', pressed: false })).not.toBeNull()
   })
 
+  it('paints only appended ink on a long paper, rebuilds on undo and preserves ink after context loss', () => {
+    const context = { fill: vi.fn(), setTransform: vi.fn(), clearRect: vi.fn() }
+    vi.stubGlobal('Path2D', class {})
+    const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as unknown as CanvasRenderingContext2D)
+    const strokes = Array.from({ length: 302 }, (_, i) => ({
+      id: 's' + i, tool: 'pen' as const, color: '#252a33', size: 3,
+      points: [{ x: 20, y: i, pressure: 0.6 }, { x: 60, y: i, pressure: 0.6 }],
+    }))
+    try {
+      const view = render(<HandwritingEditor cacheInk document={{ ...createHandwritingDocument(), strokes }} onChange={vi.fn()} />)
+      const svg = screen.getByRole('img', { name: '手写区域' })
+      Object.defineProperty(svg, 'setPointerCapture', { value: () => undefined })
+      expect(context.fill).toHaveBeenCalledTimes(302)
+      context.fill.mockClear()
+      context.clearRect.mockClear()
+      fireEvent.pointerDown(svg, { pointerType: 'pen', pointerId: 1, button: 0, clientX: 20, clientY: 30 })
+      expect(svg.querySelectorAll('path')).toHaveLength(1)
+      fireEvent.pointerUp(svg, { pointerId: 1, clientX: 25, clientY: 35 })
+      expect(context.fill).toHaveBeenCalledOnce()
+      expect(context.clearRect).not.toHaveBeenCalled()
+      expect(svg.querySelectorAll('path')).toHaveLength(0)
+      fireEvent.click(screen.getByRole('button', { name: '撤销' }))
+      expect(context.clearRect).toHaveBeenCalledOnce()
+      expect(context.fill).toHaveBeenCalledTimes(303)
+      fireEvent(view.container.querySelector('canvas')!, new Event('contextlost'))
+      expect(svg.querySelectorAll('path')).toHaveLength(302)
+    } finally {
+      getContext.mockRestore()
+    }
+  })
+
   it('calculates only the active stroke as the pen moves over a populated page', () => {
     const initial = createHandwritingDocument()
     const committed = {

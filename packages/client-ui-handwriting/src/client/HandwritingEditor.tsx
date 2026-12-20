@@ -46,6 +46,8 @@ export interface HandwritingEditorProps {
   readonly document: HandwritingDocument
   readonly onChange: (document: HandwritingDocument) => void
   readonly readOnly?: boolean
+  /** Cache finished ink on large papers. The document and exports stay vector-based. */
+  readonly cacheInk?: boolean
   readonly onStrokeActivityChange?: (active: boolean) => void
   readonly onInsertImage?: () => Promise<HandwritingImage | undefined>
   readonly resolveImage?: (src: string) => string | undefined
@@ -131,10 +133,55 @@ const CommittedStrokes = memo(function CommittedStrokes({ strokes }: { strokes: 
   return <>{strokes.map(stroke => <StrokePath key={stroke.id} stroke={stroke} />)}</>
 })
 
+// The front SVG handles only the current contact. Keep the backing store
+// bounded on tall papers and reuse the exact export geometry on repaint.
+const outlines = new WeakMap<HandwritingStroke, Path2D>()
+function InkBacking({ document, fallback }: { document: HandwritingDocument; fallback: () => void }): ReactNode {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const painted = useRef<HandwritingDocument>(undefined)
+  const { width, height, strokes } = document
+  const scale = Math.min(2, 8192 / height, Math.sqrt(4_000_000 / (width * height)))
+  useLayoutEffect(() => {
+    const node = canvas.current!
+    node.addEventListener('contextlost', fallback)
+    return () => { node.removeEventListener('contextlost', fallback) }
+  }, [fallback])
+  useLayoutEffect(() => {
+    const node = canvas.current!
+    try {
+      const ctx = node.getContext('2d')
+      if (!ctx) { fallback(); return }
+      const previous = painted.current
+      const append = previous !== undefined && previous.width === width && previous.height === height
+        && previous.strokes.length <= strokes.length && previous.strokes.every((stroke, i) => stroke === strokes[i])
+      ctx.setTransform(node.width / width, 0, 0, node.height / height, 0, 0)
+      if (!append) ctx.clearRect(0, 0, width, height)
+      for (let i = append ? previous.strokes.length : 0; i < strokes.length; i++) {
+        const stroke = strokes[i]!
+        let path = outlines.get(stroke)
+        if (path === undefined) {
+          path = new Path2D(finishedOutlines.get(stroke) ?? strokePathOf(stroke))
+          outlines.set(stroke, path)
+        }
+        ctx.fillStyle = stroke.color
+        ctx.globalAlpha = inkOpacity(stroke)
+        ctx.fill(path)
+      }
+      painted.current = document
+    } catch {
+      fallback()
+    }
+  }, [document, fallback, height, strokes, width])
+  return <canvas ref={canvas} aria-hidden="true" className={css.backing} width={Math.floor(width * scale)} height={Math.floor(height * scale)} />
+}
+
 export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
   const labels = { ...DEFAULT_LABELS, ...props.labels }
   const [initial] = useState(loadHandwritingPreferences)
   const [document, setDocument] = useState(props.document)
+  const [canvasFailed, setCanvasFailed] = useState(false)
+  const showSvg = useCallback(() => { setCanvasFailed(true) }, [])
+  const cached = props.cacheInk === true && !canvasFailed && document.images.length === 0 && typeof Path2D === 'function'
   const [tool, setTool] = useState<EditorTool>(initial.tool)
   const toolRef = useRef(initial.tool)
   const [settings, setSettings] = useState(initial.tools)
@@ -782,6 +829,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
       {renderPopover()}
       <div className={css.scroller} ref={scrollerRef}>
         <div className={css.paper} data-background={document.background} data-paper-color={document.paperColor} style={{ width: `${zoom * 100}%`, backgroundColor: document.paperColor }}>
+          {cached && <InkBacking document={document} fallback={showSvg} />}
           <svg
             ref={svgRef} viewBox={`0 0 ${document.width} ${document.height}`} style={{ aspectRatio: `${document.width} / ${document.height}` }}
             role="img" aria-label="手写区域" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onLostPointerCapture={onPointerUp}
@@ -791,7 +839,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
               const href = props.resolveImage?.(image.src)
               return href === undefined ? null : <image key={image.id} href={href} x={image.x} y={image.y} width={image.width} height={image.height} preserveAspectRatio="xMidYMid meet" />
             })}
-            <CommittedStrokes strokes={document.strokes} />
+            {!cached && <CommittedStrokes strokes={document.strokes} />}
             <g ref={immediateInk} pointerEvents="none" aria-hidden="true" />
             {tool === 'eraser' && eraserMode !== 'stroke' && <circle ref={eraserCursorRef} className={css.eraserCursor} data-eraser-cursor r={eraserRadius} visibility="hidden" />}
           </svg>

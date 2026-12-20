@@ -24,7 +24,7 @@ async function waitForInkPause(delay: () => number, signal: AbortSignal): Promis
 }
 
 /** Follow the open paper when possible; poll only while the stream is unavailable. */
-export function useSittingSync(p: ViewProps['p'], projectId: string, assessmentId: string | undefined, inkDelay?: () => number): SittingSync | undefined {
+export function useSittingSync(p: ViewProps['p'], projectId: string, assessmentId: string | undefined, inkDelay?: () => number, onBaseline?: () => void): SittingSync | undefined {
   const [state, setState] = useState<SittingSync>()
   useEffect(() => {
     if (assessmentId === undefined) { setState(undefined); return }
@@ -101,6 +101,7 @@ export function useSittingSync(p: ViewProps['p'], projectId: string, assessmentI
       try {
         for await (const frame of p.followAssessment(projectId, assessmentId, controller.signal)) {
           if (!active) return
+          if (frame.baseline) onBaseline?.()
           stopPolling()
           await apply(frame)
         }
@@ -122,6 +123,6 @@ export function useSittingSync(p: ViewProps['p'], projectId: string, assessmentI
       window.removeEventListener('focus', foreground)
       document.removeEventListener('visibilitychange', foreground)
     }
-  }, [p, projectId, assessmentId, inkDelay])
+  }, [p, projectId, assessmentId, inkDelay, onBaseline])
   return state?.projectId === projectId && state.assessmentId === assessmentId ? state : undefined
 }

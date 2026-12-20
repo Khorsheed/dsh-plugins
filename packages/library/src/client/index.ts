@@ -216,6 +216,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       current => remote.followAssessment({ projectId, assessmentId }, current),
       signal,
     ),
+    getHandwritingReceipt: (projectId, assessmentId, questionId, signal) => remote.getHandwritingReceipt({ projectId, assessmentId, questionId }, signal),
     saveSittingAnswer: (projectId, assessmentId, questionId, content, signal) => remote.saveSittingAnswer({ projectId, assessmentId, questionId, content }, signal),
     finishSitting: async (projectId, assessmentId, verdicts) => {
       const result = await remote.finishSitting({ projectId, assessmentId, verdicts })

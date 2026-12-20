@@ -38,7 +38,7 @@ const QUESTIONS = [
   question('q3', 'free'),
 ]
 
-function mount(questions: readonly LibraryQuizQuestion[] = QUESTIONS, options: { attempts?: LibraryAttempt[]; sitting?: LibrarySitting; checkedSitting?: LibrarySitting; quizId?: string; sidebar?: boolean; redoFrom?: string; assessmentType?: 'quiz' | 'retake' } = {}) {
+function mount(questions: readonly LibraryQuizQuestion[] = QUESTIONS, options: { followAssessment?: ViewProps['p']['followAssessment']; getHandwritingReceipt?: ViewProps['p']['getHandwritingReceipt']; attempts?: LibraryAttempt[]; sitting?: LibrarySitting; checkedSitting?: LibrarySitting; quizId?: string; sidebar?: boolean; redoFrom?: string; assessmentType?: 'quiz' | 'retake' } = {}) {
   const quizId = options.quizId ?? 'quiz-1'
   const primeConversation = vi.fn(() => { releaseInteraction(); return true })
   const actions = { pop: vi.fn(), replace: vi.fn() }
@@ -63,6 +63,8 @@ function mount(questions: readonly LibraryQuizQuestion[] = QUESTIONS, options: {
     getAssessment: () => ok({ assessment: { id: quizId, type: options.assessmentType ?? 'quiz', scope: {}, questions } }),
     getProject: () => ok({ project: { template: undefined } }),
     getSitting,
+    followAssessment: options.followAssessment,
+    getHandwritingReceipt: options.getHandwritingReceipt,
     listAttempts: () => Promise.resolve({ ok: true, value: { attempts: options.attempts ?? [] } }),
     useStore,
     bindTarget: vi.fn(),
@@ -793,6 +795,128 @@ describe('QuizView handwriting answers', () => {
       expect((card.getByRole('button', { name: '提交', exact: true }) as HTMLButtonElement).disabled).toBe(false)
       expect(saveSittingAnswer.mock.calls[0]![4].aborted).toBe(true)
       expect(loadQuizDraft('quiz-1')?.handwritings?.q2?.strokes).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('checks compact receipts after reconnect and ignores a different document and unconfirmed retries', async () => {
+    vi.useFakeTimers()
+    const digest = vi.fn(async () => new Uint8Array([17, 42]).buffer)
+    vi.stubGlobal('crypto', { subtle: { digest } })
+    try {
+      const receipt = { documentSha256: 'deaf', revision: 3, submittedAt: '2026-01-03T00:00:00.000Z' }
+      const read = vi.fn().mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline')).mockImplementation(() => ok({ receipt }))
+      const { saveSittingAnswer, getSitting, savePhoto } = mount([QUESTIONS[1]!], { getHandwritingReceipt: read })
+      saveSittingAnswer.mockImplementation(() => new Promise(() => {}))
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      const card = within(document.querySelector('[data-question="q2"]')!)
+      fireEvent.click(card.getByRole('button', { name: '手写' }))
+      draw(card.getByRole('img', { name: '手写区域' }) as SVGSVGElement)
+      const submit = () => fireEvent.click(card.getByRole('button', { name: '提交', exact: true }))
+      submit()
+      await act(async () => { await vi.advanceTimersByTimeAsync(20_000) })
+      submit()
+      await act(async () => { await vi.advanceTimersByTimeAsync(2_000) })
+      expect(read).toHaveBeenCalledTimes(3)
+      expect(card.queryByRole('button', { name: '批阅本题' })).toBeNull()
+      receipt.documentSha256 = '112a'
+      window.dispatchEvent(new Event('online'))
+      await act(async () => { await vi.advanceTimersByTimeAsync(5) })
+      expect(screen.getByText('章节考 1/1')).toBeTruthy()
+      expect(card.queryByRole('alert')).toBeNull()
+      expect(digest).toHaveBeenCalledOnce()
+      expect(savePhoto).toHaveBeenCalledOnce()
+      expect(saveSittingAnswer).toHaveBeenCalledOnce()
+      expect(getSitting.mock.calls.every(call => call[2] === undefined)).toBe(true)
+    } finally {
+      vi.unstubAllGlobals()
+      vi.useRealTimers()
+    }
+  })
+
+  it('cancels the in-flight check before a late receipt can replace new strokes', async () => {
+    vi.useFakeTimers()
+    try {
+      let respond!: () => void
+      let checking!: AbortSignal
+      let completed!: LibrarySitting
+      const { saveSittingAnswer, getSitting } = mount([QUESTIONS[1]!])
+      saveSittingAnswer.mockImplementation((_projectId, _quizId, id, content) => {
+        const submittedAt = '2026-01-02T00:00:00.000Z'
+        completed = { assessmentId: 'quiz-1', answers: { [id]: { content, revision: 1, submittedAt } }, updatedAt: submittedAt }
+        return new Promise(() => {})
+      })
+      let checks = 0
+      getSitting.mockImplementation((_project, _quiz, signal) => {
+        if (!signal || ++checks === 1) return ok({})
+        checking = signal
+        return new Promise(resolve => { respond = () => { resolve(ok({ sitting: completed })) } })
+      })
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      const card = within(document.querySelector('[data-question="q2"]')!)
+      fireEvent.click(card.getByRole('button', { name: '手写' }))
+      const svg = card.getByRole('img', { name: '手写区域' }) as SVGSVGElement
+      draw(svg)
+      fireEvent.click(card.getByRole('button', { name: '提交', exact: true }))
+      await act(async () => { await vi.advanceTimersByTimeAsync(22_000) })
+      expect(checking.aborted).toBe(false)
+      draw(svg)
+      expect(checking.aborted).toBe(true)
+      await act(async () => { respond(); await vi.advanceTimersByTimeAsync(35_000) })
+      expect(checks).toBe(2)
+      expect(card.queryByRole('button', { name: '批阅本题' })).toBeNull()
+      expect(card.queryByRole('alert')).toBeNull()
+      expect(loadQuizDraft('quiz-1')?.handwritings?.q2?.strokes).toHaveLength(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it.each(['timer', 'online', 'focus', 'baseline'] as const)('verifies a late receipt on %s without another upload', async trigger => {
+    vi.useFakeTimers()
+    try {
+      let reconnect!: () => void
+      let available = false
+      const followAssessment = async function* () {
+        yield { baseline: true, sittingVersion: null, latestAttempt: null }
+        await new Promise<void>(resolve => { reconnect = resolve })
+        yield { baseline: true, sittingVersion: null, latestAttempt: null }
+      }
+      const { saveSittingAnswer, savePhoto, getSitting, unmount } = mount([QUESTIONS[1]!], { followAssessment })
+      let completed!: LibrarySitting
+      saveSittingAnswer.mockImplementation((_projectId, _quizId, id, content) => {
+        const submittedAt = '2026-01-02T00:00:00.000Z'
+        completed = { assessmentId: 'quiz-1', answers: { [id]: { content, revision: 1, submittedAt } }, updatedAt: submittedAt }
+        return new Promise(() => {})
+      })
+      getSitting.mockImplementation((_project, _assessment, signal) => {
+        if (!signal) return ok({})
+        if (!available) return Promise.reject(new Error('offline'))
+        return ok({ sitting: completed })
+      })
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      const card = within(document.querySelector('[data-question="q2"]')!)
+      fireEvent.click(card.getByRole('button', { name: '手写' }))
+      draw(card.getByRole('img', { name: '手写区域' }) as SVGSVGElement)
+      fireEvent.click(card.getByRole('button', { name: '提交', exact: true }))
+      await act(async () => { await vi.advanceTimersByTimeAsync(20_000) })
+      expect(card.getByRole('alert').textContent).toContain('自动核对')
+      available = true
+      await act(async () => {
+        if (trigger === 'baseline') reconnect()
+        else if (trigger !== 'timer') window.dispatchEvent(new Event(trigger))
+        await vi.advanceTimersByTimeAsync(trigger === 'timer' ? 2_000 : 10)
+      })
+      expect(screen.getByText('章节考 1/1')).toBeTruthy()
+      expect(card.queryByRole('alert')).toBeNull()
+      expect(savePhoto).toHaveBeenCalledOnce()
+      expect(saveSittingAnswer).toHaveBeenCalledOnce()
+      const reads = getSitting.mock.calls.length
+      unmount()
+      window.dispatchEvent(new Event('online'))
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+      expect(getSitting.mock.calls).toHaveLength(reads)
     } finally {
       vi.useRealTimers()
     }

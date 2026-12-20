@@ -19,6 +19,7 @@ import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type { LibraryService } from './service.ts'
 import type {
   LibraryAnswer,
+  LibraryHandwritingReceipt,
   LibraryAssessResult,
   LibraryAssessment,
   LibraryAttachmentRef,
@@ -298,6 +299,12 @@ export class LibraryRemoteService extends TypertRemoteService<LibraryRemoteConfi
   @Remote({ mode: 'stream' })
   followAssessment(request: { projectId: string; assessmentId: string }, signal: AbortSignal): AsyncIterable<import('./types.ts').LibraryAssessmentSync> {
     return this.core.followAssessment(request, signal)
+  }
+
+  @Remote('getHandwritingReceipt')
+  getHandwritingReceipt(request: { projectId: string; assessmentId: string; questionId: string }, signal: AbortSignal): Promise<LibraryOutcome<{ receipt?: LibraryHandwritingReceipt }>> {
+    signal.throwIfAborted()
+    return this.core.getHandwritingReceipt(request)
   }
 
   @Remote('putSittingAnswer')
