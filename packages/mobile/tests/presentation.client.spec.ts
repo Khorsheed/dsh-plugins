@@ -242,3 +242,21 @@ it('recognizes iPad Safari with a trackpad while honoring the desktop override',
     else Reflect.deleteProperty(window.navigator, 'maxTouchPoints')
   }
 })
+
+it('ignores pen counters and paths without ignoring shell changes in the same batch', async () => {
+  const editor = document.createElement('div')
+  editor.setAttribute('data-handwriting-editor', '')
+  editor.textContent = '1'
+  document.querySelector('[data-rightbar-col]')!.append(editor)
+  const p = mount(true)
+  await update()
+  const sync = vi.spyOn(p.surface, 'sync')
+  editor.firstChild!.nodeValue = '2'
+  editor.append(document.createElement('canvas'))
+  await update()
+  expect(sync).not.toHaveBeenCalled()
+  editor.firstChild!.nodeValue = '3'
+  editor.remove()
+  await update()
+  expect(sync).toHaveBeenCalled()
+})

@@ -6,6 +6,8 @@ import { strokePathOf } from '../render.ts'
 import { canDrawWithPointer, pressureForPointer } from '../input.ts'
 import { DARK_PAPER_COLOR, HANDWRITING_PREFERENCES_EVENT, loadHandwritingPreferences, saveHandwritingPreferences, type HandwritingEditorTool, type HandwritingPreferences, type HandwritingToolSettings } from '../preferences.ts'
 import { activatePencilEditor, deactivatePencilEditor, isActivePencilEditor, nextToolAfterPencilDoubleTap, PENCIL_DOUBLE_TAP_EVENT } from '../pencil.ts'
+import { LiveInk } from './liveInk.ts'
+import { InkTiming } from './inkTiming.ts'
 import css from './HandwritingEditor.module.css'
 
 export interface HandwritingLabels {
@@ -120,7 +122,11 @@ function PenPreview({ settings, marker, color }: { settings: ToolSettings; marke
 }
 
 function inkOpacity(stroke: HandwritingStroke): number {
-  return stroke.tool === 'marker' ? 0.3 : stroke.penStyle === 'pencil' ? 0.68 : 0.94
+  return inkOpacityFor(stroke.tool, stroke.penStyle)
+}
+
+function inkOpacityFor(tool: HandwritingStroke['tool'], style: HandwritingStroke['penStyle']): number {
+  return tool === 'marker' ? 0.3 : style === 'pencil' ? 0.68 : 0.94
 }
 
 const finishedOutlines = new WeakMap<HandwritingStroke, string>()
@@ -133,7 +139,7 @@ const CommittedStrokes = memo(function CommittedStrokes({ strokes }: { strokes: 
   return <>{strokes.map(stroke => <StrokePath key={stroke.id} stroke={stroke} />)}</>
 })
 
-// The front SVG handles only the current contact. Keep the backing store
+// The SVG handles pointer input and fallback rendering. Keep the backing store
 // bounded on tall papers and reuse the exact export geometry on repaint.
 const outlines = new WeakMap<HandwritingStroke, Path2D>()
 function InkBacking({ document, fallback }: { document: HandwritingDocument; fallback: () => void }): ReactNode {
@@ -196,6 +202,10 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
   const newPageStart = useRef<number>(undefined)
   const touchScroll = useRef<{ id: number; y: number; moving: boolean }>(undefined)
   const svgRef = useRef<SVGSVGElement>(null)
+  const liveCanvas = useRef<HTMLCanvasElement>(null)
+  const preview = useRef<LiveInk>(undefined)
+  const timing = useRef<InkTiming>(undefined)
+  const [diagnostics, setDiagnostics] = useState<string>()
   const immediateInk = useRef<SVGGElement>(null)
   const livePath = useRef<SVGPathElement>(undefined)
   const finishedPaths = useRef<SVGPathElement[]>([])
@@ -224,10 +234,24 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
   const previousTool = useRef<'pen' | 'marker'>(initial.tool === 'marker' ? 'marker' : 'pen')
   const [historyVersion, setHistoryVersion] = useState(0)
   const activeKind = tool === 'marker' ? 'marker' : 'pen'
+  const liveScale = Math.min(2, 8192 / document.height, Math.sqrt(1_200_000 / (document.width * document.height)))
   const active = settings[activeKind]
   const activeColor = defaultInkForPaper(document.paperColor, active.colors[active.slot]!)
   const eraserSizeNames = [labels.small, labels.medium, labels.large]
   const showEraserSizes = tool === 'eraser' && eraserMode !== 'stroke'
+
+  const trackInput = (event: ReactPointerEvent<SVGSVGElement>): void => {
+    if (!props.cacheInk) return
+    if (!timing.current) {
+      timing.current = new InkTiming()
+      timing.current.begin()
+    }
+    timing.current.sample(event.timeStamp)
+  }
+  useEffect(() => () => {
+    timing.current?.dispose()
+    timing.current = undefined
+  }, [])
 
   const updateTool = useCallback((next: EditorTool): void => {
     if (toolRef.current === next) return
@@ -277,6 +301,10 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
   useLayoutEffect(() => {
     // A finished path stays visible until React has committed the same document.
     if (document !== emitted.current) return
+    if (!liveRef.current && preview.current) {
+      preview.current.clear()
+      preview.current = undefined
+    }
     for (const path of finishedPaths.current) path.remove()
     finishedPaths.current = []
   }, [document])
@@ -514,6 +542,30 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     setDocument(next)
   }
 
+  const drawSvg = (stroke: HandwritingStroke): void => {
+    const layer = immediateInk.current
+    if (layer !== null) {
+      const path = layer.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'path')
+      path.setAttribute('fill', stroke.color)
+      path.setAttribute('fill-opacity', String(inkOpacity(stroke)))
+      path.setAttribute('d', strokePathOf(stroke))
+      layer.append(path)
+      livePath.current = path
+    }
+  }
+
+  const fallbackLive = useCallback(() => {
+    preview.current = undefined
+    if (liveRef.current && !livePath.current) drawSvg(liveRef.current)
+    showSvg()
+  }, [showSvg])
+  useLayoutEffect(() => {
+    const canvas = liveCanvas.current
+    if (!canvas) return
+    canvas.addEventListener('contextlost', fallbackLive)
+    return () => { canvas.removeEventListener('contextlost', fallbackLive) }
+  }, [cached, fallbackLive])
+
   const flushPending = (publish = true): void => {
     const pending = pendingPointsRef.current
     if (pending.length === 0) return
@@ -533,7 +585,9 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
       changed = true
     }
     if (!changed || !publish) return
-    livePath.current?.setAttribute('d', strokePathOf(current))
+    if (preview.current) {
+      try { preview.current.paint(current) } catch { fallbackLive() }
+    } else livePath.current?.setAttribute('d', strokePathOf(current))
   }
 
   const scheduleFlush = (): void => {
@@ -566,6 +620,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     }
     if (props.readOnly === true || pointerRef.current !== undefined || event.button !== 0) return
     touchScroll.current = undefined
+    trackInput(event)
     event.preventDefault()
     const pointerTool = toolRef.current
     event.currentTarget.setPointerCapture(event.pointerId)
@@ -590,15 +645,21 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
       ...(pointerTool === 'pen' ? { rendering: 'direct' } : {}),
     }
     liveRef.current = stroke
-    const layer = immediateInk.current
-    if (layer !== null) {
-      const path = layer.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'path')
-      path.setAttribute('fill', stroke.color)
-      path.setAttribute('fill-opacity', String(inkOpacity(stroke)))
-      path.setAttribute('d', strokePathOf(stroke))
-      layer.append(path)
-      livePath.current = path
+    const canvas = liveCanvas.current
+    if (canvas) {
+      try {
+        const ctx = canvas.getContext('2d')
+        if (ctx) {
+          preview.current?.clear()
+          preview.current = new LiveInk(ctx, documentRef.current.width, documentRef.current.height)
+          preview.current.paint(stroke)
+          return
+        }
+      } catch { /* Older WebViews may lack Path2D.addPath. */ }
+      fallbackLive()
+      return
     }
+    drawSvg(stroke)
   }
 
   const onPointerMove = (event: ReactPointerEvent<SVGSVGElement>): void => {
@@ -616,16 +677,19 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     updateEraserCursor(event)
     if (pointerRef.current !== event.pointerId || props.readOnly === true) return
     event.preventDefault()
+    trackInput(event)
     const native = event.nativeEvent
     const coalesced = typeof native.getCoalescedEvents === 'function' ? native.getCoalescedEvents() : []
     const samples = coalesced.length > 0 ? coalesced : [native]
     for (const sample of samples) pendingPointsRef.current.push(pointOf(sample as PointerEvent))
-    scheduleFlush()
+    if (preview.current && liveRef.current?.rendering === 'direct') flushPending()
+    else scheduleFlush()
   }
 
   const onPointerUp = (event: ReactPointerEvent<SVGSVGElement>): void => {
     if (touchScroll.current?.id === event.pointerId) touchScroll.current = undefined
     if (pointerRef.current !== event.pointerId) return
+    trackInput(event)
     if (event.type === 'pointerup') updateEraserCursor(event)
     else eraserCursorRef.current?.setAttribute('visibility', 'hidden')
     const activeTool = pointerToolRef.current
@@ -666,6 +730,11 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
       ? [sampled[0], { ...sampled[0], x: sampled[0].x + 0.1 }]
       : sampled
     const stroke = { ...current, points }
+    if (preview.current) {
+      // The same path reaches the backing in the next layout effect. No
+      // second pass over the samples, even if the lift adds the final point.
+      try { outlines.set(stroke, preview.current.paint(stroke)) } catch { fallbackLive() }
+    }
     if (path !== undefined) {
       // Reuse the visible outline when lifting the pen added no samples.
       const paintedOutline = points.length === paintedPointCount ? path.getAttribute('d') : null
@@ -797,6 +866,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
   return (
     <div
       className={css.root}
+      data-handwriting-editor=""
       data-history={historyVersion}
       onPointerDownCapture={props.readOnly ? undefined : () => { activatePencilEditor(editorId.current) }}
       onFocusCapture={props.readOnly ? undefined : () => { activatePencilEditor(editorId.current) }}
@@ -829,7 +899,12 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
       {renderPopover()}
       <div className={css.scroller} ref={scrollerRef}>
         <div className={css.paper} data-background={document.background} data-paper-color={document.paperColor} style={{ width: `${zoom * 100}%`, backgroundColor: document.paperColor }}>
-          {cached && <InkBacking document={document} fallback={showSvg} />}
+          {cached && <>
+            <InkBacking document={document} fallback={fallbackLive} />
+            <canvas ref={liveCanvas} aria-hidden="true" data-live-ink="" className={css.backing}
+              width={Math.floor(document.width * liveScale)} height={Math.floor(document.height * liveScale)}
+              style={{ opacity: inkOpacityFor(activeKind, active.penStyle) }} />
+          </>}
           <svg
             ref={svgRef} viewBox={`0 0 ${document.width} ${document.height}`} style={{ aspectRatio: `${document.width} / ${document.height}` }}
             role="img" aria-label="手写区域" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onLostPointerCapture={onPointerUp}
@@ -845,7 +920,12 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
           </svg>
         </div>
       </div>
-      <div className={css.status}><span>{document.width} × {document.height} · {document.strokes.length} 笔</span></div>
+      <div className={css.status}>
+        <span>{document.width} × {document.height} · {document.strokes.length} 笔</span>
+        {props.cacheInk && <button type="button" aria-expanded={diagnostics !== undefined}
+          onClick={() => { setDiagnostics(diagnostics ? undefined : timing.current?.summary() ?? '暂无书写记录') }}>书写诊断</button>}
+      </div>
+      {diagnostics && <div className={css.status}>{diagnostics}</div>}
     </div>
   )
 }

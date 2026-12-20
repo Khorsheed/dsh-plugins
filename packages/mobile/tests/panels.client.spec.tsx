@@ -326,3 +326,20 @@ it('keeps one touch strip across dock, fullscreen and compact without blocking d
     expect(document.querySelector('textarea')?.value).toBe('retained draft')
   } finally { resize(original) }
 })
+
+it('skips local pen updates but still processes a concurrent dock change', async () => {
+  const f = fixture()
+  const dock = document.querySelector('[data-dockkit-host]')!
+  dock.innerHTML = '<div data-handwriting-editor></div>'
+  await Promise.resolve()
+  const read = vi.spyOn(f.service.mounted, 'getSnapshot')
+  const editor = dock.firstElementChild!
+  editor.append(document.createElement('canvas'))
+  await Promise.resolve()
+  expect(read).not.toHaveBeenCalled()
+  editor.replaceChildren()
+  dock.remove()
+  await Promise.resolve()
+  expect(read).toHaveBeenCalledOnce()
+  expect(f.panels.getSnapshot().managed).toBe(false)
+})

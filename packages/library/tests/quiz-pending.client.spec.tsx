@@ -538,7 +538,7 @@ describe('QuizView handwriting answers', () => {
       act(() => { vi.advanceTimersByTime(600) })
       expect(draftWrites()).toHaveLength(0)
       fireEvent.pointerUp(svg, { pointerId: 9, pointerType: 'pen', clientX: 35, clientY: 40 })
-      act(() => { vi.advanceTimersByTime(300) })
+      act(() => { vi.advanceTimersByTime(500) })
       expect(draftWrites()).toHaveLength(1)
       expect(loadQuizDraft('quiz-1')?.handwritings?.q2?.strokes).toHaveLength(4)
 
@@ -546,10 +546,39 @@ describe('QuizView handwriting answers', () => {
       expect(draftWrites()).toHaveLength(1)
       fireEvent(window, new Event('pagehide'))
       expect(loadQuizDraft('quiz-1')?.handwritings?.q2?.strokes).toHaveLength(5)
-      act(() => { vi.advanceTimersByTime(300) })
+      act(() => { vi.advanceTimersByTime(500) })
       expect(draftWrites()).toHaveLength(2)
     } finally {
       writes.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
+  it('cancels idle serialization on pen contact and saves the latest ink offline on exit', async () => {
+    const { saveSittingAnswer } = mount()
+    await screen.findByText('q2 的题干')
+    const card = within(document.querySelector('[data-question="q2"]')!)
+    fireEvent.click(card.getByRole('button', { name: '手写' }))
+    const svg = card.getByRole('img', { name: '手写区域' }) as SVGSVGElement
+    vi.useFakeTimers()
+    const cancel = vi.fn()
+    const idle = vi.fn(() => 17)
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    vi.stubGlobal('requestIdleCallback', idle)
+    vi.stubGlobal('cancelIdleCallback', cancel)
+    try {
+      draw(svg)
+      act(() => { vi.advanceTimersByTime(300) })
+      expect(idle).toHaveBeenCalledOnce()
+      draw(svg)
+      expect(cancel).toHaveBeenCalledWith(17)
+      expect(loadQuizDraft('quiz-1')?.handwritings?.q2).toBeUndefined()
+      fireEvent(window, new Event('pagehide'))
+      expect(loadQuizDraft('quiz-1')?.handwritings?.q2?.strokes).toHaveLength(2)
+      expect(saveSittingAnswer).not.toHaveBeenCalled()
+    } finally {
+      online.mockRestore()
+      vi.unstubAllGlobals()
       vi.useRealTimers()
     }
   })
@@ -1073,12 +1102,12 @@ describe('QuizView handwriting answers', () => {
       const svg = card.getByRole('img', { name: '手写区域' }) as SVGSVGElement
       draw(svg)
       write.mockImplementationOnce(() => { throw new DOMException('full', 'QuotaExceededError') })
-      await act(async () => { await vi.advanceTimersByTimeAsync(300) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(500) })
       expect(card.getByRole('status').textContent).toContain('未能在本机暂存')
       expect(svg.querySelectorAll('path')).toHaveLength(1)
 
       draw(svg)
-      await act(async () => { await vi.advanceTimersByTimeAsync(300) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(500) })
       expect(card.getByRole('status').textContent).toContain('草稿自动暂存在此设备')
       expect(loadQuizDraft('quiz-1')?.handwritings?.q2?.strokes).toHaveLength(2)
       expect(saveSittingAnswer).not.toHaveBeenCalled()

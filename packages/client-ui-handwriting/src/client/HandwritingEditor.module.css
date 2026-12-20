@@ -51,3 +51,4 @@
   .popover::before { display: none; }
   .scroller { height: 410px; padding: 8px; }
 }
+.status button { padding: 2px 5px; margin: -2px 0; font: inherit; color: var(--dsw-alias-label-secondary, #606875); border: 0; background: transparent; cursor: pointer; }

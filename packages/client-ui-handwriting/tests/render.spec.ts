@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { documentToSvg, outlinePathOf, strokePathOf } from '../src/render.ts'
+import { documentToSvg, outlinePathOf, strokePathOf, strokePathSince } from '../src/render.ts'
 import { createHandwritingDocument, normalizeHandwritingDocument } from '../src/model.ts'
 
 describe('handwriting rendering', () => {
@@ -20,6 +20,7 @@ describe('handwriting rendering', () => {
       const prefix = strokePathOf({ ...handwritten, points: points.slice(0, count - 1) })
       const next = strokePathOf({ ...handwritten, points: points.slice(0, count) })
       expect(next.startsWith(prefix)).toBe(true)
+      expect(prefix + strokePathSince({ ...handwritten, points: points.slice(0, count) }, count - 1)).toBe(next)
       expect(next.length).toBeGreaterThan(prefix.length)
     }
     const document = normalizeHandwritingDocument(createHandwritingDocument({ strokes: [stroke, handwritten] }))

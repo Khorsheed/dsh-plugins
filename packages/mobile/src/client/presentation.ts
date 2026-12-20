@@ -1,3 +1,4 @@
+import { editorMutation } from './localMutation.ts'
 import { appleTouchDevice } from './layout.ts'
 import { MobilePickers } from './pickers.ts'
 import { MobileViewport } from './viewport.ts'
@@ -47,6 +48,7 @@ export class MobilePresentation {
     win.document.head.append(this.style)
     this.observer = new MutationObserver(records => {
       if (records.some(record => {
+        if (editorMutation(record)) return false
         const target = record.target instanceof Element ? record.target : record.target.parentElement
         return !target?.closest('[data-conversation-scroll] [data-slot="conversation.session"]')
       })) this.schedule()

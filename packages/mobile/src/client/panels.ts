@@ -1,3 +1,4 @@
+import { editorMutation } from './localMutation.ts'
 /** Optional public sidebar operations. Bodies and saved layouts stay with their owners. */
 interface Feed<T> { getSnapshot(): T; subscribe(listener: () => void): () => void }
 export interface MobilePanelTab { readonly id: string; readonly title: string; readonly kind: string }
@@ -30,6 +31,7 @@ const EMPTY: MobilePanelSnapshot = { available: false, managed: false, docked: f
 const PANEL = '[data-sidebar-right-panel]'
 
 function affectsPanel(record: MutationRecord): boolean {
+  if (editorMutation(record)) return false
   const target = record.target instanceof Element ? record.target : record.target.parentElement
   if (target?.closest(PANEL)) return true
   if (record.type === 'attributes') return record.attributeName === 'data-sidebar-right-panel'

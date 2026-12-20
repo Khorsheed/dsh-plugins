@@ -346,8 +346,12 @@ describe('HandwritingEditor', () => {
 
   it('paints only appended ink on a long paper, rebuilds on undo and preserves ink after context loss', () => {
     const context = { fill: vi.fn(), setTransform: vi.fn(), clearRect: vi.fn() }
-    vi.stubGlobal('Path2D', class {})
-    const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as unknown as CanvasRenderingContext2D)
+    const live = { ...context, fill: vi.fn(), clearRect: vi.fn(), canvas: { width: 960, height: 600 } }
+    const append = vi.fn()
+    vi.stubGlobal('Path2D', class { addPath = append })
+    const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+      return (this.hasAttribute('data-live-ink') ? live : context) as unknown as CanvasRenderingContext2D
+    })
     const strokes = Array.from({ length: 302 }, (_, i) => ({
       id: 's' + i, tool: 'pen' as const, color: '#252a33', size: 3,
       points: [{ x: 20, y: i, pressure: 0.6 }, { x: 60, y: i, pressure: 0.6 }],
@@ -356,12 +360,19 @@ describe('HandwritingEditor', () => {
       const view = render(<HandwritingEditor cacheInk document={{ ...createHandwritingDocument(), strokes }} onChange={vi.fn()} />)
       const svg = screen.getByRole('img', { name: '手写区域' })
       Object.defineProperty(svg, 'setPointerCapture', { value: () => undefined })
+      vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 960, 600))
       expect(context.fill).toHaveBeenCalledTimes(302)
       context.fill.mockClear()
       context.clearRect.mockClear()
       fireEvent.pointerDown(svg, { pointerType: 'pen', pointerId: 1, button: 0, clientX: 20, clientY: 30 })
-      expect(svg.querySelectorAll('path')).toHaveLength(1)
+      expect(svg.querySelectorAll('path')).toHaveLength(0)
+      expect(live.fill).toHaveBeenCalledOnce()
+      fireEvent.pointerMove(svg, { pointerType: 'pen', pointerId: 1, clientX: 23, clientY: 32 })
+      expect(live.fill).toHaveBeenCalledTimes(2)
+      expect(context.fill).not.toHaveBeenCalled()
       fireEvent.pointerUp(svg, { pointerId: 1, clientX: 25, clientY: 35 })
+      expect(append).toHaveBeenCalledTimes(3)
+      expect(live.clearRect).toHaveBeenCalledOnce()
       expect(context.fill).toHaveBeenCalledOnce()
       expect(context.clearRect).not.toHaveBeenCalled()
       expect(svg.querySelectorAll('path')).toHaveLength(0)
@@ -373,6 +384,27 @@ describe('HandwritingEditor', () => {
     } finally {
       getContext.mockRestore()
     }
+  })
+
+  it('continues the current stroke in SVG when the live surface is lost', () => {
+    vi.stubGlobal('Path2D', class { addPath = vi.fn() })
+    const context = { canvas: { width: 960, height: 600 }, fill: vi.fn(), setTransform: vi.fn(), clearRect: vi.fn() }
+    const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as unknown as CanvasRenderingContext2D)
+    try {
+      const change = vi.fn()
+      const view = render(<HandwritingEditor cacheInk document={createHandwritingDocument()} onChange={change} />)
+      const svg = screen.getByRole('img', { name: '手写区域' })
+      Object.defineProperty(svg, 'setPointerCapture', { value: () => undefined })
+      vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 960, 600))
+      fireEvent.pointerDown(svg, { pointerType: 'pen', pointerId: 1, button: 0, clientX: 20, clientY: 30 })
+      fireEvent(view.container.querySelector('[data-live-ink]')!, new Event('contextlost'))
+      expect(svg.querySelectorAll('path')).toHaveLength(1)
+      fireEvent.pointerUp(svg, { pointerId: 1, clientX: 25, clientY: 35 })
+      expect(change.mock.calls.at(-1)![0].strokes[0].points).toHaveLength(2)
+      expect(svg.querySelectorAll('path')).toHaveLength(1)
+      fireEvent.click(screen.getByRole('button', { name: '书写诊断' }))
+      expect(screen.getByText(/最大输入延迟/)).toBeTruthy()
+    } finally { getContext.mockRestore() }
   })
 
   it('calculates only the active stroke as the pen moves over a populated page', () => {

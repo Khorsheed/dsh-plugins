@@ -4,11 +4,13 @@ Status: implemented
 
 ## Problem
 
-Even with memoized outlines, the editor reconciled a growing SVG tree every time the learner lifted the pen. The same SVG also displayed the live stroke.
+Even with memoized outlines, the editor reconciled a growing SVG tree every time the learner lifted the pen. The same SVG also displayed the live stroke. Caching finished strokes alone left per-frame path reconstruction, shell-wide scans and draft serialization competing with pen input.
 
 ## Decision
 
-Library opts into a bounded canvas behind the live SVG. Each new stroke adds one fill using the existing pressure-sensitive geometry. Undo, erasing, resizing or replacing the document rebuilds the backing from the remaining vectors. A missing or lost canvas context and documents containing images use the SVG path.
+Library opts into two bounded canvases under the SVG input surface. Each new stroke adds one fill using the existing pressure-sensitive geometry. Undo, erasing, resizing or replacing the document rebuilds the backing from the remaining vectors. A missing or lost canvas context and documents containing images use the SVG path.
+
+Direct pen input appends only newly sampled geometry to the live layer and passes the accumulated path to the backing on release. Smoothed markers recompute their shape once per frame. The mobile layout, panel and queue observers skip mutations inside the editor while handling its removal and other mutations in the same batch. New pen contact cancels deferred draft work. A pause allows a bounded idle save with a timer fallback, followed by background sync. Hiding or leaving the page still flushes completed strokes immediately.
 
 ## Alternatives considered
 
@@ -16,8 +18,8 @@ Reducing the number of samples would change the learner's writing. The backing l
 
 ## Consequences
 
-The cache uses up to four million pixels per mounted editor. The editing preview may have lower resolution on very long pages. The shared editor keeps its existing default for other consumers.
+The cache uses up to four million backing pixels and 1.2 million live pixels per mounted editor. The diagnostic snapshot reports input age, time to the next animation callback and, where supported, page long tasks. It retains no coordinates. None of these measures display scanout. The editing preview may have lower resolution on very long pages. The shared editor keeps its existing default for other consumers.
 
 ## Testing
 
-The editor test covers appending to 302 strokes, undo and context loss. A browser smoke test checked that new ink reached the canvas and the live layer cleared. Physical Pencil latency still requires device testing.
+The editor test covers appending to 302 strokes, undo and context loss. Tests also cover incremental geometry, mid-contact fallback, mixed observer batches and offline exit during a pending save. A macOS WKWebView smoke test added 40 strokes to 302 and checked live pixels before release, backing pixels after release and zero extra shell scans. Physical Pencil latency still requires device testing.

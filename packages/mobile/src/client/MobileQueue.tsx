@@ -1,3 +1,4 @@
+import { editorMutation } from './localMutation.ts'
 import { useEffect, useRef, useState } from 'react'
 import { MobileIcon } from './MobileIcon.tsx'
 import { createPortal } from 'react-dom'
@@ -31,7 +32,10 @@ export function MobileQueue({ useSession, useProjection, updateQueue, t }: Props
         if (!owned) { owned = document.createElement('div'); owned.dataset.mobileRoomQueue = ''; root.prepend(owned); setSeat(owned) }
       } else if (owned) { owned.remove(); owned = undefined; setSeat(null) }
     }
-    const observer = new MutationObserver(sync); observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'data-dsh-mobile'] }); sync()
+    const observer = new MutationObserver(records => {
+      if (records.some(record => !editorMutation(record))) sync()
+    })
+    observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'data-dsh-mobile'] }); sync()
     return () => { alive.current = false; observer.disconnect(); owned?.remove() }
   }, [updateQueue])
   useEffect(() => { if (open && seat) dialog.current?.showModal(); else dialog.current?.close() }, [open, seat])

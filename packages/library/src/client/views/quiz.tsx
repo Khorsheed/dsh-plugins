@@ -36,7 +36,7 @@ import css from '../LibraryPane.module.css'
 const PENDING_SHOWN = 6
 const ANSWERING_MARK_MS = BUSY_MS / 2
 const HANDWRITING_SAVE_DELAY_MS = 300
-const HANDWRITING_SYNC_PAUSE_MS = 400
+const HANDWRITING_SYNC_PAUSE_MS = 750
 const EMPTY_HANDWRITING = createHandwritingDocument()
 
 /** One question's state in the sitting. */
@@ -128,6 +128,7 @@ function QuizPaper({ p, projectId, resourceId, quizId, redoFrom, storage, loaded
   const { answers, drafts, handwritings, handedOver } = draftState
   const latestDraft = useRef(draftState)
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const idleSave = useRef<number>(undefined)
   const unsavedDraft = useRef(false)
   const dirtyQuestions = useRef(new Set<string>())
   const localEdits = useRef<Set<string>>(undefined)
@@ -143,6 +144,8 @@ function QuizPaper({ p, projectId, resourceId, quizId, redoFrom, storage, loaded
   const draftOpen = useRef(true)
 
   const cancelDraftSave = useCallback((): void => {
+    if (idleSave.current !== undefined) window.cancelIdleCallback(idleSave.current)
+    idleSave.current = undefined
     clearTimeout(saveTimer.current)
     saveTimer.current = undefined
   }, [])
@@ -186,7 +189,15 @@ function QuizPaper({ p, projectId, resourceId, quizId, redoFrom, storage, loaded
   const scheduleDraftSave = useCallback((): void => {
     cancelDraftSave()
     if (unsavedDraft.current && activeStrokes.current.size === 0) {
-      saveTimer.current = setTimeout(flushDraft, HANDWRITING_SAVE_DELAY_MS)
+      // Structured clone and the localStorage fallback can both block input.
+      // Cancel both stages on the next contact. Exit protection bypasses them.
+      saveTimer.current = setTimeout(() => {
+        if (typeof window.requestIdleCallback === 'function' && typeof window.cancelIdleCallback === 'function') {
+          idleSave.current = window.requestIdleCallback(flushDraft, { timeout: 300 })
+        } else {
+          saveTimer.current = setTimeout(flushDraft, 200)
+        }
+      }, HANDWRITING_SAVE_DELAY_MS)
     }
   }, [cancelDraftSave, flushDraft])
   const updateDraft = useCallback((patch: Partial<Omit<SittingDraft, 'at'>>, changedQuestions: readonly string[], options?: { deferSave?: boolean; refresh?: boolean; fromHost?: boolean }): void => {
