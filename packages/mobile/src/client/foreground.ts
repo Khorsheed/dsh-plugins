@@ -2,22 +2,23 @@
  * Brief interruptions and duplicate native/browser signals leave healthy streams alone. */
 export function installForegroundRecovery(win: Window, reconnect: () => void, getState: () => string | undefined = () => undefined, onResume: () => void = () => {}): () => void {
   let hiddenAt = win.document.visibilityState === 'hidden' ? Date.now() : undefined
-  let lastSignalAt = Date.now(), lastReconnectAt = -Infinity
+  let lastReconnectAt = -Infinity
   let timer: number | undefined, needsRecovery = false
   const resume = (awayMs: number) => {
     if (win.document.visibilityState === 'hidden' || win.navigator.onLine === false) return
     const state = getState()
-    needsRecovery ||= awayMs >= 5000 || (state !== 'connected' && state !== 'connecting')
-    lastSignalAt = Date.now()
+    needsRecovery ||= state !== 'connecting' && (awayMs >= 5000 || state !== 'connected')
     if (timer !== undefined) win.clearTimeout(timer)
     timer = win.setTimeout(() => {
       timer = undefined
-      if (needsRecovery && Date.now() - lastReconnectAt >= 1000) { lastReconnectAt = Date.now(); reconnect() }
+      if (needsRecovery && getState() !== 'connecting' && Date.now() - lastReconnectAt >= 1000) { lastReconnectAt = Date.now(); reconnect() }
       needsRecovery = false
       onResume()
     }, 150)
   }
-  const native = () => resume(Date.now() - (hiddenAt ?? lastSignalAt))
+  // A scene can briefly become inactive while its document stays visible.
+  // Time since the previous foreground notification is not time suspended.
+  const native = () => resume(hiddenAt === undefined ? 0 : Date.now() - hiddenAt)
   const visibility = () => {
     if (win.document.visibilityState === 'hidden') {
       hiddenAt = Date.now(); needsRecovery = false

@@ -3,7 +3,7 @@ import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import { MobileIcon } from './MobileIcon.tsx'
 import type { MobilePanels } from './panels.ts'
 
-export function MobilePanelNavigation({ panels, active, prepareNavigation, t }: { panels: MobilePanels; active: boolean; prepareNavigation: () => void } & PropsLocale<'mobile'>) {
+export function MobilePanelNavigation({ panels, active, prepareNavigation, t, retry }: { retry?: { label: string; run(): void } | undefined; panels: MobilePanels; active: boolean; prepareNavigation: () => void } & PropsLocale<'mobile'>) {
   const state = useSyncExternalStore(panels.subscribe, panels.getSnapshot)
   const managed = active && state.managed
   const overlay = managed && state.expanded && !state.docked
@@ -82,6 +82,9 @@ export function MobilePanelNavigation({ panels, active, prepareNavigation, t }: 
           disabled={state.tabs.length === 1 && tab.kind === 'guide'} onClick={panels.close}><MobileIcon name="close" size={14}/></button>}
       </div>)}
     </div>
+    {overlay && retry && <span role="status" data-mobile-panel-recovery>
+      <button type="button" aria-label={retry.label + ' · ' + t('reconnect')} onClick={retry.run}>{retry.label}</button>
+    </span>}
     <button type="button" aria-label={t('addPanel')} onClick={panels.add}><MobileIcon name="plus" size={20}/></button>
     {state.canResize && <button type="button" data-mobile-panel-resize aria-label={t(state.docked ? 'expandPanel' : 'dockPanel')}
       onClick={panels.toggleSize}><MobileIcon name={state.docked ? 'expand' : 'shrink'} size={20}/></button>}

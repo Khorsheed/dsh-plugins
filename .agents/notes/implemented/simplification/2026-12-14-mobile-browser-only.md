@@ -27,3 +27,5 @@ Reinstalling changes file times. Only two of 63 scripts changed across two relea
 Only application batches change. Preserve their order, bootstrap, script isolation, fallback URLs and each peer's configuration. Strip the timestamped debug map trailer and name executable bytes by SHA-256. Group adjacent official modules around 768 KiB and cache independently deployed community modules individually. Keep only the current plan on the Host, capped at 48 MiB. WebKit manages private HTTP cache eviction on device. Unrecognized formats use the normal boot path. Debug maps remain available via the original entry URLs.
 
 Tests cover content reuse, one changed plugin, fallback, authentication and real browser boot on the official Host.
+
+Foreground tests distinguish a measured suspension from time spent continuously visible between two scene notifications. A reconnect in progress keeps its own handshake. In full-screen panels the retry control stays inside the tab strip, preserving the editor's viewport and its native Pencil coordinates when session status changes.

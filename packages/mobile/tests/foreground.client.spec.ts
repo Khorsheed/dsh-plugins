@@ -50,3 +50,21 @@ it('reconciles a healthy foreground resume without forcing a physical reconnect'
   expect(resume).toHaveBeenCalledOnce()
   dispose()
 })
+
+it('does not restart a healthy foreground session after a long visible interval or interrupt a reconnect', () => {
+  vi.useFakeTimers()
+  let visible: DocumentVisibilityState = 'visible', state = 'connected'
+  vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visible)
+  const reconnect = vi.fn(), dispose = installForegroundRecovery(window, reconnect, () => state)
+  vi.advanceTimersByTime(90_000)
+  window.dispatchEvent(new Event('dsh-mobile-foreground'))
+  vi.advanceTimersByTime(200)
+  expect(reconnect).not.toHaveBeenCalled()
+  visible = 'hidden'; document.dispatchEvent(new Event('visibilitychange'))
+  vi.advanceTimersByTime(8000)
+  visible = 'visible'; document.dispatchEvent(new Event('visibilitychange'))
+  state = 'connecting'
+  vi.advanceTimersByTime(200)
+  expect(reconnect).not.toHaveBeenCalled()
+  dispose()
+})

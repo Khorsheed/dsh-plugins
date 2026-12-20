@@ -343,3 +343,19 @@ it('skips local pen updates but still processes a concurrent dock change', async
   expect(read).toHaveBeenCalledOnce()
   expect(f.panels.getSnapshot().managed).toBe(false)
 })
+
+it('keeps session recovery in the full-screen tab strip without replacing the editing surface', () => {
+  const { panels } = fixture()
+  panels.toggle()
+  const original = document.querySelector('textarea')
+  const run = vi.fn()
+  const props = { panels, active: true, prepareNavigation: () => {}, t }
+  const ui = render(<MobilePanelNavigation {...props} retry={{ label: 'Recovering', run }} />)
+  const retry = screen.getByRole('button', { name: /Recovering/ })
+  expect(retry.closest('[data-mobile-panel-navigation]')).toBeTruthy()
+  fireEvent.click(retry)
+  expect(run).toHaveBeenCalledOnce()
+  ui.rerender(<MobilePanelNavigation {...props}/>)
+  expect(screen.queryByRole('button', { name: /Recovering/ })).toBeNull()
+  expect(document.querySelector('textarea')).toBe(original)
+})

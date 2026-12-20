@@ -181,7 +181,8 @@ export function MobileChrome({ presentation, presetNames, toggleSidebar, connect
         </div>
         {available && rooms && <MobileRoomNavigation rooms={rooms} navigation={available} prepareNavigation={presentation.prepareNavigation} t={t}/>}
       </nav>}
-      {panels && <MobilePanelNavigation panels={panels} active={state.active} prepareNavigation={presentation.prepareNavigation} t={t}/>}
+      {panels && <MobilePanelNavigation panels={panels} active={state.active}
+        retry={connectionExpanded && wire !== 'connected' ? { label: t(wire === 'disconnected' ? 'disconnected' : 'sessionReconnecting'), run: () => connection.reconnect() } : undefined} prepareNavigation={presentation.prepareNavigation} t={t}/>}
       {wire !== 'connected' && connectionExpanded && <div data-mobile-connection-status role="status"><span>{t(wire ?? 'connecting')}</span><button onClick={() => connection.reconnect()}>{t('reconnect')}</button></div>}
     </>}
     {canViewRequests && <dialog ref={remoteDialog} data-mobile-remote onClose={() => setRequests(false)} aria-label={t('pairingRequests')}>
