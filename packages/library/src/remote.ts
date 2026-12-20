@@ -290,6 +290,12 @@ export class LibraryRemoteService extends TypertRemoteService<LibraryRemoteConfi
     return this.core.getAssessment(request)
   }
 
+  @Remote('getQuizPaper')
+  getQuizPaper(request: { projectId: string; assessmentId: string; resourceId?: string }, signal: AbortSignal): Promise<LibraryOutcome<import('./types.ts').LibraryQuizPaper>> {
+    signal.throwIfAborted()
+    return this.core.getQuizPaper(request)
+  }
+
   @Remote('getSitting')
   getSitting(request: { projectId: string; assessmentId: string }, signal: AbortSignal): Promise<LibraryOutcome<{ sitting?: LibrarySitting }>> {
     signal.throwIfAborted()
@@ -343,7 +349,7 @@ export class LibraryRemoteService extends TypertRemoteService<LibraryRemoteConfi
 
   /** Graded sittings, newest first. Aggregates can omit answer snapshots. */
   @Remote('listAttempts')
-  listAttempts(request: { projectId: string; nodeId?: string; assessmentId?: string; includeAnswers?: boolean }): Promise<{ attempts: LibraryAttempt[] }> {
+  listAttempts(request: { projectId: string; nodeId?: string; assessmentId?: string; attemptId?: string; includeAnswers?: boolean }): Promise<{ attempts: LibraryAttempt[] }> {
     return this.core.listAttempts(request)
   }
 

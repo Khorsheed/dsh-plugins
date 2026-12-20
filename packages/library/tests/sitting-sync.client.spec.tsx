@@ -127,3 +127,24 @@ describe('useSittingSync', () => {
     view.unmount()
   })
 })
+
+it('uses the opening grade and ink version until the first actual change', async () => {
+  const first = { baseline: true, sittingVersion: 'digest', latestAttempt: { id: 'a1', at: 'a1' } }
+  const initial = { sitting: sitting('old'), sittingVersion: 'digest', attempts: [attempt('a1')] }
+  const getSitting = vi.fn(() => ok({ sitting: sitting('new') }))
+  const listAttempts = vi.fn()
+  const p = {
+    getSitting, listAttempts,
+    followAssessment: (_p: string, _a: string, signal: AbortSignal) => frames(signal, [
+      first, first, { ...first, baseline: false, sittingVersion: 'changed' },
+    ]),
+  } as unknown as ViewProps['p']
+  function Paper() {
+    const sync = useSittingSync(p, 'p1', 'q1', undefined, undefined, initial)
+    return <div>{sync?.sitting?.updatedAt}/{sync?.attempts[0]?.id}</div>
+  }
+  render(<Paper/>)
+  await screen.findByText('new/a1')
+  expect(getSitting).toHaveBeenCalledOnce()
+  expect(listAttempts).not.toHaveBeenCalled()
+})

@@ -546,3 +546,20 @@ describe('ids and locks', () => {
     lock.release()
   })
 })
+
+it('keeps summary reads isolated and follows appends, replacements and removal', () => {
+  const first = { id: 'a_one', assessmentId: 'q_one', verdicts: [], ratio: 1, at: project.createdAt }
+  const second = { ...first, id: 'a_two' }
+  store.writeProject(project)
+  store.appendAttempt(project.id, first)
+  const rows = store.readAttemptSummaries(project.id)
+  rows.pop()
+  expect(store.readAttemptSummaries(project.id)).toEqual([first])
+  store.appendAttempt(project.id, second)
+  expect(store.readAttemptSummaries(project.id)).toEqual([first, second])
+  const file = join(root, 'projects', project.id, 'attempts.jsonl')
+  writeFileSync(file, JSON.stringify(second) + '\n{broken')
+  expect(store.readAttemptSummaries(project.id)).toEqual([second])
+  rmSync(file)
+  expect(store.readAttemptSummaries(project.id)).toEqual([])
+})

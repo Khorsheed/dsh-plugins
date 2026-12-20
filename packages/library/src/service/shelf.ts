@@ -68,7 +68,7 @@ export class LibraryServiceShelf extends LibraryServiceCore {
       lastActiveAt: this.store.readEvents(project.id).at(-1)?.at ?? project.createdAt,
       openMisses: (() => {
         const assessments = this.store.listAssessments(project.id)
-        const attempts = this.store.readAttempts(project.id)
+        const attempts = this.store.readAttemptSummaries(project.id)
         let count = 0
         for (const roadmap of roadmaps) {
           for (const node of roadmap?.nodes ?? []) {

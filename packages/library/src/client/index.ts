@@ -194,10 +194,14 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     listPages: (projectId, resourceId, nodeId) => remote.listPages(nodeId === undefined ? { projectId, resourceId } : { projectId, resourceId, nodeId }),
     readPagePhoto: (projectId, pageId) => remote.readPagePhoto({ projectId, pageId }),
     listResources: projectId => remote.listResources({ projectId }),
-    listAttempts: (projectId, nodeId, assessmentId) => remote.listAttempts({
+    getQuizPaper: (projectId, assessmentId, resourceId, signal) => remote.getQuizPaper({
+      projectId, assessmentId, ...(resourceId === undefined ? {} : { resourceId }),
+    }, signal),
+    listAttempts: (projectId, nodeId, assessmentId, attemptId) => remote.listAttempts({
       projectId,
       ...(nodeId === undefined ? {} : { nodeId }),
-      ...(assessmentId === undefined ? { includeAnswers: false } : { assessmentId }),
+      ...(assessmentId === undefined ? {} : { assessmentId }),
+      ...(attemptId === undefined ? { includeAnswers: false } : { attemptId }),
     }),
     listCards: query => remote.listCards(query),
     dueCards: (projectId, station) => remote.dueCards({ ...(projectId ? { projectId } : {}), ...station }),

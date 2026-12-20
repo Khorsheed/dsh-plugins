@@ -90,6 +90,24 @@ export class LibraryServiceAssess extends LibraryServicePages {
     return undefined
   }
 
+  /** Resolve one paper without joining the project's resources or older answers. */
+  async getQuizPaper(request: { projectId: string; assessmentId: string; resourceId?: string }): Promise<LibraryOutcome<import('../types.ts').LibraryQuizPaper>> {
+    this.assertAlive('getQuizPaper')
+    const project = this.readProjectOrRefusal(request.projectId)
+    if ('error' in project) return project
+    const assessment = this.store.readAssessment(project.value.id, request.assessmentId)
+    if (!assessment) return refuse('not-found', 'assessment not found')
+    const resource = request.resourceId ?? assessment.scope.resourceId
+    const roadmap = resource === undefined ? undefined : this.store.readRoadmap(project.value.id, resource)
+    const sitting = this.store.readSitting(project.value.id, assessment.id)
+    const latest = this.store.readAttemptSummaries(project.value.id).findLast(item => item.assessmentId === assessment.id)
+    return {
+      ok: true, assessment, template: project.value.template, passRatio: roadmap?.passRatio ?? 0.8,
+      ...(sitting === undefined ? {} : { sitting }), attempts: latest ? [latest] : [],
+      sittingVersion: sitting === undefined ? null : createHash('sha256').update(JSON.stringify(sitting)).digest('hex'),
+    }
+  }
+
   /** One assessment, whole. */
   async getAssessment(request: { projectId: string; assessmentId: string }): Promise<LibraryOutcome<{ assessment: LibraryAssessment }>> {
     this.assertAlive('getAssessment')
@@ -368,7 +386,7 @@ export class LibraryServiceAssess extends LibraryServicePages {
         const current = await this.getSitting(request)
         if (!current.ok) throw new Error(current.message)
         const sitting = current.sitting
-        const attempt = this.store.readAttempts(request.projectId).findLast(candidate => candidate.assessmentId === request.assessmentId)
+        const attempt = this.store.readAttemptSummaries(request.projectId).findLast(candidate => candidate.assessmentId === request.assessmentId)
         const frame = {
           sittingVersion: sitting === undefined ? null : createHash('sha256').update(JSON.stringify(sitting)).digest('hex'),
           latestAttempt: attempt === undefined ? null : { id: attempt.id, at: attempt.at },
@@ -447,7 +465,7 @@ export class LibraryServiceAssess extends LibraryServicePages {
     if ('error' in project) return project
     const answer = request.attemptId === undefined
       ? this.store.readSitting(project.value.id, request.assessmentId)?.answers[request.questionId]
-      : this.store.readAttempts(project.value.id).find(attempt => attempt.id === request.attemptId && attempt.assessmentId === request.assessmentId)?.answers?.[request.questionId]
+      : this.store.readAttempts(project.value.id, request.attemptId).find(attempt => attempt.id === request.attemptId && attempt.assessmentId === request.assessmentId)?.answers?.[request.questionId]
     if (answer?.content.kind !== 'handwriting') return refuse('not-found', 'no handwriting answer matches this assessment and question')
     const attachments = this.ctx.get('attachments') as AttachmentsSlice | undefined
     if (attachments === undefined) return refuse('unavailable', 'this deployment mounts no attachment store — the answer cannot be read back here')
@@ -682,7 +700,7 @@ export class LibraryServiceAssess extends LibraryServicePages {
     if (rubric.length === 0) return refuse('invalid', `${node.title} carries no acceptance lines — the coach drafts them into the roadmap (library_roadmap)`)
     const passRatio = roadmap.passRatio ?? DEFAULT_PASS_RATIO
     // Machine-checked lines: the referenced assessment's latest sitting does the judging.
-    const attempts = this.store.readAttempts(project.id)
+    const attempts = this.store.readAttemptSummaries(project.id)
     const auto: LibraryVerdict[] = []
     const autoTasks = new Set<string>()
     for (const line of rubric) {
@@ -820,7 +838,7 @@ export class LibraryServiceAssess extends LibraryServicePages {
   /** Every open miss across the project's adopted quiz stations, newest first. */
   protected projectOpenMisses(projectId: string): LibraryOpenMiss[] {
     const assessments = this.store.listAssessments(projectId)
-    const attempts = this.store.readAttempts(projectId)
+    const attempts = this.store.readAttemptSummaries(projectId)
     const open: LibraryOpenMiss[] = []
     for (const resource of this.store.listResources(projectId)) {
       for (const node of this.store.readRoadmap(projectId, resource.id)?.nodes ?? []) {
@@ -836,7 +854,7 @@ export class LibraryServiceAssess extends LibraryServicePages {
     const roadmap = this.findNodeRoadmap(projectId, nodeId, resourceId)
     const node = roadmap?.nodes.find(candidate => candidate.id === nodeId)
     if (node === undefined) return undefined
-    return stationMastery(node, this.store.listAssessments(projectId), this.store.readAttempts(projectId), roadmap?.primaryResourceId)
+    return stationMastery(node, this.store.listAssessments(projectId), this.store.readAttemptSummaries(projectId), roadmap?.primaryResourceId)
   }
 
   /**
@@ -993,9 +1011,12 @@ export class LibraryServiceAssess extends LibraryServicePages {
    * acceptance sittings that named the node directly. `assessmentId` narrows
    * to one assessment's sittings. History summaries can omit answer snapshots.
    */
-  async listAttempts(request: { projectId: string; nodeId?: string; assessmentId?: string; includeAnswers?: boolean }): Promise<{ attempts: LibraryAttempt[] }> {
+  async listAttempts(request: { projectId: string; nodeId?: string; assessmentId?: string; attemptId?: string; includeAnswers?: boolean }): Promise<{ attempts: LibraryAttempt[] }> {
     this.assertAlive('listAttempts')
-    let attempts = this.store.readAttempts(request.projectId)
+    let attempts = request.includeAnswers === false
+      ? this.store.readAttemptSummaries(request.projectId)
+      : this.store.readAttempts(request.projectId, request.attemptId)
+    if (request.attemptId !== undefined) attempts = attempts.filter(attempt => attempt.id === request.attemptId)
     if (request.assessmentId !== undefined) attempts = attempts.filter(attempt => attempt.assessmentId === request.assessmentId)
     if (request.nodeId !== undefined) {
       const nodeAssessmentIds = new Set(
@@ -1008,7 +1029,7 @@ export class LibraryServiceAssess extends LibraryServicePages {
         || (attempt.assessmentId !== undefined && nodeAssessmentIds.has(attempt.assessmentId)))
     }
     attempts.reverse()
-    return { attempts: request.includeAnswers === false ? attempts.map(({ answers: _answers, ...attempt }) => attempt) : attempts }
+    return { attempts }
   }
 
 }

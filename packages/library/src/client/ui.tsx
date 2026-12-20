@@ -24,24 +24,30 @@ export interface Loaded<T> {
   readonly data: T | undefined
   readonly error: string | undefined
   readonly loading: boolean
+  readonly retry?: () => void
 }
 
 /**
  * Read the host once per `deps` change (the store's `rev` is always one of
  * them, so every mutation re-reads). A stale answer never lands.
  */
-export function useLoad<T>(load: () => Promise<T>, deps: readonly unknown[], enabled = true): Loaded<T> {
+export function useLoad<T>(load: (signal: AbortSignal) => Promise<T>, deps: readonly unknown[], enabled = true): Loaded<T> {
   const [state, setState] = useState<Loaded<T>>({ data: undefined, error: undefined, loading: true })
+  const [attempt, retry] = useState(0)
   useEffect(() => {
     if (!enabled) return
-    let cancelled = false
-    setState(previous => ({ ...previous, loading: true }))
-    load().then(
-      data => { if (!cancelled) setState({ data, error: undefined, loading: false }) },
-      (error: unknown) => { if (!cancelled) setState({ data: undefined, error: error instanceof Error ? error.message : String(error), loading: false }) },
-    )
-    return () => { cancelled = true }
-  }, [enabled, ...deps])
+    const controller = new AbortController()
+    const again = () => retry(n => n + 1)
+    setState(previous => ({ data: previous.data, error: undefined, loading: true }))
+    const slow = setTimeout(() => {
+      setState(previous => previous.loading && previous.data === undefined ? { ...previous, retry: again } : previous)
+    }, 12_000)
+    load(controller.signal).then(
+      data => { if (!controller.signal.aborted) setState({ data, error: undefined, loading: false }) },
+      (error: unknown) => { if (!controller.signal.aborted) setState({ data: undefined, error: error instanceof Error ? error.message : String(error), loading: false, retry: again }) },
+    ).finally(() => clearTimeout(slow))
+    return () => { controller.abort(); clearTimeout(slow) }
+  }, [enabled, attempt, ...deps])
   return state
 }
 
@@ -61,8 +67,9 @@ export async function outcome<T>(answer: Promise<RemoteResult<LibraryOutcome<T>>
 
 /** Loading / error / empty lines, in one place. */
 export function StateLine({ loaded, t }: { loaded: Loaded<unknown>; t: LibraryPaneProps['t'] }): ReactNode {
-  if (loaded.error !== undefined) return <div className={css.error}>{t('state.error', { reason: loaded.error })}</div>
-  if (loaded.loading && loaded.data === undefined) return <div className={css.muted}>{t('state.loading')}</div>
+  const retry = loaded.retry && <button type="button" className={css.ghost} onClick={loaded.retry}>{t('action.refresh')}</button>
+  if (loaded.error !== undefined) return <div className={css.error}>{t('state.error', { reason: loaded.error })} {retry}</div>
+  if (loaded.loading && loaded.data === undefined) return <div className={css.muted}>{t(loaded.retry ? 'state.slow' : 'state.loading')} {retry}</div>
   return null
 }
 

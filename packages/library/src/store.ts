@@ -1320,9 +1320,34 @@ export class LibraryStore {
     return this.readJsonlFile(this.cardsFile(projectId), normalizeCard)
   }
 
+  // Project lists and live assessment feeds need grades, never archived ink.
+  // Keep a bounded, process-local index. Check the file identity on every read
+  // so another process, recovery or an atomic replacement invalidates it too.
+  private readonly grades = new Map<string, { stamp: string; items: LibraryAttempt[] }>()
+
+  readAttemptSummaries(projectId: string): LibraryAttempt[] {
+    const file = this.attemptsFile(projectId)
+    const stat = statSync(file, { bigint: true, throwIfNoEntry: false })
+    if (!stat) { this.grades.delete(file); return [] }
+    const stamp = [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(':')
+    const cached = this.grades.get(file)
+    if (cached?.stamp === stamp) return structuredClone(cached.items)
+    const items = this.readJsonlFile(file, value => {
+      const normalized = normalizeAttempt(value)
+      if (!normalized) return undefined
+      const { answers, ...grade } = normalized
+      return answers && Object.keys(answers).length ? { ...grade, hasAnswerSnapshot: true } : grade
+    })
+    this.grades.delete(file)
+    if (this.grades.size >= 16) this.grades.delete(this.grades.keys().next().value!)
+    this.grades.set(file, { stamp, items })
+    return structuredClone(items)
+  }
+
   /** Every attempt (the JSONL ledger, tolerant per line). */
-  readAttempts(projectId: string): LibraryAttempt[] {
-    return this.readJsonlFile(this.attemptsFile(projectId), normalizeAttempt)
+  readAttempts(projectId: string, attemptId?: string): LibraryAttempt[] {
+    return this.readJsonlFile(this.attemptsFile(projectId), value =>
+      attemptId === undefined || asRecord(value)?.id === attemptId ? normalizeAttempt(value) : undefined)
   }
 
   /** The audit ledger, oldest first. */

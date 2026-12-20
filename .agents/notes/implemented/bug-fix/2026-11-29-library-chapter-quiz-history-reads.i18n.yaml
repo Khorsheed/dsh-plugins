@@ -1,2 +1,6 @@
-.agents/notes/implemented/bug-fix/2026-11-29-library-chapter-quiz-history-reads.md: c96b9db5e3c94c0bc3baa11a21f32b2e3996c30c
-.agents/notes/implemented/bug-fix/2026-11-29-library-chapter-quiz-history-reads.zh.md: 84b7ce6c1b48eaea9c39a253708f869c7e56a66f
+# Bilingual-pair consistency record: the git blob hash of each side as of the
+# last confirmed-consistent state. Both languages carry equal authority; after
+# editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-11-29-library-chapter-quiz-history-reads.md
+.agents/notes/implemented/bug-fix/2026-11-29-library-chapter-quiz-history-reads.md: d291291ed3561e792aaf44cbb6402f7f82279a6c
+.agents/notes/implemented/bug-fix/2026-11-29-library-chapter-quiz-history-reads.zh.md: e1333e6d48ba5b2079bb1a5f0394d0b720e22c65

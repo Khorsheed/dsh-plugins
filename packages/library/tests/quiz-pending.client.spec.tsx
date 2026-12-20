@@ -1151,3 +1151,29 @@ describe('QuizView handwriting answers', () => {
     expect(screen.queryByText('步骤正确')).toBeNull()
   })
 })
+
+it('opens a settled paper in one read and loads only the requested answer snapshot on demand', async () => {
+  const grade = { id: 'a_one', assessmentId: 'q_one', verdicts: [], ratio: 1, at: '2026-01-03T00:00:00.000Z', hasAnswerSnapshot: true }
+  const assessment = { id: 'q_one', type: 'quiz', scope: {}, questions: QUESTIONS }
+  const getQuizPaper = vi.fn(() => ok({ assessment, attempts: [grade], sittingVersion: null, passRatio: 0.8, template: 'subject' }))
+  const listAttempts = vi.fn(async () => ({ ok: true, value: { attempts: [{ ...grade,
+    answers: { q2: { revision: 1, content: { kind: 'text', text: 'saved test answer' } } },
+  }] } }))
+  const p = {
+    t, actions: { pop: vi.fn(), replace: vi.fn() }, getQuizPaper, getProject: vi.fn(), listAttempts,
+    getAssessment: () => ok({ assessment }),
+    useStore: (select: (s: { rev: number }) => unknown) => select({ rev: 0 }),
+    async *followAssessment(_project: string, _quiz: string, signal: AbortSignal) {
+      yield { baseline: true, sittingVersion: null, latestAttempt: { id: grade.id, at: grade.at } }
+      await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }))
+    },
+  } as unknown as ViewProps['p']
+  render(<QuizView p={p} projectId="p_one" resourceId={undefined} quizId="q_one" />)
+  const review = await screen.findByRole('button', { name: zh['result.answers'] })
+  expect(getQuizPaper).toHaveBeenCalledOnce()
+  expect(p.getProject).not.toHaveBeenCalled()
+  expect(listAttempts).not.toHaveBeenCalled()
+  fireEvent.click(review)
+  expect(await screen.findByText('saved test answer')).toBeTruthy()
+  expect(listAttempts).toHaveBeenCalledExactlyOnceWith('p_one', undefined, 'q_one', 'a_one')
+})

@@ -24,6 +24,7 @@ export const zh = {
   'guide.description': '按项目精读：每本教材一条学习路线，拍照记重点，知识卡片与章节考',
 
   'state.loading': '加载中…',
+  'state.slow': '等待主机返回数据…',
   'state.error': '出错了：{reason}',
 
   'action.back': '返回',
@@ -676,6 +677,7 @@ export const en: Record<LibraryKey, string> = {
   'guide.description': 'Close reading by project: one learning path per textbook, photographed highlights, knowledge cards and chapter quizzes',
 
   'state.loading': 'Loading…',
+  'state.slow': 'Waiting for data from the host…',
   'state.error': 'Something went wrong: {reason}',
 
   'action.back': 'Back',

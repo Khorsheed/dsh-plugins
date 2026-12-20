@@ -645,6 +645,16 @@ export interface LibraryAssessmentSync {
   readonly latestAttempt: { readonly id: string; readonly at: string } | null
 }
 
+/** A single opening read. Graded handwriting is fetched only on explicit review. */
+export interface LibraryQuizPaper {
+  readonly assessment: LibraryAssessment
+  readonly template: LibraryTemplate
+  readonly passRatio: number
+  readonly sitting?: LibrarySitting
+  readonly sittingVersion: string | null
+  readonly attempts: readonly LibraryAttempt[]
+}
+
 /** One graded sitting (`attempts.jsonl` line). */
 export interface LibraryAttempt {
   readonly id: string
@@ -658,6 +668,8 @@ export interface LibraryAttempt {
    */
   readonly nodeId?: string
   readonly verdicts: readonly LibraryVerdict[]
+  /** Summary-only flag. Stored attempts retain the complete answers instead. */
+  readonly hasAnswerSnapshot?: boolean
   /** Free-answer snapshots available when this sitting was settled. */
   readonly answers?: Readonly<Record<string, LibraryAnswer>>
   /** Credit over the non-void verdicts — the node's unlock input. */

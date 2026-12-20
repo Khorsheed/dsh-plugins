@@ -126,8 +126,7 @@ export function QuizTab({ p, projectId, resourceId, node, passRatio, onPrime, on
     const history = assessments.data === undefined ? assessments : attempts
     return <>
       {overview}
-      <StateLine loaded={history} t={t} />
-      {history.error !== undefined && !history.loading && <button type="button" className={css.secondary} onClick={actions.refresh}>{t('action.refresh')}</button>}
+      <StateLine loaded={history.error !== undefined ? { ...history, retry: actions.refresh } : history} t={t} />
     </>
   }
   const sitting = latest !== undefined && sync?.sitting?.assessmentId === latest.id ? sync.sitting : undefined

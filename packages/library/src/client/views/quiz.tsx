@@ -90,7 +90,8 @@ export function QuizView(props: QuizViewProps): ReactNode {
   const { t, actions, useStore } = p
   const local = useLoad(() => openQuizDraft(quizId), [quizId])
   const rev = useStore(s => s.rev)
-  const loaded = useLoad(async () => {
+  const loaded = useLoad(async signal => {
+    if (p.getQuizPaper) return outcome(p.getQuizPaper(projectId, quizId, resourceId, signal))
     const result = await outcome(p.getAssessment(projectId, quizId))
     const owningResourceId = resourceId ?? result.assessment.scope.resourceId
     const [history, path, sitting] = await Promise.all([
@@ -113,7 +114,9 @@ function QuizPaper({ p, projectId, resourceId, quizId, redoFrom, storage, loaded
     assessment: LibraryAssessment
     attempts: readonly LibraryAttempt[]
     passRatio: number
-    sitting: LibrarySitting | undefined
+    sitting?: LibrarySitting | undefined
+    template?: import('../../types.ts').LibraryTemplate
+    sittingVersion?: string | null
   }>
 }): ReactNode {
   const { t, actions } = p
@@ -255,8 +258,8 @@ function QuizPaper({ p, projectId, resourceId, quizId, redoFrom, storage, loaded
   const assessment = loaded.data?.assessment
   const paperResourceId = resourceId ?? assessment?.scope.resourceId
   // The project's profile decides how a fill is judged and whether answers preview math.
-  const project = useLoad(() => outcome(p.getProject(projectId)).then(detail => detail.project), [projectId])
-  const profile = profileOf(project.data?.template)
+  const project = useLoad(() => outcome(p.getProject(projectId)).then(detail => detail.project), [projectId], !p.getQuizPaper)
+  const profile = profileOf(loaded.data?.template ?? project.data?.template)
   const isRetake = assessment?.type === 'retake'
   const quiz = assessment !== undefined && (assessment.type === 'quiz' || assessment.type === 'retake') && assessment.questions !== undefined
     ? { ...assessment, questions: assessment.questions }
@@ -271,7 +274,7 @@ function QuizPaper({ p, projectId, resourceId, quizId, redoFrom, storage, loaded
       saves.clear()
     }
   }, [projectId, quizId])
-  const liveSync = useSittingSync(p, projectId, quizId, inkSyncDelay, onBaseline)
+  const liveSync = useSittingSync(p, projectId, p.getQuizPaper && !loaded.data ? undefined : quizId, inkSyncDelay, onBaseline, loaded.data)
   const sitting = liveSync === undefined ? loaded.data?.sitting : liveSync.sitting
   const loadedAttempt = loaded.data?.attempts.find(attempt => attempt.assessmentId === quizId)
   const liveAttempt = liveSync?.attempts.find(attempt => attempt.assessmentId === quizId)
@@ -1094,6 +1097,13 @@ function AnswerPreview({ text, t }: { text: string; t: ViewProps['p']['t'] }): R
 export function ResultView({ p, projectId, resourceId, result }: ViewProps & { projectId: string; resourceId: string | undefined; result: LibraryAssessResult }): ReactNode {
   const { t, actions } = p
   const [notice, setNotice] = useState<string | undefined>()
+  const [review, setReview] = useState<string>()
+  const reviewing = review === result.attempt.id && result.attempt.hasAnswerSnapshot === true
+  const history = useLoad(async () => {
+    const { attempts } = await value(p.listAttempts(projectId, undefined, result.attempt.assessmentId, result.attempt.id))
+    return attempts.find(item => item.id === result.attempt.id)
+  }, [projectId, result.attempt.id], reviewing)
+  const snapshots = result.attempt.answers ?? (reviewing && history.data?.id === result.attempt.id ? history.data.answers : undefined)
   const percent = Math.round(result.attempt.ratio * 100)
   const passed = result.completed !== undefined
   // Flagged questions counted for nothing — say so once, right under the score.
@@ -1175,10 +1185,14 @@ export function ResultView({ p, projectId, resourceId, result }: ViewProps & { p
           </section>
         )}
         {voidedCount > 0 && <div className={css.muted}>{t('result.voided', { count: String(voidedCount) })}</div>}
-        {Object.keys(result.attempt.answers ?? {}).length > 0 && (
+        {result.attempt.hasAnswerSnapshot && !reviewing && (
+          <button type="button" className={css.ghost} onClick={() => setReview(result.attempt.id)}>{t('result.answers')}</button>
+        )}
+        {reviewing && <StateLine loaded={history} t={t} />}
+        {Object.keys(snapshots ?? {}).length > 0 && (
           <section className={css.section}>
             <h3 className={css.sectionTitle}>{t('result.answers')}</h3>
-            {Object.entries(result.attempt.answers ?? {}).map(([questionId, answer]) => (
+            {Object.entries(snapshots ?? {}).map(([questionId, answer]) => (
               <div key={questionId} className={css.answerSnapshot} data-answer={questionId}>
                 <strong>{questions.find(question => question.id === questionId)?.prompt ?? questionId} · r{answer.revision}</strong>
                 {answer.content.kind === 'handwriting'

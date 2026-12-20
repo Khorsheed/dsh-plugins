@@ -213,7 +213,7 @@ export class LibraryService extends LibraryServiceAssess {
     for (const project of index.projects) {
       books += this.store.listResources(project.id).filter(isThickResource).length
       quizzes += this.store.listAssessments(project.id).filter(assessment => assessment.type === 'quiz').length
-      attempts += this.store.readAttempts(project.id).length
+      attempts += this.store.readAttemptSummaries(project.id).length
       for (const card of this.store.readCards(project.id)) {
         if (card.status !== 'active') continue
         cards += 1

@@ -24,7 +24,9 @@ async function waitForInkPause(delay: () => number, signal: AbortSignal): Promis
 }
 
 /** Follow the open paper when possible; poll only while the stream is unavailable. */
-export function useSittingSync(p: ViewProps['p'], projectId: string, assessmentId: string | undefined, inkDelay?: () => number, onBaseline?: () => void): SittingSync | undefined {
+export function useSittingSync(p: ViewProps['p'], projectId: string, assessmentId: string | undefined, inkDelay?: () => number, onBaseline?: () => void,
+  initial?: { sitting?: LibrarySitting | undefined; attempts: readonly LibraryAttempt[]; sittingVersion?: string | null },
+): SittingSync | undefined {
   const [state, setState] = useState<SittingSync>()
   useEffect(() => {
     if (assessmentId === undefined) { setState(undefined); return }
@@ -33,7 +35,14 @@ export function useSittingSync(p: ViewProps['p'], projectId: string, assessmentI
     let active = true
     let syncing = false
     let timer: number | undefined
-    let last: Omit<LibraryAssessmentSync, 'baseline'> | undefined
+    // Compare the first stream frame with the very same read that opened
+    // this paper. A different frame still wins, including during reconnect.
+    const seed = initial?.sittingVersion === undefined ? undefined : initial
+    const latest = seed?.attempts[0]
+    let last: Omit<LibraryAssessmentSync, 'baseline'> | undefined = seed ? {
+      sittingVersion: seed.sittingVersion ?? null,
+      latestAttempt: latest ? { id: latest.id, at: latest.at } : null,
+    } : undefined
 
     const sync = async (): Promise<void> => {
       if (!active || syncing) return
@@ -92,8 +101,8 @@ export function useSittingSync(p: ViewProps['p'], projectId: string, assessmentI
       if (!active) return
       setState(current => ({
         projectId, assessmentId,
-        sitting: sittingChanged ? next!.sitting : current?.sitting,
-        attempts: attemptChanged ? history!.attempts : current?.attempts ?? [],
+        sitting: sittingChanged ? next!.sitting : current ? current.sitting : seed?.sitting,
+        attempts: attemptChanged ? history!.attempts : current?.attempts ?? seed?.attempts ?? [],
       }))
       last = frame
     }
@@ -123,6 +132,6 @@ export function useSittingSync(p: ViewProps['p'], projectId: string, assessmentI
       window.removeEventListener('focus', foreground)
       document.removeEventListener('visibilitychange', foreground)
     }
-  }, [p, projectId, assessmentId, inkDelay, onBaseline])
+  }, [p, projectId, assessmentId, inkDelay, onBaseline, initial?.sittingVersion === undefined ? undefined : initial])
   return state?.projectId === projectId && state.assessmentId === assessmentId ? state : undefined
 }
