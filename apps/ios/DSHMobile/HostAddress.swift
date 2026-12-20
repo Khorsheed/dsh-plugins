@@ -114,7 +114,13 @@ extension HostAddress {
 /// one-time invitations to explicit user action.
 struct HostRecovery {
     private var attempt = 0
-    mutating func nextDelay(for problem: ConnectionProblem, cleanRoot: Bool, committed: Bool) -> Int? {
+    // A time budget expiring during a download is not a navigation error.
+    // Only an actual failure delegate callback may retry after commit.
+    static func deadlineFailure(committed: Bool) -> ConnectionProblem? {
+        committed ? nil : .timeout
+    }
+
+    mutating func nextDelay(for problem: ConnectionProblem, cleanRoot: Bool) -> Int? {
         guard cleanRoot else { return nil }
         switch problem {
         case .offline, .address, .timeout, .unavailable, .interrupted,
@@ -125,7 +131,6 @@ struct HostRecovery {
         let delays = [2, 4, 8, 15, 30]
         let delay = delays[attempt]
         attempt = min(attempt + 1, delays.count - 1)
-        // A committed document may still send ready after the 30s watchdog.
-        return committed && problem == .timeout ? 30 : delay
+        return delay
     }
 }

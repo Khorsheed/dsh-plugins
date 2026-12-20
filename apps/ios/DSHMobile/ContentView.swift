@@ -24,6 +24,7 @@ final class BrowserState: ObservableObject {
     @Published var pairingNotice: String?
     var pairOnArrival = false
     @Published var loading = false
+    @Published var slowPage = false
     @Published var mobileAvailable = false
     @Published var chromeVisible = false
     @Published var sheet: MobileSheet?
@@ -52,6 +53,7 @@ final class BrowserState: ObservableObject {
         resetPairing()
         pairOnArrival = pair
         retry = nil
+        slowPage = false
         webView = nil
         reloadPage = nil
         connectionID = UUID()
@@ -95,6 +97,7 @@ final class BrowserState: ObservableObject {
     func disconnect() {
         resetPairing()
         retry = nil
+        slowPage = false
         webView?.stopLoading()
         webView = nil
         reloadPage = nil
@@ -109,7 +112,7 @@ final class BrowserState: ObservableObject {
     }
 
     func reload() {
-        if failure != nil, let host {
+        if (failure != nil || slowPage), let host {
             // A failed WebView may hold a stale history item or no process.
             // Replace only this view, keeping the default website data store.
             try? connect(host.origin.absoluteString)
@@ -137,7 +140,15 @@ struct ContentView: View {
                 ZStack(alignment: .top) {
                     HarnessWebView(host: host, state: browser).id(browser.connectionID)
                         .disabled(browser.failure != nil).accessibilityHidden(browser.failure != nil)
-                    if browser.loading { ProgressView().padding(10).background(.regularMaterial, in: Capsule()).padding(.top, 6) }
+                    if browser.loading && browser.failure == nil {
+                        HStack(spacing: 10) {
+                            ProgressView()
+                            if browser.slowPage {
+                                Text("已连接，正在加载页面…").font(.footnote)
+                                Button("重新载入") { browser.reload() }.font(.footnote.bold())
+                            }
+                        }.padding(10).background(.regularMaterial, in: Capsule()).padding(.top, 6)
+                    }
                     if let failure = browser.failure {
                         ConnectionPage(browser: browser, problem: failure)
                     }

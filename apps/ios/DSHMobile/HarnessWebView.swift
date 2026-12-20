@@ -80,7 +80,7 @@ struct HarnessWebView: UIViewRepresentable {
                 recovering = state.failure != nil
                 state.retry = nil
                 state.loading = true
-                track(webView.load(URLRequest(url: host.origin, cachePolicy: .reloadIgnoringLocalCacheData)), in: webView)
+                track(webView.load(URLRequest(url: host.origin)), in: webView)
             } else if let current = webView.backForwardList.currentItem, host.contains(current.url) {
                 track(webView.reload(), in: webView)
             } else {
@@ -89,7 +89,7 @@ struct HarnessWebView: UIViewRepresentable {
         }
 
         func loadConnection(_ webView: WKWebView, canRetry: Bool = true) {
-            let request = URLRequest(url: host.loginURL, cachePolicy: .reloadIgnoringLocalCacheData)
+            let request = URLRequest(url: host.loginURL)
             track(webView.load(request), in: webView, canRetry: canRetry && !host.isInvitation && host.loginURL != host.origin)
         }
 
@@ -100,6 +100,10 @@ struct HarnessWebView: UIViewRepresentable {
             committed = false
             responseRejected = false
             canRetryConnection = canRetry
+            watchNavigation(navigation, in: webView)
+        }
+
+        private func watchNavigation(_ navigation: WKNavigation, in webView: WKWebView) {
             navigationWatch?.cancel()
             navigationWatch = Task { @MainActor [weak self, weak webView] in
                 do { try await Task.sleep(for: .seconds(30)) } catch { return }
@@ -110,10 +114,36 @@ struct HarnessWebView: UIViewRepresentable {
                 print("DSH navigation deadline: committed=\(self.committed)")
                 #endif
                 if self.retryConnection(webView) { return }
-                // Keep WebKit running so a slow document or resource can still finish.
-                self.showFailure(.timeout)
+                if let problem = HostRecovery.deadlineFailure(committed: self.committed) {
+                    self.showFailure(problem)
+                } else {
+                    // Give large versioned bundles time to finish. A real network
+                    // failure will still reach didFail even after this deadline.
+                    self.state.slowPage = true
+                    #if DEBUG
+                    self.logResourceProgress(webView)
+                    #endif
+                }
             }
         }
+
+        #if DEBUG
+        // Anonymous counters only. Never log URLs, page text or tokens.
+        private func logResourceProgress(_ webView: WKWebView) {
+            webView.evaluateJavaScript("""
+                (() => {
+                  const entries = performance.getEntriesByType('resource')
+                  return JSON.stringify({resources: entries.length,
+                    bytes: entries.reduce((n,e) => n + (e.transferSize || 0),0),
+                    boot: !!document.querySelector('[data-dsh-boot]'),
+                    spinner: !!document.querySelector('[data-dsh-boot-spinner]'),
+                    document: document.readyState})
+                })()
+                """) { value, _ in
+                if let counters = value as? String { print("DSH resource progress: \(counters)") }
+            }
+        }
+        #endif
 
         private func showFailure(_ problem: ConnectionProblem) {
             navigationWatch?.cancel()
@@ -122,8 +152,8 @@ struct HarnessWebView: UIViewRepresentable {
             state.chromeVisible = false
             state.mobileAvailable = false
             state.failure = problem
-            let delay = recovery.nextDelay(for: problem, cleanRoot: reachedRoot || host.loginURL == host.origin,
-                                           committed: committed)
+            state.slowPage = false
+            let delay = recovery.nextDelay(for: problem, cleanRoot: reachedRoot || host.loginURL == host.origin)
             state.retry = delay.map { BrowserState.PendingRetry(seconds: $0) }
         }
 
@@ -142,6 +172,7 @@ struct HarnessWebView: UIViewRepresentable {
             guard !responseRejected else { return }
             navigationWatch?.cancel()
             navigationWatch = nil
+            state.slowPage = false
             recovery = HostRecovery()
             recovering = false
             state.retry = nil
@@ -217,6 +248,7 @@ struct HarnessWebView: UIViewRepresentable {
             #if DEBUG
             print("DSH navigation started")
             #endif
+            state.slowPage = false
             if !recovering { state.failure = nil }
             state.loading = true
             requestOnArrival = state.pairOnArrival || (requestOnArrival && !committed && webView.url == host.origin)
@@ -229,6 +261,12 @@ struct HarnessWebView: UIViewRepresentable {
         func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
             guard state.webView === webView, activeNavigation === navigation else { return }
             committed = true
+            // Cancel even a queued retry if the original request finally commits.
+            state.retry = nil
+            state.failure = nil
+            state.loading = true
+            recovering = false
+            watchNavigation(navigation, in: webView)
             if webView.url == host.origin { reachedRoot = true }
         }
 
