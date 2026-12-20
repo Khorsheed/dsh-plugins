@@ -5,6 +5,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client'
 import { BRIDGE_VERSION, MOBILE_VERSION } from '../protocol.ts'
+import { RecentTitles } from './recentTitles.ts'
 import { MobilePresentation } from './presentation.ts'
 import { MobilePresetNames } from './presetNames.ts'
 import { DirectoryFlow, MobileDirectoryOverlay } from './DirectoryFlow.tsx'
@@ -58,6 +59,11 @@ export function apply(ctx: Context): void {
   const messages = new MessageMenu(document)
   ctx.effect(() => () => messages.dispose(), 'mobile: message actions')
   const navigation = new MobileNavigation()
+  const recentTitles = new RecentTitles()
+  ctx.effect(() => {
+    recentTitles.start()
+    return recentTitles.clear
+  }, 'mobile: prefetch owner titles')
   const workbench = new OptionalCapability<WorkbenchLink>()
   ctx.inject(['personalWorkbench' as never], scoped => {
     const entry = scoped.get('personalWorkbench' as never) as
@@ -98,8 +104,8 @@ export function apply(ctx: Context): void {
     return () => { active = false; off() }
   }, 'mobile: preset display names')
   ctx.inject(['sessions', 'workspaces', 'uiWorkspace'], scoped => {
-    navigation.set({ sessions: scoped.sessions, workspaces: scoped.workspaces, workspace: scoped.uiWorkspace })
-    scoped.effect(() => () => { navigation.set(undefined) }, 'mobile: optional navigation')
+    navigation.set({ recentTitles, sessions: scoped.sessions, workspaces: scoped.workspaces, workspace: scoped.uiWorkspace })
+    scoped.effect(() => () => { recentTitles.clear(); navigation.set(undefined) }, 'mobile: optional navigation')
     const workspace = scoped.uiWorkspace
     if (!canBrowseDirectories(window, workspace)) return
     const directory = new MobileDirectory((path, signal) => workspace.listDirectory(path, signal))

@@ -37,3 +37,5 @@ One local navigation produced all five marks, with library paint at approximatel
 ## Related
 
 The earlier [stream refresh note](../bug-fix/2026-10-13-mobile-stream-refresh-cost.md) retains ownership of stream-mutation filtering and unchanged Room snapshot publication.
+
+The native shell starts one owner-only preview read during plugin activation and hands it to the first pending sidebar. Only that instance holds the promise. Navigation disposal, an already-ready full feed or a 30-second expiry releases unused results. The preview uses no persistent cache. The official feed controls navigation and replaces the preview when ready.

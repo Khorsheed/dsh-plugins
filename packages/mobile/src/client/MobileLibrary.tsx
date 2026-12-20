@@ -3,6 +3,7 @@ import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import { GROUPING_KEY, SESSION_PAGE_SIZE, groupSessions, mainSessionId, pageSessionGroups, recentSessions } from './navigation.ts'
 import type { LibraryGrouping, NavigationCapabilities } from './navigation.ts'
 import type { MobileRooms } from './rooms.ts'
+import { readTitles } from './recentTitles.ts'
 import { CatalogReads } from './catalogReads.ts'
 import { MobileIcon } from './MobileIcon.tsx'
 import { hasNativeAction, requestNativeAction } from './native.ts'
@@ -46,7 +47,8 @@ export function MobileLibrary({ rooms, navigation, onOpen, onBeforeOpen, visible
   useEffect(() => {
     setRecent([])
     setSlow(false)
-    if (!pending || !visible) return
+    if (!pending) { navigation.recentTitles?.clear(); return }
+    if (!visible) return
     const controller = new AbortController()
     // A failed initial read stays pending until another pull succeeds.
     // The official service shares an existing pull within the same generation.
@@ -54,16 +56,11 @@ export function MobileLibrary({ rooms, navigation, onOpen, onBeforeOpen, visible
       setSlow(true)
       if (document.visibilityState === 'visible' && navigator.onLine !== false) void refresh()
     }, 12_000)
-    if (window.__DSH_MOBILE_SHELL__?.bridgeVersion === 1 && typeof window.fetch === 'function') {
-      void window.fetch('/dsh-mobile/recent', { cache: 'no-store', signal: controller.signal })
-        .then(async response => response.ok ? response.json() : [])
-        .then(items => {
-          if (controller.signal.aborted || !Array.isArray(items)) return
-          setRecent(items.slice(0, 16).filter(item => typeof item?.id === 'string' && typeof item?.title === 'string'))
-        }).catch(() => { /* Legacy hosts and viewers wait for the regular feed. */ })
-    }
+    if (!sessions.ids.length) void (navigation.recentTitles?.take(controller.signal) ?? readTitles(controller.signal)).then(items => {
+      if (!controller.signal.aborted) setRecent(items)
+    })
     return () => { controller.abort(); window.clearTimeout(timer) }
-  }, [sessionFeed, pending, visible, refresh])
+  }, [sessionFeed, pending, visible, refresh, navigation.recentTitles, sessions.ids.length])
   const rows = useMemo(() => recentSessions(sessions, workspaces.archivedSessionIds, query), [sessions, workspaces.archivedSessionIds, query])
   const preview = pending && !rows.length && !sessions.ids.length
     ? recent.filter(row => !workspaces.archivedSessionIds.includes(row.id)

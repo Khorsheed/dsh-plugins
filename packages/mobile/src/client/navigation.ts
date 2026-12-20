@@ -11,6 +11,7 @@ export function mainSessionId(list: SessionListState): SessionId | undefined {
 }
 
 export interface NavigationCapabilities {
+  recentTitles?: import('./recentTitles.ts').RecentTitles
   sessions: ISessions
   workspaces: IWorkspaces
   workspace: UiWorkspace

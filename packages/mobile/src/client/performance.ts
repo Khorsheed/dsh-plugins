@@ -2,6 +2,8 @@ export const MOBILE_STARTUP_MARK = {
   applyStart: 'dsh-mobile:apply:start',
   applyEnd: 'dsh-mobile:apply:end',
   layoutActive: 'dsh-mobile:layout:active',
+  recentStart: 'dsh-mobile:recent:start',
+  recentReady: 'dsh-mobile:recent:ready',
   sessionsReady: 'dsh-mobile:sessions:ready',
   libraryPaint: 'dsh-mobile:library:paint',
 } as const

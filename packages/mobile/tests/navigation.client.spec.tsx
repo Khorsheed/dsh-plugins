@@ -2,6 +2,7 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, act } from '@testing-library/react'
 import type { SessionListState, SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
+import { RecentTitles } from '../src/client/recentTitles.ts'
 import { MobileChrome } from '../src/client/MobileChrome.tsx'
 import type { MobileChromeInjected } from '../src/client/MobileChrome.tsx'
 import { MobileLibrary } from '../src/client/MobileLibrary.tsx'
@@ -381,9 +382,13 @@ it('opens a recent title through the workspace before the official list replaces
   let state = { ...list([]), phase: 'pending' } as SessionListState
   let notify = () => {}
   const feed = { getSnapshot: () => state, subscribe(fn: () => void) { notify = fn; return () => {} } }
-  const navigation = { ...f.navigation, sessions: { list: feed } } as unknown as NavigationCapabilities
+  const recentTitles = new RecentTitles()
+  recentTitles.start()
+  expect(fetch).toHaveBeenCalledOnce()
+  const navigation = { ...f.navigation, recentTitles, sessions: { list: feed } } as unknown as NavigationCapabilities
   render(<MobileLibrary navigation={navigation} onOpen={f.onOpen} t={t}/>)
   fireEvent.click(await screen.findByText('Recent title'))
+  expect(fetch).toHaveBeenCalledOnce()
   expect(f.openSession).toHaveBeenCalledWith('one')
   act(() => { state = list([]); notify() })
   expect(screen.queryByText('Recent title')).toBeNull()
@@ -407,4 +412,21 @@ it('retries a pending catalog once, leaves a refresh action and stops when ready
   expect(screen.queryByText(en.retryList)).toBeNull()
   act(() => vi.advanceTimersByTime(30_000))
   expect(refresh).toHaveBeenCalledTimes(2)
+})
+
+it('releases unused native titles and never starts a desktop preview', async () => {
+  vi.useFakeTimers()
+  const request = vi.fn(async (_url: string, _options: RequestInit) => Response.json([]))
+  vi.stubGlobal('fetch', request)
+  const titles = new RecentTitles()
+  titles.start()
+  expect(request).not.toHaveBeenCalled()
+  window.__DSH_MOBILE_SHELL__ = { bridgeVersion: 1 }
+  titles.start()
+  const signal = request.mock.calls[0]![1].signal!
+  vi.advanceTimersByTime(30_000)
+  expect(signal.aborted).toBe(true)
+  titles.start()
+  await titles.take(new AbortController().signal)
+  expect(request).toHaveBeenCalledTimes(2)
 })
