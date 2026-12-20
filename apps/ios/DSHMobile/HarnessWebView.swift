@@ -2,13 +2,32 @@ import SwiftUI
 import WebKit
 import UIKit.UIGestureRecognizerSubclass
 
+// Keep preview ink outside WebKit's compositing tree. The transparent view
+// never participates in hit testing, even while the web process is stalled.
+final class BrowserSurface: UIView {
+    let browser: WKWebView
+    let overlay = UIView()
+    init(_ browser: WKWebView) {
+        self.browser = browser
+        super.init(frame: .zero)
+        overlay.isUserInteractionEnabled = false
+        overlay.clipsToBounds = true
+        for child in [browser, overlay] {
+            child.frame = bounds
+            child.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            addSubview(child)
+        }
+    }
+    required init?(coder: NSCoder) { nil }
+}
+
 struct HarnessWebView: UIViewRepresentable {
     let host: HostAddress
     @ObservedObject var state: BrowserState
 
     func makeCoordinator() -> Coordinator { Coordinator(host: host, state: state) }
 
-    func makeUIView(context: Context) -> WKWebView {
+    func makeUIView(context: Context) -> BrowserSurface {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
         // Append to WebKit's mobile identity. Older hosts ignore this capability.
@@ -21,7 +40,9 @@ struct HarnessWebView: UIViewRepresentable {
         let pencilInteraction = UIPencilInteraction()
         pencilInteraction.delegate = context.coordinator
         view.addInteraction(pencilInteraction)
-        view.addGestureRecognizer(context.coordinator.ink)
+        let surface = BrowserSurface(view)
+        surface.addGestureRecognizer(context.coordinator.ink)
+        context.coordinator.ink.overlay = surface.overlay
         context.coordinator.pencilInteraction = pencilInteraction
         view.navigationDelegate = context.coordinator
         view.uiDelegate = context.coordinator
@@ -40,12 +61,13 @@ struct HarnessWebView: UIViewRepresentable {
             coordinator?.reload(view)
         }
         coordinator.loadConnection(view)
-        return view
+        return surface
     }
 
-    func updateUIView(_ view: WKWebView, context: Context) {}
+    func updateUIView(_ view: BrowserSurface, context: Context) {}
 
-    static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
+    static func dismantleUIView(_ surface: BrowserSurface, coordinator: Coordinator) {
+        let view = surface.browser
         coordinator.navigationWatch?.cancel()
         if coordinator.state.webView === view {
             coordinator.state.webView = nil
@@ -54,7 +76,7 @@ struct HarnessWebView: UIViewRepresentable {
         if let pencilInteraction = coordinator.pencilInteraction { view.removeInteraction(pencilInteraction) }
         coordinator.pencilInteraction = nil
         coordinator.ink.clear()
-        view.removeGestureRecognizer(coordinator.ink)
+        surface.removeGestureRecognizer(coordinator.ink)
         view.configuration.userContentController.removeScriptMessageHandler(forName: "dshMobile")
         view.configuration.userContentController.removeAllUserScripts()
         view.navigationDelegate = nil
@@ -192,6 +214,14 @@ struct HarnessWebView: UIViewRepresentable {
                   let url = message.frameInfo.request.url, host.contains(url),
                   let body = message.body as? [String: Any], body["bridgeVersion"] as? Int == 1,
                   let type = body["type"] as? String else { return }
+            if committed, !responseRejected, type == "inkReport" {
+                let counts = ink.diagnostics
+                #if DEBUG
+                print("DSH Pencil counters: \(counts)")
+                #endif
+                webView.evaluateJavaScript("window.dispatchEvent(new CustomEvent('dsh-pencil-report',{detail:\(counts)}))", completionHandler: nil)
+                return
+            }
             if committed, !responseRejected, type == "inkSurface" || type == "inkPainted" {
                 ink.receive(type, body)
                 return
@@ -488,9 +518,15 @@ private final class PencilPreview: UIGestureRecognizer {
     }
     private struct Trace {
         let id: Int
+        let clip: CGRect
         let layer = CAShapeLayer()
         let path = UIBezierPath()
     }
+    weak var overlay: UIView?
+    private var contacts = 0, previews = 0, acknowledgements = 0, worstDelivery = 0
+
+    var diagnostics: [Int] { [papers.count, contacts, previews, acknowledgements, worstDelivery] }
+
     private var papers: [Int: Paper] = [:]
     private var pending: [Trace] = []
     private var live: Trace?
@@ -507,6 +543,10 @@ private final class PencilPreview: UIGestureRecognizer {
     override func canBePrevented(by other: UIGestureRecognizer) -> Bool { false }
 
     func clear() {
+        contacts = 0
+        previews = 0
+        acknowledgements = 0
+        worstDelivery = 0
         papers.removeAll()
         live?.layer.removeFromSuperlayer()
         live = nil
@@ -518,6 +558,7 @@ private final class PencilPreview: UIGestureRecognizer {
         guard let id = body["id"] as? Int, let view else { return }
         if type == "inkPainted" {
             if let index = pending.firstIndex(where: { $0.id == id }) {
+                acknowledgements += 1
                 pending.remove(at: index).layer.removeFromSuperlayer()
             }
             return
@@ -543,19 +584,22 @@ private final class PencilPreview: UIGestureRecognizer {
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        guard let view, let touch = touches.first, touch.type == .pencil,
-              let (id, paper) = papers.first(where: { $0.value.clip.contains(touch.preciseLocation(in: view)) })
+        guard let view, let overlay, let touch = touches.first, touch.type == .pencil else { state = .failed; return }
+        contacts += 1
+        worstDelivery = max(worstDelivery, Int((ProcessInfo.processInfo.systemUptime - touch.timestamp) * 1000))
+        guard let (id, paper) = papers.first(where: { $0.value.clip.contains(touch.preciseLocation(in: view)) })
         else { state = .failed; return }
-        let trace = Trace(id: id)
-        trace.layer.frame = paper.clip
+        previews += 1
+        let trace = Trace(id: id, clip: paper.clip)
+        trace.layer.contentsScale = overlay.traitCollection.displayScale
         trace.layer.masksToBounds = true
         trace.layer.fillColor = nil
         trace.layer.strokeColor = paper.color
         trace.layer.lineWidth = paper.width
         trace.layer.lineCap = .round
         trace.layer.lineJoin = .round
-        trace.layer.actions = ["path": NSNull()]
-        view.layer.addSublayer(trace.layer)
+        trace.layer.actions = ["path": NSNull(), "bounds": NSNull(), "position": NSNull()]
+        overlay.layer.addSublayer(trace.layer)
         live = trace
         append(touch, event)
     }
@@ -564,10 +608,15 @@ private final class PencilPreview: UIGestureRecognizer {
         guard let trace = live, let view else { return }
         for sample in event.coalescedTouches(for: touch) ?? [touch] {
             let p = sample.preciseLocation(in: view)
-            let local = CGPoint(x: p.x - trace.layer.frame.minX, y: p.y - trace.layer.frame.minY)
-            if trace.path.isEmpty { trace.path.move(to: CGPoint(x: local.x + 0.01, y: local.y)) }
-            trace.path.addLine(to: local)
+            if trace.path.isEmpty { trace.path.move(to: CGPoint(x: p.x + 0.01, y: p.y)) }
+            trace.path.addLine(to: p)
         }
+        // A trace needs only its painted pixels, even on a full-screen Retina paper.
+        let pad = trace.layer.lineWidth / 2 + 1
+        let dirty = trace.path.bounds.insetBy(dx: -pad, dy: -pad).integral.intersection(trace.clip)
+        guard !dirty.isEmpty else { return }
+        trace.layer.bounds = dirty
+        trace.layer.position = CGPoint(x: dirty.midX, y: dirty.midY)
         trace.layer.path = trace.path.cgPath
     }
 

@@ -27,3 +27,5 @@ The cache uses up to four million backing pixels and 1.2 million live pixels per
 The editor test covers appending to 302 strokes, undo and context loss. Tests also cover incremental geometry, mid-contact fallback, mixed observer batches and offline exit during a pending save. A macOS WKWebView smoke test added 40 strokes to 302 and checked live pixels before release, backing pixels after release and zero extra shell scans. Physical Pencil latency still requires device testing.
 
 Tests cover surface clipping, delayed acknowledgement, a single document edit, tool changes and a visibility gap.
+
+Delayed foreground input still occurred with the preview on the web view's own layer. The shell now observes Pencil touches on the parent and clips temporary ink to each trace's painted bounds in a noninteractive sibling view. The diagnostic button requests page-local counts of available surfaces, Pencil contacts, previews and web acknowledgements, plus peak native input age. It sends no samples or answers. A simulator bridge smoke test verified register and remove round trips with fractional coordinates. This does not measure physical Pencil input.

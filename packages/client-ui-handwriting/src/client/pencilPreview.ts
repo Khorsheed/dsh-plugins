@@ -5,6 +5,22 @@ interface Shell {
   webkit?: { messageHandlers?: { dshMobile?: { postMessage(message: unknown): void } } }
 }
 
+export function requestPencilReport(report: (value: string) => void): () => void {
+  const shell = window as Shell
+  const handler = (event: Event) => {
+    const values: unknown = (event as CustomEvent).detail
+    if (!Array.isArray(values) || values.length !== 5 || !values.every(n => Number.isSafeInteger(n) && n >= 0)) return
+    const [areas, contacts, previews, painted, delay] = values
+    report(`本页 Pencil · 可写区 ${areas} · 落笔 ${contacts} · 预览 ${previews} · 回执 ${painted} · 原生最大输入延迟 ${delay} ms`)
+  }
+  if (shell.__DSH_MOBILE_SHELL__?.capabilities?.includes('pencilPreview')) {
+    window.addEventListener('dsh-pencil-report', handler)
+    try { shell.webkit?.messageHandlers?.dshMobile?.postMessage({ type: 'inkReport', bridgeVersion: 1 }) }
+    catch { /* Web-only timing still works. */ }
+  }
+  return () => window.removeEventListener('dsh-pencil-report', handler)
+}
+
 let serial = 0
 export function pencilPreview(svg: SVGSVGElement, color: string, width: number, paperWidth: number) {
   const shell = window as Shell
@@ -49,8 +65,11 @@ export function pencilPreview(svg: SVGSVGElement, color: string, width: number, 
     if (!disposed && frame === undefined) frame = requestAnimationFrame(update)
   }
   const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : undefined
-  const intersect = typeof IntersectionObserver === 'function' ? new IntersectionObserver(schedule) : undefined
+  const intersect = typeof IntersectionObserver === 'function' ? new IntersectionObserver(schedule, { threshold: [0, 0.25, 0.5, 0.75, 1] }) : undefined
   resize?.observe(svg)
+  // A header or a previously answered question can move the sheet without
+  // scrolling it or changing the SVG dimensions.
+  for (let parent = svg.parentElement; parent; parent = parent.parentElement) resize?.observe(parent)
   intersect?.observe(svg)
   window.addEventListener('scroll', schedule, true)
   window.addEventListener('resize', schedule)

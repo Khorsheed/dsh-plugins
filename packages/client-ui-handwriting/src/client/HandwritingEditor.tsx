@@ -7,7 +7,7 @@ import { canDrawWithPointer, pressureForPointer } from '../input.ts'
 import { DARK_PAPER_COLOR, HANDWRITING_PREFERENCES_EVENT, loadHandwritingPreferences, saveHandwritingPreferences, type HandwritingEditorTool, type HandwritingPreferences, type HandwritingToolSettings } from '../preferences.ts'
 import { activatePencilEditor, deactivatePencilEditor, isActivePencilEditor, nextToolAfterPencilDoubleTap, PENCIL_DOUBLE_TAP_EVENT } from '../pencil.ts'
 import { LiveInk } from './liveInk.ts'
-import { pencilPreview } from './pencilPreview.ts'
+import { pencilPreview, requestPencilReport } from './pencilPreview.ts'
 import { InkTiming } from './inkTiming.ts'
 import css from './HandwritingEditor.module.css'
 
@@ -207,11 +207,17 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
   const preview = useRef<LiveInk>(undefined)
   const timing = useRef<InkTiming>(undefined)
   const [diagnostics, setDiagnostics] = useState<string>()
+  const [pencilReport, setPencilReport] = useState<string>()
   useEffect(() => {
     if (!diagnostics) return
+    const dispose = requestPencilReport(setPencilReport)
     const reset = () => setDiagnostics(undefined)
     window.document.addEventListener('visibilitychange', reset)
-    return () => window.document.removeEventListener('visibilitychange', reset)
+    return () => {
+      dispose()
+      setPencilReport(undefined)
+      window.document.removeEventListener('visibilitychange', reset)
+    }
   }, [diagnostics])
   const immediateInk = useRef<SVGGElement>(null)
   const livePath = useRef<SVGPathElement>(undefined)
@@ -941,6 +947,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
           onClick={() => { setDiagnostics(diagnostics ? undefined : timing.current?.summary() ?? '暂无书写记录') }}>书写诊断</button>}
       </div>
       {diagnostics && <div className={css.status}>{diagnostics}</div>}
+      {diagnostics && pencilReport && <div className={css.status}>{pencilReport}</div>}
     </div>
   )
 }

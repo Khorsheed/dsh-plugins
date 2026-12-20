@@ -58,6 +58,12 @@ describe('HandwritingEditor', () => {
     expect(change.mock.calls[0]![0].strokes).toHaveLength(1)
     fireEvent.click(screen.getByRole('button', { name: '橡皮' }))
     expect(postMessage.mock.calls.at(-1)?.[0]).toEqual({ bridgeVersion: 1, type: 'inkSurface', id: surface.id, rgb: surface.rgb })
+    fireEvent.click(screen.getByRole('button', { name: '书写诊断' }))
+    expect(postMessage.mock.calls.at(-1)?.[0]).toEqual({ bridgeVersion: 1, type: 'inkReport' })
+    act(() => { window.dispatchEvent(new CustomEvent('dsh-pencil-report', { detail: [1, 3, 2, 2, 8] })) })
+    expect(screen.getByText(/落笔 3 · 预览 2 · 回执 2 · 原生最大输入延迟 8 ms/)).toBeTruthy()
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    expect(screen.queryByText(/本页 Pencil/)).toBeNull()
     view.unmount()
   })
 
