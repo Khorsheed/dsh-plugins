@@ -230,6 +230,9 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
   const frameRef = useRef<number>(undefined)
   const rectRef = useRef<DOMRect>(undefined)
   const pointerRef = useRef<number>(undefined)
+  const pointerKind = useRef<string>(undefined)
+  const captureCheck = useRef<number>(undefined)
+  const interrupted = useRef<() => void>(() => {})
   const pointerToolRef = useRef<EditorTool>(undefined)
   const strokeActivity = useRef(props.onStrokeActivityChange)
   strokeActivity.current = props.onStrokeActivityChange
@@ -341,6 +344,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
   }, [document.height])
 
   useEffect(() => () => {
+    window.clearInterval(captureCheck.current)
     if (pointerRef.current !== undefined) strokeActivity.current?.(false)
     if (frameRef.current === undefined) return
     if (typeof window.cancelAnimationFrame === 'function') window.cancelAnimationFrame(frameRef.current)
@@ -655,13 +659,29 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
       }
       return
     }
-    if (props.readOnly === true || pointerRef.current !== undefined || event.button !== 0) return
+    if (props.readOnly === true || event.button !== 0) return
+    if (pointerRef.current !== undefined) {
+      // WebKit can release capture without delivering up/cancel/lostcapture.
+      // A new primary Pencil contact cannot continue the previous stroke.
+      if (event.pointerType !== 'pen' || pointerKind.current !== 'pen'
+        || (!event.isPrimary && event.currentTarget.hasPointerCapture?.(pointerRef.current) !== false)) return
+      interrupted.current()
+    }
     touchScroll.current = undefined
     trackInput(event)
     event.preventDefault()
     const pointerTool = toolRef.current
-    event.currentTarget.setPointerCapture(event.pointerId)
-    pointerRef.current = event.pointerId
+    const svg = event.currentTarget
+    const id = event.pointerId
+    // A queued down may arrive after the physical contact already ended.
+    try { svg.setPointerCapture(id) } catch { /* Still accept the queued samples. */ }
+    pointerRef.current = id
+    pointerKind.current = event.pointerType
+    if (event.pointerType === 'pen' && typeof svg.hasPointerCapture === 'function') {
+      captureCheck.current = window.setInterval(() => {
+        if (pointerRef.current === id && !svg.hasPointerCapture(id)) interrupted.current()
+      }, 300)
+    }
     pointerToolRef.current = pointerTool
     strokeActivity.current?.(true)
     rectRef.current = event.currentTarget.getBoundingClientRect()
@@ -732,8 +752,15 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     if (event.type === 'pointerup') refreshEraserRect(event.currentTarget)
     if (event.type === 'pointerup' && event.pointerType === 'mouse') updateEraserCursor(event)
     else hideCursor()
+    finishGesture(event.type === 'pointerup' ? pointOf(event) : undefined)
+  }
+
+  const finishGesture = (end?: HandwritingPoint): void => {
     const activeTool = pointerToolRef.current
-    const end = event.type === 'pointerup' ? pointOf(event) : undefined
+    const kind = pointerKind.current
+    pointerKind.current = undefined
+    window.clearInterval(captureCheck.current)
+    captureCheck.current = undefined
     if (activeTool === 'eraser' && end !== undefined) pendingPointsRef.current.push(end)
     const paintedPointCount = livePointsRef.current.length
     cancelScheduledFlush()
@@ -784,8 +811,26 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
       finishedPaths.current.push(path)
     }
     emit({ ...documentRef.current, strokes: [...documentRef.current.strokes, stroke] })
-    if (activeTool === 'pen' && event.pointerType === 'pen' && event.type === 'pointerup') nativeInk.current?.painted()
+    if (activeTool === 'pen' && kind === 'pen' && end !== undefined) nativeInk.current?.painted()
   }
+
+  useLayoutEffect(() => {
+    interrupted.current = () => {
+      if (pointerRef.current === undefined) return
+      hideCursor()
+      finishGesture()
+    }
+  })
+  useLayoutEffect(() => {
+    const finish = () => interrupted.current()
+    const hidden = () => { if (window.document.hidden) finish() }
+    window.addEventListener('pagehide', finish, true)
+    window.document.addEventListener('visibilitychange', hidden, true)
+    return () => {
+      window.removeEventListener('pagehide', finish, true)
+      window.document.removeEventListener('visibilitychange', hidden, true)
+    }
+  }, [])
 
   const undo = (): void => {
     const previous = past.current.at(-1)

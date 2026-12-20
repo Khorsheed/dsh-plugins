@@ -192,6 +192,45 @@ describe('HandwritingEditor', () => {
     expect(svg.querySelectorAll('path')).toHaveLength(3)
   })
 
+  it('retains a stalled Pencil stroke, accepts the next contact and ignores a late release', () => {
+    const change = vi.fn()
+    render(<HandwritingEditor document={createHandwritingDocument()} onChange={change} />)
+    const svg = screen.getByRole('img', { name: '手写区域' })
+    vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 960, 600))
+    Object.defineProperty(svg, 'setPointerCapture', { value: () => {} })
+    Object.defineProperty(svg, 'hasPointerCapture', { value: () => false })
+    const pen = { pointerType: 'pen', pointerId: 4, button: 0, isPrimary: true, clientX: 20, clientY: 10 }
+    fireEvent.pointerDown(svg, pen)
+    fireEvent.pointerMove(svg, { ...pen, clientX: 40 })
+    fireEvent.pointerDown(svg, { ...pen, pointerId: 5, clientX: 150 })
+    fireEvent.pointerUp(svg, pen)
+    fireEvent.pointerUp(svg, { ...pen, pointerId: 5, clientX: 170 })
+    const result = change.mock.lastCall![0] as Document
+    expect(result.strokes.map(stroke => stroke.points.map(p => p.x))).toEqual([[20, 40], [150, 170]])
+  })
+
+  it('keeps a held Pencil active and saves exactly once if capture silently disappears', () => {
+    vi.useFakeTimers()
+    const change = vi.fn()
+    render(<HandwritingEditor document={createHandwritingDocument()} onChange={change} />)
+    const svg = screen.getByRole('img', { name: '手写区域' })
+    let held = true
+    Object.defineProperty(svg, 'setPointerCapture', { value: () => {} })
+    Object.defineProperty(svg, 'hasPointerCapture', { value: () => held })
+    const pen = { pointerType: 'pen', pointerId: 8, button: 0, clientX: 20, clientY: 10 }
+    fireEvent.pointerDown(svg, pen)
+    act(() => vi.advanceTimersByTime(1500))
+    expect(change).not.toHaveBeenCalled()
+    held = false
+    act(() => vi.advanceTimersByTime(310))
+    fireEvent.pointerUp(svg, pen)
+    expect(change).toHaveBeenCalledOnce()
+    expect(change.mock.lastCall![0].strokes).toHaveLength(1)
+    fireEvent.pointerDown(svg, { ...pen, pointerId: 9 })
+    fireEvent(window, new Event('pagehide'))
+    expect(change.mock.lastCall![0].strokes).toHaveLength(2)
+  })
+
   it('switches the toolbar and the next contact together on double tap', () => {
     const line = { id: 'existing', tool: 'pen' as const, color: '#252a33', size: 3, points: [
       { x: 15, y: 20, pressure: 0.7 }, { x: 25, y: 20, pressure: 0.7 },
