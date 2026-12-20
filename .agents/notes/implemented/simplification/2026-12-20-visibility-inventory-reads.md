@@ -8,7 +8,7 @@ Eleven independently bundled visibility checks requested the same inventory at s
 
 ## Decision
 
-The panel kit supplies a source-only reader keyed by the Cordis root and connection generation. A realm-wide weak map joins concurrent calls across bundles. The promise is released on either outcome, with an identity check so an older completion cannot clear a newer read. Each plugin keeps its own optional service probe, grant rules and failure behavior.
+The reader is keyed by the Cordis root and connection generation. Eight existing panel kit consumers inline its source at build time. Datasets, Eval and Room keep the same small reader in their visibility files to preserve independent installation. A realm-wide weak map joins concurrent calls across bundles. The promise is released on either outcome, with an identity check so an older completion cannot clear a newer read. Each plugin keeps its own optional service probe, grant rules and failure behavior.
 
 ## Alternatives considered
 

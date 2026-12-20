@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/simplification/2026-12-20-visibility-inventory-reads.md
-.agents/notes/implemented/simplification/2026-12-20-visibility-inventory-reads.md: e4bf4df0f3dad0c14c997a76b833325a53b82f74
-.agents/notes/implemented/simplification/2026-12-20-visibility-inventory-reads.zh.md: ef1905278c8cf08bbe6772ec4e0df4f8bcb0f14c
+.agents/notes/implemented/simplification/2026-12-20-visibility-inventory-reads.md: 6fb92b94f8ac43a8aa0395a261c975d38575fc2a
+.agents/notes/implemented/simplification/2026-12-20-visibility-inventory-reads.zh.md: 7b787fc32dc64e904b284552d5dfb090bc98b90f
