@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record: the git blob hash of each side as of the
+# last confirmed-consistent state. Both languages carry equal authority; after
+# editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-12-20-library-ink-backing.md
+.agents/notes/implemented/bug-fix/2026-12-20-library-ink-backing.md: c6405b0add32950ea355668b80d8460c6b8e65a9
+.agents/notes/implemented/bug-fix/2026-12-20-library-ink-backing.zh.md: 169ccbd85537d0b51b7f6fe8042e84fa12ce4519

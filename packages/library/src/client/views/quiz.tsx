@@ -895,7 +895,7 @@ function QuestionCard({ p, profile, question, number, answered, draft, getHandwr
       )}
       {question.kind !== 'choice' && mode === 'handwriting' && answered === undefined && (
         <>
-          <HandwritingEditor document={editingDocument} readOnly={submitting} onChange={onHandwritingDraft} onStrokeActivityChange={active => { onStrokeActivity(question.id, active) }} />
+          <HandwritingEditor cacheInk document={editingDocument} readOnly={submitting} onChange={onHandwritingDraft} onStrokeActivityChange={active => { onStrokeActivity(question.id, active) }} />
           {hasHandwritingContent(handwritingDraft) && <div className={css.muted} role="status">{t(draftSaveFailed ? 'quiz.localDraftFailed' : 'quiz.localDraft')}</div>}
         </>
       )}
