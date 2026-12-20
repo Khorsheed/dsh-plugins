@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { LibraryAssessmentSync, LibraryAttempt, LibrarySitting } from '../types.ts'
+import { readWithInk } from './ink-delta.ts'
+import type { QuizDraft } from './quiz-drafts.ts'
 import { outcome, value, type ViewProps } from './ui.tsx'
 
 interface SittingSync {
@@ -26,6 +28,7 @@ async function waitForInkPause(delay: () => number, signal: AbortSignal): Promis
 /** Follow the open paper when possible; poll only while the stream is unavailable. */
 export function useSittingSync(p: ViewProps['p'], projectId: string, assessmentId: string | undefined, inkDelay?: () => number, onBaseline?: () => void,
   initial?: { sitting?: LibrarySitting | undefined; attempts: readonly LibraryAttempt[]; sittingVersion?: string | null },
+  submitted?: () => QuizDraft['answers'],
 ): SittingSync | undefined {
   const [state, setState] = useState<SittingSync>()
   useEffect(() => {
@@ -44,6 +47,15 @@ export function useSittingSync(p: ViewProps['p'], projectId: string, assessmentI
       latestAttempt: latest ? { id: latest.id, at: latest.at } : null,
     } : undefined
 
+    let confirmed = seed?.sitting
+    const read = async () => {
+      const next = await readWithInk({ ...confirmed?.answers, ...submitted?.() },
+        known => outcome(known ? p.getSitting(projectId, assessmentId, controller.signal, known)
+          : p.getSitting(projectId, assessmentId)), controller.signal)
+      confirmed = next.sitting
+      return next
+    }
+
     const sync = async (): Promise<void> => {
       if (!active || syncing) return
       syncing = true
@@ -51,7 +63,7 @@ export function useSittingSync(p: ViewProps['p'], projectId: string, assessmentI
         if (inkDelay !== undefined) await waitForInkPause(inkDelay, controller.signal)
         if (!active) return
         const [next, history] = await Promise.all([
-          outcome(p.getSitting(projectId, assessmentId)),
+          read(),
           value(p.listAttempts(projectId, undefined, assessmentId)),
         ])
         if (!active) return
@@ -94,7 +106,7 @@ export function useSittingSync(p: ViewProps['p'], projectId: string, assessmentI
       if (inkDelay !== undefined) await waitForInkPause(inkDelay, controller.signal)
       if (!active) return
       const [next, history] = await Promise.all([
-        sittingChanged ? outcome(p.getSitting(projectId, assessmentId)) : Promise.resolve(undefined),
+        sittingChanged ? read() : Promise.resolve(undefined),
         attemptChanged ? value(p.listAttempts(projectId, undefined, assessmentId)) : Promise.resolve(undefined),
       ])
       if (inkDelay !== undefined) await waitForInkPause(inkDelay, controller.signal)
@@ -132,6 +144,6 @@ export function useSittingSync(p: ViewProps['p'], projectId: string, assessmentI
       window.removeEventListener('focus', foreground)
       document.removeEventListener('visibilitychange', foreground)
     }
-  }, [p, projectId, assessmentId, inkDelay, onBaseline, initial?.sittingVersion === undefined ? undefined : initial])
+  }, [p, projectId, assessmentId, inkDelay, onBaseline, submitted, initial?.sittingVersion === undefined ? undefined : initial])
   return state?.projectId === projectId && state.assessmentId === assessmentId ? state : undefined
 }

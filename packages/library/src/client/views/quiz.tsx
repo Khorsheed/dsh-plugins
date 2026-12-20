@@ -21,6 +21,7 @@ import { LEITNER_INTERVAL_DAYS, type LibraryAssessResult, type LibraryAssessment
 import { choiceIndex, judgeFill } from '../judge.ts'
 import { profileOf, type LibraryProfile } from '../../profiles.ts'
 import { hasHandwritingContent, openQuizDraft, type QuizDraftAnswer, type QuizDraftStore } from '../quiz-drafts.ts'
+import { readWithInk } from '../ink-delta.ts'
 import { documentDigest, followHandwritingSave, pendingHandwriting, type Confirmation, type PendingHandwritingSave } from '../handwriting-recovery.ts'
 import { useSittingSync } from '../sitting-sync.ts'
 import { HandwritingPreview, handwritingImage, handwritingPaperImage } from '../handwriting.tsx'
@@ -88,10 +89,19 @@ type QuizViewProps = ViewProps & { projectId: string; resourceId: string | undef
 export function QuizView(props: QuizViewProps): ReactNode {
   const { p, projectId, resourceId, quizId } = props
   const { t, actions, useStore } = p
-  const local = useLoad(() => openQuizDraft(quizId), [quizId])
+  const open = useMemo(() => {
+    let pending: Promise<QuizDraftStore> | undefined
+    return () => pending ??= openQuizDraft(quizId).catch(error => { pending = undefined; throw error })
+  }, [projectId, quizId])
+  const local = useLoad(open, [open])
   const rev = useStore(s => s.rev)
   const loaded = useLoad(async signal => {
-    if (p.getQuizPaper) return outcome(p.getQuizPaper(projectId, quizId, resourceId, signal))
+    const getPaper = p.getQuizPaper
+    if (getPaper) {
+      const storage = await open()
+      return readWithInk(storage.initial?.answers,
+        known => outcome(getPaper(projectId, quizId, resourceId, signal, known)), signal)
+    }
     const result = await outcome(p.getAssessment(projectId, quizId))
     const owningResourceId = resourceId ?? result.assessment.scope.resourceId
     const [history, path, sitting] = await Promise.all([
@@ -274,7 +284,8 @@ function QuizPaper({ p, projectId, resourceId, quizId, redoFrom, storage, loaded
       saves.clear()
     }
   }, [projectId, quizId])
-  const liveSync = useSittingSync(p, projectId, p.getQuizPaper && !loaded.data ? undefined : quizId, inkSyncDelay, onBaseline, loaded.data)
+  const submitted = useCallback(() => latestDraft.current.answers, [])
+  const liveSync = useSittingSync(p, projectId, p.getQuizPaper && !loaded.data ? undefined : quizId, inkSyncDelay, onBaseline, loaded.data, submitted)
   const sitting = liveSync === undefined ? loaded.data?.sitting : liveSync.sitting
   const loadedAttempt = loaded.data?.attempts.find(attempt => attempt.assessmentId === quizId)
   const liveAttempt = liveSync?.attempts.find(attempt => attempt.assessmentId === quizId)

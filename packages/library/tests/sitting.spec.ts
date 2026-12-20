@@ -1,3 +1,4 @@
+import { readWithInk } from '../src/client/ink-delta.ts'
 import { documentDigest } from '../src/client/handwriting-recovery.ts'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -70,6 +71,49 @@ afterEach(() => {
 })
 
 describe('persistent quiz sittings', () => {
+  it('reuses matching ink while refreshing grades, text, and changed documents', async () => {
+    const query = { projectId, assessmentId: quizId }
+    const q = { ...query, questionId: 'q1' }
+    unwrap(await service.putSittingAnswer({ ...q, content: handwriting }))
+    const initial = unwrap(await service.getQuizPaper(query))
+    const answers = initial.sitting!.answers
+    const signal = new AbortController().signal
+    unwrap(await service.recordQuestionVerdict({ ...q, revision: 1, verdict: verdict('q1'), feedback: '正确' }))
+    unwrap(await service.putSittingAnswer({ ...query, questionId: 'q2', content: { kind: 'text', text: 'B' } }))
+    const full = unwrap(await service.getQuizPaper(query))
+    const read = vi.fn(async (knownInk?: Record<string, string>) => {
+      const delta = unwrap(await service.getQuizPaper({ ...query, ...(knownInk && { knownInk }) }))
+      expect(delta.sitting?.answers.q1?.content).toMatchObject({ kind: 'handwriting', document: null })
+      expect(delta.sittingVersion).toBe(full.sittingVersion)
+      return delta
+    })
+    const restored = await readWithInk(answers, read, signal)
+    expect(restored).toEqual(full)
+    expect(read).toHaveBeenCalledOnce()
+    const knownInk = read.mock.calls[0]![0]!
+    expect(unwrap(await service.getSitting({ ...query, knownInk })).sitting?.reusedInk).toEqual(knownInk)
+    expect(unwrap(await service.getSitting(query)).sitting).toEqual(full.sitting)
+    const content = { ...handwriting, document: { version: 1, width: 961, height: 600, strokes: [] } }
+    unwrap(await service.putSittingAnswer({ ...q, content }))
+    const changed = unwrap(await service.getSitting({ ...query, knownInk }))
+    expect(changed.sitting?.reusedInk).toBeUndefined()
+    expect(changed.sitting?.answers.q1?.content).toEqual(content)
+  })
+
+  it('retries without hints if the reply refers to unavailable ink and respects cancellation', async () => {
+    const query = { projectId, assessmentId: quizId }
+    unwrap(await service.putSittingAnswer({ ...query, questionId: 'q1', content: handwriting }))
+    const full = unwrap(await service.getSitting(query))
+    const read = vi.fn(async (known?: Record<string, string>) => known
+      ? { sitting: { ...full.sitting!, reusedInk: { q1: 'mismatch' } } } : full)
+    const controller = new AbortController()
+    expect(await readWithInk(full.sitting!.answers, read, controller.signal)).toEqual(full)
+    expect(read).toHaveBeenCalledTimes(2)
+    controller.abort()
+    await expect(readWithInk(full.sitting!.answers, read, controller.signal)).rejects.toThrow()
+    expect(read).toHaveBeenCalledTimes(2)
+  })
+
   it('checks only the requested document and returns its current review without ink or attachments', async () => {
     const query = { projectId, assessmentId: quizId, questionId: 'q1' }
     expect(unwrap(await service.getHandwritingReceipt(query)).receipt).toBeUndefined()

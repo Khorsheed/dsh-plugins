@@ -78,7 +78,7 @@ export interface LibraryPaneInjected {
   readPagePhoto: (projectId: string, pageId: string) => Answer<{ data: string; mediaType: string }>
   /** A project's shelf, thick and thin. */
   listResources: (projectId: string) => Promise<RemoteResult<{ resources: LibraryResource[] }>>
-  getQuizPaper?: (projectId: string, assessmentId: string, resourceId: string | undefined, signal: AbortSignal) => Answer<import('../types.ts').LibraryQuizPaper>
+  getQuizPaper?: (projectId: string, assessmentId: string, resourceId: string | undefined, signal: AbortSignal, knownInk?: Record<string, string>) => Answer<import('../types.ts').LibraryQuizPaper>
   /** Only an explicit review includes the historical answer snapshot. */
   listAttempts: (projectId: string, nodeId?: string, assessmentId?: string, attemptId?: string) => Promise<RemoteResult<{ attempts: LibraryAttempt[] }>>
   listCards: (query: LibraryCardQuery) => Promise<RemoteResult<{ cards: LibraryCard[]; total: number }>>
@@ -88,7 +88,7 @@ export interface LibraryPaneInjected {
   reviewCard: (projectId: string, cardId: string, rating: LibraryReviewRating) => Answer<{ card: LibraryCard }>
   listAssessments: (projectId: string, resourceId?: string, nodeId?: string, type?: 'quiz' | 'practice', retakeFor?: { nodeId: string; resourceId?: string }) => Promise<RemoteResult<{ assessments: LibraryAssessment[]; retake?: LibraryRetakeProgress }>>
   getAssessment: (projectId: string, assessmentId: string) => Answer<{ assessment: LibraryAssessment }>
-  getSitting: (projectId: string, assessmentId: string, signal?: AbortSignal) => Answer<{ sitting?: LibrarySitting }>
+  getSitting: (projectId: string, assessmentId: string, signal?: AbortSignal, knownInk?: Record<string, string>) => Answer<{ sitting?: LibrarySitting }>
   followAssessment: (projectId: string, assessmentId: string, signal: AbortSignal) => AsyncIterable<LibraryAssessmentSync>
   getHandwritingReceipt?: (projectId: string, assessmentId: string, questionId: string, signal: AbortSignal) => Answer<{ receipt?: LibraryHandwritingReceipt }>
   saveSittingAnswer: (projectId: string, assessmentId: string, questionId: string, content: LibraryAnswer['content'], signal: AbortSignal) => Answer<{ revision: number; submittedAt: string }>

@@ -52,6 +52,22 @@ import { titleOf, choiceOptionIndex, unlockReady, coversVerbatimBlocker } from '
 import { masteryChanges, stationMastery, type LibraryOpenMiss, type LibraryPointMastery, type LibraryStationMastery } from '../mastery.ts'
 import { LibraryServicePages } from './pages.ts'
 
+// Projection only. The stream hash, storage, grading and attachment checks
+// always see the full sitting. Only an exact document digest permits reuse.
+function projectInk(sitting: LibrarySitting, known?: Record<string, string>): LibrarySitting {
+  if (!known) return sitting
+  const answers = { ...sitting.answers }
+  const reused: Record<string, string> = Object.create(null)
+  for (const [id, answer] of Object.entries(answers)) {
+    if (answer.content.kind !== 'handwriting' || !Object.hasOwn(known, id)) continue
+    const digest = createHash('sha256').update(JSON.stringify(answer.content.document)).digest('hex')
+    if (known[id] !== digest) continue
+    reused[id] = digest
+    answers[id] = { ...answer, content: { ...answer.content, document: null } }
+  }
+  return Object.keys(reused).length ? { ...sitting, answers, reusedInk: reused } : sitting
+}
+
 export class LibraryServiceAssess extends LibraryServicePages {
   /* ---------------------------------------------------------- assessments */
 
@@ -91,7 +107,7 @@ export class LibraryServiceAssess extends LibraryServicePages {
   }
 
   /** Resolve one paper without joining the project's resources or older answers. */
-  async getQuizPaper(request: { projectId: string; assessmentId: string; resourceId?: string }): Promise<LibraryOutcome<import('../types.ts').LibraryQuizPaper>> {
+  async getQuizPaper(request: { projectId: string; assessmentId: string; resourceId?: string; knownInk?: Record<string, string> }): Promise<LibraryOutcome<import('../types.ts').LibraryQuizPaper>> {
     this.assertAlive('getQuizPaper')
     const project = this.readProjectOrRefusal(request.projectId)
     if ('error' in project) return project
@@ -103,7 +119,7 @@ export class LibraryServiceAssess extends LibraryServicePages {
     const latest = this.store.readAttemptSummaries(project.value.id).findLast(item => item.assessmentId === assessment.id)
     return {
       ok: true, assessment, template: project.value.template, passRatio: roadmap?.passRatio ?? 0.8,
-      ...(sitting === undefined ? {} : { sitting }), attempts: latest ? [latest] : [],
+      ...(sitting === undefined ? {} : { sitting: projectInk(sitting, request.knownInk) }), attempts: latest ? [latest] : [],
       sittingVersion: sitting === undefined ? null : createHash('sha256').update(JSON.stringify(sitting)).digest('hex'),
     }
   }
@@ -345,13 +361,13 @@ export class LibraryServiceAssess extends LibraryServicePages {
    * (`missedCard`). The gated node's stats update (quiz nodes); at or above
    * the pass ratio it completes and unlocks its dependents.
    */
-  async getSitting(request: { projectId: string; assessmentId: string }): Promise<LibraryOutcome<{ sitting?: LibrarySitting }>> {
+  async getSitting(request: { projectId: string; assessmentId: string; knownInk?: Record<string, string> }): Promise<LibraryOutcome<{ sitting?: LibrarySitting }>> {
     this.assertAlive('getSitting')
     const project = this.readProjectOrRefusal(request.projectId)
     if ('error' in project) return project
     if (this.store.readAssessment(project.value.id, request.assessmentId) === undefined) return refuse('not-found', `no assessment ${JSON.stringify(request.assessmentId)}`)
     const sitting = this.store.readSitting(project.value.id, request.assessmentId)
-    return { ok: true, ...(sitting === undefined ? {} : { sitting }) }
+    return { ok: true, ...(sitting === undefined ? {} : { sitting: projectInk(sitting, request.knownInk) }) }
   }
 
   /** Let a slow client verify one exact document without downloading the paper. */

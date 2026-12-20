@@ -291,13 +291,13 @@ export class LibraryRemoteService extends TypertRemoteService<LibraryRemoteConfi
   }
 
   @Remote('getQuizPaper')
-  getQuizPaper(request: { projectId: string; assessmentId: string; resourceId?: string }, signal: AbortSignal): Promise<LibraryOutcome<import('./types.ts').LibraryQuizPaper>> {
+  getQuizPaper(request: { projectId: string; assessmentId: string; resourceId?: string; knownInk?: Record<string, string> }, signal: AbortSignal): Promise<LibraryOutcome<import('./types.ts').LibraryQuizPaper>> {
     signal.throwIfAborted()
     return this.core.getQuizPaper(request)
   }
 
   @Remote('getSitting')
-  getSitting(request: { projectId: string; assessmentId: string }, signal: AbortSignal): Promise<LibraryOutcome<{ sitting?: LibrarySitting }>> {
+  getSitting(request: { projectId: string; assessmentId: string; knownInk?: Record<string, string> }, signal: AbortSignal): Promise<LibraryOutcome<{ sitting?: LibrarySitting }>> {
     signal.throwIfAborted()
     return this.core.getSitting(request)
   }

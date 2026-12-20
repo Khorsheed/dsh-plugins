@@ -625,6 +625,8 @@ export type LibrarySittingAnswer = LibraryAnswer & { readonly review?: LibraryAn
 
 /** The durable, not-yet-settled answers of one assessment. */
 export interface LibrarySitting {
+  /** Wire only. These question ids carry a null document until the reader restores the matching digest. */
+  readonly reusedInk?: Readonly<Record<string, string>>
   readonly assessmentId: string
   readonly answers: Readonly<Record<string, LibrarySittingAnswer>>
   readonly updatedAt: string

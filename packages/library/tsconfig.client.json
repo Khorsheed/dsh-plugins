@@ -34,6 +34,7 @@
     "src/client/remote-follow.ts",
     "src/client/send-photo.ts",
     "src/client/sitting-sync.ts",
+    "src/client/ink-delta.ts",
     "src/client/store.ts",
     "src/client/judge.ts",
     "src/client/look.tsx",

@@ -194,7 +194,8 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     listPages: (projectId, resourceId, nodeId) => remote.listPages(nodeId === undefined ? { projectId, resourceId } : { projectId, resourceId, nodeId }),
     readPagePhoto: (projectId, pageId) => remote.readPagePhoto({ projectId, pageId }),
     listResources: projectId => remote.listResources({ projectId }),
-    getQuizPaper: (projectId, assessmentId, resourceId, signal) => remote.getQuizPaper({
+    getQuizPaper: (projectId, assessmentId, resourceId, signal, knownInk) => remote.getQuizPaper({
+      ...(knownInk ? { knownInk } : {}),
       projectId, assessmentId, ...(resourceId === undefined ? {} : { resourceId }),
     }, signal),
     listAttempts: (projectId, nodeId, assessmentId, attemptId) => remote.listAttempts({
@@ -210,8 +211,8 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     reviewCard: (projectId, cardId, rating) => remote.reviewCard({ projectId, cardId, rating }),
     listAssessments: (projectId, resourceId, nodeId, type, retakeFor) => remote.listAssessments({ projectId, ...(resourceId === undefined ? {} : { resourceId }), ...(nodeId === undefined ? {} : { nodeId }), ...(type === undefined ? {} : { type }), ...(retakeFor === undefined ? {} : { retakeFor }) }),
     getAssessment: (projectId, assessmentId) => remote.getAssessment({ projectId, assessmentId }),
-    getSitting: (projectId, assessmentId, signal) => {
-      const request = { projectId, assessmentId }
+    getSitting: (projectId, assessmentId, signal, knownInk) => {
+      const request = { projectId, assessmentId, ...(knownInk ? { knownInk } : {}) }
       return signal === undefined ? remote.getSitting(request) : remote.getSitting(request, signal)
     },
     followAssessment: (projectId, assessmentId, signal) => followRemote(
