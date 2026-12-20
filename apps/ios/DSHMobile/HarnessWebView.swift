@@ -10,6 +10,8 @@ struct HarnessWebView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
+        // Append to WebKit's mobile identity. Older hosts ignore this capability.
+        config.applicationNameForUserAgent = (config.applicationNameForUserAgent ?? "") + " DSHMobileCache/1"
         config.userContentController.addUserScript(WKUserScript(
             source: "window.__DSH_MOBILE_SHELL__ = Object.freeze({ bridgeVersion: 1, capabilities: Object.freeze(['settings', 'scan', 'pencilDoubleTap', 'pairingSettings']) });",
             injectionTime: .atDocumentStart, forMainFrameOnly: true))

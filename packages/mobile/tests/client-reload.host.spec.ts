@@ -20,7 +20,7 @@ afterEach(async () => {
 }, 60_000)
 
 describe.skipIf(harness === undefined)('mobile real-composition acceptance', () => {
-  it('uses official browser authentication with no mobile endpoints', async () => {
+  it('keeps standard authentication and scopes immutable startup scripts to opted-in shells', async () => {
     const { launchWebScaffold } = await import(pathToFileURL(join(harness!, 'apps/web/tests/scaffold.ts')).href) as {
       launchWebScaffold(options: object): Promise<{ authenticatedUrl: string; baseUrl: string; ctx: import('@deepseek-ai/cordis').Context; close(): Promise<void> }>
     }
@@ -37,6 +37,19 @@ describe.skipIf(harness === undefined)('mobile real-composition acceptance', () 
         const response = await carrier.fetch(new Request(`${scaffold.baseUrl}/api/mobile/${path}`), scaffold.ctx.connection.browserPeer)
         expect(response.status).toBe(404)
       }
+      const desktop = await fetch(scaffold.baseUrl, { headers: { cookie: cookie! } })
+      expect(desktop.status).toBe(200)
+      expect(await desktop.text()).not.toContain('dsh-mobile-static/')
+      const headers = { cookie: cookie!, 'user-agent': 'AppleWebKit DSHMobileCache/1' }
+      const page = await (await fetch(scaffold.baseUrl, { headers })).text()
+      const path = page.match(/dsh-mobile-static\/[0-9a-f]{64}\.js/)?.[0]
+      expect(path).toBeDefined()
+      const url = new URL(path!, scaffold.baseUrl)
+      expect((await fetch(url)).status).toBe(401)
+      const script = await fetch(url, { headers })
+      expect(script.status).toBe(200)
+      expect(script.headers.get('cache-control')).toContain('immutable')
+      expect(await script.text()).toContain('__ModuleLoader__')
       expect((await fetch(scaffold.baseUrl, { headers: { cookie: cookie! } })).status).toBe(200)
     } finally {
       await scaffold?.close()
@@ -51,7 +64,7 @@ describe.skipIf(harness === undefined)('mobile real-composition acceptance', () 
     resources.scaffold = scaffold
     const browser = await chromium.launch()
     resources.browser = browser
-    const owner = await browser.newPage({ locale: 'zh-CN', hasTouch: true, viewport: { width: 390, height: 844 } })
+    const owner = await browser.newPage({ userAgent: 'AppleWebKit DSHMobileCache/1', locale: 'zh-CN', hasTouch: true, viewport: { width: 390, height: 844 } })
     const errors: string[] = []
     owner.on('pageerror', error => { errors.push(error.message) })
     await owner.addInitScript(() => {
@@ -61,8 +74,14 @@ describe.skipIf(harness === undefined)('mobile real-composition acceptance', () 
         if (message.type === 'pairingSettings') document.documentElement.toggleAttribute('data-can-pair', !!message.available)
       } } } }
     })
+    const scripts: string[] = []
+    owner.on('request', request => {
+      if (request.resourceType() === 'script') scripts.push(request.url())
+    })
     await owner.goto(scaffold.authenticatedUrl)
     await owner.locator('html[data-can-pair]').waitFor({ timeout: 10_000 })
+    expect(scripts.some(url => url.includes('dsh-mobile-static/'))).toBe(true)
+    expect(scripts.filter(url => url.includes('plugins/??') && url.includes(','))).toEqual([])
     expect(await owner.evaluate(() => window.dispatchEvent(new Event('dsh-mobile-pairing-settings', { cancelable: true })))).toBe(false)
     const dialog = owner.locator('dialog[data-mobile-remote][open]')
     const requests = dialog.getByRole('region', { name: '配对申请', exact: true })

@@ -8,7 +8,7 @@ The [official login migration](2026-12-14-mobile-official-only-connection.md) le
 
 ## Decision
 
-The Loader entry is inert. Web owns addresses, login, pairing, presence and logout. Mobile removes the settings extension, network interception, sidecar, legacy deployment switches and all four historical HTTP paths. With an advertised browse picker, the touch flow consumes official listings including home, breadcrumbs and cancellation. Unknown or native backends retain the official flow.
+The original browser-only Loader entry was inert. Web owns addresses, login, pairing, presence and logout. Mobile removes the settings extension, network interception, sidecar, legacy deployment switches and all four historical HTTP paths. With an advertised browse picker, the touch flow consumes official listings including home, breadcrumbs and cancellation. Unknown or native backends retain the official flow.
 
 ## Alternatives considered
 
@@ -19,3 +19,11 @@ The Loader entry is inert. Web owns addresses, login, pairing, presence and logo
 ## Consequences
 
 Disable the old entry with idle agents before upgrading. Audit lingering temporary grants. Public ingress lives outside the package. A reachable non-loopback address and matching trust enable the official QR card. The updated [iOS shell](../bug-fix/2026-12-14-ios-official-invitations.md) understands these invitations. A native-only host cannot browse remote directories through Mobile.
+
+## iOS startup caching
+
+Reinstalling changes file times. Only two of 63 scripts changed across two releases, yet the batch needed another download. The iOS shell advertises DSHMobileCache/1 in its user agent. The optional Host entry uses the public index injection and module services for authenticated read-only static scripts. The former connection, authentication, directory and tunnel endpoints stay retired.
+
+Only application batches change. Preserve their order, bootstrap, script isolation, fallback URLs and each peer's configuration. Strip the timestamped debug map trailer and name executable bytes by SHA-256. Group adjacent official modules around 768 KiB and cache independently deployed community modules individually. Keep only the current plan on the Host, capped at 48 MiB. WebKit manages private HTTP cache eviction on device. Unrecognized formats use the normal boot path. Debug maps remain available via the original entry URLs.
+
+Tests cover content reuse, one changed plugin, fallback, authentication and real browser boot on the official Host.
