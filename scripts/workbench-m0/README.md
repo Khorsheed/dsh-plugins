@@ -41,12 +41,42 @@ pnpm exec tsx scripts/workbench-m0/start.mts --workbench
 pnpm exec tsx scripts/workbench-m0/start.mts --empty-workbench
 ```
 
-The first opens the real project picker. Choose 打开项目 → 直接考试 → 开始作答, type a draft, then select 个人工作台 → 继续答题. The second automates this path for two existing learning Sessions, including a deliberate binding removal in the disposable profile, a reload and three Mobile widths. Both use only the installed workbench, Library and Mobile alongside the Web host and mock. The third omits Library as well and checks that the empty picker can return to chat. The original default run omits Personal Workbench and still exercises Library, Game and Mobile through the M0 controls.
+The first opens the real project picker. Choose 打开项目 → 直接考试 → 开始作答, type a draft, then select 返回桌面 → 继续答题. The second automates this path for two existing learning Sessions, including a deliberate binding removal in the disposable profile, a reload and three Mobile widths. Both use only the installed workbench, Library and Mobile alongside the Web host and mock. The third omits Library as well and checks that the empty picker can return to chat. The original default run omits Personal Workbench and still exercises Library, Game and Mobile through the M0 controls.
 
-Providers use the optional client service `personalWorkbench` and scope their registration to its lifetime. The [local contribution types](../../packages/personal-workbench/src/client/registry.ts) are experimental. A contribution lists projects only for supplied Session IDs. Each action checks its binding and returns the owning plugin's navigation callback. The picker rechecks membership and waits for the matching native tab type before calling it. The workbench does not own answers or create Sessions.
+## Community modes
+
+The [Panel Kit registration helper](../../packages/client-ui-panel-kit/src/client/workbench.ts) connects a browser plugin to the optional `personalWorkbench` service. The mode owns the catalog and the panel. No desktop-specific manifest or change to Personal Workbench is needed. See the [video entry](../../packages/video-studio/src/client/index.ts) and [Library entry](../../packages/library/src/client/workbench.ts).
+
+```ts
+import { destination, offerWorkbench, projectRows } from '@khorsheed/dsh-client-ui-panel-kit/src/client/workbench.ts'
+
+// In the provider's client apply(), using its existing Sidebar component and services.
+offerWorkbench(ctx, {
+  id: 'notebooks', kind: 'notes', owner: PACKAGE_NAME, preset: 'notes',
+  title: () => t('notebooks'),
+  async list(ids, signal) {
+    const items = await catalog(ids.filter(visible), signal)
+    return items.flatMap(book => projectRows(book.id, book.linkedSessionIds, {
+      title: book.name,
+      bind: id => bindNewSession(id, book.id),
+      actions: [destination(t('open'), { notebook: book.id })],
+    }))
+  },
+}, { options: { locale: NS, inject: face, store: notesStore }, component: NotesPanel })
+```
+
+- List the plugin's objects independently of chat history. Limit links to the requested IDs and recheck visibility in the provider. Only return safe display metadata. Respect cancellation. The desk groups by stable object ID within one provider.
+- Supply a preset and no links for an unbound object. The desk rechecks the catalog before creating a background conversation. The optional bind callback receives its new ID and must reject a failed write. An existing binding is never reassigned during a normal open.
+- An action resolves the same navigation parameters that the Sidebar accepts. An async `prepare(signal)` may return null to refuse a stale target. The panel receives the retained Session, its normal injected services and a `useTabInfo()` hook exposing the opening navigation and abort signal. The desk does not implement dock controls.
+- Pass a shared store handle for persisted state. A store factory creates transient per-opening state. A body with its own child slots can declare a single session-scoped factory and supply its name as `factory` instead of the second panel definition. Canvas does this for genre extensions.
+- For a global view, register a `launch()` function that returns whether navigation succeeded. The evaluation lab uses this path.
 
 ## Cross-mode checks
 
 Run `pnpm exec tsx scripts/workbench-m0/start.mts --projects` with the same prerequisites plus a built Game. Add `--interactive` to explore the fixture. Two papers and two games share the real picker. One game has two eligible conversations and the other has both a live build and an unapproved candidate.
 
-The browser switches modes, selects a conversation, checks a parameter change and a candidate preview, returns to the draft, reloads and checks the last game tab. Removing the chosen binding must invalidate the shortcut. Removing the last one must remove the card. Only synthetic projects are modified.
+The browser switches modes, selects a conversation, checks a parameter change and a candidate preview, returns to the draft, reloads and checks the last game tab. Removing the chosen binding must invalidate the shortcut. Removing the last binding keeps the game discoverable. Its first open creates one background conversation and a reload reuses it without a model prompt. Only synthetic projects are modified.
+
+## Mode-owned panels
+
+Run `pnpm exec tsx scripts/workbench-m0/start.mts --modes` after building Canvas, Canvas Novel, Video Studio, Worktrees, Asset Manager, Room, Eval and Collaboration in addition to the learning fixture. This checks the main project view, separation of collaboration controls, navigation and reuse after unlinking two projects in the disposable profile.

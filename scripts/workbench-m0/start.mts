@@ -11,7 +11,8 @@ import { seed } from './seed.mts'
 
 const empty = process.argv.includes('--empty-workbench')
 const projects = process.argv.includes('--projects')
-const workbench = projects || empty || process.argv.includes('--workbench')
+const modes = process.argv.includes('--modes')
+const workbench = modes || projects || empty || process.argv.includes('--workbench')
 const games = projects || !workbench
 const lab = import.meta.dirname
 const repo = resolve(lab, '../..')
@@ -42,6 +43,7 @@ async function run() {
   await mkdir(profile, { recursive: true })
   const plugins = workbench ? ['personal-workbench', 'mobile', ...(empty ? [] : ['library']), ...(projects ? ['game'] : [])]
     : ['library', 'game', 'mobile', 'workbench-m0']
+  if (modes) plugins.push('canvas', 'canvas-novel', 'video-studio', 'worktrees', 'asset-manager', 'room', 'eval', 'collaboration')
   const dependencies = Object.fromEntries(plugins.map(id =>
     ['@khorsheed/dsh-' + id, 'link:' + (id === 'workbench-m0' ? lab : join(repo, 'packages', id))]))
   await writeFile(join(profile, 'package.json'), JSON.stringify({
@@ -68,6 +70,8 @@ async function run() {
     { id: 'session-query-sqlite', config: { path: ':memory:', openAt: 'first-search' } },
     ...(games ? [{ id: 'game-agent', disabled: true }] : []),
     ...(!empty ? [{ insert: [preset('dsh-learning', '学习', 'library/tool'),
+      ...(modes ? [preset('dsh-writing', '写作', 'canvas/agent'), preset('dsh-video', '剪辑', 'video-studio/tool'),
+        preset('dsh-dev', '编程', 'worktrees/tool'), preset('dsh-assets', '资产', 'asset-manager/tool')] : []),
       ...(games ? [preset('dsh-gamedev', '游戏开发', 'game/agent')] : [])] }] : []),
   ]))
   execFileSync('pnpm', ['install', '--ignore-workspace', '--offline'], { cwd: profile, stdio: 'inherit' })
@@ -119,8 +123,25 @@ async function run() {
       assert((await rpc('game/bind', { sessionId, request: { projectId: first.params.projectId } })).ok)
       places.push({ ...first, sessionId, title })
     }
+    const extra: { sessionId: string, title: string }[] = []
+    if (modes) {
+      for (const key of ['writing', 'video', 'dev', 'assets']) {
+        const { workspace } = await rpc('workspace/create', { request: { path: await mkdtemp(join(documents, key + '-')) } })
+        const { sessionId } = await rpc('session/create', { request: { workspaceId: workspace.workspaceId, agentPreset: 'dsh-' + key } })
+        const title = key + '工作台'
+        await rpc('session/rename', { request: { sessionId, title } })
+        if (key === 'video') await rpc('videoStudio/createProject', { request: { name: '新片', sessionId } })
+        if (key === 'writing') {
+          const book = await rpc('canvas/createCanvas', { sessionId, request: { title: '新书', genreId: 'novel' } })
+          assert(book.ok)
+          const bound = await rpc('canvas/bindCanvas', { sessionId, request: { canvasId: book.board.id } })
+          assert(bound.ok)
+        }
+        extra.push({ title, sessionId })
+      }
+    }
     // Pin the existing presets. A blank Session can be reused under a different default on page load.
-    for (const { sessionId, title } of places) {
+    for (const { sessionId, title } of [...places, ...extra]) {
       await rpc('session/prompt', { request: { sessionId, requestId: crypto.randomUUID(), mode: 'queue',
         content: [{ type: 'text', text: '打开' + title }] } })
       const settled = await rpc('session/wait', { request: { sessionId } })
@@ -134,7 +155,7 @@ async function run() {
       const candidate = await rpc('game/commit', { sessionId, request: { projectId } })
       assert(candidate.ok && candidate.kind === 'candidate' && candidate.version === 2)
     }
-    await verify({ origin, cookie, places, rpc }, process.argv.includes('--interactive'), workbench)
+    await verify({ origin, cookie, places, rpc, extra }, process.argv.includes('--interactive'), workbench)
   } catch (error) {
     if (!token) console.error(diagnostic.replace(/token=[^\s&]+/g, 'token=<redacted>'))
     throw error

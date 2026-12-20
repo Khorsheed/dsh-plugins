@@ -1234,6 +1234,14 @@ export class CanvasBoardService {
    * @param sessionId - the session.
    * @returns the canvas id, or undefined.
    */
+  async projectBindings(ids: readonly string[]): Promise<{ sessionId: string; canvasId: string }[]> {
+    const { map } = await this.readBindings()
+    return [...new Set(ids)].flatMap(sessionId => {
+      const canvasId = map.get(sessionId)
+      return canvasId ? [{ sessionId, canvasId }] : []
+    })
+  }
+
   async boundCanvasId(sessionId: string): Promise<string | undefined> {
     return (await this.readBindings()).map.get(sessionId)
   }

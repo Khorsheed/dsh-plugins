@@ -1,3 +1,5 @@
+import { IconListPenOutlineMedium } from './icons.tsx'
+import { destination, offerWorkbench, projectRows } from '@khorsheed/dsh-client-ui-panel-kit/src/client/workbench.ts'
 /**
  * Inspiration canvas, browser half (M3): the right-Sidebar seat in wide mode —
  * ONE tab type holding the whole surface. The main-panel space route is retired:
@@ -399,14 +401,59 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   // keyed seats. The chip registers because the surface now holds more than the
   // board: with a card showing, a chip that still says 画布 leaves the reader
   // without a clue which of the dock's tabs they are in.
-  ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
-    name: 'sidebar.right.pane.tab',
-    key: CANVAS_TAB_ID,
-    locale: NS,
-    // The genre seats (slots.ts): a genre plugin fills them, the tab renders them.
-    children: CANVAS_CHILD_SLOTS,
-    inject: sessionId => memberView ? { ...tabFace(sessionId), sharedApi } : tabFace(sessionId),
-  }, memberView ? SharedBoardTab : CanvasTab)), 'canvas: tab body')
+  // One owner for the genre slots. Both surfaces use this exact canvas including novel extensions.
+  const factory = 'canvas.project'
+  const slots = ctx.slots as unknown as {
+    registerFactory?(options: object, component: unknown): () => void
+    inject(name: string, run: () => () => void): () => void
+    register(options: object, component: unknown): () => void
+  }
+  if (!memberView && slots.registerFactory) {
+    ctx.effect(() => slots.registerFactory!({
+      name: factory, scope: 'session', locale: NS, children: CANVAS_CHILD_SLOTS, inject: tabFace,
+    }, CanvasTab), 'canvas: shared project body')
+    ctx.effect(() => slots.inject('sidebar.right.pane.tab', () => slots.register({
+      name: 'sidebar.right.pane.tab', key: CANVAS_TAB_ID,
+    }, ({ renderFactorySlot, useTabInfo }: { renderFactorySlot(name: string, props: object): unknown, useTabInfo: unknown }) =>
+      renderFactorySlot(factory, { useTabInfo }))), 'canvas: sidebar project')
+    if (sharedRemote) offerWorkbench(ctx, {
+      id: 'writing', icon: IconListPenOutlineMedium, owner: CANVAS_TAB_ID, kind: CANVAS_KIND, factory, preset: 'dsh-writing',
+      title: () => t('desk.title'),
+      async list(ids, signal) {
+        const sessionIds = ids.filter(id => tabVisibility.show(id as SessionId))
+        const [boards, links] = await Promise.all([
+          sharedRemote.listCanvases(), sharedRemote.projectBindings({ sessionIds }),
+        ])
+        if (!boards.ok || !links.ok) throw Error('canvas: unavailable')
+        if (signal.aborted) return []
+        return boards.value.items.filter(board => !board.archivedAt).flatMap(board => {
+          const canvasId = board.id
+          const linked = links.value.filter(row => row.canvasId === canvasId).map(row => row.sessionId)
+          return projectRows(canvasId, linked, {
+            title: board.title,
+            async bind(id) {
+              const result = await sharedRemote.bindCanvas(id as SessionId, { canvasId })
+              if (!result.ok || !result.value.ok || result.value.canvasId !== canvasId) throw Error('canvas: unavailable')
+            },
+            actions: [
+              destination(t('desk.open'), { canvasId }),
+              destination(t(board.genre === 'novel' ? 'desk.chapters' : 'desk.manuscripts'), { canvasId, face: 'manuscripts' }),
+              destination(t(board.genre === 'novel' ? 'desk.settings' : 'desk.board'), { canvasId, face: 'board' }),
+            ],
+          })
+        })
+      },
+    })
+  } else {
+    ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
+      name: 'sidebar.right.pane.tab',
+      key: CANVAS_TAB_ID,
+      locale: NS,
+      // The genre seats (slots.ts): a genre plugin fills them, the tab renders them.
+      children: CANVAS_CHILD_SLOTS,
+      inject: sessionId => memberView ? { ...tabFace(sessionId), sharedApi } : tabFace(sessionId),
+    }, memberView ? SharedBoardTab : CanvasTab)), 'canvas: tab body')
+  }
 
   ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register({
     name: 'sidebar.right.pane.tab.title',

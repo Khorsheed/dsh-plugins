@@ -71,6 +71,8 @@ describe('GameService', () => {
     ])
     await store.bind('s1', null)
     expect(await store.boundProjects(['s1'])).toEqual([])
+    expect(await store.boundProjects(['s1'], true)).toEqual([{ ...row, sessionId: '' }])
+    expect(await store.boundProjects(['other'], true)).toEqual([{ ...row, sessionId: 'other' }])
     const file = join(project.root, 'game.json')
     const manifest = JSON.parse(await readFile(file, 'utf8'))
     await put(file, JSON.stringify({ ...manifest, id: 'replacement' }))

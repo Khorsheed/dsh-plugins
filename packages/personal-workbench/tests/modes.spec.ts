@@ -1,89 +1,35 @@
 import { expect, it, vi } from 'vitest'
-import { bindings, registerModes } from '../src/client/modes.ts'
-import { Registry } from '../src/client/registry.ts'
+import { bindings, registerUtilities } from '../src/client/utilities.ts'
+import { Registry, type Workbench, type Project } from '../src/client/registry.ts'
+import { resolveProject } from '../src/client/project.ts'
+import { destination, offerWorkbench, projectRows } from '@khorsheed/dsh-client-ui-panel-kit/src/client/workbench.ts'
 
 const signal = new AbortController().signal
-const ok = <T>(value: T) => Promise.resolve({ ok: true, value })
 
-function fixture(services: Record<string, unknown>) {
+it('keeps collaboration out of mode catalogs, probes only requested rooms and excludes the personal chat', async () => {
   const registry = new Registry(vi.fn())
-  const byId = Object.fromEntries(['writing', 'video', 'dev', 'assets', 'personal'].flatMap(name =>
-    [1, 2].map(n => [name + n, { displayTitle: name, cwd: '/src/code', projectionValues: { agentPreset: 'dsh-' + name } }])))
-  const openTab = vi.fn()
-  const selectPanel = vi.fn()
+  const isRoom = vi.fn(async () => ({ ok: true, value: true }))
+  const openHostSettings = vi.fn()
+  const services: Record<string, unknown> = { 'remote.room': { isRoom }, collaborationUi: { openHostSettings } }
   const releases: (() => void)[] = []
   const ctx = {
-    sessions: { list: { getSnapshot: () => ({ byId }) } },
-    workspaces: { list: { getSnapshot: () => ({ items: [] }) } },
-    sidebarRight: { openTab }, layout: { selectPanel }, slots: { entries: () => [{ options: { key: 'eval-lab' } }] },
+    sessions: { list: { getSnapshot: () => ({ byId: { owner: { projectionValues: { agentPreset: 'dsh-personal' } } } }) } },
     get: (key: string) => services[key],
     inject(keys: string[], run: (scope: unknown) => void) { if (keys.every(key => services[key])) run(ctx) },
     effect: (factory: () => () => void) => releases.push(factory()),
   }
-  registerModes(ctx as never, registry, key => key)
-  const find = (name: string) => registry.snapshot().find(e => e.id === name)!
-  return { registry, find, openTab, selectPanel, ids: Object.keys(byId), dispose: () => releases.forEach(stop => stop()) }
-}
-
-it('lists live writing bindings only and revalidates before opening a novel', async () => {
-  const go = vi.fn()
-  const boundCanvas = vi.fn((id: string) => ok(id === 'writing1' ? 'book' : 'old'))
-  const { find, ids } = fixture({
-    canvasNav: { go }, 'remote.canvas': { boundCanvas, listCanvases: () => ok({ items: [
-      { id: 'book', title: 'Novel', genre: 'novel', archivedAt: null }, { id: 'old', archivedAt: 'date' },
-    ] }) },
-  })
-  const rows = await find('writing').list(ids, signal)
-  expect(boundCanvas).toHaveBeenCalledTimes(2)
-  expect(rows).toHaveLength(1)
-  const chapters = rows[0]!.actions[1]!
-  expect(chapters.label).toBe('chapters')
-  const open = await chapters.prepare(signal)
-  expect(go).not.toHaveBeenCalled()
-  open!()
-  expect(go).toHaveBeenCalledWith({ canvasId: 'book', face: 'manuscripts' }, 'writing1')
-  boundCanvas.mockImplementation(() => ok('old'))
-  expect(await chapters.prepare(signal)).toBeNull()
-})
-
-it('reads the video catalog once, checks bindings and opens the selected transcript', async () => {
-  const row = { id: 'cut', name: 'Cut' }
-  const bindingOverview = vi.fn(() => ok({ projects: [row], bound: row }))
-  const bound = vi.fn(() => ok('cut'))
-  const { find, openTab, ids } = fixture({ 'remote.videoStudio': { bindingOverview, bound } })
-  const projects = await find('video').list(ids, signal)
-  expect(projects.map(row => row.sessionId)).toEqual(['video1', 'video2'])
-  expect(bindingOverview).toHaveBeenCalledOnce()
-  expect(bound).toHaveBeenCalledOnce()
-  const open = await projects[1]!.actions[0]!.prepare(signal)
-  open!()
-  expect(openTab).toHaveBeenCalledWith('video-studio', { params: { projectId: 'cut', tab: 'transcript' } })
-})
-
-it('groups workspaces, leaves finances unread and checks only requested rooms', async () => {
-  const isRoom = vi.fn(() => ok(true))
-  const { find, ids, registry, dispose } = fixture({
-    'remote.worktrees': {}, 'remote.assetManager': {}, 'remote.room': { isRoom },
-  })
-  const dev = await find('dev').list(ids, signal)
-  expect(dev).toHaveLength(2)
-  expect(dev[0]?.objectId).toBe(dev[1]?.objectId)
-  expect((await find('assets').list(ids, signal)).map(p => p.objectId)).toEqual(['ledger', 'ledger'])
+  registerUtilities(ctx as never, registry, key => key)
+  const [room, devices] = registry.snapshot()
+  expect(registry.snapshot().every(e => e.utility)).toBe(true)
   expect(isRoom).not.toHaveBeenCalled()
-  const rooms = await find('room').list(['personal1', 'dev2'], signal)
-  expect(rooms.map(row => row.sessionId)).toEqual(['dev2'])
+  const rows = await room!.list(['owner', 'team'], signal)
+  expect(rows.map(row => row.sessionId)).toEqual(['team'])
   expect(isRoom).toHaveBeenCalledOnce()
-  dispose()
-  expect(registry.snapshot()).toEqual([])
-})
-
-it('opens deployment panels without a fake session or a model request', () => {
-  const openHostSettings = vi.fn()
-  const { find, selectPanel } = fixture({ 'remote.dshEval': {}, collaborationUi: { openHostSettings } })
-  expect(find('eval').launch!()).toBe(true)
-  expect(selectPanel).toHaveBeenCalledWith('eval-lab')
-  expect(find('devices').launch!()).toBe(true)
+  expect(await rows[0]!.actions[0]!.prepare(signal)).toEqual({ view: 'team' })
+  expect(devices!.launch!()).toBe(true)
   expect(openHostSettings).toHaveBeenCalledOnce()
+  releases.forEach(stop => stop())
+  expect(registry.snapshot()).toEqual([])
 })
 
 it('stops scheduling older bindings when the user changes mode', async () => {
@@ -91,4 +37,68 @@ it('stops scheduling older bindings when the user changes mode', async () => {
   const read = vi.fn(async () => { controller.abort() })
   await expect(bindings(Array(40).fill('s'), controller.signal, read)).rejects.toThrow()
   expect(read).toHaveBeenCalledOnce()
+})
+
+function fixture() {
+  let sessions: string[] = []
+  const bind = vi.fn(async (id: string) => { sessions.push(id) })
+  const item = () => projectRows('item', sessions, {
+    title: 'Title', actions: [destination('Open', { doc: 2 })], bind,
+  })[0]!
+  const provider: Workbench = {
+    id: 'custom', owner: 'provider', kind: 'my-docs', preset: 'author', factory: 'custom.panel',
+    title: () => 'Community', list: vi.fn(async () => [item()]),
+  }
+  const host = {
+    valid: () => true, ids: () => sessions, refresh: async () => {},
+    create: vi.fn(async (_mode: string, unbound: Project) => { await unbound.bind!('new'); return 'new' }),
+  }
+  return { host, provider, item, bind, detach: () => { sessions = [] } }
+}
+
+it('lets a community mode supply items before any session exists and allocates on first open only', async () => {
+  const { provider, host, item, bind } = fixture()
+  const card = item()
+  expect(card.sessionId).toBe('')
+  const open = () => resolveProject(host, provider, card, card.actions[0]!, signal)
+  expect(await open()).toMatchObject({ project: { sessionId: 'new' }, params: { doc: 2 }, factory: 'custom.panel' })
+  expect((await open()).project.sessionId).toBe('new')
+  expect(host.create).toHaveBeenCalledOnce()
+  expect(bind).toHaveBeenCalledOnce()
+})
+
+it('rejects stale bindings and does not silently replace a user-selected session', async () => {
+  const { provider, host, item, detach, bind } = fixture()
+  await bind('chosen')
+  const card = item()
+  detach()
+  await expect(resolveProject(host, provider, card, card.actions[0]!, signal)).rejects.toThrow()
+  expect(host.create).not.toHaveBeenCalled()
+})
+
+it('does not allocate or bind if the catalog disappears mid-request', async () => {
+  const { provider, host, item } = fixture()
+  const card = item()
+  host.refresh = async () => { host.valid = () => false }
+  await expect(resolveProject(host, provider, card, card.actions[0]!, signal)).rejects.toThrow()
+  expect(host.create).not.toHaveBeenCalled()
+})
+
+it('ties an optional factory and its mode to the same registration lifetime', () => {
+  const { provider } = fixture()
+  const dispose = vi.fn()
+  const registry = new Registry(vi.fn())
+  const releases: (() => void)[] = []
+  const ctx = {
+    slots: { registerFactory: vi.fn(() => dispose) },
+    get: () => registry,
+    inject: (_keys: string[], run: (scope: unknown) => void) => run(ctx),
+    effect: (factory: () => () => void) => releases.push(factory()),
+  }
+  offerWorkbench(ctx, provider, { options: { locale: 'docs' }, component: 'Body' })
+  expect(ctx.slots.registerFactory).toHaveBeenCalledWith({ name: 'custom.panel', scope: 'session', locale: 'docs' }, 'Body')
+  expect(registry.snapshot()).toHaveLength(1)
+  releases.reverse().forEach(stop => stop())
+  expect(dispose).toHaveBeenCalledOnce()
+  expect(registry.snapshot()).toEqual([])
 })

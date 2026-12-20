@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useState, useRef, useSyncExternalStore } from 'react'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import { PanelRoot } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import type { Project, Registry, Workbench, Destination } from './registry.ts'
@@ -6,6 +6,8 @@ import type { Navigation } from './navigation.ts'
 import { groupProjects, preferred, projectKey, readShortcut, rememberProject, rememberSession } from './projects.ts'
 import type { Assistant } from './assistant.ts'
 import { Chat, type ChatRuntime, type Request } from './Chat.tsx'
+import { ProjectView } from './ProjectView.tsx'
+import { resolveProject, type Place, type Background } from './project.ts'
 import { linkFor } from './context.ts'
 import type { Link } from './tasks.ts'
 import { PERSON_NAME } from '../personal.ts'
@@ -13,6 +15,8 @@ import css from './Panel.module.css'
 
 export interface Face {
   assistant: Assistant | undefined
+  background: Background
+  retain: Assistant['retain']
   registry: Registry
   navigation: Navigation
   failure(): boolean
@@ -57,7 +61,7 @@ function useProjects(entries: readonly Workbench[], ids: string, revision: numbe
     for (const entry of entries) {
       if (entry.launch || (entry.pageSize && !active) || (active && active !== entry.id)) continue
       void Promise.resolve().then(() => entry.list(available, signal))
-        .then(rows => rows.filter(row => known.has(row.sessionId) && row.actions.length))
+        .then(rows => rows.filter(row => (known.has(row.sessionId) || (!row.sessionId && entry.factory && entry.preset && row.objectId)) && row.actions.length))
         .catch(() => null)
         .then(rows => {
           if (!signal.aborted) set(previous => new Map(previous).set(entry, rows))
@@ -76,7 +80,19 @@ export function Panel(props: Props) {
   const [mode, selectMode] = useState('')
   const active = entries.some(item => item.id === mode) ? mode : ''
   const [query, search] = useState('')
-  const [focus, setFocus] = useState(false)
+  const [place, display] = useState<Place>()
+  const flight = useRef<AbortController | undefined>(undefined)
+  function cancel() {
+    flight.current?.abort()
+    navigation.cancel()
+  }
+  useEffect(() => () => flight.current?.abort(), [])
+  useEffect(() => {
+    if (place && (!entries.includes(place.provider) || !props.background.ids().includes(place.project.sessionId))) {
+      display(undefined)
+      setError(true)
+    }
+  }, [place, entries, ids, props.background])
   const [pending, setPending] = useState<Destination | Project>()
   const [error, setError] = useState(props.failure)
   const pageSize = entries.find(entry => entry.id === active)?.pageSize
@@ -92,47 +108,67 @@ export function Panel(props: Props) {
   const end = Math.min(candidates.length, start + (pageSize ?? 0))
   const pageIds = pageSize && ids ? JSON.stringify(candidates.slice(start, end)) : ids
   const results = useProjects(entries, pageIds, revision, active)
-  const [recent] = useState(readShortcut)
-  const [previous] = useState(props.previous)
+  const recent = readShortcut()
+  const [previous, rememberOrigin] = useState(props.previous)
   const [request, showChat] = useState<Request>()
   const ask = props.assistant && ((link?: Link) => {
-    navigation.cancel()
+    cancel()
     setPending(undefined)
-    showChat(link ? { link } : { mode: entries.find(entry => entry.id === active)?.title() })
+    showChat(link ? { link } : { mode: entries.find(entry => !entry.utility && entry.id === active)?.title() })
   })
   const last = recent && !query && !active && entries.find(entry =>
     results.get(entry)?.some(item => projectKey(entry, item) === recent))
   const resume = last && results.get(last)?.find(item => projectKey(last, item) === recent)
   const selected = entries.flatMap(entry => (results.get(entry) ?? [])
-    .filter(row => row.objectId && row.sessionId === previous)
+    .filter(row => !entry.utility && row.objectId && row.sessionId === previous)
     .map(row => linkFor(entry, row, sessionTitle(row.sessionId))))
   const current = selected.length === 1 ? selected[0]
     : last && resume && resume.objectId ? linkFor(last, resume, sessionTitle(resume.sessionId)) : undefined
   function switchMode(id: string) {
-    navigation.cancel()
+    cancel()
     setPending(undefined)
     setOffset(0)
     selectMode(id)
   }
   function refresh() {
-    navigation.cancel()
+    cancel()
     dismiss()
     setError(false)
     setPending(undefined)
     reload(n => n + 1)
   }
   async function open(entry: Workbench, item: Project, target?: Destination) {
+    cancel()
     const action = target ?? item
     setPending(action)
     dismiss()
     setError(false)
-    const outcome = target ? await navigation.open(entry, item, target, focus)
+    if (target && entry.factory) {
+      const controller = flight.current = new AbortController()
+      try {
+        const next = await resolveProject(props.background, entry, item, target, controller.signal)
+        if (controller.signal.aborted) return
+        if (!entry.utility) {
+          rememberOrigin(next.project.sessionId)
+          rememberProject(entry, next.project)
+        }
+        showChat(undefined)
+        display(next)
+      } catch {
+        if (!controller.signal.aborted) { setError(true); reload(n => n + 1) }
+      } finally {
+        if (flight.current === controller) setPending(undefined)
+      }
+      return
+    }
+    const outcome = target ? await navigation.open(entry, item, target, true)
       : await navigation.chat(item.sessionId, { provider: entry, project: item })
     if (outcome === 'ok') {
       if (target) rememberProject(entry, item)
       else rememberSession(entry, item)
     }
     if (outcome === 'unavailable') {
+      display(undefined)
       setError(true)
       reload(n => n + 1)
     }
@@ -140,10 +176,24 @@ export function Panel(props: Props) {
   }
   return <PanelRoot className={css.root} data-personal-workbench="">
     <div className={css.split}>
-    <div className={css.scroll}>
+    {place && <ProjectView place={place} retain={props.retain} t={t}
+      SessionProvider={props.SessionProvider} renderSlot={props.renderSlot}
+      back={() => { cancel(); display(undefined); showChat(undefined); refresh() }}
+      ask={ask && !place.provider.utility ? (() => ask(linkFor(place.provider, place.project, sessionTitle(place.project.sessionId)))) : undefined}
+      chat={() => open(place.provider, place.project)} />}
+    <div className={css.scroll} hidden={!!place}>
       <div className={css.page}>
         <header className={css.header}>
           <h1>{t('desk')}</h1>
+          <div className={css.utilities} role="group" aria-label={t('tools')}>
+          {entries.filter(entry => entry.utility).map(entry => <button type="button" key={entry.id}
+            aria-pressed={entry.launch ? undefined : active === entry.id}
+            onClick={() => {
+              cancel()
+              if (!entry.launch) switchMode(active === entry.id ? '' : entry.id)
+              else { try { setError(!entry.launch()) } catch { setError(true) } }
+            }}>{entry.title()}</button>)}
+          </div>
           <button type="button" className={css.back} onClick={back}><ChatIcon />{t('back')} <Arrow /></button>
         </header>
         {ask && !request && <section className={css.mainChat} aria-label={PERSON_NAME}>
@@ -165,18 +215,15 @@ export function Panel(props: Props) {
             <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6"><circle cx="8.5" cy="8.5" r="6"/><path d="m13 13 5 5"/></svg>
             <input type="search" value={query} onChange={event => { setOffset(0); search(event.target.value) }} placeholder={t('search')} aria-label={t('search')} />
           </label>
-          <div className={css.segment} role="group" aria-label={t('layout')}>
-            {[false, true].map(full => <button key={String(full)} type="button" aria-pressed={focus === full} onClick={() => setFocus(full)}>{t(full ? 'focus' : 'dock')}</button>)}
-          </div>
           <button type="button" className={css.refresh} aria-label={t('refresh')} title={t('refresh')} onClick={refresh}>
             <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M16 8a6.5 6.5 0 1 0 0 5m0-10v5h-5"/></svg>
           </button>
         </div>
-        {(entries.length > 1 || entries[0]?.launch || entries[0]?.pageSize) && <div className={css.filters} role="group" aria-label={t('modes')}>
+        {(entries.some(entry => !entry.utility) || active) && <div className={css.filters} role="group" aria-label={t('modes')}>
           <button type="button" aria-pressed={!active} onClick={() => switchMode('')}>{t('all')}</button>
-          {entries.map(entry => entry.launch ? <button type="button" key={entry.id}
+          {entries.filter(entry => !entry.utility).map(entry => entry.launch ? <button type="button" key={entry.id}
             onClick={() => {
-              navigation.cancel()
+              cancel()
               try { setError(!entry.launch?.()) } catch { setError(true) }
             }}>{entry.title()} <Arrow /></button> : <button type="button" key={entry.id} aria-pressed={active === entry.id}
             onClick={() => switchMode(entry.id)}>{entry.title()}</button>)}
@@ -188,7 +235,7 @@ export function Panel(props: Props) {
         </div>}
         {error && <div role="alert" className={css.alert}>{t('unavailable')} <button type="button" onClick={refresh}>{t('refresh')}</button></div>}
         {entries.length === 0 && <p className={css.empty}>{t('noProvider')}</p>}
-        {entries.filter(entry => !entry.launch && (active ? entry.id === active : !entry.pageSize)).map(entry => <Group key={entry.id} items={results.get(entry)} navigationCancel={navigation.cancel} {...{ t, entry, query, sessionTitle, open, ask, pending, refresh }} />)}
+        {entries.filter(entry => !entry.launch && (active ? entry.id === active : !entry.utility)).map(entry => <Group key={entry.id} items={results.get(entry)} navigationCancel={cancel} {...{ t, entry, query, sessionTitle, open, ask, pending, refresh }} />)}
       </div>
     </div>
     {props.assistant && request && <Chat t={t} assistant={props.assistant} request={request}
@@ -227,6 +274,7 @@ function Group({ navigationCancel, entry, items, t, query, sessionTitle, open, a
           <div className={css.details}>
             <h3>{item.title}</h3>
             {item.subtitle && <p>{item.subtitle}</p>}
+            {!item.sessionId && <p>{t('firstOpen')}</p>}
             {rows.length > 1 && <select className={css.sessions} aria-label={t('discussion')} value={item.sessionId}
               onChange={event => {
                 navigationCancel()
@@ -239,8 +287,8 @@ function Group({ navigationCancel, entry, items, t, query, sessionTitle, open, a
             <div className={css.actions}>
               {item.actions.map((target, i) => <button type="button" key={i} disabled={pending === target}
                 onClick={() => open(entry, item, target)}>{pending === target ? t('opening') : target.label}{!i && <Arrow />}</button>)}
-              {ask && item.objectId && <button type="button" onClick={() => ask(linkFor(entry, item, sessionTitle(item.sessionId)))}>{t('ask')}</button>}
-              {item.objectId && <button type="button" disabled={pending === item} onClick={() => open(entry, item)}>
+              {ask && !entry.utility && item.objectId && item.sessionId && <button type="button" onClick={() => ask(linkFor(entry, item, sessionTitle(item.sessionId)))}>{t('ask')}</button>}
+              {item.sessionId && item.objectId && <button type="button" disabled={pending === item} onClick={() => open(entry, item)}>
                 <ChatIcon />{pending === item ? t('opening') : t('projectChat')}
               </button>}
             </div>

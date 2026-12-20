@@ -9,7 +9,7 @@ import css from './Panel.module.css'
 
 export interface ChatRuntime {
   SessionProvider: ComponentType<{ session: SessionReference, children: ReactNode }>
-  renderSlot(name: 'personalWorkbench.chat', props: object): ReactNode
+  renderSlot(name: 'personalWorkbench.chat' | 'personalWorkbench.project', props: object): ReactNode
 }
 
 function ChatViews({ renderSlot }: { renderSlot(name: string, props: object): ReactNode }) {

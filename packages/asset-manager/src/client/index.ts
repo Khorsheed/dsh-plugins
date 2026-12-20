@@ -1,3 +1,5 @@
+import { IconAssets } from './icons.tsx'
+import { destination, offerWorkbench, projectRows } from '@khorsheed/dsh-client-ui-panel-kit/src/client/workbench.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -134,6 +136,18 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     const unsubscribe = visibility.subscribe(() => { toggle.sync() })
     return () => { unsubscribe(); toggle.setReady(false) }
   }, 'asset-manager: tab visibility')
+  if (remote) offerWorkbench(ctx, {
+    id: 'assets', icon: IconAssets, owner: ASSET_TAB_ID, kind: ASSET_KIND, preset: 'dsh-assets', title: () => t('tab.label'),
+    async list(ids) {
+      const rows = ctx.sessions.list.getSnapshot().byId
+      const linked = ids.filter(id => visibility.show(id as SessionId) &&
+        (rows[id as SessionId]?.projectionValues as { agentPreset?: string } | undefined)?.agentPreset === 'dsh-assets')
+      return projectRows('ledger', linked, {
+        title: t('desk.ledger'),
+        actions: [destination(t('desk.overview'), { view: 'overview' }), destination(t('desk.records'), { view: 'overview', tab: 'records' })],
+      })
+    },
+  }, { options: { locale: NS, store: createAssetStore, inject: face }, component: AssetPanel })
   ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
     name: 'sidebar.right.pane.tab',
     key: ASSET_TAB_ID,

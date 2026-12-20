@@ -286,14 +286,18 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     return () => { unsubscribe(); toggle.setReady(false) }
   }, 'library: tab type visibility')
 
-  contribute(ctx, tabVisibility, t, go)
+  // One persistent handle per session shared by the Sidebar and the project surface.
+  const paneStore = createLibraryStore()
+  contribute(ctx, tabVisibility, t, {
+    options: { locale: NS, store: paneStore, inject: face }, component: LibraryPane,
+  })
 
   // Stage two: the tab body, under this package's id in the keyed pane seat.
   ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
     name: 'sidebar.right.pane.tab',
     key: LIBRARY_TAB_ID,
     locale: NS,
-    store: createLibraryStore,
+    store: paneStore,
     inject: face,
   }, LibraryPane)), 'library: sidebar tab body')
 

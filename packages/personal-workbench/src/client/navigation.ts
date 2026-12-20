@@ -33,7 +33,7 @@ export class Navigation {
       const leaving = host.beginNavigation()
       const go = await target.prepare(AbortSignal.any([signal, leaving]))
       if (signal.aborted || leaving.aborted || !host.inPicker()) return 'cancelled'
-      if (!go || !valid()) return 'unavailable'
+      if (typeof go !== 'function' || !valid()) return 'unavailable'
       host.openSession(sessionId)
       switched = true
       // mounted changes ahead of React. The visibility toggle can also register one frame later.

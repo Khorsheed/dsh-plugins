@@ -373,13 +373,13 @@ export class GameService {
   }
 
   /** One registry read, with each requested game's metadata loaded only once. */
-  async boundProjects(sessionIds: readonly string[]): Promise<GameBoundProject[]> {
+  async boundProjects(sessionIds: readonly string[], includeUnbound: boolean = false): Promise<GameBoundProject[]> {
     const registry = await this.readRegistry()
     const sessions = [...new Set(sessionIds)]
     const requested = new Set(sessions.map(id => registry.bindings[id]))
     const rows = new Map<string, Omit<GameBoundProject, 'sessionId'>>()
     for (const row of registry.projects) {
-      if (!requested.has(row.id)) continue
+      if (!includeUnbound && !requested.has(row.id)) continue
       const [manifest, current, candidate] = await Promise.all([
         this.manifestOf(row.root),
         readJson<VersionRecord>(join(row.root, STATE_DIR, 'current.json')),
@@ -389,6 +389,12 @@ export class GameService {
       rows.set(row.id, {
         projectId: row.id, title: manifest.title,
         current: current?.version ?? null, candidate: candidate?.version ?? null,
+      })
+    }
+    if (includeUnbound) {
+      return [...rows.values()].flatMap(data => {
+        const linked = sessions.filter(sid => registry.bindings[sid] === data.projectId)
+        return (linked.length ? linked : ['']).map(sessionId => ({ sessionId, ...data }))
       })
     }
     return sessions.flatMap(sessionId => {

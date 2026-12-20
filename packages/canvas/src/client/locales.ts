@@ -2,6 +2,12 @@
 
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
+  'desk.title': '写作',
+  'desk.open': '继续写作',
+  'desk.chapters': '章节',
+  'desk.manuscripts': '文稿',
+  'desk.board': '看板',
+  'desk.settings': '设定',
   'shared.editor': '可编辑',
   'shared.viewer': '仅查看',
   'shared.edit': '编辑卡片',
@@ -441,6 +447,12 @@ export const zh = {
 
 /** English dictionary (same key set). */
 export const en: Record<keyof typeof zh, string> = {
+  'desk.title': 'Writing',
+  'desk.open': 'Resume writing',
+  'desk.chapters': 'Chapters',
+  'desk.manuscripts': 'Manuscripts',
+  'desk.board': 'Board',
+  'desk.settings': 'Story settings',
   'shared.editor': 'Can edit',
   'shared.viewer': 'View only',
   'shared.edit': 'Edit card',

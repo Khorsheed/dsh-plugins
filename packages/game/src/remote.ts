@@ -50,6 +50,11 @@ export class GameRemoteService extends TypertRemoteService<GameRemoteConfig> {
     return { projects: await this.store.boundProjects(request.sessionIds) }
   }
 
+  @Remote('projectCatalog')
+  async projectCatalog(request: { sessionIds: string[] }): Promise<GameBoundProject[]> {
+    return this.store.boundProjects(request.sessionIds, true)
+  }
+
   @Remote('bindingOverview')
   bindingOverview(sessionId: SessionId): Promise<GameBindingOverview> {
     return this.store.bindingOverview(sessionId)

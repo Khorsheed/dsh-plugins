@@ -215,6 +215,10 @@ it('shares only kept text from the durable binding and rejects stale edits and p
   await board.patchCard({ canvasId: shared.id, cardId: archived!.id, status: 'archived' }, SESSION)
   expect(await board.sharedBoard(SESSION.id)).toBeNull()
   await board.bindSession({ canvasId: shared.id }, SESSION)
+  expect(await board.projectBindings(['other'])).toEqual([])
+  expect(await board.projectBindings([String(SESSION.id), String(SESSION.id)])).toEqual([
+    { sessionId: String(SESSION.id), canvasId: shared.id },
+  ])
   expect(await board.sharedBoard(SESSION.id)).toEqual({ id: shared.id, title: shared.title,
     cards: [{ id: first!.id, text: 'First', kind: 'fragment', category: '' }] })
   const edit = { canvasId: shared.id, cardId: first!.id, expectedText: 'First', text: 'Second' }

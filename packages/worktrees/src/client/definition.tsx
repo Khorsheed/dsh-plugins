@@ -38,7 +38,7 @@ declare module '@deepseek-ai/dsh-client-ui-sidebar-right/client' {
  * tile reads like the official coloured file sheets without borrowing a
  * file-type glyph that would misname the page).
  */
-function BranchGlyph({ size = 16, className }: IconProps) {
+export function BranchGlyph({ size = 16, className }: IconProps) {
   return (
     <svg width={size} height={size} className={className} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
       <rect width="16" height="16" rx="4" fill="currentColor" fillOpacity="0.1" />

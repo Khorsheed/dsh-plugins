@@ -1,5 +1,8 @@
 export const NS = 'asset-manager'
 export const zh = {
+  'desk.ledger': '我的资产',
+  'desk.overview': '总览',
+  'desk.records': '记录',
   'tab.label': '资产管理',
   'guide.description': '截图盘点账户与持仓，按目标监控长期资产结构',
   'action.update': '更新资产',
@@ -70,6 +73,9 @@ export const zh = {
   'discuss.goals': '基于当前账本、最新估值和已确认目标，先用不超过 5 行说明现状与数据缺口，再只问一个后续问题。没有确认目标时，先问这笔资金近期是否要用、主要用途是什么；不要一次展开完整方案、多个候选或税务和产品研究，也不要未经我确认就修改目标或资产。',
 } as const
 export const en: Record<keyof typeof zh, string> = {
+  'desk.ledger': 'My assets',
+  'desk.overview': 'Overview',
+  'desk.records': 'Records',
   'tab.label': 'Assets', 'guide.description': 'Screenshot snapshots and goal-led portfolio monitoring',
   'action.update': 'Update assets', 'action.refresh': 'Refresh', 'action.back': 'Back', 'action.more': 'More', 'action.confirm': 'Confirm update', 'action.undo': 'Undo', 'action.discuss': 'Discuss with agent', 'action.review': 'Review', 'action.discard': 'Discard draft',
   'state.loading': 'Loading…', 'state.error': 'Error: {reason}', 'state.empty': 'No asset records yet. Upload bank, wealth, FX or brokerage screenshots to begin.',

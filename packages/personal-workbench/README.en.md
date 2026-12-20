@@ -4,7 +4,7 @@ English | [中文](README.md)
 
 Use Personal Workbench to return to your textbook, game, manuscript, video or code.
 
-When you study several subjects, the book title may be easier to remember than the conversation. Search by project or book and choose **Resume quiz**. The original conversation and Library panel reopen together.
+When you study several subjects, the book title may be easier to remember than the conversation. Search by project or book and choose **Resume quiz**. The Library panel fills the workspace. Choose **Ask assistant** to discuss the book or **Project chat** to switch to the coach.
 
 <img src="https://raw.githubusercontent.com/Khorsheed/dsh-basic/main/docs/screenshots/personal-workbench.png" width="640" alt="Two physics projects in Personal Workbench, one with an unfinished quiz">
 
@@ -25,7 +25,7 @@ When you study several subjects, the book title may be easier to remember than t
 - **Resume game development.** See live and candidate versions separately. Return to Design, Elements or Versions, or enter Play.
 - **Choose a linked conversation.** If several conversations share a project, select one and open it. The picker remembers your choice.
 - **Resume a quiz.** Open a quiz once in this browser to get a shortcut back to the same paper. Library keeps the text and ink drafts.
-- **Focus on your work.** On wide screens choose **Focus** to open the panel fullscreen. **Auto** follows the existing layout.
+- **Back to desk.** Return to the previous list from the project header. Rooms and connected devices sit above the mode filters.
 
 <img src="https://raw.githubusercontent.com/Khorsheed/dsh-basic/main/docs/screenshots/personal-workbench-phone.png" width="320" alt="Search and projects in one column at phone width">
 
@@ -33,12 +33,13 @@ When you study several subjects, the book title may be easier to remember than t
 
 This version is unreleased. Once published, enter `@khorsheed/dsh-personal-workbench` in Plugins → Add plugin and install it.
 
-Install the modes you need and link projects in their conversations. Open Personal Workbench from the desktop sidebar or the top of the conversation list in a compatible Mobile version.
+Install the modes you need. Each participating plugin lists its projects. Open Personal Workbench from the desktop sidebar or the top of the conversation list in a compatible Mobile version.
 
 ## Known limits
 
 - Previously pinned chats remain in the chat list. Archiving your personal chat starts a new one next time. If several personal chats contain messages, archive the extras before opening the assistant.
-- Only linked projects are listed. Choose other games in the original panel. Play restarts on re-entry and a candidate needs an explicit selection.
+- The desk reuses linked conversations. When a card has no available conversation, the first open creates and links one in the background. Browsing and opening projects send no model messages.
+- Play restarts on re-entry and a candidate needs an explicit selection.
 - Linked textbooks are available in other browsers and devices. Unsubmitted drafts and quiz shortcuts stay in the original browser.
 - Refresh the project list to choose again after a binding or quiz changes.
 
@@ -48,4 +49,4 @@ Requires DSH 0.3.0-rc.2, verified on that version. Project entries require a com
 
 ## For developers
 
-[Client entry](src/client/index.ts) · [Isolated trial and acceptance](../../scripts/workbench-m0/README.md)
+[Register a community mode](../../scripts/workbench-m0/README.md#community-modes) · [Client entry](src/client/index.ts) · [Isolated trial and acceptance](../../scripts/workbench-m0/README.md)

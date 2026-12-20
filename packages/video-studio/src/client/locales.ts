@@ -7,6 +7,8 @@
 export const NS = 'videoStudio'
 
 export const zh = {
+  'desk.open': '逐字稿与预览',
+  'desk.export': '导出页',
   'tab.label': '剪辑',
   'card.running': '处理中…',
   'card.failed': '没做成',
@@ -235,6 +237,8 @@ export const zh = {
 export type VideoStudioKey = keyof typeof zh
 
 export const en: Record<VideoStudioKey, string> = {
+  'desk.open': 'Transcript and preview',
+  'desk.export': 'Export view',
   'tab.label': 'Studio',
   'card.running': 'Working…',
   'card.failed': 'Did not go through',

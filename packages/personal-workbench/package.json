@@ -38,12 +38,7 @@
   },
   "dsh": {
     "references": [
-      "@khorsheed/dsh-canvas",
-      "@khorsheed/dsh-video-studio",
-      "@khorsheed/dsh-worktrees",
-      "@khorsheed/dsh-asset-manager",
       "@khorsheed/dsh-room",
-      "@khorsheed/dsh-eval",
       "@khorsheed/dsh-collaboration"
     ],
     "bundle": {

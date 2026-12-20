@@ -26,6 +26,10 @@ describe('video session binding', () => {
     expect(initial.projects).toHaveLength(2)
     expect(initial.projects).toEqual(expect.arrayContaining([{ id: one.id, name: one.name }, { id: two.id, name: two.name }]))
     await service.bind('s1', two.id)
+    await service.bind('private', one.id)
+    expect(await service.projectCatalog(['s1'])).toEqual(expect.arrayContaining([
+      { id: one.id, name: one.name, sessionIds: [] }, { id: two.id, name: two.name, sessionIds: ['s1'] },
+    ]))
     expect((await service.bindingOverview('s1')).bound).toEqual({ id: two.id, name: two.name })
     await service.bind('s1', null)
     expect(await service.bound('s1')).toBeNull()

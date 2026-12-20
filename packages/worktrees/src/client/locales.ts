@@ -2,6 +2,10 @@
 
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
+  'desk.dev': '编程',
+  'desk.changes': '工作区',
+  'desk.commits': '提交历史',
+  'desk.repo': '仓库',
   'tab.title': '工作树',
   'guide.title': '工作树与改动',
   'guide.description': '工作树待提交改动与 diff · 仓库提交记录 · 仓库文件浏览',
@@ -169,6 +173,10 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 
 /** English dictionary, checked complete against the zh key set. */
 export const en = {
+  'desk.dev': 'Development',
+  'desk.changes': 'Working tree',
+  'desk.commits': 'Commits',
+  'desk.repo': 'Repository',
   'tab.title': 'Worktrees',
   'guide.title': 'Worktrees & changes',
   'guide.description': 'Worktree pending changes with diffs · repository commit log · repo file browser',

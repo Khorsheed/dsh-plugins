@@ -7,12 +7,13 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import { projectQuote } from './context.ts'
-import { registerModes } from './modes.ts'
+import { registerUtilities } from './utilities.ts'
 import { Registry } from './registry.ts'
 import { Navigation } from './navigation.ts'
 import { NS, en, zh } from './locales.ts'
 import { Panel, Mark, type Face } from './Panel.tsx'
 import { Assignments, type RoomGateway } from './tasks.ts'
+import { ProjectContent } from './ProjectView.tsx'
 import { ChatContent } from './Chat.tsx'
 import { findPersonal, PersonalSession, personalIds, type Assistant, type HostRow } from './assistant.ts'
 import { PERSONAL, PERSON_NAME, taskPreset } from '../personal.ts'
@@ -66,7 +67,7 @@ export function apply(ctx: Context) {
     const archived = new Set(spaces.getSnapshot().archivedSessionIds)
     return snapshot.ids.filter(id => {
       const row = snapshot.byId[id]
-      return row && !archived.has(id) && !row.blank && row.origin !== 'subagent' && row.origin !== 'side'
+      return row && !archived.has(id) && (!row.blank || !!row.title) && row.origin !== 'subagent' && row.origin !== 'side'
     })
   }
   let failed = false
@@ -96,7 +97,7 @@ export function apply(ctx: Context) {
     nextFrame: () => new Promise(resolve => requestAnimationFrame(() => resolve())),
   })
   const member = !!(globalThis as { __DSH_COLLABORATION_MEMBER__?: unknown }).__DSH_COLLABORATION_MEMBER__
-  if (!member) registerModes(ctx, registry, t)
+  if (!member) registerUtilities(ctx, registry, t)
   const identity = new PersonalSession({
     async available() {
       const roster = ctx.get('remote.agentPresets' as never) as Roster | undefined
@@ -172,7 +173,7 @@ export function apply(ctx: Context) {
         const replace = !attachmentIds.length && draft === automatic.get(input)
         if (draft.includes('[Workbench] ') && !replace) return false
         if (replace) input.setDraft('')
-        const inserted = input.insertQuote(text, { label: t('projectLabel'), title: label, body: data })
+        const inserted = input.insertQuote(text, { label: t('projectLabel'), title: label, body: label })
         if (inserted && (!draft || replace)) automatic.set(input, '> ' + text + ' ')
         else automatic.delete(input)
         return inserted
@@ -189,6 +190,28 @@ export function apply(ctx: Context) {
   ctx.effect(() => list.subscribe(trackMain), 'workbench: remember the originating Web chat')
   const face: Face = {
     previous: () => previous,
+    retain: id => ctx.sessions.retain(id, { source: 'personalDesk', facets: { conversation: true } }),
+    background: {
+      ids, refresh: () => ctx.sessions.refresh(),
+      valid: entry => inPicker() && registry.snapshot().includes(entry) && !!entry.factory,
+      async create(preset, project, signal) {
+        const roster = ctx.get('remote.agentPresets' as never) as Roster | undefined
+        const result = await roster?.list()
+        if (!result?.ok || !result.value?.presets.some(row => row.id === preset && !row.broken)) throw Error('mode unavailable')
+        signal.throwIfAborted()
+        const workspaceId = spaces.getSnapshot().items.find(row => row.workspaceId === project.workspaceId)?.workspaceId
+        if (project.workspaceId && !workspaceId) throw Error('workspace unavailable')
+        const id = await ctx.sessions.create({ agentPreset: preset, ...(workspaceId && { workspaceId }) })
+        // Complete the binding once allocation starts. No conversation turn or model call.
+        await ctx.sessions.using(id, { source: 'workspaceOperation' }, async ref => {
+          const name = await ref.binding.session.rename(project.title)
+          if (!name.ok) throw Error('could not name session')
+          await project.bind?.(id)
+        })
+        await ctx.sessions.refresh()
+        return id
+      },
+    },
     registry, navigation, assistant,
     failure: () => failed,
     dismiss() { failed = false },
@@ -214,17 +237,24 @@ export function apply(ctx: Context) {
   ctx.effect(() => slots.inject('main', () => {
     const remove = slots.register({
       name: 'main', key: ID, locale: NS, inject: () => face,
-      children: { 'personalWorkbench.chat': { kind: 'single', scope: 'session' } },
+      children: {
+        'personalWorkbench.chat': { kind: 'single', scope: 'session' },
+        'personalWorkbench.project': { kind: 'single', scope: 'session' },
+      },
     }, Panel)
     const chat = slots.inject('personalWorkbench.chat', () => slots.register({
       name: 'personalWorkbench.chat',
     }, ChatContent))
+    const project = slots.inject('personalWorkbench.project', () => slots.register({
+      name: 'personalWorkbench.project',
+    }, ProjectContent))
     const unlink = slots.inject('sidebar.panellist', () => slots.register({
       name: 'sidebar.panellist', id: ID, order: 10, locale: NS, label: () => t('title'),
     }, Mark))
     return () => {
       navigation.cancel()
       if (inPicker()) ctx.layout.selectPanel(null)
+      project()
       chat()
       unlink()
       remove()

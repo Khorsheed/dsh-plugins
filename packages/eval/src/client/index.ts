@@ -377,6 +377,19 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     store: createLabViewStore,
     inject: (): LabViewInjected => injected,
   }, LabPanel))
+  ctx.inject(['personalWorkbench' as never, 'layout' as never], scope => {
+    const desk = scope.get('personalWorkbench' as never) as { register(entry: object): () => void } | undefined
+    const layout = scope.get('layout' as never) as { selectPanel(name: string): void } | undefined
+    if (!desk?.register || !layout?.selectPanel) return
+    scope.effect(() => desk.register({
+      id: 'eval', owner: '@khorsheed/dsh-eval', kind: PANEL_ID, title: () => t('open'),
+      list: async () => [], launch: () => {
+        if (!ctx.slots.entries('main' as never).some(entry => entry.options.key === PANEL_ID)) return false
+        layout.selectPanel(PANEL_ID)
+        return true
+      },
+    }), 'eval: personal workbench entry')
+  })
   slots.inject('sidebar.panellist', () => slots.register({
     name: 'sidebar.panellist',
     id: PANEL_ID,

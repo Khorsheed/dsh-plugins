@@ -57,6 +57,11 @@ export class VideoStudioRemoteService extends TypertRemoteService<VideoStudioRem
     return this.svc.bound(request.sessionId)
   }
 
+  @Remote('projectCatalog')
+  projectCatalog(request: { sessionIds: string[] }): Promise<{ id: string; name: string; sessionIds: string[] }[]> {
+    return this.svc.projectCatalog(request.sessionIds)
+  }
+
   @Remote('bindingOverview')
   bindingOverview(request: SessionRef): Promise<VideoBindingOverview> {
     return this.svc.bindingOverview(request.sessionId)

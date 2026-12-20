@@ -960,6 +960,10 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
       name: 'sidebar.right.pane.tab', key: ROOM_TASKS_TAB_ID, locale: NS,
       inject: (sessionId: SessionId): RoomTasksInjected => tasksFace(sessionId),
     }, RoomTasksTab))
+    const factories = ctx.slots as unknown as { registerFactory?(options: object, component: unknown): () => void }
+    if (factories.registerFactory) ctx.effect(() => factories.registerFactory!({
+      name: 'room.tasks', scope: 'session', locale: NS, inject: tasksFace,
+    }, RoomTasksTab), 'room: reusable team and task view')
   }
   let composerDispose: (() => void) | undefined
   ctx.slots.inject('conversation.composer', () => {

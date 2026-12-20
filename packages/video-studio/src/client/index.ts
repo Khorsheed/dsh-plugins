@@ -1,3 +1,4 @@
+import { destination, offerWorkbench, projectRows } from '@khorsheed/dsh-client-ui-panel-kit/src/client/workbench.ts'
 /**
  * Video studio, browser half: the 剪辑 right-Sidebar tab. It mounts the
  * videoStudio Remote and registers the tab type plus its body. The tab type
@@ -23,7 +24,7 @@ import videoRemote from '@khorsheed/dsh-video-studio/remote'
 import type { VideoPaneInjected } from './contract.ts'
 import type { ProjectSummary } from '../types.ts'
 import { followerHostOf, openDestination, registerDestinationCards, startNavFollower, updateCards } from '@khorsheed/dsh-client-ui-agent-nav/src/client/index.ts'
-import { VIDEO_KIND, VIDEO_TAB_ID, videoDefinition, type VideoNavParams } from './definition.tsx'
+import { StudioGlyph, VIDEO_KIND, VIDEO_TAB_ID, videoDefinition, type VideoNavParams } from './definition.tsx'
 import { DESK_OWNER, DESK_ROW_KIND, deskDestinationsOf, deskRowDefinition, setDeskRowSeated } from './desk-row.ts'
 import { DeskAttachment } from './DeskAttachment.tsx'
 import { DeskOpenRow, type DeskOpenRowFace } from './DeskOpenRow.tsx'
@@ -142,6 +143,29 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     const unsubscribe = tabVisibility.subscribe(() => { toggle.sync() })
     return () => { unsubscribe(); toggle.setReady(false) }
   }, 'video-studio: tab type visibility')
+  if (remote) offerWorkbench(ctx, {
+    id: 'video', icon: StudioGlyph, owner: VIDEO_TAB_ID, kind: VIDEO_KIND, preset: 'dsh-video', title: () => t('tab.label'),
+    async list(ids, signal) {
+      const sessionIds = ids.filter(id => tabVisibility.show(id as SessionId))
+      const result = await remote.projectCatalog({ sessionIds })
+      if (!result.ok) throw Error('video: unavailable')
+      if (signal.aborted) return []
+      return result.value.flatMap((row: { id: string, name: string, sessionIds: string[] }) => {
+        const projectId = row.id
+        return projectRows(projectId, row.sessionIds, {
+          title: row.name,
+          async bind(sessionId) {
+            if (!(await remote.bind({ sessionId, projectId })).ok) throw Error('video: unavailable')
+          },
+          actions: [
+            destination(t('desk.open'), { projectId, tab: 'transcript' }),
+            destination(t('tabs.sources'), { projectId, tab: 'sources' }),
+            destination(t('desk.export'), { projectId, tab: 'export' }),
+          ],
+        })
+      })
+    },
+  }, { options: { locale: NS, store: createVideoStudioStore, inject: face }, component: VideoPane })
   ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
     name: 'sidebar.right.pane.tab',
     key: VIDEO_TAB_ID,

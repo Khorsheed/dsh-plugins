@@ -9,6 +9,7 @@ const { chromium } = createRequire(new URL('../../packages/client-session-title-
 type Fixture = {
   origin: string
   cookie: string
+  extra: { sessionId: string, title: string }[]
   places: Awaited<ReturnType<typeof seed>>
   rpc(method: string, args: object): Promise<any>
 }
@@ -21,7 +22,7 @@ async function until(check: () => boolean | Promise<boolean>, label: string) {
   }
 }
 
-export async function verify({ origin, cookie, places, rpc }: Fixture, interactive: boolean, workbench = false) {
+export async function verify({ origin, cookie, places, rpc, extra }: Fixture, interactive: boolean, workbench = false) {
   const executablePath = process.env.CHROME_PATH
   const channel = !executablePath && process.platform === 'darwin' && !existsSync(chromium.executablePath())
     ? 'chrome' : undefined
@@ -54,7 +55,7 @@ export async function verify({ origin, cookie, places, rpc }: Fixture, interacti
   }
   const bar = page.locator('[data-m0]')
   const click = (name: string) => bar.getByRole('button', { name, exact: true }).click()
-  const panel = page.locator('[data-sidebar-right-open]')
+  const panel = page.locator(workbench ? '[data-workbench-project]' : '[data-sidebar-right-open]')
   const answer = panel.locator('[data-question=q2] textarea')
   const speed = panel.locator('[aria-label=速度]')
   const ink = panel.locator('[aria-label=手写区域]')
@@ -109,12 +110,70 @@ export async function verify({ origin, cookie, places, rpc }: Fixture, interacti
         console.log('PASS workbench without a provider, return to chat')
         return
       }
+      const selected = () => page.locator('[data-row-key^="session:"][aria-selected=true]').first().getAttribute('data-row-key', { timeout: 900 }).catch(() => null)
+      const before = await selected()
+      const closeProject = async () => {
+        assert.equal(await selected(), before)
+        await panel.getByRole('button', { name: '返回桌面', exact: true }).click()
+        await panel.waitFor({ state: 'detached' })
+      }
+      if (extra.length) {
+        const modes = picker.getByRole('group', { name: '工作台类型' })
+        const utilities = picker.getByRole('group', { name: '协作与设备' })
+        const button = (name: string) => picker.getByRole('button', { name, exact: true }).first()
+        for (const name of ['协作间', '协作设备']) {
+          await utilities.getByText(name, { exact: true }).waitFor()
+          assert.equal(await modes.getByText(name, { exact: true }).count(), 0)
+        }
+        // The Web shell may publish one empty standard draft after the picker is already visible.
+        const count = async () => (await rpc('session/list', { _request: {} })).items.filter(
+          (row: { blank: boolean, projections?: { values?: { agentPreset?: string } } }) =>
+            !row.blank || row.projections?.values?.agentPreset !== 'standard').length
+        const total = await count()
+        for (const [index, label, body] of [[0, '章节', '章节'], [1, '逐字稿与预览', '素材'], [2, '工作区', '工作树'], [3, '总览', '资产现状']] as const) {
+          await button(label).click()
+          await panel.getByText(body, { exact: false }).first().waitFor()
+          assert.equal(await panel.getAttribute('data-project-session'), extra[index].sessionId)
+          await closeProject()
+        }
+        assert.equal(await count(), total)
+        for (const [index, title, label, body] of [[0, '新书', '章节', '章节'], [1, '新片', '逐字稿与预览', '素材']] as const) {
+          const sessionId = extra[index].sessionId
+          if (index === 0) await rpc('canvas/bindCanvas', { sessionId, request: { canvasId: null } })
+          else await rpc('videoStudio/bind', { request: { sessionId, projectId: null } })
+          await button('刷新项目').click()
+          const card = picker.locator('article').filter({ hasText: title })
+          await card.getByText(/首次打开/).waitFor()
+          let bound: string | null = null
+          for (let n = 0; n < 2; n++) {
+            await card.getByText(label, { exact: true }).click()
+            await panel.getByText(body, { exact: true }).first().waitFor()
+            const current = await panel.getAttribute('data-project-session')
+            assert(current && current !== sessionId)
+            if (bound) assert.equal(current, bound)
+            bound = current
+            await closeProject()
+          }
+        }
+        assert.equal(await count(), total + 2)
+        await button('协作间').click()
+        await picker.getByText(/这页对话中没有协作间/).waitFor()
+        await button('实验室').click()
+        await picker.waitFor({ state: 'detached' })
+        await entry.click()
+        await button('协作设备').click()
+        await page.getByText('添加开发机', { exact: true }).first().waitFor()
+        assert(!requests.includes('/api/session/prompt'))
+        assert.deepEqual(errors, [])
+        console.log('PASS mode-owned panels, unbound catalogs, reuse, utility navigation, no project prompts')
+        return
+      }
       const project = (i: number) => picker.locator('article').filter({ hasText: places[i].title })
       const action = (i: number, label: string) => project(i).getByText(label, { exact: true }).click()
       const paper = async (i: number) => {
         await panel.getByText(places[i].title + ' · 写出公式').waitFor()
         await answer.waitFor()
-        assert.equal(await panel.getAttribute('data-sidebar-right-session'), places[i].sessionId)
+        assert.equal(await panel.getAttribute('data-project-session'), places[i].sessionId)
       }
       if (places.some(place => place.kind === 'game')) {
         const filter = (name: string) => picker.getByRole('button', { name, exact: true }).click()
@@ -128,7 +187,7 @@ export async function verify({ origin, cookie, places, rpc }: Fixture, interacti
         await panel.getByText('开始作答', { exact: true }).click()
         await paper(0)
         await answer.fill('保留我的草稿')
-        await entry.click()
+        await closeProject()
         await filter('游戏开发')
         await project(1).waitFor()
         assert.equal(await picker.locator('article').count(), 2)
@@ -137,12 +196,12 @@ export async function verify({ origin, cookie, places, rpc }: Fixture, interacti
         await choices.selectOption(places[4].sessionId)
         await action(1, '试玩')
         await speed.waitFor()
-        assert.equal(await panel.getAttribute('data-sidebar-right-session'), places[4].sessionId)
+        assert.equal(await panel.getAttribute('data-project-session'), places[4].sessionId)
         await play(places[1].title, 1, 3)
         await speed.press('ArrowRight')
         await until(async () => (await state(1)).paramOverrides.speed === 4, 'override not saved')
         await panel.getByRole('tab', { name: '策划' }).click()
-        await entry.click()
+        await closeProject()
         await project(1).waitFor()
         assert.equal(await choices.inputValue(), places[4].sessionId)
         await project(3).getByText('线上 v1 · 候选 v2').waitFor()
@@ -151,7 +210,8 @@ export async function verify({ origin, cookie, places, rpc }: Fixture, interacti
         assert.equal(await speed.inputValue(), '3')
         await panel.getByText('先试玩候选', { exact: true }).click()
         await play(places[3].title, 2, 3)
-        await entry.click()
+        await closeProject()
+        await filter('学习')
         await action(0, '继续答题')
         await paper(0)
         assert.equal(await answer.inputValue(), '保留我的草稿')
@@ -163,7 +223,7 @@ export async function verify({ origin, cookie, places, rpc }: Fixture, interacti
         await panel.getByRole('tab', { name: '试玩' }).click()
         await speed.waitFor()
         assert.equal(await speed.inputValue(), '4')
-        await entry.click()
+        await closeProject()
         await project(1).waitFor()
         const detach = async (i: number) => assert((await rpc('game/bind', {
           sessionId: places[i].sessionId, request: { projectId: null },
@@ -179,14 +239,33 @@ export async function verify({ origin, cookie, places, rpc }: Fixture, interacti
         await filter('学习')
         await filter('游戏开发')
         await project(3).waitFor()
-        assert.equal(await picker.locator('article').count(), 1)
+        await project(1).getByText(/首次打开/).waitFor()
+        assert.equal(await picker.locator('article').count(), 2)
         assert.equal((await state(3)).current.version, 1)
         assert.equal((await state(3)).candidate.version, 2)
         assert.equal(requests.filter(path => path === '/api/game/setParam').length, 1)
         for (const endpoint of ['session/prompt', 'game/bind', 'game/commit', 'game/confirm', 'library/saveSittingAnswer']) {
           assert(!requests.includes('/api/' + endpoint), endpoint)
         }
+        // The Web shell may publish one empty standard draft after the picker is already visible.
+        const count = async () => (await rpc('session/list', { _request: {} })).items.filter(
+          (row: { blank: boolean, projections?: { values?: { agentPreset?: string } } }) =>
+            !row.blank || row.projections?.values?.agentPreset !== 'standard').length
+        const total = await count()
+        await action(1, '试玩')
+        await speed.waitFor()
+        const newId = await panel.getAttribute('data-project-session')
+        assert(newId && newId !== places[1].sessionId && newId !== places[4].sessionId)
+        await closeProject()
+        await page.reload({ waitUntil: 'domcontentloaded' })
+        await entry.click()
+        await action(1, '试玩')
+        await speed.waitFor()
+        assert.equal(await panel.getAttribute('data-project-session'), newId)
+        assert.equal(await count(), total + 1)
+        assert(!requests.includes('/api/session/prompt'))
         assert.deepEqual(errors, [])
+        console.log('PASS unbound game, one background binding across reload, no chat turn')
         console.log('PASS four projects, mode filters, conversation preference, tab resume, candidate preview, stale sessions and isolated drafts')
         return
       }
@@ -203,22 +282,19 @@ export async function verify({ origin, cookie, places, rpc }: Fixture, interacti
         await paper(i)
         assert.equal(await answer.inputValue(), '')
         await answer.fill('独立草稿' + i)
-        await entry.click()
+        await closeProject()
         await project(i).getByText('继续答题').waitFor()
       }
-      await picker.getByText('专注').click()
       await action(0, '继续答题')
       await paper(0)
-      await mode('fullscreen')
       assert.equal(await answer.inputValue(), '独立草稿0')
-      await panel.getByRole('button', { name: '退出全屏', exact: true }).click()
       await page.reload({ waitUntil: 'domcontentloaded' })
       await entry.click()
       await action(1, '继续答题')
       await paper(1)
       assert.equal(await answer.inputValue(), '独立草稿1')
-      console.log('PASS installed workbench, two linked books, independent quizzes, search, focus, reload')
-      await entry.click()
+      console.log('PASS installed workbench, two linked books, independent quizzes, search, project main view, reload')
+      await closeProject()
       await project(0).waitFor()
       const { sessionId, params } = places[0]
       const bind = (binding: object | null) => rpc('library/bindTarget', { sessionId, request: { binding } })
@@ -227,34 +303,25 @@ export async function verify({ origin, cookie, places, rpc }: Fixture, interacti
       await picker.getByRole('alert').waitFor()
       assert.equal(await rpc('library/boundTarget', { sessionId }), null)
       await picker.getByRole('button', { name: '刷新项目' }).first().click()
-      await project(0).waitFor({ state: 'detached' })
+      await project(0).getByText(/首次打开/).waitFor()
       await project(1).waitFor()
       assert((await bind({ projectId: params.projectId, resourceId: params.resourceId })).ok)
       console.log('PASS stale binding refused, refresh and recovery')
-      // The native shell restores an open paper on reload. Use its own back button
-      // before opening the conversation drawer in portrait.
       await picker.getByText('回到对话').click()
-      await panel.getByRole('button', { name: '收起右侧边栏' }).click()
-      await panel.waitFor({ state: 'detached' })
+      await picker.waitFor({ state: 'detached' })
       await page.setViewportSize({ width: 1194, height: 834 })
       await page.goto(origin + '/?mobile=1', { waitUntil: 'domcontentloaded' })
       for (const [width, height] of [[1194, 834], [834, 1194], [390, 844]]) {
         await page.setViewportSize({ width, height })
-        if (width !== 1194) {
-          await page.locator('html[data-mobile-panel-open]').waitFor()
-          await page.locator('[data-mobile-panel-navigation] > button').first().click()
-          await page.locator('[data-mobile-toolbar] button').first().click()
-        }
-        await page.locator('[data-mobile-workbench]').click()
+        if (width === 1194) await page.locator('[data-mobile-workbench]').click()
         await project(0).waitFor()
         assert(await picker.evaluate(node => node.scrollWidth <= node.clientWidth))
         await action(0, '继续答题')
         await paper(0)
         assert.equal(await answer.inputValue(), '独立草稿0')
+        assert(await panel.evaluate(node => node.scrollWidth <= node.clientWidth))
+        await panel.getByRole('button', { name: '返回桌面', exact: true }).click()
         if (width === 390) {
-          await page.locator('[data-mobile-panel-navigation] > button').first().click()
-          await page.locator('[data-mobile-toolbar] button').first().click()
-          await page.locator('[data-mobile-workbench]').click()
           await picker.getByText('回到对话').click()
           await page.locator('[data-mobile-toolbar]').waitFor()
         }

@@ -319,6 +319,11 @@ export class CanvasRemoteService extends TypertRemoteService<CanvasRemoteConfig>
    * @param sessionId - the calling session (see panel-session.ts).
    * @returns the canvas id, or null.
    */
+  @Remote('projectBindings')
+  projectBindings(request: { sessionIds: string[] }): Promise<{ sessionId: string; canvasId: string }[]> {
+    return this.board.projectBindings(request.sessionIds)
+  }
+
   @Remote('boundCanvas')
   async boundCanvas(sessionId: SessionId): Promise<string | null> {
     return (await this.board.boundCanvasId(String(sessionId))) ?? null

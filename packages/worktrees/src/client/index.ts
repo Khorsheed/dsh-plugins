@@ -1,3 +1,4 @@
+import { destination, offerWorkbench, projectRows } from '@khorsheed/dsh-client-ui-panel-kit/src/client/workbench.ts'
 /**
  * Worktrees plugin, browser half: a per-session branch/worktree capsule in
  * the session header (`conversation.session.header.utilities`, repo sessions
@@ -68,7 +69,7 @@ import { WorktreesTab } from './WorktreesTab.tsx'
 import type {
   WorktreesBadgeInjected, WorktreesTabInjected, WorktreesRemote,
 } from './contract.ts'
-import { WORKTREES_KIND, WORKTREES_TAB_ID, worktreesDefinition } from './definition.tsx'
+import { BranchGlyph, WORKTREES_KIND, WORKTREES_TAB_ID, worktreesDefinition } from './definition.tsx'
 import { en, NS, zh } from './locales.ts'
 import { OpenInAppProbe } from '@khorsheed/dsh-client-ui-content-preview/src/client/index.ts'
 import { WorktreesController } from './panel-service.ts'
@@ -211,12 +212,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   }, 'worktrees: tab type visibility')
 
   // Stage two: the body under the type's id in the keyed pane seat.
-  ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
-    name: 'sidebar.right.pane.tab',
-    key: WORKTREES_TAB_ID,
-    locale: NS,
-    store: createWorktreesStore,
-    inject: (): WorktreesTabInjected => ({
+  const pane = (): WorktreesTabInjected => ({
       fetchSummary: (sid: SessionId) => remote.summary(sid),
       fetchChanges: (sid: SessionId) => remote.changes(sid),
       fetchRepoFiles: (sid: SessionId) => remote.repoFiles(sid),
@@ -238,7 +234,40 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       },
       copyBranch: (branch: string) => writeClipboard(branch),
       copyText: (text: string) => writeClipboard(text),
-    }),
+    })
+  if (remote) offerWorkbench(ctx, {
+    id: 'dev', icon: BranchGlyph, owner: WORKTREES_TAB_ID, kind: WORKTREES_KIND, preset: 'dsh-dev', title: () => t('desk.dev'),
+    async list(ids) {
+      const registry = ctx.get('workspaces' as never) as { list: { getSnapshot(): { items: readonly {
+        workspaceId: string, title: string, path: string, sessionIds: readonly string[]
+      }[] } } } | undefined
+      const spaces = registry?.list.getSnapshot().items ?? []
+      const rows = (ctx.sessions as unknown as ISessions).list.getSnapshot().byId
+      const bySession = new Map(spaces.flatMap(space => space.sessionIds.map(sid => [sid, space] as const)))
+      const actions = [destination(t('desk.changes'), { mode: 'worktree' }), destination(t('desk.commits'), { mode: 'commits' }),
+        destination(t('desk.repo'), { mode: 'repo' })]
+      const active = ids.flatMap(id => {
+        const row = rows[id as SessionId]
+        if ((row?.projectionValues as { agentPreset?: string } | undefined)?.agentPreset !== 'dsh-dev' ||
+          !tabVisibility.show(id as SessionId)) return []
+        const space = bySession.get(id)
+        const path = space?.path || row?.cwd
+        if (!path) return []
+        return projectRows(space?.workspaceId || path, [id], {
+          title: space?.title || path.split(/[\\/]/u).filter(Boolean).at(-1) || path, actions,
+        })
+      })
+      const seen = new Set(active.map(item => item.objectId))
+      return [...active, ...spaces.filter(space => !seen.has(space.workspaceId) && !space.sessionIds.length).flatMap(space =>
+        projectRows(space.workspaceId, [], { workspaceId: space.workspaceId, title: space.title, actions }))]
+    },
+  }, { options: { locale: NS, store: createWorktreesStore, inject: pane }, component: WorktreesTab })
+  ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
+    name: 'sidebar.right.pane.tab',
+    key: WORKTREES_TAB_ID,
+    locale: NS,
+    store: createWorktreesStore,
+    inject: pane,
   }, WorktreesTab)), 'worktrees: tab body')
 
   ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({

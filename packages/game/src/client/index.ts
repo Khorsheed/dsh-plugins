@@ -200,7 +200,6 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     }), 'game: destination follower')
   }
   const memberView = !!(globalThis as { __DSH_COLLABORATION_MEMBER__?: unknown }).__DSH_COLLABORATION_MEMBER__
-  if (!memberView) contribute(ctx, remote, tabVisibility, t, go)
   const face: GameTabInjected = {
     rememberView: (id, view) => {
       if (!memberView && ctx.get('personalWorkbench' as never)) rememberView(id, view)
@@ -282,6 +281,9 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     locale: NS,
     inject: () => ({ ...face, workspaceApi: remote }),
   }, memberView ? WorkspacePlay : GameTab)), 'game: tab body')
+  if (!memberView) contribute(ctx, remote, tabVisibility, t, {
+    options: { locale: NS, inject: () => ({ ...face, workspaceApi: remote }) }, component: GameTab,
+  })
 
   // The seats are typed by packages this one does not depend on (ui-tool,
   // ui-chat, room): registrations go through a structural view of the registry.

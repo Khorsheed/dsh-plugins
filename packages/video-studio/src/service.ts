@@ -376,6 +376,11 @@ export class VideoStudioService {
     })
   }
 
+  async projectCatalog(sessionIds: readonly string[]): Promise<{ id: string; name: string; sessionIds: string[] }[]> {
+    const [projects, bindings] = await Promise.all([this.store.listProjects(), this.store.bindings()])
+    return projects.map(({ id, name }) => ({ id, name, sessionIds: sessionIds.filter(sid => bindings[sid] === id) }))
+  }
+
   async bindingOverview(sessionId: string): Promise<VideoBindingOverview> {
     const [projects, bindings] = await Promise.all([this.store.listProjects(), this.store.bindings()])
     const bound = projects.find(project => project.id === bindings[sessionId])
