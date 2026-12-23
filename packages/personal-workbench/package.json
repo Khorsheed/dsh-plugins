@@ -58,7 +58,7 @@
     "compat": {
       "minHost": "0.3.0-rc.2",
       "verifiedHost": "0.3.0-rc.5",
-      "notes": "Project entries require a compatible provider. Assignments require Room and session references. 项目入口需要相应插件提供。交办需要协作间和会话引用能力。"
+      "notes": "Project entries require a compatible provider. Assignments require Room and session references. Conversation discovery requires the session controller and workspace registry. Message search requires host history search. 项目入口需要相应插件提供。交办需要协作间和会话引用能力。查找对话需要宿主提供会话列表和工作区信息。搜索消息需要宿主开启历史搜索。"
     }
   },
   "scripts": {

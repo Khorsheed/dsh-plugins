@@ -77,6 +77,33 @@ export interface LibraryConfig {
 export function apply(ctx: Context, config: LibraryConfig = {}): void {
   const service = new LibraryService(ctx, config)
   ctx.provide('library', service)
+  const source = {
+    mode: 'learning',
+    async list(sessions: readonly { id: string }[]) {
+      const { projects } = await service.listProjects()
+      const links = service.boundProjects(sessions.map(row => row.id))
+      return projects.flatMap(project => {
+        const books = project.resources.filter(row => row.kind === 'book' || row.seq !== undefined)
+        const linked = links.filter(row => row.projectId === project.id)
+        const general = linked.filter(row => !row.resourceId).map(row => row.sessionId)
+        if (!books.length) return [{ id: project.id, title: project.name, sessionIds: general }]
+        return books.map(book => ({
+          id: project.id + '/' + book.id, title: project.name,
+          detail: [book.title, book.current?.title, book.roadmap && book.roadmap.done + '/' + book.roadmap.total].filter(Boolean).join(' · '),
+          sessionIds: [...linked.filter(row => row.resourceId === book.id).map(row => row.sessionId), ...general],
+          async outline() {
+            const data = await service.getResource({ projectId: project.id, resourceId: book.id })
+            if (!data.ok || data.resource.title !== book.title) throw Error('Book unavailable')
+            return data.resource.toc ?? []
+          },
+        }))
+      })
+    },
+  }
+  ctx.inject?.(['personalProjects' as never], scope => {
+    const catalog = scope.get('personalProjects' as never) as { register(entry: typeof source): () => void } | undefined
+    if (catalog?.register) scope.effect(() => catalog.register(source), 'learning: project discovery')
+  })
   ctx.plugin(LibraryRemoteService, {})
   // Migrate a v2 state root to v3 (roadmap nodes' chapterRanges → covers).
   // Fire-and-forget: reads tolerate v2 until it lands, and a failed pass (a

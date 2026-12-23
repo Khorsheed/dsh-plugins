@@ -25,6 +25,17 @@ export type AssetConfig = import('./service.ts').AssetServiceConfig
 export function apply(ctx: Context, config: AssetConfig = {}): void {
   const service = new AssetService(ctx, config)
   ctx.provide('assetManager', service)
+  const source = {
+    mode: 'assets',
+    async list(sessions: readonly { id: string, preset?: string }[]) {
+      const sessionIds = sessions.filter(row => row.preset === 'dsh-assets').map(row => row.id)
+      return [{ id: 'ledger', title: '资产账本 · Ledger', sessionIds }]
+    },
+  }
+  ctx.inject?.(['personalProjects' as never], scope => {
+    const catalog = scope.get('personalProjects' as never) as { register(entry: typeof source): () => void } | undefined
+    if (catalog?.register) scope.effect(() => catalog.register(source), 'assets: project discovery')
+  })
   ctx.plugin(AssetRemoteService, {})
   service.start()
 }

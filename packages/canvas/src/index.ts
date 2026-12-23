@@ -55,6 +55,22 @@ export const inject = ['fs']
  */
 export function apply(ctx: Context, config: CanvasBoardConfig = {}): void {
   ctx.provide('canvasStore', new CanvasService(ctx))
-  ctx.provide('canvasBoard', new CanvasBoardService(ctx, config))
+  const board = new CanvasBoardService(ctx, config)
+  ctx.provide('canvasBoard', board)
+  const source = {
+    mode: 'writing',
+    async list(sessions: readonly { id: string }[]) {
+      const [{ items }, links] = await Promise.all([
+        board.listCanvases(), board.projectBindings(sessions.map(row => row.id)),
+      ])
+      return items.filter(row => !row.archivedAt).map(row => ({
+        id: row.id, title: row.title, sessionIds: links.filter(link => link.canvasId === row.id).map(link => link.sessionId),
+      }))
+    },
+  }
+  ctx.inject?.(['personalProjects' as never], scope => {
+    const catalog = scope.get('personalProjects' as never) as { register(entry: typeof source): () => void } | undefined
+    if (catalog?.register) scope.effect(() => catalog.register(source), 'writing: project discovery')
+  })
   ctx.plugin(CanvasRemoteService, {})
 }

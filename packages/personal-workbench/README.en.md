@@ -11,7 +11,9 @@ When you study several subjects, the book title may be easier to remember than t
 ## What you can do
 
 - **Talk to Personal Agent.** Choose **Open chat** to start a dedicated conversation or continue it on the same host. Choose **Full chat** to open it in Web chat.
-- **Ask about a project.** Choose **Ask assistant** to add a removable reference with the mode, project and resource name. A book can include up to 20 chapter headings. **Open chat** uses the originating chat’s project, last project or selected mode shown above the list. Review the reference before sending. Answers, notes and chat histories stay private.
+- **Ask directly.** While writing, try “Give me exercises from chapter two of my linear algebra textbook.” The assistant can find projects across modes, check chapter headings and ask which book you mean.
+- **Recall a discussion.** Try “What did we decide about the ending last time?” The assistant can search titles and messages in other unarchived main conversations across this host’s workspaces. Relevant excerpts enter the current conversation and go to the model. Lookups do not create conversations or delegate work.
+- **Ask about a project.** Choose **Ask assistant** to add a removable reference with the mode, project and resource name. A book can include up to 20 chapter headings. **Open chat** uses the originating chat’s project, last project or selected mode shown above the list. Review the reference before sending. The reference itself omits answers, notes and chat history.
 - **Delegate to a project.** Select the linked chat and choose **Ask assistant → Delegate**. Check the recipient, enter the task and confirm. The assistant forwards the task as written, without other messages. The first request may require approval in chat.
 - **Start a separate task.** In **Tasks**, select an installed mode and choose **New task**. Once you confirm, the assistant can create a conversation in that mode without linking the original project.
 - **Read the reply.** Expand a task to see its status, reply and execution chat. Check Room for the delivery record after sending to the assistant. Both chats may use model quota.
@@ -45,7 +47,7 @@ Install the modes you need. Each participating plugin lists its projects. Open P
 
 ## Compatibility
 
-Requires DSH 0.3.0-rc.2 or later; verified on 0.3.0-rc.5. Project entries require a compatible provider. Assignments require Room and session references.
+Requires DSH 0.3.0-rc.2 or later; verified on 0.3.0-rc.5. Project entries require a compatible provider. Assignments require Room and session references. Conversation discovery requires the session controller and workspace registry. Message search requires host history search.
 
 ## For developers
 

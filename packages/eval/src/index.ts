@@ -102,6 +102,24 @@ export interface EvalConfig {
 export function apply(ctx: Context, config: EvalConfig = {}): void {
   const service = new EvalService(ctx, config)
   ctx.provide('dshEval', service)
+  const source = {
+    mode: 'eval',
+    async list() {
+      const { rows } = await service.experiments()
+      const projects = new Map<string, { id: string, title: string, sessionIds: string[] }>()
+      for (const row of rows) {
+        if (!row.experimentId) continue
+        const item = projects.get(row.experimentId) ?? { id: row.experimentId, title: row.name, sessionIds: [] as string[] }
+        if (row.originSession) item.sessionIds.push(row.originSession)
+        projects.set(row.experimentId, item)
+      }
+      return [...projects.values()]
+    },
+  }
+  ctx.inject?.(['personalProjects' as never], scope => {
+    const catalog = scope.get('personalProjects' as never) as { register(entry: typeof source): () => void } | undefined
+    if (catalog?.register) scope.effect(() => catalog.register(source), 'eval: project discovery')
+  })
   // The mission ledger (the `mission` service the run loop records attempts
   // in) rides this row since mission folded into eval: one package, one row.
   // The service name, its data root and the `dsh-mission` bin are unchanged,

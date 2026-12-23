@@ -82,6 +82,24 @@ export function apply(ctx: Context, config: WorktreesPluginConfig): void {
     official: () => ctx.get('worktrees') as OfficialWorktreeCreator | undefined,
   })
   ctx.provide('worktreesCore', service)
+  const source = {
+    mode: 'dev',
+    async list(sessions: readonly { id: string, preset?: string }[]) {
+      const registry = ctx.get('workspaceRegistry' as never) as {
+        list(): { id: string, title: string, sessionIds: readonly string[] }[]
+      } | undefined
+      if (!registry?.list) throw Error('Workspaces unavailable')
+      const eligible = new Set(sessions.filter(row => row.preset === 'dsh-dev').map(row => row.id))
+      return registry.list().flatMap(space => {
+        const sessionIds = space.sessionIds.filter(id => eligible.has(id))
+        return space.sessionIds.length && !sessionIds.length ? [] : [{ id: space.id, title: space.title, sessionIds }]
+      })
+    },
+  }
+  ctx.inject?.(['personalProjects' as never], scope => {
+    const catalog = scope.get('personalProjects' as never) as { register(entry: typeof source): () => void } | undefined
+    if (catalog?.register) scope.effect(() => catalog.register(source), 'dev: project discovery')
+  })
   ctx.plugin(WorktreesRemoteService, { visiblePresets: config.visiblePresets ?? [] })
   // The model-facing `worktrees` tool is deliberately NOT registered here:
   // it lives in this package's `./tool` composition entry, which agent-preset

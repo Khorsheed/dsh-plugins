@@ -36,6 +36,26 @@ export const inject = ['fs']
 export function apply(ctx: Context, config: GameConfig = {}): void {
   const store = new GameService(ctx, config)
   ctx.provide('gameStore', store)
+  const source = {
+    mode: 'gamedev',
+    async list(sessions: readonly { id: string }[]) {
+      const rows = await store.boundProjects(sessions.map(row => row.id), true)
+      const projects = new Map<string, { id: string, title: string, detail: string, sessionIds: string[] }>()
+      for (const row of rows) {
+        const entry = projects.get(row.projectId) ?? {
+          id: row.projectId, title: row.title, detail: 'live: ' + (row.current ?? '–') + ', candidate: ' + (row.candidate ?? '–'),
+          sessionIds: [] as string[],
+        }
+        if (row.sessionId) entry.sessionIds.push(row.sessionId)
+        projects.set(row.projectId, entry)
+      }
+      return [...projects.values()]
+    },
+  }
+  ctx.inject?.(['personalProjects' as never], scope => {
+    const catalog = scope.get('personalProjects' as never) as { register(entry: typeof source): () => void } | undefined
+    if (catalog?.register) scope.effect(() => catalog.register(source), 'gamedev: project discovery')
+  })
   ctx.effect(() => () => { void store.dispose() }, 'game: checker browser')
   ctx.plugin(GameRemoteService, {})
   registerTurnHooks(ctx, store)

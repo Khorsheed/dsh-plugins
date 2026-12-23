@@ -11,9 +11,10 @@ import { seed } from './seed.mts'
 
 const empty = process.argv.includes('--empty-workbench')
 const projects = process.argv.includes('--projects')
-const modes = process.argv.includes('--modes')
+const discovery = process.argv.includes('--discovery')
+const modes = discovery || process.argv.includes('--modes')
 const workbench = modes || projects || empty || process.argv.includes('--workbench')
-const games = projects || !workbench
+const games = discovery || projects || !workbench
 const lab = import.meta.dirname
 const repo = resolve(lab, '../..')
 const harness = process.env.DSH_HARNESS ?? join(homedir(), 'code/deepseek-harness')
@@ -41,7 +42,7 @@ async function run() {
   const documents = join(home, 'documents')
   await mkdir(documents)
   await mkdir(profile, { recursive: true })
-  const plugins = workbench ? ['personal-workbench', 'mobile', ...(empty ? [] : ['library']), ...(projects ? ['game'] : [])]
+  const plugins = workbench ? ['personal-workbench', 'mobile', ...(empty ? [] : ['library']), ...(games ? ['game'] : [])]
     : ['library', 'game', 'mobile', 'workbench-m0']
   if (modes) plugins.push('canvas', 'canvas-novel', 'video-studio', 'worktrees', 'asset-manager', 'room', 'eval', 'collaboration')
   const dependencies = Object.fromEntries(plugins.map(id =>
@@ -61,7 +62,7 @@ async function run() {
   })
   const patch = join(home, 'lab.patch.yml')
   await writeFile(patch, JSON.stringify([
-    { insert: [{ id: 'llm-mock', name: join(harness, 'packages/experimental/llm-mock/lib/index.js'), config: { reply: 'M0 · 本地固定回复' } }] },
+    { insert: [discovery ? { id: 'discovery-mock', name: join(lab, 'discovery.mjs') } : { id: 'llm-mock', name: join(harness, 'packages/experimental/llm-mock/lib/index.js'), config: { reply: 'M0 · 本地固定回复' } }] },
     { id: 'agent-default-model', config: { provider: 'mock', model: 'mock' } },
     { id: 'credentials', config: { path: join(home, 'credentials.yaml') } },
     { id: 'ui-settings-models', config: { credentialOnboarding: false } },
@@ -77,7 +78,7 @@ async function run() {
   execFileSync('pnpm', ['install', '--ignore-workspace', '--offline'], { cwd: profile, stdio: 'inherit' })
   const child = spawn(process.execPath, [join(harness, 'apps/cli/lib/bin.js'), '--profile', 'm0', '--patch', patch,
     '--host', host, '--port', String(port), '--no-open'], {
-    cwd: documents, env: { DSH_HOME: home, HOME: home, PATH: process.env.PATH, LANG: 'zh_CN.UTF-8' },
+    cwd: documents, env: { DSH_HOME: home, DSH_HARNESS: harness, HOME: home, PATH: process.env.PATH, LANG: 'zh_CN.UTF-8' },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
   const exited = once(child, 'exit')
@@ -113,7 +114,7 @@ async function run() {
       try { await rpc('session/list', { _request: {} }); break }
       catch (e) { if (Date.now() > deadline) throw e; await sleep(200) }
     }
-    const places = empty ? [] : await seed(home, rpc, games)
+    const places = empty ? [] : await seed(home, rpc, games, discovery)
     if (projects) {
       const { workspace } = await rpc('workspace/create', { request: { path: await mkdtemp(join(documents, 'discussion-')) } })
       const { sessionId } = await rpc('session/create', { request: { workspaceId: workspace.workspaceId, agentPreset: 'dsh-gamedev' } })
@@ -143,9 +144,21 @@ async function run() {
     // Pin the existing presets. A blank Session can be reused under a different default on page load.
     for (const { sessionId, title } of [...places, ...extra]) {
       await rpc('session/prompt', { request: { sessionId, requestId: crypto.randomUUID(), mode: 'queue',
-        content: [{ type: 'text', text: '打开' + title }] } })
+        content: [{ type: 'text', text: discovery && sessionId === places[0].sessionId ? '上次复习了消元法' : '打开' + title }] } })
       const settled = await rpc('session/wait', { request: { sessionId } })
       assert(JSON.stringify(settled).includes('本地固定回复'), JSON.stringify(settled).slice(0, 350))
+    }
+    if (discovery) {
+      const { sessionId } = await rpc('session/create', { request: { agentPreset: 'dsh-personal' } })
+      const count = async () => (await rpc('session/list', { _request: {} })).items.length
+      const before = await count()
+      await rpc('session/prompt', { request: { sessionId, requestId: crypto.randomUUID(), mode: 'queue',
+        content: [{ type: 'text', text: '当前项目是写作 · AI 心理学。帮我出一下线性代数第二章的题目，结合上次复习的内容。' }] } })
+      const result = await rpc('session/wait', { request: { sessionId } })
+      assert(JSON.stringify(result).includes('discovery-verified'), JSON.stringify(result).slice(-1800))
+      assert.equal(await count(), before)
+      console.log('PASS: all seven modes, exact textbook chapter, cross-workspace search, recent and exact messages, no new sessions')
+      return
     }
     if (games) {
       const { sessionId, params: { projectId } } = places[3]
@@ -157,7 +170,7 @@ async function run() {
     }
     await verify({ origin, cookie, places, rpc, extra }, process.argv.includes('--interactive'), workbench)
   } catch (error) {
-    if (!token) console.error(diagnostic.replace(/token=[^\s&]+/g, 'token=<redacted>'))
+    if (!token || discovery) console.error(diagnostic.replace(/token=[^\s&]+/g, 'token=<redacted>'))
     throw error
   } finally {
     stop()

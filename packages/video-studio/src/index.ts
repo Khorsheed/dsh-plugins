@@ -32,6 +32,17 @@ export function apply(ctx: Context, config: VideoStudioConfig = {}): void {
   // 分人与转写 runs on the optional local transcription plugin, probed per job
   const service = new VideoStudioService(config.stateDir, ctx.logger as unknown as Console, () => ctx.get('transcribe') as TranscribeEngine | undefined)
   ctx.provide('videoStudio', service)
+  const source = {
+    mode: 'video',
+    async list(sessions: readonly { id: string }[]) {
+      const rows = await service.projectCatalog(sessions.map(row => row.id))
+      return rows.map(row => ({ id: row.id, title: row.name, sessionIds: row.sessionIds }))
+    },
+  }
+  ctx.inject?.(['personalProjects' as never], scope => {
+    const catalog = scope.get('personalProjects' as never) as { register(entry: typeof source): () => void } | undefined
+    if (catalog?.register) scope.effect(() => catalog.register(source), 'video: project discovery')
+  })
   ctx.effect(() => () => service.dispose(), 'video-studio: jobs')
   void service.sweepCaches().catch(() => {})
   ctx.plugin(VideoStudioRemoteService, {})

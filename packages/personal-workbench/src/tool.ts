@@ -1,4 +1,6 @@
 import type { Context } from '@deepseek-ai/cordis'
+import type { ProjectCatalog, ProjectRequest } from './catalog.ts'
+import { history, visible, type HistoryHost, type HistoryRequest } from './history.ts'
 import { assignmentPrefix, PERSONAL, DELEGATE, newTaskPrefix, taskPreset } from './personal.ts'
 
 const PACKAGE_NAME = '@khorsheed/dsh-personal-workbench'
@@ -112,6 +114,7 @@ function setToolOrigin<T extends object>(definition: T, origin: { channel: 'plug
 }
 
 export function apply(ctx: Context) {
+  installDiscovery(ctx)
   installGuide(ctx)
   ctx.inject(['room' as never, 'tools' as never, 'sessionReferenceResolver' as never], scope => {
     const room = scope.get('room' as never) as Room | undefined
@@ -169,5 +172,84 @@ function installGuide(ctx: Context) {
         return { ...section, text: compactGuide(section.text) }
       }) }
     })
+  })
+}
+
+/** A direct owner request in the active personal turn is the only authority for cross-workspace reads. */
+export function ownerRequest(events: readonly Event[]) {
+  const start = events.findLastIndex(event => event.type === 'turn/start')
+  if (start < 0) return false
+  const turn = events.slice(start + 1)
+  if (turn.some(event => event.type === 'turn/end')) return false
+  const inputs = turn.filter(event => event.type === 'user/message')
+  const source = inputs[0]?.data.source
+  return source?.kind === 'user' && !!source.rpcId && source.principal === undefined &&
+    !source.rpcId.startsWith(assignmentPrefix) &&
+    inputs.every((event, index) => event.data.source?.principal === undefined &&
+      (event.data.source?.kind !== 'user' || index === 0))
+}
+
+interface Lookup extends ProjectRequest, HistoryRequest {}
+const common = {
+  query: { type: 'string', maxLength: 120, description: 'A short literal keyword. Omit to list.' },
+  offset: { type: 'integer', minimum: 0, description: 'Continue with nextOffset from the previous page.' },
+}
+const discovery = [
+  {
+    name: 'personal_projects',
+    description: 'Discover projects across installed modes, independent of the current quote. Omit query to list, e.g. mode=learning for textbooks. Then supply mode + exact id to read the outline, optionally chapter number. Returns linked session IDs.',
+    properties: {
+      ...common, mode: { type: 'string', maxLength: 64 }, id: { type: 'string', maxLength: 512 },
+      chapter: { type: 'integer', minimum: 1 },
+    },
+  },
+  {
+    name: 'personal_sessions',
+    description: 'Find past conversations across this owner’s workspaces. Omit arguments for recent conversations, query for title and message search. Use sessionId for recent messages or search within it. Add seq to read a specific message.',
+    properties: {
+      ...common, sessionId: { type: 'string', maxLength: 180 }, seq: { type: 'integer', minimum: 0 },
+    },
+  },
+]
+
+function installDiscovery(ctx: Context) {
+  ctx.inject(['tools' as never, 'personalProjects' as never, 'agentPresets' as never], scope => {
+    const tools = scope.get('tools' as never) as undefined | { register(tool: object): () => void }
+    const presets = scope.get('agentPresets' as never) as undefined | { presetForSession(session: object): string | null }
+    const catalog = scope.get('personalProjects' as never) as ProjectCatalog | undefined
+    if (!tools?.register || !presets?.presetForSession || !catalog?.find) return
+    for (const { name, description, properties } of discovery) {
+      const tool = setToolOrigin({
+        name, description,
+        parameters: { type: 'object', properties, additionalProperties: false, required: [] },
+        output: {
+          schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'], additionalProperties: false },
+          render: (_: unknown, result: { text: string }) => [{ type: 'text', text: result.text }],
+        },
+        async execute(args: Lookup, { agent, signal }: Execution) {
+          if (!agent || presets.presetForSession(agent.session) !== PERSONAL || !ownerRequest(agent.session.snapshotEvents())) {
+            return { text: 'Only available during a direct owner request to Personal Agent.' }
+          }
+          const host: HistoryHost = {
+            controller: scope.get('sessionController' as never),
+            registry: scope.get('workspaceRegistry' as never),
+            query: scope.get('sessionQuery' as never),
+          }
+          try {
+            signal.throwIfAborted()
+            const sessions = await visible(host, agent.session.id, signal)
+            const result = name === 'personal_projects'
+              ? await catalog.find(args, (sessions ?? []).map(({ id, preset }) => ({ id, ...(preset && { preset }) })), signal)
+              : sessions ? await history(host, sessions, args, signal) : { error: 'Conversation list unavailable.' }
+            signal.throwIfAborted()
+            return { text: JSON.stringify(result) }
+          } catch {
+            signal.throwIfAborted()
+            return { text: 'Lookup unavailable. Do not infer missing information.' }
+          }
+        },
+      }, { channel: 'plugin', owner: PACKAGE_NAME })
+      scope.effect(() => tools.register(tool), 'workbench: ' + name)
+    }
   })
 }

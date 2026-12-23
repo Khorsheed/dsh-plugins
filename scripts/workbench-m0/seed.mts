@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { LibraryService } from '../../packages/library/src/service.ts'
 import { seedGame } from '../../packages/collaboration/dev/seed-game.mts'
 
-export async function seed(home: string, rpc: (method: string, args: object) => Promise<any>, games = true) {
+export async function seed(home: string, rpc: (method: string, args: object) => Promise<any>, games = true, discovery = false) {
   const service = new LibraryService({ get: () => undefined, effect: () => () => {} } as any,
     { stateRoot: join(home, 'state/dsh-library') })
   const places = []
@@ -17,8 +17,8 @@ export async function seed(home: string, rpc: (method: string, args: object) => 
     const made = await service.createProject({ name: title })
     assert(made.ok)
     const projectId = made.project.id
-    const added = await service.putResource({ projectId, kind: 'book', title, origin: 'authored',
-      toc: [{ title: '位移' }], tocSource: { by: 'model' } })
+    const added = await service.putResource({ projectId, kind: 'book', title: discovery && label === '甲' ? 'Introduction to Linear Algebra' : title, origin: 'authored',
+      toc: [{ title: '位移' }, ...(discovery ? [{ title: 'Solving Linear Equations' }] : [])], tocSource: { by: 'model' } })
     assert(added.ok)
     const resourceId = added.resource.id
     const nodeId = 'n1'

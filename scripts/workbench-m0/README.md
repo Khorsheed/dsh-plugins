@@ -80,3 +80,30 @@ The browser switches modes, selects a conversation, checks a parameter change an
 ## Mode-owned panels
 
 Run `pnpm exec tsx scripts/workbench-m0/start.mts --modes` after building Canvas, Canvas Novel, Video Studio, Worktrees, Asset Manager, Room, Eval and Collaboration in addition to the learning fixture. This checks the main project view, separation of collaboration controls, navigation and reuse after unlinking two projects in the disposable profile.
+
+### Let Personal Agent find projects
+
+The browser contribution above owns navigation. A server plugin can independently register a read-only [ProjectSource](../../packages/personal-workbench/src/catalog.ts) with the optional `personalProjects` service. Use the same mode ID on both sides. The desktop can be closed. No import from Personal Workbench or change to its preset is necessary.
+
+```ts
+// In apply(ctx), alongside the plugin's own service.
+const source = {
+  mode: 'music',
+  async list(sessions: readonly { id: string }[], signal: AbortSignal) {
+    const songs = await service.listSongs(signal)
+    return songs.map(song => ({
+      id: song.id, title: song.title,
+      sessionIds: sessions.filter(row => song.conversations.includes(row.id)).map(row => row.id),
+      async outline() { return song.tracks.map((track, index) => ({ n: index + 1, title: track.title })) },
+    }))
+  },
+}
+ctx.inject(['personalProjects' as never], scope => {
+  const catalog = scope.get('personalProjects' as never) as { register(entry: typeof source): () => void } | undefined
+  if (catalog?.register) scope.effect(() => catalog.register(source), 'music: project discovery')
+})
+```
+
+Return stable IDs per mode, including objects without a conversation. Supply only owner-visible display metadata. Omit sensitive details, paths, transcripts and actions. The optional outline is called only for an exact mode and ID. The first live registration wins. A failed list is marked unavailable. Unloading the source removes it.
+
+Run `pnpm exec tsx scripts/workbench-m0/start.mts --discovery` with all seven modes built to exercise discovery without a browser. The scripted adapter checks preset isolation, queries the project list and an exact chapter, finds a prior message across workspaces and reads it by sequence. No external model is used.
