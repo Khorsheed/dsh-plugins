@@ -39,3 +39,5 @@ The 444-entry pin set is regenerated from the host tag rather than maintained as
 - The exact RC.5 host completed all 11 build gates. The community workspace completed its recursive build and full package-test command against that host after deleting TypeScript incremental caches.
 - Plugin independence, workflow references, build-script declarations, Agent Note format/classification, and bilingual pairs passed. The compatibility report and manifest JSON checks passed.
 - Quote's bounded SideChat range resolved to `0.3.0-rc.5` in the primary lockfile; its build and all 112 package tests passed.
+- The full `pnpm gate` passed all 17 steps, including script tests, full repository hygiene, document gates, and verification of 44 packed plugin tarballs.
+- The exact RC.4 host also completed all 11 build gates. A separate clean RC.4 lockfile contains no RC.5 resolutions and resolves SideChat, Agent, and Session to `0.3.0-rc.4`. The same community source completed its recursive build and full package-test command against that host; Quote's build and all 112 tests passed there too.
