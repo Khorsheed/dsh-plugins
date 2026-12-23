@@ -37,7 +37,7 @@ This plugin comes with the 「多Agent协作」 (multi-agent) suite, together wi
 
 ## Compatibility
 
-Needs DSH 0.2.3-alpha.4 or later; verified on 0.3.0-rc.2. Participant member calls use child-session authorization on 0.2.2-rc.3; parent access alone does not grant child access. Participant identity, revocation of queued work and CLI execution confinement have not completed integrated acceptance. Mid-turn steering is limited to live Codex, Claude Code and DSH rounds; Kimi and every one-shot exec round stay queued. On 0.3.0-alpha.1, the optional Session panel lists external member runs under Agent with navigation and stop controls. Room-created members stay in the full member inventory, and hosts with activity groups merge them with native subagents without duplication; older hosts keep the existing member surfaces without that section.
+Needs DSH 0.2.3-alpha.4 or later; verified on 0.3.0-rc.5. Participant member calls use child-session authorization on 0.2.2-rc.3; parent access alone does not grant child access. Participant identity, revocation of queued work and CLI execution confinement have not completed integrated acceptance. Mid-turn steering is limited to live Codex, Claude Code and DSH rounds; Kimi and every one-shot exec round stay queued. On 0.3.0-alpha.1, the optional Session panel lists external member runs under Agent with navigation and stop controls. Room-created members stay in the full member inventory, and hosts with activity groups merge them with native subagents without duplication; older hosts keep the existing member surfaces without that section.
 
 ## For developers
 

@@ -41,7 +41,7 @@
 
 ## Compatibility
 
-需要 DSH 0.1.5-rc.1 或更新版本，已在 0.3.0-rc.2 上验证。浏览器交接兼容新旧 Connection 准入与 Token 入口接口。
+需要 DSH 0.1.5-rc.1 或更新版本，已在 0.3.0-rc.5 上验证。浏览器交接兼容新旧 Connection 准入与 Token 入口接口。
 
 ## 给开发者
 

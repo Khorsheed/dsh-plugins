@@ -70,7 +70,7 @@ if (registry !== undefined) {
 ## Compatibility
 
 - npm 发布线（`@deepseek-ai/dsh@0.1.5-rc.1`）：✅ 社区引用能力完整——`shell.overlay` 座位（ui-layout 帧）与会话输入机（`conversation.input.for`）在该线均在，`minHost` 钉在 0.1.5-rc.1；官方 SideChat 的有无不影响这些能力。
-- 当前适配线：✅（verifiedHost: 0.3.0-rc.2）——社区竖向 Quote 与官方 SideChat 后端的组合在本线验证。
+- 当前适配线：✅（verifiedHost: 0.3.0-rc.5）——社区竖向 Quote 与官方 SideChat 后端的组合在本线验证。
 - **座位探测降级**：可见表面走 `ctx.slots.inject` 注册——宿主不声明 overlay 座位时浮层整体静默缺席，不影响启动；headless profile 没有浏览器消费者，本插件在那里不贡献任何东西。Host 入口只是让安装与客户端发现可见的空 UI 插件，不挂载 Remote。
 - **Chat 使用社区竖向引用入口**：`conversation.chat.text-interaction` 的官方 keyed Quote 由 `priority: -1` 遮蔽，两种加载顺序都只剩社区浮层，卸载即恢复官方入口。不再排除官方 `data-text-interaction-source`，也不向 `conversation.chat.selection-actions` 添加第二套动作。没有该 keyed 座位的旧宿主继续使用同一浮层。
 - **选区读取是 last-resort DOM anchor**：读取 `window.getSelection()` 的文本、矩形及标准公式 annotation；读取本身抛错时按「安静消失」兜底，绝不拖垮启动。

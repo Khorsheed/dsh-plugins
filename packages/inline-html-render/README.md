@@ -35,7 +35,7 @@
 
 ## Compatibility
 
-需要 DSH 0.1.2-rc.1 或更新版本，已在 0.3.0-rc.2 上验证；新版本通过官方 Markdown fence 槽渲染，旧版本保留 DOM 兜底。
+需要 DSH 0.1.2-rc.1 或更新版本，已在 0.3.0-rc.5 上验证；新版本通过官方 Markdown fence 槽渲染，旧版本保留 DOM 兜底。
 
 ## 给开发者
 

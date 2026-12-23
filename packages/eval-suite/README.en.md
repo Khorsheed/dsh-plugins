@@ -128,7 +128,7 @@ The essentials are the layer everyone wants; add a suite for the scene you work 
 
 ## Compatibility
 
-Needs DSH 0.2.3-alpha.4 or later; verified on 0.3.0-rc.2, on the 0.2.2-rc.2 lifecycle-notification path, and on 0.2.2-rc.5. Evaluation search stays on DeepSeek Search API and local HTTP fetch rather than following the host 0.2.2-rc.5 model-routed default; Messages search requires a separate evaluation baseline.
+Needs DSH 0.2.3-alpha.4 or later; verified on 0.3.0-rc.5, on the 0.2.2-rc.2 lifecycle-notification path, and on 0.2.2-rc.5. Evaluation search stays on DeepSeek Search API and local HTTP fetch rather than following the host 0.2.2-rc.5 model-routed default; Messages search requires a separate evaluation baseline.
 
 ## Changelog
 

@@ -24,7 +24,7 @@ All strings come from the caller's own dictionary; the package owns no locale.
 
 ## Compatibility
 
-Needs DSH 0.1.5-rc.1 or later; verified on 0.3.0-rc.2. Hosts without MarkdownDelegateProvider render local links as plain text.
+Needs DSH 0.1.5-rc.1 or later; verified on 0.3.0-rc.5. Hosts without MarkdownDelegateProvider render local links as plain text.
 
 ## For developers
 

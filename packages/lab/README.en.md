@@ -39,7 +39,7 @@ Lab comes with the Evaluation Suite. It has no screen of its own; what it record
 
 ## Compatibility
 
-Needs DSH 0.2.0-rc.2 or later; verified on 0.3.0-rc.2. How it degrades without the mission ledger is in the [reference](https://github.com/Khorsheed/dsh-plugins/blob/main/packages/lab/docs/reference.en.md). `verify.host` can select an official exec-host for verification without a Docker unit, with real host evidence and cancellation; it does not create a new isolation fingerprint. Confined execution fails closed when no supported runner exists (including this macOS host), rather than silently running unconfined.
+Needs DSH 0.2.0-rc.2 or later; verified on 0.3.0-rc.5. How it degrades without the mission ledger is in the [reference](https://github.com/Khorsheed/dsh-plugins/blob/main/packages/lab/docs/reference.en.md). `verify.host` can select an official exec-host for verification without a Docker unit, with real host evidence and cancellation; it does not create a new isolation fingerprint. Confined execution fails closed when no supported runner exists (including this macOS host), rather than silently running unconfined.
 
 ## For developers
 

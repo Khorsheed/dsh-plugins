@@ -128,7 +128,7 @@
 
 ## Compatibility
 
-需要 DSH 0.2.3-alpha.4 或更新版本，已在 0.2.2-rc.2 生命周期通知路径及 0.3.0-alpha.1 上验证。评测搜索固定使用 DeepSeek Search API 与本地 HTTP 抓取，不跟随宿主 0.2.2-rc.5 的模型路由自动默认值；切换 Messages 搜索需要单独建立评测基线。
+需要 DSH 0.2.3-alpha.4 或更新版本，已在 0.3.0-rc.5、0.2.2-rc.2 生命周期通知路径及 0.2.2-rc.5 上验证。评测搜索固定使用 DeepSeek Search API 与本地 HTTP 抓取，不跟随宿主 0.2.2-rc.5 的模型路由自动默认值；切换 Messages 搜索需要单独建立评测基线。
 
 ## 变更记录
 

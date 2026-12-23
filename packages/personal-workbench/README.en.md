@@ -45,7 +45,7 @@ Install the modes you need. Each participating plugin lists its projects. Open P
 
 ## Compatibility
 
-Requires DSH 0.3.0-rc.2, verified on that version. Project entries require a compatible provider. Assignments require Room and session references.
+Requires DSH 0.3.0-rc.2 or later; verified on 0.3.0-rc.5. Project entries require a compatible provider. Assignments require Room and session references.
 
 ## For developers
 

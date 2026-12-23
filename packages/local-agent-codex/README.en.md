@@ -37,7 +37,7 @@ Handing work to Codex happens in a mode that grants delegation, such as "开发�
 
 ## Compatibility
 
-Needs DSH 0.2.3-alpha.4 or later; verified on 0.3.0-rc.2. A live turn accepts mid-turn steering; one-shot exec rounds keep FIFO queueing. Codex CLI 0.172.0 or later is required for the full model and reasoning-effort directory; older CLIs can leave it incomplete.
+Needs DSH 0.2.3-alpha.4 or later; verified on 0.3.0-rc.5. A live turn accepts mid-turn steering; one-shot exec rounds keep FIFO queueing. Codex CLI 0.172.0 or later is required for the full model and reasoning-effort directory; older CLIs can leave it incomplete.
 
 ## For developers
 

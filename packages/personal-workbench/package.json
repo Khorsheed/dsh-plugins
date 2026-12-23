@@ -57,7 +57,7 @@
     },
     "compat": {
       "minHost": "0.3.0-rc.2",
-      "verifiedHost": "0.3.0-rc.2",
+      "verifiedHost": "0.3.0-rc.5",
       "notes": "Project entries require a compatible provider. Assignments require Room and session references. 项目入口需要相应插件提供。交办需要协作间和会话引用能力。"
     }
   },

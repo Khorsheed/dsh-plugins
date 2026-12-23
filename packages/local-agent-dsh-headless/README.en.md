@@ -24,7 +24,7 @@ dsh --profile headless-local-agent-dsh --serve                               # r
 
 ## Compatibility
 
-Needs DSH 0.2.3-alpha.4 or later; verified on 0.3.0-rc.2; use the previous release on earlier hosts. The live protocol accepts steering for the current turn and rejects a stale turn instead of steering a newer one.
+Needs DSH 0.2.3-alpha.4 or later; verified on 0.3.0-rc.5; use the previous release on earlier hosts. The live protocol accepts steering for the current turn and rejects a stale turn instead of steering a newer one.
 
 ## For developers
 

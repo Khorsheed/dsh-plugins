@@ -60,7 +60,7 @@
     "compat": {
       "minHost": "0.2.3-alpha.4",
       "notes": "DeepSeek account delegation and the tool-registry runtime require host 0.2.3-alpha.4; earlier hosts must use the previous release. Packaged Desktop uses the official runtime CLI when available, with cliLaunch still overriding it. Delegated sessions retain Search API and local HTTP fetch by default rather than following the 0.2.2-rc.5 model-routed search default, so custom gateway routing and evaluation behavior stay steady. Explicit messagesSearch selects the official Messages provider on rc.5, with independent auxiliary endpoint and credential configuration; native CONTENT_REFUSED maps to subagent refusal on hosts that emit it. Live turns accept steer through the family headless turn/steer request; exec rounds remain FIFO only. The official context-pressure projection is bundled into the published provider, so loading it neither requires token-meter nor reads its TypeScript sources.",
-      "verifiedHost": "0.3.0-rc.2"
+      "verifiedHost": "0.3.0-rc.5"
     },
     "runtimeDependencies": [
       "js-yaml"

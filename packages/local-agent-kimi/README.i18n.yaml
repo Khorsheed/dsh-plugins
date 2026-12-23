@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/local-agent-kimi/README.en.md
-packages/local-agent-kimi/README.en.md: 83bbabd6c46905ddea79dfc2476c1701305b877d
-packages/local-agent-kimi/README.md: 3d130902b0ff478fb938a514fd95ff7cf9c01bc5
+packages/local-agent-kimi/README.en.md: 74fb480233056de8f0a62dfb36fd88268d24b7b1
+packages/local-agent-kimi/README.md: bac8cd237e300ebb2894919aa6eaa40d2e8ce6d8

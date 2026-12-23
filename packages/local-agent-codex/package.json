@@ -60,7 +60,7 @@
     "compat": {
       "minHost": "0.2.3-alpha.4",
       "notes": "React 19 and this member set require host 0.2.3-alpha.4. Live output uses the local-agent transient Remote and public Conversation nodes, with incremental durable recovery checkpoints; native final messages retain their existing transcript and usage semantics. End-to-end latency acceptance is tracked by the room coordinator proposal. Native live turns accept steer through turn/steer with expectedTurnId; one-shot exec rounds remain FIFO only. Codex CLI 0.172.0 or later is required for the full model and reasoning-effort directory; older CLIs can leave it incomplete.",
-      "verifiedHost": "0.3.0-rc.2"
+      "verifiedHost": "0.3.0-rc.5"
     }
   },
   "files": [

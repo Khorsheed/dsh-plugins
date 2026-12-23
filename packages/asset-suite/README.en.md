@@ -29,7 +29,7 @@ Recognition uses the configured model provider. The plugin does not sync brokera
 
 ## Compatibility
 
-Requires DSH 0.1.7-rc.1 or newer; verified on 0.3.0-rc.2. The suite includes `@khorsheed/dsh-asset-manager` and can be removed as one mode.
+Requires DSH 0.1.7-rc.1 or newer; verified on 0.3.0-rc.5. The suite includes `@khorsheed/dsh-asset-manager` and can be removed as one mode.
 
 ## Changelog
 
