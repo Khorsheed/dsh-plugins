@@ -183,10 +183,9 @@ describe('room client apply', () => {
     const nodes = slots.entries('conversation.chat.node').map(entry => entry.options.key)
     expect(nodes).toEqual(['room-speech', 'room-run', 'room-event', 'room-relay', 'room-dispatch', 'room-receipt', 'room-auto-continue', 'room-compaction', 'room-inbox', 'room-approval', 'room-question', 'room-decision', 'room-help', 'room-help-reply', 'room-help-request'])
 
-    // The dock capsules no longer occupy the input dock: that seat hides with
-    // the official fallback under the composer takeover, so the takeover
-    // renders the capsules itself and the dock stays untouched.
-    expect(slots.entries('conversation.input.dock')).toHaveLength(0)
+    // Only first-contact consent belongs above the native composer. The
+    // takeover renders its own consent and member capsules when it hides that dock.
+    expect(slots.entries('conversation.input.dock').map(entry => entry.options.id)).toEqual(['room-help-consent'])
   })
 
   it('still registers every surface when the Remote mount fails (already mounted elsewhere)', async () => {
