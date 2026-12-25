@@ -170,6 +170,8 @@ export function MembersView({
       mode={dialog.mode}
       member={dialog.mode === 'edit' ? dialog.member : undefined}
       machines={providers?.machines}
+      machineChoices={providers?.machineChoices}
+      loadMachine={async id => (await listProviders(sessionId, id))?.machines?.find(m => m.id === id)}
       providers={providers?.providers}
       presets={providers?.presets}
           sessionPreset={providers?.sessionPreset}

@@ -153,12 +153,19 @@ describe('room_invite tool (real composition)', () => {
     const { ctx, service } = await boot()
     const machine = { id: 'peer', name: 'Desk', workspace: 'Project', workspaceId: 'project', canInvite: true, providers: [{provider:'dsh-cli',displayName:'DSH',authenticated:true}], presets: [{id:'writing', isDefault:false}] }
     const requests: object[] = []
+    const discover = vi.fn(async () => {})
     ctx.provide('collaborationMachineTasks', {
+      discover,
+      choices: async () => [{ id: machine.id, name: machine.name }],
       sources: () => [machine],
       request: async (_: string, task: object) => { requests.push(task); return { sessionId: 'peer-session', reply: '' } },
     })
     const plain = (await createLiveSession(ctx, SessionId('plain-machine'), { meta: {} }))
     expect(JSON.parse(await service.readRoomContext(plain.id)).machines).toEqual([machine])
+    expect((await service.listProviders({})).machineChoices).toEqual([{ id: machine.id, name: machine.name }])
+    expect(discover).not.toHaveBeenCalled()
+    await service.listProviders({ machineId: machine.id })
+    expect(discover).toHaveBeenCalledWith('peer')
     const bad = await service.invite({sessionId:plain.id,provider:'kimi-cli',name:'reader',machineId:machine.id})
     expect(bad).toMatchObject({ok:false,error:{code:'machine-unavailable'}})
     expect(requests).toHaveLength(0)

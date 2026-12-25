@@ -66,6 +66,8 @@ export function RoomTaskCapsule({
       {inviteOpen && <InviteDialog
         mode="invite"
         machines={providers?.machines}
+        machineChoices={providers?.machineChoices}
+        loadMachine={async id => (await listProviders(undefined, id))?.machines?.find(m => m.id === id)}
         providers={providers?.providers}
         presets={providers?.presets}
         sessionPreset={providers?.sessionPreset}

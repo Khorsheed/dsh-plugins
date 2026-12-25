@@ -8,7 +8,7 @@ An owner can already open another development machine from the entry. A Room coo
 
 ## Decision
 
-Collaboration handles pairing, the outgoing HTTPS exchange, per-peer workspace grants, durable requests and receipts. The existing owned-machine authorization enrolls a separate credential for the pair. The entry polls the destination while the host runs. Both directions share that connection. Each receiver selects its own workspace independently. Room discovers the optional service at runtime and accepts an optional machine ID through its existing invitation dialog and tool.
+Collaboration handles pairing, the outgoing HTTPS exchange, per-peer workspace grants, durable requests and receipts. The existing owned-machine authorization enrolls a separate credential for the pair. The entry exchanges on demand while the host runs. Background pickup is optional per destination. Both directions share that connection. Each receiver selects its own workspace independently. Room discovers the optional service at runtime and accepts an optional machine ID through its existing invitation dialog and tool.
 
 Selecting a local workspace enables native members for that pair. Older inventory-only selections require a fresh selection. The receiving host publishes its own provider and mode catalog. The editable working directory resolves inside the selected workspace. The provider supplies its model and effort choices.
 
@@ -24,7 +24,7 @@ A follow-up can address a different member of the same receiving Room for that m
 
 Each peer decides which local workspace accepts tasks. A pending request grants no access. The two directions exchange decisions over the existing mailbox connection, with sequence numbers to ignore replays. A release refers to the grant it observed. The pairing survives removing a saved Web entry and its browser credential. Device cards and Room tools read the same host-local device name.
 
-Editable device names share one inline editor and the host edit icon. The address line shows the known host and port. Connection status follows peer contact independently of agent grants and Web login. The host menu groups opening a known Web entry and removing the local entry.
+Editable device names share one inline editor and the host edit icon. The address line shows the known host and port. Connection status follows peer contact independently of agent grants and Web login. The host menu offers opening a known Web entry, synchronizing task status and removing the local entry. Removal turns off background pickup.
 
 Paired invitations return the target Room ID; follow-ups use Room help. Legacy proxy roster entries stay in the transcript and are skipped on replay. Workspace grants use the paired grant actions; existing native workspace assignments remain readable.
 

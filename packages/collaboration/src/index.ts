@@ -54,7 +54,7 @@ export function apply(ctx: any, config: Config = {}): void {
   }
   ctx.inject(['connection', 'webServer'], (scope: any) => {
     if (!scope.connection?.fetch?.register) return
-    installTaskLink(scope, root, registry, () => access)
+    const taskLink = installTaskLink(scope, root, registry, () => access)
     const participants = new ParticipantAccess(registry, () => scope.get('collaborationParticipantConnector'))
     const members = new MemberAccess(registry, () => scope.get('collaborationMemberConnector'))
     if (scope.webServer?.register && scope.webServer?.registerUpgrade) pages = installPageCarrier(scope, registry, () => access, participants, members)
@@ -128,7 +128,11 @@ export function apply(ctx: any, config: Config = {}): void {
           }
           if (!access) throw new RegistryError('credentials-unavailable', '入口凭据服务暂不可用。')
           if (body?.method === 'check') return access.check(body.id, signal)
-          if (body?.method === 'authorize') return access.authorize(body.id, body.loginUrl, signal)
+          if (body?.method === 'authorize') {
+            const status = await access.authorize(body.id, body.loginUrl, signal)
+            if (status.state === 'authenticated') void taskLink?.refresh(body.id)
+            return status
+          }
           if (body?.method === 'disconnect') {
             const result = await access.disconnect(body.id); pages?.revoke(body.id); return result
           }

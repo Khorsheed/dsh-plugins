@@ -1761,6 +1761,8 @@ export type RoomSetGoalResult =
 
 /** listProviders request. */
 export interface RoomListProvidersRequest {
+  /** Only a deliberate machine selection may perform network discovery. */
+  readonly machineId?: string
   /** The session the invite is for: the result then carries its mode (`sessionPreset`). */
   readonly sessionId?: SessionId
 }
@@ -1793,6 +1795,7 @@ export interface RoomMachineSource {
   presets?: readonly RoomPresetInfo[]
 }
 export interface RoomProviderList {
+  readonly machineChoices?: readonly { id: string; name: string }[]
   readonly machines?: readonly RoomMachineSource[]
   /** False when the local-agent delegation facade is absent (CLI members undispatchable). */
   readonly localAgentAvailable: boolean

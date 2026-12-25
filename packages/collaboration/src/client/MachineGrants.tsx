@@ -14,9 +14,9 @@ export function MachineGrants({ peer, workspaces, refresh }: { peer: TaskPeer; w
   }
   const pending = peer.decision === 'pending' && !peer.workspaceId
   const localName = workspaces.find(w => w.id === peer.workspaceId)?.name
-  async function send(method: string) {
+  async function send(method: string, enabled?: boolean) {
     setBusy(true); setError('')
-    try { await machineTasks({ method, id: peer.id, workspaceId: workspace, ...(form ? versions : {}) }); setForm(null); refresh() }
+    try { await machineTasks({ method, enabled, id: peer.id, workspaceId: workspace, ...(form ? versions : {}) }); setForm(null); refresh() }
     catch (e) { setError(e instanceof Error ? e.message : '操作失败。'); refresh() }
     finally { setBusy(false) }
   }
@@ -28,6 +28,11 @@ export function MachineGrants({ peer, workspaces, refresh }: { peer: TaskPeer; w
     <div className={css.grantRow}><div>↙　允许{peer.name}在本机创建和使用 agent<small>{peer.workspaceId ? '已授权 · ' + (localName ?? '原工作区已移除') : pending ? '对方已请求授权' : peer.decision === 'denied' ? '已拒绝' : '未授权'}</small></div>
       <button disabled={busy} onClick={() => openForm('workspace')}>{pending ? '查看请求' : peer.workspaceId ? '管理' : '授权'}</button>
     </div>
+    {peer.backgroundTasks !== undefined && <label className={css.accessRow}>
+      <span>后台接收远程任务 <small>{peer.backgroundTasks ? '定期检查任务，仅在已授权的工作区执行' : '仅在主动同步或处理任务时接收'}</small></span>
+      <input type="checkbox" role="switch" aria-label={'后台接收来自' + peer.name + '的任务'} checked={peer.backgroundTasks}
+        disabled={busy} onChange={e => void send('background', e.target.checked)} />
+    </label>}
     {form && <form className={css.form} onSubmit={e => { e.preventDefault(); void send(form === 'workspace' ? 'allow' : form) }}>
       {form === 'workspace' ? <><strong>{pending ? peer.name + '请求在本机创建和使用 agent' : '管理本机授权'}</strong>
         <label>本机工作区<select required value={workspace} onChange={e => setWorkspace(e.target.value)}>

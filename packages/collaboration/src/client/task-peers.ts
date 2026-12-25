@@ -10,6 +10,7 @@ export interface TaskPeer {
   supported: boolean
   online: boolean | null
   hidden: boolean
+  backgroundTasks?: boolean
 }
 export async function machineTasks<T>(body: object, signal?: AbortSignal): Promise<T> {
   const response = await fetch('/api/collaboration.task-peers', {

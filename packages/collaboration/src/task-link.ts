@@ -66,7 +66,6 @@ export function installTaskLink(
   const mailbox = new TaskMailbox(join(root, 'task-history'))
   const controller = new AbortController()
   const peers = join(root, 'task-peers')
-  const startedAt = Date.now()
   const presenceWindow = 60_000
   const presence = new Map<string, Presence>(),
     recovered = new Map<string, Promise<void>>()
@@ -215,20 +214,32 @@ export function installTaskLink(
       ? [{ id, name, workspaceId: offer.workspaceId, workspace: offer.workspace, cwd: offer.cwd, providers: offer.catalog.providers, presets: offer.catalog.presets, canInvite: offer.roomHelp === true }]
       : [],
   )
+  async function discover(id: string) {
+    if (sources().some(source => source.id === id)) return
+    const machine = await savedMachine(id)
+    if (machine?.paired && !machine.hidden) await refresh(id)
+  }
   const service = {
-    sources,
+    sources, discover,
+    async choices() {
+      return (await registry.read()).machines.filter(m => !m.kind && m.paired).map(({ id, name }) => ({ id, name }))
+    },
     async sendHelp(id: string, task: Extract<MachineTask, { operation: 'help' }>) {
+      await discover(id)
       if (!sources().some(s => s.id === id && s.workspaceId === task.workspaceId && s.canInvite)) throw Error('开发机当前不可用。')
       await mailbox.enqueue(id, task)
+      void refresh(id)
     },
     async request(id: string, task: Exclude<MachineTask, { operation: 'help' }>) {
       const prior = await mailbox.outgoing(id, task.id)
+      if (!prior) await discover(id)
       if (
         !prior &&
         !sources().some((s) => s.id === id && s.workspaceId === task.workspaceId && s.canInvite && s.providers.some(row => row.provider === task.provider && row.authenticated))
       )
         throw Error('开发机离线或已停止接收此类任务。')
       await mailbox.enqueue(id, prior ? { ...task, sentAt: prior.task.sentAt } : task)
+      void refresh(id)
       while (!controller.signal.aborted) {
         const receipt = (await mailbox.outgoing(id, task.id))?.receipt
         if (receipt?.finishedAt !== undefined) {
@@ -350,37 +361,84 @@ export function installTaskLink(
       return
     }
     confirmations.set(id, await accept(id, machine.name, await response.json()))
-    if (!machine.paired) await registry.changePair(id, row => { row.paired = true; return true })
-  }
-  let running = false
-  async function tick() {
-    if (running || controller.signal.aborted) return
-    running = true
-    try {
-      const { entry, machines } = await registry.read(true)
-      await Promise.allSettled(
-        machines
-          .filter((m) => !m.kind)
-          .map(async (machine) => {
-            if (!machine.paired && !(await access()?.taskOrigin(machine))) {
-              presence.delete(machine.id)
-              return
-            }
-            await sync(machine, entry.name)
-          }),
-      )
-    } finally {
-      running = false
+    const latest = await savedMachine(id)
+    if (!machine.paired || latest?.taskSyncPending || latest?.grants?.revision !== machine.grants?.revision) {
+      await registry.changePair(id, row => {
+        row.paired = true
+        if (row.grants?.revision === machine.grants?.revision) delete row.taskSyncPending
+        else row.taskSyncPending = true
+        return true
+      })
     }
+    return true
   }
-  scope.effect(() => {
-    const timer = setInterval(() => {
-      void tick().catch(() => {})
+
+  // Only direct entries can initiate an exchange. Reverse peers return work on
+  // the next authenticated POST; never infer a callback address for them.
+  const flights = new Map<string, Promise<boolean>>()
+  const retries = new Map<string, { after: number; delay: number }>()
+  function refresh(id: string): Promise<boolean> {
+    const current = flights.get(id)
+    if (current) return current
+    const run = async () => {
+      if (controller.signal.aborted) return false
+      const { entry, machines } = await registry.read(true)
+      const machine = machines.find(m => !m.kind && m.id === id)
+      if (!machine) return true // Reverse peers fetch queued work on their own connection.
+      if (!machine.paired && !await access()?.taskOrigin(machine)) return false
+      if (await sync(machine, entry.name)) {
+        retries.delete(id)
+        return true
+      }
+      return false
+    }
+    const flight = run().catch(() => false).then(ok => {
+      flights.delete(id)
+      wake()
+      if (!ok) {
+        presence.delete(id)
+        const delay = Math.min(120_000, (retries.get(id)?.delay ?? 3500) * 2)
+        retries.set(id, { after: Date.now() + delay, delay })
+      }
+      return ok
+    })
+    flights.set(id, flight)
+    return flight
+  }
+
+  // Inspect the local journal once after boot and after an exchange. Leave
+  // no timer running when there is no queued work or background subscription.
+  let timer: ReturnType<typeof setTimeout> | undefined
+  function wake() {
+    if (timer || controller.signal.aborted) return
+    timer = setTimeout(() => {
+      timer = undefined
+      void tick().catch(wake)
     }, 3500)
     timer.unref()
+  }
+  async function tick() {
+    const { machines } = await registry.read(true)
+    await Promise.all(machines.map(async machine => {
+      const { id } = machine
+      if (machine.kind || !machine.paired || flights.has(id)) return
+      const listening = machine.backgroundTasks === true && !machine.hidden
+      const pending = machine.taskSyncPending || confirmations.get(id)?.length || await mailbox.hasPending(id)
+      if (!pending && !listening) return
+      const now = Date.now()
+      if ((retries.get(id)?.after ?? 0) > now ||
+          (!pending && now - (presence.get(id)?.time ?? 0) < 20_000)) {
+        wake()
+        return
+      }
+      await refresh(id)
+    }))
+  }
+  scope.effect(() => {
+    wake()
     return () => {
       controller.abort()
-      clearInterval(timer)
+      clearTimeout(timer)
     }
   })
   scope.connection.fetch.register({
@@ -390,7 +448,7 @@ export function installTaskLink(
     fetch: async (req: Request) => {
       try {
         if (req.headers.get('content-type') !== 'application/json') return new Response(null, { status: 415 })
-        const { id, method, workspaceId, alias, term, remoteTerm } = await req.json()
+        const { id, method, workspaceId, alias, term, remoteTerm, enabled } = await req.json()
         if (method === 'peers') {
           const reverse = await reversePeers(), saved = (await registry.read(true)).machines.filter(m => !m.kind && m.paired && !m.hidden)
           return Response.json({ peers: [...reverse, ...saved].map(row => {
@@ -399,11 +457,23 @@ export function installTaskLink(
               workspaceId: row.taskWorkspaceId, decision: row.grants?.decision, term: row.grants?.term ?? 0,
               outgoing: !row.grants?.remote && contact?.offer ? 'granted' : outgoingStatus(row.grants),
               remoteWorkspace: row.grants?.remote?.workspace ?? contact?.offer?.workspace, remoteTerm: row.grants?.remote?.term,
-              supported: !!row.grants?.remote, online: contact ? Date.now() - contact.time < presenceWindow : Date.now() - startedAt < presenceWindow ? null : false }
+              ...('address' in row ? { backgroundTasks: row.backgroundTasks === true } : {}),
+              supported: !!row.grants?.remote, online: contact && Date.now() - contact.time < presenceWindow ? true : retries.has(row.id) ? false : null }
           }) })
         }
         if (typeof id !== 'string' || !await record(id)) return new Response(null, { status: 404 })
-        if (['rename', 'hide', 'restore'].includes(method)) {
+        if (method === 'sync') {
+          if (!await savedMachine(id) || !await refresh(id)) throw Error('同步失败，请检查开发机连接和授权。')
+        } else if (method === 'background') {
+          if (typeof enabled !== 'boolean') throw Error('请选择是否后台接收任务。')
+          await registry.changePair(id, row => {
+            if (!row.paired || row.hidden) throw Error('请先连接开发机。')
+            if (enabled) row.backgroundTasks = true
+            else delete row.backgroundTasks
+            return true
+          })
+          if (enabled) void refresh(id)
+        } else if (['rename', 'hide', 'restore'].includes(method)) {
           if (!await readPeer(id)) throw Error('请通过开发机入口管理。')
           await change(id, row => {
             if (method === 'rename') {
@@ -422,9 +492,11 @@ export function installTaskLink(
             if (method === 'release' && remoteTerm !== undefined && remoteTerm !== row.grants?.remote?.term) throw Error('对端授权已变化，请刷新。')
             if (term !== undefined && term !== (row.grants?.term ?? 0)) throw Error('授权已变化，请刷新。')
             grantAction(row, method, workspaceId)
+            if ('address' in row) row.taskSyncPending = true
             if (method === 'release') { const p = presence.get(id); if (p) p.offer = null }
             return true
           })
+          if (await savedMachine(id)) void refresh(id)
         }
         return Response.json({ ok: true })
       } catch (error) {
@@ -432,4 +504,5 @@ export function installTaskLink(
       }
     },
   })
+  return { refresh, tick }
 }

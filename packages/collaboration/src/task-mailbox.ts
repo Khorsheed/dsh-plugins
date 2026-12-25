@@ -131,7 +131,7 @@ export class TaskMailbox {
   private track(peer: string, dir: 'in' | 'out', entry: Entry) {
     const index = this.pending.get(this.dir(peer, dir))
     if (!index) return
-    if (dir === 'in' ? !entry.confirmed : !entry.receipt) index.set(entry.task.id, entry)
+    if (dir === 'in' ? !entry.confirmed : entry.receipt?.finishedAt === undefined) index.set(entry.task.id, entry)
     else index.delete(entry.task.id)
   }
   private async pendingEntries(peer: string, dir: 'in' | 'out') {
@@ -204,6 +204,10 @@ export class TaskMailbox {
   outgoing(peer: string, id: string) {
     return read<Entry>(this.path(peer, 'out', id))
   }
+  async hasPending(peer: string): Promise<boolean> {
+    return this.change(async () => !(await this.pendingEntries(peer, 'out')).next().done ||
+      !(await this.pendingEntries(peer, 'in')).next().done)
+  }
   async send(peer: string, offer: MachineOffer | null): Promise<Exchange> {
     return this.change(async () => {
       const batch: Exchange = { offer, tasks: [], receipts: [], confirmed: [] }
@@ -212,6 +216,8 @@ export class TaskMailbox {
         let bytes = 0,
           count = 0
         for (const entry of await this.pendingEntries(peer, dir)) {
+          // An admitted task still needs a final receipt, but must not be sent again.
+          if (dir === 'out' && entry.receipt) continue
           const size = Buffer.byteLength(JSON.stringify(dir === 'in' ? entry.receipt : entry.task))
           if (count === 8 || bytes + size > 950000) break
           if (dir === 'in') batch.receipts.push({ id: entry.task.id, receipt: entry.receipt! })

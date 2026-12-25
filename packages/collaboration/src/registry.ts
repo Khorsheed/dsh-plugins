@@ -10,7 +10,7 @@ function memberAddress(address: string): boolean {
   return url.searchParams.has('collaborationHost') || applicationPath.test(url.pathname) || membershipPath.test(url.pathname)
 }
 
-export interface Machine extends GrantRecord { id: string; name: string; address: string; paired?: true; hidden?: true; kind?: 'share' | 'member' | 'bookmark' }
+export interface Machine extends GrantRecord { id: string; name: string; address: string; paired?: true; backgroundTasks?: true; taskSyncPending?: true; hidden?: true; kind?: 'share' | 'member' | 'bookmark' }
 export interface RegistryState { version: 1; revision: number; entry: { id: string; name: string }; machines: Machine[] }
 export class RegistryError extends Error {
   constructor(readonly code: string, message: string) { super(message) }
@@ -118,7 +118,7 @@ export class MachineRegistry {
           if (!state.machines.some(m => m.id === patch.id)) throw new RegistryError('not-found', '开发机不存在，且不能移除入口自身。')
           if (state.machines.find(m => m.id === patch.id)?.kind !== 'bookmark') await this.onRemove?.(patch.id)
           const paired = state.machines.find(m => m.id === patch.id && m.paired)
-          if (paired) paired.hidden = true
+          if (paired) { paired.hidden = true; delete paired.backgroundTasks }
           else state.machines = state.machines.filter(m => m.id !== patch.id)
         } else throw new RegistryError('invalid-action', '不支持的配置操作。')
         state.revision++

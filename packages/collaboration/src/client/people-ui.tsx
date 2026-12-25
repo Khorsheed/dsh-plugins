@@ -62,7 +62,8 @@ export function applyPeople(ctx: any): void {
       useEffect(() => {
         const refresh = () => { void store.refresh(sessionId) }
         refresh(); window.addEventListener('focus', refresh)
-        const timer = setInterval(refresh, 15000)
+        // Other participants may join from another browser while this roster is open.
+        const timer = setInterval(() => { if (!document.hidden) refresh() }, 30000)
         return () => { clearInterval(timer); window.removeEventListener('focus', refresh) }
       }, [sessionId])
       return <PanelRoot className={css.people}>
@@ -149,10 +150,9 @@ export function applyPeople(ctx: any): void {
         })
         const stopPeople = store.subscribe(sync), stopSession = sessionScope.sessions.list.subscribe(select)
         select(); window.addEventListener('focus', refresh)
-        const timer = setInterval(refresh, 15000)
         return () => {
           active = undefined; stopRoom?.(); stopPeople(); stopSession(); remove?.()
-          window.removeEventListener('focus', refresh); clearInterval(timer)
+          window.removeEventListener('focus', refresh)
         }
       })
     })

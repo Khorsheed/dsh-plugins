@@ -662,7 +662,7 @@ export function RoomComposer({
           openPlanSession={openPlanSession}
           roomCwd={roomCwd}
           invite={invite}
-          listProviders={() => listProviders(sessionId)}
+          listProviders={(_, machineId) => listProviders(sessionId, machineId)}
           browseDirectory={browseDirectory}
           listDirectory={listDirectory}
           workspaceList={workspaceList}

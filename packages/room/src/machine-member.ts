@@ -30,6 +30,8 @@ export interface MemberTask extends TaskAddress {
   operation: 'invite'
 }
 interface PeerService {
+  choices?(): Promise<{ id: string; name: string }[]>
+  discover?(id: string): Promise<void>
   sources(): RoomMachineSource[]
   sendHelp(host: string, task: RoomHelpTask): Promise<void>
   request(host: string, task: MemberTask): Promise<{ sessionId: string; reply: string }>
@@ -39,6 +41,8 @@ export function machineService(ctx: Context): PeerService | undefined {
   if (!service?.sources || !service.request) return undefined
   const peer = service as PeerService
   return {
+    ...(peer.choices ? { choices: () => peer.choices!() } : {}),
+    ...(peer.discover ? { discover: (id: string) => peer.discover!(id) } : {}),
     sources: () => peer.sources().filter(source => typeof source.canInvite === 'boolean'),
     sendHelp: (host, task) => peer.sendHelp(host, task),
     request: (host, task) => peer.request(host, task),

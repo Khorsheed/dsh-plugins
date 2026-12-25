@@ -1105,13 +1105,17 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
   @Remote('listProviders')
   async listProviders(request: RoomListProvidersRequest): Promise<RoomProviderList> {
     const principal = principalOf(this.ctx.invocation)
-    const machines = !principal || principal.kind === 'owner' ? machineService(this.ctx)?.sources() : undefined
+    const service = !principal || principal.kind === 'owner' ? machineService(this.ctx) : undefined
+    if (request.machineId) await service?.discover?.(request.machineId)
+    const machines = service?.sources()
+    const choices = await service?.choices?.().catch(() => undefined)
+    const remote = { ...(machines?.length ? { machines } : {}), ...(choices?.length ? { machineChoices: choices } : {}) }
     const localAgentAvailable = probeLocalAgent(this.ctx) !== undefined
     const listed = await this.listPresets()
     const sessionPreset = request.sessionId === undefined || listed === undefined ? undefined : await this.sessionPreset(request.sessionId)
     const presets = listed === undefined ? {} : { presets: listed, ...sessionPreset === undefined ? {} : { sessionPreset } }
     const roster = probeLocalAgentRoster(this.ctx)
-    if (roster === undefined) return { localAgentAvailable, providers: [], ...presets, ...(machines?.length ? { machines } : {}) }
+    if (roster === undefined) return { localAgentAvailable, providers: [], ...presets, ...remote }
     const providers: RoomProviderInfo[] = []
     for (const row of roster.roster()) {
       const status = await roster.statusOf(row.name)
@@ -1126,7 +1130,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
         authenticated: status.authenticated,
       })
     }
-    return { localAgentAvailable, providers, ...presets, ...(machines?.length ? { machines } : {}) }
+    return { localAgentAvailable, providers, ...presets, ...remote }
   }
 
   /** A session's own mode (preset id), live or cold; undefined when unreadable. */
@@ -1483,6 +1487,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
         return { ok: false, error: { code: 'machine-unavailable', message: '只有开发机管理员可跨宿主邀请成员。' } }
       }
       const service = machineService(this.ctx)
+      await service?.discover?.(request.machineId)
       const offered = service?.sources().find(source => source.id === request.machineId)
       if (offered && !offered.canInvite)
         return { ok: false, error: { code: 'machine-unavailable', message: '请在执行开发机的 Room 中邀请普通成员。' } }
@@ -2672,6 +2677,7 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
       return JSON.stringify({
         room: false,
         note: 'This session is not a room yet. room_invite promotes it into one: no other setup is needed.',
+        ...(offered.machineChoices?.length ? { machineChoices: offered.machineChoices } : {}),
         ...(offered.machines?.length ? { machines: offered.machines } : {}),
         providers: offered.providers.map(entry => ({ provider: entry.provider, name: entry.displayName, ...entry.authenticated ? {} : { credentialUnavailable: true } })),
         ...offered.presets === undefined ? {} : { modes: offered.presets.map(entry => ({ id: entry.id, ...entry.name === undefined ? {} : { name: entry.name } })) },

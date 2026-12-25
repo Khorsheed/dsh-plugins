@@ -187,6 +187,7 @@ try {
   const peerRows = async (host: typeof mac) => (await host.call('/api/collaboration.task-peers', { method: 'peers' })).peers
   const changePeer = (host: typeof mac, id: string, method: string, patch: object = {}) =>
     host.call('/api/collaboration.task-peers', { id, method, ...patch })
+  await changePeer(mac, dest, 'background', { enabled: true })
   const reverse = await until(async () => (await peerRows(cloud)).find((p: any) => p.supported), 'grant protocol')
   await changePeer(cloud, reverse.id, 'rename', { alias: 'A子的电脑' })
   await changePeer(cloud, reverse.id, 'request')
@@ -208,10 +209,12 @@ try {
   assert(!removed.machines.some((m: any) => m.id === dest))
   await until(async () => (await peerRows(cloud)).find((p: any) => p.outgoing === 'granted'), 'grant before release')
   await changePeer(cloud, reverse.id, 'release')
-  await until(async () => (await peerRows(cloud)).find((p: any) => p.outgoing === 'none'), 'release acknowledged while entry is removed')
   await changePeer(cloud, reverse.id, 'allow', { workspaceId: cloudWs })
   const restored = await registry(mac, 'update', { action: 'add', address: cloud.origin + '/', name: 'Cloud', revision: removed.revision })
   assert.equal(restored.machines[0].id, dest)
+  assert.equal(restored.machines[0].backgroundTasks, undefined)
+  await changePeer(mac, dest, 'background', { enabled: true })
+  await until(async () => (await peerRows(cloud)).find((p: any) => p.outgoing === 'none'), 'release acknowledged after reconnect')
   assert.equal((await mac.call('/api/collaboration.access', { method: 'check', id: dest })).value.state, 'sign-in-required')
   await until(async () => (await peerRows(mac)).find((p: any) => p.outgoing === 'granted'), 'restored grant without Web login')
   await changePeer(mac, dest, 'allow', { workspaceId: macWs })

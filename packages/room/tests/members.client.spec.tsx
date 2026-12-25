@@ -408,6 +408,16 @@ describe('MembersView', () => {
     expect(face.invite).not.toHaveBeenCalled()
   })
 
+  it('only fetches remote capabilities after the specific machine is chosen', async () => {
+    const { face } = await bench({ providers: { ...PROVIDERS, machineChoices: [{ id: 'peer', name: 'Desk' }] } })
+    fireEvent.click(screen.getByRole('button', { name: '邀请智能体' }))
+    fireEvent.click(await screen.findByLabelText('成员来源'))
+    expect(face.listProviders.mock.calls.every(args => !args[1])).toBe(true)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Desk', exact: true }))
+    expect(face.listProviders).toHaveBeenCalledWith(expect.anything(), 'peer')
+    expect(await screen.findByText(/开发机不可用或未授权/)).toBeTruthy()
+  })
+
   it('uses the selected host’s model fields and carries the editable directory with the invitation', async () => {
     const directory = {
       entries: [{ value: 'target-model', label: 'Target model', source: 'native' as const }],

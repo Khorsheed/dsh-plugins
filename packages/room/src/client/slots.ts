@@ -81,7 +81,7 @@ export interface RoomInviteInjected {
   /** Invite a CLI member. */
   readonly invite: (values: RoomInviteValues) => Promise<RoomInviteOutcome>
   /** List the invitable providers (undefined on transport failure); with a session, its mode rides along (`sessionPreset`). */
-  readonly listProviders: (sessionId?: SessionId) => Promise<RoomProviderList | undefined>
+  readonly listProviders: (sessionId?: SessionId, machineId?: string) => Promise<RoomProviderList | undefined>
   /**
    * Pick a member-level working directory through `uiWorkspace.pickDirectory`.
    * Null means the operator cancelled; a rejection lets the dialog fall back

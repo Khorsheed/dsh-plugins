@@ -34,6 +34,8 @@ describe('cross-host task delivery', () => {
       expect(admitted.receipts[0]?.receipt).toMatchObject({ receivedAt: expect.any(Number) })
       expect(admitted.receipts[0]?.receipt.finishedAt).toBeUndefined()
       await sender.accept('peer-b', admitted, execute)
+      expect(await sender.hasPending('peer-b')).toBe(true)
+      expect(await new TaskMailbox(join(root, 'left')).hasPending('peer-b')).toBe(true)
       expect((await sender.send('peer-b', null)).tasks).toHaveLength(0)
       await expect(
         receiver.accept('peer-a', { ...batch, tasks: [{ ...task, text: 'changed' }] }, execute),
@@ -42,6 +44,8 @@ describe('cross-host task delivery', () => {
       await vi.waitFor(async () => expect((await receiver.send('peer-a', null)).receipts[0]?.receipt.reply).toBe('2.0'))
       const restored = new TaskMailbox(join(root, 'left'))
       const confirmed = await restored.accept('peer-b', await receiver.send('peer-a', null), execute)
+      expect(await restored.hasPending('peer-b')).toBe(false)
+      expect(await receiver.hasPending('peer-a')).toBe(true)
       const ack = { ...(await restored.send('peer-b', null)), confirmed }
       await receiver.accept('peer-a', ack, execute)
       expect((await receiver.send('peer-a', null)).receipts).toEqual([])

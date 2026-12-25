@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { Peer, HostConnectionService } from '@deepseek-ai/dsh-client-connection'
 import Registry from '@deepseek-ai/dsh-typert-registry'
@@ -137,10 +137,19 @@ it('ends active streams at revocation without ending another member connection',
 })
 
 it('expires active peer scopes and refuses later admission', async () => {
-  const f = await fixture(); await f.grant(alice, { sharedSessions: ['shared'] }, Date.now() + 100)
-  const peer = f.service.admitVerifiedAccount(alice)
-  await new Promise(resolve => peer.signal.addEventListener('abort', resolve, { once: true }))
-  expect(() => f.service.admitVerifiedAccount(alice)).toThrow()
+  const f = await fixture()
+  // A filesystem flush under load can outlast a short real-time grant.
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  try {
+    await f.grant(alice, { sharedSessions: ['shared'] }, Date.now() + 100)
+    const peer = f.service.admitVerifiedAccount(alice)
+    vi.advanceTimersByTime(99)
+    expect(peer.signal.aborted).toBe(false)
+    const aborted = new Promise(resolve => peer.signal.addEventListener('abort', resolve, { once: true }))
+    await vi.advanceTimersByTimeAsync(1)
+    await aborted
+    expect(() => f.service.admitVerifiedAccount(alice)).toThrow()
+  } finally { vi.useRealTimers() }
 })
 
 it('observes another process grant revocation before authorizing the next call', async () => {

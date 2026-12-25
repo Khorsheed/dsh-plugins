@@ -55,7 +55,7 @@ function useManagement(ctx: any, view: 'panel' | 'machine', includeTitles = fals
       } catch { /* Keep the last successful read while the host reconnects. */ }
       finally { pending = false }
     }
-    const timer = setInterval(refresh, 10000)
+    const timer = view === 'panel' ? setInterval(refresh, 30000) : undefined
     window.addEventListener('focus', refresh)
     return () => { controller.abort(); clearInterval(timer); window.removeEventListener('focus', refresh) }
   }, [inviting, busy, context?.owner, view, initialSessionId, includeTitles])
@@ -67,7 +67,7 @@ function useManagement(ctx: any, view: 'panel' | 'machine', includeTitles = fals
       const revision = 'action' in patch && patch.action === 'invite' ? (await call('state')).revision : context.state.revision
       const state: MemberState = await call('update', { ...patch, revision })
       setContext({ ...context, state })
-      if (state.enabled !== context.state.enabled) ctx.get('collaborationPeopleUi')?.admissionChanged?.()
+      ctx.get('collaborationPeopleUi')?.admissionChanged?.()
       return state
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '操作未完成。')

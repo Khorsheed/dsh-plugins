@@ -32,7 +32,7 @@ import type { LocalAgentUi } from '@khorsheed/dsh-local-agent/client'
  * inherits the room session's cwd (shown as the placeholder); edit mode diffs
  * name/cwd/instructions/model.
  */
-import { useEffect, useMemo, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
 import { Menu, Modal, type MenuItem } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {
   MembersViewProps, RoomInviteOutcome, RoomInviteValues, RoomModelDirectory, RoomModelSelection, RoomMutationOutcome, RoomWorkspaceSource,
@@ -102,6 +102,8 @@ export function inviteRequest(values: InviteDialogSubmit): RoomInviteValues {
 }
 
 export interface InviteDialogProps {
+  readonly machineChoices?: readonly { id: string; name: string }[] | undefined
+  readonly loadMachine?: (id: string) => Promise<RoomMachineSource | undefined>
   readonly machines?: readonly RoomMachineSource[] | undefined
   readonly renderHarnessModelPicker?: MembersViewProps['renderHarnessModelPicker']
   readonly memberConfiguration?: ReactNode | undefined
@@ -183,7 +185,7 @@ function validName(name: string): boolean {
 
 /** The invite/edit modal card. */
 export function InviteDialog({
-  mode, member, machines, providers: localProviders, presets: localPresets, sessionPreset, localAgentAvailable: localAvailable, inheritedCwd, existingNames,
+  mode, member, machines, machineChoices, loadMachine, providers: localProviders, presets: localPresets, sessionPreset, localAgentAvailable: localAvailable, inheritedCwd, existingNames,
   browseDirectory, listDirectory, workspaceList, modelSurface, renderHarnessModelPicker, memberModel, memberConfiguration,
   renderMemberModelPicker, readMemberSelection, mainModelDirectory, memberRunning = false, memberRun, memberTools, reloadMemberTools,
   memberRecovery, retryMemberStart, runningBackgroundTasks, onSubmit, onClose, t,
@@ -194,7 +196,23 @@ export function InviteDialog({
     ? member.childSessionId : undefined
   const [machineId, setMachineId] = useState('')
   const remoteExecution = !!machineId
-  const machine = machines?.find(m => m.id === machineId)
+  const selectionVersion = useRef(0)
+  const [selection, setSelection] = useState<{ id: string; source?: RoomMachineSource | undefined }>()
+  const machine = selection?.id === machineId ? selection.source : machines?.find(m => m.id === machineId)
+  const choices = [...(machines ?? []), ...(machineChoices ?? []).filter(row => !machines?.some(m => m.id === row.id))]
+  async function selectMachine(id: string) {
+    const version = ++selectionVersion.current
+    setMachineId(id)
+    setSelection(undefined)
+    const known = machines?.find(m => m.id === id)
+    setCwd(known?.cwd ?? '')
+    setCliPreset(undefined); setProvider(''); setModel(''); setEffort('')
+    if (!id || known || !loadMachine) return
+    const source = await loadMachine(id).catch(() => undefined)
+    if (version !== selectionVersion.current) return
+    setSelection({ id, source })
+    setCwd(source?.cwd ?? '')
+  }
   const sourceWorkspaces = useMemo((): RoomWorkspaceSource | undefined => {
     if (!machineId) return workspaceList
     if (!machine?.cwd) return undefined
@@ -531,15 +549,17 @@ export function InviteDialog({
         <div className={css.title}>{title}</div>
         <div className={css.body}>
           <div className={css.form}>
-            {mode === 'invite' && !!machines?.length && <DialogMenu
+            {mode === 'invite' && !!choices.length && <DialogMenu
               label={t('invite.machine')}
               value={machineId}
-              options={[{ id: '', label: t('invite.thisHost') }, ...machines.map(machine => ({ id: machine.id, label: machine.name }))]}
-              onChange={(next) => { setMachineId(next); setCwd(machines.find(source => source.id === next)?.cwd ?? ''); setCliPreset(undefined); setProvider(''); setModel(''); setEffort('') }}
+              options={[{ id: '', label: t('invite.thisHost') }, ...choices.map(machine => ({ id: machine.id, label: machine.name }))]}
+              onChange={next => { void selectMachine(next) }}
             />}
             {machine && !machine.canInvite && <div className={css.hint} role="status">{t('invite.remoteCatalogOnly')}</div>}
             {mode === 'invite' && (
-              !localAgentAvailable ? (
+              machineId && !machine ? (
+                <div className={css.hint} role="status">{t(selection?.id === machineId ? 'invite.machineUnavailable' : 'invite.machineLoading')}</div>
+              ) : !localAgentAvailable ? (
                 <div className={css.hint} role="status">{t('invite.facadeMissing')}</div>
               ) : (
                 <DialogMenu

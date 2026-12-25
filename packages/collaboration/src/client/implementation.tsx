@@ -36,25 +36,21 @@ function MachineOptions({ name, actions }: { name: string; actions: ConnectionAc
       aria-haspopup="menu" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}><IconEllipsisOutlineRegular size={18} /></button>} />
 }
 
-function RemoteMachineAccess({ connections, id, status, manage }: { connections: Connections; id: string; status: ConnectionState; manage: () => void }) {
+function RemoteMachineAccess({ connections, id, manage }: { connections: Connections; id: string; manage: () => void }) {
   const [enabled, setEnabled] = useState<boolean | null>()
-  useEffect(() => {
-    let controller: AbortController | undefined
-    const refresh = () => {
-      controller?.abort()
-      controller = new AbortController()
-      const { signal } = controller
-      void connections.readAdmission(id, signal).then(value => {
-        if (!signal.aborted) setEnabled(value)
-      }, () => { if (!signal.aborted) setEnabled(null) })
-    }
-    setEnabled(undefined)
-    refresh()
-    window.addEventListener('focus', refresh)
-    return () => { controller?.abort(); window.removeEventListener('focus', refresh) }
-  }, [connections, id, status])
-  return <div className={css.accessRow}><span>协作者接入 <small>{enabled === undefined ? '正在读取…' : enabled === null ? '状态未知' : enabled ? '已开启' : '已关闭'}</small></span>
-    <button type="button" onClick={manage}>前往管理</button></div>
+  const [loading, setLoading] = useState(false)
+  const controller = useRef<AbortController | undefined>(undefined)
+  useEffect(() => () => controller.current?.abort(), [])
+  const check = async () => {
+    controller.current = new AbortController()
+    const { signal } = controller.current
+    setLoading(true)
+    const value = await connections.readAdmission(id, signal).catch(() => null)
+    if (!signal.aborted) { setEnabled(value); setLoading(false) }
+  }
+  return <div className={css.accessRow}><span>协作者接入 <small>{enabled === undefined ? '' : enabled === null ? '状态未知' : enabled ? '已开启' : '已关闭'}</small></span>
+    <span><button type="button" disabled={loading} onClick={() => void check()}>{loading ? '正在检查…' : '检查状态'}</button>
+      <button type="button" onClick={manage}>前往管理</button></span></div>
 }
 
 /** Decorates public seats only; the original workspace browser remains intact. */
@@ -150,9 +146,9 @@ export function apply(ctx: any): void {
         if (!controller.signal.aborted) setReverse(result.peers)
       }, () => {})
       void load()
-      const timer = setInterval(() => { if (!document.hidden) void load() }, 3500)
-      return () => { controller.abort(); clearInterval(timer) }
-    }, [status, peerRevision])
+      window.addEventListener('focus', load)
+      return () => { controller.abort(); window.removeEventListener('focus', load) }
+    }, [status, peerRevision, section])
     const joining = section === 'received'
     const [notice, setNotice] = useState('')
     const current = snapshot.currentId ? snapshot.destinations.find(d => d.id === snapshot.currentId)
@@ -250,6 +246,12 @@ export function apply(ctx: any): void {
                 const secondary: ConnectionAction[] = []
                 if (canEditConnection) {
                   if (machine && !pairedOnly) secondary.push({ label: '打开开发机', icon: <IconLinkOutlineRegular size={15} />, disabled: saving, run: () => void openMachine() })
+                  if (pairedOnly) secondary.push({ label: '刷新任务状态', disabled: saving, run: refresh })
+                  if (machine && !pairedOnly) secondary.push({ label: '同步任务状态', disabled: saving, run: () => void attempt(async () => {
+                    setSaving(true)
+                    try { await machineTasks({ method: 'sync', id: destination.id }); setNotice('已同步「' + destination.name + '」的任务状态。') }
+                    finally { setSaving(false); refresh() }
+                  }) })
                   if (joining && destination.kind !== 'bookmark') secondary.push({ label: '检查连接', disabled: saving || state === 'checking',
                     run: () => void attempt(() => connections.check(destination.id)) })
                   if (joining && canRename) secondary.push({ label: '重命名', disabled: saving, run: startRename })
@@ -277,7 +279,7 @@ export function apply(ctx: any): void {
                       <span>{destination.name}</span><IconEditOutlineRegular size={14} /></button> : <strong className={css.machineName}>{destination.name}</strong>}
                     <span className={css.address}>{joining ? destination.address : <>
                       {destination.address && <bdi>{new URL(destination.address).host}</bdi>}
-                      {machine && <span className={css.presence} data-state={presence}>{presence === 'online' ? '已连接' : presence === 'offline' ? '离线' : '待确认'}</span>}
+                      {machine && <span className={css.presence} data-state={presence}>{presence === 'online' ? '近期已同步' : presence === 'offline' ? '同步失败' : '按需连接'}</span>}
                     </>}</span>
                   </div>
                   {canEditConnection && editing !== destination.id && <div className={css.actions}>
@@ -286,11 +288,11 @@ export function apply(ctx: any): void {
                     {joining ? secondary.map(action => <button key={action.label} disabled={action.disabled} onClick={action.run}>{action.label}</button>) : <MachineOptions name={destination.name} actions={secondary} />}
                   </div>}
                   {snapshot.statuses[destination.id]?.detail && <p>{snapshot.statuses[destination.id]?.detail}</p>}
-                  {isCurrent ? <MachineAccess ctx={ctx} /> : !joining && !peer && !pairedOnly && <RemoteMachineAccess connections={connections} id={destination.id} status={state}
+                  {isCurrent ? <MachineAccess ctx={ctx} /> : !joining && !peer && !pairedOnly && <RemoteMachineAccess connections={connections} id={destination.id}
                     manage={() => void openMachine(true)} />}
                   {removing === destination.id && <div className={css.removePrompt}>
                     <strong>从本机列表移除「{destination.name}」？</strong>
-                    <small>{!pairedOnly && '本机保存的 Web 登录凭据将清除。'}已有的 agent 授权继续有效。</small>
+                    <small>{!pairedOnly && '本机保存的 Web 登录凭据将清除。'}已有的 agent 授权继续有效。{!pairedOnly && peer?.backgroundTasks && '后台接收将关闭。'}</small>
                     <div className={css.formActions}><Button variant="ghost" size="sm" disabled={saving} onClick={() => setRemoving(null)}>取消</Button>
                       <Button variant="outline" size="sm" disabled={saving} onClick={remove}>移除</Button></div>
                   </div>}
@@ -299,7 +301,7 @@ export function apply(ctx: any): void {
                     e.preventDefault()
                     if (saving) return
                     const submitted = loginUrl; setLoginUrl(''); setSaving(true)
-                    void attempt(async () => { try { await connections.authorize(destination.id, submitted); setAuthorizing(null) } finally { setSaving(false) } })
+                    void attempt(async () => { try { await connections.authorize(destination.id, submitted); setAuthorizing(null); refresh() } finally { setSaving(false) } })
                   }}>
                     <p>粘贴目标开发机的启动登录链接，以打开它的 Web 工作区。</p>
                     <label>目标启动登录链接<input autoFocus aria-label="目标启动登录链接" type="password" autoComplete="off" value={loginUrl} onChange={e => setLoginUrl(e.target.value)} maxLength={4096} required /></label>
