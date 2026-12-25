@@ -1,3 +1,4 @@
+import { readDestinations } from '@khorsheed/dsh-client-ui-agent-nav/src/destination.ts'
 import { destination, offerWorkbench, projectRows } from '@khorsheed/dsh-client-ui-panel-kit/src/client/workbench.ts'
 /**
  * Video studio, browser half: the 剪辑 right-Sidebar tab. It mounts the
@@ -154,6 +155,11 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         const projectId = row.id
         return projectRows(projectId, row.sessionIds, {
           title: row.name,
+          result(tool, content) {
+            if (!tool.startsWith('video_')) return
+            const hit = readDestinations(content).findLast(d => d.kind === VIDEO_KIND && d.params.projectId === projectId)
+            if (hit) return destination(hit.label, hit.params)
+          },
           async bind(sessionId) {
             if (!(await remote.bind({ sessionId, projectId })).ok) throw Error('video: unavailable')
           },

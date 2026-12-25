@@ -16,6 +16,8 @@ export interface Project {
   workspaceId?: string | undefined
   /** Only called for a newly allocated background session. */
   bind?(sessionId: string): Promise<void>
+  /** Map a successful, correlated worker tool result to this object's own navigation. */
+  result?(tool: string, content: readonly { type: string, text?: string }[]): Destination | undefined
   focus?(): { view: string, station?: string, quiz?: string } | undefined
   watchFocus?(refresh: () => void): () => void
   context?(signal: AbortSignal): Promise<readonly string[] | undefined>

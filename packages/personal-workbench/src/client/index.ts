@@ -36,7 +36,7 @@ interface Input {
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
-    personalWorkbench: Pick<Registry, 'register'> & { title(): string; active(): boolean; open(): void }
+    personalWorkbench: Pick<Registry, 'register'> & { title(): string; active(): boolean; open(): void; nativeInput(id: SessionId): boolean }
   }
 }
 
@@ -49,12 +49,6 @@ export function apply(ctx: Context) {
   const t = ctx.locale.bind(NS)
   const panel = ctx.sidebarRight
   const inPicker = () => ctx.layout.panelInfo.getSnapshot().activePanelId === ID
-  ctx.provide('personalWorkbench', {
-    register: entry => registry.register(entry),
-    title: () => t('title'),
-    active: inPicker,
-    open: () => ctx.layout.selectPanel(ID),
-  })
   const list = ctx.sessions.list
   const spaces = ctx.workspaces.list
   const personal = () => personalIds(list.getSnapshot(), spaces.getSnapshot().archivedSessionIds)
@@ -62,6 +56,13 @@ export function apply(ctx: Context) {
     const ids = personal()
     return ids.length === 1 ? ids[0]! : ''
   }
+  ctx.provide('personalWorkbench', {
+    register: entry => registry.register(entry),
+    title: () => t('title'),
+    active: inPicker,
+    nativeInput: id => id === uniquePersonal(),
+    open: () => ctx.layout.selectPanel(ID),
+  })
   function ids() {
     const snapshot = list.getSnapshot()
     const archived = new Set(spaces.getSnapshot().archivedSessionIds)
@@ -207,6 +208,7 @@ export function apply(ctx: Context) {
     previous: () => previous,
     retain: id => ctx.sessions.retain(id, { source: 'personalDesk', facets: { conversation: true } }),
     background: {
+      preset: id => (list.getSnapshot().byId[id as SessionId]?.projectionValues as { agentPreset?: string } | undefined)?.agentPreset,
       ids, refresh: () => ctx.sessions.refresh(),
       valid: entry => inPicker() && registry.snapshot().includes(entry) && !!entry.factory,
       async create(preset, project, signal) {

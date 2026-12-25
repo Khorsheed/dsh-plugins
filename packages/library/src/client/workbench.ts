@@ -1,3 +1,4 @@
+import { readDestinations } from '@khorsheed/dsh-client-ui-agent-nav/src/destination.ts'
 import { reading, watchReading } from './reading.ts'
 import { offerWorkbench, type Project } from '@khorsheed/dsh-client-ui-panel-kit/src/client/workbench.ts'
 import type { Context } from '@deepseek-ai/cordis'
@@ -71,6 +72,13 @@ export function contribute(ctx: Context, visibility: LibraryTabVisibility, t: Tr
       async bind(id) {
         const result = await remote.bindTarget(id as SessionId, { binding: { projectId, ...(resourceId && { resourceId }) } })
         if (!result.ok || !result.value.ok) throw Error('library: could not bind')
+      },
+      result(tool, content) {
+        if (tool !== 'library_quiz') return
+        const hit = readDestinations(content).findLast(d => d.kind === LIBRARY_KIND && d.params.view === 'quiz' &&
+          d.params.projectId === projectId && d.params.resourceId === resourceId)
+        const paper = hit?.params.quizId
+        if (typeof paper === 'string' && paper) return action(t('workbench.quiz'), paper)
       },
       focus: () => resourceId ? reading(sessionId, projectId, resourceId) : undefined,
       watchFocus: refresh => watchReading(sessionId, refresh),

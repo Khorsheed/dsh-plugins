@@ -1,5 +1,6 @@
 export const NS = 'personalWorkbench'
 export const zh = {
+  findResult: '查看成果', openResult: '打开',
   returnDesk: '返回桌面', tools: '协作与设备', firstOpen: '首次打开将关联后台会话，不会发送消息', rooms: '协作间', team: '团队', devices: '协作设备',
   prev: '上一页', next: '下一页', noRooms: '这页对话中没有协作间', pageHint: '按对话名称搜索，每页检查以下范围的对话',
   chooseMode: '选择执行模式', newTask: '新建任务', separate: '将在宿主新建独立会话，不绑定已有项目',
@@ -21,6 +22,7 @@ export const zh = {
   noProvider: '安装支持工作台的插件后，就可以在这里继续项目。',
 }
 export const en: Record<keyof typeof zh, string> = {
+  findResult: 'Show result', openResult: 'Open',
   returnDesk: 'Back to desk', tools: 'Collaboration and devices', firstOpen: 'Opening creates a background chat without sending a message', rooms: 'Rooms', team: 'Team', devices: 'Connected devices',
   prev: 'Previous', next: 'Next', noRooms: 'No rooms on this page', pageHint: 'Search by chat title. Checking conversations',
   chooseMode: 'Choose a mode', newTask: 'New task', separate: 'Start a separate host session with no project binding',

@@ -8,6 +8,7 @@ export interface Place {
 }
 
 export interface Background {
+  preset?(id: string): string | undefined
   ids(): readonly string[]
   refresh(): Promise<void>
   valid(provider: Workbench): boolean

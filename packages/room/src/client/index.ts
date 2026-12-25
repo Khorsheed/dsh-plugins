@@ -7,7 +7,7 @@
  * `@khorsheed/dsh-room/tool` row, fail-open on every unreadable path, and
  * always visible inside an actual room) — plus the `conversation.composer`
  * chain takeover (claims the composer exactly when the current session is a
- * cached room — and renders the dock capsules plus the session stats row
+ * cached room, except a solo personal agent using native input — and renders the dock capsules plus the session stats row
  * itself, because both of their official homes ride the fallback tree the
  * takeover hides). Composing this
  * plugin out of cordis.yml removes every surface it adds.
@@ -860,7 +860,15 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
     priority: -10,
     locale: NS,
     select: (owner: Parameters<typeof selectRoomComposer>[0]): RoomComposerMatch | null =>
-      selectRoomComposer(owner, id => roomStore.isRoomCached(id) === true),
+      selectRoomComposer(owner, id => {
+        if (roomStore.isRoomCached(id) !== true) return false
+        // A personal conversation may use Room only to ask for background help.
+        // Keep its native quote chips and direct request IDs until a member joins.
+        const members = roomStore.getCached(id)?.members
+        if (members?.length !== 1 || members[0]?.kind !== 'main-agent') return true
+        const desk = ctx.get('personalWorkbench' as never) as { nativeInput?(id: SessionId): boolean } | undefined
+        return desk?.nativeInput?.(id) !== true
+      }),
     inject: (sessionId: SessionId): RoomComposerInjected => ({
       hooks: { busyEnter },
       voice: watchSpeechRemote(ctx),

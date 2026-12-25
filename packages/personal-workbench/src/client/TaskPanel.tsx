@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { Assignments, Link, Mode, Task } from './tasks.ts'
+import { Door, type Results } from './Result.tsx'
 import css from './Panel.module.css'
 
 type Props = PropsLocale<'personalWorkbench'> & { tasks: Assignments, reference: SessionReference }
@@ -42,7 +43,13 @@ export function Assignment({ t, tasks, reference, link, finish }: Props & { link
   </form>
 }
 
-export function Tasks({ t, tasks, reference, start }: Props & { start(mode: Mode): void }) {
+function TaskDoor({ row, results, t }: PropsLocale<'personalWorkbench'> & { row: Task, results: Results }) {
+  const [mounted, set] = useState(false)
+  return mounted ? <Door task={row} results={results} t={t} fallback /> :
+    <button type="button" onClick={() => set(true)}>{t('findResult')}</button>
+}
+
+export function Tasks({ t, tasks, reference, start, results }: Props & { results: Results, start(mode: Mode): void }) {
   const [items, set] = useState<readonly Task[] | null>()
   const [modes, configure] = useState<Mode[]>([])
   const [choice, select] = useState('')
@@ -92,6 +99,7 @@ export function Tasks({ t, tasks, reference, start }: Props & { start(mode: Mode
         <p>{row.text}</p>
         {reply && <p>{reply.text}</p>}
         {row.error && <p role="alert">{row.error}</p>}
+        {!row.target.machine && row.state === 'replied' && <TaskDoor row={row} results={results} t={t} />}
         {!row.target.machine && <button type="button" onClick={() => warn(!tasks.open(row))}>{t('goTask')}</button>}
       </details>
     })}

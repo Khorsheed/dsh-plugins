@@ -12,8 +12,9 @@ import { seed } from './seed.mts'
 const empty = process.argv.includes('--empty-workbench')
 const projects = process.argv.includes('--projects')
 const discovery = process.argv.includes('--discovery')
+const delivery = process.argv.includes('--delivery')
 const modes = discovery || process.argv.includes('--modes')
-const workbench = modes || projects || empty || process.argv.includes('--workbench')
+const workbench = delivery || modes || projects || empty || process.argv.includes('--workbench')
 const games = discovery || projects || !workbench
 const lab = import.meta.dirname
 const repo = resolve(lab, '../..')
@@ -44,6 +45,7 @@ async function run() {
   await mkdir(profile, { recursive: true })
   const plugins = workbench ? ['personal-workbench', 'mobile', ...(empty ? [] : ['library']), ...(games ? ['game'] : [])]
     : ['library', 'game', 'mobile', 'workbench-m0']
+  if (delivery) plugins.push('room')
   if (modes) plugins.push('canvas', 'canvas-novel', 'video-studio', 'worktrees', 'asset-manager', 'room', 'eval', 'collaboration')
   const dependencies = Object.fromEntries(plugins.map(id =>
     ['@khorsheed/dsh-' + id, 'link:' + (id === 'workbench-m0' ? lab : join(repo, 'packages', id))]))
@@ -62,7 +64,7 @@ async function run() {
   })
   const patch = join(home, 'lab.patch.yml')
   await writeFile(patch, JSON.stringify([
-    { insert: [discovery ? { id: 'discovery-mock', name: join(lab, 'discovery.mjs') } : { id: 'llm-mock', name: join(harness, 'packages/experimental/llm-mock/lib/index.js'), config: { reply: 'M0 · 本地固定回复' } }] },
+    { insert: [delivery ? { id: 'delivery-mock', name: join(lab, 'delivery.mjs') } : discovery ? { id: 'discovery-mock', name: join(lab, 'discovery.mjs') } : { id: 'llm-mock', name: join(harness, 'packages/experimental/llm-mock/lib/index.js'), config: { reply: 'M0 · 本地固定回复' } }] },
     { id: 'agent-default-model', config: { provider: 'mock', model: 'mock' } },
     { id: 'credentials', config: { path: join(home, 'credentials.yaml') } },
     { id: 'ui-settings-models', config: { credentialOnboarding: false } },
@@ -114,7 +116,7 @@ async function run() {
       try { await rpc('session/list', { _request: {} }); break }
       catch (e) { if (Date.now() > deadline) throw e; await sleep(200) }
     }
-    const places = empty ? [] : await seed(home, rpc, games, discovery)
+    const places = empty ? [] : await seed(home, rpc, games, discovery || delivery)
     if (projects) {
       const { workspace } = await rpc('workspace/create', { request: { path: await mkdtemp(join(documents, 'discussion-')) } })
       const { sessionId } = await rpc('session/create', { request: { workspaceId: workspace.workspaceId, agentPreset: 'dsh-gamedev' } })

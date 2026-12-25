@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, useSyncExternalStore } from 'react'
+import { useMemo, useEffect, useState, useRef, useSyncExternalStore } from 'react'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import { PanelRoot } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import type { Project, Registry, Workbench, Destination } from './registry.ts'
@@ -6,6 +6,8 @@ import type { Navigation } from './navigation.ts'
 import { groupProjects, preferred, projectKey, readShortcut, rememberProject, rememberSession } from './projects.ts'
 import type { Assistant } from './assistant.ts'
 import { Chat, type ChatRuntime, type Request } from './Chat.tsx'
+import { resolveDelivery } from './results.ts'
+import type { Results } from './Result.tsx'
 import { ProjectView } from './ProjectView.tsx'
 import { resolveProject, type Place, type Background } from './project.ts'
 import { linkFor } from './context.ts'
@@ -111,6 +113,21 @@ export function Panel(props: Props) {
   const recent = readShortcut()
   const [previous, rememberOrigin] = useState(props.previous)
   const [request, showChat] = useState<Request>()
+  const split = useRef<HTMLDivElement>(null)
+  const { assistant, background } = props
+  const deliveries = useMemo<Results>(() => ({
+    resolve: (task, signal) => assistant ? resolveDelivery(background, entries, assistant, task, signal) : Promise.resolve(undefined),
+    open(next) {
+      flight.current?.abort()
+      navigation.cancel()
+      setPending(undefined)
+      rememberProject(next.provider, next.project)
+      rememberOrigin(next.project.sessionId)
+      display(next)
+      showChat((split.current?.clientWidth ?? 0) <= 800 ? undefined :
+        { link: linkFor(next.provider, next.project, sessionTitle(next.project.sessionId)) })
+    },
+  }), [assistant, background, entries, navigation, sessionTitle])
   const ask = props.assistant && ((link?: Link) => {
     cancel()
     setPending(undefined)
@@ -175,7 +192,7 @@ export function Panel(props: Props) {
     setPending(previous => previous === action ? undefined : previous)
   }
   return <PanelRoot className={css.root} data-personal-workbench="">
-    <div className={css.split}>
+    <div ref={split} className={css.split}>
     {place && <ProjectView place={place} retain={props.retain} t={t}
       SessionProvider={props.SessionProvider} renderSlot={props.renderSlot}
       back={() => { cancel(); display(undefined); showChat(undefined); refresh() }}
@@ -238,7 +255,7 @@ export function Panel(props: Props) {
         {entries.filter(entry => !entry.launch && (active ? entry.id === active : !entry.utility)).map(entry => <Group key={entry.id} items={results.get(entry)} navigationCancel={cancel} {...{ t, entry, query, sessionTitle, open, ask, pending, refresh }} />)}
       </div>
     </div>
-    {props.assistant && request && <Chat t={t} assistant={props.assistant} request={request}
+    {props.assistant && request && <Chat results={deliveries} t={t} assistant={props.assistant} request={request}
       SessionProvider={props.SessionProvider} renderSlot={props.renderSlot} subscribe={subscribe} dismiss={() => showChat(undefined)} />}
     </div>
   </PanelRoot>

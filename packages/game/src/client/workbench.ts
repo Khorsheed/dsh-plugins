@@ -1,3 +1,4 @@
+import { readDestinations } from '@khorsheed/dsh-client-ui-agent-nav/src/destination.ts'
 import { offerWorkbench, type Project } from '@khorsheed/dsh-client-ui-panel-kit/src/client/workbench.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-api-remotes/client'
@@ -50,6 +51,14 @@ export function contribute(ctx: Context, remote: TypertRemoteNamespaceMap['game'
     ].filter(Boolean)
     return {
       id: JSON.stringify([projectId, sessionId]), objectId: projectId, sessionId, title,
+      result(tool, content) {
+        if (!tool.startsWith('game_')) return
+        const hit = readDestinations(content).findLast(d => d.kind === GAME_KIND && d.params.projectId === projectId)
+        if (!hit || !['play', 'elements', 'design', 'versions'].includes(String(hit.params.view))) return
+        return { label: hit.label, async prepare(signal) {
+          return await action(hit.params.view as View).prepare(signal) ? hit.params : null
+        } }
+      },
       async bind(id) {
         const result = await remote.bind(id as SessionId, { projectId })
         if (!result.ok || !result.value.ok) throw Error('game: could not bind')

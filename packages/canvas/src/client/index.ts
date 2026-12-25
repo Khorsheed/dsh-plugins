@@ -1,3 +1,4 @@
+import { readDestinations } from '@khorsheed/dsh-client-ui-agent-nav/src/destination.ts'
 import { IconListPenOutlineMedium } from './icons.tsx'
 import { destination, offerWorkbench, projectRows } from '@khorsheed/dsh-client-ui-panel-kit/src/client/workbench.ts'
 /**
@@ -431,6 +432,11 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
           const linked = links.value.filter(row => row.canvasId === canvasId).map(row => row.sessionId)
           return projectRows(canvasId, linked, {
             title: board.title,
+            result(tool, content) {
+              if (!tool.startsWith('canvas_')) return
+              const hit = readDestinations(content).findLast(d => d.kind === CANVAS_KIND && d.params.canvasId === canvasId)
+              if (hit) return destination(hit.label, hit.params)
+            },
             async bind(id) {
               const result = await sharedRemote.bindCanvas(id as SessionId, { canvasId })
               if (!result.ok || !result.value.ok || result.value.canvasId !== canvasId) throw Error('canvas: unavailable')

@@ -21,10 +21,16 @@ export async function seed(home: string, rpc: (method: string, args: object) => 
       toc: [{ title: '位移' }, ...(discovery ? [{ title: 'Solving Linear Equations' }] : [])], tocSource: { by: 'model' } })
     assert(added.ok)
     const resourceId = added.resource.id
-    const nodeId = 'n1'
+    const bridge = process.argv.includes('--delivery') && label === '甲'
+    const nodeId = bridge ? 'bridge-vector-numpy' : 'n1'
     assert((await service.draftRoadmap({ projectId, resourceId,
-      nodes: [{ id: nodeId, title: '位移', gate: 'quiz', covers: [{ ref: resourceId, locator: '1' }] }] })).ok)
+      nodes: [{ id: nodeId, title: bridge ? '衔接站 · 空间向量与 NumPy' : '位移', gate: 'quiz', covers: [{ ref: resourceId, locator: '1' }] }] })).ok)
     assert((await service.adoptRoadmap({ projectId, resourceId })).ok)
+    if (bridge) {
+      assert((await service.setBinding(sessionId, { projectId, resourceId })).ok)
+      places.push({ title, sessionId, kind: 'library', params: { projectId, resourceId, view: 'book' } })
+      continue
+    }
     const common = { target: { kind: 'topic' }, evidence: { kind: 'knowledge' } } as const
     const paper = await service.putQuiz({ projectId, quiz: { scope: { resourceId, nodeId }, questions: [
       { ...common, id: 'q1', kind: 'choice', prompt: title + ' · 选择距离单位', options: ['米', '秒'], answer: '米' },

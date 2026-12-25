@@ -4,6 +4,7 @@ import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Assistant } from './assistant.ts'
 import { PERSON_NAME } from '../personal.ts'
 import type { Link, Mode } from './tasks.ts'
+import { Latest, type Results } from './Result.tsx'
 import { Assignment, Tasks } from './TaskPanel.tsx'
 import css from './Panel.module.css'
 
@@ -30,11 +31,12 @@ export interface Request { link?: Link, mode?: string | undefined }
 type Props = PropsLocale<'personalWorkbench'> & ChatRuntime & {
   assistant: Assistant
   subscribe(listener: () => void): () => void
+  results: Results
   request: Request
   dismiss(): void
 }
 
-export function Chat({ assistant, request, dismiss, t, subscribe, SessionProvider, renderSlot }: Props) {
+export function Chat({ results, assistant, request, dismiss, t, subscribe, SessionProvider, renderSlot }: Props) {
   const [reference, set] = useState<SessionReference>()
   const [error, fail] = useState<'agentError' | 'multiple' | undefined>()
   const [quoteError, setQuoteError] = useState(false)
@@ -96,7 +98,7 @@ export function Chat({ assistant, request, dismiss, t, subscribe, SessionProvide
     </header>
     {issue ? <p className={css.chatState} role="alert">{t(issue)}</p> : !valid ?
       <p className={css.chatState} role="status">{t('opening')}</p> : <>
-      {showTasks && <Tasks tasks={tasks} reference={reference} t={t} start={mode => { toggle(false); edit(mode) }} />}
+      {showTasks && <Tasks results={results} tasks={tasks} reference={reference} t={t} start={mode => { toggle(false); edit(mode) }} />}
       {editor && <Assignment tasks={tasks} reference={reference} link={editor} t={t}
         finish={ok => { edit(undefined); if (ok) { sent(true); if (request.link === editor) select(undefined) } }} />}
       {!editor && !showTasks && submitted && <small role="status" className={css.receipt}>{t('accepted')}</small>}
@@ -107,6 +109,7 @@ export function Chat({ assistant, request, dismiss, t, subscribe, SessionProvide
 
         {quoteError && <span role="alert">{t('draftError')}</span>}
       </div>}
+      {canAssign && !editor && !showTasks && <Latest tasks={tasks} reference={reference} results={results} t={t} />}
       <div className={css.chatBody} hidden={showTasks || !!editor} data-sidebar-chat="">
         <SessionProvider session={reference}>{renderSlot('personalWorkbench.chat', {})}</SessionProvider>
       </div>

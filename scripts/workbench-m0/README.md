@@ -107,3 +107,11 @@ ctx.inject(['personalProjects' as never], scope => {
 Return stable IDs per mode, including objects without a conversation. Supply only owner-visible display metadata. Omit sensitive details, paths, transcripts and actions. The optional outline is called only for an exact mode and ID. The first live registration wins. A failed list is marked unavailable. Unloading the source removes it.
 
 Run `pnpm exec tsx scripts/workbench-m0/start.mts --discovery` with all seven modes built to exercise discovery without a browser. The scripted adapter checks preset isolation, queries the project list and an exact chapter, finds a prior message across workspaces and reads it by sequence. No external model is used.
+
+### Project tasks and results
+
+A host entry may offer a task route in addition to discovery. Return the exact bound session IDs for that object, its worker preset and a binding operation for a fresh session. Optional preparation can validate a station and supply mode instructions. A continuity hint can identify a unique coach by an earlier successful tool call. The operator may set the Personal Workbench configuration's `delegation` to `manual` for explicit assignments only. The default `project` retains Room permissions. A configured `specialist` pair of `provider` and `model` enables an optional separate worker for complex tasks. Without it the agent uses the project's existing model.
+
+On the browser side, implement `Project.result(tool, content)` to return a destination for a supported write. Use `readDestinations`, check the tool, kind and object, and validate live state in `prepare`. The workbench correlates the actual Room help turn and opens the result on user action. See [Library](../../packages/library/src/client/workbench.ts).
+
+After building Room, Mobile, Library and Personal Workbench, run `pnpm exec tsx scripts/workbench-m0/start.mts --delivery`. An isolated profile with two textbooks and a first-contact consent prompt exercises project discovery, delegation, a saved station quiz and the browser door. The scripted model sends no requests to external providers.

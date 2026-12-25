@@ -29,7 +29,7 @@ export async function verify({ origin, cookie, places, rpc, extra }: Fixture, in
   const browser = await chromium.launch({ headless: !interactive, executablePath, channel })
   const context = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1420, height: 900 } })
   const page = await context.newPage()
-  page.setDefaultTimeout(9000)
+  page.setDefaultTimeout(process.argv.includes('--delivery') ? 30000 : 9000)
   const errors: string[] = []
   const requests: string[] = []
   const streams = new Map<string, object>()
@@ -101,6 +101,34 @@ export async function verify({ origin, cookie, places, rpc, extra }: Fixture, in
         return
       }
       await entry.click()
+      if (process.argv.includes('--delivery')) {
+        await picker.getByText('Introduction to Linear Algebra', { exact: true }).first().waitFor()
+        await picker.getByRole('button', { name: '和我聊聊' }).click()
+        const chat = picker.locator('[data-personal-agent]')
+        const input = chat.locator('[data-composer-input]:visible')
+        await input.click()
+        await page.keyboard.insertText('帮我给线性代数衔接站出题')
+        await input.press('Enter')
+        await chat.getByText(/想向会话「数学甲」求助/).first().waitFor()
+        await chat.getByText('允许', { exact: true }).first().click()
+        await chat.getByRole('button', { name: '提交回答' }).click()
+        await chat.getByRole('button', { name: '打开 →', exact: true }).first().click()
+        await panel.getByText(/向量.*模长/).first().waitFor()
+        assert.equal(await panel.getAttribute('data-project-session'), places[0].sessionId)
+        assert(await chat.isVisible())
+        const editor = chat.locator('[data-composer-input]:visible')
+        await editor.waitFor()
+        await until(async () => (await editor.innerText()).includes('数学甲'), 'no paper quote')
+        assert(!(await editor.innerText()).includes('[Workbench]'))
+        await editor.press('End')
+        await page.keyboard.insertText('告诉我当前试卷')
+        await editor.press('Enter')
+        await chat.getByText('已识别当前试卷', { exact: true }).first().waitFor()
+        await until(async () => (await editor.innerText()).includes('数学甲'), 'no quote on the next turn')
+        assert.deepEqual(errors, [])
+        console.log('PASS delivery: background coach, saved station paper, exact desk result and original chat')
+        return
+      }
       if (!places.length) {
         await picker.getByText('安装支持工作台的插件后，就可以在这里继续项目。').waitFor()
         assert.equal(await picker.locator('article').count(), 0)
@@ -503,6 +531,7 @@ export async function verify({ origin, cookie, places, rpc, extra }: Fixture, in
     assert.deepEqual(errors, [])
     console.log('PASS bindings, one answer, no submitted papers, one parameter write, zero browser prompts')
   } catch (error) {
+    if (process.argv.includes('--delivery')) console.error((await page.locator('body').innerText()).slice(-1100))
     console.error('Last toolbar status:', await bar.getAttribute('data-m0', { timeout: 300 }).catch(() => 'closed'), errors)
     throw error
   } finally {
