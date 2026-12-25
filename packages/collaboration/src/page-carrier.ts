@@ -11,27 +11,27 @@ import type { TargetAccess } from './target-access.ts'
 import type { ParticipantAccess } from './participant-access.ts'
 import type { MemberAccess } from './member-access.ts'
 import { connectionFailureStatus, recoveryPage } from './recovery.ts'
+import { localEntry, PREFIX, viewListeners } from './view-listener.ts'
 
-const PREFIX = '/collaboration/view'
 const PACKAGE = '@khorsheed/dsh-collaboration'
 const COOKIE = 'dsh-collaboration-view'
 const json = (value: unknown) => JSON.stringify(value).replaceAll('<', '\\u003c')
 const token = () => randomBytes(32).toString('base64url')
 const secureHeaders = { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY' }
-interface Admission { id: string; origin: string; entryOrigin: string; expiresAt: number }
+interface Admission { id: string; origin: string; entryOrigin: string; returnOrigin: string; expiresAt: number }
 
 /** Per-target, HttpOnly browser admissions. These never contain target secrets. */
 export class ViewAdmissions {
   private tickets = new Map<string, Admission>()
   private sessions = new Map<string, Admission>()
-  issue(id: string, entryOrigin: string): string {
-    const entry = new URL(entryOrigin)
-    if (entry.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(entry.hostname)) throw new RegistryError('routing-unavailable', '公网入口需要配置隔离域名后才能打开目标工作区。')
+  issue(id: string, entryOrigin: string, port: string): string {
+    const bridge = localEntry(entryOrigin)
+    bridge.port = port
     if (!/^[a-zA-Z0-9-]+$/.test(id)) throw Error('Invalid target id')
     this.prune()
     if (this.tickets.size >= 1000 || this.sessions.size >= 1000) throw Error('Too many view admissions')
-    const key = token(), origin = `http://machine-${id}.localhost:${entry.port || '80'}`
-    this.tickets.set(key, { id, origin, entryOrigin, expiresAt: Date.now() + 60_000 })
+    const key = token(), origin = `http://machine-${id}.localhost:${bridge.port}`
+    this.tickets.set(key, { id, origin, entryOrigin, returnOrigin: bridge.origin, expiresAt: Date.now() + 60_000 })
     return `${origin}${PREFIX}/?handoff=${key}`
   }
   exchange(key: string, origin: string): { key: string; admission: Admission } | undefined {
@@ -128,32 +128,19 @@ export function installPageCarrier(ctx: any, registry: MachineRegistry, access: 
     if (!row) throw Error('Entry module unavailable')
     return { modules, row }
   }
-  ctx.effect(() => ctx.webServer.register({ kind: 'prefix', path: '/collaboration/return', handler: (req: IncomingMessage, res: ServerResponse) => {
-    // A top-level document establishes the entry's site before native Strict
-    // cookies are used on the next navigation. No credential is minted here.
-    const origin = requestOrigin(req), url = new URL(req.url!, origin)
-    const id = url.pathname.slice('/collaboration/return/'.length)
-    if (req.method === 'GET' && url.pathname === '/collaboration/return/') {
-      res.writeHead(200, { ...secureHeaders, 'content-type': 'text/html; charset=utf-8' })
-      res.end('<!doctype html><html lang="zh"><meta name="referrer" content="no-referrer"><body>正在返回入口…<script>location.replace("/")</script></body></html>'); return
-    }
-    if (req.method !== 'GET' || !/^[a-zA-Z0-9-]+$/.test(id)) { res.writeHead(400).end(); return }
-    const destination = '/api/collaboration.open?id=' + encodeURIComponent(id)
-    res.writeHead(200, { ...secureHeaders, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "frame-ancestors 'none'" })
-    res.end(`<html><head><meta name="referrer" content="no-referrer"></head><body>正在切换开发机…<script>location.replace(${json(destination)})</script></body></html>`)
-  } }))
-  ctx.effect(() => ctx.webServer.register({ kind: 'prefix', path: PREFIX, handler: async (req: IncomingMessage, res: ServerResponse) => {
+  const view = async (req: IncomingMessage, res: ServerResponse) => {
     const abort = new AbortController(); res.once('close', () => abort.abort())
     let admittedEntry: string | undefined
     let participant = false
     const documentRequest = req.method === 'GET' && new URL(req.url!, 'http://localhost').pathname === PREFIX + '/'
     try {
       const origin = requestOrigin(req), url = new URL(req.url!, origin)
-      if (!isSameOrigin(req, origin)) { res.writeHead(403).end(); return }
+      const handoff = documentRequest && url.searchParams.get('handoff')
+      if (!url.pathname.startsWith(PREFIX + '/') || url.origin !== origin || !isSameOrigin(req, origin)
+        || (req.headers['sec-fetch-site'] === 'cross-site' && !handoff)) { res.writeHead(403).end(); return }
       let admissionKey = cookie(req)
       let admitted = admissions.admit(admissionKey, origin)
-      const handoff = url.searchParams.get('handoff')
-      if (handoff && req.method === 'GET' && url.pathname === PREFIX + '/') {
+      if (handoff) {
         const exchanged = admissions.exchange(handoff, origin)
         if (!exchanged) { res.writeHead(401, secureHeaders).end('连接入口已过期，请返回入口重新打开。'); return }
         admitted = exchanged.admission; admissionKey = exchanged.key
@@ -161,7 +148,7 @@ export function installPageCarrier(ctx: any, registry: MachineRegistry, access: 
         url.searchParams.delete('handoff')
       }
       if (!admitted) { res.writeHead(401, secureHeaders).end('连接已失效，请返回入口重新打开开发机。'); return }
-      admittedEntry = admitted.entryOrigin
+      admittedEntry = admitted.returnOrigin
       const auth = await carrier(admitted.id)
       participant = auth.participant
       // Authorization can be revoked while its credential is being read.
@@ -172,8 +159,10 @@ export function installPageCarrier(ctx: any, registry: MachineRegistry, access: 
       res.once('close', () => { clearTimeout(expiry); group.delete(abort); if (!group.size) requests.delete(admitted!.id) })
       const path = url.pathname.slice(PREFIX.length) || '/'
       if (path === '/__entry/state' && req.method === 'GET') {
+        // Existing target bundles append /collaboration/return/ to entryOrigin.
+        // Only that navigation uses the bridge. The entry address stays canonical.
         const state = await registry.read()
-        res.writeHead(200, { ...secureHeaders, 'content-type': 'application/json' }).end(JSON.stringify({ currentId: admitted.id, entryId: state.entry.id, entryOrigin: admitted.entryOrigin, destinations: [{ ...state.entry, address: admitted.entryOrigin + '/' }, ...state.machines] })); return
+        res.writeHead(200, { ...secureHeaders, 'content-type': 'application/json' }).end(JSON.stringify({ currentId: admitted.id, entryId: state.entry.id, entryOrigin: admitted.returnOrigin, destinations: [{ ...state.entry, address: admitted.entryOrigin + '/' }, ...state.machines] })); return
       }
       if (path === '/__entry/client.js' && req.method === 'GET') {
         const { modules, row } = entryRow()
@@ -203,7 +192,7 @@ export function installPageCarrier(ctx: any, registry: MachineRegistry, access: 
       }
       if (path === '/' && req.method === 'GET' && !response.ok) {
         await response.body?.cancel()
-        res.writeHead(response.status, { ...secureHeaders, 'content-type': 'text/html; charset=utf-8' }).end(recoveryPage(response.status, auth.participant, admitted.entryOrigin)); return
+        res.writeHead(response.status, { ...secureHeaders, 'content-type': 'text/html; charset=utf-8' }).end(recoveryPage(response.status, auth.participant, admitted.returnOrigin)); return
       }
       if (path === '/plugins/events' && response.ok && response.body) {
         // HMR's initial snapshot would otherwise remove the entry extension.
@@ -238,12 +227,12 @@ export function installPageCarrier(ctx: any, registry: MachineRegistry, access: 
       if (!res.headersSent) res.writeHead(502, { ...secureHeaders, 'content-type': 'text/plain; charset=utf-8' })
       res.end('开发机连接暂不可用，请返回入口检查或重新授权。')
     }
-  } }))
-  ctx.effect(() => ctx.webServer.registerUpgrade({ path: PREFIX + '/api/remote.mux', handler: async (req: IncomingMessage, socket: Duplex, head: Buffer) => {
+  }
+  const upgrade = async (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     socket.on('error', () => socket.destroy())
     try {
       const origin = requestOrigin(req), admitted = admissions.admit(cookie(req), origin)
-      if (!admitted || req.headers.origin !== origin) throw Error('Denied')
+      if (!admitted || req.headers.origin !== origin || req.headers['sec-fetch-site'] === 'cross-site') throw Error('Denied')
       const auth = await carrier(admitted.id), destination = new URL(('prefix' in auth ? auth.prefix : '') + '/api/remote.mux', auth.origin)
       if (auth.participant) throw Error('Participants use the official Relay stream carrier')
       if (!admissions.admit(cookie(req), origin)) throw Error('Admission revoked')
@@ -270,8 +259,12 @@ export function installPageCarrier(ctx: any, registry: MachineRegistry, access: 
       })
       outgoing.end()
     } catch { socket.destroy() }
-  } }))
-  ctx.effect(() => () => { for (const id of new Set([...sockets.keys(), ...requests.keys()])) revoke(id) })
+  }
+  const listeners = viewListeners(view, upgrade)
+  ctx.effect(() => () => {
+    listeners.close()
+    for (const id of new Set([...sockets.keys(), ...requests.keys()])) revoke(id)
+  })
   return {
     revoke,
     async open(id: string, origin: string): Promise<string> {
@@ -280,7 +273,8 @@ export function installPageCarrier(ctx: any, registry: MachineRegistry, access: 
       const machine = state.machines.find(m => m.id === id)
       if (machine?.kind === 'bookmark') return machine.address
       await carrier(id)
-      return admissions.issue(id, origin)
+      const bridge = await listeners.forEntry(origin)
+      return admissions.issue(id, origin, bridge.port)
     },
   }
 }

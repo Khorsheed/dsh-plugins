@@ -4,14 +4,14 @@ import { ViewAdmissions, composeGraph, composePage } from '../src/page-carrier.t
 afterEach(() => vi.useRealTimers())
 const entry = 'http://127.0.0.1:4296'
 const issue = (admissions: ViewAdmissions, id = 'target-a') => {
-  const url = new URL(admissions.issue(id, entry))
+  const url = new URL(admissions.issue(id, entry, '4297'))
   return { origin: url.origin, key: url.searchParams.get('handoff')! }
 }
 
 describe('isolated native view admissions', () => {
   it('binds single-use handoffs and cookies to exactly one target origin', () => {
     const admissions = new ViewAdmissions(), ticket = issue(admissions)
-    expect(admissions.exchange(ticket.key, 'http://machine-target-b.localhost:4296')).toBeUndefined()
+    expect(admissions.exchange(ticket.key, 'http://machine-target-b.localhost:4297')).toBeUndefined()
     const session = admissions.exchange(ticket.key, ticket.origin)!
     expect(session.admission.id).toBe('target-a')
     expect(admissions.exchange(ticket.key, ticket.origin)).toBeUndefined()
@@ -39,8 +39,8 @@ describe('isolated native view admissions', () => {
   })
   it('refuses origins without a validated isolated routing deployment and invalid target identifiers', () => {
     const admissions = new ViewAdmissions()
-    for (const origin of ['https://entry.example.test', 'http://entry.example.test', 'https://localhost:4296']) expect(() => admissions.issue('target-a', origin)).toThrow()
-    for (const id of ['../escape', 'user@host', 'target?query']) expect(() => admissions.issue(id, entry)).toThrow()
+    for (const origin of ['https://entry.example.test', 'http://entry.example.test', 'https://localhost:4297']) expect(() => admissions.issue('target-a', origin, '4297')).toThrow()
+    for (const id of ['../escape', 'user@host', 'target?query']) expect(() => admissions.issue(id, entry, '4297')).toThrow()
   })
 })
 

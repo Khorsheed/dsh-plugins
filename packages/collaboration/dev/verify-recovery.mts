@@ -13,22 +13,20 @@ const registry = new MachineRegistry(directory)
 const initial = await registry.read()
 const state = await registry.update({ revision: initial.revision, action: 'join', name: 'Fixture', address: 'https://relay.example.test/?shareId=fixture' })
 const target = state.machines[0]!
-const handlers: any[] = [], dispose: (() => void)[] = [], calls: string[] = []
+const dispose: (() => void)[] = [], calls: string[] = []
 let status = 503, networkError = false
 const row = { id: '@khorsheed/dsh-collaboration', rev: 'fixture', url: 'fixture.js' }
 const graph = { rev: 'fixture', entries: [row], batches: [] }
 const document = `<html><head><script>globalThis.__DSH_LIVESHARE_VIEWER__={};globalThis.__DSH_TRANSPORT__={openStream(){}}</script></head><body><main id="restored">Restored</main><script>globalThis["__DSH_BOOT__"] = ${JSON.stringify(graph)}</script><script>(globalThis.__DSH_BOOT_READY__ = true)</script></body></html>`
 const server = createServer((req, res) => {
-  const handler = handlers.find(h => req.url?.startsWith(h.path))
-  if (handler) void handler.handler(req, res)
-  else res.writeHead(200, { 'content-type': 'text/html' }).end('<main id="entry">Own entry</main>')
+  if (req.headers['sec-fetch-site'] === 'cross-site' || req.url !== '/') { res.writeHead(403).end(); return }
+  res.writeHead(200, { 'content-type': 'text/html' }).end('<main id="entry">Own entry</main>')
 })
 await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
 const origin = 'http://127.0.0.1:' + (server.address() as any).port
 const carrier = installPageCarrier({
   effect: (fn: () => (() => void) | undefined) => { const off = fn(); if (off) dispose.push(off) },
   get: () => ({ graph: () => graph }),
-  webServer: { register: (handler: any) => { handlers.push(handler); return () => {} }, registerUpgrade: () => () => {} },
 }, registry, () => undefined, { carrier: async () => ({ participant: true, origin: 'https://relay.example.test', expiresAt: Date.now() + 60_000,
   request: async (_path: string, init: RequestInit) => {
     calls.push(init.method ?? 'GET')

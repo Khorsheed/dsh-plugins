@@ -62,7 +62,7 @@ try {
   assert.equal((await authorize()).value.state, 'authenticated')
   // A revoked browser admission stays revoked even after reauthorization.
   assert.equal((await fetch(new URL('api/session/list', viewUrl), { method: 'POST', headers, body: '{}' })).status, 401)
-  await page.goto(new URL('/collaboration/return/' + machine.id, entry.url).href)
+  await page.goto(new URL('/api/collaboration.open?id=' + machine.id, entry.url).href)
   await page.waitForFunction((id: string) => (document.querySelector('[aria-label="切换开发机"]') as HTMLSelectElement)?.value === id, {}, machine.id)
   assert.ok((await rpc(page, 'session/list', { _request: {} })).items.length)
   pass('disconnect closes live RPC, revoked admissions stay invalid, and reopening after authorization restores native history')

@@ -57,7 +57,7 @@ export function apply(ctx: any, config: Config = {}): void {
     const taskLink = installTaskLink(scope, root, registry, () => access)
     const participants = new ParticipantAccess(registry, () => scope.get('collaborationParticipantConnector'))
     const members = new MemberAccess(registry, () => scope.get('collaborationMemberConnector'))
-    if (scope.webServer?.register && scope.webServer?.registerUpgrade) pages = installPageCarrier(scope, registry, () => access, participants, members)
+    pages = installPageCarrier(scope, registry, () => access, participants, members)
     scope.inject(['credentials'], (child: any) => {
       const current = new TargetAccess(registry, child.credentials)
       access = current

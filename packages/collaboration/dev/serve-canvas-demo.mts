@@ -121,7 +121,7 @@ const server = createServer(async (req, res) => {
       headers: { cookie: entry.cookie }, redirect: 'manual',
     })
     const location = new URL(r.headers.get('location')!)
-    assert.ok(r.status === 303 && location.hostname === 'machine-' + fixture.connections[actor] + '.localhost' && location.port === String(entry.port))
+    assert.ok(r.status === 303 && location.hostname === 'machine-' + fixture.connections[actor] + '.localhost' && location.protocol === 'http:' && !!location.port && location.port !== String(entry.port) && location.pathname === '/collaboration/view/')
     res.writeHead(303, { ...headers, location: location.href }).end()
   } catch { res.writeHead(503, { ...headers, 'content-type': 'text/plain; charset=utf-8' }).end('协作入口暂不可用，请检查本机实例与授权。') }
 })
