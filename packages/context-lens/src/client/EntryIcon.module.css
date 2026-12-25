@@ -1,6 +1,5 @@
-/* The two entry icons: the assistant message's turn action and the
-   session-header utility. 28px chrome matching the host's action rows; every
-   color from a --dsw-* alias token. */
+/* The assistant message's turn action. 28px chrome matching the host's
+   action rows; every color from a --dsw-* alias token. */
 
 .action {
   display: inline-flex;

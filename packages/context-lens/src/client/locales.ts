@@ -481,6 +481,19 @@ export const zh = {
   'raw.hint': '请求 #{seq} 的完整捕获（CapturedRequest 序列化 · {chars} 字符）',
 
   'action.inspect': '请求明细',
+
+  'context.section': '上下文',
+  'context.used': '{percent}% 已用',
+  'context.aria': '上下文已用 {percent}',
+  'context.system': '系统提示词',
+  'context.tools': '工具定义',
+  'context.messages': '会话消息',
+  'context.compact': '压缩上下文',
+  'context.compacting': '压缩中…',
+  'context.details': '查看详情',
+  'context.compactDone': '压缩完成',
+  'context.compactFailed': '压缩失败',
+  'context.hint': '总占用优先使用下一次请求的预测值；分类为估算构成，各部分之和不等于服务商报告的总量。',
 }
 
 /** English dictionary (same key set). */
@@ -964,6 +977,19 @@ export const en: Record<keyof typeof zh, string> = {
   'raw.hint': 'Full capture of request #{seq} (CapturedRequest serialized · {chars} chars)',
 
   'action.inspect': 'Request inspector',
+
+  'context.section': 'Context',
+  'context.used': '{percent}% used',
+  'context.aria': '{percent}% of context used',
+  'context.system': 'System prompt',
+  'context.tools': 'Tool definitions',
+  'context.messages': 'Messages',
+  'context.compact': 'Compact context',
+  'context.compacting': 'Compacting…',
+  'context.details': 'View details',
+  'context.compactDone': 'Context compacted',
+  'context.compactFailed': 'Compaction failed',
+  'context.hint': 'Occupancy prefers the next-request projection. Categories are estimates and do not add up to the provider-reported total.',
 }
 
 /** The dictionary namespace this package binds. */

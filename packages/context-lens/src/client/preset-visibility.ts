@@ -1,7 +1,7 @@
 /**
  * The preset-composition visibility of the context-lens surfaces — the
  * registration-level gate for the right-Sidebar tab type and its two entry
- * points (the turn action row, the session-header utility).
+ * points (the turn action row, the session-panel context section).
  *
  * The criterion answers "can THIS session reach the context-lens
  * capture" over the two grant paths this package's own row can take

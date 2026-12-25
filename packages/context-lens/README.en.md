@@ -10,7 +10,8 @@ When you're tuning a prompt or building a plugin, the questions are always the s
 
 ## What it does
 
-- **Open it from the conversation**: every answer gets an extra icon underneath that jumps to that turn; the icon at the top of the session opens the latest one, and "Jump to the latest turn" always brings you back to the end.
+- **Open it from the conversation**: every answer gets an extra icon underneath that jumps to that turn, and "Jump to the latest turn" always brings you back to the end.
+- **See live context in the session panel**: check the next request's occupancy and its system prompt, tool definition and message composition beside the conversation. Compact the context there, or choose "View details" to open the existing lens at its latest request.
 - **Trace a member's work.** When a member runs several times in a turn, step between runs or search the dropdown by sender, message or run number. Enter `#14` to open request 14. Follow a linked sender to the source run when recorded.
 - **See what's in the request**: each request is split into system prompt, tool definitions, history and what's new this time; every part of the system prompt is labeled with where it came from, and you can expand the full text.
 - **Find out why the cache broke**: it shows how much really hit the cache, and pinpoints, down to the character, what changed since the previous request.
@@ -27,7 +28,7 @@ When you're tuning a prompt or building a plugin, the questions are always the s
 - **Turns from before you installed it**: when you open it, it fills in earlier turns from the session's record.
 - **Whole-log totals too**: when the host provides official statistics, the trend shows native turns, steps, input/output tokens and model/tool wall time, independent of the loaded window.
 - **Messages search evidence too**: the host's rc.5 search events show the endpoint, model, limits and secret-free request body, including mirrored sub-dsh events; they do not appear as extra ordinary model requests.
-- **It only looks**: it never changes what's sent to the model, and what it collects stays in memory rather than being written into the session.
+- **Read-only request capture**: it never changes what's sent to the model, and captured data stays in memory. The session changes only when you explicitly choose "Compact context", which runs the host's official `/compact` command.
 
 ## Install
 
@@ -41,6 +42,7 @@ The context lens comes with the Dev Suite, and with 「多Agent协作」 (multi-
 
 ## Known limitations
 
+- The session-panel card appears after the first provider usage report and model capacity are both recorded. Its three composition figures are estimates and do not add up to the provider-reported occupancy.
 - A turn that's still running doesn't update live; open it again once it's done.
 - For older turns filled in from the session record, the system prompt shows as one block, without where each part came from.
 - Model blocks, request bounds and tool execution for external CLI members are filled in from their original CLI records. Each CLI preserves a different level of detail; unknown intervals remain in “other” rather than inventing Deepseek's token-level precision.
@@ -50,7 +52,7 @@ The context lens comes with the Dev Suite, and with 「多Agent协作」 (multi-
 
 ## Compatibility
 
-Needs DSH 0.2.0-rc.1 or later; verified on 0.3.0-rc.5. Official whole-log totals appear when their projections are available. Messages search facts require 0.2.2-rc.5; older hosts without the event do not show this section.
+Needs DSH 0.2.0-rc.1 or later; verified on 0.3.0-rc.5. Official whole-log totals appear when their projections are available. The session-panel context card requires 0.3.0-rc.2; older hosts omit the card while the other entries remain available. Messages search facts require 0.2.2-rc.5; older hosts without the event do not show this section.
 
 ## For developers
 

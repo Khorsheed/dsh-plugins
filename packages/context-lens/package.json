@@ -64,9 +64,9 @@
     "@deepseek-ai/dsh-api-remotes": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1",
     "@deepseek-ai/dsh-client-locale": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1",
     "@deepseek-ai/dsh-client-ui-chat": "^0.1.7-rc.1 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1",
-    "@deepseek-ai/dsh-client-ui-conversation": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1",
     "@deepseek-ai/dsh-client-ui-primitives": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1",
     "@deepseek-ai/dsh-client-ui-session": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1",
+    "@deepseek-ai/dsh-client-ui-session-panel": "^0.3.0-rc.2",
     "@deepseek-ai/dsh-client-ui-sidebar-right": "^0.1.7-rc.1 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1",
     "@deepseek-ai/dsh-client-ui-slots": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1",
     "@deepseek-ai/dsh-llm": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1",
@@ -91,13 +91,13 @@
     "@deepseek-ai/dsh-client-ui-chat": {
       "optional": true
     },
-    "@deepseek-ai/dsh-client-ui-conversation": {
-      "optional": true
-    },
     "@deepseek-ai/dsh-client-ui-primitives": {
       "optional": true
     },
     "@deepseek-ai/dsh-client-ui-session": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-client-ui-session-panel": {
       "optional": true
     },
     "@deepseek-ai/dsh-client-ui-sidebar-right": {
@@ -126,10 +126,10 @@
     "@deepseek-ai/dsh-client-locale": "^0.2.0-rc.1",
     "@deepseek-ai/dsh-client-store": "^0.2.0-rc.1",
     "@deepseek-ai/dsh-client-ui-chat": "^0.2.0-rc.1",
-    "@deepseek-ai/dsh-client-ui-conversation": "^0.2.0-rc.1",
     "@deepseek-ai/dsh-client-ui-primitives": "^0.2.0-rc.1",
     "@deepseek-ai/dsh-client-ui-renderer": "^0.2.0-rc.1",
     "@deepseek-ai/dsh-client-ui-session": "^0.2.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-session-panel": "^0.3.0-rc.2",
     "@deepseek-ai/dsh-client-ui-sidebar-right": "^0.2.0-rc.1",
     "@deepseek-ai/dsh-client-ui-slots": "^0.2.0-rc.1",
     "@deepseek-ai/dsh-llm": "^0.2.0-rc.1",
@@ -176,16 +176,16 @@
         "@deepseek-ai/dsh-api-remotes",
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-chat",
-        "@deepseek-ai/dsh-client-ui-conversation",
         "@deepseek-ai/dsh-client-ui-primitives",
         "@deepseek-ai/dsh-client-ui-session",
+        "@deepseek-ai/dsh-client-ui-session-panel",
         "@deepseek-ai/dsh-client-ui-sidebar-right"
       ],
       "platform": "web"
     },
     "compat": {
       "minHost": "0.2.0-rc.1",
-      "notes": "React 18 and React 19 are supported; the floor is 0.2.0-rc.1. 主面板是 page-type 右栏 tab（sidebar.right.pane.tab + sidebarRightTabs 注册表，local-files/canvas 先例）。turn 动作行图标走 conversation.chat.assistant-actions，会话头部另有入口——所有注册都走 ctx.slots.inject，缺席位即不挂表面，不炸 boot。JSON 展示组装层捕获；尚未实现 adapter 投影后的 wire body 采集，不显示占位入口。采集面（llm/stream、system-prompt/assemble、session/event）全程只读瀑布监听，不改写任何请求。On 0.2.2-rc.2, the optional sessionStats/tokenUsage projections supply native whole-log totals beside the existing per-request analysis; missing projections keep the original windowed view. On 0.2.2-rc.5, web/deepseek-search-llm-request supplies separate Messages request facts without response usage or fabricated costs; older hosts simply emit no such fact.",
+      "notes": "React 18 and React 19 are supported; the floor is 0.2.0-rc.1. 主面板是 page-type 右栏 tab（sidebar.right.pane.tab + sidebarRightTabs 注册表，local-files/canvas 先例）。turn 动作行图标走 conversation.chat.assistant-actions；会话面板上下文卡片走 conversation.session.panel.section，需 0.3.0-rc.2，旧宿主不显示该卡片。所有注册都走 ctx.slots.inject，缺席位即不挂表面，不炸 boot。JSON 展示组装层捕获；尚未实现 adapter 投影后的 wire body 采集，不显示占位入口。采集面（llm/stream、system-prompt/assemble、session/event）全程只读瀑布监听，不改写任何请求。On 0.2.2-rc.2, the optional sessionStats/tokenUsage projections supply native whole-log totals beside the existing per-request analysis; missing projections keep the original windowed view. On 0.2.2-rc.5, web/deepseek-search-llm-request supplies separate Messages request facts without response usage or fabricated costs; older hosts simply emit no such fact.",
       "verifiedHost": "0.3.0-rc.5"
     }
   }

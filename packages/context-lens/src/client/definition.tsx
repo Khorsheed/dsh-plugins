@@ -3,7 +3,7 @@
  * `context-lens` tab type IS.
  *
  * The type is a page, not a viewer: it claims no address and is opened by
- * kind — by the session-header utility, by the assistant message's turn
+ * kind — by the session panel's View details action, by the assistant message's turn
  * action, or from the guide — through `ctx.sidebarRight.openTab(
  * 'context-lens', { params: { turnSeq } })`. Pages deduplicate within a
  * pane, so a repeat open re-navigates the one tab and the body follows
