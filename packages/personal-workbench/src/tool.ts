@@ -1,6 +1,6 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { ProjectCatalog, ProjectRequest } from './catalog.ts'
-import { dispatch, hasWork, type Job } from './dispatch.ts'
+import { dispatch, hasWork, type Job, type ProjectTask } from './dispatch.ts'
 import { history, visible, type HistoryHost, type HistoryRequest } from './history.ts'
 import { assignmentPrefix, PERSONAL, DELEGATE, newTaskPrefix, taskPreset } from './personal.ts'
 
@@ -24,7 +24,7 @@ interface Room {
     ok: boolean
     state?: { linked?: readonly { sessionId: string, title: string, machine?: { name: string } }[] }
   }>
-  askHelp(request: { sessionId: string, session: string, text: string }, agent: Agent): Promise<string>
+  askHelp(request: { sessionId: string, session: string, text: string, projectTask?: ProjectTask }, agent: Agent): Promise<string>
 }
 
 interface Resolver {
@@ -199,11 +199,11 @@ const common = {
 const discovery = [
   {
     name: 'personal_projects',
-    description: 'Discover projects across installed modes, independent of the current quote. Omit query to list, e.g. mode=learning for textbooks. Then supply mode + exact id to read the outline, optionally chapter number. Returns linked sessions and learning stations. Pass exact station id for lesson text or quiz id for paper prompts. Use the corresponding next offset for more.',
+    description: 'List projects, e.g. mode=learning. Then mode + exact id for current station, stations and papers. Add chapter number or outline=true for headings, station ID for lesson, quiz ID for prompts. Page with offset.',
     properties: {
       ...common, mode: { type: 'string', maxLength: 64 }, id: { type: 'string', maxLength: 512 },
       station: { type: 'string', maxLength: 180 }, quiz: { type: 'string', maxLength: 180 },
-      chapter: { type: 'integer', minimum: 1 },
+      chapter: { type: 'integer', minimum: 1 }, outline: { type: 'boolean' },
     },
   },
   {
@@ -275,6 +275,7 @@ export function taskRequest(events: readonly Event[], callId: string) {
   const direct = inputs[0]!.data
   if (inputs.some(e => e.data.source?.kind === 'room-help') || direct.content?.some(b => b.type !== 'text')) return
   let text = direct.content?.map(b => b.text ?? '').join('\n').trim()
+  if (text) text = text.replace(/^>?\s*【工作台 · [^】\r\n]{1,1100}】\s*/u, '')
   if (text && /^>?\s*\[Workbench\] /u.test(text)) {
     const quoted = text.replace(/^>?\s*\[Workbench\] /u, '')
     const end = quoted.indexOf('}')
@@ -290,7 +291,7 @@ export function taskRequest(events: readonly Event[], callId: string) {
     }
     if (!found) return
   }
-  if (text?.includes('[Workbench]')) return
+  if (text?.includes('[Workbench]') || text?.includes('【工作台 · ')) return
   if (text && text.length <= 3500) return { text, receipt: direct.source!.rpcId! }
 }
 
@@ -352,7 +353,7 @@ function installTasks(ctx: Context) {
               await controller.rename({ sessionId, title: (model ? '★ ' : '') + title })
               return sessionId
             },
-            async send(session, text) {
+            async send(session, text, projectTask) {
               const sessionId = agent.session.id
               const matches = await resolver.listCandidates(agent, session, 8, signal)
               if (!matches.some(r => r.sessionId === session) || sessionId === session) throw Error('target')
@@ -362,7 +363,12 @@ function installTasks(ctx: Context) {
                 [e.sessionId, e.title, e.machine.name].includes(session)) ||
                 taskRequest(agent.session.snapshotEvents(), callId)?.receipt !== request.receipt ||
                 registry?.archivedSessionIds.includes(session)) throw Error('stale')
-              return room.askHelp({ sessionId, session, text }, agent)
+              return room.askHelp({ sessionId, session, text, projectTask: {
+                ...projectTask,
+                validate: async () => await projectTask.validate() && !signal.aborted &&
+                  taskRequest(agent.session.snapshotEvents(), callId)?.receipt === request.receipt &&
+                  !registry?.archivedSessionIds.includes(session),
+              } }, agent)
             },
           }, signal)
           return { text }

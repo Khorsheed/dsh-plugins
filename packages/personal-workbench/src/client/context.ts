@@ -14,13 +14,15 @@ export async function projectQuote(link: Link, signal: AbortSignal) {
   const live = rows.find(row => row.sessionId === project.sessionId && row.id === project.id &&
     row.objectId === project.objectId && row.title === project.title && row.subtitle === project.subtitle && row.actions.length)
   if (!live) throw Error('unavailable')
-  const context = await live.context?.(signal)
-  signal.throwIfAborted()
-  const clean = (text: string) => text.replace(/\s+/gu, ' ').trim().slice(0, 160)
-  return JSON.stringify({
-    modeId: provider.id, object: live.objectId, focus: live.focus?.(),
-    mode: clean(provider.title()), project: clean(live.title),
-    ...(live.subtitle && { detail: clean(live.subtitle) }),
-    ...(context && { outline: context.slice(0, 20).map(line => clean(line).slice(0, 64)) }),
-  })
+  const focus = live.focus?.()
+  return deskQuote([provider.title(), live.title, live.subtitle,
+    focus?.station && '站点 ' + focus.station, focus?.quiz && '试卷 ' + focus.quiz,
+    !focus?.quiz && !focus?.station && focus?.view])
+}
+
+/** One human-readable, removable quote. A project title cannot close the quote. */
+export function deskQuote(parts: (string | undefined | false)[]) {
+  const labels = parts.filter((s): s is string => !!s).map(s =>
+    s.replace(/[【】]/gu, ' ').replace(/\s+/gu, ' ').trim().slice(0, 180))
+  return '【工作台 · ' + labels.join(' · ') + '】'
 }

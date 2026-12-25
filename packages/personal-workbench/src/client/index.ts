@@ -6,7 +6,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
-import { projectQuote } from './context.ts'
+import { deskQuote, projectQuote } from './context.ts'
 import { registerUtilities } from './utilities.ts'
 import { Registry } from './registry.ts'
 import { Navigation } from './navigation.ts'
@@ -175,9 +175,8 @@ export function apply(ctx: Context) {
         (typeof link === 'string' || registry.snapshot().includes(link.provider) && ids().includes(link.project.sessionId as SessionId))
       if (!valid()) return false
       try {
-        const data = typeof link === 'string' ? JSON.stringify({ mode: link }) : await projectQuote(link, signal)
+        const text = typeof link === 'string' ? deskQuote([link]) : await projectQuote(link, signal)
         const label = typeof link === 'string' ? link : link.label
-        const text = '[Workbench] ' + data
         const scope = ctx.sessions.scope(id)
         const service = scope?.get('conversation' as never) as { input?: { for(s: unknown): Input } } | undefined
         const input = service?.input?.for(scope)
@@ -187,7 +186,7 @@ export function apply(ctx: Context) {
         if (draft.includes(text)) return true
         // Replace only our own untouched quote. A user edit or attachment stays with its draft.
         const replace = !attachmentIds.length && draft === automatic.get(input)
-        if (draft.includes('[Workbench] ') && !replace) return false
+        if ((draft.includes('[Workbench] ') || draft.includes('【工作台 · ')) && !replace) return false
         if (replace) input.setDraft('')
         const inserted = input.insertQuote(text, { label: t('projectLabel'), title: label, body: label })
         if (inserted && (!draft || replace)) automatic.set(input, '> ' + text + ' ')

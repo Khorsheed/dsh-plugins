@@ -56,7 +56,7 @@ export function Latest({ tasks, reference, ...props }: Props & { tasks: Assignme
     function load() {
       const current = ++revision
       void tasks.list(reference.sessionId).then(rows => {
-        if (current === revision) set(rows[0]?.state === 'replied' ? rows[0] : undefined)
+        if (current === revision) set(rows[0])
       }).catch(() => { if (current === revision) set(undefined) })
     }
     const stop = source.subscribe(() => {
@@ -67,5 +67,11 @@ export function Latest({ tasks, reference, ...props }: Props & { tasks: Assignme
     load()
     return () => { revision++; stop() }
   }, [reference, tasks])
-  return task ? <Door task={task} {...props} /> : null
+  if (!task) return null
+  if (task.state === 'replied') return <Door task={task} {...props} />
+  if (task.state === 'failed') return null
+  return <div className={css.quote} role="status">
+    <strong>{props.t(task.state)}</strong>
+    <span>{task.text.slice(0, 60)}{task.text.length > 60 ? '…' : ''}</span>
+  </div>
 }

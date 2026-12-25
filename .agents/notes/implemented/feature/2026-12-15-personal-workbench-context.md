@@ -8,7 +8,7 @@ The reference preview could name a project while a normal submission contained o
 
 ## Decision
 
-Resolve the originating Web conversation against the visible catalog or use the displayed shortcut or mode. Recheck a selected binding and insert a removable native quote once. A provider may supply a bounded outline. Library contributes the first twenty chapter headings. Leave an existing reference intact and warn on a conflict.
+Resolve the originating Web conversation against the visible catalog or use the displayed shortcut or mode. Recheck a selected binding and insert a removable native quote once. The [compact reference](2026-12-25-personal-context-budget.md) identifies the reading position. Library headings are retrieved on demand. Leave an existing reference intact and warn on a conflict.
 
 In the personal preset, keep consent, focus, lock and input rules inline. Move the known macOS API reference behind a read-only tool scoped to the same Session. Preserve other sections and unknown formats unchanged.
 

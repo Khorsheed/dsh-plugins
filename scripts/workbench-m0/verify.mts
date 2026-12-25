@@ -103,15 +103,36 @@ export async function verify({ origin, cookie, places, rpc, extra }: Fixture, in
       await entry.click()
       if (process.argv.includes('--delivery')) {
         await picker.getByText('Introduction to Linear Algebra', { exact: true }).first().waitFor()
-        await picker.getByRole('button', { name: '和我聊聊' }).click()
+        const other = picker.getByRole('article').filter({ has: page.getByRole('heading', { name: '数学乙' }) })
+        await other.getByRole('button', { name: '问助理' }).click()
         const chat = picker.locator('[data-personal-agent]')
         const input = chat.locator('[data-composer-input]:visible')
-        await input.click()
+        await input.waitFor()
+        await until(async () => (await input.innerText()).includes('数学乙'), 'missing initial desk quote')
+        await input.press('End')
         await page.keyboard.insertText('帮我给线性代数衔接站出题')
         await input.press('Enter')
-        await chat.getByText(/想向会话「数学甲」求助/).first().waitFor()
-        await chat.getByText('允许', { exact: true }).first().click()
-        await chat.getByRole('button', { name: '提交回答' }).click()
+        const consent = chat.getByRole('region', { name: '允许联系这个会话吗？' })
+        await consent.waitFor()
+        assert(await consent.evaluate(e => !!e.closest('[data-composer-seat]')))
+        const preview = await consent.innerText()
+        assert.match(preview, /Introduction to Linear Algebra/)
+        assert.match(preview, /帮我给线性代数衔接站出题/)
+        assert.match(preview, /执行会话「数学甲」/)
+        assert.doesNotMatch(preview, /projectId|resourceId|Work only in Library|bridge-vector-numpy|数学乙/)
+        for (const width of [390, 1420]) {
+          await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+          await until(async () => consent.evaluate(card => {
+            const buttons = Array.from(card.querySelectorAll('button'))
+            return buttons.length === 2 && buttons.every(btn => {
+              const box = btn.getBoundingClientRect()
+              const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+              return box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight && btn.contains(top)
+            })
+          }), 'first contact actions obscured at width ' + width)
+        }
+        await consent.getByRole('button', { name: '允许联系' }).click()
+        await consent.waitFor({ state: 'hidden' })
         await chat.getByRole('button', { name: '打开 →', exact: true }).first().click()
         await panel.getByText(/向量.*模长/).first().waitFor()
         assert.equal(await panel.getAttribute('data-project-session'), places[0].sessionId)
@@ -126,7 +147,7 @@ export async function verify({ origin, cookie, places, rpc, extra }: Fixture, in
         await chat.getByText('已识别当前试卷', { exact: true }).first().waitFor()
         await until(async () => (await editor.innerText()).includes('数学甲'), 'no quote on the next turn')
         assert.deepEqual(errors, [])
-        console.log('PASS delivery: background coach, saved station paper, exact desk result and original chat')
+        console.log('PASS contact at 390px/1420px, coach delivery, saved station paper, exact desk result and follow-up')
         return
       }
       if (!places.length) {

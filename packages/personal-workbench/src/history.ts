@@ -64,7 +64,7 @@ function message(event: Message) {
 /** Never render FTS snippets directly. Even an assistant event can contain tool arguments. */
 function excerpt(text: string, query: string, limit: number) {
   const match = text.toLowerCase().indexOf(query.toLowerCase())
-  const start = Math.max(0, match - 80)
+  const start = Math.max(0, match - Math.max(0, Math.min(80, Math.floor((limit - query.length) / 2))))
   return (start ? '…' : '') + text.slice(start, start + limit) + (text.length > start + limit ? '…' : '')
 }
 
@@ -89,7 +89,7 @@ export async function history(host: HistoryHost, sessions: VisibleSession[], req
     const found = messages.reverse().filter(item => matches(query, item.text))
     const result = page(found, offset, 6)
     return { session: rows.get(sessionId), ...result, items: result.items.map(item =>
-      ({ ...item, text: excerpt(item.text, query, 480) })) }
+      ({ ...item, text: excerpt(item.text, query, 240) })) }
   }
   if (seq !== undefined) return { error: 'Specify sessionId for a message.' }
   if (!query) return page(sessions, offset)
@@ -130,7 +130,7 @@ export async function history(host: HistoryHost, sessions: VisibleSession[], req
             }
           }
         }
-        if (item) messages.push({ session: rows.get(id), ...item, text: excerpt(item.text, query, 300) })
+        if (item) messages.push({ session: rows.get(id), ...item, text: excerpt(item.text, query, 140) })
       } catch {
         incomplete = true
       }
