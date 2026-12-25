@@ -69,6 +69,13 @@ export function Chat({ assistant, request, dismiss, t, subscribe, SessionProvide
     return () => { closed = true; held?.release(); held = undefined }
   }, [assistant])
   const valid = reference && current === reference.sessionId
+  useEffect(() => {
+    if (!valid || !request.link || !label) return
+    const refresh = () => retry(n => n + 1)
+    const stop = assistant.watchDraft(reference.sessionId, refresh)
+    const unwatch = request.link.project.watchFocus?.(refresh)
+    return () => { stop(); unwatch?.() }
+  }, [assistant, reference, valid, request, label])
   const issue = error ?? (reference && !valid ? 'agentError' : undefined)
   useEffect(() => {
     const target = request.link ?? request.mode

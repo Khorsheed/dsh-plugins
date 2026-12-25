@@ -1,3 +1,4 @@
+import { reading, watchReading } from './reading.ts'
 import { offerWorkbench, type Project } from '@khorsheed/dsh-client-ui-panel-kit/src/client/workbench.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -71,6 +72,8 @@ export function contribute(ctx: Context, visibility: LibraryTabVisibility, t: Tr
         const result = await remote.bindTarget(id as SessionId, { binding: { projectId, ...(resourceId && { resourceId }) } })
         if (!result.ok || !result.value.ok) throw Error('library: could not bind')
       },
+      focus: () => resourceId ? reading(sessionId, projectId, resourceId) : undefined,
+      watchFocus: refresh => watchReading(sessionId, refresh),
       async context(signal: AbortSignal) {
         if (!resourceId || signal.aborted || !allowed(sessionId)) return
         const result = await remote.getResource({ projectId, resourceId })

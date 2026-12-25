@@ -17,6 +17,7 @@
  * @module @khorsheed/dsh-library
  */
 import type { Context } from '@deepseek-ai/cordis'
+import { studyContext } from './personal.ts'
 import { LibraryService } from './service.ts'
 import { LibraryRemoteService } from './remote.ts'
 import { libraryErrorMessage } from './types.ts'
@@ -91,6 +92,7 @@ export function apply(ctx: Context, config: LibraryConfig = {}): void {
           id: project.id + '/' + book.id, title: project.name,
           detail: [book.title, book.current?.title, book.roadmap && book.roadmap.done + '/' + book.roadmap.total].filter(Boolean).join(' · '),
           sessionIds: [...linked.filter(row => row.resourceId === book.id).map(row => row.sessionId), ...general],
+          inspect: studyContext(service, project.id, book.id),
           async outline() {
             const data = await service.getResource({ projectId: project.id, resourceId: book.id })
             if (!data.ok || data.resource.title !== book.title) throw Error('Book unavailable')

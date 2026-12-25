@@ -16,6 +16,8 @@ export interface Project {
   workspaceId?: string | undefined
   /** Only called for a newly allocated background session. */
   bind?(sessionId: string): Promise<void>
+  focus?(): { view: string, station?: string, quiz?: string } | undefined
+  watchFocus?(refresh: () => void): () => void
   context?(signal: AbortSignal): Promise<readonly string[] | undefined>
   actions: readonly Destination[]
 }

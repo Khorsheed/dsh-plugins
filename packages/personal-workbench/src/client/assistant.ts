@@ -52,6 +52,7 @@ export interface Assistant {
   connect(): Promise<SessionId>
   retain(id: SessionId): SessionReference
   expand(id: SessionId): void
+  watchDraft(id: SessionId, refresh: () => void): () => void
   quote(id: SessionId, link: Link | string, signal: AbortSignal): Promise<boolean>
 }
 

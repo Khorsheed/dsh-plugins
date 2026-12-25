@@ -29,7 +29,7 @@ interface SessionList {
   list(request: object): Promise<{ ok: boolean, value?: { items: readonly HostRow[] } }>
 }
 interface Input {
-  state: { getSnapshot(): { draft: string, phase: string, attachmentIds: readonly string[] } }
+  state: { subscribe(listener: () => void): () => void, getSnapshot(): { draft: string, phase: string, attachmentIds: readonly string[] } }
   setDraft(text: string): void
   insertQuote(text: string, summary: { label: string, title: string, body: string }): boolean
 }
@@ -153,6 +153,21 @@ export function apply(ctx: Context) {
       navigation.cancel()
       ctx.uiWorkspace.openSession(id)
       revealChat()
+    },
+    watchDraft(id, refresh) {
+      const scope = ctx.sessions.scope(id)
+      const service = scope?.get('conversation' as never) as { input?: { for(s: unknown): Input } } | undefined
+      const input = service?.input?.for(scope)
+      if (!input) return () => {}
+      let sending = false
+      return input.state.subscribe(() => {
+        const { phase, draft } = input.state.getSnapshot()
+        if (phase === 'sending') sending = true
+        if (phase === 'plain' && sending) {
+          sending = false
+          if (!draft) refresh()
+        }
+      })
     },
     async quote(id, link, signal) {
       const valid = () => !signal.aborted && inPicker() && uniquePersonal() === id &&

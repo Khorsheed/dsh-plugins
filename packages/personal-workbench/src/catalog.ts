@@ -5,6 +5,7 @@ export interface ProjectEntry {
   title: string
   detail?: string
   sessionIds?: readonly string[]
+  inspect?(request: ProjectRequest): Promise<unknown>
   outline?(): Promise<readonly { n: number, title: string }[]>
 }
 export interface ProjectSource {
@@ -18,6 +19,8 @@ export interface ProjectRequest {
   id?: string
   offset?: number
   chapter?: number
+  station?: string
+  quiz?: string
 }
 
 export function label(text: string) {
@@ -50,6 +53,7 @@ export class ProjectCatalog {
   async find(request: ProjectRequest, sessions: readonly ProjectLink[], signal: AbortSignal) {
     const { mode, query = '', id, chapter, offset = 0 } = request
     const modes = [...this.sources.keys()].sort()
+    if ((request.station || request.quiz) && !id) return { error: 'Identify the book first.', modes }
     if ((id && !mode) || (chapter && !id)) return { error: 'Specify mode and id for an outline.', modes }
     if (mode && !this.sources.has(mode)) return { error: 'Mode unavailable.', modes }
     const allowed = new Set(sessions.map(row => row.id))
@@ -69,11 +73,14 @@ export class ProjectCatalog {
             sessionIds: links.slice(0, 6), ...(links.length > 6 && { linkedCount: links.length }),
             ...(entry.outline && { hasOutline: true }),
           }
-          if (id && entry.outline) {
+          const inspect = !!(request.station || request.quiz)
+          const context = id && !chapter && entry.inspect ? await entry.inspect(request) : undefined
+          if (inspect && !context) continue
+          if (id && entry.outline && !inspect) {
             const outline = (await entry.outline()).filter(line => !chapter || line.n === chapter)
               .map(line => ({ n: line.n, title: label(line.title) }))
-            rows.push({ ...row, outline: page(outline, offset, 24) })
-          } else rows.push(row)
+            rows.push({ ...row, context, outline: page(outline, offset, 24) })
+          } else rows.push(context ? { ...row, context } : row)
         }
         if (source === this.sources.get(key)) return { key, rows }
       } catch {

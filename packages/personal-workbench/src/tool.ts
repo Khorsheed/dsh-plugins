@@ -197,9 +197,10 @@ const common = {
 const discovery = [
   {
     name: 'personal_projects',
-    description: 'Discover projects across installed modes, independent of the current quote. Omit query to list, e.g. mode=learning for textbooks. Then supply mode + exact id to read the outline, optionally chapter number. Returns linked session IDs.',
+    description: 'Discover projects across installed modes, independent of the current quote. Omit query to list, e.g. mode=learning for textbooks. Then supply mode + exact id to read the outline, optionally chapter number. Returns linked sessions and learning stations. Pass exact station id for lesson text or quiz id for paper prompts. Use the corresponding next offset for more.',
     properties: {
       ...common, mode: { type: 'string', maxLength: 64 }, id: { type: 'string', maxLength: 512 },
+      station: { type: 'string', maxLength: 180 }, quiz: { type: 'string', maxLength: 180 },
       chapter: { type: 'integer', minimum: 1 },
     },
   },

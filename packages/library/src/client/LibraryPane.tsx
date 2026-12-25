@@ -20,6 +20,7 @@
  * @module @khorsheed/dsh-library/client/LibraryPane
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { showReading } from './reading.ts'
 import { PanelRoot } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import { interactionHandlers, subscribeWrites } from '@khorsheed/dsh-client-ui-agent-nav/src/client/index.ts'
 import type { LibraryEvent } from '../types.ts'
@@ -49,6 +50,9 @@ export function LibraryPane(props: LibraryPaneProps): ReactNode {
   // same place. Switching tabs remounts the body but not its occurrence, so
   // the revision marker lives outside the body; closing the occurrence drops it.
   const tab = (props as { useTabInfo?: () => { tab?: { id?: string; signal?: AbortSignal; navigation?: { params?: unknown; revision?: number } } } }).useTabInfo?.().tab
+  useEffect(() => {
+    if (tab?.id?.startsWith('desk-')) return showReading(String(props.sessionId), route)
+  }, [props.sessionId, route, tab?.id])
   const navigation = tab?.navigation
   const navRevision = navigation?.revision ?? 0
   const navParams = navigation?.params as LibraryNavParams | undefined

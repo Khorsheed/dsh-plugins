@@ -18,6 +18,7 @@ export async function projectQuote(link: Link, signal: AbortSignal) {
   signal.throwIfAborted()
   const clean = (text: string) => text.replace(/\s+/gu, ' ').trim().slice(0, 160)
   return JSON.stringify({
+    modeId: provider.id, object: live.objectId, focus: live.focus?.(),
     mode: clean(provider.title()), project: clean(live.title),
     ...(live.subtitle && { detail: clean(live.subtitle) }),
     ...(context && { outline: context.slice(0, 20).map(line => clean(line).slice(0, 64)) }),

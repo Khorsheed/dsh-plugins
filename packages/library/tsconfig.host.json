@@ -7,6 +7,7 @@
   },
   "files": [
     "src/index.ts",
+    "src/personal.ts",
     "src/image-refs.ts",
     "src/desk.ts",
     "src/nav-line.ts",

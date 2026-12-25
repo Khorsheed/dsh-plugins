@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record: the git blob hash of each side as of the
+# last confirmed-consistent state. Both languages carry equal authority; after
+# editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-12-25-personal-reading.md
+.agents/notes/implemented/feature/2026-12-25-personal-reading.md: 43960835d271d40432eb99ba6f7ba98e907ad1dc
+.agents/notes/implemented/feature/2026-12-25-personal-reading.zh.md: 714a219c5f17da8c6bfbc3d82239957da3cc8e2d
