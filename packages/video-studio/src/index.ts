@@ -36,7 +36,11 @@ export function apply(ctx: Context, config: VideoStudioConfig = {}): void {
     mode: 'video',
     async list(sessions: readonly { id: string }[]) {
       const rows = await service.projectCatalog(sessions.map(row => row.id))
-      return rows.map(row => ({ id: row.id, title: row.name, sessionIds: row.sessionIds }))
+      return rows.map(row => ({ id: row.id, title: row.name, sessionIds: row.sessionIds,
+        task: { preset: 'dsh-video', sessions: row.sessionIds,
+          async bind(id: string) { await service.bind(id, row.id); return true },
+        },
+       }))
     },
   }
   ctx.inject?.(['personalProjects' as never], scope => {

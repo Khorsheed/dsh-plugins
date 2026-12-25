@@ -1,10 +1,12 @@
-/** Host-only discovery. Providers supply display data and an optional lazy outline, never actions. */
+import type { Policy, TaskRoute } from './dispatch.ts'
+import { taskPreset } from './personal.ts'
 export interface ProjectLink { id: string, preset?: string }
 export interface ProjectEntry {
   id: string
   title: string
   detail?: string
   sessionIds?: readonly string[]
+  task?: TaskRoute
   inspect?(request: ProjectRequest): Promise<unknown>
   outline?(): Promise<readonly { n: number, title: string }[]>
 }
@@ -43,6 +45,31 @@ export function page<T>(items: T[], offset: number, size = 10) {
 export class ProjectCatalog {
   private readonly sources = new Map<string, ProjectSource>()
 
+  private readonly seen = new WeakMap<object, { receipt: string, keys: Set<string> }>()
+
+  record(session: object, receipt: string, rows: readonly { mode: string, id: string }[]) {
+    const old = this.seen.get(session)
+    const keys = old?.receipt === receipt ? old.keys : new Set<string>()
+    for (const row of rows) keys.add(JSON.stringify([row.mode, row.id]))
+    this.seen.set(session, { receipt, keys })
+  }
+
+  discovered(session: object, receipt: string, job: { mode: string, id: string }) {
+    const item = this.seen.get(session)
+    return item?.receipt === receipt && item.keys.has(JSON.stringify([job.mode, job.id]))
+  }
+
+  constructor(readonly policy: Policy = {}) {}
+
+  async target(mode: string, id: string, sessions: readonly ProjectLink[], signal: AbortSignal) {
+    const source = this.sources.get(mode)
+    if (!source || !id) return
+    const entries = (await source.list(sessions, signal)).filter(row => row.id === id)
+    signal.throwIfAborted()
+    const entry = entries[0]
+    if (source === this.sources.get(mode) && entries.length === 1 && entry?.task && taskPreset(entry.task.preset)) return entry
+  }
+
   register(source: ProjectSource): () => void {
     const mode = source.mode
     if (!/^[a-z][a-z0-9-]{0,63}$/u.test(mode) || this.sources.has(mode)) return () => {}
@@ -71,6 +98,8 @@ export class ProjectCatalog {
           const row = {
             mode: key, id: entry.id, title: label(title), ...(detail && { detail: label(detail) }),
             sessionIds: links.slice(0, 6), ...(links.length > 6 && { linkedCount: links.length }),
+            ...(entry.task && this.policy.delegation !== 'manual' && { canDelegate: true,
+              ...(this.policy.specialist && { specialistAvailable: true }) }),
             ...(entry.outline && { hasOutline: true }),
           }
           const inspect = !!(request.station || request.quiz)

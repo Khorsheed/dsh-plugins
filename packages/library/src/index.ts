@@ -92,6 +92,24 @@ export function apply(ctx: Context, config: LibraryConfig = {}): void {
           id: project.id + '/' + book.id, title: project.name,
           detail: [book.title, book.current?.title, book.roadmap && book.roadmap.done + '/' + book.roadmap.total].filter(Boolean).join(' · '),
           sessionIds: [...linked.filter(row => row.resourceId === book.id).map(row => row.sessionId), ...general],
+          task: {
+            preset: 'dsh-learning',
+            sessions: linked.filter(row => row.resourceId === book.id).map(row => row.sessionId),
+            async bind(id: string) {
+              return (await service.setBinding(id, { projectId: project.id, resourceId: book.id })).ok
+            },
+            ...(book.current && { continuity: { tool: 'library_notes', field: 'node', value: book.current.id } }),
+            async prepare(station?: string) {
+              const scope = { projectId: project.id, resourceId: book.id }
+              const selected = station ?? book.current?.id
+              const node = selected && (await service.getRoadmap(scope)).roadmap?.nodes.find(n => n.id === selected)
+              if (station && !node) return
+              return [
+                'Work only in Library ' + JSON.stringify({ ...scope, ...(node && { node: node.id, title: node.title, gate: node.gate }) }),
+                'Check the binding and read the requested station, lesson and points with library_read. For a requested station quiz, use library_quiz with that node and resource. Check for an existing open paper first. Do not substitute chat questions or claim success without a saved paper. Ask if the target or gate conflicts.',
+              ].join('\n')
+            },
+          },
           inspect: studyContext(service, project.id, book.id),
           async outline() {
             const data = await service.getResource({ projectId: project.id, resourceId: book.id })

@@ -18,6 +18,8 @@
  * @module @khorsheed/dsh-canvas
  */
 import type { Context } from '@deepseek-ai/cordis'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { panelSession } from './panel-session.ts'
 import { CanvasService } from './service.ts'
 import { CanvasBoardService, type CanvasBoardConfig } from './store.ts'
 import { CanvasRemoteService } from './remote.ts'
@@ -64,6 +66,12 @@ export function apply(ctx: Context, config: CanvasBoardConfig = {}): void {
         board.listCanvases(), board.projectBindings(sessions.map(row => row.id)),
       ])
       return items.filter(row => !row.archivedAt).map(row => ({
+        task: {
+          preset: 'dsh-writing', sessions: links.filter(link => link.canvasId === row.id).map(link => link.sessionId),
+          async bind(id: string) {
+            return (await board.bindSession({ canvasId: row.id }, await panelSession(ctx, id as SessionId))).ok
+          },
+        },
         id: row.id, title: row.title, sessionIds: links.filter(link => link.canvasId === row.id).map(link => link.sessionId),
       }))
     },

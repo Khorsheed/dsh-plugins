@@ -49,7 +49,10 @@ export function apply(ctx: Context, config: GameConfig = {}): void {
         if (row.sessionId) entry.sessionIds.push(row.sessionId)
         projects.set(row.projectId, entry)
       }
-      return [...projects.values()]
+      return [...projects.values()].map(project => ({ ...project, task: {
+        preset: 'dsh-gamedev', sessions: project.sessionIds,
+        async bind(id: string) { return (await store.bind(id, project.id)).ok },
+      } }))
     },
   }
   ctx.inject?.(['personalProjects' as never], scope => {

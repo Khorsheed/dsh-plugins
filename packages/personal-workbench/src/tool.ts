@@ -1,5 +1,6 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { ProjectCatalog, ProjectRequest } from './catalog.ts'
+import { dispatch, hasWork, type Job } from './dispatch.ts'
 import { history, visible, type HistoryHost, type HistoryRequest } from './history.ts'
 import { assignmentPrefix, PERSONAL, DELEGATE, newTaskPrefix, taskPreset } from './personal.ts'
 
@@ -115,6 +116,7 @@ function setToolOrigin<T extends object>(definition: T, origin: { channel: 'plug
 
 export function apply(ctx: Context) {
   installDiscovery(ctx)
+  installTasks(ctx)
   installGuide(ctx)
   ctx.inject(['room' as never, 'tools' as never, 'sessionReferenceResolver' as never], scope => {
     const room = scope.get('room' as never) as Room | undefined
@@ -243,6 +245,12 @@ function installDiscovery(ctx: Context) {
               ? await catalog.find(args, (sessions ?? []).map(({ id, preset }) => ({ id, ...(preset && { preset }) })), signal)
               : sessions ? await history(host, sessions, args, signal) : { error: 'Conversation list unavailable.' }
             signal.throwIfAborted()
+            if (name === 'personal_projects' && 'modes' in result && 'items' in result && Array.isArray(result.items)) {
+              const events = agent.session.snapshotEvents()
+              const rpc = events.slice(events.findLastIndex(e => e.type === 'turn/start') + 1)
+                .find(e => e.type === 'user/message')?.data.source?.rpcId
+              if (rpc && ownerRequest(events)) catalog.record(agent.session, rpc, result.items)
+            }
             return { text: JSON.stringify(result) }
           } catch {
             signal.throwIfAborted()
@@ -252,5 +260,118 @@ function installDiscovery(ctx: Context) {
       }, { channel: 'plugin', owner: PACKAGE_NAME })
       scope.effect(() => tools.register(tool), 'workbench: ' + name)
     }
+  })
+}
+
+const TASK = 'personal_task'
+
+/** Only forward the direct owner's plain request. Never forward viewed-project metadata into another project. */
+export function taskRequest(events: readonly Event[], callId: string) {
+  if (!ownerRequest(events) || !callId) return
+  const turn = events.slice(events.findLastIndex(e => e.type === 'turn/start') + 1)
+  const inputs = turn.filter(e => e.type === 'user/message')
+  const calls = turn.filter(e => e.type === 'tool/call' && e.data.name === TASK)
+  if (calls[0]?.data.callId !== callId || turn.some(e => e.type === 'tool/result' && e.data.callId === callId)) return
+  const direct = inputs[0]!.data
+  if (inputs.some(e => e.data.source?.kind === 'room-help') || direct.content?.some(b => b.type !== 'text')) return
+  let text = direct.content?.map(b => b.text ?? '').join('\n').trim()
+  if (text && /^>?\s*\[Workbench\] /u.test(text)) {
+    const quoted = text.replace(/^>?\s*\[Workbench\] /u, '')
+    const end = quoted.indexOf('}')
+    if (!quoted.startsWith('{') || end < 0) return
+    let found = false
+    for (let i = end; i >= 0 && i < 8192; i = quoted.indexOf('}', i + 1)) {
+      try {
+        JSON.parse(quoted.slice(0, i + 1))
+        text = quoted.slice(i + 1).trim()
+        found = true
+        break
+      } catch { /* nested view or escaped brace */ }
+    }
+    if (!found) return
+  }
+  if (text?.includes('[Workbench]')) return
+  if (text && text.length <= 3500) return { text, receipt: direct.source!.rpcId! }
+}
+
+function installTasks(ctx: Context) {
+  ctx.inject(['room', 'tools', 'personalProjects', 'agentPresets', 'sessionReferenceResolver'] as never, scope => {
+    const room = scope.get('room' as never) as Room | undefined
+    const resolver = scope.get('sessionReferenceResolver' as never) as Resolver | undefined
+    const catalog = scope.get('personalProjects' as never) as ProjectCatalog | undefined
+    const tools = scope.get('tools' as never) as { register(tool: object): () => void } | undefined
+    const presets = scope.get('agentPresets' as never) as { presetForSession(s: object): string | null } | undefined
+    if (!room?.ensureRoom || !room.askHelp || !resolver?.listCandidates || !tools?.register ||
+      !presets?.presetForSession || !catalog?.target || catalog.policy.delegation === 'manual') return
+    const used = new WeakMap<Agent, string>()
+    const tool = setToolOrigin({
+      name: TASK,
+      description: 'Dispatch the current owner request to the project agent asynchronously. First call personal_projects for the exact id this turn. Supply station for a Library station quiz. Use specialist only for complex work if specialistAvailable. Call once, end the turn after dispatch. Never use for discussion.',
+      parameters: { type: 'object', properties: {
+        mode: { type: 'string', maxLength: 64 }, id: { type: 'string', maxLength: 512 },
+        station: { type: 'string', maxLength: 180 }, specialist: { type: 'boolean' },
+      }, required: ['mode', 'id'], additionalProperties: false },
+      output: {
+        schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'], additionalProperties: false },
+        render: (_: unknown, result: { text: string }) => [{ type: 'text', text: result.text }],
+      },
+      async execute(job: Job, { agent, signal, callId }: Execution) {
+        const request = agent && taskRequest(agent.session.snapshotEvents(), callId)
+        if (!agent || !request || presets.presetForSession(agent.session) !== PERSONAL ||
+          used.get(agent) === request.receipt || !catalog.discovered(agent.session, request.receipt, job)) {
+          return { text: 'No eligible owner task. Look up the project before dispatch. Do not retry this turn.' }
+        }
+        used.set(agent, request.receipt)
+        const controller = scope.get('sessionController' as never) as unknown as Sessions & HistoryHost['controller'] & {
+          resolveAgent(id: string): Promise<{ agent?: { model: { select(model: object): void } } }>
+        }
+        const registry = scope.get('workspaceRegistry' as never) as HistoryHost['registry']
+        try {
+          const text = await dispatch(catalog, job, request.text, {
+            list: () => visible({ controller, registry }, agent.session.id, signal),
+            async hasWork(id, hint) {
+              const query = scope.get('sessionQuery' as never) as HistoryHost['query']
+              const snapshot = await query?.readSurface(id)
+              if (snapshot?.session.id !== id) return false
+              return hasWork(snapshot.events, hint)
+            },
+            async create(agentPreset, title, model) {
+              if (model) {
+                const llm = scope.get('llm' as never) as unknown as { resolveCallConfig(config: object): Promise<unknown> }
+                await llm.resolveCallConfig(model)
+              }
+              signal.throwIfAborted()
+              const created = await controller.create({ agentPreset })
+              if (created.agentPreset !== agentPreset) throw Error('preset')
+              const sessionId = created.sessionId
+              if (model) {
+                const worker = (await controller.resolveAgent(sessionId)).agent
+                if (!worker) throw Error('model')
+                worker.model.select(model)
+              }
+              await controller.rename({ sessionId, title: (model ? '★ ' : '') + title })
+              return sessionId
+            },
+            async send(session, text) {
+              const sessionId = agent.session.id
+              const matches = await resolver.listCandidates(agent, session, 8, signal)
+              if (!matches.some(r => r.sessionId === session) || sessionId === session) throw Error('target')
+              const local = await room.ensureRoom(sessionId)
+              signal.throwIfAborted()
+              if (!local.ok || local.state?.linked?.some(e => e.machine &&
+                [e.sessionId, e.title, e.machine.name].includes(session)) ||
+                taskRequest(agent.session.snapshotEvents(), callId)?.receipt !== request.receipt ||
+                registry?.archivedSessionIds.includes(session)) throw Error('stale')
+              return room.askHelp({ sessionId, session, text }, agent)
+            },
+          }, signal)
+          return { text }
+        } catch {
+          signal.throwIfAborted()
+          return { text: 'Delivery unconfirmed. Check Tasks before retrying.' }
+        }
+      },
+    }, { channel: 'plugin', owner: PACKAGE_NAME })
+    scope.effect(() => tools.register(tool), 'workbench: project tasks')
   })
 }
