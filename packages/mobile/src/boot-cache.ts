@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
+import { BRIDGE_VERSION } from './protocol.ts'
 
 // Optional public Host faces. Only the official anonymous plugin resource
 // response is eligible. A request never supplies a file name or a bundle URL.
@@ -11,7 +12,7 @@ interface Registry {
   graph(): Graph
   fetchBundle(request: Request): Promise<Response>
 }
-interface Injection { kind: string; name?: string; value?: unknown; src?: string }
+interface Injection { kind: string; placement?: string; text?: string; name?: string; value?: unknown; src?: string }
 export interface BootScope {
   clientModules: Registry
   webServer: { register(route: {
@@ -25,7 +26,28 @@ export interface BootScope {
 const PREFIX = '/dsh-mobile-static'
 const MAX_BYTES = 48 * 1024 * 1024
 const GROUP_BYTES = 768 * 1024
-interface Plan { rev: string; batches: Batch[]; files: Map<string, Buffer> }
+interface Plan { rev: string; batches: Batch[]; files: Map<string, Buffer>; bootstrap?: { url: string; text: string } }
+
+const MODULES = '@deepseek-ai/dsh-client-modules'
+
+// Start the same owner-only request before the browser sees the application
+// preloads. A single consumer takes the request, never a persisted title list.
+const RECENT_HEAD = `(()=>{
+  if(window.__DSH_MOBILE_SHELL__?.bridgeVersion!==${BRIDGE_VERSION} || !window.fetch || window.__dshMobileTakeRecent)return
+  const controller=new AbortController()
+  const release=()=>{
+    delete window.__dshMobileTakeRecent
+    clearTimeout(timer)
+    window.removeEventListener('pagehide',expire)
+  }
+  const expire=()=>{release();controller.abort()}
+  const timer=setTimeout(expire,30000)
+  window.addEventListener('pagehide',expire)
+  performance.mark('dsh-mobile:recent:start')
+  const result=fetch('/dsh-mobile/recent',{cache:'no-store',signal:controller.signal})
+    .then(r=>r.ok?r.json():null).catch(()=>null)
+  window.__dshMobileTakeRecent=()=>{release();return {controller,result}}
+})()`
 
 async function readEntry(registry: Registry, entry: Entry): Promise<Buffer> {
   const { id, rev, url } = entry
@@ -74,7 +96,23 @@ async function buildPlan(registry: Registry, graph: Graph): Promise<Plan> {
     }
     flush()
   }
-  return { rev: graph.rev, files, batches }
+  const plan: Plan = { rev: graph.rev, files, batches }
+  const boot = batches.filter(b => b.phase === 'bootstrap')
+  const batch = boot[0]
+  if (boot.length === 1 && batch?.entries.length === 1 && batch.entries[0] === MODULES) {
+    // Read the exact parser batch, whose revision differs from the individual
+    // entry. Never put arbitrary plugin source or HTML delimiters into the head.
+    try {
+      const bytes = await readEntry(registry, { id: MODULES, url: batch.url, rev: batch.rev })
+      const text = bytes.toString('utf8')
+      if (bytes.length <= 128 * 1024 && total + bytes.length <= MAX_BYTES
+          && Buffer.from(text).equals(bytes) && !/<\/script|<!--|\0/i.test(text)
+          && text.trimStart().startsWith('window.__ModuleLoader__.load(')) {
+        plan.bootstrap = { url: batch.url, text }
+      }
+    } catch { /* Keep the original external script for unknown hosts. */ }
+  }
+  return plan
 }
 
 export function installBootCache(scope: BootScope): void {
@@ -125,7 +163,13 @@ export function installBootCache(scope: BootScope): void {
     // Work on this request's injection rows only. Never store peer config.
     const updated = table.filter(item => !old.includes(item))
     updated[updated.indexOf(row)] = { ...row, value: { ...graph, batches: plan.batches } }
-    updated.splice(head, 0, ...links)
+    const boot = plan.bootstrap
+    if (boot) {
+      const source = updated.findIndex(item => item.kind === 'script-src' && item.placement === 'head' && item.src === boot.url)
+      // Preserve the queue, the original parser position and the session-specific graph.
+      if (source >= 0) updated[source] = { kind: 'script', placement: 'head', text: boot.text }
+    }
+    updated.splice(head, 0, { kind: 'script', placement: 'head', text: RECENT_HEAD }, ...links)
     table.splice(0, table.length, ...updated)
   })
 }

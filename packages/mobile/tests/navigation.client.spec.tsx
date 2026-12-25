@@ -430,3 +430,20 @@ it('releases unused native titles and never starts a desktop preview', async () 
   await titles.take(new AbortController().signal)
   expect(request).toHaveBeenCalledTimes(2)
 })
+
+it('adopts the parser request once and falls back to a fresh read on transport failure', async () => {
+  window.__DSH_MOBILE_SHELL__ = { bridgeVersion: 1 }
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json([{ id: 'late', title: 'Retry' }])))
+  const titles = new RecentTitles()
+  const first = [{ id: 'first', title: 'Early' }]
+  try {
+    window.__dshMobileTakeRecent = () => ({ controller: new AbortController(), result: Promise.resolve(first) })
+    titles.start()
+    expect(await titles.take(new AbortController().signal)).toEqual(first)
+    expect(fetch).not.toHaveBeenCalled()
+    window.__dshMobileTakeRecent = () => ({ controller: new AbortController(), result: Promise.resolve(null) })
+    titles.start()
+    expect(await titles.take(new AbortController().signal)).toEqual([{ id: 'late', title: 'Retry' }])
+    expect(fetch).toHaveBeenCalledOnce()
+  } finally { delete window.__dshMobileTakeRecent }
+})

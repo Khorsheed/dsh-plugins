@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm'
 import { createHash } from 'node:crypto'
 import { expect, it } from 'vitest'
 import { installBootCache, type BootScope } from '../src/boot-cache.ts'
@@ -5,21 +6,28 @@ import { installBootCache, type BootScope } from '../src/boot-cache.ts'
 const ids = ['@deepseek-ai/a', '@deepseek-ai/b', '@other/one', '@other/two']
 function graph(rev: string) {
   return { rev, entries: ids.map(id => ({ id, rev, url: `plugins/??${id}/client.js&rev=${rev}` })),
-    batches: [{ phase: 'application' as const, url: 'plugins/??batch&rev=' + rev, rev, entries: ids }] }
+    batches: [{ phase: 'application' as 'application' | 'bootstrap', url: 'plugins/??batch&rev=' + rev, rev, entries: ids }] }
 }
-type Table = { kind: string; src?: string; name?: string; value?: ReturnType<typeof graph> }[]
+type Table = { kind: string; src?: string; placement?: string; text?: string; name?: string; value?: ReturnType<typeof graph> }[]
 
-function fixture() {
+const modules = '@deepseek-ai/dsh-client-modules'
+function fixture(bootstrap?: string) {
   let boot = graph('aaaaaaaaaaaa')
   let fetch: (req: Request) => Promise<Response>
   let enter: (req: object, res: object, next: () => Promise<void>) => Promise<void>
   let inject: (table: Table) => void
   const text = new Map(ids.map(id => [id, id + '();\n']))
+  const url = 'plugins/??' + modules + '/client.js&rev=bbbbbbbbbbbb'
+  if (bootstrap) {
+    boot.batches.push({ phase: 'bootstrap', entries: [modules], rev: 'bbbbbbbbbbbb', url })
+    text.set(modules, bootstrap)
+  }
+  let lastTable: Table = []
   const scope = {
     clientModules: {
       graph: () => boot,
       fetchBundle: async (req: Request) => {
-        const entry = boot.entries.find(e => req.url.endsWith(e.url))
+        const entry = bootstrap && req.url.endsWith(url) ? { id: modules, rev: 'bbbbbbbbbbbb' } : boot.entries.find(e => req.url.endsWith(e.url))
         if (!entry || !text.has(entry.id)) return new Response(null, { status: 404 })
         return new Response(text.get(entry.id) + `//# sourceMappingURL=??${entry.id}/client.js.map&rev=${entry.rev}\n`,
           { headers: { 'content-type': 'text/javascript', 'cache-control': 'public, immutable' } })
@@ -36,13 +44,15 @@ function fixture() {
   const load = async (agent = 'DSHMobileCache/1') => {
     const table: Table = [{ kind: 'script-preload', src: boot.batches[0]!.url },
       { kind: 'global', name: '__DSH_BOOT__', value: boot }]
+    if (bootstrap) table.splice(1, 0, { kind: 'script-src', placement: 'head', src: url })
+    lastTable = table
     await enter({ url: '/', method: 'GET', headers: { 'user-agent': agent } }, {}, async () => { await Promise.resolve(); inject(table) })
     const batches = table.at(-1)!.value!.batches
-    expect(table.slice(0, -1).map(x => x.src)).toEqual(batches.map(b => b.url))
-    expect(batches.flatMap(b => b.entries)).toEqual(ids)
+    expect(table.filter(x => x.kind === 'script-preload').map(x => x.src)).toEqual(batches.filter(b => b.phase === 'application').map(b => b.url))
+    expect(batches.filter(b => b.phase === 'application').flatMap(b => b.entries)).toEqual(ids)
     return batches.map(b => b.url)
   }
-  return { load, text, refresh(rev: string) { boot = graph(rev) }, read: (url: string) => fetch(new Request('https://host.example/' + url)) }
+  return { load, text, table: () => lastTable, refresh(rev: string) { boot = graph(rev) }, read: (url: string) => fetch(new Request('https://host.example/' + url)) }
 }
 
 it('reuses identical executable bytes after reinstall, groups official entries and evicts old content', async () => {
@@ -69,4 +79,44 @@ it('retains the canonical graph and preloads if any source is missing', async ()
   const f = fixture()
   f.text.delete(ids[1]!)
   expect(await f.load()).toEqual(['plugins/??batch&rev=aaaaaaaaaaaa'])
+})
+
+it('registers the original bootstrap without a second download and starts one expiring title read', async () => {
+  const source = 'window.__ModuleLoader__.load({id:"' + modules + '"});\n'
+  const f = fixture(source)
+  await f.load()
+  const table = f.table()
+  expect(table.some(row => row.kind === 'script-src')).toBe(false)
+  expect(table.at(-2)?.text).toBe(source)
+  expect(table[0]?.kind).toBe('script')
+  const registrations: string[] = []
+  const window = {
+    __ModuleLoader__: { load: ({ id }: { id: string }) => registrations.push(id) },
+    __DSH_MOBILE_SHELL__: { bridgeVersion: 1 },
+    fetch: () => {}, addEventListener() {}, removeEventListener() {},
+    __dshMobileTakeRecent: undefined as (() => { result: Promise<unknown> }) | undefined,
+  }
+  let expire!: () => void
+  let signal!: AbortSignal
+  const env = { window, AbortController, performance, setTimeout(fn: () => void) { expire = fn }, clearTimeout() {},
+    fetch: async (url: string, options: RequestInit) => {
+      signal = options.signal!
+      return Response.json([url, options.cache])
+    } }
+  for (const row of table) if (row.text) runInNewContext(row.text, env)
+  expect(registrations).toEqual([modules])
+  expect(await window.__dshMobileTakeRecent!().result).toEqual(['/dsh-mobile/recent', 'no-store'])
+  expect(window.__dshMobileTakeRecent).toBeUndefined()
+  runInNewContext(table[0]!.text!, env)
+  expire()
+  expect(signal.aborted).toBe(true)
+  expect(window.__dshMobileTakeRecent).toBeUndefined()
+  await f.load('Safari')
+  expect(f.table().some(row => row.kind === 'script-src')).toBe(true)
+})
+
+it('leaves HTML-sensitive bootstrap bytes external', async () => {
+  const f = fixture('window.__ModuleLoader__.load({note:"</ScRiPt>"});')
+  await f.load()
+  expect(f.table().at(-2)?.kind).toBe('script-src')
 })

@@ -3,7 +3,7 @@
 interface Header { id: string; origin?: string; cwd?: string; createdAt: number }
 interface RecentScope {
   sessionQuery: { listSessions(signal: AbortSignal): Promise<{ header: Header }[]> }
-  sessionProjections: { getProjectionsFromCache(header: Header, keys: string[]): {
+  sessionProjections: { getProjectionsFromCache(header: Header, keys: string[], options?: { acceptLowerFormatVersion: true }): {
     values: { title?: string; sessionListMetadata?: { blank: boolean; lastPromptAt?: number } }
   } | undefined }
   workspaceRegistry: { archivedSessionIds: readonly string[] }
@@ -28,9 +28,16 @@ export function installRecent(scope: RecentScope): void {
           const rows = []
           for (const { header } of records) {
             if (!header.cwd || hidden.has(header.id) || header.origin === 'subagent' || header.origin === 'side') continue
-            const values = scope.sessionProjections.getProjectionsFromCache(header, ['title', 'sessionListMetadata'])?.values
+            const projections = scope.sessionProjections
+            let snapshot
+            try {
+              // Match the official list. Only title is portable across older formats.
+              snapshot = projections.getProjectionsFromCache(header, ['title', 'sessionListMetadata'])
+                ?? projections.getProjectionsFromCache(header, ['title'], { acceptLowerFormatVersion: true })
+            } catch { continue }
+            const values = snapshot?.values
             const metadata = values?.sessionListMetadata
-            if (!values?.title || metadata?.blank) continue
+            if (typeof values?.title !== 'string' || !values.title || metadata?.blank) continue
             rows.push({
               id: header.id, title: values.title.slice(0, 160),
               updatedAt: Math.max(header.createdAt, metadata?.lastPromptAt ?? 0),

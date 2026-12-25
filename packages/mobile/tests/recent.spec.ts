@@ -10,7 +10,12 @@ it('limits recent titles to the owner and excludes archives, children, blanks an
   installRecent({
     sessionQuery: { listSessions },
     workspaceRegistry: { archivedSessionIds: ['29'] },
-    sessionProjections: { getProjectionsFromCache: ({ id }) => ({ values: { title: 'title' + id, sessionListMetadata: { blank: id === '27' } } }) },
+    sessionProjections: { getProjectionsFromCache: ({ id }, keys, options) => {
+      if (id === '26') return options?.acceptLowerFormatVersion && keys.join() === 'title'
+        ? { values: { title: 'legacy title' } } : undefined
+      if (id === '25') throw new Error('corrupt entry')
+      return { values: { title: 'title' + id, sessionListMetadata: { blank: id === '27' } } }
+    } },
     webServer: { register: route => { read = route.resource; return () => {} } },
     effect: () => {},
   })
@@ -20,5 +25,6 @@ it('limits recent titles to the owner and excludes archives, children, blanks an
   expect(listSessions).not.toHaveBeenCalled()
   const rows = await (await read(req, { principal: { kind: 'owner' } })).json()
   expect(rows).toHaveLength(16)
-  expect(rows[0]).toEqual({ id: '26', title: 'title26', updatedAt: 26 })
+  expect(rows[0]).toEqual({ id: '26', title: 'legacy title', updatedAt: 26 })
+  expect(rows[1].id).toBe('24')
 })

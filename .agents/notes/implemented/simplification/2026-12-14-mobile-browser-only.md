@@ -24,8 +24,14 @@ Disable the old entry with idle agents before upgrading. Audit lingering tempora
 
 Reinstalling changes file times. Only two of 63 scripts changed across two releases, yet the batch needed another download. The iOS shell advertises DSHMobileCache/1 in its user agent. The optional Host entry uses the public index injection and module services for authenticated read-only static scripts. The former connection, authentication, directory and tunnel endpoints stay retired.
 
-Only application batches change. Preserve their order, bootstrap, script isolation, fallback URLs and each peer's configuration. Strip the timestamped debug map trailer and name executable bytes by SHA-256. Group adjacent official modules around 768 KiB and cache independently deployed community modules individually. Keep only the current plan on the Host, capped at 48 MiB. WebKit manages private HTTP cache eviction on device. Unrecognized formats use the normal boot path. Debug maps remain available via the original entry URLs.
+Preserve the application batch order, script isolation, fallback URLs and each peer's configuration. Strip the timestamped debug map trailer and name executable bytes by SHA-256. Group adjacent official modules around 768 KiB and cache independently deployed community modules individually. Keep only the current plan on the Host, capped at 48 MiB. WebKit manages private HTTP cache eviction on device. Unrecognized formats use the normal boot path. Debug maps remain available via the original entry URLs.
 
 Tests cover content reuse, one changed plugin, fallback, authentication and real browser boot on the official Host.
 
 Foreground tests distinguish a measured suspension from time spent continuously visible between two scene notifications. A reconnect in progress keeps its own handshake. In full-screen panels the retry control stays inside the tab strip, preserving the editor's viewport and its native Pencil coordinates when session status changes.
+
+## Mobile startup on slow links
+
+A missing parser registration stops the entire page before the Mobile UI can retry. For an opted-in shell, replace only the recognized single client-modules script at its existing position with its exact executable bytes from the Host batch. Allow at most 128 KiB of valid UTF-8 within the plan budget. Unexpected formats and HTML-sensitive bytes retain the external script. The trade-off is a larger HTML document on warm visits.
+
+Start one owner-authorized recent titles request before the preload links. The client takes it once, retries a failed read through the regular path and aborts on disposal. An unused request expires after 30 seconds or on page exit. Keep titles out of the HTML and persistent storage. Match the official catalog's title-only fallback for older cached rows, skip unreadable rows and let the full catalog replace the preview. Tests cover parser registration, fallback, request ownership and the signed-in browser.
