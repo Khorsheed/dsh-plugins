@@ -81,6 +81,7 @@ import { RoomAttachments } from './RoomAttachments.tsx'
 import { RoomRestartBanner } from './RoomRestart.tsx'
 import type { InterruptedRound } from '../restart-continue.ts'
 import css from './RoomComposer.module.css'
+import { ConsentDock } from './RoomQuestionView.tsx'
 
 const NO_TAGS = (): (() => void) => () => {}
 const NO_VOICE_SUBSCRIBE = () => () => undefined
@@ -196,7 +197,7 @@ interface AttachmentActions {
 
 /** The room composer takeover component. */
 export function RoomComposer({
-  sessionId, roomStore, submit, stop, openTasks, taskTags, openPlanSession, restartRounds,
+  sessionId, roomStore, consent, submit, stop, openTasks, taskTags, openPlanSession, restartRounds,
   roomCwd, invite, listProviders, browseDirectory, listDirectory, workspaceList, modelSurface, renderHarnessModelPicker,
   modelDirectory, renderMemberConfiguration, renderMemberInbox, renderMemberTools, stopMember, openReference, listSessions, insertSessionReference, useSession, useSessions, useProjection, useInput, inputActions, modeNames, t,
   voice,
@@ -655,6 +656,7 @@ export function RoomComposer({
           seat), the task capsule, and the queued-messages strip (the
           official QueueDock's text rows and edit/remove/steer actions). */}
       <div className={css.dock}>
+        {consent && <ConsentDock consent={consent} t={t} />}
         {!external && <RoomTodoStrip useProjection={useProjection} t={t} />}
         {state !== undefined && <RoomTaskCapsule
           state={state}

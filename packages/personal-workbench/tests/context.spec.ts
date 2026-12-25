@@ -14,15 +14,16 @@ function fixture() {
   return { link: linkFor(provider, row, 'private chat'), context, list, row }
 }
 
-it('describes only the confirmed binding and bounds its outline', async () => {
+it('quotes the confirmed book and exact paper without loading its outline', async () => {
   const { link, list } = fixture()
   const signal = new AbortController().signal
   const text = await projectQuote(link, signal)
   expect(list).toHaveBeenCalledWith(['private'], signal)
   expect(text).not.toContain('private')
-  expect(JSON.parse(text)).toMatchObject({ mode: '学习', project: 'Math', detail: 'Algebra' })
-  expect(JSON.parse(text).outline).toHaveLength(20)
-  expect(JSON.parse(text).outline[1]).toBe('2 · Chapter')
+  expect(text).toBe('【工作台 · 学习 · Math · Algebra】')
+  link.project.focus = () => ({ view: 'quiz', quiz: 'q1' })
+  expect(await projectQuote(link, signal)).toBe('【工作台 · 学习 · Math · Algebra · 试卷 q1】')
+  expect(link.project.context).not.toHaveBeenCalled()
 })
 
 it('refuses a changed textbook and an abandoned request before reading its contents', async () => {

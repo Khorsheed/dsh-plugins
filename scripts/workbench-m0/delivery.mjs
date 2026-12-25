@@ -11,11 +11,12 @@ function next(messages, tools) {
   if (input.includes('告诉我当前试卷')) {
     const latest = messages.findLast(msg => msg.role === 'user' && JSON.stringify(msg.content).includes('告诉我当前试卷'))
     const text = latest.content.map(b => b.text).join('')
-    if (!text.includes('"view":"quiz"') || !text.includes('"quiz":"q_')) throw Error('missing exact quiz')
+    if (!text.includes('【工作台 · 学习') || !text.includes('试卷 q_') || text.includes('Solving Linear Equations')) throw Error('missing exact quiz')
     return '已识别当前试卷'
   }
   if (input.includes('Help reply from')) return '测验已交付'
   if (input.includes('Help request from')) {
+    if (input.includes('数学乙') || input.includes('【工作台')) throw Error('unrelated reference reached worker')
     if (!tools.some(tool => tool.name === 'library_quiz') || !input.includes('bridge-vector-numpy')) throw Error('missing station')
     if (outputs.length) {
       if (!outputs.at(-1).includes('⟦dsh-nav⟧')) throw Error(outputs.at(-1))
@@ -26,13 +27,16 @@ function next(messages, tools) {
     ] }]
   }
   if (!input.includes('衔接站出题')) return '本地固定回复'
+  if (!input.includes('【工作台 · 学习 · 数学乙') || input.includes('Solving Linear Equations')) throw Error('unexpected desk reference')
   if (!tools.some(tool => tool.name === 'personal_task')) throw Error('task tool unavailable')
   if (!outputs.length) return ['personal_projects', { mode: 'learning' }]
   const book = JSON.parse(outputs[0]).items.find(row => row.detail.includes('Linear Algebra'))
   if (!book?.canDelegate) throw Error('book unavailable')
   if (outputs.length === 1) return ['personal_projects', { mode: 'learning', id: book.id }]
   if (outputs.length === 2) {
-    const station = JSON.parse(outputs[1]).items[0].context.station
+    const details = JSON.parse(outputs[1]).items[0]
+    if (details.outline || details.context.station.lesson) throw Error('unrequested chapter list or lesson')
+    const station = details.context.station
     if (station.id !== 'bridge-vector-numpy') throw Error('wrong station')
     return ['personal_task', { mode: 'learning', id: book.id, station: station.id }]
   }

@@ -2327,7 +2327,10 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
    * @param caller - the calling agent.
    * @returns the tool's text result.
    */
-  async askHelp(request: { readonly sessionId: string; readonly session?: string; readonly member?: string; readonly help?: string; readonly text: string }, caller: Agent | undefined, actorChildSessionId?: string): Promise<string> {
+  async askHelp(request: { readonly sessionId: string; readonly session?: string; readonly member?: string; readonly help?: string; readonly text: string
+    /** Internal project dispatch only. The public room_help tool has no presentation or callback arguments. */
+    readonly projectTask?: { readonly label: string; readonly request: string; validate(): Promise<boolean> }
+  }, caller: Agent | undefined, actorChildSessionId?: string): Promise<string> {
     const text = request.text.trim()
     if (text === '') return 'The help text must be non-blank.'
     // The asker: a CLI member (authenticated by the bridge), else the room's own agent.
@@ -2396,27 +2399,38 @@ export class RoomService extends TypertRemoteService implements RoomMemberMessag
         return `The room "${target.title}" has no member "${named}"; its members are ${other.state.members.map(member => member.name).join(', ')}.`
       }
     }
+    // A plugin can prefix worker instructions. Show the real owner request and the actual resolved recipient.
+    const job = request.projectTask
+    if (job && (remote || target.sessionId !== request.session || !job.request || !text.endsWith('\n' + job.request))) {
+      return 'Project destination changed. Nothing was sent.'
+    }
     const consented = !!remote || referencedSessions(events).has(target.sessionId) || helps.some(entry => entry.target.sessionId === target.sessionId)
     if (!consented) {
       const answers = await this.askQuestions(room, asker, [{
         id: 'help', header: '求助',
-        question: `${asker.name} 想向会话「${target.title}」求助：${text.length > 80 ? `${text.slice(0, 80)}…` : text}`,
+        question: job
+          ? `${job.label}\n${job.request}\n执行会话「${target.title}」`
+          : `${asker.name} 想向会话「${target.title}」求助：${text.length > 80 ? `${text.slice(0, 80)}…` : text}`,
         options: [{ label: '允许' }, { label: '不允许' }],
       }], 10 * 60_000, true)
-      if (answers?.[0]?.selected[0] !== '允许') return `The human did not allow asking "${target.title}". Do not retry unless they @ that session in the room.`
+      if (answers === undefined) return 'First contact expired without an answer. Nothing was sent. Tell the owner they can request it again. Do not retry automatically.'
+      if (answers[0]?.selected[0] !== '允许') return `The human did not allow asking "${target.title}". Do not retry unless they @ that session in the room.`
+    }
+    if (job && !await job.validate()) {
+      return 'Project or worker changed while waiting. Nothing was sent. Ask the owner to confirm the project again.'
     }
     // The task the asker is working on (batch 5 S9): a later per-task sum
     // adds the helper's executions to it without guessing.
     const askerTask = this.sendContext(room, asker).task
     const help = {
       id: randomUUID().slice(0, 8), from: memberId(events, asker), fromName: asker.name,
-      target: targetRoom ? { ...target, room: true as const, ...named === undefined ? {} : { member: named } } : target, text,
+      target: targetRoom ? { ...target, room: true as const, ...named === undefined ? {} : { member: named } } : target, text: job?.request ?? text,
       ...askerTask === undefined ? {} : { task: askerTask },
     }
     appendRoomEvent(room, 'room/help', help)
     await this.ctx.sessions.flush(room)
     if (targetRoom) return this.deliverToRoom(room, help, text, 'request')
-    return this.deliverHelp(room, help, requestPrompt(help, roomTitle), 'request', text)
+    return this.deliverHelp(room, help, requestPrompt({ ...help, text }, roomTitle), 'request', text)
   }
 
   /**

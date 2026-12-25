@@ -67,7 +67,7 @@ import { RoomAutoContinueView } from './RoomRestart.tsx'
 import { RoomCompactionView } from './RoomCompactionView.tsx'
 import { RoomInboxView } from './RoomInboxView.tsx'
 import { RoomApprovalView } from './RoomApprovalView.tsx'
-import { RoomQuestionView } from './RoomQuestionView.tsx'
+import { ConsentDock, type ConsentFeed, RoomQuestionView } from './RoomQuestionView.tsx'
 import { RoomDecisionView } from './RoomDecisionView.tsx'
 import { RoomHelpReplyView, RoomHelpRequestView, RoomHelpView } from './RoomHelpView.tsx'
 import { sessionTitle, type RoomMenuMember, type SessionCandidate } from './at-menu.ts'
@@ -668,6 +668,23 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
   // the event-Definition registry on `uiConversation.events`; the deferred
   // arm never fires in a composition without the service, losing only the
   // room chat rows, never the boot.
+  // Share the session list's existing pending-card probe. Only a mounted conversation reads its own question.
+  const pending = createSnapshotStore<readonly { sessionId: string; id: string }[]>([])
+  const consentFor = (sessionId: SessionId): ConsentFeed => ({
+    subscribe: pending.subscribe,
+    current: () => pending.getSnapshot().filter(row => row.sessionId === sessionId).map(row => row.id).join(','),
+    async read() {
+      const result = await remote?.getState({ sessionId })
+      if (!result?.ok) throw Error('Room unavailable')
+      if (!result.value.ok) return []
+      return result.value.value.askLog ?? []
+    },
+    answer: answerFor(sessionId),
+  })
+  ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
+    name: 'conversation.input.dock', id: 'room-help-consent', order: 5, locale: NS,
+    inject: (sessionId: SessionId) => ({ consent: consentFor(sessionId) }),
+  }, ConsentDock))
   // The session list's 等你处理: a room's waiting question/approval cards are
   // published as the host's pending interactions (lowest precedence, so an
   // official approval in the same session still wins). The host tracks the
@@ -675,12 +692,18 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
   ctx.inject(['uiSession'], (sctx) => {
     if (remote === undefined) return
     const uiSession = (sctx as unknown as { uiSession: { registerPendingInteraction?: <T extends { readonly key: string; readonly kind: string; readonly sessionId: SessionId }>(precedence: (interaction: T) => number) => (interaction: T, delegate: () => Promise<void>) => () => void } }).uiSession
-    if (uiSession.registerPendingInteraction === undefined) return
-    const publish = uiSession.registerPendingInteraction(() => -1)
+    const publish = uiSession.registerPendingInteraction?.(() => -1)
+    let syncing = false
+    let disposed = false
     const shown = new Map<string, () => void>()
     const sync = async (): Promise<void> => {
+      if (syncing || disposed) return
+      syncing = true
       const carried = await remote.pendingCards({}).catch(() => undefined)
-      if (carried === undefined || !carried.ok) return
+      syncing = false
+      if (disposed || carried === undefined || !carried.ok) return
+      pending.set(carried.value.filter(card => card.kind === 'question'))
+      if (!publish) return
       const keys = new Set(carried.value.map(card => roomInteractionKey(card.kind, card.id)))
       for (const [key, remove] of shown) {
         if (keys.has(key)) continue
@@ -695,7 +718,9 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
     void sync()
     const timer = setInterval(() => { void sync() }, 4_000)
     sctx.effect(() => () => {
+      disposed = true
       clearInterval(timer)
+      pending.set([])
       for (const remove of shown.values()) remove()
       shown.clear()
     }, 'room: pending cards')
@@ -871,6 +896,7 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
       }),
     inject: (sessionId: SessionId): RoomComposerInjected => ({
       hooks: { busyEnter },
+      consent: consentFor(sessionId),
       voice: watchSpeechRemote(ctx),
       ...goalFace(sessionId),
       ...inviteFace(sessionId),

@@ -369,3 +369,37 @@ describe('asking another room', () => {
     expect(await bench.service.askHelp({ sessionId: bench.asking, session: '游戏开发', member: '不存在', text: 'x' }, bench.caller as never)).toMatch(/has no member "不存在"/)
   })
 })
+
+describe('first-contact project requests', () => {
+  it('shows the owner request, revalidates on allow and drops a stale destination', async () => {
+    const bench = await boot()
+    const validate = vi.fn(async () => false)
+    const sent = bench.service.askHelp({ sessionId: bench.sessionId, session: HELPER, text: 'private worker instructions\n出题',
+      projectTask: { label: '线性代数 · 衔接站', request: '出题', validate } }, bench.caller as never)
+    const question = () => roomEvents(bench.room).find(e => e.type === 'room/question')
+    await vi.waitFor(() => expect(question()).toBeDefined())
+    const event = question()!
+    if (event.type !== 'room/question') throw Error('no question')
+    expect(validate).not.toHaveBeenCalled()
+    expect(event.data.questions[0]?.question).toContain('线性代数 · 衔接站\n出题\n执行会话')
+    expect(event.data.questions[0]?.question).not.toContain('private')
+    await bench.service.answerQuestion({ sessionId: bench.sessionId, id: event.data.id, answers: [{ id: 'help', selected: ['允许'] }] })
+    expect(await sent).toMatch(/changed while waiting/)
+    expect(validate).toHaveBeenCalledOnce()
+    expect(bench.thread()).toHaveLength(0)
+    expect(bench.helper.followup).not.toHaveBeenCalled()
+  })
+
+  it('distinguishes expiry from refusal and never delivers after ten minutes', async () => {
+    const bench = await boot()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const sent = bench.service.askHelp({ sessionId: bench.sessionId, session: HELPER, text: '出题' }, bench.caller as never)
+      await vi.waitFor(() => expect(roomEvents(bench.room).some(e => e.type === 'room/question')).toBe(true))
+      await vi.advanceTimersByTimeAsync(600_000)
+      expect(await sent).toMatch(/expired without an answer/)
+      expect(bench.thread()).toHaveLength(0)
+      expect(bench.helper.followup).not.toHaveBeenCalled()
+    } finally { vi.useRealTimers() }
+  })
+})

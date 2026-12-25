@@ -2,9 +2,9 @@
 /** The member question card: options are picked, 其他 is typed, submit sends one answer per question; the answers fold in place. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { roomQuestionDefinition, type RoomQuestionData } from '../src/client/nodes.ts'
-import { RoomQuestionView } from '../src/client/RoomQuestionView.tsx'
+import { ConsentDock, RoomQuestionView } from '../src/client/RoomQuestionView.tsx'
 import { zh } from '../src/client/locales.ts'
 import type { RoomQuestionViewProps } from '../src/client/slots.ts'
 
@@ -64,4 +64,23 @@ describe('room-question', () => {
     expect(screen.getByText('已过期，未作答')).toBeDefined()
     expect(screen.queryByRole('button')).toBeNull()
   })
+})
+
+it('keeps the matching live consent outside a folded turn and clears it on expiry', async () => {
+  let current = ''
+  let refresh = () => {}
+  const ask = { id: 'pending', state: 'pending' as const, time: 0, member: 'dsh', consent: true as const,
+    questions: [{ id: 'help', question: '给线代出题' }] }
+  const read = vi.fn(async () => [{ ...ask, id: 'other' }, { ...ask, id: 'normal', consent: undefined }, ask])
+  const answer = vi.fn(async () => undefined)
+  render(<ConsentDock t={t} consent={{ subscribe(fn) { refresh = fn; return () => {} }, current: () => current, read, answer }} />)
+  expect(read).not.toHaveBeenCalled()
+  act(() => { current = 'normal,pending'; refresh() })
+  expect(await screen.findByText('给线代出题')).toBeDefined()
+  act(() => { current = ''; refresh() })
+  expect(screen.queryByRole('button', { name: '允许联系' })).toBeNull()
+  expect(answer).not.toHaveBeenCalled()
+  act(() => { current = 'normal,pending'; refresh() })
+  fireEvent.click(await screen.findByRole('button', { name: '不允许' }))
+  expect(answer).toHaveBeenCalledExactlyOnceWith('pending', [{ id: 'help', selected: ['不允许'] }])
 })

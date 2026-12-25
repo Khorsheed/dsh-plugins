@@ -60,9 +60,12 @@ describe.skipIf(harness === undefined)('session trend in the real composition', 
       resources.installation = installPackagesForScaffold(harness!, [packageDir])
       legacy = resources.installation
     }
+    // Replay a completed turn so the per-message inspector action is mounted.
+    // With no provider the scaffold ends the turn with NO_ADAPTER.
+    const replay = { replayFixture: join(harness!, 'snapshots/web/lifecycle-chrome/session.v3.jsonl'), compareReplaySession: false, paceMs: 5 }
     const scaffold = await launchWebScaffold(directPackages
-      ? { profile: { packages: [{ dir: packageDir, enabled: true }] } }
-      : { harnessHome: legacy?.home, extraOverlayPath: legacy?.overlayPath, extraInstallAnchors: legacy?.installAnchors })
+      ? { ...replay, profile: { packages: [{ dir: packageDir, enabled: true }] } }
+      : { ...replay, harnessHome: legacy?.home, extraOverlayPath: legacy?.overlayPath, extraInstallAnchors: legacy?.installAnchors })
     resources.scaffold = scaffold
     resources.browser = await chromium.launch()
     const page = await newEnglishPage(resources.browser)

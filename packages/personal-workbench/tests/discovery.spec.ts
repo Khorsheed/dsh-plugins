@@ -117,3 +117,14 @@ it('finds Chinese substrings missed by unicode61 in bounded pages, including old
   const next = await history(host, older, { query: '消元法', offset: 10 }, signal)
   expect(next).toMatchObject({ messages: [{ session: { id: '10' }, text: '消元法练习' }] })
 })
+
+it('keeps the current station lookup separate from on-demand chapter listings', async () => {
+  const outline = vi.fn(async () => [{ n: 1, title: 'Vectors' }])
+  const inspect = vi.fn(async () => ({ station: { id: 'bridge' } }))
+  const catalog = new ProjectCatalog()
+  catalog.register({ mode: 'learning', async list() { return [{ ...book, title: 'Math', inspect, outline }] } })
+  expect(await catalog.find(book, sessions, signal)).toMatchObject({ items: [{ context: { station: { id: 'bridge' } } }] })
+  expect(outline).not.toHaveBeenCalled()
+  expect(await catalog.find({ ...book, outline: true }, sessions, signal)).toMatchObject({ items: [{ outline: { total: 1 } }] })
+  expect(inspect).toHaveBeenCalledOnce()
+})

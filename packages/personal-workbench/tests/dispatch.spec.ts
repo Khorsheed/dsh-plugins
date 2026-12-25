@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { dispatch, hasWork } from '../src/dispatch.ts'
+import { dispatch, hasWork, type ProjectTask } from '../src/dispatch.ts'
 import { ProjectCatalog } from '../src/catalog.ts'
 import { taskRequest } from '../src/tool.ts'
 
@@ -15,7 +15,7 @@ function fixture(ids: string[] = ['coach']) {
   const host = {
     list: vi.fn(async () => ids.map(id => ({ id, preset: task.preset }))),
     create: vi.fn(async () => 'new'),
-    send: vi.fn(async () => 'queued'),
+    send: vi.fn(async (_id: string, _text: string, _task: ProjectTask) => 'queued'),
   }
   return { catalog, host, bind }
 }
@@ -26,6 +26,8 @@ it('only admits a direct first task call and strips the other desk project', () 
     content: [{ type: 'text', text: '> [Workbench] {"project":"neuroscience"} \n出衔接站题目' }] } },
   { type: 'tool/call', data: { name: 'personal_task', callId: 'first' } }]
   expect(taskRequest(events, 'first')?.text).toBe('出衔接站题目')
+  events[1]!.data.content![0]!.text = '> 【工作台 · 学习 · 认知神经科学 · 试卷 old】 帮我出线代题'
+  expect(taskRequest(events, 'first')?.text).toBe('帮我出线代题')
   expect(taskRequest(events, 'other')).toBeUndefined()
   source.kind = 'room-help'
   expect(taskRequest(events, 'first')).toBeUndefined()
@@ -38,7 +40,7 @@ it('reuses the coach and scopes discovery to the current request', async () => {
   expect(catalog.discovered(host, 'one', job)).toBe(true)
   await dispatch(catalog, job, '出题', host, signal)
   expect(host.create).not.toHaveBeenCalled()
-  expect(host.send).toHaveBeenCalledWith('coach', expect.stringContaining('node=bridge'))
+  expect(host.send).toHaveBeenCalledWith('coach', expect.stringContaining('node=bridge'), expect.objectContaining({ label: 'Math', request: '出题' }))
 })
 
 it('binds a new worker before queueing and refuses stale agents, ambiguous bindings and unknown stations', async () => {
@@ -75,7 +77,7 @@ it('picks the one bound coach that successfully wrote the station lesson', async
       ], hint)
     },
   }, signal)
-  expect(host.send).toHaveBeenCalledExactlyOnceWith('coach', expect.stringContaining('quiz'))
+  expect(host.send).toHaveBeenCalledExactlyOnceWith('coach', expect.stringContaining('quiz'), expect.any(Object))
 })
 
 it('only allows the operator-configured specialist on a fresh worker', async () => {
@@ -83,5 +85,17 @@ it('only allows the operator-configured specialist on a fresh worker', async () 
   catalog.policy.specialist = { provider: 'local', model: 'worker' }
   await dispatch(catalog, { ...job, specialist: true }, 'quiz', host, signal)
   expect(host.create).toHaveBeenCalledWith('dsh-learning', 'Math', catalog.policy.specialist)
-  expect(host.send).toHaveBeenCalledWith('new', expect.stringContaining('quiz'))
+  expect(host.send).toHaveBeenCalledWith('new', expect.stringContaining('quiz'), expect.any(Object))
+})
+
+it('checks the binding again when consent arrives and keeps worker-only instructions out of the preview', async () => {
+  const ids = ['coach']
+  const { host, catalog } = fixture(ids)
+  await dispatch(catalog, job, '出题', host, signal)
+  const [, worker, review] = host.send.mock.calls[0]!
+  expect(worker).toContain('library_quiz')
+  expect(review.request).toBe('出题')
+  expect(await review.validate()).toBe(true)
+  ids.splice(0, 1, 'other')
+  expect(await review.validate()).toBe(false)
 })

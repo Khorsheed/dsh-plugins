@@ -231,6 +231,7 @@ export interface RoomModeNamesInjected {
 }
 
 export interface RoomComposerInjected extends RoomGoalInjected, RoomInviteInjected, RoomModeNamesInjected {
+  readonly consent?: import('./RoomQuestionView.tsx').ConsentFeed
   /** The host's shared busy-Enter preference, absent only in direct component tests. */
   readonly hooks: {
     readonly busyEnter: {

@@ -9,8 +9,8 @@
  * answerable — the answers then reach the member as a new message (已补答);
  * only a consent gate (room_help's 允许/不允许) folds to 已过期 for good.
  */
-import { useState, type CSSProperties, type ReactNode } from 'react'
-import type { RoomQuestionAnswer } from '../types.ts'
+import { useEffect, useRef, useSyncExternalStore, useState, type CSSProperties, type ReactNode } from 'react'
+import type { RoomAsk, RoomQuestionAnswer } from '../types.ts'
 import { memberColor } from './member-color.ts'
 import type { RoomQuestionViewProps } from './slots.ts'
 import css from './RoomQuestionView.module.css'
@@ -166,4 +166,67 @@ function QuestionCard({ node, answerQuestion, inline, t }: RoomQuestionViewProps
       </div>
     </div>
   )
+}
+
+/** Session-scoped first-contact cards. The shared feed contains IDs only. */
+export interface ConsentFeed {
+  subscribe(notify: () => void): () => void
+  current(): string
+  read(): Promise<readonly RoomAsk[]>
+  answer: RoomQuestionViewProps['answerQuestion']
+}
+
+type ConsentProps = { consent: ConsentFeed, t: RoomQuestionViewProps['t'] }
+
+/** Outside the turn timeline, so the user need never expand a tool call to give consent. */
+export function ConsentDock({ consent, t }: ConsentProps) {
+  const ids = useSyncExternalStore(consent.subscribe, consent.current)
+  const [asks, set] = useState<readonly RoomAsk[]>([])
+  const feed = useRef(consent)
+  feed.current = consent
+  useEffect(() => {
+    if (!ids) { set([]); return }
+    let stopped = false
+    let retry: ReturnType<typeof setTimeout> | undefined
+    const read = async () => {
+      try {
+        const rows = await feed.current.read()
+        if (!stopped) set(rows.filter(a => a.consent && a.state === 'pending' && a.questions.length === 1 &&
+          a.questions[0]?.id === 'help' && ids.split(',').includes(a.id)))
+      } catch {
+        if (!stopped) retry = setTimeout(read, 4000)
+      }
+    }
+    void read()
+    return () => { stopped = true; clearTimeout(retry) }
+  }, [ids])
+  const ask = asks.find(row => ids.split(',').includes(row.id))
+  return ask ? <ConsentCard key={ask.id} ask={ask} consent={consent} t={t}
+    done={() => set(current => current.filter(item => item.id !== ask.id))} /> : null
+}
+
+function ConsentCard({ ask, t, consent, done }: ConsentProps & { ask: RoomAsk, done(): void }) {
+  const sending = useRef(false)
+  const [busy, wait] = useState(false)
+  const [error, warn] = useState<string>()
+  async function answer(label: '允许' | '不允许') {
+    if (sending.current || !consent.current().split(',').includes(ask.id)) return
+    sending.current = true
+    wait(true)
+    const message = await consent.answer(ask.id, [{ id: 'help', selected: [label] }]).catch(() => t('composer.error.generic'))
+    if (!message) { done(); return }
+    warn(message)
+    sending.current = false
+    wait(false)
+  }
+  return <section role="region" aria-label={t('consent.title')} className={css.consent} aria-live="polite">
+    <strong>{t('consent.title')}</strong>
+    <div className={css.request}>{ask.questions[0]?.question}</div>
+    <small>{t('consent.note')}</small>
+    {error && <span role="alert" className={css.error}>{error}</span>}
+    <div className={css.actions}>
+      <button type="button" className={css.decline} disabled={busy} onClick={() => void answer('不允许')}>{t('consent.decline')}</button>
+      <button type="button" className={css.submit} disabled={busy} onClick={() => void answer('允许')}>{t('consent.allow')}</button>
+    </div>
+  </section>
 }
