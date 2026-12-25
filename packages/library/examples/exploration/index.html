@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>图书馆 · 探索学习交互提案</title>
+<style>
+/* Standalone review shell. Only .panel represents the proposed sidebar. */
+:root{
+ color-scheme:light;--dsw-alias-label-primary:#20232c;--dsw-alias-label-secondary:#5a6273;
+ --dsw-alias-label-tertiary:#687182;--dsw-alias-bg-base:#fff;--dsw-alias-bg-layer-1:#f7f8fa;
+ --dsw-alias-border-l1:#e4e7ed;--dsw-alias-border-l2:#d5dbe5;--dsw-alias-state-business-primary:#435bd9;
+ --ink:var(--dsw-alias-label-primary);--sub:var(--dsw-alias-label-secondary);--line:var(--dsw-alias-border-l1);
+ --edge:var(--dsw-alias-border-l2);--bg:var(--dsw-alias-bg-base);--soft:var(--dsw-alias-bg-layer-1);
+ --blue:var(--dsw-alias-state-business-primary);--tint:color-mix(in srgb,var(--blue) 8%,var(--bg));
+ --page:#f1f3f7;--ok:#16745e;--pc:#5b5bd6;--shadow:0 8px 36px #2434510c,0 2px 5px #20294008
+}
+:root.dark{color-scheme:dark;--dsw-alias-label-primary:#efeff3;--dsw-alias-label-secondary:#b3bac8;--dsw-alias-label-tertiary:#a2a6b1;--dsw-alias-bg-base:#191a1f;--dsw-alias-bg-layer-1:#22242b;--dsw-alias-border-l1:#343742;--dsw-alias-border-l2:#454955;--dsw-alias-state-business-primary:#9faeff;--page:#111217;--ok:#68d5b6;--pc:#aaa5ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+button,select,input,textarea{font:inherit;color:inherit}
+button,select{cursor:pointer}
+button{background:none;border:none;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;border-radius:9px}
+button:hover,summary:hover{background:color-mix(in srgb,var(--blue) 6%,transparent)}
+button:focus-visible,summary:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+button:disabled{opacity:.45;cursor:default}
+svg{display:block;flex:none;max-width:100%}
+h1,h2,h3,p{margin:0}
+.top{display:flex;align-items:center;justify-content:space-between;padding:14px clamp(16px,4vw,70px);border-bottom:1px solid var(--line);background:var(--bg);gap:8px}
+.brand,.row,.tools,.actions,.pill,.wrap{display:flex;align-items:center;gap:10px}
+.row>*{min-width:0}
+.grow{flex:1;min-width:0}
+.brand b{font-size:16px;letter-spacing:1px}
+.brand span{color:var(--sub);font-size:13px;padding-left:14px;border-left:1px solid var(--edge)}
+.tools button{padding:0 10px;font-size:13px}
+.tools button[aria-pressed=true]{color:var(--blue);background:var(--tint)}
+main{max-width:1010px;margin:clamp(26px,5vh,60px) auto;padding:0 24px;display:grid;grid-template-columns:280px minmax(0,1fr);align-items:start;gap:clamp(32px,5vw,78px)}
+aside{position:sticky;top:24px;padding-top:8px}
+.kicker{display:flex;gap:9px;align-items:center;color:var(--blue);font-size:12px;font-weight:600;letter-spacing:1px}
+.kicker:before{content:"";height:2px;width:26px;background:currentColor}
+h1{font-size:29px;letter-spacing:-.5px;margin:7px 0;font-weight:650}
+aside p{color:var(--sub);line-height:1.8}
+nav{display:grid;gap:4px;margin:20px 0;padding:14px 0;border-block:1px solid var(--edge)}
+nav button{text-align:left;justify-content:start;padding:9px 12px;gap:14px;position:relative;line-height:1.55}
+nav button[aria-current=step]{background:var(--bg);box-shadow:var(--shadow);color:var(--blue)}
+nav button span{display:grid;flex:1}
+nav small,.meta,.sub{color:var(--sub);font-size:12px;font-weight:400}
+nav i{font:12px ui-monospace,monospace;color:var(--sub)}
+nav button[aria-current] i{color:var(--blue)}
+#tip{font-size:13px;margin-top:6px}
+#tipTitle{font-size:13px}
+.stage{width:100%;max-width:606px;margin:auto;align-self:start}
+.frameTitle,.foot{display:flex;align-items:center;justify-content:space-between;color:var(--sub);font-size:12px;gap:10px;flex-wrap:wrap}
+.frameTitle{margin:0 4px 11px}
+.foot{margin:12px 4px}
+.narrow .stage{max-width:390px}
+.panel{container:dsh-panel / inline-size;border-radius:18px;background:var(--bg);box-shadow:var(--shadow);outline:1px solid var(--edge);overflow:hidden;font-size:var(--dsh-panel-text-body,14px);overflow-wrap:anywhere}
+.panel header{padding:10px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:9px;min-height:55px}
+.panel header h2{font-size:var(--dsh-panel-text-title,16px);font-weight:600}
+.panel header button{padding:0 6px}
+.panel header h2:focus{outline:none}
+.content{padding:18px;display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+section,.stack{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+h3,.label,.meta{font-size:var(--dsh-panel-text-meta,12px);color:var(--sub)}
+h3,.label{font-weight:600;letter-spacing:.04em}
+.card,.hero,.note{padding:14px;border:1px solid var(--edge);border-radius:12px;background:var(--soft);display:grid;gap:11px;grid-template-columns:minmax(0,1fr)}
+.compact{gap:6px}
+.project{display:flex;align-items:center;gap:11px;text-align:left;width:100%;justify-content:start}
+.glyph{width:40px;height:40px;display:grid;place-items:center;border-radius:11px;background:color-mix(in srgb,var(--pc) 11%,var(--bg));color:var(--pc);flex:none}
+.ring{width:40px;aspect-ratio:1;display:grid;place-items:center;border-radius:100%;background:radial-gradient(closest-side,var(--soft) 83%,transparent 85%),conic-gradient(var(--pc) 29%,var(--edge) 0);font-size:11px;font-weight:600}
+.sep{border-top:1px solid var(--edge);padding-top:11px}
+.primary,.secondary{min-height:36px;padding:0 14px;border-radius:12px;flex:none}
+.primary,.primary:hover{color:var(--bg);background:var(--dsw-alias-button-primary-fill,var(--ink))}
+.primary:hover{opacity:.86}
+.secondary{border:1px solid var(--edge)}
+.link{color:var(--blue);font-size:13px;padding:0 3px}
+.hero{grid-template-columns:minmax(0,1fr) 145px;align-items:center;background:var(--tint);border-color:color-mix(in srgb,var(--blue) 16%,var(--bg));padding:16px}
+.hero .art{color:var(--pc);width:100%}
+.title{font-size:var(--dsh-panel-text-reading,17px);font-weight:600;line-height:1.55}
+.hero button{justify-self:start}
+.blue{color:var(--blue)}
+.green{color:var(--ok)}
+.item,.choice{width:100%;text-align:left;padding:10px;justify-content:start;gap:12px;line-height:1.6}
+.item{border-radius:0;border-bottom:1px solid var(--line)}
+.item:last-child{border-bottom:0}
+.item>svg:first-child{color:var(--blue)}
+.item b,.project b,.item span,.project .meta{display:block}
+.item b{font-weight:500}
+.choice{border:1px solid var(--edge);border-radius:12px;align-items:start}
+.choice[aria-pressed=true]{border-color:var(--blue);background:var(--tint)}
+.choice i{font-style:normal;min-width:24px;border-radius:6px;background:var(--soft);color:var(--blue);font-weight:600;text-align:center}
+.note{background:var(--tint);border:none;gap:6px}
+.note b{font-size:13px;display:flex;align-items:center;gap:6px}
+.actions,.wrap{flex-wrap:wrap}
+.actions{justify-content:flex-end;gap:8px}
+textarea,input[type=text],select{border:1px solid var(--edge);border-radius:10px;background:var(--bg);padding:10px;width:100%}
+textarea{min-height:76px;resize:vertical;display:block}
+select{padding:8px 10px}
+input[type=range]{width:100%;accent-color:var(--blue);margin:6px 0}
+summary{cursor:pointer;color:var(--blue);padding:6px 0}
+details p{margin:6px 0;white-space:pre-wrap}
+.pill{border-radius:7px;background:var(--tint);color:var(--blue);padding:3px 8px;font-size:12px}
+.choice span,.note span,.card p{white-space:pre-wrap}
+.map{display:grid;justify-items:center;padding:12px;gap:6px;border-radius:12px;background:radial-gradient(var(--edge) .8px,transparent .8px) 0 0 / 12px 12px,var(--soft)}
+.map b,.map button{padding:7px 15px;background:var(--bg);border-radius:10px;border:1px solid var(--edge)}
+.map b{background:var(--tint);border-color:var(--blue);color:var(--blue)}
+.map .edge{font-size:12px;color:var(--sub);background:var(--soft)}
+.tabs{display:flex;gap:20px;border-bottom:1px solid var(--line);font-size:13px;color:var(--sub)}
+.tabs b{padding:8px 0;border-bottom:2px solid var(--ink);color:var(--ink)}
+.plot{max-height:234px;justify-self:center}
+@container dsh-panel (max-width:560px){
+ .content{padding:14px;gap:14px}.hero{grid-template-columns:minmax(0,1fr) 92px;padding:12px;gap:6px}
+ .hero .art{align-self:center}.card{padding:12px}.panel header{padding:9px 12px}
+ .item{padding-inline:4px}.actions{gap:6px}.primary,.secondary{padding-inline:11px}
+}
+@container dsh-panel (max-width:365px){.hero{grid-template-columns:1fr}.hero .art{display:none}.tabs{gap:10px}.row.adjust{flex-wrap:wrap}.actions .grow{display:none}}
+@media(pointer:coarse){button,summary{min-height:44px}.panel{--dsh-panel-text-body:15px;--dsh-panel-text-meta:13px}}
+@media(max-width:790px){
+ main{display:block;padding:0 14px;margin:18px auto;max-width:640px}aside{position:static;padding:0;margin-bottom:14px}
+ .brand span,.kicker,nav small,nav i,aside>p:first-of-type,.tools span{display:none}
+ .top{padding:8px 14px}.tools{gap:0}h1{font-size:21px;margin:0}
+ nav{display:flex;gap:5px;overflow:auto;padding:6px 2px;border:0;margin:6px 0}
+ nav button{padding:7px 9px;white-space:nowrap;gap:0;font-size:13px}
+ nav button svg{display:none}#tipTitle{display:none}#tip{margin:2px 0 10px;line-height:1.6}
+ .frameTitle{margin-bottom:8px}
+}
+</style>
+</head>
+<body>
+<div class="top">
+ <div class="brand"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="var(--blue)" stroke-linecap="round" stroke-width="2.6"><path d="M4 4v18M10 4v18M15 5l6 16M3 17h7"/></svg><b>图书馆</b><span>交互设计提案</span></div>
+ <div class="tools">
+  <button id="width" aria-label="切换 390 像素面板" aria-pressed="false"></button>
+  <button id="theme" aria-label="切换深浅色" aria-pressed="false"></button>
+  <button id="reset" aria-label="重置演示"></button>
+ </div>
+</div>
+<main>
+ <aside>
+  <div class="kicker">学习体验设计</div>
+  <h1>从阅读到探索</h1>
+  <p>从一个问题出发，收集线索、检验猜想，再把发现带回下一次阅读。</p>
+  <nav aria-label="跳到演示场景"></nav>
+  <b id="tipTitle">体验提示</b><p id="tip"></p>
+ </aside>
+ <div class="stage">
+  <div class="frameTitle"><span class="row" id="frame"></span><span id="size"></span></div>
+  <div class="panel" id="panel"></div>
+  <div class="foot"><span id="save" role="status"></span><span>模拟数据 · 无网络请求</span></div>
+ </div>
+</main>
+<script>
+'use strict'
+const $=s=>document.querySelector(s)
+const paths={
+ back:'M15 5l-7 7 7 7',next:'M9 5l7 7-7 7',arrow:'M4 12h16m-6-6 6 6-6 6',
+ panel:'M3 4h18v16H3zM14 4v16',phone:'M6 2h12v20H6zM11 19h2',
+ moon:'M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z',reset:'M3 4v6h6M3 10a9 9 0 1 1 2 8',
+ brain:'M9 4a3 3 0 0 0-3 3v1a3 3 0 0 0-2 5 3 3 0 0 0 2 5v1a3 3 0 0 0 6 0V5a3 3 0 0 0-3-1zM15 4a3 3 0 0 1 3 3v1a3 3 0 0 1 2 5 3 3 0 0 1-2 5v1a3 3 0 0 1-6 0',
+ flask:'M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M8 14h8',
+ book:'M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14',
+ chat:'M3 4h18v13H10l-5 4v-4H3zM8 9h8M8 13h5',clock:'M12 3a9 9 0 1 0 .01 0M12 7v5l4 2',
+ map:'M9 5h6v5H9zM2 16h7v5H2zM15 16h7v5h-7zM12 10v3M5 16v-3h14v3',
+ search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',check:'M5 12l5 5L20 6',
+ home:'M3 10l9-7 9 7v10H3zM10 20v-6h4v6'
+}
+function icon(id,size=18){return '<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="'+paths[id]+'"/></svg>'}
+const art='<svg class="art" viewBox="0 0 160 138" aria-hidden="true" fill="none" stroke="currentColor"><circle cx="78" cy="69" r="61" opacity=".12" fill="currentColor" fill-opacity=".24"/><path d="M52 123Q64 103 47 84C10 29 79 2 105 35Q112 43 111 56L121 71Q123 75 114 76L114 82L110 84L113 87L110 90Q114 104 101 101L87 100L87 123" fill="var(--bg)" stroke-width="1.8"/><path d="M66 71L52 53L74 33L93 48L66 71L92 86L104 60L93 48L52 53M74 33L66 71L104 60M92 86L93 48" opacity=".42"/><path d="M99 58q5-4 10 0M101 61q3 2 6 0M66 73q-6-9-9-1t9 12M125 45q19 18 0 36M132 36q27 27 0 54" stroke-width="1.6" stroke-linecap="round"/><g fill="currentColor"><circle cx="52" cy="53" r="3"/><circle cx="74" cy="33" r="3"/><circle cx="66" cy="71" r="3"/><circle cx="93" cy="48" r="3"/><circle cx="92" cy="86" r="3"/></g><path d="M37 31v-9h10m64 0h10v9m0 69v9h-10m-64 0H37v-9" stroke-width="2"/></svg>'
+const steps=[
+ ['今日与站点','保留阅读，增加探索入口','点「继续学习」看站内入口，或直接打开蓝色案例。侧栏外的场景导航只供评审使用。'],
+ ['案例调查','选择线索，向教练求助','先选一项检查，再试试「给我提示」。随时暂停，回到今日后可以续做。'],
+ ['概念与巩固','建立联系，换个场景再试','选择一个关系，保存自己的解释。换个情境再答一次，区分独立作答和看过提示。'],
+ ['交互实验','微积分 · 从割线到切线','先预测，再拖动 Δx。斜率由公式即时计算，可以从正负两个方向逼近。'],
+ ['情境对话','英语 · 比较两种表达','同一句请求，换一位收信人。教练只问一个问题，允许直接看例句。'],
+ ['研究课题','积累证据，修订观点','从案例带回一条观察，标注它能支持什么。新观点另存一版，保留改变想法的过程。']
+]
+const storageKey='library.exploration.demo.1'
+let s={},historyStack=[]
+try{s=JSON.parse(localStorage.getItem(storageKey))||{}}catch{}
+const esc=t=>String(t??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+function save(){
+ try{localStorage.setItem(storageKey,JSON.stringify(s));$('#save').textContent='演示进度仅保存在此浏览器'}
+ catch{$('#save').textContent='浏览器存储不可用，仅本页暂存'}
+}
+function button(label,action,cls='secondary',attrs=''){
+ return `<button class="${cls}" data-do="${action}" ${attrs}>${label}</button>`
+}
+function item(g,title,meta,action){
+ return button(`${icon(g,20)}<span class="grow"><b>${title}</b><span class="meta">${meta}</span></span>${icon('next',15)}`,action,'item')
+}
+const field=(key,title,hint)=>`<label class="stack"><b>${title}</b><textarea maxlength="600" data-field="${key}" placeholder="${hint}">${esc(s[key])}</textarea></label>`
+const note=(title,text)=>`<div class="note"><b class="blue">${title}</b><span>${text}</span></div>`
+const choices=(list,key,locked=false)=>list.map((text,i)=>button(`<i>${String.fromCharCode(65+i)}</i><span>${text}</span>`,key+':'+i,'choice',`aria-pressed="${s[key]===i}" ${locked?'disabled':''}`)).join('')
+const clueText=[
+ ['请他给不同角度的陌生人照片配对','他可以正确配对。这说明在这项任务里，他仍能比较两张脸的外观。'],
+ ['让他辨认钥匙、杯子和雨伞','他能说出三种物品的名称。一般物品识别在这次测试中表现良好。'],
+ ['读出老朋友的姓名，请他说出共同经历','他能准确回忆。人物知识可以通过姓名被唤起。']
+]
+function today(){
+ const resume=s.active && !s.finished
+ return `<section><h3>项目</h3><div class="card">
+ <button class="project" data-do="station"><span class="glyph">${icon('brain',25)}</span><span class="grow"><b>神经科学</b><span class="meta">学科 · 今天</span></span><span class="ring" aria-label="教材进度百分之二十九">29%</span></button>
+ <div class="meta">理解心智的生物学基础，比较人脑与模型如何识别事物。</div>
+ <div class="row sep"><div class="grow"><b>物体识别与面孔</b><div class="meta">认知神经科学 · 第 5 站</div></div>${button('继续学习','station','primary')}</div></div></section>
+ <section><div class="row"><h3 class="grow">${resume?'继续探索':'今日探索'}</h3>${button('研究课题 '+icon('next',13),'inquiry','link')}</div>
+ ${caseCard()}
+ <div class="stack compact">${item('flask','怎样从位置曲线读出瞬时速度？','微积分 · 交互实验 · 约 5 分钟','lab')}
+ ${item('chat','向同事借一份报告，怎么开口？','英语 · 情境对话 · 约 3 分钟','talk')}</div>
+ </section><section><h3>今日复习</h3><div class="card compact">
+ ${item('map','面孔与身份','神经科学 · '+(s.reviewed?'已练习 · 查看记录':'换个场景试一次'),'map')}
+ <div class="meta">待订正 2 题 · 到期卡片 3 张 · 示例</div></div></section>`
+}
+function caseCard(){
+ const count=s.clues?.length||0
+ return `<div class="hero"><div class="stack compact"><span class="meta blue">神经科学 · 案例调查 · 约 8 分钟</span>
+ <div class="title">他认得声音，为什么认不出脸？</div>
+ <p class="sub">${s.finished?'已记录你的解释，看看还能怎样验证。':s.active?'已查看 '+count+' 条线索，回到上次的推理。':'从三项检查中选两项，找出识别遇到困难的环节。'}</p>
+ ${button((s.finished?'回看调查':s.active?'继续调查':'开始调查')+icon('arrow',16),'case','link')}</div>${art}</div>`
+}
+function station(){
+ return `<div class="tabs"><b>学习</b><span>章节考</span><span>我的记录</span></div><span class="meta">站点节选 · 仅演示学习页新增入口</span>
+ <section><h3>本次阅读 · 第 5 站</h3><div class="title">物体识别与面孔</div><p>看见五官、判断两张脸相似、想起这个人的名字，可能在哪一步分开？</p>
+ <details class="card"><summary>打开讲义节选</summary><p>观察角度会改变图像。比较外观和从面孔唤起熟人身份是两种可以分别测试的任务。读到这里，试着为两种任务各设计一次检查。</p></details></section>
+ <section><h3>用这一站的知识试一试</h3>${caseCard()}</section>
+ <section><h3>关联内容</h3>${item('map','面孔与身份','关联第 2 站的研究方法','map')}${item('book','哪些观察能区分两种解释？','项目研究课题','inquiry')}</section>`
+}
+function investigation(){
+ const list=s.clues||[]
+ if(s.finished) return `<section><h3 class="green">调查已收尾 · 虚构案例</h3><div class="title">你用什么证据改变了判断？</div>
+ ${list.map(i=>note('观察 · '+clueText[i][0],clueText[i][1])).join('')}
+ <div class="card"><b>我的解释</b><p>${esc(s.reason)||'本次只看了解释。'}</p><span class="meta">${s.assist?'使用过提示或讲解':'自行记录，未经批阅'} · 不改变章节成绩</span></div>
+ ${note('教练小结','听到声音可以认出人，提示我们可以把“提取人物知识”和“从脸进入这段知识”分开检验。仅凭这些线索无法定位某个脑区。')}
+ <div class="actions">${button('带入研究课题','attach')+button('连接概念','map','primary')}</div></section>`
+ return `<section><div class="row"><span class="pill">虚构案例</span><span class="meta">第 5 站 · 已选 ${list.length} / 2 项检查</span></div>
+ <div class="title">一开口，他就认出了老朋友</div>
+ <p>“我看得清他的五官，也知道他在笑。可直到他叫我名字，我才知道他是谁。”</p>
+ <h3>${list.length===2?'你选择的两项检查':'你想先检查什么？'}</h3>
+ ${clueText.map(([q,a],i)=>list.includes(i)?note(icon('check',16)+' '+q,a):list.length<2?button(icon('search',16)+q,'clue:'+i,'choice'):'').join('')}
+ </section><section><h3>教练追问</h3>
+ <b>${list.includes(0)?'能配对两张脸，是否就能想起这个人是谁？':'怎样区分看不清面孔和想不起这个人的经历？'}</b>
+ ${s.assist?note(s.assist===1?'提示':'一种可能的解释',s.assist===1?'试着只换一种输入。听声音和看照片时，哪些条件没有变？':'同一个人可以通过声音被认出。困难可能出在从面孔联系到身份的过程中。还需要更多对照。'):''}
+ <div class="wrap">${button('给我提示','hint','link')+button('直接讲解','explain','link')}</div>
+ ${field('reason','我的推断','我原来以为……看到这条线索后……')}
+ <div class="actions">${button('暂停并返回','today')+button('结束调查','finish','primary',list.length<2?'disabled':'')}</div>
+ <span class="meta">查看两条线索后可收尾。允许留空，不自动判分。</span></section>`
+}
+const edges=['比较两张脸的外观','从面孔认出熟人','辨认日常物品']
+function mapPage(){
+ const options=['他的所有人物记忆都丢失了','他可以通过其他线索提取人物知识','已经找到唯一负责认人的脑区']
+ return `<section><h3>我的模型 · 选择一个要区分的任务</h3>
+ <div class="map"><b>听声音认出熟人</b><span class="edge">↓ 可以和哪项任务对照？</span>
+ <select aria-label="对照任务" id="edge">${edges.map((e,i)=>`<option value="${i}" ${i===(s.edge??1)?'selected':''}>${e}</option>`).join('')}</select>
+ <span class="edge">↓ 我想比较</span><b>${['外观匹配与身份提取','不同线索如何指向同一个人','人物与一般物品识别'][s.edge??1]}</b></div>
+ ${field('relation','我为什么这样连','用自己的话解释这条联系…')}
+ <div class="actions">${button('保存联系','linkEdge','secondary',s.relation?.trim()?'':'disabled')}</div>
+ ${s.savedEdge?note('已保存 · '+edges[s.savedEdge.id],esc(s.savedEdge.text)):''}</section>
+ <section><h3>跨站巩固 · 第 2 站 × 第 5 站</h3><b>另一个人看到照片叫不出名字，读到姓名后却能说出共同经历。哪条结论更稳妥？</b>
+ ${choices(options,'answer',s.reviewed)}
+ ${s.reviewed?note(s.answer===1?'判断合理':'可以再比较输入线索','姓名仍能唤起经历。观察支持不同线索的表现有差异，单凭这点无法确定具体脑区。记录为'+(s.help?'提示后选择':'独立选择')+'，不抵消原题。'):s.help?note('提示','先找仍然保留的能力。'):''}
+ <div class="actions">${s.reviewed?button('回到今日','today')+button('查看研究课题','inquiry','primary'):button('提示','help','link')+button('核对判断','verify','primary',s.answer==null?'disabled':'')}</div></section>`
+}
+function plot(){
+ const h=(s.h??80)/100
+ const x=v=>22+v*113,y=v=>214-v*21
+ const f=v=>Number(v.toFixed(3))
+ const a=2+h,b=4+h
+ return `<svg class="plot" width="100%" viewBox="0 0 400 240" role="img" aria-label="抛物线上的两点及其割线，斜率 ${b}">
+ <defs><pattern id="grid" width="28.25" height="21" patternUnits="userSpaceOnUse" x="22" y="4"><path d="M28.25 0H0V21" fill="none" stroke="var(--edge)"/></pattern></defs>
+ <rect x="22" y="4" width="368" height="210" fill="url(#grid)"/><path d="M22 4V214H390" stroke="var(--sub)" fill="none"/>
+ <path d="M22 214Q197.15 214 372.3 12.19" stroke="var(--blue)" stroke-width="2.6" fill="none"/>
+ <path d="M${x(2-4/b)} 214L${x(3.15)} ${y(4+1.15*b)}" stroke="var(--ok)" stroke-width="2"/>
+ <path d="M${x(2)} ${y(4)}H${x(a)}V${y(a*a)}" stroke="var(--sub)" stroke-dasharray="4 4" fill="none"/>
+ <g font-size="14" fill="currentColor"><text x="30" y="24" fill="var(--blue)">f(x) = x²</text><text x="242" y="232">2</text><text x="381" y="232">x</text><text x="6" y="135">4</text>
+ <circle cx="248" cy="130" r="5" fill="var(--blue)"/><text x="255" y="150">A</text>
+ <circle cx="${x(a)}" cy="${y(a*a)}" r="5" fill="var(--ok)"/><text x="${x(a)-18}" y="${y(a*a)-9}">B</text></g></svg>
+ <div class="row"><span>Δx = ${f(h)}</span><b class="grow green" style="text-align:right">割线斜率 = ${f(b)}</b></div>`
+}
+function lab(){
+ return `<section><h3>微积分 · 导数的几何意义</h3><div class="title">当 B 沿曲线靠近 A，斜率会怎样？</div>
+ <p>固定 A = (2, 4)，让 B 的横坐标等于 2 + Δx。先猜猜，两点靠近时，割线斜率会趋近哪个数？</p>
+ ${s.prediction==null?choices(['0','2','4'],'prediction'):`<div class="meta">我的预测 · ${[0,2,4][s.prediction]}　${button('重新预测','retry','link')}</div>`}
+ <div class="card"><div id="plot">${plot()}</div>
+ <label>调整 Δx　<span class="meta">−1 至 1，跳过 0</span>
+ <input type="range" min="-100" max="100" id="slider" value="${s.h??80}" ${s.prediction==null?'disabled':''}></label>
+ <span class="meta">${s.prediction==null?'选一个预测后开始实验。':'绿色为割线，蓝色为曲线。用方向键微调。'}</span></div>
+ ${s.prediction!=null?`<details><summary>为什么会这样？</summary><p>当 Δx ≠ 0 时，斜率为 ((2 + Δx)² − 4) / Δx = 4 + Δx。两侧都趋向 4。如果位置是时间的平方，这个极限就是时刻 2 的瞬时速度。</p></details>
+ ${s.trial?note('上次记录',s.trial):''}<div class="actions">${button('回到今日','today')+button('记录这次实验','record','primary')}</div>`:''}</section>`
+}
+function talk(){
+ return `<section><h3>英语 · 请求与语气</h3><div class="title">你需要在周五前拿到一份报告</div>
+ <label>选择收信人<select id="person"><option value="0">常合作的同事</option><option value="1" ${s.person?'selected':''}>初次接触的合作方</option></select></label>
+ <b>先选一句开场白</b>${choices(['Send me the report by Friday.','Could you send me the report by Friday?'],'phrase')}
+ ${s.phrase!=null?note('教练追问',s.person?(s.phrase?'如果对方并不了解你，怎样补充请求的缘由？':'第一次联系时，直接用祈使句可能给人什么感觉？'):(s.phrase?'如果同事可能来不及，你愿意怎样给出商量的余地？':'如果你们平时很熟，这句话在紧急和日常场合听起来有什么差别？')):''}
+ ${field('rewrite','换你来写','用英语试写一句…')}
+ ${s.example?note('参考表达',s.person?'I’m preparing for Monday’s meeting. Would you be able to send me the report by Friday?':'Could you send me the report by Friday? Let me know if you need more time.'):''}
+ <div class="actions">${button('看看例句','example','link')+button('收下这次改写','keep','primary',s.rewrite?.trim()?'':'disabled')}</div>
+ ${s.english?note('已保存 · '+(s.english.person?'合作方':'同事')+' · '+(s.english.hint?'参考过例句':'自主改写'),esc(s.english.text)):''}
+ <span class="meta">保留原句和情境供下次对照。开放表达不按拼写题判分。</span></section>`
+}
+function inquiry(){
+ return `<section><h3>神经科学 · 长期研究课题</h3>
+ <div class="title">认出一张脸，和认出一个人有什么区别？</div>
+ <p>比较不同输入线索，思考怎样验证两种解释。你可以暂时没有答案。</p>
+ <h3>材料与出处</h3>
+ ${s.attached?`<div class="card"><b>虚构案例 · 第 5 站</b>${s.clues.map(i=>`<p>${clueText[i][1]}</p>`).join('')}<span class="meta">用于提出假设，不能作为真实研究数据。</span>${button('回看调查','case','link')}</div>`:s.finished?button('添加案例观察','attach'):item('search','去收集两条线索','结束调查后可带回观察','case')}
+ <h3>观点变化</h3><div class="card"><b>初始猜想</b><p>如果能分辨两张脸，应该也能认出熟人。</p></div>
+ ${(s.versions||[]).map((v,i)=>`<div class="card"><b>修订 ${i+1} · ${v.has?'参考虚构案例':'个人猜想'}</b><p>${esc(v.text)}</p></div>`).join('')}
+ ${field('viewpoint','现在我怎么想','哪些观察改变了我的想法？还需要什么证据？')}
+ <div class="actions">${button('回到今日','today')+button('保存新版本','version','primary',s.viewpoint?.trim()?'':'disabled')}</div></section>`
+}
+const pages={
+ today:[0,'今日',today],station:[0,'认知神经科学',station],
+ case:[1,'案例调查',investigation],map:[2,'概念与巩固',mapPage],
+ lab:[3,'交互实验',lab],talk:[4,'情境对话',talk],inquiry:[5,'研究课题',inquiry]
+}
+const destinations=['today','case','map','lab','talk','inquiry']
+function render(move=false){
+ if(!Object.hasOwn(pages,s.page))s.page='today'
+ const [index,title,body]=pages[s.page]
+ $('nav').innerHTML=steps.map(([name,subtitle],i)=>button(`<i>0${i+1}</i><span><b>${name}</b><small>${subtitle}</small></span>${i===index?icon('next',15):''}`,'jump:'+i,'',i===index?'aria-current="step"':'')).join('')
+ $('#tip').textContent=steps[index][2]
+ $('#frame').innerHTML=icon('panel',15)+' 图书馆侧栏预览'
+ $('#panel').innerHTML=`<header>${s.page==='today'?'':button(icon('back'),'back','','aria-label="返回"')}<h2 tabindex="-1" class="grow">${title}</h2>
+ ${s.page==='today'?'<span class="meta">学习模式</span>':button(icon('home',17)+' 今日','today','link')}</header><div class="content">${body()}</div>`
+ if(matchMedia('(max-width:790px)').matches){
+  const nav=$('nav'),current=$('nav [aria-current]')
+  nav.scrollLeft+=current.getBoundingClientRect().left-nav.getBoundingClientRect().left-12
+ }
+ if(move){
+  $('h2').focus({preventScroll:true})
+  window.scrollTo(0,matchMedia('(max-width:790px)').matches?Math.max(0,$('.stage').getBoundingClientRect().top+scrollY-10):0)
+ }
+ save()
+}
+function go(dest){
+ if(dest==='today')historyStack=[]
+ else if(s.page!==dest)historyStack.push(s.page)
+ s.page=dest
+ if(dest==='case')s.active=true
+ render(true)
+}
+document.addEventListener('click',e=>{
+ const el=e.target.closest('[data-do]')
+ if(!el)return
+ const [op,raw]=el.dataset.do.split(':'),i=Number(raw)
+ if(Object.hasOwn(pages,op))return go(op)
+ if(op==='jump'){historyStack=[];s.page='today';return go(destinations[i])}
+ if(op==='back'){s.page=historyStack.pop()||'today';return render(true)}
+ if(op==='clue')(s.clues??=[]).push(i)
+ if(op==='hint'||op==='explain')s.assist=op==='hint'?1:2
+ if(op==='finish'){s.finished=true;return render(true)}
+ if(op==='attach'){s.attached=true;return go('inquiry')}
+ if(op==='linkEdge'){
+  if(!s.relation?.trim())return $('textarea').focus()
+  s.savedEdge={id:s.edge??1,text:s.relation}
+ }
+ if(['phrase','prediction','answer'].includes(op))s[op]=i
+ if(op==='help')s.help=true
+ if(op==='verify')s.reviewed=true
+ if(op==='retry'){delete s.prediction;delete s.h}
+ if(op==='record')s.trial='预测趋向 '+[0,2,4][s.prediction]+'，Δx = '+(s.h??80)/100+' 时斜率为 '+(400+(s.h??80))/100+'。'
+ if(op==='example')s.example=true
+ if(op==='keep')s.english={person:s.person,text:s.rewrite,hint:s.example}
+ if(op==='version'){(s.versions??=[]).push({text:s.viewpoint,has:s.attached});s.viewpoint=''}
+ render()
+ const nextFocus=[...document.querySelectorAll('[data-do]')].find(b=>b.dataset.do===el.dataset.do&&!b.disabled)
+ if(nextFocus)nextFocus.focus({preventScroll:true})
+ else $('h2').focus({preventScroll:true})
+})
+document.addEventListener('input',e=>{
+ const key=e.target.dataset.field
+ if(key){
+  s[key]=e.target.value
+  const submit=({viewpoint:'version',rewrite:'keep',relation:'linkEdge'})[key]
+  if(submit)$('[data-do="'+submit+'"]').disabled=!s[key].trim()
+ }else if(e.target.id==='slider'){
+  s.h=Number(e.target.value)||((s.h??80)>0?-1:1)
+  e.target.value=s.h
+  $('#plot').innerHTML=plot()
+ }else return
+ save()
+})
+document.addEventListener('change',e=>{
+ const key=e.target.id
+ if(key==='edge'||key==='person'){
+  s[key]=Number(e.target.value)
+  render()
+  $('#'+key).focus({preventScroll:true})
+ }
+})
+$('#width').innerHTML=icon('phone',16)+'<span>390 px</span>'
+$('#theme').innerHTML=icon('moon',16)+'<span>深色</span>'
+$('#reset').innerHTML=icon('reset',16)+'<span>重置</span>'
+$('#width').onclick=()=>$('#width').setAttribute('aria-pressed',document.body.classList.toggle('narrow'))
+$('#theme').onclick=()=>$('#theme').setAttribute('aria-pressed',document.documentElement.classList.toggle('dark'))
+$('#reset').onclick=()=>{if(confirm('清空本页的演示进度和输入内容？')){s={};historyStack=[];render(true)}}
+new ResizeObserver(()=>$('#size').textContent=$('#panel').offsetWidth+' px · '+($('#panel').offsetWidth<=560?'紧凑':'常规')).observe($('#panel'))
+render()
+</script>
+</body>
+</html>
