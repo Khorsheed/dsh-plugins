@@ -2,8 +2,8 @@
  * Slot-facing types of the context-lens client half: the injected faces
  * and the composed props of its three entries — the right-Sidebar page tab
  * (`sidebar.right.pane.tab`), the per-turn icon in the assistant message's
- * action row (`conversation.chat.assistant-actions`), and the session-header
- * utility (`conversation.session.header.utilities`).
+ * action row (`conversation.chat.assistant-actions`), and the live context
+ * section in the session panel (`conversation.session.panel.section`).
  */
 import type { SessionId } from '@deepseek-ai/dsh-api-remotes/client'
 import type {
@@ -14,9 +14,9 @@ import type { RemoteResult, TypertRemoteNamespaceMap } from '@deepseek-ai/dsh-ty
 import type {} from '@khorsheed/dsh-context-lens/remote'
 // Type-only: pulls ui-chat's SlotMap merge ('conversation.chat.assistant-actions').
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
-// Type-only: pulls ui-conversation's SlotMap merge
-// ('conversation.session.header.utilities').
-import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+// Type-only: pulls the session-panel SlotMap merge
+// ('conversation.session.panel.section').
+import type {} from '@deepseek-ai/dsh-client-ui-session-panel/client'
 // Type-only: pulls ui-session's SessionStandardProps merge (sessionId).
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 // Type-only: pulls the right-Sidebar SlotMap seats ('sidebar.right.pane.tab')
@@ -91,14 +91,18 @@ export type InspectorActionProps =
   & InjectFace<InspectorActionInjected>
   & PropsLocale<'requestInspector'>
 
-/** Business face injected into the session-header utility: open the tab at the latest turn. */
-export interface InspectorUtilityInjected {
+/** Business face injected into the session panel's live context section. */
+export interface SessionContextSectionInjected {
+  /** Whether this session currently exposes the official /compact command. */
+  canCompact: () => Promise<boolean>
+  /** Run /compact; resolves a displayable failure or null on success. */
+  compactNow: () => Promise<string | null>
   /** Open the inspector tab at the session's latest turn. Never throws. */
-  openLatest: (sessionId: SessionId) => void
+  openLatest: () => void
 }
 
-/** Full props of the session-header utility entry. */
-export type InspectorUtilityProps =
-  PropsRuntime<'conversation.session.header.utilities'>
-  & InjectFace<InspectorUtilityInjected>
+/** Full props of the session-panel context section. */
+export type SessionContextSectionProps =
+  PropsRuntime<'conversation.session.panel.section'>
+  & InjectFace<SessionContextSectionInjected>
   & PropsLocale<'requestInspector'>

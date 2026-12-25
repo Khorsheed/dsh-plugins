@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Context Lens · 会话面板入口原型</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --page: #0e0e10;
+      --chrome: #141416;
+      --panel: #19191c;
+      --raised: #202024;
+      --hover: #29292f;
+      --line: #303037;
+      --line-soft: #28282e;
+      --text: #f1f1f4;
+      --text-2: #b3b3bd;
+      --text-3: #7d7d89;
+      --accent: #8b9cff;
+      --accent-bg: #252a46;
+      --accent-line: #4d598e;
+      --success: #48c78e;
+      --system: #a6a6ae;
+      --tools: #b28ce7;
+      --user: #5b9dff;
+      --reminder: #dfc25d;
+      --assistant: #53bdb2;
+      --result: #ed8a4c;
+      --shadow: 0 20px 60px #0008;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--page); color: var(--text); font-size: 13px; }
+    button { font: inherit; color: inherit; cursor: pointer; }
+    button, summary { -webkit-tap-highlight-color: transparent; }
+    button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button:disabled { cursor: default; opacity: .5; }
+    code, pre, .mono { font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; }
+    .prototype-bar { min-height: 60px; display: flex; align-items: center; gap: 24px; padding: 10px 22px; border-bottom: 1px solid var(--line-soft); background: #121214; }
+    .prototype-brand { display: flex; align-items: center; gap: 11px; min-width: 280px; }
+    .brand-mark { display: grid; place-items: center; width: 31px; height: 31px; border: 1px solid var(--accent-line); border-radius: 8px; background: var(--accent-bg); color: var(--accent); font-size: 11px; font-weight: 750; }
+    .prototype-brand strong { display: block; font-size: 13px; }
+    .prototype-brand small { display: block; margin-top: 2px; color: var(--text-3); font-size: 11px; }
+    .screen-switch { display: flex; gap: 4px; padding: 3px; border-radius: 8px; background: #1d1d21; }
+    .screen-switch button, .main-tab { padding: 7px 12px; border: 0; border-radius: 6px; background: transparent; color: var(--text-3); }
+    .screen-switch button[aria-selected="true"], .main-tab[aria-selected="true"] { background: #303037; color: var(--text); box-shadow: 0 1px 2px #0004; }
+    .change-list-button { margin-left: auto; display: flex; align-items: center; gap: 8px; padding: 8px 11px; border: 1px solid var(--line); border-radius: 7px; background: var(--raised); }
+    .change-count { min-width: 19px; padding: 1px 5px; border-radius: 9px; background: var(--accent-bg); color: var(--accent); font-size: 11px; }
+    .prototype-note { min-height: 40px; display: flex; align-items: center; gap: 9px; padding: 8px 24px; border-bottom: 1px solid var(--line-soft); background: #151518; color: var(--text-2); font-size: 12px; }
+    .prototype-note strong { color: var(--accent); font-weight: 600; }
+    .prototype-note .note-divider { color: var(--text-3); }
+    #prototype { padding: 20px; }
+    .screen { max-width: 1580px; margin: 0 auto; }
+    .app-frame { height: calc(100vh - 154px); min-height: 680px; overflow: hidden; border: 1px solid var(--line); border-radius: 11px; background: var(--chrome); box-shadow: var(--shadow); }
+    .app-top { height: 45px; display: flex; align-items: center; gap: 12px; padding: 0 15px; border-bottom: 1px solid var(--line-soft); color: var(--text-2); }
+    .app-top .session-title { color: var(--text); font-weight: 550; }
+    .app-top .top-spacer { flex: 1; }
+    .window-icon { color: var(--text-3); font-size: 16px; }
+    .session-layout, .lens-layout { display: grid; height: calc(100% - 45px); }
+    .session-layout { grid-template-columns: minmax(0, 1fr) 356px; }
+    .lens-layout { grid-template-columns: 300px minmax(0, 1fr); }
+    .conversation { min-width: 0; overflow: auto; padding: 24px; border-right: 1px solid var(--line-soft); background: #121214; }
+    .conversation-inner { max-width: 710px; margin: 0 auto; }
+    .chat-kicker { margin-bottom: 20px; color: var(--text-3); font-size: 11px; letter-spacing: .05em; }
+    .chat-message { margin-bottom: 20px; padding: 15px 17px; border: 1px solid var(--line-soft); border-radius: 9px; background: var(--panel); line-height: 1.75; }
+    .chat-message.user { margin-left: 54px; background: #202126; }
+    .chat-message.assistant { margin-right: 34px; }
+    .chat-role { margin-bottom: 6px; color: var(--text-3); font-size: 11px; }
+    .chat-tools { display: flex; gap: 12px; margin-top: 12px; color: var(--text-3); font-size: 11px; }
+    .session-panel { min-width: 0; overflow: auto; background: #171719; }
+    .aside-title { height: 45px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; border-bottom: 1px solid var(--line-soft); }
+    .aside-title strong { font-size: 13px; }
+    .aside-title span { color: var(--text-3); }
+    .panel-section { padding: 16px; border-bottom: 1px solid var(--line-soft); }
+    .section-heading { display: flex; align-items: center; gap: 7px; margin-bottom: 15px; }
+    .section-heading h2 { margin: 0; font-size: 13px; font-weight: 600; }
+    .section-heading .chevron { margin-left: auto; color: var(--text-3); }
+    .new-section { position: relative; background: linear-gradient(90deg, #20213470, transparent); box-shadow: inset 2px 0 var(--accent); }
+    .change-pin { display: inline-flex; align-items: center; justify-content: center; min-width: 25px; height: 18px; padding: 0 5px; border: 1px solid var(--accent-line); border-radius: 4px; background: var(--accent-bg); color: var(--accent); font-size: 10px; font-weight: 650; }
+    button.change-pin:hover { background: #303761; }
+    .environment-row { display: flex; gap: 9px; align-items: center; color: var(--text-2); }
+    .usage-line { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+    .usage-line strong { font-size: 20px; font-weight: 600; letter-spacing: -.02em; }
+    .usage-line > span { color: var(--text-3); font-size: 12px; }
+    .usage-track { display: flex; width: 100%; height: 8px; overflow: hidden; border-radius: 3px; background: #343439; }
+    .usage-fill { display: flex; height: 100%; min-width: 3px; transition: width .25s ease; }
+    .usage-fill > span, .composition-segment { display: block; height: 100%; }
+    .cat-system { background: var(--system); }
+    .cat-tools { background: var(--tools); }
+    .cat-user { background: var(--user); }
+    .cat-reminder { background: var(--reminder); }
+    .cat-assistant, .cat-messages { background: var(--assistant); }
+    .cat-result { background: var(--result); }
+    .compact-legend { margin: 13px 0 15px; }
+    .compact-legend-row { display: grid; grid-template-columns: 1fr auto; align-items: center; min-height: 28px; color: var(--text-2); }
+    .legend-name { display: flex; align-items: center; gap: 9px; }
+    .legend-dot { width: 9px; height: 9px; flex: 0 0 auto; border-radius: 2px; }
+    .compact-legend-row output { color: var(--text-2); font-variant-numeric: tabular-nums; }
+    .session-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+    .button { min-height: 34px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 6px; background: #242428; color: var(--text); }
+    .button:hover { background: #2c2c32; }
+    .button.primary { border-color: var(--accent-line); background: var(--accent-bg); color: #c6ceff; }
+    .action-note { display: flex; align-items: center; justify-content: flex-end; gap: 5px; margin-top: 8px; color: var(--text-3); font-size: 10px; }
+    .compact-result { margin-top: 10px; color: var(--success); font-size: 11px; }
+    .muted-section { color: var(--text-3); }
+    .muted-row { padding: 9px 0; border-bottom: 1px solid var(--line-soft); }
+    .screen-caption { display: flex; align-items: center; gap: 9px; padding: 13px 4px 0; color: var(--text-3); font-size: 11px; }
+    .screen-caption strong { color: var(--text-2); font-weight: 550; }
+    .screen-caption .caption-spacer { flex: 1; }
+    .lens-panel { min-width: 0; display: flex; flex-direction: column; background: #18181a; }
+    .lens-tab-strip { height: 42px; flex: 0 0 auto; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-bottom: 1px solid var(--line-soft); }
+    .lens-tab-chip { display: flex; align-items: center; gap: 13px; align-self: stretch; padding: 0 12px; border: 1px solid var(--line); border-bottom: 0; border-radius: 7px 7px 0 0; background: #242428; }
+    .lens-tab-chip span { color: var(--text-3); }
+    .lens-main-head { flex: 0 0 auto; display: flex; align-items: center; gap: 13px; min-height: 52px; padding: 9px 17px; border-bottom: 1px solid var(--line-soft); }
+    .lens-main-head h1 { margin: 0; font-size: 16px; font-weight: 600; }
+    .turn-stepper { display: flex; align-items: center; gap: 7px; color: var(--text-3); }
+    .turn-stepper strong { padding: 5px 9px; border: 1px solid var(--line); border-radius: 5px; color: var(--text-2); font-weight: 500; }
+    .main-tabs { display: flex; gap: 3px; margin-left: auto; padding: 3px; border-radius: 7px; background: #242427; }
+    .main-tab { padding: 5px 13px; }
+    .existing-target { display: flex; align-items: center; gap: 6px; padding: 8px 17px; border-bottom: 1px solid var(--line-soft); background: #1b1b1e; color: var(--text-3); font-size: 10px; }
+    .existing-target strong { color: var(--text-2); font-weight: 550; }
+    .lens-scroll { flex: 1; min-height: 0; overflow: auto; }
+    .session-map { padding: 14px 18px 10px; border-bottom: 1px solid var(--line-soft); }
+    .trend-bars { display: flex; align-items: flex-end; gap: 4px; height: 48px; margin-bottom: 7px; }
+    .trend-bar { flex: 1; min-width: 3px; max-width: 7px; border-radius: 1px 1px 0 0; background: var(--success); }
+    .trend-bar.cache-miss { background: #e36d65; }
+    .trend-bar.current { outline: 1px solid var(--accent); outline-offset: 2px; background: transparent; }
+    .trend-labels { display: flex; justify-content: space-between; color: var(--text-3); font-size: 10px; }
+    .session-stats { margin-top: 9px; color: var(--text-3); font-size: 11px; }
+    .turn-query { padding: 10px 18px; color: var(--accent); font-size: 11px; }
+    .agent-tabs { display: flex; gap: 12px; padding: 0 18px; border-bottom: 1px solid var(--line-soft); }
+    .agent-tab { padding: 8px 1px; border-bottom: 2px solid var(--accent); color: var(--text); font-weight: 550; }
+    .agent-tab span { color: var(--text-3); font-weight: 400; }
+    .request-workspace { display: grid; grid-template-columns: 184px minmax(0, 1fr); min-height: 480px; }
+    .request-rail { padding: 13px 9px; border-right: 1px solid var(--line-soft); background: #1a1a1d; }
+    .request-card { width: 100%; margin-bottom: 7px; padding: 10px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--text-2); text-align: left; }
+    .request-card:hover { background: var(--hover); }
+    .request-card[aria-pressed="true"] { border-color: var(--accent-line); background: var(--accent-bg); color: var(--text); }
+    .request-card strong { display: block; margin-bottom: 5px; font-size: 12px; }
+    .request-card small { display: block; margin-top: 4px; color: var(--text-3); font-size: 10px; }
+    .request-detail { min-width: 0; padding: 16px 17px 28px; }
+    .request-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+    .request-head strong { font-size: 17px; }
+    .request-head code { color: var(--text-2); }
+    .request-head span { margin-left: auto; color: var(--text-3); font-size: 11px; }
+    .model-facts { display: flex; gap: 26px; margin-bottom: 12px; padding: 11px 13px; border-radius: 6px; background: var(--raised); }
+    .model-facts div { color: var(--text-3); font-size: 11px; }
+    .model-facts strong { display: block; margin-top: 3px; color: var(--text-2); font-size: 12px; font-weight: 500; }
+    .request-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: hidden; border: 1px solid var(--line); border-radius: 7px; }
+    .request-stat { min-width: 0; padding: 12px; border-right: 1px solid var(--line); background: var(--raised); }
+    .request-stat:last-child { border-right: 0; }
+    .request-stat label { display: block; margin-bottom: 6px; color: var(--text-3); font-size: 11px; }
+    .request-stat strong { font-size: 17px; font-weight: 600; }
+    .request-stat small { color: var(--text-3); }
+    .cache-section { margin-top: 16px; padding: 12px; border: 1px solid var(--line); border-radius: 7px; }
+    .cache-section h3, .composition-heading h2 { margin: 0; font-size: 13px; font-weight: 600; }
+    .cache-bar { height: 11px; margin: 11px 0 8px; border-radius: 3px; background: linear-gradient(90deg, var(--success) 0 96.8%, #e36d65 96.8%); }
+    .cache-legend { display: flex; gap: 16px; color: var(--text-3); font-size: 10px; }
+    .cache-change { display: flex; align-items: center; gap: 7px; margin-top: 10px; padding: 8px 10px; border-radius: 5px; background: #302321; color: #e3a174; font-size: 11px; }
+    .exchange-summary { display: flex; justify-content: space-between; gap: 12px; margin-top: 16px; padding: 11px 2px; border-top: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); color: var(--text-3); font-size: 11px; }
+    .exchange-summary strong { color: var(--text-2); font-weight: 550; }
+    .composition { position: relative; margin-top: 17px; }
+    .composition-heading { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; }
+    .composition-heading > span { color: var(--text-3); font-size: 10px; }
+    .composition-track { height: 12px; margin-bottom: 9px; }
+    .category-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; margin-bottom: 15px; }
+    .category-row { display: grid; grid-template-columns: minmax(0, 1fr) 70px 48px; align-items: center; gap: 7px; min-height: 30px; padding: 3px 6px; border: 0; border-radius: 5px; background: transparent; color: var(--text-2); text-align: left; }
+    .category-row:hover { background: #242428; }
+    .category-row[aria-pressed="true"] { background: var(--accent-bg); color: var(--text); }
+    .category-row .metric, .category-row .share { text-align: right; font-variant-numeric: tabular-nums; font-size: 11px; }
+    .category-row .share { color: var(--text-3); }
+    .category-count { margin-left: 4px; color: var(--text-3); font-size: 10px; }
+    .filter-status { display: flex; align-items: center; gap: 7px; margin-bottom: 8px; padding: 7px 9px; background: var(--accent-bg); color: var(--accent); font-size: 11px; }
+    .filter-status button { margin-left: auto; border: 0; background: transparent; color: inherit; }
+    .layer { margin-top: 8px; border: 1px solid var(--line-soft); border-radius: 6px; overflow: hidden; }
+    .layer-heading { padding: 8px 10px; background: #222226; color: var(--text-2); font-size: 11px; font-weight: 550; }
+    .layer-heading span { margin-left: 6px; color: var(--text-3); font-weight: 400; }
+    .message-row { border-top: 1px solid var(--line-soft); }
+    .message-row summary { display: grid; grid-template-columns: 28px 82px minmax(0, 1fr) 66px 12px; align-items: center; gap: 7px; min-height: 35px; padding: 5px 7px; list-style: none; cursor: pointer; }
+    .message-row summary::-webkit-details-marker { display: none; }
+    .message-row summary:hover { background: #202023; }
+    .message-index { color: var(--text-3); font-family: "SFMono-Regular", Consolas, monospace; font-size: 10px; text-align: center; }
+    .message-type { display: flex; align-items: center; gap: 6px; color: var(--text-2); white-space: nowrap; font-size: 11px; }
+    .message-preview { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); font-size: 11px; }
+    .message-preview code { color: #c9c9d2; }
+    .message-metric { text-align: right; color: var(--text-2); font-variant-numeric: tabular-nums; font-size: 10px; }
+    .row-chevron { color: var(--text-3); transition: transform .15s ease; }
+    .message-row[open] .row-chevron { transform: rotate(90deg); }
+    .message-full { padding: 10px 12px 12px 117px; background: #141416; }
+    .message-full .source-line { margin-bottom: 7px; color: var(--text-3); font-size: 10px; }
+    .message-full pre { max-height: 180px; overflow: auto; margin: 0; color: #c9c9d2; font-size: 11px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .tool-catalog { display: flex; flex-wrap: wrap; gap: 6px; }
+    .tool-catalog code { padding: 4px 7px; border: 1px solid var(--line); border-radius: 4px; background: var(--raised); color: var(--tools); font-size: 10px; }
+    .timing-content { flex: 1; overflow: auto; padding: 24px; }
+    .existing-badge { display: inline-block; padding: 3px 7px; border: 1px solid var(--line); border-radius: 4px; color: var(--text-3); font-size: 10px; }
+    .timing-content h2 { margin: 15px 0 5px; font-size: 18px; }
+    .timing-content > p { margin: 0 0 24px; color: var(--text-3); }
+    .timing-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 22px; }
+    .timing-summary div { padding: 14px; border: 1px solid var(--line); border-radius: 7px; background: var(--raised); }
+    .timing-summary label { display: block; margin-bottom: 7px; color: var(--text-3); }
+    .timing-summary strong { font-size: 20px; }
+    .timeline { display: flex; height: 38px; overflow: hidden; border-radius: 6px; background: #28282d; }
+    .timeline span { display: grid; place-items: center; min-width: 40px; color: #111; font-size: 10px; }
+    .timing-legend { display: flex; gap: 18px; margin-top: 13px; color: var(--text-2); font-size: 11px; }
+    .drawer-backdrop { position: fixed; inset: 0; z-index: 20; background: #0009; }
+    .change-drawer { position: absolute; top: 0; right: 0; width: min(560px, 100%); height: 100%; overflow: auto; padding: 23px; border-left: 1px solid var(--line); background: #18181b; box-shadow: -20px 0 60px #0008; }
+    .drawer-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 20px; }
+    .drawer-head h2 { margin: 0 0 5px; font-size: 19px; }
+    .drawer-head p { margin: 0; color: var(--text-3); line-height: 1.55; }
+    .drawer-close { margin-left: auto; width: 30px; height: 30px; border: 1px solid var(--line); border-radius: 6px; background: #242428; }
+    .change-item { padding: 16px 0; border-top: 1px solid var(--line-soft); }
+    .change-item.focused { background: linear-gradient(90deg, #252a4660, transparent); }
+    .change-item-head { display: flex; align-items: center; gap: 9px; margin-bottom: 8px; }
+    .change-number { display: grid; place-items: center; width: 23px; height: 23px; flex: 0 0 auto; border-radius: 6px; background: var(--accent-bg); color: var(--accent); font-size: 11px; }
+    .change-item h3 { margin: 0; font-size: 14px; }
+    .change-item ul { margin: 8px 0 0; padding-left: 19px; color: var(--text-2); line-height: 1.7; }
+    .file-path { display: inline-block; margin: 2px 4px 2px 0; padding: 3px 6px; border: 1px solid var(--line); border-radius: 4px; background: #111113; color: #c4c4d0; font-size: 10px; overflow-wrap: anywhere; }
+    .retained { margin-top: 18px; padding: 14px; border: 1px solid var(--line); border-radius: 7px; background: var(--raised); }
+    .retained h3 { margin: 0 0 8px; font-size: 13px; }
+    .retained ul { margin: 0; padding-left: 18px; color: var(--text-2); line-height: 1.7; }
+    @media (max-width: 1080px) {
+      .prototype-brand { min-width: auto; }
+      .prototype-brand small { display: none; }
+      .lens-layout { grid-template-columns: 210px minmax(0, 1fr); }
+      .session-layout { grid-template-columns: minmax(0, 1fr) 330px; }
+      .conversation { padding: 17px; }
+      .category-list { grid-template-columns: 1fr; }
+      .request-grid { grid-template-columns: repeat(2, 1fr); }
+      .request-stat:nth-child(2) { border-right: 0; }
+      .request-stat:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
+      .request-workspace { grid-template-columns: 150px minmax(0, 1fr); }
+    }
+    @media (max-width: 760px) {
+      .prototype-bar { flex-wrap: wrap; gap: 9px; padding: 10px 12px; }
+      .prototype-brand { width: 100%; }
+      .screen-switch { flex: 1; }
+      .screen-switch button { flex: 1; padding: 7px 8px; font-size: 11px; }
+      .change-list-button { margin-left: 0; padding: 7px 9px; }
+      .prototype-note { align-items: flex-start; padding: 9px 13px; line-height: 1.55; }
+      .prototype-note .note-divider, .prototype-note .note-extra { display: none; }
+      #prototype { padding: 8px; }
+      .app-frame { height: calc(100vh - 175px); min-height: 640px; border-radius: 8px; }
+      .session-layout, .lens-layout { display: block; height: calc(100% - 45px); }
+      .conversation { display: none; }
+      .session-panel, .lens-panel { height: 100%; }
+      .lens-main-head { flex-wrap: wrap; gap: 8px; padding: 8px 11px; }
+      .lens-main-head h1 { font-size: 14px; }
+      .main-tab { padding: 5px 10px; }
+      .request-workspace { display: block; }
+      .request-rail { display: flex; gap: 6px; overflow-x: auto; padding: 8px; border-right: 0; border-bottom: 1px solid var(--line-soft); }
+      .request-card { flex: 0 0 130px; margin: 0; }
+      .request-detail { padding: 12px 10px 22px; }
+      .request-head { flex-wrap: wrap; }
+      .request-head span { margin-left: 0; }
+      .model-facts { gap: 18px; flex-wrap: wrap; }
+      .composition-heading { flex-wrap: wrap; }
+      .category-row { grid-template-columns: minmax(0, 1fr) 66px 44px; gap: 5px; }
+      .message-row summary { grid-template-columns: 23px 74px minmax(0, 1fr) 57px 10px; gap: 5px; }
+      .message-full { padding: 10px 12px; }
+      .screen-caption { display: none; }
+      .timing-summary { grid-template-columns: 1fr; }
+      .change-drawer { padding: 18px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="prototype-bar">
+    <div class="prototype-brand"><span class="brand-mark">CL</span><div><strong>Context Lens · 会话面板入口原型</strong><small>新增会话面板卡片，现有 Lens 作为请求详情页</small></div></div>
+    <nav class="screen-switch" aria-label="原型页面"><button type="button" data-screen="session" aria-selected="true">1&nbsp; 会话面板</button><button type="button" data-screen="lens" aria-selected="false">2&nbsp; 现有 Context Lens</button></nav>
+    <button type="button" class="change-list-button" id="openChanges">改动清单 <span class="change-count">4</span></button>
+  </header>
+  <div class="prototype-note"><strong>简化方案</strong><span>会话面板展示当前占用；“查看详情”打开现有 Lens 最新请求；右上角会话级 Lens 按钮退役。</span><span class="note-divider">·</span><span class="note-extra">点击蓝色编号查看对应改动</span></div>
+
+  <main id="prototype">
+    <section class="screen" id="sessionScreen">
+      <div class="app-frame">
+        <div class="app-top"><span class="session-title">Writing · ~/code</span><span>⌄</span><span class="top-spacer"></span><span class="window-icon">☷</span><span class="window-icon">⋯</span></div>
+        <div class="session-layout">
+          <section class="conversation" aria-label="示例会话"><div class="conversation-inner"><div class="chat-kicker">会话内容 · 示例</div><div class="chat-message user"><div class="chat-role">你</div>为什么这个一直有上传下载的动作？先检查当前进程和项目里的网络连接。</div><div class="chat-message assistant"><div class="chat-role">Kimi</div>我先查这个 <code>vitest</code> 进程是谁启动的，以及项目里哪里会连接更新服务。然后把进程树和相关配置放在一起看。<div class="chat-tools"><span>Bash · 已完成</span><span>Grep · 已完成</span><span>Read · 已完成</span></div></div><div class="chat-message assistant"><div class="chat-role">Kimi</div>已经确认上传来自崩溃报告，下载来自自动更新检查。接下来我会把两项设置分别标出来。</div></div></section>
+          <aside class="session-panel">
+            <div class="aside-title"><strong>会话</strong><span>⋯</span></div>
+            <section class="panel-section"><div class="section-heading"><h2>环境</h2><span class="chevron">⌄</span></div><div class="environment-row"><span>▱</span><span>Writing · ~/code</span></div></section>
+            <section class="panel-section new-section">
+              <div class="section-heading"><h2>上下文</h2><button type="button" class="change-pin" data-change="1" title="查看改动 1">1</button><span class="chevron">⌄</span></div>
+              <div class="usage-line"><strong><span id="sessionPercent">12</span>% 已用</strong><span>~<span id="sessionTokens">118k</span> / 1M</span></div>
+              <div class="usage-track" aria-label="上下文占用 12%"><div class="usage-fill" id="sessionUsageFill" style="width:12%"><span class="cat-system" style="width:6.5%"></span><span class="cat-tools" style="width:14.2%"></span><span class="cat-messages" style="width:79.3%"></span></div></div>
+              <div class="compact-legend"><div class="compact-legend-row"><span class="legend-name"><i class="legend-dot cat-system"></i>系统提示词</span><output>~7.7k</output></div><div class="compact-legend-row"><span class="legend-name"><i class="legend-dot cat-tools"></i>工具定义</span><output>~16.8k</output></div><div class="compact-legend-row"><span class="legend-name"><i class="legend-dot cat-messages"></i>会话消息</span><output id="sessionMessageTokens">~93.4k</output></div></div>
+              <div class="session-actions"><button type="button" class="button" id="compactButton">压缩上下文</button><button type="button" class="button primary" id="viewDetails">查看详情</button></div>
+              <div class="action-note"><span>打开现有 Lens 最新请求</span><button type="button" class="change-pin" data-change="2" title="查看改动 2">2</button></div>
+              <div class="compact-result" id="compactResult" hidden>压缩完成 · 已释放约 18.2k tok</div>
+            </section>
+            <section class="panel-section muted-section"><div class="section-heading"><h2>已打开标签页</h2><span class="chevron">⌄</span></div><div class="muted-row">上下文 <span class="mono">· 当前会话</span></div><div class="muted-row">package.json <span class="mono">· 文件</span></div></section>
+            <section class="panel-section muted-section"><div class="section-heading"><h2>活动</h2><span class="chevron">⌄</span></div><div class="muted-row">后台任务与成员运行显示在这里</div></section>
+          </aside>
+        </div>
+      </div>
+      <div class="screen-caption"><strong>本屏改动</strong><span>新增实时上下文卡片；查看详情复用现有 openLatest。</span><button type="button" class="change-pin" data-change="3" title="查看改动 3">3</button><span>右上角原 Lens 文档按钮退役。</span><span class="caption-spacer"></span><span>示例数据</span></div>
+    </section>
+
+    <section class="screen" id="lensScreen" hidden>
+      <div class="app-frame">
+        <div class="app-top"><span class="session-title">Writing · ~/code</span><span>⌄</span><span class="top-spacer"></span><span class="window-icon">☷</span><span class="window-icon">⋯</span></div>
+        <div class="lens-layout">
+          <section class="conversation" aria-label="示例会话"><div class="chat-kicker">会话内容 · 示例</div><div class="chat-message user"><div class="chat-role">你</div>为什么这个一直有上传下载的动作？</div><div class="chat-message assistant"><div class="chat-role">Kimi</div>我先查这个 <code>vitest</code> 进程是谁启动的，以及项目里哪里会连接更新服务。<div class="chat-tools"><span>Bash</span><span>Grep</span><span>Read</span></div></div><div class="chat-message assistant"><div class="chat-role">Kimi</div>已经确认两个来源，下面分别给出设置位置。</div></section>
+          <section class="lens-panel">
+            <div class="lens-tab-strip"><div class="lens-tab-chip">Context Lens <span>×</span></div><span>＋</span></div>
+            <div class="lens-main-head"><h1>Context Lens</h1><div class="turn-stepper"><span>‹</span><strong>168 / 168</strong><span>›</span></div><div class="main-tabs" role="tablist" aria-label="Lens 主视图"><button type="button" class="main-tab" data-main-tab="request" aria-selected="true">请求</button><button type="button" class="main-tab" data-main-tab="timing" aria-selected="false">耗时</button></div></div>
+            <div class="existing-target"><strong>查看详情的落点</strong><span>现有页面 · 最新一轮 · 主对话 · 最后一次请求</span><button type="button" class="change-pin" data-change="2" title="查看改动 2">2</button></div>
+            <div id="requestView" class="lens-panel" style="flex:1;min-height:0">
+              <div class="lens-scroll">
+                <div class="session-map"><div class="trend-bars" id="trendBars"></div><div class="trend-labels"><span>143</span><span>150</span><span>160</span><span>168</span></div><div class="session-stats">主会话日志 · 168 轮 / 388 步 · 输入 117702.2k → 输出 402.3k · 模型 280m 18.8s · 工具 5m 14.0s</div></div>
+                <div class="turn-query">第 168 轮 · 为什么这个一直有上传下载的动作</div>
+                <div class="agent-tabs"><div class="agent-tab">主对话 <span>× 1</span></div></div>
+                <div class="request-workspace">
+                  <div class="request-rail" aria-label="请求列表">
+                    <button type="button" class="request-card" data-request="405" aria-pressed="true"><strong>#405 · Bash</strong><span>118.3k → 149</span><small>5.8s · 96.8% 命中</small></button>
+                    <button type="button" class="request-card" data-request="404" aria-pressed="false"><strong>#404 · Read</strong><span>116.1k → 402</span><small>8.2s · 98.1% 命中</small></button>
+                    <button type="button" class="request-card" data-request="403" aria-pressed="false"><strong>#403 · Grep</strong><span>114.8k → 365</span><small>7.6s · 97.4% 命中</small></button>
+                  </div>
+                  <div class="request-detail">
+                    <div class="request-head"><strong id="requestTitle">#405 · Bash</strong><code>k3.1-pro</code><span>真实请求 · 01:18:12</span></div>
+                    <div class="model-facts"><div>provider<strong>kimi-coding</strong></div><div>思考强度<strong>未记录</strong></div><div>输出上限<strong>未记录</strong></div></div>
+                    <div class="request-grid"><div class="request-stat"><label>输入</label><strong>118.3k <small>tok</small></strong></div><div class="request-stat"><label>缓存命中</label><strong>96.8%</strong></div><div class="request-stat"><label>未命中</label><strong>3.8k <small>tok</small></strong></div><div class="request-stat"><label>请求耗时</label><strong>5.8s</strong></div></div>
+                    <section class="cache-section"><h3>缓存</h3><div class="cache-bar"></div><div class="cache-legend"><span>● 缓存命中 114.5k</span><span>● 未命中 3.8k</span></div><div class="cache-change"><span>●</span><strong>断点 · 消息 000 · 系统提示词</strong><span>第 49 字之前与 #404 一致</span></div></section>
+                    <div class="exchange-summary"><strong>本次交换</strong><span>新增输入 · 3</span><span>输出 · 149 tok</span></div>
+                    <section class="composition">
+                      <div class="composition-heading"><h2>上下文构成</h2><span>473,212 字符 · 精确统计 · 点击分类筛选</span></div>
+                      <div class="usage-track composition-track" aria-hidden="true"><span class="composition-segment cat-system" style="width:6.5%"></span><span class="composition-segment cat-tools" style="width:14.2%"></span><span class="composition-segment cat-user" style="width:3.7%"></span><span class="composition-segment cat-reminder" style="width:.8%"></span><span class="composition-segment cat-assistant" style="width:13.7%"></span><span class="composition-segment cat-result" style="width:61.1%"></span></div>
+                      <div class="category-list">
+                        <button type="button" class="category-row" data-category="system" aria-pressed="false"><span class="legend-name"><i class="legend-dot cat-system"></i>系统提示词</span><span class="metric">30,800</span><span class="share">6.5%</span></button>
+                        <button type="button" class="category-row" data-category="tool-definition" aria-pressed="false"><span class="legend-name"><i class="legend-dot cat-tools"></i>工具定义 <span class="category-count">51</span></span><span class="metric">67,200</span><span class="share">14.2%</span></button>
+                        <button type="button" class="category-row" data-category="user" aria-pressed="false"><span class="legend-name"><i class="legend-dot cat-user"></i>用户消息</span><span class="metric">17,600</span><span class="share">3.7%</span></button>
+                        <button type="button" class="category-row" data-category="reminder" aria-pressed="false"><span class="legend-name"><i class="legend-dot cat-reminder"></i>系统提醒 <span class="category-count">10</span></span><span class="metric">3,612</span><span class="share">0.8%</span></button>
+                        <button type="button" class="category-row" data-category="assistant" aria-pressed="false"><span class="legend-name"><i class="legend-dot cat-assistant"></i>模型回复</span><span class="metric">64,800</span><span class="share">13.7%</span></button>
+                        <button type="button" class="category-row" data-category="tool-result" aria-pressed="false"><span class="legend-name"><i class="legend-dot cat-result"></i>工具结果</span><span class="metric">289,200</span><span class="share">61.1%</span></button>
+                      </div>
+                      <div class="filter-status" id="filterStatus" hidden><span id="filterText"></span><button type="button" id="clearFilter">清除筛选 ×</button></div>
+                      <div id="messageList">
+                        <section class="layer" data-layer="system"><div class="layer-heading">系统 <span>1 段 · 30,800 字符</span></div><details class="message-row" data-category="system"><summary><span class="message-index"></span><span class="message-type"><i class="legend-dot cat-system"></i>系统提示词</span><span class="message-preview">You are Kimi Code CLI, an interactive general AI agent…</span><span class="message-metric">30,800</span><span class="row-chevron">›</span></summary><div class="message-full"><div class="source-line">system-prompt · identity + environment + project instructions</div><pre>You are Kimi Code CLI, an interactive general AI agent running on a user's computer.
+
+当前工作目录：/home/user/project
+读取项目约定后再修改文件，并保持现有代码风格。</pre></div></details></section>
+                        <section class="layer" data-layer="tools"><div class="layer-heading">工具 <span>51 个定义 · 67,200 字符</span></div><details class="message-row" data-category="tool-definition"><summary><span class="message-index"></span><span class="message-type"><i class="legend-dot cat-tools"></i>工具定义</span><span class="message-preview">Agent, AgentSwarm, AskUserQuestion, Bash, CreateGoal…</span><span class="message-metric">67,200</span><span class="row-chevron">›</span></summary><div class="message-full"><div class="source-line">request/header · 工具目录</div><div class="tool-catalog"><code>Agent</code><code>AgentSwarm</code><code>AskUserQuestion</code><code>Bash</code><code>CreateGoal</code><code>Edit</code><code>Glob</code><code>Grep</code><code>Read</code><code>Write</code><code>… 共 51 个</code></div></div></details></section>
+                        <section class="layer" data-layer="history"><div class="layer-heading">历史 <span>3 条 · 21,212 字符</span></div>
+                          <details class="message-row" data-category="user"><summary><span class="message-index">01</span><span class="message-type"><i class="legend-dot cat-user"></i>用户消息</span><span class="message-preview">为什么这个一直有上传下载的动作 &lt;system&gt;Image…</span><span class="message-metric">17,600</span><span class="row-chevron">›</span></summary><div class="message-full"><div class="source-line">user · 第 1 轮</div><pre>为什么这个一直有上传下载的动作？先检查当前进程和项目里的网络连接，再告诉我两个动作各自的来源。</pre></div></details>
+                          <details class="message-row" data-category="reminder"><summary><span class="message-index">02</span><span class="message-type"><i class="legend-dot cat-reminder"></i>系统提醒</span><span class="message-preview"><code>date_change</code> · &lt;system-reminder&gt; Today's date…</span><span class="message-metric">312</span><span class="row-chevron">›</span></summary><div class="message-full"><div class="source-line">runtime · date_change</div><pre>&lt;system-reminder&gt;Today's date is 2026-12-19, in the local client machine's timezone.&lt;/system-reminder&gt;</pre></div></details>
+                          <details class="message-row" data-category="reminder"><summary><span class="message-index">03</span><span class="message-type"><i class="legend-dot cat-reminder"></i>系统提醒</span><span class="message-preview"><code>permission_mode</code> · Auto permission mode…</span><span class="message-metric">496</span><span class="row-chevron">›</span></summary><div class="message-full"><div class="source-line">runtime · permission_mode</div><pre>&lt;system-reminder&gt;Auto permission mode is active. Tool approvals will be handled automatically.&lt;/system-reminder&gt;</pre></div></details>
+                        </section>
+                        <section class="layer" data-layer="added"><div class="layer-heading">本次新增 <span>5 条 · 66,160 字符</span></div>
+                          <details class="message-row" data-category="assistant"><summary><span class="message-index">04</span><span class="message-type"><i class="legend-dot cat-assistant"></i>思考</span><span class="message-preview">I need respond Chinese why persistent upload/download…</span><span class="message-metric">2,248</span><span class="row-chevron">›</span></summary><div class="message-full"><div class="source-line">assistant · reasoning</div><pre>I need respond Chinese why persistent upload/download in screenshot. First inspect the process owner, then find the network endpoints.</pre></div></details>
+                          <details class="message-row" data-category="assistant"><summary><span class="message-index">04</span><span class="message-type"><i class="legend-dot cat-assistant"></i>回复</span><span class="message-preview">我先查这个 vitest 进程是谁启动的…</span><span class="message-metric">196</span><span class="row-chevron">›</span></summary><div class="message-full"><div class="source-line">assistant · text</div><pre>我先查这个 vitest 进程是谁启动的，以及项目里哪里会连接更新服务。</pre></div></details>
+                          <details class="message-row" data-category="assistant"><summary><span class="message-index">04</span><span class="message-type"><i class="legend-dot cat-assistant"></i>工具调用</span><span class="message-preview"><code>Bash</code> · {"command":"ps -p 18440 -ww…"}</span><span class="message-metric">168</span><span class="row-chevron">›</span></summary><div class="message-full"><div class="source-line">assistant · tool-call · call_01 · 在会话中查看 ↗</div><pre>{
+  "command": "ps -p 18440 -ww -o pid,ppid,lstart,etime,command",
+  "description": "Inspect the process and its parent"
+}</pre></div></details>
+                          <details class="message-row" data-category="tool-result"><summary><span class="message-index">05</span><span class="message-type"><i class="legend-dot cat-result"></i>工具结果</span><span class="message-preview"><code>Bash</code> · PID PPID STARTED ELAPSED COMMAND…</span><span class="message-metric">22,400</span><span class="row-chevron">›</span></summary><div class="message-full"><div class="source-line">tool · Bash · call_01 · 查看发出它的消息 04 ↗</div><pre>PID   PPID  STARTED             ELAPSED  COMMAND
+18440 18439 Tue Dec 19 01:12:04   00:08:37 node /home/user/project/node_modules/.bin/vitest</pre></div></details>
+                          <details class="message-row" data-category="tool-result"><summary><span class="message-index">06</span><span class="message-type"><i class="legend-dot cat-result"></i>工具结果</span><span class="message-preview"><code>Read</code> · {"name":"dsh-plugins","private":true…}</span><span class="message-metric">3,068</span><span class="row-chevron">›</span></summary><div class="message-full"><div class="source-line">tool · Read · package.json</div><pre>{
+  "name": "dsh-plugins",
+  "private": true,
+  "type": "module"
+}</pre></div></details>
+                        </section>
+                      </div>
+                    </section>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="timing-content" id="timingView" hidden><span class="existing-badge">现有视图</span><h2>本轮耗时分布</h2><p>保留现有按轮次、按成员的耗时分析能力。</p><div class="timing-summary"><div><label>本轮总耗时</label><strong>18.8s</strong></div><div><label>模型调用</label><strong>12.4s</strong></div><div><label>工具执行</label><strong>5.1s</strong></div></div><div class="timeline"><span style="width:28%;background:#8b9cff">等待 5.3s</span><span style="width:23%;background:#b28ce7">思考 4.3s</span><span style="width:15%;background:#53bdb2">输出 2.8s</span><span style="width:27%;background:#ed8a4c">工具 5.1s</span><span style="width:7%;background:#55555e"></span></div><div class="timing-legend"><span>模型 12.4s</span><span>工具 5.1s</span><span>其他 1.3s</span></div></div>
+          </section>
+        </div>
+      </div>
+      <div class="screen-caption"><strong>现有页面</strong><span>“查看详情”直接落在这里；请求、缓存、构成、耗时与成员视角继续使用现有实现。</span><span class="caption-spacer"></span><span>示例数据</span></div>
+    </section>
+  </main>
+
+  <div class="drawer-backdrop" id="drawerBackdrop" hidden>
+    <aside class="change-drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+      <div class="drawer-head"><div><h2 id="drawerTitle">改动清单</h2><p>四项改动对应原型中的蓝色编号；文件路径均相对于 <code>packages/context-lens/</code>。</p></div><button type="button" class="drawer-close" id="closeChanges" aria-label="关闭改动清单">×</button></div>
+      <section class="change-item" id="change1" data-change-item="1"><div class="change-item-head"><span class="change-number">1</span><h3>新增会话面板上下文卡片</h3></div><code class="file-path">src/client/index.ts</code><code class="file-path">新增 SessionContextSection.tsx</code><code class="file-path">新增 SessionContextSection.module.css</code><ul><li>注册 <code>conversation.session.panel.section</code>。</li><li><code>contextPressure</code> 显示下一次请求占用，<code>contextBreakdown</code> 显示系统、工具、会话消息三类构成。</li><li>“压缩上下文”复用官方 <code>/compact</code> 命令，展示执行状态和结果。</li></ul></section>
+      <section class="change-item" id="change2" data-change-item="2"><div class="change-item-head"><span class="change-number">2</span><h3>查看详情复用现有 Lens 导航</h3></div><code class="file-path">src/client/index.ts</code><ul><li>直接调用现有 <code>openLatest(sessionId)</code>，落到最新一轮的主对话请求。</li><li>浮层形态的会话面板在打开 Lens 后关闭。</li><li>现有 <code>InspectorPanel</code>、<code>TokenView</code> 和 Remote 数据协议继续承担详情展示。</li></ul></section>
+      <section class="change-item" id="change3" data-change-item="3"><div class="change-item-head"><span class="change-number">3</span><h3>退役右上角会话级 Lens 按钮</h3></div><code class="file-path">src/client/index.ts</code><code class="file-path">src/client/HeaderUtility.tsx</code><code class="file-path">src/client/contract.ts</code><ul><li>移除 <code>conversation.session.header.utilities</code> 注册及对应可见性 toggle。</li><li>删除 HeaderUtility 组件、导出与无用 props；逐轮入口继续共用现有 locale 文案。</li><li>回答下方的 <code>conversation.chat.assistant-actions</code> 入口继续保留。</li></ul></section>
+      <section class="change-item" id="change4" data-change-item="4"><div class="change-item-head"><span class="change-number">4</span><h3>补齐兼容声明与验收</h3></div><code class="file-path">package.json</code><code class="file-path">README.md</code><code class="file-path">README.en.md</code><code class="file-path">tests/</code><ul><li>声明可选的 <code>ui-session-panel</code> 能力；旧宿主没有该扩展位时不注册卡片。</li><li>更新 Compatibility 与入口说明。</li><li>覆盖 projection 空值、压缩执行、查看详情、浮层关闭、顶部入口移除和现有逐轮入口回归。</li></ul></section>
+      <section class="retained"><h3>现有 Lens 保持的职责</h3><ul><li>请求 / 耗时两个主视图及其信息架构。</li><li><code>CapturedRequest</code>、缓存差异、本次交换、成员视角和日志回放。</li><li>每轮回答下方定位到对应请求的入口。</li></ul></section>
+    </aside>
+  </div>
+
+  <script>
+    const $ = (selector, root = document) => root.querySelector(selector)
+    const $$ = (selector, root = document) => [...root.querySelectorAll(selector)]
+    const state = { screen: 'session', category: null, mainTab: 'request', request: '405' }
+    const categoryNames = { system: '系统提示词', 'tool-definition': '工具定义', user: '用户消息', reminder: '系统提醒', assistant: '模型回复', 'tool-result': '工具结果' }
+    const requestNames = { '405': '#405 · Bash', '404': '#404 · Read', '403': '#403 · Grep' }
+
+    function switchScreen(screen) {
+      state.screen = screen
+      $('#sessionScreen').hidden = screen !== 'session'
+      $('#lensScreen').hidden = screen !== 'lens'
+      $$('[data-screen]').forEach(button => button.setAttribute('aria-selected', String(button.dataset.screen === screen)))
+    }
+
+    function setMainTab(tab) {
+      state.mainTab = tab
+      $$('[data-main-tab]').forEach(button => button.setAttribute('aria-selected', String(button.dataset.mainTab === tab)))
+      $('#requestView').hidden = tab !== 'request'
+      $('#timingView').hidden = tab !== 'timing'
+    }
+
+    function selectRequest(request) {
+      state.request = request
+      $$('[data-request]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.request === request)))
+      $('#requestTitle').textContent = requestNames[request]
+    }
+
+    function applyFilter() {
+      $$('.message-row').forEach(row => { row.hidden = state.category !== null && row.dataset.category !== state.category })
+      $$('.layer').forEach(layer => { layer.hidden = !$$('.message-row', layer).some(row => !row.hidden) })
+      $$('.category-row').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.category === state.category)))
+      $('#filterStatus').hidden = state.category === null
+      if (state.category !== null) $('#filterText').textContent = `已筛选：${categoryNames[state.category]}`
+    }
+
+    function openChanges(change) {
+      $('#drawerBackdrop').hidden = false
+      document.body.style.overflow = 'hidden'
+      $$('[data-change-item]').forEach(item => item.classList.toggle('focused', item.dataset.changeItem === String(change)))
+      if (change) $(`#change${change}`)?.scrollIntoView({ block: 'start' })
+      $('#closeChanges').focus({ preventScroll: true })
+    }
+
+    function closeChanges() {
+      $('#drawerBackdrop').hidden = true
+      document.body.style.overflow = ''
+      $$('[data-change-item]').forEach(item => item.classList.remove('focused'))
+      $('#openChanges').focus({ preventScroll: true })
+    }
+
+    for (let index = 0; index < 26; index += 1) {
+      const bar = document.createElement('span')
+      bar.className = `trend-bar${index % 7 === 0 ? ' cache-miss' : ''}${index === 25 ? ' current' : ''}`
+      bar.style.height = `${18 + (index * 13 % 30)}px`
+      $('#trendBars').append(bar)
+    }
+    $$('[data-screen]').forEach(button => button.addEventListener('click', () => switchScreen(button.dataset.screen)))
+    $('#viewDetails').addEventListener('click', () => { switchScreen('lens'); setMainTab('request'); selectRequest('405') })
+    $$('[data-main-tab]').forEach(button => button.addEventListener('click', () => setMainTab(button.dataset.mainTab)))
+    $$('[data-request]').forEach(button => button.addEventListener('click', () => selectRequest(button.dataset.request)))
+    $$('.category-row').forEach(button => button.addEventListener('click', () => { state.category = state.category === button.dataset.category ? null : button.dataset.category; applyFilter() }))
+    $('#clearFilter').addEventListener('click', () => { state.category = null; applyFilter() })
+    $('#compactButton').addEventListener('click', () => {
+      const button = $('#compactButton')
+      button.disabled = true
+      button.textContent = '压缩中…'
+      setTimeout(() => {
+        $('#sessionPercent').textContent = '10'
+        $('#sessionTokens').textContent = '99.8k'
+        $('#sessionMessageTokens').textContent = '~75.2k'
+        $('#sessionUsageFill').style.width = '10%'
+        $('#compactResult').hidden = false
+        button.disabled = false
+        button.textContent = '压缩上下文'
+      }, 700)
+    })
+    $('#openChanges').addEventListener('click', () => openChanges())
+    $('#closeChanges').addEventListener('click', closeChanges)
+    $('#drawerBackdrop').addEventListener('click', event => { if (event.target === $('#drawerBackdrop')) closeChanges() })
+    $$('[data-change]').forEach(button => button.addEventListener('click', event => { event.stopPropagation(); openChanges(button.dataset.change) }))
+    document.addEventListener('keydown', event => { if (event.key === 'Escape' && !$('#drawerBackdrop').hidden) closeChanges() })
+  </script>
+</body>
+</html>

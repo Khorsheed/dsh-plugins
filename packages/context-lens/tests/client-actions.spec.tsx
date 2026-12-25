@@ -1,15 +1,12 @@
 // @vitest-environment jsdom
 /**
- * The two entry points under composed-props fakes: the assistant message's
- * turn action resolves messageId → turnSeq (closingMessageId match, latest
- * fallback) through the injected `open`, and the session-header utility opens
- * the tab at the latest turn.
+ * The assistant message's turn action resolves messageId → turnSeq
+ * (closingMessageId match, latest fallback) through the injected `open`.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import type { InspectorActionProps, InspectorUtilityProps } from '../src/client/contract.ts'
+import type { InspectorActionProps } from '../src/client/contract.ts'
 import { zh } from '../src/client/locales.ts'
-import { HeaderInspectUtility } from '../src/client/HeaderUtility.tsx'
 import { TurnInspectAction } from '../src/client/TurnAction.tsx'
 
 /** A plain translate over the zh dictionary (the key-set source of truth). */
@@ -44,15 +41,5 @@ describe('TurnInspectAction', () => {
     expect(open).toHaveBeenCalledTimes(1)
     release?.()
     await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false))
-  })
-})
-
-describe('HeaderInspectUtility', () => {
-  it('opens the tab at the latest turn', () => {
-    const openLatest = vi.fn()
-    const props = { sessionId: 's1', openLatest, t } as unknown as InspectorUtilityProps
-    render(<HeaderInspectUtility {...props} />)
-    fireEvent.click(screen.getByRole('button', { name: zh['action.inspect'] }))
-    expect(openLatest).toHaveBeenCalledWith('s1')
   })
 })

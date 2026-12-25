@@ -4,9 +4,9 @@
  * the `context-lens` right-Sidebar page tab (the official two-stage path:
  * the type into `ctx.sidebarRightTabs`, the body into the keyed seat under the
  * type's id), the per-turn icon in the assistant message's action row
- * (`conversation.chat.assistant-actions`), and the session-header utility
- * (`conversation.session.header.utilities`). All three registrations ride
- * registration-level toggles on the preset-visibility criterion (the package's
+ * (`conversation.chat.assistant-actions`), and the live context section in
+ * the session panel (`conversation.session.panel.section`). All three
+ * registrations ride registration-level toggles on the preset-visibility criterion (the package's
  * own row, root-mounted by its bundle patch, grants every session; a
  * preset-mounted row grants that preset's sessions); every unreadable path
  * fails open.
@@ -15,7 +15,7 @@
  */
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-api-remotes/client'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { RemoteResult, TypertRemoteNamespaceMap } from '@deepseek-ai/dsh-typert-protocol'
 // Type-only: pulls the generated Remote API and the ctx.remote merge.
 import type {} from '@khorsheed/dsh-context-lens/remote'
 import requestInspectorRemote from '@khorsheed/dsh-context-lens/remote'
@@ -29,18 +29,18 @@ import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 // Type-only: pulls ui-chat's SlotMap merge ('conversation.chat.assistant-actions').
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
-// Type-only: pulls ui-conversation's SlotMap merge
-// ('conversation.session.header.utilities').
-import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+// Type-only: pulls the session-panel SlotMap merge
+// ('conversation.session.panel.section').
+import type {} from '@deepseek-ai/dsh-client-ui-session-panel/client'
 // Type-only: pulls the ctx.sidebarRight/ctx.sidebarRightTabs service merges
 // and the right-Sidebar SlotMap seats ('sidebar.right.pane.tab').
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import { resolveTurnSeq } from './aggregate.ts'
 import type { ListTurnsResult } from '../types.ts'
-import type { InspectorRemote, InspectorTabInjected } from './contract.ts'
+import type { InspectorRemote, InspectorTabInjected, SessionContextSectionInjected } from './contract.ts'
 import { inspectorWire } from './wire.ts'
 import { REQUEST_INSPECTOR_KIND, REQUEST_INSPECTOR_TAB_ID, requestInspectorDefinition } from './definition.tsx'
-import { HeaderInspectUtility } from './HeaderUtility.tsx'
+import { SessionContextSection } from './SessionContextSection.tsx'
 import { InspectorPanel } from './InspectorPanel.tsx'
 import { en, NS, zh } from './locales.ts'
 import {
@@ -57,7 +57,7 @@ export { RawView } from './RawView.tsx'
 export { SegCtl } from './SegCtl.tsx'
 export { TurnMenu, turnTitle } from './TurnMenu.tsx'
 export { TurnInspectAction } from './TurnAction.tsx'
-export { HeaderInspectUtility } from './HeaderUtility.tsx'
+export { SessionContextSection } from './SessionContextSection.tsx'
 export {
   scrollConversationToTurn, scrollConversationToBottom, preferredScrollBehavior,
 } from './scroll-sync.ts'
@@ -71,7 +71,7 @@ export { resolveTurnSeq, latestTurnSeq, aggregateCategories, summarizeLanes } fr
 export type {
   InspectorRemote, InspectorTabInjected, InspectorTabProps,
   InspectorActionInjected, InspectorActionProps,
-  InspectorUtilityInjected, InspectorUtilityProps,
+  SessionContextSectionInjected, SessionContextSectionProps,
 } from './contract.ts'
 
 /** The on-screen session: the row whose `retainedBy.mainView` count is
@@ -191,6 +191,31 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   const openLatest = (sessionId: SessionId): void => {
     void openForMessage(sessionId)
   }
+  const commands = (): TypertRemoteNamespaceMap['commands'] | undefined => ctx.get('remote.commands')
+  const canCompact = async (sessionId: SessionId): Promise<boolean> => {
+    const remote = commands()
+    if (typeof remote?.list !== 'function') return false
+    try {
+      const result = await remote.list(sessionId)
+      return result.ok && result.value.some(command => command.name === 'compact')
+    } catch {
+      return false
+    }
+  }
+  const compactNow = async (sessionId: SessionId): Promise<string | null> => {
+    const remote = commands()
+    if (typeof remote?.execute !== 'function') return 'commands unavailable'
+    try {
+      const result = await remote.execute(sessionId, '/compact', [])
+      if (!result.ok) return result.error.message
+      const execution = result.value
+      if (execution === undefined) return 'unknown command: /compact'
+      if (execution.result.kind === 'error') return execution.result.text ?? 'compaction failed'
+      return null
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error)
+    }
+  }
 
   // The OFFICIAL pluginInventory namespace, probed the canvas way: through
   // ctx.get, never injected — a host without it must fail the criterion OPEN.
@@ -220,14 +245,18 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         () => visibility.show(mainSessionId(ctx.sessions.list.getSnapshot())),
       ),
       new RegistrationToggle(
-        () => ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
-          name: 'conversation.session.header.utilities',
-          id: 'context-lens-header',
-          // After the official entries and the worktrees badge (order -20).
-          order: 40,
+        () => ctx.slots.inject('conversation.session.panel.section', () => ctx.slots.register({
+          name: 'conversation.session.panel.section',
+          id: 'context-lens-session-context',
+          order: 10,
+          label: () => t('context.section'),
           locale: NS,
-          inject: () => ({ openLatest }),
-        }, HeaderInspectUtility)),
+          inject: (sessionId: SessionId): SessionContextSectionInjected => ({
+            canCompact: () => canCompact(sessionId),
+            compactNow: () => compactNow(sessionId),
+            openLatest: () => openLatest(sessionId),
+          }),
+        }, SessionContextSection)),
         () => visibility.show(mainSessionId(ctx.sessions.list.getSnapshot())),
       ),
     ]
