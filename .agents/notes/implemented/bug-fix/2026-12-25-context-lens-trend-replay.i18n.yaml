@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record: the git blob hash of each side as of the
+# last confirmed-consistent state. Both languages carry equal authority; after
+# editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-12-25-context-lens-trend-replay.md
+.agents/notes/implemented/bug-fix/2026-12-25-context-lens-trend-replay.md: e7383498a5f1a9e160ff717f8956335e7a29a411
+.agents/notes/implemented/bug-fix/2026-12-25-context-lens-trend-replay.zh.md: 9e2ecf58d5edcff792b00d836c0b8d43744220b1
