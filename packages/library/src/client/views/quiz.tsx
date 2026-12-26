@@ -26,7 +26,7 @@ import { documentDigest, followHandwritingSave, pendingHandwriting, type Confirm
 import { useSittingSync } from '../sitting-sync.ts'
 import { HandwritingPreview, handwritingImage, handwritingPaperImage } from '../handwriting.tsx'
 import { IconMicrophone, useVoiceSnapshot, VoiceInput, VoiceInputBar, type VoiceErrorKind } from '@khorsheed/dsh-client-ui-voice-input/src/index.ts'
-import { MathText, splitBareMath, splitMath, Tex } from '../math.tsx'
+import { MathRetry, MathText, preloadMath, retryMath, splitBareMath, splitMath, Tex } from '../math.tsx'
 import { Highlight, outcome, StateLine, useLoad, value, type Loaded, type ViewProps } from '../ui.tsx'
 import { IconCheckOutlineMedium } from '../icons.tsx'
 import { IconChatOutlineMedium, IconFlagOutlineMedium } from '../icons-local.tsx'
@@ -99,10 +99,13 @@ export function QuizView(props: QuizViewProps): ReactNode {
     const getPaper = p.getQuizPaper
     if (getPaper) {
       const storage = await open()
-      return readWithInk(storage.initial?.answers,
+      const paper = await readWithInk(storage.initial?.answers,
         known => outcome(getPaper(projectId, quizId, resourceId, signal, known)), signal)
+      if (!signal.aborted) preloadMath(paper.assessment.questions)
+      return paper
     }
     const result = await outcome(p.getAssessment(projectId, quizId))
+    if (!signal.aborted) preloadMath(result.assessment.questions)
     const owningResourceId = resourceId ?? result.assessment.scope.resourceId
     const [history, path, sitting] = await Promise.all([
       value(p.listAttempts(projectId, undefined, quizId)),
@@ -275,6 +278,7 @@ function QuizPaper({ p, projectId, resourceId, quizId, redoFrom, storage, loaded
     ? { ...assessment, questions: assessment.questions }
     : undefined
   const onBaseline = useCallback(() => {
+    retryMath()
     for (const save of handwritingSaves.current.values()) save.wake?.()
   }, [])
   useEffect(() => {
@@ -705,6 +709,7 @@ function QuizPaper({ p, projectId, resourceId, quizId, redoFrom, storage, loaded
         {quiz !== undefined && (
           <div className={css.progress} aria-hidden="true"><i style={{ width: `${total === 0 ? 0 : Math.round((done / total) * 100)}%` }} /></div>
         )}
+        <MathRetry label={t('quiz.retryMath')} />
         {quiz?.questions.map((question, at) => (
           <QuestionCard
             profile={profile}

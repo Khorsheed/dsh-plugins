@@ -1,2 +1,6 @@
-.agents/notes/implemented/simplification/2026-11-28-library-sidebar-first-load.md: 8d42a76eab017015e7265c8afb8c3b526fea9816
-.agents/notes/implemented/simplification/2026-11-28-library-sidebar-first-load.zh.md: 59b9f7e2f1f047de7b8689c93910f09b97be20a0
+# Bilingual-pair consistency record: the git blob hash of each side as of the
+# last confirmed-consistent state. Both languages carry equal authority; after
+# editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/simplification/2026-11-28-library-sidebar-first-load.md
+.agents/notes/implemented/simplification/2026-11-28-library-sidebar-first-load.md: 724e1421afa9fe0dbc620b822117bd384be2620b
+.agents/notes/implemented/simplification/2026-11-28-library-sidebar-first-load.zh.md: 4bbcd97c64aff177ef9a99244ed2059d99277fc2
