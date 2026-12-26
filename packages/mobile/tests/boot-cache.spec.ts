@@ -27,6 +27,11 @@ function fixture(bootstrap?: string) {
     clientModules: {
       graph: () => boot,
       fetchBundle: async (req: Request) => {
+        const lazy = 'client.math-renderer.js'
+        if (req.url.endsWith('/plugins/' + ids[2] + '/' + lazy + '?rev=' + boot.rev)) {
+          return new Response('render();\n//# sourceMappingURL=' + lazy + '.map?rev=' + boot.rev + '\n',
+            { headers: { 'content-type': 'text/javascript', 'cache-control': 'public, immutable' } })
+        }
         const entry = bootstrap && req.url.endsWith(url) ? { id: modules, rev: 'bbbbbbbbbbbb' } : boot.entries.find(e => req.url.endsWith(e.url))
         if (!entry || !text.has(entry.id)) return new Response(null, { status: 404 })
         return new Response(text.get(entry.id) + `//# sourceMappingURL=??${entry.id}/client.js.map&rev=${entry.rev}\n`,
@@ -48,7 +53,11 @@ function fixture(bootstrap?: string) {
     lastTable = table
     await enter({ url: '/', method: 'GET', headers: { 'user-agent': agent } }, {}, async () => { await Promise.resolve(); inject(table) })
     const batches = table.at(-1)!.value!.batches
-    expect(table.filter(x => x.kind === 'script-preload').map(x => x.src)).toEqual(batches.filter(b => b.phase === 'application').map(b => b.url))
+    const paths = batches.filter(b => b.phase === 'application').map(b => b.url)
+    if (paths[0]?.startsWith('dsh-mobile-static/')) {
+      expect(table.some(row => row.kind === 'script-preload')).toBe(false)
+      for (const path of paths) expect(table[1]?.text).toContain(path)
+    } else expect(table.filter(x => x.kind === 'script-preload').map(x => x.src)).toEqual(paths)
     expect(batches.filter(b => b.phase === 'application').flatMap(b => b.entries)).toEqual(ids)
     return batches.map(b => b.url)
   }
@@ -119,4 +128,21 @@ it('leaves HTML-sensitive bootstrap bytes external', async () => {
   const f = fixture('window.__ModuleLoader__.load({note:"</ScRiPt>"});')
   await f.load()
   expect(f.table().at(-2)?.kind).toBe('script-src')
+})
+
+it('pins only known package chunks to immutable bytes across reinstall without adding a startup batch', async () => {
+  const f = fixture()
+  f.text.set(ids[2]!, 'require.async("./client.math-renderer.js");require.async("./client.missing.js")')
+  const digest = createHash('sha256').update('render();\n').digest('hex')
+  const path = 'dsh-mobile-static/' + digest + '.js'
+  for (const rev of ['aaaaaaaaaaaa', 'bbbbbbbbbbbb']) {
+    if (rev[0] === 'b') f.refresh(rev)
+    const urls = await f.load()
+    expect(urls).not.toContain(path)
+    const script = f.table()[1]!.text!
+    expect(script).toContain('plugins/@other/one/client.math-renderer.js?rev=' + rev)
+    expect(script).not.toContain('client.missing.js')
+    expect(script).toContain(path)
+    expect(await (await f.read(path)).text()).toBe('render();\n')
+  }
 })

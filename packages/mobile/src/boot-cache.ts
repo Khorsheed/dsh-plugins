@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
+import { scriptCacheHead } from './script-cache.ts'
 import { BRIDGE_VERSION } from './protocol.ts'
 
 // Optional public Host faces. Only the official anonymous plugin resource
@@ -26,7 +27,7 @@ export interface BootScope {
 const PREFIX = '/dsh-mobile-static'
 const MAX_BYTES = 48 * 1024 * 1024
 const GROUP_BYTES = 768 * 1024
-interface Plan { rev: string; batches: Batch[]; files: Map<string, Buffer>; bootstrap?: { url: string; text: string } }
+interface Plan { rev: string; batches: Batch[]; files: Map<string, Buffer>; chunks: Map<string, string>; bootstrap?: { url: string; text: string } }
 
 const MODULES = '@deepseek-ai/dsh-client-modules'
 
@@ -52,19 +53,25 @@ const RECENT_HEAD = `(()=>{
 async function readEntry(registry: Registry, entry: Entry): Promise<Buffer> {
   const { id, rev, url } = entry
   if (!/^[a-f0-9]{12}$/.test(rev) || url !== `plugins/??${id}/client.js&rev=${rev}`) throw Error('unsupported reference')
+  return readScript(registry, url, '??' + id + '/client.js.map&rev=' + rev)
+}
+
+async function readScript(registry: Registry, url: string, map: string): Promise<Buffer> {
   const response = await registry.fetchBundle(new Request('http://localhost/' + url))
   if (response.status !== 200 || !response.headers.get('content-type')?.startsWith('text/javascript')
       || !response.headers.get('cache-control')?.includes('immutable')) throw Error('not an immutable script')
   const body = Buffer.from(await response.arrayBuffer())
   // This exact debug trailer carries the file timestamp revision. Leave
   // the entire executable, including registration boundaries, byte intact.
-  const trailer = Buffer.from(`//# sourceMappingURL=??${id}/client.js.map&rev=${rev}\n`)
+  const trailer = Buffer.from(`//# sourceMappingURL=${map}\n`)
   if (!body.subarray(-trailer.length).equals(trailer)) throw Error('unsupported script format')
   return body.subarray(0, -trailer.length)
 }
 
 async function buildPlan(registry: Registry, graph: Graph): Promise<Plan> {
   const files = new Map<string, Buffer>()
+  const lazy = new Map<string, string>()
+  const chunks = new Map<string, string>()
   const entries = new Map(graph.entries.map(entry => [entry.id, entry]))
   const batches: Batch[] = []
   let total = 0
@@ -85,6 +92,14 @@ async function buildPlan(registry: Registry, graph: Graph): Promise<Plan> {
       const entry = entries.get(id)
       if (!entry) throw Error('unknown entry')
       const bytes = await readEntry(registry, entry)
+      // Only literal package-local imports emitted by the shared bundler.
+      // The Host registry validates the owner, exact filename and revision.
+      if (/^@[a-z0-9-]+\/[a-z0-9-]+$/.test(id) && bytes.includes('require.async(')) {
+        for (const match of bytes.toString().matchAll(/require\.async\(["']\.\/(client\.[\w-]+\.js)["']/g)) {
+          const name = match[1]!
+          if (lazy.size < 64) lazy.set(`plugins/${id}/${name}?rev=${entry.rev}`, `${name}.map?rev=${entry.rev}`)
+        }
+      }
       total += bytes.length
       if (total > MAX_BYTES) throw Error('mobile plan too large')
       // Keep frequently deployed packages independent. Preserve the Host's
@@ -96,7 +111,7 @@ async function buildPlan(registry: Registry, graph: Graph): Promise<Plan> {
     }
     flush()
   }
-  const plan: Plan = { rev: graph.rev, files, batches }
+  const plan: Plan = { rev: graph.rev, files, batches, chunks }
   const boot = batches.filter(b => b.phase === 'bootstrap')
   const batch = boot[0]
   if (boot.length === 1 && batch?.entries.length === 1 && batch.entries[0] === MODULES) {
@@ -108,9 +123,20 @@ async function buildPlan(registry: Registry, graph: Graph): Promise<Plan> {
       if (bytes.length <= 128 * 1024 && total + bytes.length <= MAX_BYTES
           && Buffer.from(text).equals(bytes) && !/<\/script|<!--|\0/i.test(text)
           && text.trimStart().startsWith('window.__ModuleLoader__.load(')) {
+        total += bytes.length
         plan.bootstrap = { url: batch.url, text }
       }
     } catch { /* Keep the original external script for unknown hosts. */ }
+  }
+  for (const [url, map] of lazy) {
+    try {
+      const bytes = await readScript(registry, url, map)
+      if (!bytes.length || total + bytes.length > MAX_BYTES) continue
+      const path = PREFIX + '/' + createHash('sha256').update(bytes).digest('hex') + '.js'
+      if (!files.has(path)) total += bytes.length
+      files.set(path, bytes)
+      chunks.set(url, path.slice(1))
+    } catch { /* Unknown chunk formats keep their original Host transport. */ }
   }
   return plan
 }
@@ -159,7 +185,9 @@ export function installBootCache(scope: BootScope): void {
     const old = table.filter(item => item.kind === 'script-preload' && item.src && urls.has(item.src))
     if (old.length !== urls.size || !old[0]) return
     const head = table.indexOf(old[0])
-    const links = plan.batches.filter(b => b.phase === 'application').map(b => ({ kind: 'script-preload', src: b.url }))
+    // Link preloads bypass Cache Storage, even on a warm WebKit reload.
+    // Keep the Host in charge of which batches it requests and when.
+    const paths = plan.batches.filter(b => b.phase === 'application').map(b => b.url)
     // Work on this request's injection rows only. Never store peer config.
     const updated = table.filter(item => !old.includes(item))
     updated[updated.indexOf(row)] = { ...row, value: { ...graph, batches: plan.batches } }
@@ -169,7 +197,8 @@ export function installBootCache(scope: BootScope): void {
       // Preserve the queue, the original parser position and the session-specific graph.
       if (source >= 0) updated[source] = { kind: 'script', placement: 'head', text: boot.text }
     }
-    updated.splice(head, 0, { kind: 'script', placement: 'head', text: RECENT_HEAD }, ...links)
+    updated.splice(head, 0, { kind: 'script', placement: 'head', text: RECENT_HEAD },
+      { kind: 'script', placement: 'head', text: scriptCacheHead(paths, plan.chunks) })
     table.splice(0, table.length, ...updated)
   })
 }

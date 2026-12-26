@@ -86,12 +86,24 @@ describe.skipIf(harness === undefined)('mobile real-composition acceptance', () 
     })
     const scripts: string[] = []
     owner.on('request', request => {
-      if (request.resourceType() === 'script') scripts.push(request.url())
+      if (request.resourceType() === 'script' || request.url().includes('/dsh-mobile-static/')) scripts.push(request.url())
     })
     await owner.goto(scaffold.authenticatedUrl)
     await owner.locator('html[data-can-pair]').waitFor({ timeout: 10_000 })
     expect(scripts.some(url => url.includes('dsh-mobile-static/'))).toBe(true)
     expect(scripts.filter(url => url.includes('plugins/??') && url.includes(','))).toEqual([])
+    const stats = () => owner.evaluate(() => (window as unknown as {
+      __dshMobileScriptStats: { hits: number; downloads: number; invalid: number }
+    }).__dshMobileScriptStats)
+    expect((await stats()).downloads).toBeGreaterThan(0)
+    await owner.waitForFunction(async () => (await (await caches.open('dsh-mobile-scripts-v1')).keys()).length >=
+      (window as unknown as { __dshMobileScriptStats: { downloads: number } }).__dshMobileScriptStats.downloads)
+    scripts.length = 0
+    await owner.reload()
+    await owner.locator('html[data-can-pair]').waitFor({ timeout: 15_000 })
+    expect((await stats()).hits).toBeGreaterThan(0)
+    expect((await stats()).downloads).toBe(0)
+    expect(scripts.filter(url => url.includes('/dsh-mobile-static/') || url.includes('plugins/??'))).toEqual([])
     expect(await owner.evaluate(() => window.dispatchEvent(new Event('dsh-mobile-pairing-settings', { cancelable: true })))).toBe(false)
     const dialog = owner.locator('dialog[data-mobile-remote][open]')
     const requests = dialog.getByRole('region', { name: '配对申请', exact: true })
