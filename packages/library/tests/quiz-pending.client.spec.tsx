@@ -369,7 +369,10 @@ describe('QuizView reconciliation with a graded sitting', () => {
     } }
     const { actions } = mount(QUESTIONS, { attempts: [completed], assessmentType })
     expect(await screen.findByText('另一台设备的答卷')).toBeTruthy()
-    expect(actions.replace).toHaveBeenCalledWith(expect.objectContaining({ view: 'result', result: expect.objectContaining({ attempt: completed }) }))
+    // ResultView paints before the passive effect replaces the navigation entry.
+    await waitFor(() => {
+      expect(actions.replace).toHaveBeenCalledWith(expect.objectContaining({ view: 'result', result: expect.objectContaining({ attempt: completed }) }))
+    })
     expect(screen.queryByText('交卷')).toBeNull()
   })
 
