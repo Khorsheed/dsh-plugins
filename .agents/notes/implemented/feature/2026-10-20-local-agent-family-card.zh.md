@@ -29,3 +29,7 @@ core 包的 client 持有唯一的 `plugins.item` 条目：id `local-agent`，or
 - 认证状态总线仍是 per-bundle 的（每个 client bundle 内联 core 源码）：家族卡的节状态点读卡片自己经 gateway `status(name, undefined)` Remote 的挂载探测，每个节头挂载探测一次——与独立卡卡头同样的新鲜度语义。
 - companion 的 locale meta 标题与包卡片不变——它们喂的是 plugin-manager 的包清单，不是这个设置面。
 - 测试：core 新增 `tests/family-card.client.spec.tsx`（注册表排序/替换/订阅、节渲染、展开/收起、CLI 缺失标签、空态）与 `tests/browser-plugin.client.spec.ts` 的家族卡注册用例；每个 companion 的 `tests/client-apply.spec.ts` 现在覆盖家族注册、旧 core 回落与无 core 回落，而 companion 的卡组件规格原样通过。
+
+## Related
+
+- [插件设置按包和组件归属](../simplification/2026-12-27-plugin-settings-ownership.zh.md) 将家族设置从独立的 plugins.item 卡片移到所属包或组件，provider 分节注册表保持不变。

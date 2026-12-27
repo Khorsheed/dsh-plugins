@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * The settings card (the plugins.item entry the client registers while the
- * Host serves the namespace): staged single-field editing, save writes
+ * The settings form on the owning package or component page: staged
+ * single-field editing, save writes
  * through the shared settings scope, reset reverts to the composition layer,
  * the overridden badge tracks the user layer, the summary one-liner, and the
  * bare page form.
@@ -76,7 +76,7 @@ function makeScope(initial?: Partial<ContextGuardConfig>): CardHarness['scope'] 
   return { scope: scope as ContextGuardBundleConfigProps['scope'], set, unset, getSnapshot: () => snapshot }
 }
 
-/** Render the plugins.item entry over a scope whose writes update the snapshot reactively. */
+/** Render the configuration entry over a scope whose writes update the snapshot reactively. */
 function renderBundleConfig(entryView: 'summary' | 'page', initial?: Partial<ContextGuardConfig>): CardHarness {
   const { scope, set, unset, getSnapshot } = makeScope(initial)
   const useConfig = () => getSnapshot()

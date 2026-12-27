@@ -2,7 +2,7 @@
  * The harness-card registry behind the「本机 Agent 委派」family card: each
  * delegation companion's client registers one section (its settings card
  * body) through the localAgentUi service's `registerHarnessCard`, and the
- * core's single `plugins.item` entry renders every registered section sorted
+ * core's package/component configuration renders every section sorted
  * by order. Sections come from THIS registry, never the gateway roster — a
  * registered harness absent host-side still renders, its body degrading
  * exactly like the retired standalone card did.
@@ -26,8 +26,8 @@ export interface HarnessCardRenderProps {
   readonly active: boolean
   /**
    * The standing root-scope global seat (ui-session's GlobalStandardProps
-   * merge), forwarded verbatim from the family card's own plugins.item
-   * runtime props — the same seat the retired standalone cards received from
+   * merge), forwarded verbatim from the family configuration's runtime props
+   * — the same seat the retired standalone cards received from
    * the slot renderer.
    */
   readonly useSessions: <T>(select: (state: SessionListState) => T) => T

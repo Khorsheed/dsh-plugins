@@ -3,16 +3,12 @@ import { MemberFeeds } from './member-feed.ts'
  * Local-agent records plugin, browser half: the member composer for delegated
  * CLI sessions, the shared settings-card building blocks the provider
  * packages compose (ProviderAuthBlock, the auth-status bus, AuthStatusDot),
- * and the「本机 Agent 委派」family card — ONE `plugins.item` entry on the
- * Plugins page that renders each harness's settings section, registered by
- * the provider packages through the localAgentUi service's
- * `registerHarnessCard` (a provider on a core predating the family card
- * keeps its own standalone card; this core alone shows the card with an
- * empty state). The card registers with the core client bundle itself —
- * no served-namespace gate: the whileServed convention only lists
- * namespaces whose Config has a volatile field, and this core's Config
- * has none, so its namespace never serves (the companions' sections keep
- * their own namespace gates).
+ * and the「本机 Agent 委派」family settings. A direct installation owns a
+ * package configuration page; a family or mode bundle mounts the same form on
+ * its `local-agent` component. Each provider registers a section through the
+ * localAgentUi service's `registerHarnessCard` (a provider on a core predating
+ * the family card keeps its own standalone card). No served-namespace gate is
+ * needed: this core's Config has no volatile field for that gate to discover.
  * Roster and status ride the read-only local-agent Remote
  * channel (no session events); only the user-initiated login/logout/preset
  * commands go through the commands Remote, whose visible command node is the
@@ -304,7 +300,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   }
   const outputs = new MemberLiveOutputs((id, signal) => feeds.follow(id, 'output', signal))
   // The family card's section registry: companions register through the
-  // service below, the plugins.item entry reads it reactively. Service-held,
+  // service below, the family configuration reads it reactively. Service-held,
   // never module-held — each client bundle inlines its own copy of these
   // sources, so only the cordis service is the shared instance.
   const harnessCards = new HarnessCardRegistry()
@@ -442,22 +438,10 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       }),
     }, MemberComposer),
   )
-  // The family card: ONE Plugins-page entry rendering every registered
-  // harness section. Registered UNCONDITIONALLY, not gated on the core row's
-  // served namespace like the companions' retired standalone cards: the
-  // whileServed list only carries namespaces whose Config schema has a
-  // volatile field, and this core's Config has none — gating on it meant the
-  // card never mounted (and the new-core companions had already given up
-  // their standalone seats, so no local-agent card rendered at all). The
-  // client bundle loads only with the core row in the composition, so the
-  // bundle's presence is the gate; a core whose server half failed simply
-  // renders the sections' degraded states.
-  ctx.slots.inject('plugins.item', () => ctx.slots.register({
-    name: 'plugins.item',
+  // One form follows the owning package or component, not an independent
+  // official-plugin entry. Unrendered carrier keys stay inert.
+  const familyCard = {
     id: 'local-agent',
-    // Ahead of the harnesses' retired standalone cards (orders 110-140).
-    order: 100,
-    label: () => t('family.title'),
     locale: NS,
     inject: (): FamilyCardInjected => ({
       harnessCards,
@@ -465,7 +449,25 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         gateway?.status(name, undefined).then(result => (result.ok ? result.value : undefined))
           ?? Promise.resolve(undefined),
     }),
+  } as const
+  ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
+    ...familyCard,
+    name: 'plugins.bundle.config',
+    key: '@khorsheed/dsh-local-agent',
   }, LocalAgentFamilyCard))
+  for (const carrier of [
+    '@khorsheed/dsh-bundle-local-agent',
+    '@khorsheed/dsh-dev-suite',
+    '@khorsheed/dsh-eval-suite',
+    '@khorsheed/dsh-gamedev-suite',
+    '@khorsheed/dsh-video-suite',
+  ]) {
+    ctx.slots.inject('plugins.row.config', () => ctx.slots.register({
+      ...familyCard,
+      name: 'plugins.row.config',
+      key: `${carrier}#local-agent`,
+    }, LocalAgentFamilyCard))
+  }
   return async () => {
     for (const dispose of disposers.reverse()) await dispose()
   }

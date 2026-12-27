@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-10-18-bundle-member-config-card-via-plugins-item.md
-.agents/notes/implemented/bug-fix/2026-10-18-bundle-member-config-card-via-plugins-item.md: a27751c461f3b017736fb9b422d28032085e506c
-.agents/notes/implemented/bug-fix/2026-10-18-bundle-member-config-card-via-plugins-item.zh.md: 76824ff47b328bbb4b180f494be9e48a077b8a3d
+.agents/notes/implemented/bug-fix/2026-10-18-bundle-member-config-card-via-plugins-item.md: bf34088307bae8fa166cb95709ea3d87c7ec498b
+.agents/notes/implemented/bug-fix/2026-10-18-bundle-member-config-card-via-plugins-item.zh.md: 632e5247c9e2d2c7e13b7d2e6a6b1f8badd8e5aa

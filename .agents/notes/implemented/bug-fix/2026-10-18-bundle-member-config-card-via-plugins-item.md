@@ -32,3 +32,7 @@ minHost is unchanged: nothing throws on old lines, the card simply does not rend
 ## Testing
 
 Per-package `build` + `test` against the 0.2.1 host tree (`DSH_HARNESS=deepseek-harness-021`): the rewritten client-apply specs (providers) and browser-plugin spec (context-guard) cover the gate's three states plus fiber teardown; the component specs are unchanged except for dropping the removed context-guard 0.1.5 card. Repo gates `check:plugins` and `test:scripts` green.
+
+## Related
+
+- [Plugin settings follow package and component ownership](../simplification/2026-12-27-plugin-settings-ownership.md) supersedes this registration for Context Guard. The four provider packages retain their older-core fallback.

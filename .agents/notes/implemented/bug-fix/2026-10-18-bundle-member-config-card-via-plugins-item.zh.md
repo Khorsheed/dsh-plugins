@@ -32,3 +32,7 @@ minHost 不变：旧线上没有任何抛错，卡片只是在 0.1.7-alpha.1（`
 ## Testing
 
 按包 `build` + `test`，对 0.2.1 宿主树（`DSH_HARNESS=deepseek-harness-021`）：重写的 client-apply 规格（provider 组）与 browser-plugin 规格（context-guard）覆盖门控三态加 fiber 拆除；组件规格不变，仅去掉已删除的 context-guard 0.1.5 卡覆盖。仓库门禁 `check:plugins` 与 `test:scripts` 全绿。
+
+## Related
+
+- [插件设置按包和组件归属](../simplification/2026-12-27-plugin-settings-ownership.zh.md) 取代 Context Guard 的这条注册路径。四个 provider 包仍保留旧版核心的回落。

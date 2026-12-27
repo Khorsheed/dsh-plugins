@@ -4,11 +4,9 @@
  * tool row that appears automatically when the next request's budget
  * (`contextPressure.projectedTokens` + the output budget) crosses
  * `thresholdRatio` of the routed model's context window — plus one settings
- * card editing the same number live: a `plugins.item` entry on the Plugins
- * page gated by `configForms.whileServed` on the `context-guard` namespace
- * (the official companion convention), so every install shape — standalone,
- * the basic bundle, a mode pack — surfaces the same card, and
- * a composition without the row shows no trace of it. The action
+ * form editing the same number live. A direct installation owns a package
+ * configuration page; the basic bundle mounts the same form on its
+ * `context-guard` component. The action
  * rides the official `/compact` command
  * channel (`remote.commands.execute` → host `ctx.commands` →
  * `ctx.compaction.compactNow`); the config rides the official settings
@@ -35,14 +33,14 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 // Type-only: pulls the ctx.locale service merge.
 import type {} from '@deepseek-ai/dsh-client-locale/client'
-// Type-only: pulls the ctx.configForms service merge (the whileServed gate).
+// Type-only: pulls the ctx.configForms service merge (the settings-scope probe).
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 // Type-only: pulls the ctx.slots service merge.
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 // Type-only: pulls ui-conversation's SlotMap merge
 // ('conversation.input.right').
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
-// Type-only: pulls ui-plugin-manager's SlotMap merge ('plugins.item').
+// Type-only: pulls ui-plugin-manager's package and component configuration slots.
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 // Type-only: pulls the `contextPressure` SessionProjectionMap merge for
 // useProjection.
@@ -141,38 +139,30 @@ export function apply(ctx: Context, config?: Partial<ContextGuardConfig>): void 
     }), 'context-guard: member reminder')
   })
 
-  // One Plugins-page card gated on the SERVED NAMESPACE, never on the install
-  // shape: whichever composition carries the `context-guard` row — standalone,
-  // the basic bundle, or a mode pack — serves the row's
-  // volatile Config under the row id, and `whileServed` keeps the
-  // `plugins.item` entry alive for exactly that span (the official companion
-  // convention), so a composition without the row shows no trace of the card.
-  // This replaces the retired per-shape seats: `plugins.row.config` hardcoded
-  // one carrier bundle into its key, and the host deleted
-  // `settings.plugin.item`. The probe rides a deferred inject because
-  // configForms exists only on the alpha.2+ host line; a 0.1.5 host never
-  // fires it, and a configForms predating whileServed (0.1.6-alpha.2) skips
-  // the card.
-  ctx.inject(['configForms'], (formsCtx) => {
-    const forms = formsCtx.configForms
-    if (typeof forms.whileServed !== 'function') return
-    return forms.whileServed([CONTEXT_GUARD_NS], () => ctx.slots.inject('plugins.item', () => ctx.slots.register({
-      name: 'plugins.item',
-      id: CONTEXT_GUARD_NS,
-      // Community cards sort after the official settings pages (orders 10-40).
-      order: 100,
-      label: () => t('settings.title'),
-      locale: NS,
-      inject: (): ContextGuardSettingsCardInjected => ({
-        scope,
-        hooks: { config: scope },
-        // The installed CLIs (the local-agent family card's sections), read
-        // at render: absent family = no 外部 CLI group.
-        harnesses: () => {
-          const ui = ctx.get('localAgentUi') as LocalAgentUiProbe | undefined
-          return typeof ui?.harnessCards === 'function' ? ui.harnessCards().map(card => ({ name: card.name, label: card.label() })) : []
-        },
-      }),
-    }, ContextGuardBundleConfig)))
-  })
+  // A direct installation owns a package page; the basic family owns a
+  // component page. Both forms share the same live scope.
+  const settings = {
+    id: CONTEXT_GUARD_NS,
+    locale: NS,
+    inject: (): ContextGuardSettingsCardInjected => ({
+      scope,
+      hooks: { config: scope },
+      // The installed CLIs (the local-agent family card's sections), read
+      // at render: absent family = no 外部 CLI group.
+      harnesses: () => {
+        const ui = ctx.get('localAgentUi') as LocalAgentUiProbe | undefined
+        return typeof ui?.harnessCards === 'function' ? ui.harnessCards().map(card => ({ name: card.name, label: card.label() })) : []
+      },
+    }),
+  } as const
+  ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
+    ...settings,
+    name: 'plugins.bundle.config',
+    key: '@khorsheed/dsh-context-guard',
+  }, ContextGuardBundleConfig))
+  ctx.slots.inject('plugins.row.config', () => ctx.slots.register({
+    ...settings,
+    name: 'plugins.row.config',
+    key: '@khorsheed/dsh-basic#context-guard',
+  }, ContextGuardBundleConfig))
 }

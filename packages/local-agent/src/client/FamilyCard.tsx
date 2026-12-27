@@ -1,6 +1,6 @@
 /**
- * The「本机 Agent 委派」family card: the core's single `plugins.item` entry on
- * the Plugins page, replacing the four per-harness cards. Each delegation
+ * The「本机 Agent 委派」family settings on the owning package or component's
+ * detail page. Each delegation
  * companion registers one section through the localAgentUi service's
  * `registerHarnessCard`; the page view renders the sections in their retired
  * standalone-card order, each under the collapsible chrome those cards used
@@ -13,7 +13,7 @@
 
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-// Type-only: the plugins.item list-slot SlotMap merge.
+// Type-only: the package and component configuration SlotMap merge.
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type { LocalAgentStatus } from '@khorsheed/dsh-local-agent/types'
 import { AuthStatusDot } from './AuthStatusDot.tsx'
@@ -37,7 +37,7 @@ export interface FamilyCardInjected {
 
 /** Full props of the family card entry (owner prop `view`). */
 export type LocalAgentFamilyCardProps =
-  PropsRuntime<'plugins.item'>
+  PropsRuntime<'plugins.bundle.config'>
   & InjectFace<FamilyCardInjected>
   & PropsLocale<typeof NS>
 

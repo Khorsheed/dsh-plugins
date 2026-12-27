@@ -29,3 +29,7 @@ The core package's client owns ONE `plugins.item` entry, id `local-agent`, order
 - The auth-status bus remains per-bundle (each client bundle inlines the core's sources): the family card's section dots read the card's own mount probes over the gateway `status(name, undefined)` Remote, one probe per section header mount — the same freshness semantics the standalone card headers had.
 - The companions' locale meta titles and package cards are untouched — they feed the plugin-manager's package inventory, not this settings surface.
 - Testing: the core gains `tests/family-card.client.spec.tsx` (registry ordering/replacement/subscription, section rendering, expand/collapse, the CLI-missing tag, the empty state) and family-card registration cases in `tests/browser-plugin.client.spec.ts`; each companion's `tests/client-apply.spec.ts` now covers the family registration, the old-core fallback, and the absent-core fallback, while the companion card specs pass unchanged.
+
+## Related
+
+- [Plugin settings follow package and component ownership](../simplification/2026-12-27-plugin-settings-ownership.md) moves the family form from a standalone plugins.item card to the owning package or component. The provider-section registry is unchanged.

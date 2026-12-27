@@ -155,9 +155,8 @@ function SettingsBody({ snapshot, draft, t }: {
 }
 
 /**
- * The context-guard settings card on the Plugins page (the `plugins.item`
- * entry client/index.ts registers while the Host serves the namespace): the
- * page draws the title, the icon, and the crumb itself, so the entry renders
+ * The context-guard settings form on its package or component detail page:
+ * the page draws the title, the icon, and the crumb itself, so the entry renders
  * the one-liner for the `summary` view and the bare form — with its own save
  * control — for `page`.
  */

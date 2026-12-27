@@ -2,17 +2,16 @@
  * Slot-facing types of the context-guard client half: the injected faces of
  * the composer-tool-row compact button and the settings card, both carrying
  * the shared `context-guard` settings scope as a hooks source so the button
- * and the card react to the same live section. The settings surface is the
- * Plugins page's `plugins.item` entry (owner prop `view`), registered by
- * client/index.ts while the Host serves the `context-guard` namespace.
+ * and the card react to the same live section. The settings surface belongs
+ * to the package or the basic bundle's `context-guard` component.
  */
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { GuardScope } from './scope.ts'
 // Type-only: pulls ui-conversation's SlotMap merge
 // ('conversation.input.right' and its InputZone owner share).
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
-// Type-only: pulls ui-plugin-manager's SlotMap merge ('plugins.item' list
-// slot).
+// Type-only: pulls ui-plugin-manager's package and component configuration
+// SlotMap merge.
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 // Type-only: pulls this plugin's LocaleNamespaceMap merge.
 import type {} from './locales.ts'
@@ -52,8 +51,8 @@ export interface ContextGuardSettingsCardInjected {
   }
 }
 
-/** Full props of the plugins.item card entry (owner prop `view`). */
+/** Full props of the package or component configuration entry (owner prop `view`). */
 export type ContextGuardBundleConfigProps =
-  PropsRuntime<'plugins.item'>
+  PropsRuntime<'plugins.bundle.config'>
   & InjectFace<ContextGuardSettingsCardInjected>
   & PropsLocale<'context-guard'>

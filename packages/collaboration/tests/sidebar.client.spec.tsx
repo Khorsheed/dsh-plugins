@@ -33,6 +33,36 @@ function sidebarLayer(name: 'sidebar.session.action' | 'sidebar.footer.action'):
 
 afterEach(cleanup)
 
+describe('plugin settings', () => {
+  it('registers the manager under its own package configuration', () => {
+    const configurations: Array<{ options: { name: string; key?: string }; component: ComponentType<{ view: 'summary' | 'page' }> }> = []
+    const ctx = {
+      inject: vi.fn(),
+      effect: vi.fn(),
+      get: vi.fn(),
+      provide: vi.fn(),
+      slots: {
+        inject: (key: string, register: () => unknown) => {
+          if (key.startsWith('plugins.')) {
+            const registered = register() as { options: { name: string; key?: string }; component: ComponentType<{ view: 'summary' | 'page' }> }
+            configurations.push(registered)
+          }
+          return vi.fn()
+        },
+        register: (options: { name: string; key?: string }, component: ComponentType<{ view: 'summary' | 'page' }>) => ({ options, component }),
+        spec: vi.fn(),
+      },
+    }
+    apply(ctx)
+
+    expect(configurations).toHaveLength(1)
+    expect(configurations[0]!.options).toMatchObject({ name: 'plugins.bundle.config', key: '@khorsheed/dsh-collaboration' })
+    const Summary = configurations[0]!.component
+    render(<Summary view="summary" />)
+    expect(screen.getByText('管理自己的开发机、接受协作邀请，在本地和共享会话之间切换。')).toBeTruthy()
+  })
+})
+
 describe('collapsed sidebar', () => {
   it('hides the picker and returns native session actions without a layout wrapper', () => {
     const SessionAction = sidebarLayer('sidebar.session.action')

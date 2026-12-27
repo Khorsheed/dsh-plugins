@@ -1,8 +1,8 @@
 /**
  * context-guard plugin halves: the browser entry's dictionary, composer-tool-
- * row and settings-card registrations against the real SlotRegistry (with
- * fiber teardown proving removal — HMR safety), the whileServed gate on the
- * Plugins-page `plugins.item` card, the injected compact verb's three paths
+ * row and package/component configuration registrations against the real
+ * SlotRegistry (with fiber teardown proving removal — HMR safety), the injected
+ * compact verb's three paths
  * against a stubbed command Remote, the shared settings-scope channel, and the
  * host half's dual-face settings registration.
  */
@@ -134,16 +134,15 @@ interface Bench {
 
 /**
  * Boot the browser half over a real slot tree that declares the input.right
- * list and (by default) the plugins.item list. `served` is the namespace set
- * the fake configForms reports to the whileServed gate; null means the host
- * line has no configForms service at all (0.1.5).
+ * list and (by default) the package/component configuration slots. `settings`
+ * supplies the settings face used by the shared scope probe.
  */
 async function bench(
   config?: Parameters<typeof apply>[1],
-  options?: { served?: readonly string[] | null; declareItemSlot?: boolean },
+  options?: { settings?: boolean; declareConfigSlots?: boolean },
 ): Promise<Bench> {
-  const served = options?.served === undefined ? [CONTEXT_GUARD_NS] : options.served
-  const declareItemSlot = options?.declareItemSlot ?? true
+  const settings = options?.settings !== false
+  const declareConfigSlots = options?.declareConfigSlots ?? true
   const execute = vi.fn()
   const { scope } = stubScope()
   const ctx = new Context()
@@ -152,7 +151,10 @@ async function bench(
     name: 'root',
     children: {
       'conversation.input.right': { kind: 'list', scope: 'session' },
-      ...(declareItemSlot ? { 'plugins.item': { kind: 'list', scope: 'root' } } : {}),
+      ...(declareConfigSlots ? {
+        'plugins.bundle.config': { kind: 'keyed', scope: 'root' },
+        'plugins.row.config': { kind: 'keyed', scope: 'root' },
+      } : {}),
     },
   } as never, () => null)
   ctx.provide('locale', new LocaleRuntime(ctx))
@@ -160,15 +162,8 @@ async function bench(
   // The plugin injects the exact 'remote:commands' service key (how the
   // generated commands namespace is mounted in the real client assembly).
   ctx.provide('remote:commands', { execute } as never)
-  if (served !== null) {
-    const servedSet = new Set(served)
-    // The rc.1+ settings face: the scope channel's first probe arms from
-    // `get`, and the card track's whileServed gate consults `servedSet`.
-    ctx.provide('configForms', {
-      get: () => scope,
-      whileServed: (namespaces: readonly string[], register: (served: ReadonlySet<string>) => () => void) =>
-        namespaces.some(ns => servedSet.has(ns)) ? register(servedSet) : () => {},
-    } as never)
+  if (settings) {
+    ctx.provide('configForms', { get: () => scope } as never)
   }
   // ctx.plugin(meta, config) hands `config` to apply as its second argument.
   const fiber = ctx.plugin({ inject: [...inject], apply }, config)
@@ -188,12 +183,12 @@ function buttonInjectedFor(ctx: Context, sessionId: SessionId): ContextGuardInje
   return (entry.inject as unknown as (id: SessionId) => ContextGuardInjected)(sessionId)
 }
 
-/** Read the registered settings-card entry's inject factory (the plugins.item list entry). */
+/** Read the package-owned configuration entry's inject factory. */
 function cardInjectedFor(ctx: Context): ContextGuardSettingsCardInjected {
   const entry = ctx.slots
-    .entries('plugins.item')
-    .find(e => e.options.id === CONTEXT_GUARD_NS)
-  if (entry === undefined) throw new Error('context-guard settings card missing')
+    .entries('plugins.bundle.config')
+    .find(e => e.options.key === '@khorsheed/dsh-context-guard')
+  if (entry === undefined) throw new Error('context-guard configuration missing')
   return (entry.inject as unknown as () => ContextGuardSettingsCardInjected)()
 }
 
@@ -227,26 +222,19 @@ describe('context-guard browser half', () => {
     expect(unregister).toHaveBeenCalled()
   })
 
-  it('registers the settings card on plugins.item while the namespace is served, removed with the fiber', async () => {
+  it('owns the form on a direct package or the basic component, and removes both with the fiber', async () => {
     const { ctx, fiber } = await bench()
-    expect(ctx.slots.entries('plugins.item').map(e => e.options.id)).toContain(CONTEXT_GUARD_NS)
+    expect(ctx.slots.entries('plugins.bundle.config').map(e => e.options.key)).toEqual(['@khorsheed/dsh-context-guard'])
+    expect(ctx.slots.entries('plugins.row.config').map(e => e.options.key)).toEqual(['@khorsheed/dsh-basic#context-guard'])
     await fiber.dispose()
-    expect(ctx.slots.entries('plugins.item').map(e => e.options.id)).not.toContain(CONTEXT_GUARD_NS)
+    expect(ctx.slots.entries('plugins.bundle.config')).toEqual([])
+    expect(ctx.slots.entries('plugins.row.config')).toEqual([])
   })
 
-  it('registers no card when the host serves no such namespace (the row is not composed)', async () => {
-    const { ctx } = await bench(undefined, { served: [] })
-    expect(ctx.slots.entries('plugins.item').map(e => e.options.id)).not.toContain(CONTEXT_GUARD_NS)
-  })
-
-  it('registers no card on a host line without configForms (0.1.5)', async () => {
-    const { ctx } = await bench(undefined, { served: null })
-    expect(ctx.slots.entries('plugins.item').map(e => e.options.id)).not.toContain(CONTEXT_GUARD_NS)
-  })
-
-  it('waits for the plugins.item declaration when the Plugins page is absent', async () => {
-    const { ctx } = await bench(undefined, { declareItemSlot: false })
-    expect(ctx.slots.entries('plugins.item').map(e => e.options.id)).not.toContain(CONTEXT_GUARD_NS)
+  it('waits for the configuration declarations when the Plugins page is absent', async () => {
+    const { ctx } = await bench(undefined, { declareConfigSlots: false })
+    expect(ctx.slots.entries('plugins.bundle.config')).toEqual([])
+    expect(ctx.slots.entries('plugins.row.config')).toEqual([])
   })
 
   it('registers both dictionaries under its own namespace and releases them with the fiber', async () => {

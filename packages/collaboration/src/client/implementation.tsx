@@ -374,7 +374,7 @@ export function apply(ctx: any): void {
       try { hasBrand = !!ctx.slots.spec('sidebar.brand.name') } catch {}
       return wide && useRemoteAccess?.('session/create') === false && !(participantView && hasBrand) ? <Picker /> : null
     }))
-  ctx.slots.inject('plugins.item', () => ctx.slots.register({ name: 'plugins.item', id: 'collaboration', order: 110, label: () => '开发机连接' },
+  ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({ name: 'plugins.bundle.config', id: 'collaboration', key: '@khorsheed/dsh-collaboration' },
     ({ view }: { view: 'summary' | 'page' }) => view === 'summary'
       ? <span>管理自己的开发机、接受协作邀请，在本地和共享会话之间切换。</span>
       : <Manager />))

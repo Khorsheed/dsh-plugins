@@ -31,9 +31,7 @@ dsh plugin --profile web remove @khorsheed/dsh-context-guard
 
 ## 配置
 
-一个可调项，在 GUI 里改且实时生效，无需重启——0.1.5：设置 → 插件配置 →「压缩提醒时机 / Compaction reminder timing」；0.1.6-alpha.2 起：插件管理页 → 本包详情页的配置区。
-
-<img src="https://raw.githubusercontent.com/Khorsheed/dsh-basic/main/docs/screenshots/context-guard-config-1.png" width="560" alt="「插件」页的「内置插件配置」：最后一张是「压缩提醒时机」卡片">
+一个可调项，在 GUI 里改且实时生效，无需重启。独立安装时打开「插件 → 压缩提醒时机」；随「基础体验」安装时，打开该套件的「压缩提醒时机」组件。需要宿主 0.1.6-alpha.2 或更新版本。
 
 <img src="https://raw.githubusercontent.com/Khorsheed/dsh-basic/main/docs/screenshots/context-guard-config-2.png" width="560" alt="「压缩提醒时机」详情页：提醒比例改成 0.3（已自定义），可配置范围 0.01–1，旁边是重置">
 
@@ -53,9 +51,7 @@ plugins:
 
 ## Compatibility
 
-- npm 发布线（`@deepseek-ai/dsh@0.1.2-rc.1`）：⚠️ 按钮完整、设置卡缺位——基线迁移至 0.1.2-rc.1 API 面（单臂消费 0.1.2 API，0.1.1-rc.2 运行臂已退役），全量构建测试通过；设置卡自本版起只挂 0.1.7-alpha.1 起的 Plugins 页 `plugins.item` 席位（随 `configForms.whileServed` 在宿主服务 `context-guard` 命名空间时挂载，独立安装、toolbox 家族 bundle、模式包同一张卡），此线不再呈现卡片，composer 按钮不受影响；minHost 前移至 0.1.2-rc.1，旧宿主请停留在旧发布线。
-- 0.1.6-alpha.2 预发布线（`@deepseek-ai/dsh@0.1.6-alpha.2`）：⚠️ 按钮完整、设置卡缺位——`plugins.item` 槽已在，但 `whileServed` 门控随 0.1.7-alpha.1 落地，此线不挂卡；0.1.5 的旧 `settings.plugin.item` 席位已随宿主删除一并退役，minHost 不动。
-- 源码线（deepseek-harness master）：✅（verified Host: `0.4.0-rc.1`）——host-021 波对 0.2.1-rc.5 树全量 build+test 绿，无其它表面变化。
+需要 DSH 0.1.2-rc.1 或更新版本，已在 0.4.0-rc.1 上验证。设置表单需要宿主 0.1.6-alpha.2 或更新版本：独立安装时归入本包设置页，随「基础体验」安装时归入对应组件的设置页；更早的宿主提供输入框里的压缩按钮。
 
 **版本线对照**：0.2.0 起支持宿主 `0.1.2-rc.1` 及以后；宿主 `0.1.0-rc.6` ~ `0.1.1-rc.2` 的用户请停留在 0.1.x 发布线（末版 `0.1.0`）。
 

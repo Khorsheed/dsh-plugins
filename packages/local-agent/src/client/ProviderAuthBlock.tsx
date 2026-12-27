@@ -62,7 +62,7 @@ interface HarnessView {
 
 /**
  * Injected business face of the shared auth block — the subset of the
- * settings section's injected face one harness row consumes.
+ * family configuration's injected face one harness section consumes.
  */
 export interface ProviderAuthInjected {
   /** One harness's auth status. */
