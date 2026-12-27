@@ -96,9 +96,8 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   try {
     disposers.push(await ctx.remote.$mount(libraryRemote))
   } catch (error) {
-    // A Remote already mounted by another composition fails loud; the rest of
-    // the plugin still registers, so the tab shows its empty state rather than
-    // disappearing.
+    // An already-mounted namespace remains usable; a missing host half skips
+    // the panel instead of leaving calls that cannot be served.
     ctx.logger.error(error)
   }
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'library: dictionaries')
@@ -107,7 +106,8 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   // Read lazily and through `ctx.get`: a composition without the host half
   // yields undefined, and the pane's reads answer a refusal instead of
   // pending forever on an inject it cannot satisfy.
-  const remote = ctx.get('remote.library')
+  const remote = ctx.get('remote:library')
+  if (remote === undefined) return async () => { for (const dispose of disposers.reverse()) await dispose() }
 
   /** The session's conversation input, when the composition has one (the reader's structural reach). */
   const inputFor = (sessionId: SessionId): ConversationInput | undefined => {
@@ -278,7 +278,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   // registered: the guide enumerates the registry, opened tabs are stored per
   // session, and an unregistered kind renders the host's tab.unavailable
   // fallback.
-  const pluginInventory = ctx.get('remote.pluginInventory') as {
+  const pluginInventory = ctx.get('remote:pluginInventory') as {
     list: () => Promise<RemoteResult<LibraryPluginInventorySnapshot>>
   } | undefined
   const tabVisibility = new LibraryTabVisibility(ctx, pluginInventory)

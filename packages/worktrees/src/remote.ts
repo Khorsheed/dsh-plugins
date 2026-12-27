@@ -54,7 +54,7 @@ export const WORKTREES_PLUGIN = '@khorsheed/dsh-worktrees'
 /** The producer-owned source kind identifying the directAgent context message. */
 export const WORKTREES_KIND = 'worktrees'
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     /** worktrees producer: the worktree-switch context message appended without waking the agent. */
     worktrees: { kind: 'worktrees' } & ContextFormed

@@ -15,8 +15,7 @@
  */
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 // Type-only: pulls the ctx.sessions service merge (ISessions).
-import type {} from '@deepseek-ai/dsh-api-session-controller/client'
-import { sessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
+import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
 // Type-only: pulls the ctx.locale service merge.
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 // Type-only: pulls the generated Remote API merge for the room namespace.
@@ -83,6 +82,16 @@ import type { LocalAgentSubagentCalls } from '@khorsheed/dsh-local-agent/types'
 import type { RoomAttachmentInput, RoomQuestionAnswer } from '../types.ts'
 import type { RoomFailure, RoomSettings } from '../types.ts'
 
+function sessionDirectory(sessions: ISessions, sessionId: SessionId): string | undefined {
+  const session = sessions.binding(sessionId)?.session
+  const live = session?.workingDirectory?.() ?? session?.projections.faceOf('workingDirectory').getSnapshot()
+  if (typeof live === 'string') return live
+  const state = sessions.list.getSnapshot()
+  const row = state.byId[sessionId]
+  const projected = state.projectionsBySession[sessionId]?.values?.workingDirectory ?? row?.projectionValues?.workingDirectory
+  return typeof projected === 'string' ? projected : row?.cwd
+}
+
 /** The room Remote namespace, as mounted by this plugin. */
 export type RoomRemote = TypertRemoteNamespaceMap['room']
 
@@ -127,7 +136,7 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
     // unmounted namespace with a typed RPC error).
     ctx.logger.error(error)
   }
-  const remote = ctx.get('remote.room') as RoomRemote | undefined
+  const remote = ctx.get('remote:room') as RoomRemote | undefined
 
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'room: dictionaries')
   const t = ctx.locale.bind(NS)
@@ -157,7 +166,7 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
   // undefined and no surface renders. Polled only while a surface shows it.
   const memberActivity: MemberActivityFace = {
     store: new MemberActivityStore(async (childSessionId) => {
-      const gateway = ctx.get('remote.localAgentGateway') as Record<string, unknown> | undefined
+      const gateway = ctx.get('remote:localAgentGateway') as Record<string, unknown> | undefined
       if (gateway === undefined || typeof gateway['memberBackgroundTasks'] !== 'function') return undefined
       const carried = await (gateway['memberBackgroundTasks'] as
         (child: string) => Promise<{ readonly ok: true; readonly value: LocalAgentBackgroundTasks | null } | { readonly ok: false }>)(childSessionId)
@@ -172,7 +181,7 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
   // Agent/AgentSwarm/Task row stays a plain tool row.
   const memberSubagents: SubagentCardsFace = {
     store: new SubagentCallsStore(async (childSessionId) => {
-      const gateway = ctx.get('remote.localAgentGateway') as Record<string, unknown> | undefined
+      const gateway = ctx.get('remote:localAgentGateway') as Record<string, unknown> | undefined
       if (gateway === undefined || typeof gateway['memberSubagentCalls'] !== 'function') return undefined
       const carried = await (gateway['memberSubagentCalls'] as
         (child: string) => Promise<{ readonly ok: true; readonly value: LocalAgentSubagentCalls | null } | { readonly ok: false }>)(childSessionId)
@@ -485,7 +494,7 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
       // The localAgentGateway namespace belongs to the local-agent family's
       // client half: a composition without it (or a brokerless harness)
       // answers undefined and the invite dialog keeps a plain text input.
-      const gateway = ctx.get('remote.localAgentGateway') as Record<string, unknown> | undefined
+      const gateway = ctx.get('remote:localAgentGateway') as Record<string, unknown> | undefined
       if (gateway === undefined || typeof gateway['harnessModel'] !== 'function') return undefined
       const harnessModel = gateway['harnessModel'] as
         (name: string) => Promise<{ readonly ok: true; readonly value: LocalAgentModelInfo | null } | { readonly ok: false }>
@@ -559,7 +568,7 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
     // the member cards' model hints and the edit dialog's model field. A
     // composition without it answers undefined — no hints, no broker call.
     memberModel: async (childSessionId) => {
-      const gateway = ctx.get('remote.localAgentGateway') as Record<string, unknown> | undefined
+      const gateway = ctx.get('remote:localAgentGateway') as Record<string, unknown> | undefined
       if (gateway === undefined || typeof gateway['memberModel'] !== 'function') return undefined
       try {
         const carried = await (gateway['memberModel'] as
@@ -572,7 +581,7 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
     // The 模式工具 line (same lazy probe): a composition without the family,
     // or an older core without the read, shows no line.
     memberTools: async (childSessionId) => {
-      const gateway = ctx.get('remote.localAgentGateway') as Record<string, unknown> | undefined
+      const gateway = ctx.get('remote:localAgentGateway') as Record<string, unknown> | undefined
       if (gateway === undefined || typeof gateway['memberTools'] !== 'function') return undefined
       try {
         const carried = await (gateway['memberTools'] as
@@ -583,11 +592,11 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
       }
     },
     reloadMemberTools: (childSessionId, options) =>
-      reloadThroughGateway(ctx.get('remote.localAgentGateway') as Record<string, unknown> | undefined, childSessionId, options),
+      reloadThroughGateway(ctx.get('remote:localAgentGateway') as Record<string, unknown> | undefined, childSessionId, options),
     // The edit dialog's recovery block (same lazy probe): each read answers
     // undefined on its own when the family or the method is absent.
     memberRecovery: async (childSessionId) => {
-      const gateway = ctx.get('remote.localAgentGateway') as Record<string, unknown> | undefined
+      const gateway = ctx.get('remote:localAgentGateway') as Record<string, unknown> | undefined
       if (gateway === undefined) return undefined
       const call = async <V,>(method: string): Promise<V | undefined> => {
         if (typeof gateway[method] !== 'function') return undefined
@@ -605,7 +614,7 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
       return configuration === undefined && inbox === undefined ? undefined : { configuration, inbox }
     },
     retryMemberStart: async (childSessionId, revision) => {
-      const gateway = ctx.get('remote.localAgentGateway') as Record<string, unknown> | undefined
+      const gateway = ctx.get('remote:localAgentGateway') as Record<string, unknown> | undefined
       if (gateway === undefined || typeof gateway['retryMemberConfiguration'] !== 'function') return { ok: false, message: t('recovery.member.error') }
       try {
         const carried = await (gateway['retryMemberConfiguration'] as
@@ -616,7 +625,7 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
       }
     },
     setMemberModel: async (childSessionId, model) => {
-      const gateway = ctx.get('remote.localAgentGateway') as Record<string, unknown> | undefined
+      const gateway = ctx.get('remote:localAgentGateway') as Record<string, unknown> | undefined
       if (gateway === undefined || typeof gateway['setMemberModel'] !== 'function') return undefined
       try {
         const carried = await (gateway['setMemberModel'] as
@@ -863,7 +872,7 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
   }
   const listSessionsFor = async (sessionId: SessionId, query: string, signal: AbortSignal): Promise<readonly SessionCandidate[]> => {
     // A Remote call resolves to a RemoteResult ({ ok, value }), never the bare list.
-    const resolver = ctx.get('remote.sessionReferenceResolver') as {
+    const resolver = ctx.get('remote:sessionReferenceResolver') as {
       candidates?(sessionId: SessionId, query: string, signal: AbortSignal): Promise<{ readonly ok: boolean; readonly value?: readonly SessionCandidate[] }>
     } | undefined
     if (resolver?.candidates === undefined) return []
@@ -937,7 +946,7 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
       // undeclared service — which crashed the whole composer entry.
       runCommand: async (id: SessionId, line: string): Promise<string | null> => {
         type Commands = { execute?: (id: SessionId, line: string, attachments: readonly unknown[]) => Promise<{ ok: boolean; value?: unknown; error?: { message: string; code: string } }> }
-        const commands = ctx.get('remote.commands') as Commands | undefined
+        const commands = ctx.get('remote:commands') as Commands | undefined
         if (commands?.execute === undefined) return t('composer.error.generic')
         const result = await commands.execute(id, line, [])
         if (!result.ok) return `${result.error?.message ?? 'command failed'} (${result.error?.code ?? 'error'})`
@@ -947,7 +956,7 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
       // through the session's input-trigger controller to the chip's owning
       // source — probed at click time, so a composition without the service
       // (or a torn-down scope) just declines.
-      ...ctx.get('remote.sessionReferenceResolver') === undefined ? {} : {
+      ...ctx.get('remote:sessionReferenceResolver') === undefined ? {} : {
         listSessions: (query: string, signal: AbortSignal) => listSessionsFor(sessionId, query, signal),
         insertSessionReference: (candidate: SessionCandidate, span: { start: number; end: number; draftRev: number }) => {
           try {
@@ -1074,7 +1083,7 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
         ...openPath === undefined ? {} : { openPath },
         // Context Lens is another plugin: reach it through the sidebar by its
         // tab kind, only when its namespace is mounted; a refused open is a no-op.
-        ...ctx.get('remote.requestInspector') === undefined || ctx.get('sidebarRight') === undefined ? {} : {
+        ...ctx.get('remote:requestInspector') === undefined || ctx.get('sidebarRight') === undefined ? {} : {
           openDetail: (sessionId: SessionId, messageId: string) => {
             try {
               (ctx.get('sidebarRight') as { openTab(kind: string, options?: { params?: object }): void }).openTab('context-lens', { params: { sessionId, messageId } })
@@ -1224,7 +1233,7 @@ export async function apply(ctx: RoomClientContext): Promise<() => Promise<void>
       locale: NS,
       inject: (sessionId: SessionId): RoomDecisionInjected => ({
         // Context Lens is another plugin: opened by its tab kind, only when mounted.
-        ...ctx.get('remote.requestInspector') === undefined || ctx.get('sidebarRight') === undefined ? {} : {
+        ...ctx.get('remote:requestInspector') === undefined || ctx.get('sidebarRight') === undefined ? {} : {
           openDecision: (decisionId: string) => {
             try {
               (ctx.get('sidebarRight') as { openTab(kind: string, options?: { params?: object }): void }).openTab('context-lens', { params: { sessionId, roomDecision: decisionId } })

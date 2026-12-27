@@ -62,7 +62,7 @@ export const ROOM_PLUGIN = '@khorsheed/dsh-room'
 /** The producer-owned source kind identifying every room-dispatch followup. */
 export const ROOM_KIND = 'room'
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     /** room producer: the main-agent member turn's followup prompt. */
     room: { kind: 'room' } & ContextFormed

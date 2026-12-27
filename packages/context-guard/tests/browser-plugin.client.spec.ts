@@ -157,9 +157,9 @@ async function bench(
   } as never, () => null)
   ctx.provide('locale', new LocaleRuntime(ctx))
   ctx.provide('remote', { commands: { execute } } as never)
-  // The plugin injects the exact 'remote.commands' service key (how the
+  // The plugin injects the exact 'remote:commands' service key (how the
   // generated commands namespace is mounted in the real client assembly).
-  ctx.provide('remote.commands', { execute } as never)
+  ctx.provide('remote:commands', { execute } as never)
   if (served !== null) {
     const servedSet = new Set(served)
     // The rc.1+ settings face: the scope channel's first probe arms from
@@ -199,7 +199,7 @@ function cardInjectedFor(ctx: Context): ContextGuardSettingsCardInjected {
 
 describe('context-guard browser half', () => {
   it('declares the services it binds (the settings scope is probed, never injected)', () => {
-    expect(inject).toEqual(['slots', 'remote', 'remote.commands', 'locale'])
+    expect(inject).toEqual(['slots', 'remote', 'remote:commands', 'locale'])
   })
 
   it('registers the compact entry, and fiber teardown removes it (HMR safety)', async () => {
@@ -284,7 +284,7 @@ describe('context-guard browser half', () => {
     } as never, () => null)
     ctx.provide('locale', new LocaleRuntime(ctx))
     ctx.provide('remote', { commands: { execute } } as never)
-    ctx.provide('remote.commands', { execute } as never)
+    ctx.provide('remote:commands', { execute } as never)
     const fiber = ctx.plugin({ inject: [...inject], apply })
     await fiber.await()
     const snapshot = buttonInjectedFor(ctx, KNOWN).hooks.config.getSnapshot()

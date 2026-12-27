@@ -45,7 +45,6 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
-import { sessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
 import { fileAddressFor, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
 import { writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
 // Type-only: pulls the ctx.slots service merge.
@@ -105,6 +104,16 @@ function DeliverablesShadow(): null {
  * isolation scope. */
 export const inject = ['slots', 'sessions', 'remote', 'locale', 'sidebarRight', 'sidebarRightTabs']
 
+function sessionDirectory(sessions: ISessions, sessionId: SessionId): string | undefined {
+  const session = sessions.binding(sessionId)?.session
+  const live = session?.workingDirectory?.() ?? session?.projections.faceOf('workingDirectory').getSnapshot()
+  if (typeof live === 'string') return live
+  const state = sessions.list.getSnapshot()
+  const row = state.byId[sessionId]
+  const projected = state.projectionsBySession[sessionId]?.values?.workingDirectory ?? row?.projectionValues?.workingDirectory
+  return typeof projected === 'string' ? projected : row?.cwd
+}
+
 /**
  * Client plugin body: mount the Remote, register the dictionaries, the tab
  * type, its body, and the per-turn file row.
@@ -126,7 +135,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   // store once the mount has settled and hand the concrete handle to the
   // inject closures, so a lazy `ctx.remote.filePreview` read at call time
   // never trips the property proxy.
-  const remote = ctx.get('remote.filePreview') as FilePreviewRemote | undefined
+  const remote = ctx.get('remote:filePreview') as FilePreviewRemote | undefined
   if (remote === undefined) {
     return async () => { await Promise.all(disposers.map(dispose => dispose())) }
   }

@@ -74,7 +74,7 @@ it.each([false, true])('gates roster and toolbar invitations on host admission (
   let People: React.ComponentType<{ sessionId: string }> | undefined
   const scope = {
     connection: { rpc: { call: async () => ({ ok: true, value: { available: enabled, people: [], additionalAccess: false } }) } },
-    get: (key: string) => key === 'remote.room' ? { getParticipants: async () => ({ ok: true, value: { available: true, people: [], additionalAccess: false } }) } : undefined, provide: () => {}, inject: () => {},
+    get: (key: string) => key === 'remote:room' ? { getParticipants: async () => ({ ok: true, value: { available: true, people: [], additionalAccess: false } }) } : undefined, provide: () => {}, inject: () => {},
     slots: {
       inject: (name: string, register: () => void) => { register() },
       register: (slot: { id: string }, component: NonNullable<typeof People>) => {

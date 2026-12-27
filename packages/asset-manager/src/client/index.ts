@@ -45,7 +45,8 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   try { disposers.push(await ctx.remote.$mount(assetManagerRemote)) } catch (error) { ctx.logger.error(error) }
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'asset-manager: locale')
   const t = ctx.locale.bind(NS)
-  const remote = ctx.get('remote.assetManager')
+  const remote = ctx.get('remote:assetManager')
+  if (remote === undefined) return async () => { for (const dispose of disposers.reverse()) await dispose() }
   const inputFor = (sessionId: SessionId): ConversationInput | undefined => {
     try {
       const scope = ctx.get('sessions')?.scope(sessionId)
@@ -60,8 +61,8 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   const followerHost = followerHostOf(name => (ctx.get.bind(ctx) as (key: string) => unknown)(name))
   if (followerHost !== undefined) ctx.effect(() => startNavFollower(followerHost, { kinds: [ASSET_KIND], open: destination => { go(destination.params as unknown as AssetNavParams) } }), 'asset-manager: destination follower')
   let sessionActivity: SessionActivity | undefined
-  ctx.inject(['uiSession.sessionStatus'], statusCtx => {
-    sessionActivity = statusCtx.get('uiSession.sessionStatus')
+  ctx.inject(['uiSession:sessionStatus'], statusCtx => {
+    sessionActivity = statusCtx.get('uiSession:sessionStatus')
     statusCtx.effect(() => () => { sessionActivity = undefined }, 'asset-manager: session status')
   })
   const face = (sessionId: SessionId) => ({
@@ -128,7 +129,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       return true
     },
   })
-  const pluginInventory = ctx.get('remote.pluginInventory') as { list: () => Promise<RemoteResult<AssetPluginInventorySnapshot>> } | undefined
+  const pluginInventory = ctx.get('remote:pluginInventory') as { list: () => Promise<RemoteResult<AssetPluginInventorySnapshot>> } | undefined
   const visibility = new AssetTabVisibility(ctx, pluginInventory)
   ctx.effect(() => {
     const toggle = new RegistrationToggle(() => ctx.sidebarRightTabs.register(assetDefinition(t as unknown as (key: string) => string)), () => visibility.show(mainSessionId(ctx.sessions.list.getSnapshot())))

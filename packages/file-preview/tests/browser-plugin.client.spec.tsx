@@ -75,14 +75,14 @@ async function bench(opts: { host?: boolean; turnTailKind?: 'list' | 'chain'; of
   // The plugin mounts its own contribution through $mount; fake it by
   // exposing the $mount entry and providing the filePreview namespace as a
   // real service (the apply reads it back from the global store via
-  // `ctx.get('remote.filePreview')` after the mount settles).
+  // `ctx.get('remote:filePreview')` after the mount settles).
   const mount = vi.fn(async () => () => {})
   Object.assign(ctx.remote, { $mount: mount })
   let host: FilePreviewService | undefined
   if (opts.host !== false) {
     Object.assign(ctx, { fs: {} as FileSystem })
     host = new FilePreviewService(ctx, { captureBashWrites: false })
-    ctx.provide('remote.filePreview', {
+    ctx.provide('remote:filePreview', {
       capabilities: () => Promise.resolve({ ok: true, value: host!.capabilities() }),
       list, read, readFull, write, turnFiles, reveal, openExternal,
     })
@@ -327,7 +327,7 @@ describe('file-preview browser plugin', () => {
     }
     new RemoteService2(ctx2)
     Object.assign(ctx2.remote, { $mount: vi.fn(async () => () => {}) })
-    ctx2.provide('remote.filePreview', {
+    ctx2.provide('remote:filePreview', {
       capabilities: vi.fn(async () => ({ ok: true, value: { protocolVersion: 1 } })),
       list: vi.fn(async () => ({ ok: true, value: { entries: [], asOfSeq: -1, truncated: false } })),
       read: vi.fn(), turnFiles: vi.fn(), reveal: vi.fn(), openExternal: vi.fn(),

@@ -1117,7 +1117,7 @@ export function LabView(props: LabViewProps) {
 
   return (
     <InspectContext.Provider value={openInspect}>
-    <div className={css.view} data-conversation-composer-overlay="">
+    <div className={css.view}>
       {/* T83 · E1: one scroller, one reading column on the composer's axis;
           the head, the stage strip and the next-step band ride in its flow
           (v5), so nothing is pinned above the page. */}

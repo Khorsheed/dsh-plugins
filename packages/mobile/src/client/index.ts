@@ -50,7 +50,7 @@ export function apply(ctx: Context): void {
   markMobileStartup(MOBILE_STARTUP_MARK.applyStart)
   ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'mobile: dictionaries')
   const connection = ctx.get('connection') as ConnectionHandle
-  const rooms = new MobileRooms(() => ctx.get('remote.room' as never) as unknown as RoomRemoteFace | undefined)
+  const rooms = new MobileRooms(() => ctx.get('remote:room' as never) as unknown as RoomRemoteFace | undefined)
   ctx.effect(() => () => rooms.dispose(), 'mobile: room presentation')
   ctx.inject(['roomMembersUi' as never], scoped => {
     rooms.setMembersUi(scoped.get('roomMembersUi' as never) as RoomMembersUi | undefined)
@@ -91,7 +91,7 @@ export function apply(ctx: Context): void {
   const presetNames = new MobilePresetNames(key => ctx.locale.bind('settings.agentPreset')(key))
   ctx.effect(() => {
     let active = true
-    const remote = ctx.get('remote.agentPresets') as { list?: () => Promise<{ ok: boolean; value?: { presets: readonly { id: string; name?: string }[] } }> } | undefined
+    const remote = ctx.get('remote:agentPresets') as { list?: () => Promise<{ ok: boolean; value?: { presets: readonly { id: string; name?: string }[] } }> } | undefined
     const load = async () => {
       if (!remote?.list) return
       try {

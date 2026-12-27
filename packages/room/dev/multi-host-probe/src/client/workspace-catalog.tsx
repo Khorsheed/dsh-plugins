@@ -54,6 +54,23 @@ export function installCatalogList(ctx: any, meta: any) {
     if (!response.ok || !body.result?.ok) throw Error(body.result?.error?.message ?? '操作未完成，请重试')
     return body.result.value
   }
+  async function search(host: string, query: string, signal: AbortSignal) {
+    const response = await fetch(`/native-switch/${host}/stream`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, signal,
+      body: JSON.stringify({ endpoint: 'session/searchStream', payload: { args: { request: { query, archived: 'include' } } } }),
+    })
+    if (!response.ok) throw Error('内容搜索暂时不可用')
+    const items: any[] = []
+    let completion: Record<string, unknown> = {}
+    for (const line of (await response.text()).split('\n')) {
+      if (!line.trim()) continue
+      const frame = JSON.parse(line)
+      if (frame.failure) throw Error(frame.failure.message ?? '内容搜索暂时不可用')
+      if (frame.value?.type === 'matches') items.push(...frame.value.items)
+      if (frame.value?.type === 'done') completion = frame.value
+    }
+    return { ...completion, items }
+  }
   function Catalog({ wide }: any) {
     const [groups, setGroups] = useState<any[]>(() => hosts.map(blank))
     const [query, setQuery] = useState(''), [searchOpen, setSearchOpen] = useState(false)
@@ -89,7 +106,7 @@ export function installCatalogList(ctx: any, meta: any) {
       setHits({})
       if (!query.trim()) return () => abort.abort()
       const timer = setTimeout(() => {
-        for (const host of hosts) void rpc(host, 'session/search', { query: query.trim() }, AbortSignal.any([abort.signal, AbortSignal.timeout(10_000)]))
+        for (const host of hosts) void search(host, query.trim(), AbortSignal.any([abort.signal, AbortSignal.timeout(10_000)]))
           .then(value => { if (!abort.signal.aborted) setHits(old => ({ ...old, [host]: value })) })
           .catch(() => { if (!abort.signal.aborted) setHits(old => ({ ...old, [host]: { error: '内容搜索暂时不可用' } })) })
       }, 250)
@@ -125,7 +142,8 @@ export function installCatalogList(ctx: any, meta: any) {
     const row = (group: any, item: any) => {
       const isArchived = group.archivedSessionIds.includes(item.sessionId)
       const pinned = group.pinnedSessionIds.includes(item.sessionId)
-      const snippet = hits[group.host]?.items?.find((hit: any) => hit.sessionId === item.sessionId)?.snippet
+      const hit = hits[group.host]?.items?.find((hit: any) => hit.sessionId === item.sessionId)
+      const snippet = hit?.match?.snippet ?? hit?.snippet
       return <div key={item.sessionId} className={css.session} data-catalog-session={item.sessionId} data-host={group.host} data-selected={group.host === meta.host && activeId === item.sessionId || undefined}>
         <button className={css.sessionOpen} disabled={isArchived} onClick={() => navigate(group.host, { session: item.sessionId })} title={titleOf(item)}>
           <span>{pinned ? '⌖ ' : ''}{titleOf(item)}</span><small>{new Date(item.updatedAt).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })}</small>

@@ -61,7 +61,7 @@ describe.skipIf(harness === undefined)('account notifications on the plain Web c
     await page.keyboard.press('Escape')
     await page.getByRole('navigation', { name: 'Global panels' }).getByRole('button', { name: 'Plugins', exact: true }).click()
     const plugins = page.locator('[data-plugin-panel]')
-    await plugins.locator('[data-plugin-scope="global"] [data-plugin-package]').first().waitFor()
+    await plugins.locator('[data-plugin-package]').first().waitFor()
     const { entries } = await scaffold.ctx.pluginInventory.list()
     expect(entries.find(entry => entry.moduleName === '@deepseek-ai/dsh-client-ui-account-notifications')).toMatchObject({
       enabled: true,

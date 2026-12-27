@@ -116,7 +116,7 @@ The essentials are the layer everyone wants; add a suite for the scene you work 
 
 ## Compatibility
 
-Needs DSH 0.2.2-rc.1 or later; verified on 0.3.0-rc.5.
+Needs DSH 0.2.2-rc.1 or later; verified on 0.4.0-rc.1.
 
 ## Changelog
 

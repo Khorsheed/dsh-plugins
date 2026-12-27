@@ -50,7 +50,7 @@ function bench(over: BenchOptions = {}) {
   const ctx = new Context()
   ctx.provide('sessions', { list, open: vi.fn() } as never)
   if (over.composition !== undefined || over.compositionFails === true) {
-    ctx.provide('remote.pluginInventory', {
+    ctx.provide('remote:pluginInventory', {
       list: over.compositionFails === true
         ? vi.fn(async () => ({ ok: false as const }))
         : vi.fn(async () => ({ ok: true as const, value: over.composition })),

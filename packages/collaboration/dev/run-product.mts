@@ -34,7 +34,7 @@ try {
         { id: 'collaboration-product-account', name: join(import.meta.dirname, 'product-accounts.mjs'), config: { role, file: identityFile } }] },
       { id: 'ui-settings-models', config: { credentialOnboarding: false } },
       { id: 'ui-settings-general', config: { welcomeNoticeVersion: '2026-09-28.1' } },
-      { id: 'session-query-sqlite', config: { path: ':memory:', openAt: 'first-search' } },
+      { id: 'session-query-sqlite', config: { path: ':memory:' } },
       { id: 'workspace-controller', config: { documentsDirectory: documents } },
     ]
     if (role === 'target' && !game) {

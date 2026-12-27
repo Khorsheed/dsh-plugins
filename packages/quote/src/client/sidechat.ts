@@ -47,7 +47,7 @@ function sessionsOf(ctx: Context): Sessions | undefined {
 }
 
 function remoteOf(ctx: Context): SideChatRemote | undefined {
-  return ctx.get('remote.sidechat') as SideChatRemote | undefined
+  return ctx.get('remote:sidechat') as SideChatRemote | undefined
 }
 
 function sidebarOf(ctx: Context): SidebarRight | undefined {

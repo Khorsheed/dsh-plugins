@@ -20,13 +20,13 @@ class FakeCtx implements SpeechWatchScope {
     else this.pending.push(callback)
   }
   install(remote: SpeechRemote): void {
-    this.services.set('remote.speech', remote)
+    this.services.set('remote:speech', remote)
     const callbacks = [...this.pending]
     this.pending = []
     for (const callback of callbacks) callback(this)
   }
   uninstall(): void {
-    this.services.delete('remote.speech')
+    this.services.delete('remote:speech')
     for (const dispose of this.disposers.splice(0)) dispose()
   }
 }
@@ -35,7 +35,7 @@ describe('probeSpeechRemote', () => {
   it('returns undefined for a missing or incomplete face', () => {
     const ctx = new FakeCtx()
     expect(probeSpeechRemote(ctx)).toBeUndefined()
-    ctx.services.set('remote.speech', { catalog: () => undefined })
+    ctx.services.set('remote:speech', { catalog: () => undefined })
     expect(probeSpeechRemote(ctx)).toBeUndefined()
   })
 })

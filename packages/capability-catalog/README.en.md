@@ -42,7 +42,7 @@ The capability catalog comes with the Basic Essentials suite. Once installed, op
 
 ## Compatibility
 
-Needs DSH 0.1.5-rc.1 or later; verified on 0.3.0-rc.5. Official MCP management starts on 0.2.2-rc.2; older hosts keep the compatibility connection. With official Connectors mounted on 0.3.0-alpha.1, `watchServers` supplies server discovery and the official revision-checked interface owns enable switches. Existing credential references and per-tool grants stay in this package; only an unavailable official list falls back to the legacy snapshot.
+Needs DSH 0.1.5-rc.1 or later; verified on 0.4.0-rc.1. Official MCP management starts on 0.2.2-rc.2; older hosts keep the compatibility connection. With official Connectors mounted on 0.3.0-alpha.1, `watchServers` supplies server discovery and the official revision-checked interface owns enable switches. Existing credential references and per-tool grants stay in this package; only an unavailable official list falls back to the legacy snapshot.
 
 ## For developers
 

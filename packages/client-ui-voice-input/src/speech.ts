@@ -51,7 +51,7 @@ export interface SpeechRemote {
  */
 export function probeSpeechRemote(ctx: { get(name: string): unknown }): SpeechRemote | undefined {
   try {
-    const remote = ctx.get('remote.speech') as Partial<SpeechRemote> | undefined
+    const remote = ctx.get('remote:speech') as Partial<SpeechRemote> | undefined
     return typeof remote?.catalog === 'function' && typeof remote.transcribe === 'function'
       ? remote as SpeechRemote
       : undefined
@@ -91,7 +91,7 @@ export function watchSpeechRemote(ctx: SpeechWatchContext): SpeechWatch {
     current = next
     for (const listener of listeners) listener()
   }
-  ctx.inject(['remote.speech'], scope => {
+  ctx.inject(['remote:speech'], scope => {
     publish(probeSpeechRemote(scope) ?? probeSpeechRemote(ctx))
     scope.effect(() => () => { publish(undefined) })
   })

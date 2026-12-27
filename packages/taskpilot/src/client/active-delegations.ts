@@ -25,7 +25,7 @@ export interface ActiveDelegationsReader {
 }
 
 /** The Remote namespace the local-agent client mounts for its gateway. */
-const LOCAL_AGENT_GATEWAY_KEY = 'remote.localAgentGateway'
+const LOCAL_AGENT_GATEWAY_KEY = 'remote:localAgentGateway'
 
 /**
  * Poll the family's in-flight delegation child session ids.

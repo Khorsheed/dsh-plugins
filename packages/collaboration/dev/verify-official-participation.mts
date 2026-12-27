@@ -23,7 +23,7 @@ const rpc = (page: any, method: string, args: object) => page.evaluate(async ({ 
   return (await response.json()).result
 }, { method, args })
 const remote: any = new Proxy({}, { get: (_, method: string) => (request?: object) => rpc(owner, `liveshareShares/${method}`, request ? { request } : {}) })
-const ctx = { get: (name: string) => name === 'remote.room' ? new Proxy({}, { get: (_, method: string) => (request: object) => rpc(owner, `room/${method}`, { request }) }) : { memberOf: (sessionId: string) => rpc(owner, 'localAgentGateway/memberOf', { childSessionId: sessionId }) } }
+const ctx = { get: (name: string) => name === 'remote:room' ? new Proxy({}, { get: (_, method: string) => (request: object) => rpc(owner, `room/${method}`, { request }) }) : { memberOf: (sessionId: string) => rpc(owner, 'localAgentGateway/memberOf', { childSessionId: sessionId }) } }
 const invitations = new SessionInvitations(remote, sid, () => currentRoomScope(ctx, sid))
 const read = () => owner.evaluate(async () => (await fetch('/multi-host-probe/agent-state')).json())
 const results: string[] = []

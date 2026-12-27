@@ -72,7 +72,7 @@ try {
   assert.equal(await page.$eval('textarea', (e: HTMLTextAreaElement) => e.value ?? e.textContent), 'BOB_CLOUD_DRAFT')
   pass('refresh and changing principals preserve only their own draft')
   const saved = await page.evaluate(async (sid: string) => {
-    const api = (globalThis as any).__nativePageProbe.ctx.get('remote.game')
+    const api = (globalThis as any).__nativePageProbe.ctx.get('remote:game')
     const before = await api.state(sid)
     const write = await api.setOnePager(sid, { projectId: before.value.bound.id, pitch: 'SAME_WINDOW_CLOUD_WRITE' })
     return { before: before.value.bound.manifest.pitch, write, after: (await api.state(sid)).value.bound.manifest.pitch }
@@ -82,7 +82,7 @@ try {
   await page.waitForFunction(() => document.body.innerText.includes('cloud game'))
   pass('cloud game write and original game panel use the selected remote host')
   console.log('SWITCH click'); await Promise.all([page.waitForNavigation({ waitUntil: 'domcontentloaded' }), page.click('[data-switch-host="local"]')]); await ready('local')
-  const localPitch = await page.evaluate(async (sid: string) => (await (globalThis as any).__nativePageProbe.ctx.get('remote.game').state(sid)).value.bound.manifest.pitch, sid)
+  const localPitch = await page.evaluate(async (sid: string) => (await (globalThis as any).__nativePageProbe.ctx.get('remote:game').state(sid)).value.bound.manifest.pitch, sid)
   assert.deepEqual(await page.evaluate((sid: string) => JSON.parse(localStorage.getItem('dsh.conversation.' + sid)!).draft, sid), localDraft)
   assert.equal(await page.evaluate((sid: string) => {
     const ctx = (globalThis as any).__nativePageProbe.ctx
@@ -92,7 +92,7 @@ try {
   pass('native structured quote and text draft restore together')
   await page.goBack({ waitUntil: 'domcontentloaded' }); await ready('cloud')
   assert.equal(await page.$eval('textarea', (e: HTMLTextAreaElement) => e.value), 'BOB_CLOUD_DRAFT')
-  assert.equal(await page.evaluate(async (sid: string) => (await (globalThis as any).__nativePageProbe.ctx.get('remote.game').state(sid)).value.bound.manifest.pitch, sid), 'SAME_WINDOW_CLOUD_WRITE')
+  assert.equal(await page.evaluate(async (sid: string) => (await (globalThis as any).__nativePageProbe.ctx.get('remote:game').state(sid)).value.bound.manifest.pitch, sid), 'SAME_WINDOW_CLOUD_WRITE')
   await page.goForward({ waitUntil: 'domcontentloaded' }); await ready('local')
   assert.deepEqual(await page.evaluate((sid: string) => JSON.parse(localStorage.getItem('dsh.conversation.' + sid)!).draft, sid), localDraft)
   pass('browser back and forward restore drafts and a usable connection')
@@ -112,7 +112,7 @@ try {
   await page.waitForSelector('[data-switch-host="local"]')
   await page.waitForFunction(() => document.querySelector('[data-host-group="cloud"]')?.textContent?.includes('暂时无法读取'))
   assert.equal(await page.$$eval('[data-switch-host="cloud"]', (items: Element[]) => items.length), 0)
-  assert.equal(await page.evaluate(async (sid: string) => (await (globalThis as any).__nativePageProbe.ctx.get('remote.game').state(sid)).value.bound.manifest.pitch, sid), 'local original')
+  assert.equal(await page.evaluate(async (sid: string) => (await (globalThis as any).__nativePageProbe.ctx.get('remote:game').state(sid)).value.bound.manifest.pitch, sid), 'local original')
   await page.setRequestInterception(false); page.off('request', failCloudCatalog)
   await page.reload({ waitUntil: 'domcontentloaded' }); await ready('local')
   pass('one failed catalog does not hide the healthy host and reload recovers it')

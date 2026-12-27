@@ -38,24 +38,24 @@
   ],
   "license": "MIT",
   "engines": {
-    "dsh": ">=0.1.5-rc.1 <0.4.0-0"
+    "dsh": ">=0.1.5-rc.1 <0.5.0-0"
   },
   "dependencies": {
     "katex": "^0.16.47"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.1",
-    "@deepseek-ai/dsh-api-session-controller": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1",
-    "@deepseek-ai/dsh-client-locale": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1",
-    "@deepseek-ai/dsh-message-quotes": "^0.3.0-alpha.1",
-    "@deepseek-ai/dsh-client-ui-chat": "^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1",
-    "@deepseek-ai/dsh-client-ui-conversation": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1",
-    "@deepseek-ai/dsh-client-ui-layout": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1",
-    "@deepseek-ai/dsh-client-ui-primitives": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1",
-    "@deepseek-ai/dsh-client-ui-session": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1",
-    "@deepseek-ai/dsh-client-ui-sidechat": ">=0.3.0-rc.2 <0.4.0-0",
-    "@deepseek-ai/dsh-client-ui-slots": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1",
-    "@deepseek-ai/dsh-session": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1",
+    "@deepseek-ai/dsh-api-session-controller": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1 || ^0.4.0-alpha.1",
+    "@deepseek-ai/dsh-client-locale": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1 || ^0.4.0-alpha.1",
+    "@deepseek-ai/dsh-message-quotes": "^0.3.0-alpha.1 || ^0.4.0-alpha.1",
+    "@deepseek-ai/dsh-client-ui-chat": "^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1 || ^0.4.0-alpha.1",
+    "@deepseek-ai/dsh-client-ui-conversation": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1 || ^0.4.0-alpha.1",
+    "@deepseek-ai/dsh-client-ui-layout": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1 || ^0.4.0-alpha.1",
+    "@deepseek-ai/dsh-client-ui-primitives": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1 || ^0.4.0-alpha.1",
+    "@deepseek-ai/dsh-client-ui-session": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1 || ^0.4.0-alpha.1",
+    "@deepseek-ai/dsh-client-ui-sidechat": ">=0.3.0-rc.2 <0.5.0-0",
+    "@deepseek-ai/dsh-client-ui-slots": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1 || ^0.4.0-alpha.1",
+    "@deepseek-ai/dsh-session": "^0.1.0-rc.6 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1 || ^0.4.0-alpha.1",
     "react": "^18.2.0 || ^19.3.1"
   },
   "peerDependenciesMeta": {
@@ -145,7 +145,7 @@
     "compat": {
       "minHost": "0.1.5-rc.1",
       "notes": "React 18 and React 19 are supported; the floor is 0.1.5-rc.1. 引用任意内容 is a web-only selection overlay: its visible surface rides the frame-wide `shell.overlay` list seat (ui-layout's frame, present on every shipped web line) through ctx.slots.inject, so a host without the seat simply never mounts the menu and a headless profile has nothing to mount at all. The community vertical overlay owns Chat and arbitrary selections. On hosts declaring `conversation.chat.text-interaction`, its built-in keyed Quote surface is shadowed with priority -1 in either load order and restored on unload, so no second pill appears. There is no official-source exclusion or community contribution to `conversation.chat.selection-actions`. Chat selections retain their declared source labels; no file or line offsets are inferred from the DOM. The selection read is the repo's last-resort DOM anchor: it reads window.getSelection()'s selected text and bounding rect plus standard KaTeX/MathML TeX annotations (never plugin-specific DOM structure or class names); when a host redesign defeats the read, the menu silently never appears (zero breakage, re-verified by hand on each host adaptation).「引用到当前会话」drives the official conversation input machine (ctx.sessions.scope(id).get('conversation').input.for(scope), the ui-shortcuts/message-tools precedent) and hides without a current session; a host without the conversation service degrades to a silent no-op. On hosts with the insert-reference seam (the `slash/input-insert-reference` scoped bail event plus the `inputTriggers` service, 0.2.x) the insert is a structured reference chip serialized at submit by this plugin's own codec (a headless trigger source, registered through a deferred ctx.inject arm since client mount order is unconstrained, never a hard inject); a composition without the service or a declined span falls back to the merged plain-text blockquote, so older hosts behave exactly as before. The chip-click preview's Delete quote action rides the same 0.2.x input line: it removes one uniquely identified quote chip through `slash/input-insert-text` under the draft-revision guard, preserves every other chip, and refuses missing or duplicate refs rather than risking the wrong span; the plain-text fallback is edited directly — note a chip left in a draft after uninstall blocks that draft's send by host design (delete the chip). Sent messages render the quote as a styled card through the `quote-block` UserTextRule plus the keyed `conversation.user.text.node` seat (0.2.x); a host without the userText registry keeps the raw wire text. Room sessions quote into the room composer directly once the room plugin's composer draft rides the official machine (2026-10); under an older room plugin the quote lands in the hidden official draft (looks like a no-op) and upgrading room fixes it. On 0.3.0-alpha.1 the separately installed official @deepseek-ai/dsh-client-ui-sidechat supplies fork, Session history and the right-Sidebar resource. Quote probes remote.sidechat, sessions, sidebarRight and the registered sidechat tab type before showing its own side-chat row, calls sidechat.fork, retains the child with its conversation facet, inserts the community attributed chip or plain-text fallback through the official input machine, and opens the official resource. Files and articles use the same route with their declared attribution. There is no quote.addRef/openWith bridge or community conversation store. Without the complete official capability the row hides and every older-host Quote fallback remains unchanged.",
-      "verifiedHost": "0.3.0-rc.5"
+      "verifiedHost": "0.4.0-rc.1"
     }
   }
 }

@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
-import type { AssistantStreamFrame, Agent, AgentHandle, CreateAgentOptions, Inbox, ResumeAgentOptions } from '@deepseek-ai/dsh-agent'
+import type { AssistantStreamFrame, Agent, AgentHandle, AgentStartRequest, CreateAgentOptions, Inbox, ResumeAgentOptions } from '@deepseek-ai/dsh-agent'
 import AgentDefaultModelConfig from '@deepseek-ai/dsh-agent-default-model'
 import { createAssistantMessage } from '@deepseek-ai/dsh-llm'
 
@@ -74,13 +74,16 @@ async function bench(script: Script): Promise<ServeBench> {
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(AgentDefaultModelConfig, { provider: 'test-provider', model: 'test-model' })
   ctx.agents.setFactory({
-    async createAgent(ownerCtx: Context, options: CreateAgentOptions): Promise<AgentHandle> {
-      trace.creates.push(options.sessionId)
-      return makeHandle(ctx, options.sessionId, options, script, trace)
-    },
-    async resume(ownerCtx: Context, options: ResumeAgentOptions): Promise<AgentHandle> {
-      trace.resumes.push(options.resumeSessionId)
-      return makeHandle(ctx, options.resumeSessionId, options, script, trace)
+    async start(_ownerCtx: Context, request: AgentStartRequest): Promise<AgentHandle> {
+      if (request.kind === 'create') {
+        trace.creates.push(request.sessionId)
+        return makeHandle(ctx, request.sessionId, request, script, trace)
+      }
+      if (request.kind === 'resume') {
+        trace.resumes.push(request.sessionId)
+        return makeHandle(ctx, request.sessionId, { ...request, resumeSessionId: request.sessionId }, script, trace)
+      }
+      throw new Error('unexpected data start')
     },
   })
 
@@ -162,7 +165,8 @@ async function makeHandle(
     whenIdle: () => idle,
   } satisfies Partial<Agent>)
   await options.setup?.(agentCtx, agent)
-  ctx.agents.register(agent)
+  ctx.agents.enter(agent)
+  await ctx.agents.announce(agent, 'startup')
   return { agent, dispose: () => { trace.disposed.push(sessionId); return Promise.resolve() } }
 }
 
@@ -286,8 +290,7 @@ describe('headless serve mode', () => {
   await ctx.plugin(AgentRegistry)
     await ctx.plugin(AgentDefaultModelConfig, { provider: 'p', model: 'm' })
     ctx.agents.setFactory({
-      createAgent: () => Promise.reject(new Error('not used')),
-      resume: () => Promise.reject(new Error('no such session')),
+      start: (_ownerCtx, request) => Promise.reject(new Error(request.kind === 'resume' ? 'no such session' : 'not used')),
     })
     const stdin = new PassThrough()
     const lines: Record<string, unknown>[] = []

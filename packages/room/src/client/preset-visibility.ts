@@ -73,9 +73,9 @@ export class RoomPresetVisibility implements RoomChromeVisibility {
     private readonly isRoom: (sessionId: SessionId) => boolean,
   ) {
     // The OFFICIAL pluginInventory namespace, probed through ctx.get (never
-    // injected — declaring 'remote.pluginInventory' would pend the whole
+    // injected — declaring 'remote:pluginInventory' would pend the whole
     // client on a host without it, and the criterion must fail open there).
-    const pluginInventory = ctx.get('remote.pluginInventory') as {
+    const pluginInventory = ctx.get('remote:pluginInventory') as {
       list: () => Promise<{ ok: true; value: RoomPluginInventorySnapshot } | { ok: false }>
     } | undefined
     if (pluginInventory !== undefined) {

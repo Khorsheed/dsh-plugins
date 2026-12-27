@@ -41,8 +41,8 @@ export function registerUtilities(ctx: Context, registry: Registry, t: Translate
       scope.effect(() => registry.register(entry), 'workbench: ' + entry.id)
     })
   }
-  contribute(['remote.room'], scope => {
-    const rooms = scope.get('remote.room' as never) as unknown as Rooms
+  contribute(['remote:room'], scope => {
+    const rooms = scope.get('remote:room' as never) as unknown as Rooms
     const kind = 'room-tasks'
     return {
       id: 'room', icon: Team, owner: '@khorsheed/dsh-room', kind, title: () => t('rooms'),

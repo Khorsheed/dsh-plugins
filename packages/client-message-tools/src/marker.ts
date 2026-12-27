@@ -24,7 +24,7 @@ import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
  */
 export const MESSAGE_TOOLS_PLUGIN = 'message-tools'
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     /** message-tools producer: withdrawal/edit replacements, edit triggers, restore replays. */
     'message-tools': { kind: 'message-tools'; readonly op?: MessageToolsOp } & ContextFormed

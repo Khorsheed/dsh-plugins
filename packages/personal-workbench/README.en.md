@@ -49,7 +49,7 @@ Install the modes you need. Each participating plugin lists its projects. Open P
 
 ## Compatibility
 
-Requires DSH 0.3.0-rc.2 or later; verified on 0.3.0-rc.5. Project entries require a compatible provider. Assignments require Room and session references. Conversation discovery requires the session controller and workspace registry. Message search requires host history search.
+Requires DSH 0.3.0-rc.2 or later; verified on 0.4.0-rc.1. Project entries require a compatible provider. Assignments require Room and session references. Conversation discovery requires the session controller and workspace registry. Message search requires host history search.
 
 ## For developers
 

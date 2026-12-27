@@ -26,7 +26,7 @@ import type { ContextFormed } from '@deepseek-ai/dsh-llm'
 // `kind`; the retired shared `plugin` wrapper is rejected by native V4
 // admission. Historical V3 events migrate to the `plugin:ankh-guard` kind —
 // no reader here consumes them, the followup is fire-and-forget.
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     'ankh-guard': { kind: 'ankh-guard'; plugin: string } & ContextFormed
   }

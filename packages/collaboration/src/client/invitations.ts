@@ -164,12 +164,12 @@ export class SessionInvitations {
 
 /** Optional Room/local-agent integrations; ordinary Sessions need neither package. */
 export async function currentRoomScope(ctx: any, sessionId: string): Promise<RoomScope> {
-  const room = ctx.get('remote.room')
+  const room = ctx.get('remote:room')
   if (!room || !unwrap<boolean>(await room.isRoom({ sessionId }))) return { room: false, children: [] }
   const state = unwrap<any>(await room.getState({ sessionId }))
   if (!state.ok) throw Error('无法读取当前 Room 成员，请刷新后重试。')
   const ids: string[] = [...new Set<string>(state.value.members.map((member: any) => member.childSessionId).filter((id: unknown): id is string => typeof id === 'string' && id !== sessionId))]
-  const members = ctx.get('remote.localAgentGateway')
+  const members = ctx.get('remote:localAgentGateway')
   if (ids.length && !members) throw Error('成员会话信息暂不可用，尚未创建邀请。')
   for (const id of ids) {
     const member = unwrap<{ parentSessionId: string } | null>(await members.memberOf(id))

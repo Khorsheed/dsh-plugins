@@ -67,8 +67,8 @@ async function bench(opts: { activities?: boolean } = {}): Promise<{
     status: vi.fn(() => Promise.resolve({ ok: true, value: { name: 'kimi', displayName: 'Kimi Code', authenticated: false, homeDir: '/h' } })),
   }
   ctx.provide('remote', { commands: commandsRemote, localAgentGateway })
-  ctx.provide('remote.commands', commandsRemote)
-  ctx.provide('remote.localAgentGateway', localAgentGateway)
+  ctx.provide('remote:commands', commandsRemote)
+  ctx.provide('remote:localAgentGateway', localAgentGateway)
   ctx.provide('locale', new LocaleRuntime(ctx))
   if (opts.activities === true) {
     ctx.provide('sessionPanelActivities', {
@@ -92,7 +92,7 @@ async function bench(opts: { activities?: boolean } = {}): Promise<{
 
 describe('ui-local-agent browser half', () => {
   it('declares the services it binds', () => {
-    expect(inject).toEqual(['slots', 'remote', 'remote.commands', 'locale'])
+    expect(inject).toEqual(['slots', 'remote', 'remote:commands', 'locale'])
   })
 
   it('registers the member composer on the conversation chain, and fiber teardown removes it (HMR safety)', async () => {

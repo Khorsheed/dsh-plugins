@@ -9,8 +9,10 @@
 .view {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  z-index: 1;
+  flex: 1 1 0;
   min-height: 0;
+  margin-block: 1px calc(-1 * var(--dsh-composer-height, 152px));
   /* T83: the list's meta column and the kv grid key off the VIEW's width. */
   container: eval-view / inline-size;
   overflow: hidden;

@@ -75,14 +75,14 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   try {
     disposers.push(await ctx.remote.$mount(readerRemote))
   } catch (error) {
-    // A Remote already mounted by another composition fails loud; the rest of
-    // the plugin still registers, so the tab shows its empty state rather than
-    // disappearing.
+    // An already-mounted namespace remains usable; a missing host half skips
+    // the panel instead of leaving calls that cannot be served.
     ctx.logger.error(error)
   }
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'reader: dictionaries')
   const t = ctx.locale.bind(NS)
-  const remote = ctx.get('remote.reader')
+  const remote = ctx.get('remote:reader')
+  if (remote === undefined) return async () => { for (const dispose of disposers.reverse()) await dispose() }
 
   /** Copy text through the clipboard API, reporting whether it worked. */
   const copyText = async (text: string): Promise<boolean> => {
@@ -244,7 +244,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     // The capture package (the ingest proposal's M1): probed live per gesture,
     // absent today — the 「渲染抓取」 slot renders only while this answers.
     captureRemote: () => {
-      const capture = ctx.get('remote.capture') as ReaderCaptureRemote | undefined
+      const capture = ctx.get('remote:capture') as ReaderCaptureRemote | undefined
       return typeof capture?.render === 'function' ? capture : undefined
     },
     entryNotes: entryId => remote.entryNotes({ entryId }),
@@ -338,7 +338,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   // reader tools (preset-visibility.ts): a root-mounted `./tool` row (a
   // standalone install) or the session's preset naming it (the learning and
   // writing mode packs). Every unreadable path fails open.
-  const pluginInventory = ctx.get('remote.pluginInventory') as {
+  const pluginInventory = ctx.get('remote:pluginInventory') as {
     list: () => Promise<RemoteResult<ReaderPluginInventorySnapshot>>
   } | undefined
   const tabVisibility = new ReaderTabVisibility(ctx, pluginInventory)

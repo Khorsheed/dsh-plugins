@@ -24,7 +24,7 @@ Every visible string and accessible name comes from the caller; colors use only 
 
 ## Compatibility
 
-Needs DSH 0.1.5-rc.1 or later; verified on 0.3.0-rc.5.
+Needs DSH 0.1.5-rc.1 or later; verified on 0.4.0-rc.1.
 
 ## For developers
 

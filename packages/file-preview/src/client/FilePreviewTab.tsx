@@ -28,7 +28,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { parseFileAddress, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
-import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
+import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import { FileTypeIcon } from '@deepseek-ai/dsh-client-ui-primitives'
 import { IconGlobeOutlineMedium, IconRefreshOutlineMedium } from './icons.tsx'
 import {
@@ -44,6 +44,12 @@ import { previewTranslator, structuredLabels, toPreviewRead } from './preview.ts
 import { basename, highlightMatch, isWithinWorkspace, matchesQuery, parentPath, relativeToCwd, sortByLatest } from './path-utils.ts'
 import { supportsSourceLines } from './source-lines.ts'
 import css from './FilePreviewTab.module.css'
+
+function selectSessionDirectory(state: SessionListState, sessionId: SessionId): string | undefined {
+  const row = state.byId[sessionId]
+  const projected = state.projectionsBySession[sessionId]?.values?.workingDirectory ?? row?.projectionValues?.workingDirectory
+  return typeof projected === 'string' ? projected : row?.cwd
+}
 
 function normalizedSourcePath(cwd: string, path: string): string {
   const resolved = resolveWorkspacePath(cwd, path).replaceAll('\\', '/')

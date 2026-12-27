@@ -56,7 +56,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   }
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'local-files: dictionaries')
   const t = ctx.locale.bind(NS)
-  const remote = ctx.get('remote.localFiles') as LocalFilesRemote
+  const remote = ctx.get('remote:localFiles') as LocalFilesRemote
 
   // The external-open gestures ride the official open-in-app routes (host
   // 0.1.5): one apps probe decides their visibility — a host without the
@@ -79,7 +79,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     // picker. `ctx.get` reads the root store without the inject requirement
     // and yields undefined there, so the gesture degrades to null
     // (cancelled-shaped) instead of either failure mode.
-    const picker = ctx.get('remote.directoryPicker') as {
+    const picker = ctx.get('remote:directoryPicker') as {
       pick(): Promise<{ ok: boolean; value?: string | null; error?: { message: string } }>
     } | undefined
     if (picker === undefined) return null

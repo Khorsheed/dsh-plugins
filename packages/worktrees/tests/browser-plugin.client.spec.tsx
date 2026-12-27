@@ -39,7 +39,7 @@ async function bench(options: {
   // The plugin mounts its own contribution through $mount; fake it by
   // exposing the $mount entry and providing the worktrees namespace as a
   // real service (the apply reads it back from the global store via
-  // `ctx.get('remote.worktrees')` after the mount settles).
+  // `ctx.get('remote:worktrees')` after the mount settles).
   const mount = vi.fn(async () => () => {})
   // The forwarded-event carrier: records live subscriptions by event name.
   const forwarded = new Map<string, (sessionId: string) => void>()
@@ -48,7 +48,7 @@ async function bench(options: {
     return () => { forwarded.delete(event) }
   })
   Object.assign(ctx.remote, { $mount: mount, $on: on })
-  ctx.provide('remote.worktrees', {
+  ctx.provide('remote:worktrees', {
     summary: record('summary'),
     badgeConfig: record('badgeConfig'),
     changes: record('changes'),

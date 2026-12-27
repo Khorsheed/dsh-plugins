@@ -22,7 +22,7 @@ export type GameMessageOp =
   | { readonly op: 'check-failed'; readonly attempt: number; readonly cap: number; readonly failures: readonly { where: string; message: string }[] }
   | { readonly op: 'attached'; readonly items: readonly string[] }
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     /** A message the game plugin put into the conversation (check findings, attached changes). */
     'dsh-game': { kind: 'dsh-game'; plugin: '@khorsheed/dsh-game' } & ContextFormed & Partial<GameMessageOp>

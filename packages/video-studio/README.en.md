@@ -45,7 +45,7 @@ The Studio panel only appears in "剪辑模式" (editing mode) sessions. Its too
 
 ## Compatibility
 
-Needs DSH 0.1.5-rc.1 or later; verified on 0.3.0-rc.5.
+Needs DSH 0.1.5-rc.1 or later; verified on 0.4.0-rc.1.
 
 ## For developers
 

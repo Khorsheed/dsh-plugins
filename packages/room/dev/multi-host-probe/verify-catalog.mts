@@ -60,7 +60,7 @@ try {
   const denied = await page.evaluate(async () => {
     const ctx = (globalThis as any).__nativePageProbe.ctx
     const ws = ctx.get('workspaces').list.getSnapshot().items.find((w: any) => w.title === 'Writing')
-    return (await ctx.get('remote.session').create({ workspaceId: ws.workspaceId })).ok
+    return (await ctx.get('remote:session').create({ workspaceId: ws.workspaceId })).ok
   })
   assert.equal(denied, false)
   pass('workspace creation permission is enforced by Gateway as well as the button')

@@ -8,7 +8,8 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
-import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
+import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 
 import { IconFolderCloseMedium, IconFolderOpenMedium, IconFolderOpenOutlineMedium, IconProjectAddOutlineMedium, IconRefreshOutlineMedium, IconSearchOutlineMedium, type IconProps } from './icons.tsx'
 import type { ListLocalDirectoryResult, SearchLocalDirectoryResult } from '../types.ts'
@@ -22,6 +23,12 @@ import { EyeGlyph, FileTree, type FileTreeGroup, type FileTreeItem } from './Fil
 import { localRootOf, rememberLocalRoot } from './local-root.ts'
 import { previewTranslator, structuredLabels, toPreviewRead } from './preview.ts'
 import css from './WorkspaceView.module.css'
+
+function selectSessionDirectory(state: SessionListState, sessionId: SessionId): string | undefined {
+  const row = state.byId[sessionId]
+  const projected = state.projectionsBySession[sessionId]?.values?.workingDirectory ?? row?.projectionValues?.workingDirectory
+  return typeof projected === 'string' ? projected : row?.cwd
+}
 
 /** Map a directory listing to FileTree leaves. Hidden (dot-prefixed) entries are
  * dropped when `showHidden` is false. */

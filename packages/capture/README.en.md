@@ -30,7 +30,7 @@ Capture comes with the Learning Suite, together with the reader — it works for
 
 ## Compatibility
 
-Requires DSH 0.1.5-rc.1 or later; verified on 0.3.0-rc.5.
+Requires DSH 0.1.5-rc.1 or later; verified on 0.4.0-rc.1.
 
 ## For developers
 

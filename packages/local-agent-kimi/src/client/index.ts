@@ -64,7 +64,7 @@ export type { LocalAgentKimiKey }
  * composition without the settings client degrades instead of pending the
  * whole client plugin.
  */
-export const inject = ['slots', 'remote', 'remote.commands', 'locale']
+export const inject = ['slots', 'remote', 'remote:commands', 'locale']
 
 /**
  * Client plugin body: register the dictionaries and the kimi settings card
@@ -83,7 +83,7 @@ export function apply(ctx: Context): void {
   // never matters, and degrade to the auth block's 'unavailable' state when
   // the core client is absent.
   const gateway = (): LocalAgentGatewayRemote | undefined =>
-    ctx.get('remote.localAgentGateway') as LocalAgentGatewayRemote | undefined
+    ctx.get('remote:localAgentGateway') as LocalAgentGatewayRemote | undefined
   // The card's inject face minus the hooks compartment — the family-card
   // section consumes this verbatim; the standalone card's slot registration
   // adds the hooks compartment back below.

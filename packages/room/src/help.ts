@@ -31,7 +31,7 @@ export const HELP_KIND = 'room-help'
 
 const PACKAGE_NAME = '@khorsheed/dsh-room'
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     /** room producer: a help request (or a follow-up on it) from a member of another session's room. */
     'room-help': {

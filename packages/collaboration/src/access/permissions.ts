@@ -55,7 +55,7 @@ export function parseGrant(input: unknown): PermissionGrant {
     permissions: permissions as Permission[], settings, credentials }
 }
 const actions = (namespace: string, methods: string[]) => methods.map(method => `${namespace}/${method}`)
-const sessionRead = [...actions('session', ['list', 'search', 'page', 'events', 'observeEvent', 'observeProjections', 'state', 'observeState', 'wait', 'follow', 'projections']), 'workspace/follow']
+const sessionRead = [...actions('session', ['list', 'searchStream', 'page', 'events', 'observeEvent', 'observeProjections', 'state', 'observeState', 'wait', 'follow', 'projections']), 'workspace/follow']
 const sessionWrite = [...actions('session', ['prompt', 'updateQueue', 'cancel', 'rename']), ...actions('workspace', ['archiveSession', 'unarchiveSession', 'pinSession', 'unpinSession'])]
 const conversationRead = [
   'terminal/watch', 'job/list', 'session/control', 'commands/list', 'skills/list', 'goals/get', 'toolResults/watch', 'collaborationMembers/people', 'collaborationMembers/profile',
@@ -98,7 +98,7 @@ export function permissionBindings(grant: PermissionGrant, directory: ResourceDi
   const participating = new Set([...direct, ...(directory.relatedSessions?.([...direct]) ?? [])])
   const readable = new Set([...participating, ...grant.sharedSessions])
   if (workspaces.length || grant.sharedSessions.length) {
-    add('conversation-catalog', global, ['session/list', 'session/search', 'session/control', 'models/catalog', 'desktopFiles/canOpen', 'commands/list', 'llm/listConfigurableProviders', 'llm/listProviders', 'agentPresets/list', 'permissionPresets/catalog'])
+    add('conversation-catalog', global, ['session/list', 'session/searchStream', 'session/control', 'models/catalog', 'desktopFiles/canOpen', 'commands/list', 'llm/listConfigurableProviders', 'llm/listProviders', 'agentPresets/list', 'permissionPresets/catalog'])
     add('workspace-navigation', global, ['workspace/follow'])
     const parents = grant.sharedSessions.length ? directory.workspacesOfSessions?.(grant.sharedSessions) ?? [] : []
     for (const id of new Set([...workspaces, ...parents])) add('workspace-navigation', { kind: 'workspace', id }, ['workspace/follow'])

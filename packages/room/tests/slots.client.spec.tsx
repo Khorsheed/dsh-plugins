@@ -68,7 +68,7 @@ async function bench(options: {
     })),
     cancel: vi.fn(async () => ({ ok: true as const, value: undefined })),
   }
-  ctx.provide('remote.room', remote as never)
+  ctx.provide('remote:room', remote as never)
   const conversationEvents = { register: vi.fn(() => () => {}) }
   // Host 0.1.2's registry seat: uiConversation.events (the standalone
   // conversationEvents service is gone).
@@ -256,7 +256,7 @@ describe('room client apply', () => {
       { sessionId: 'plain-1', label: '开发剪辑插件', mention: '@[开发剪辑插件](dsh-session:a)' },
       { sessionId: 'room-1', label: '游戏开发', mention: '@[游戏开发](dsh-session:b)' },
     ].filter(row => query === '' || row.label.includes(query)) }))
-    ctx.provide('remote.sessionReferenceResolver', { candidates } as never)
+    ctx.provide('remote:sessionReferenceResolver', { candidates } as never)
     remote.getState.mockResolvedValue({ ok: true as const, value: { ok: true as const, value: { ...EMPTY_ROOM, members: [{ name: '游戏大师', kind: 'cli', provider: 'claude-local', invitedBy: 'agent' }] } } } as never)
     await ctx.plugin({ inject: [...inject], apply }).await()
     const entry = slots.entries('conversation.composer')[0]!
@@ -335,13 +335,13 @@ describe('room client apply', () => {
   it('the composer entry never touches the undeclared remote.commands proxy; /compact probes it at send time', async () => {
     const { ctx, slots, remoteService } = await bench()
     // The host proxy throws on a service missing from `inject`.
-    Object.defineProperty(remoteService, 'commands', { get: () => { throw new Error('cannot get property "remote.commands" without inject') } })
+    Object.defineProperty(remoteService, 'commands', { get: () => { throw new Error('cannot get property "remote:commands" without inject') } })
     await ctx.plugin({ inject: [...inject], apply }).await()
     const entry = slots.entries('conversation.composer')[0]!
     const face = (entry.inject as unknown as (sessionId: string) => RoomComposerInjected)('room-1')
     expect(await face.runCommand!('room-1' as never, '/compact')).toEqual(expect.any(String))
     const execute = vi.fn(async () => ({ ok: true, value: {} }))
-    ctx.provide('remote.commands', { execute } as never)
+    ctx.provide('remote:commands', { execute } as never)
     expect(await face.runCommand!('room-1' as never, '/compact')).toBeNull()
     expect(execute).toHaveBeenCalledWith('room-1', '/compact', [])
   })

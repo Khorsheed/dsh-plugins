@@ -48,7 +48,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   } catch (error) {
     ctx.logger.error(error)
   }
-  const remote = ctx.get('remote.capabilityCatalog') as CapabilityCatalogRemote | undefined
+  const remote = ctx.get('remote:capabilityCatalog') as CapabilityCatalogRemote | undefined
 
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'capability-catalog: dictionaries')
   const t = ctx.locale.bind(NS)

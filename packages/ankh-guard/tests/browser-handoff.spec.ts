@@ -133,7 +133,7 @@ describe('browser handoff host bridge', () => {
     expect(await response.json()).toEqual({ state: 'stale' })
 
     await ctx.plugin({
-      inject: ['connection', 'connection.authentication'],
+      inject: ['connection', 'connection:authentication'],
       apply(authenticationCtx: Context) {
         authenticationCtx.connection.authentication.register({
           authenticate(request) {

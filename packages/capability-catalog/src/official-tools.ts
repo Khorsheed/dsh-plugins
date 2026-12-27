@@ -30,7 +30,6 @@ export const OFFICIAL_TOOLS: readonly string[] = [
   "plugin_market",
   "present",
   "pwsh",
-  "ralph",
   "read",
   "read_image",
   "read_mcp_resource",

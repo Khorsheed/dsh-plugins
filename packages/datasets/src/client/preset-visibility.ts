@@ -122,9 +122,9 @@ export class DatasetsPresetVisibility implements DatasetsChromeVisibility {
    */
   constructor(private readonly ctx: Context) {
     // The OFFICIAL pluginInventory namespace, probed through ctx.get (never
-    // injected — declaring 'remote.pluginInventory' would pend the whole
+    // injected — declaring 'remote:pluginInventory' would pend the whole
     // client on a host without it, and the criterion must fail open there).
-    const pluginInventory = ctx.get('remote.pluginInventory') as {
+    const pluginInventory = ctx.get('remote:pluginInventory') as {
       list: () => Promise<{ ok: true; value: DatasetsPluginInventorySnapshot } | { ok: false }>
     } | undefined
     if (pluginInventory !== undefined) {

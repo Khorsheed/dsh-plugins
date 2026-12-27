@@ -10,6 +10,7 @@ import { applicationPath, oncePath, membershipPath, guestLink } from './member-l
 import { redeemGuest, guestHeaders } from './access/guest.ts'
 import { MemberError } from './access/members.ts'
 import { MemberAccess } from './member-access.ts'
+import { mainWorkspaceDirectory } from './workspace-directory.ts'
 
 
 export interface Config { stateRoot?: string }
@@ -94,7 +95,7 @@ export function apply(ctx: any, config: Config = {}): void {
         const body = await request.json() as any
         const result = await serial(() => handle(body?.method, body?.payload, request.signal))
         return Response.json(result.ok ? { ...result, value: { ...result.value, participantInvitations: true,
-          taskWorkspaces: (scope.get('workspaceRegistry')?.list() ?? []).filter((w: any) => w.path).map((w: any) => ({ id: w.id, name: w.title ?? w.name ?? w.path })) } } : result, { headers: { 'cache-control': 'no-store' } })
+          taskWorkspaces: (scope.get('workspaceRegistry')?.list() ?? []).filter((w: any) => mainWorkspaceDirectory(scope.get('workspaceRegistry'), w)).map((w: any) => ({ id: w.id, name: w.title ?? w.name ?? mainWorkspaceDirectory(scope.get('workspaceRegistry'), w) })) } } : result, { headers: { 'cache-control': 'no-store' } })
       } catch { return Response.json({ ok: false, error: { code: 'invalid-request', message: '无效的入口配置请求。' } }, { status: 400 }) }
     } })
     scope.connection.fetch.register({ path: '/api/collaboration.access', methods: ['POST'], requestBody: 'buffered', fetch: async (request: Request) => {

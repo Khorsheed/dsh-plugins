@@ -115,7 +115,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   // All wire calls route through `inspectorWire`: the gateway runtime enforces
   // each verb's declared parameter count EXACTLY (a trailing optional param
   // counts), so the trailing filter arg is always passed explicitly.
-  const remote = (): InspectorRemote => ctx.get('remote.requestInspector') as InspectorRemote
+  const remote = (): InspectorRemote => ctx.get('remote:requestInspector') as InspectorRemote
   const wire = (): InspectorTabInjected => inspectorWire(remote())
   // uiWorkspace.openSession — the entry the room's 轨迹→ uses — probed, never
   // injected (absence must not fail the boot); a throwing open stays put.
@@ -191,7 +191,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   const openLatest = (sessionId: SessionId): void => {
     void openForMessage(sessionId)
   }
-  const commands = (): TypertRemoteNamespaceMap['commands'] | undefined => ctx.get('remote.commands')
+  const commands = (): TypertRemoteNamespaceMap['commands'] | undefined => ctx.get('remote:commands')
   const canCompact = async (sessionId: SessionId): Promise<boolean> => {
     const remote = commands()
     if (typeof remote?.list !== 'function') return false
@@ -219,7 +219,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
 
   // The OFFICIAL pluginInventory namespace, probed the canvas way: through
   // ctx.get, never injected — a host without it must fail the criterion OPEN.
-  const pluginInventory = ctx.get('remote.pluginInventory') as {
+  const pluginInventory = ctx.get('remote:pluginInventory') as {
     list: () => Promise<RemoteResult<InspectorPluginInventorySnapshot>>
   } | undefined
   const visibility = new InspectorTabVisibility(ctx, pluginInventory)

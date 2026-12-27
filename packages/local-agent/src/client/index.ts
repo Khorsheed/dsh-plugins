@@ -212,7 +212,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 }
 
 /** Required services: slot registry, the Remote channel, and locale registry. */
-export const inject = ['slots', 'remote', 'remote.commands', 'locale']
+export const inject = ['slots', 'remote', 'remote:commands', 'locale']
 
 /**
  * Client plugin body: mount the local-agent Remote channel, register the
@@ -234,7 +234,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     /* v8 ignore next -- double-mount is a composition error, not a runtime path */
     ctx.logger.error(error)
   }
-  const gateway = ctx.get('remote.localAgentGateway') as LocalAgentGatewayRemote
+  const gateway = ctx.get('remote:localAgentGateway') as LocalAgentGatewayRemote
   const unwrap = <T,>(result: { ok: true; value: T } | { ok: false }): T => {
     if (!result.ok) throw new Error('Configuration request failed')
     return result.value

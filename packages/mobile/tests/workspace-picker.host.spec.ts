@@ -21,7 +21,10 @@ describe.skipIf(harness === undefined)('the reusable Workspace picker on a mobil
       launchWebScaffold(options: object): Promise<{
         authenticatedUrl: string
         workspaceCwd: string
-        ctx: { workspaceRegistry: { list(): Array<{ path: string }> } }
+        ctx: { workspaceRegistry: {
+          list(): Array<{ path?: string, defaultEnvironmentId: string }>
+          environments: { mainDirectory(id: string): string | undefined }
+        } }
         close(): Promise<void>
       }>
     }
@@ -81,7 +84,8 @@ describe.skipIf(harness === undefined)('the reusable Workspace picker on a mobil
 
     await directory.waitFor({ state: 'hidden' })
     await dialog.locator('button[title]').filter({ hasText: 'import-target' }).waitFor()
-    expect(scaffold.ctx.workspaceRegistry.list().some(workspace => workspace.path === target)).toBe(true)
+    expect(scaffold.ctx.workspaceRegistry.list().some(workspace =>
+      (workspace.path ?? scaffold.ctx.workspaceRegistry.environments.mainDirectory(workspace.defaultEnvironmentId)) === target)).toBe(true)
     expect(errors).toEqual([])
   }, 120_000)
 

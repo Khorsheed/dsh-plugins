@@ -24,7 +24,7 @@ const clickText = (page: any, label: string) => page.evaluate((label: string) =>
   button.click()
 }, label)
 const remote: any = new Proxy({}, { get: (_, method: string) => (request?: object) => rpc(owner, `liveshareShares/${method}`, request ? { request } : {}) })
-const ctx = { get: (name: string) => name === 'remote.room' ? new Proxy({}, { get: (_, method: string) => (request: object) => rpc(owner, `room/${method}`, { request }) }) : { memberOf: (sessionId: string) => rpc(owner, 'localAgentGateway/memberOf', { childSessionId: sessionId }) } }
+const ctx = { get: (name: string) => name === 'remote:room' ? new Proxy({}, { get: (_, method: string) => (request: object) => rpc(owner, `room/${method}`, { request }) }) : { memberOf: (sessionId: string) => rpc(owner, 'localAgentGateway/memberOf', { childSessionId: sessionId }) } }
 const invitations = new SessionInvitations(remote, fixture.sessionId, () => currentRoomScope(ctx, fixture.sessionId))
 try {
   await owner.evaluateOnNewDocument('globalThis.__name = value => value')

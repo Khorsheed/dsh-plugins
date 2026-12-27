@@ -84,7 +84,7 @@ async function bench(
       ctx.provide('localAgentUi' as never, {} as never)
     }
   }
-  ctx.provide('remote.localAgentGateway' as never, { status } as never)
+  ctx.provide('remote:localAgentGateway' as never, { status } as never)
   apply(ctx)
   // The card track and the scope probe ride deferred ctx.inject fibers, which
   // load past a microtask boundary; give them a macrotask to land.

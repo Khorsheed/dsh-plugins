@@ -8,7 +8,7 @@
  * capability-probed history loader feeds the trail and the dock's
  * background-bash verdict
  * (./history-loader.ts: the generated `remote.session.follow`/`page` when
- * mounted — read via `ctx.get('remote.session')` since the namespace may be
+ * mounted — read via `ctx.get('remote:session')` since the namespace may be
  * absent and must not sit in the inject list — `connection.api.sessions.history`
  * otherwise), and `remote.commands.execute` for the two verbs — so the bundle
  * adds no RPC surface and touches no product code. Uninstalling the bundle
@@ -51,7 +51,7 @@ import { renderTaskPilotCommand } from '../types.ts'
 
 /** Required services: slots, the session runtime, the command remote, the wire, copy, and the right-sidebar faces. */
 export const inject = [
-  'slots', 'sessions', 'remote', 'remote.commands', 'connection', 'locale',
+  'slots', 'sessions', 'remote', 'remote:commands', 'connection', 'locale',
   'sidebarRight', 'sidebarRightTabs',
 ]
 
@@ -84,9 +84,9 @@ export function apply(ctx: Context): void {
   // Capability-probed at apply time: the session remote namespace when
   // mounted, the connection api otherwise (see ./history-loader.ts). The
   // namespace comes through ctx.get, not the ctx.remote proxy: declaring
-  // 'remote.session' in inject would pend the plugin on a host without it,
+  // 'remote:session' in inject would pend the plugin on a host without it,
   // and the proxy throws on undeclared sub-service access.
-  const loadHistory = createHistoryLoader(ctx.get('remote.session'), ctx.get('connection'))
+  const loadHistory = createHistoryLoader(ctx.get('remote:session'), ctx.get('connection'))
 
   // The dock's row verdict reads the same channel: the session log tail names
   // the background jobs, so the foreground `bash` records the tool deletes with

@@ -77,7 +77,8 @@ async function mount(homesRoot: string): Promise<Mounted> {
     runMaintenance: task => task(new AbortController().signal),
     whenIdle: () => Promise.resolve(),
   }
-  ctx.agents.register(agent)
+  ctx.agents.enter(agent)
+  await ctx.agents.announce(agent, 'startup')
   return { ctx, agent, session, registry: ctx.get(LOCAL_AGENT_SERVICE) as localAgent.LocalAgentRegistry }
 }
 

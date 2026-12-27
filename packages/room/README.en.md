@@ -44,7 +44,7 @@ The room comes with 开发套件 (the dev suite); for editing or making games, �
 
 ## Compatibility
 
-Requires DSH 0.2.3-alpha.4 or later; verified through 0.3.0-rc.5 Voice input needs DSH 0.2.2-rc.2 or later with an enabled speech provider; without it the composer shows no microphone and everything else is unchanged. On 0.3.0-alpha.1, the optional Session panel lists room work under Tasks with question, queue, terminal, navigation, and stop states, and hosts with activity groups merge it with native background work; older hosts keep the existing room surfaces without that section.
+Requires DSH 0.2.3-alpha.4 or later; verified through 0.4.0-rc.1 Voice input needs DSH 0.2.2-rc.2 or later with an enabled speech provider; without it the composer shows no microphone and everything else is unchanged. On 0.3.0-alpha.1, the optional Session panel lists room work under Tasks with question, queue, terminal, navigation, and stop states, and hosts with activity groups merge it with native background work; older hosts keep the existing room surfaces without that section.
 
 ## For developers
 

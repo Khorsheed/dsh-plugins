@@ -73,8 +73,8 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   }
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'game: dictionaries')
   const t = ctx.locale.bind(NS)
-  const remote = ctx.get('remote.game') as GameRemote
-  const pluginInventory = ctx.get('remote.pluginInventory') as {
+  const remote = ctx.get('remote:game') as GameRemote
+  const pluginInventory = ctx.get('remote:pluginInventory') as {
     list: () => Promise<RemoteResult<GamePluginInventorySnapshot>>
   } | undefined
 

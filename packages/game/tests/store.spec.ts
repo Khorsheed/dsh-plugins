@@ -86,7 +86,10 @@ describe('GameService', () => {
     const nested = join(outer, 'nested')
     await mkdir(nested)
     const active = { ...session(), id: 'inner', header: { cwd: nested } } as Session
-    const ctx = { get: () => ({ list: () => [{ path: outer, sessionIds: ['outer'] }, { path: nested, sessionIds: ['inner'] }] }) }
+    const ctx = { get: () => ({
+      list: () => [{ path: outer, sessionIds: ['outer'] }, { defaultEnvironmentId: 'nested-env', sessionIds: ['inner'] }],
+      environments: { mainDirectory: (id: string) => id === 'nested-env' ? nested : undefined },
+    }) }
     const games = new GameService(ctx as unknown as Context, { stateRoot: join(dir, 'state') }, { checker, writer: put })
     const project = await games.create({ title: 'Fog', pitch: 'p', elementTypes: '角色', artStyle: 'pixel' }, active)
     if (!project.ok) throw Error('Expected a project')

@@ -23,10 +23,10 @@ try {
   await viewer.waitForFunction(() => document.body.innerText.includes('当前身份只能查看成员会话，没有发送权限。'))
   assert.equal(await viewer.$('textarea'), null)
   pass('Alice and Bob receive the original member composer; Viewer receives accurate read-only copy')
-  const denied = await viewer.evaluate(async (id: string) => (await (globalThis as any).__nativePageProbe.ctx.get('remote.localAgentGateway').promptMember(id, 'MUST_NOT_RUN', 'viewer-denied')).ok, state.childSessionId)
+  const denied = await viewer.evaluate(async (id: string) => (await (globalThis as any).__nativePageProbe.ctx.get('remote:localAgentGateway').promptMember(id, 'MUST_NOT_RUN', 'viewer-denied')).ok, state.childSessionId)
   assert.equal(denied, false)
   const foreign = await alice.evaluate(async () => {
-    const gateway = (globalThis as any).__nativePageProbe.ctx.get('remote.localAgentGateway')
+    const gateway = (globalThis as any).__nativePageProbe.ctx.get('remote:localAgentGateway')
     const id = '22222222-2222-4222-8222-222222222222'
     return [(await gateway.memberOf(id)).ok, (await gateway.promptMember(id, 'MUST_NOT_RUN', 'foreign-denied')).ok]
   })
@@ -54,13 +54,13 @@ try {
   pass('original child composer continues the same real Kimi session; another participant sees the reply and refresh retains the child')
   await alice.click('[aria-label="设置"]')
   await alice.waitForFunction(() => document.body.innerText.includes('通用设置') && document.body.innerText.includes('权限'))
-  const catalog = await alice.evaluate(async () => (await (globalThis as any).__nativePageProbe.ctx.get('remote.permissionPresets').catalog()).ok)
+  const catalog = await alice.evaluate(async () => (await (globalThis as any).__nativePageProbe.ctx.get('remote:permissionPresets').catalog()).ok)
   assert.equal(catalog, true)
   await alice.waitForFunction(() => !document.body.innerText.includes('permissionPresets/catalog') && !document.body.innerText.includes('access denied'))
   const deniedWrite = await alice.evaluate(async () => {
     const ctx = (globalThis as any).__nativePageProbe.ctx
-    const catalog = await ctx.get('remote.permissionPresets').catalog()
-    return ctx.get('remote.settings').mutate('permission', [{ op: 'set', path: ['defaultPreset'], value: catalog.value.defaultPreset }], 0)
+    const catalog = await ctx.get('remote:permissionPresets').catalog()
+    return ctx.get('remote:settings').mutate('permission', [{ op: 'set', path: ['defaultPreset'], value: catalog.value.defaultPreset }], 0)
   })
   assert.equal(deniedWrite.error?.code, 'remote-access/denied')
   await alice.screenshot({ path: new URL('./lib/member-settings.png', import.meta.url).pathname, fullPage: true })

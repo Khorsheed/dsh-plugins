@@ -53,8 +53,8 @@ export function apply(ctx: Context): void {
     else if (uiSession?.pendingInteractions !== undefined) mount(ctx, sessionStatusFromLegacyPending(uiSession.pendingInteractions))
     else {
       mount(ctx)
-      ctx.inject(['uiSession.sessionStatus'], statusCtx => {
-        mount(statusCtx, statusCtx.get('uiSession.sessionStatus'))
+      ctx.inject(['uiSession:sessionStatus'], statusCtx => {
+        mount(statusCtx, statusCtx.get('uiSession:sessionStatus'))
       })
     }
     return () => stop()

@@ -739,9 +739,16 @@ export class GameService {
 
   /** Resolve project ownership on the target from the most specific registered workspace. */
   private async workspaceRows(sessionId: string): Promise<ProjectRow[]> {
-    type Workspace = { path: string; sessionIds: readonly string[] }
-    const directory = (this.ctx as unknown as { get(key: string): { list(): Workspace[] } | undefined }).get('workspaceRegistry')
-    const workspaces = [...(directory?.list() ?? [])].sort((left, right) => right.path.length - left.path.length)
+    type Workspace = { path?: string; defaultEnvironmentId?: string; sessionIds: readonly string[] }
+    const directory = (this.ctx as unknown as { get(key: string): {
+      list(): Workspace[]
+      environments?: { mainDirectory(id: string): string | undefined }
+    } | undefined }).get('workspaceRegistry')
+    const workspaces = (directory?.list() ?? []).flatMap(workspace => {
+      const path = workspace.path ?? (workspace.defaultEnvironmentId === undefined
+        ? undefined : directory?.environments?.mainDirectory(workspace.defaultEnvironmentId))
+      return path === undefined ? [] : [{ ...workspace, path }]
+    }).sort((left, right) => right.path.length - left.path.length)
     const rows: ProjectRow[] = []
     for (const row of await this.listProjects()) {
       const root = resolve(row.root)

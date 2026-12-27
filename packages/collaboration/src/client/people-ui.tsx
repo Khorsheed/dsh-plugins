@@ -22,7 +22,7 @@ export function applyPeople(ctx: any): void {
         if (current.ok) { accessEnabled = current.value.available; ownerProfiles = current.value.ownerProfiles }
         if (current.ok && (current.value.available || member)) return { ...current.value, accessEnabled }
       }
-      const remote = scope.get('remote.room')
+      const remote = scope.get('remote:room')
       if (!remote?.getParticipants) return { available: false, accessEnabled, ownerProfiles, people: [], additionalAccess: false }
       const result = await remote.getParticipants({ sessionId }).catch(() => undefined)
       if (!result?.ok) return { available: false, accessEnabled, ownerProfiles, people: [], additionalAccess: false }
@@ -58,7 +58,7 @@ export function applyPeople(ctx: any): void {
         store.invalidate()
         await store.refresh(sessionId)
       }
-      const shares = viewer ? undefined : scope.get('remote.liveshareShares')
+      const shares = viewer ? undefined : scope.get('remote:liveshareShares')
       useEffect(() => {
         const refresh = () => { void store.refresh(sessionId) }
         refresh(); window.addEventListener('focus', refresh)

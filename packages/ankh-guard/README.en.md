@@ -41,7 +41,7 @@ It also comes with the Dev Suite (`@khorsheed/dsh-dev-suite`). Once installed, h
 
 ## Compatibility
 
-Needs DSH 0.1.5-rc.1 or later; verified on 0.3.0-rc.5. Browser handoff supports both legacy and current Connection admission and Token entry interfaces.
+Needs DSH 0.1.5-rc.1 or later; verified on 0.4.0-rc.1. Browser handoff supports both legacy and current Connection admission and Token entry interfaces.
 
 ## For developers
 

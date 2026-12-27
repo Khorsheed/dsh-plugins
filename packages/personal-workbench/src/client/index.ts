@@ -101,12 +101,12 @@ export function apply(ctx: Context) {
   if (!member) registerUtilities(ctx, registry, t)
   const identity = new PersonalSession({
     async available() {
-      const roster = ctx.get('remote.agentPresets' as never) as Roster | undefined
+      const roster = ctx.get('remote:agentPresets' as never) as Roster | undefined
       const result = await roster?.list()
       return !!result?.ok && !!result.value?.presets.some(row => row.id === PERSONAL && row.name === PERSON_NAME && !row.broken)
     },
     async lookup() {
-      const service = ctx.get('remote.session' as never) as SessionList | undefined
+      const service = ctx.get('remote:session' as never) as SessionList | undefined
       const result = await service?.list({})
       const workspace = spaces.getSnapshot()
       if (!result?.ok || !result.value || workspace.phase !== 'ready' || workspace.state === 'error') {
@@ -124,10 +124,10 @@ export function apply(ctx: Context) {
   const automatic = new WeakMap<Input, string>()
   const assistant: Assistant | undefined = member ? undefined : {
     tasks: new Assignments({
-      gateway: () => ctx.get('remote.room' as never) as RoomGateway | undefined,
+      gateway: () => ctx.get('remote:room' as never) as RoomGateway | undefined,
       current: () => inPicker() ? uniquePersonal() : '',
       async modes() {
-        const roster = ctx.get('remote.agentPresets' as never) as Roster | undefined
+        const roster = ctx.get('remote:agentPresets' as never) as Roster | undefined
         const response = await roster?.list()
         if (!response?.ok || !response.value) throw Error('unavailable')
         return response.value.presets.filter(row => !row.broken && taskPreset(row.id))
@@ -211,7 +211,7 @@ export function apply(ctx: Context) {
       ids, refresh: () => ctx.sessions.refresh(),
       valid: entry => inPicker() && registry.snapshot().includes(entry) && !!entry.factory,
       async create(preset, project, signal) {
-        const roster = ctx.get('remote.agentPresets' as never) as Roster | undefined
+        const roster = ctx.get('remote:agentPresets' as never) as Roster | undefined
         const result = await roster?.list()
         if (!result?.ok || !result.value?.presets.some(row => row.id === preset && !row.broken)) throw Error('mode unavailable')
         signal.throwIfAborted()

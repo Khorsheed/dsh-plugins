@@ -701,7 +701,7 @@ export function localBootEntry(ctx: Context): string | undefined {
 /** Register the optional Web-profile bridge; headless/TUI compositions simply never activate it. */
 export function registerBrowserHandoff(ctx: Context, stateDir: string, loopbackReadiness = false): void {
   let currentConnection: ConnectionSlice | undefined
-  ctx.inject(['connection', 'connection.authentication'], (connectionCtx) => {
+  ctx.inject(['connection', 'connection:authentication'], (connectionCtx) => {
     const connection = connectionCtx.get('connection') as ConnectionSlice
     currentConnection = connection
     connectionCtx.effect(() => () => {

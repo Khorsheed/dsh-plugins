@@ -104,7 +104,7 @@ try {
   await Promise.all([alice.waitForNavigation({ waitUntil: 'domcontentloaded' }), alice.select('[aria-label="当前工作环境"]','local/Alice')])
   await alice.waitForSelector('textarea', { visible: true })
   assert.equal(await alice.evaluate(() => document.body.innerText.includes('BOB_SCORE_DONE')), false)
-  const localState = await alice.evaluate(async (sid: string) => (await (globalThis as any).__nativePageProbe.ctx.get('remote.game').state(sid)), sid)
+  const localState = await alice.evaluate(async (sid: string) => (await (globalThis as any).__nativePageProbe.ctx.get('remote:game').state(sid)), sid)
   // Keep the raw typed-client result in evidence; the host-owned local file is the final oracle.
   const localGameFiles: string[] = []
   for await (const path of glob(`${runtime.processes.local.projectRoot}/**/game.json`)) localGameFiles.push(path)
@@ -134,7 +134,7 @@ try {
   await alice.waitForFunction(() => [...document.querySelectorAll('button')].some(e => e.textContent?.trim() === 'Agent 预设'))
   await alice.evaluate(() => ([...document.querySelectorAll('button')].find(e => e.textContent?.trim() === 'Agent 预设') as HTMLElement).click())
   await alice.waitForFunction(() => document.body.innerText.includes('标准') && !document.body.innerText.includes('access denied'))
-  const presetRead = await alice.evaluate(async () => (await (globalThis as any).__nativePageProbe.ctx.get('remote.agentPresets').list()).ok)
+  const presetRead = await alice.evaluate(async () => (await (globalThis as any).__nativePageProbe.ctx.get('remote:agentPresets').list()).ok)
   assert.equal(presetRead, true)
   pass('native Agent preset settings renders its authorized roster without access denied')
   await alice.screenshot({ path: new URL('./lib/conversation-desktop.png', import.meta.url).pathname, fullPage: true })

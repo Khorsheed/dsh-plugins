@@ -8,14 +8,16 @@
  */
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { ChatSnapshot, UseChat } from '@deepseek-ai/dsh-client-ui-chat/client'
+import type { ChatSnapshot, RunningToolCall, ToolChatData, UseChat } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { HostObservable, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots'
 // Type-only: pulls the ctx.uiConversation service merge and ui-chat's
 // ConversationViewSnapshotMap 'chat' target merge.
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 
 /** The chat slice the plugin's selectors read. */
-export type ChatSlice = ChatSnapshot
+export type ChatSlice = ChatSnapshot & {
+  readonly legacy?: { readonly runningCalls: readonly RunningToolCall[] }
+}
 
 /** Selector hook over the chat slice. */
 export type ChatSliceHook = SnapshotSelectorHook<ChatSlice>
@@ -41,7 +43,16 @@ const EMPTY_CHAT: ChatSlice = {
   locations: { getTurn: () => [], getStep: () => [] },
   navigation: { items: () => [] },
   timeline: { turnOrder: [], turns: new Map() },
-  legacy: { nodes: [], turnTimings: new Map(), turnEnds: new Map(), partial: null, runningCalls: [] },
+}
+
+/** Read unsettled root tools from the pre-0.4 compatibility slice or current Chat nodes. */
+export function runningCallsOf(chat: ChatSlice): readonly RunningToolCall[] {
+  if (chat.legacy !== undefined) return chat.legacy.runningCalls
+  return chat.nodes.values().flatMap(node => {
+    if (node.visibility !== 'visible' || node.kind !== 'tool-call') return []
+    const root = (node.data as ToolChatData).root
+    return 'kind' in root ? [] : [root]
+  })
 }
 
 /**

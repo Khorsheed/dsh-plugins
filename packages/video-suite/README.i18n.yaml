@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/video-suite/README.en.md
-packages/video-suite/README.en.md: 3413b7d472285ea549fb8818bb4e9bb32fb616fc
-packages/video-suite/README.md: f4b38fa8b94ca4def036d5f397e5a91be429cf4c
+packages/video-suite/README.en.md: 1565327563ba08bcef1b4f7840d16fa3461f737f
+packages/video-suite/README.md: eb4ce0f2a61b844d4012af0e372f488adab13acb

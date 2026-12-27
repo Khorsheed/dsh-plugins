@@ -31,7 +31,7 @@ function bench() {
   const sidebarRight = { openResourceIn: vi.fn() }
   const sidebarRightTabs = { candidates: vi.fn(() => [{}]) }
   const services: Record<string, unknown> = {
-    sessions, 'remote.sidechat': remote, sidebarRight, sidebarRightTabs,
+    sessions, 'remote:sidechat': remote, sidebarRight, sidebarRightTabs,
   }
   const ctx = { get: (name: string) => services[name] } as unknown as Context
   return {
@@ -57,7 +57,7 @@ describe('officialSideChatAvailable', () => {
     h.sidebarRightTabs.candidates.mockReturnValue([])
     expect(officialSideChatAvailable(h.ctx, MAIN)).toBe(false)
     h.sidebarRightTabs.candidates.mockReturnValue([{}])
-    h.remove('remote.sidechat')
+    h.remove('remote:sidechat')
     expect(officialSideChatAvailable(h.ctx, MAIN)).toBe(false)
     const withoutTabs = bench()
     withoutTabs.remove('sidebarRightTabs')

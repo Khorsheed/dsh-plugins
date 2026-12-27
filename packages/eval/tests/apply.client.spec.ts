@@ -73,7 +73,7 @@ async function bench(options: {
   }
   ctx.provide('remote', remoteService as never)
   const remote = remoteStub()
-  ctx.provide('remote.dshEval', remote as never)
+  ctx.provide('remote:dshEval', remote as never)
   // No preset on the row = the fail-open default; a named preset reads the
   // composition; `rows` supplies a whole list for the parent-chain cases.
   // The on-screen session: 0.1.6-alpha.2 reads the row's main-view retention
@@ -92,7 +92,7 @@ async function bench(options: {
       })
   ctx.provide('sessions', { list } as never)
   if (options.composition !== undefined) {
-    ctx.provide('remote.pluginInventory', {
+    ctx.provide('remote:pluginInventory', {
       list: async () => ({ ok: true as const, value: options.composition }),
     } as never)
   }
@@ -467,7 +467,7 @@ describe('eval client apply', () => {
       ] }) } } as never)
       const select = vi.fn(async () => ({ ok: true }))
       if (options.presets !== undefined) {
-        ctx.provide('remote.agentPresets', { list: async () => ({ ok: true, value: { presets: options.presets } }), select } as never)
+        ctx.provide('remote:agentPresets', { list: async () => ({ ok: true, value: { presets: options.presets } }), select } as never)
       }
       return { sessions, setDraft, rename, openSession, select }
     }

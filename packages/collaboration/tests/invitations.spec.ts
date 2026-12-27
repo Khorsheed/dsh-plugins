@@ -119,7 +119,7 @@ describe('official per-recipient participation shares', () => {
     expect(await currentRoomScope({ get: () => undefined }, 'parent')).toEqual({ room: false, children: [] })
     const room = { isRoom: vi.fn(async () => ok(true)), getState: vi.fn(async () => ok({ ok: true, value: { members: [{ childSessionId: 'child' }] } })) }
     const memberOf = vi.fn(async () => ok({ parentSessionId: 'foreign' }))
-    const ctx = { get: (name: string) => name === 'remote.room' ? room : { memberOf } }
+    const ctx = { get: (name: string) => name === 'remote:room' ? room : { memberOf } }
     await expect(currentRoomScope(ctx, 'parent')).rejects.toThrow('归属')
     memberOf.mockResolvedValue(ok({ parentSessionId: 'parent' }))
     expect(await currentRoomScope(ctx, 'parent')).toEqual({ room: true, children: ['child'] })

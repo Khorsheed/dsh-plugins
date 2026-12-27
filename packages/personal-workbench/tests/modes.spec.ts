@@ -10,7 +10,7 @@ it('keeps collaboration out of mode catalogs, probes only requested rooms and ex
   const registry = new Registry(vi.fn())
   const isRoom = vi.fn(async () => ({ ok: true, value: true }))
   const openHostSettings = vi.fn()
-  const services: Record<string, unknown> = { 'remote.room': { isRoom }, collaborationUi: { openHostSettings } }
+  const services: Record<string, unknown> = { 'remote:room': { isRoom }, collaborationUi: { openHostSettings } }
   const releases: (() => void)[] = []
   const ctx = {
     sessions: { list: { getSnapshot: () => ({ byId: { owner: { projectionValues: { agentPreset: 'dsh-personal' } } } }) } },

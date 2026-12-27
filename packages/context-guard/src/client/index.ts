@@ -85,7 +85,7 @@ interface LocalAgentUiProbe {
  * services (`configForms` vs `settingsScope`), and a composition without
  * either must not pend the bundle (see ./scope.ts).
  */
-export const inject = ['slots', 'remote', 'remote.commands', 'locale']
+export const inject = ['slots', 'remote', 'remote:commands', 'locale']
 
 /**
  * Client plugin body: register the composer-tool-row compact button and the

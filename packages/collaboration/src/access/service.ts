@@ -4,6 +4,7 @@ import { TargetMembers, MemberError, accountId, type Account, type MemberPrincip
 import { parseGrant, type PermissionGrant, type ResourceDirectory } from './permissions.ts'
 import type { MachineRegistry } from '../registry.ts'
 import type { AdmissionProvider } from './host.ts'
+import { mainWorkspaceDirectory } from '../workspace-directory.ts'
 
 interface Peer { principal: any; signal: AbortSignal; dispose(): Promise<void> }
 /** Optional server-side admission contract. This is not an HTTP identity assertion endpoint. */
@@ -58,12 +59,13 @@ export function installMemberAccess(ctx: any, directory: string, registry?: Mach
       fileRequestInWorkspace(workspaces, id, args) {
         const registry = scope.get('workspaceRegistry')
         const workspace = workspaces.map(w => registry?.get(w)).find(w => w?.sessionIds.includes(id))
-        if (!workspace?.path) return false
+        const root = mainWorkspaceDirectory(registry, workspace)
+        if (!root) return false
         if (args.path === undefined) return true // search uses the session root
         if (typeof args.path !== 'string') return false
         try {
-          const path = realpathSync(resolve(workspace.path, args.path))
-          const rel = relative(workspace.path, path)
+          const path = realpathSync(resolve(root, args.path))
+          const rel = relative(root, path)
           return rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel)
         } catch { return false }
       },
@@ -192,7 +194,7 @@ export function installMemberAccess(ctx: any, directory: string, registry?: Mach
             const directory = scope.get('workspaceRegistry')
             const panel = request?.view === 'panel'
             const pinned = panel && typeof sessionId === 'string' ? sessionId : undefined
-            const workspaces = (directory?.list?.() ?? []).filter((row: any) => owner || scope.remoteAccess.decide({ principal: peer.principal, action: 'workspace/follow', resources: [{ kind: 'workspace', id: row.id }] }).kind === 'allow').map((row: any) => ({ id: row.id, name: row.title ?? row.name ?? row.path,
+            const workspaces = (directory?.list?.() ?? []).filter((row: any) => owner || scope.remoteAccess.decide({ principal: peer.principal, action: 'workspace/follow', resources: [{ kind: 'workspace', id: row.id }] }).kind === 'allow').map((row: any) => ({ id: row.id, name: row.title ?? row.name ?? mainWorkspaceDirectory(directory, row),
               sessions: (row.sessionIds ?? []).filter((id: string) => pinned === undefined || id === pinned).filter((id: string) => owner || scope.remoteAccess.decide({ principal: peer.principal, action: 'session/list', resources: [{ kind: 'session', id }] }).kind === 'allow')
                 .map((id: string) => ({ id, name: id })) }))
             const context = { host: registry ? (await registry.read()).entry : undefined, origin: provider?.publicOrigin,

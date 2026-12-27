@@ -23,7 +23,7 @@ const open = async (name: string) => {
 const call = (page: any, method: string, args: unknown[]) => page.evaluate(async ({ method, args }: any) => {
   // Dynamic calls do not receive the generated client's compile-time optional-argument padding.
   if (method === 'controlMemberInbox') args.length = 5
-  return (globalThis as any).__nativePageProbe.ctx.get('remote.localAgentGateway')[method](...args)
+  return (globalThis as any).__nativePageProbe.ctx.get('remote:localAgentGateway')[method](...args)
 }, { method, args })
 const key = `revocation-${Date.now()}`
 try {

@@ -203,7 +203,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
    */
   const announced = new WeakMap<object, NovelRemote>()
   const remoteOf = (): NovelRemote | undefined => {
-    const api = ctx.get('remote.novel') as NovelRemote | undefined
+    const api = ctx.get('remote:novel') as NovelRemote | undefined
     if (api === undefined) return undefined
     let wrapped = announced.get(api)
     if (wrapped === undefined) {

@@ -18,7 +18,7 @@ await initialize(join(profile, 'package.json'), JSON.stringify({ name: 'collabor
 await writeFile(join(profile, 'pnpm-workspace.yaml'), 'packages:\n  - .\nnodeLinker: hoisted\nautoInstallPeers: false\n')
 await initialize(join(profile, 'cordis.patch.yml'), '[]\n')
 const patch = join(root, 'development.patch.yml')
-await writeFile(patch, `- insert:\n    - id: credentials\n      name: '@deepseek-ai/dsh-credentials-local'\n      config:\n        path: ${JSON.stringify(join(home, 'credentials.yaml'))}\n- id: ui-settings-models\n  config:\n    credentialOnboarding: false\n- id: session-query-sqlite\n  config:\n    path: ':memory:'\n    openAt: first-search\n- id: ui-settings-general\n  config:\n    welcomeNoticeVersion: '2026-09-28.1'\n`)
+await writeFile(patch, `- insert:\n    - id: credentials\n      name: '@deepseek-ai/dsh-credentials-local'\n      config:\n        path: ${JSON.stringify(join(home, 'credentials.yaml'))}\n- id: ui-settings-models\n  config:\n    credentialOnboarding: false\n- id: session-query-sqlite\n  config:\n    path: ':memory:'\n- id: ui-settings-general\n  config:\n    welcomeNoticeVersion: '2026-09-28.1'\n`)
 await mkdir(join(home, 'documents'), { recursive: true })
 await appendFile(patch, `- id: workspace-controller\n  config:\n    documentsDirectory: ${JSON.stringify(join(home, 'documents'))}\n`)
 if (process.env.COLLABORATION_DEV_PARTICIPANT) {

@@ -34,7 +34,7 @@ import { MoreMenu } from '../more-menu.tsx'
 import { ConfirmDelete } from '../confirm-delete.tsx'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
+import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import { attachBridge } from '@khorsheed/dsh-inline-html-render/src/client/bridge.ts'
 import { buildCardSrcDoc } from '@khorsheed/dsh-inline-html-render/src/client/srcdoc.ts'
 import { cardNameOf, cardTitleOf, detectCardFormat, htmlTitleOf, plainInline } from '../../card-format.ts'
@@ -65,6 +65,12 @@ import { typedTitleOf } from '../../card-types.ts'
 import { FieldForm, FieldList, type RefCandidate } from '../type/fields.tsx'
 import { cardDeleteNoteOf, cardSectionsOf, manuscriptsOwned, useGenreSeats } from '../genre-seats.tsx'
 import css from './CanvasDetailView.module.css'
+
+function selectSessionDirectory(state: SessionListState, sessionId: SessionId): string | undefined {
+  const row = state.byId[sessionId]
+  const projected = state.projectionsBySession[sessionId]?.values?.workingDirectory ?? row?.projectionValues?.workingDirectory
+  return typeof projected === 'string' ? projected : row?.cwd
+}
 
 /** What each paste arm reports about itself (the toast's whole copy). */
 const PASTE_VERDICT: Record<Exclude<PasteArm, 'plain'>, CanvasKey> = {

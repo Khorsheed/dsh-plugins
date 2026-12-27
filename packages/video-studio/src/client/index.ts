@@ -50,9 +50,10 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   }
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'video-studio: dictionaries')
   const t = ctx.locale.bind(NS)
-  // ctx.get, not an inject: without the host half the pane shows its error
-  // state instead of the whole plugin pending.
-  const remote = ctx.get('remote.videoStudio')
+  // ctx.get, not an inject: a missing host half skips the panel instead of
+  // leaving the whole plugin pending.
+  const remote = ctx.get('remote:videoStudio')
+  if (remote === undefined) return async () => { for (const dispose of disposers.reverse()) await dispose() }
 
   const face = (sessionId: SessionId): VideoPaneInjected => ({
     overview: () => remote.overview(),
@@ -71,7 +72,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     // gesture degrades to a cancel-shaped null (the local-files pattern —
     // declaring the namespace would pend the whole plugin instead).
     pickDirectory: async () => {
-      const picker = ctx.get('remote.directoryPicker') as {
+      const picker = ctx.get('remote:directoryPicker') as {
         pick(): Promise<{ ok: boolean; value?: string | null; error?: { message: string } }>
       } | undefined
       if (picker === undefined) return null
@@ -131,7 +132,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   // registered: the guide enumerates the registry, opened tabs are stored per
   // session, and an unregistered kind renders the host's tab.unavailable
   // fallback. Every unreadable path fails open (preset-visibility.ts).
-  const pluginInventory = ctx.get('remote.pluginInventory') as {
+  const pluginInventory = ctx.get('remote:pluginInventory') as {
     list: () => Promise<RemoteResult<VideoPluginInventorySnapshot>>
   } | undefined
   const tabVisibility = new VideoTabVisibility(ctx, pluginInventory)

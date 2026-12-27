@@ -101,7 +101,7 @@ try {
     await writeFile(join(profile, 'cordis.patch.yml'), '[]\n')
     const patch = join(profile, 'probe.patch.yml')
     await writeFile(patch, `- insert:\n    - id: credentials\n      name: '@deepseek-ai/dsh-credentials-local'\n      config:\n        path: ${JSON.stringify(join(home, 'credentials.yaml'))}\n    - id: game\n      name: '@khorsheed/dsh-game'\n      config:\n        stateRoot: ${JSON.stringify(join(home, 'game-state'))}\n    - id: ui-settings-models\n      name: '@deepseek-ai/dsh-client-ui-settings-models'\n      config:\n        credentialOnboarding: false\n`)
-    if (catalogMode) await writeFile(patch, (await readFile(patch, 'utf8')) + "- id: session-query-sqlite\n  config:\n    path: ':memory:'\n    openAt: first-search\n- id: ui-settings-general\n  config:\n    welcomeNoticeVersion: '2026-09-28.1'\n")
+    if (catalogMode) await writeFile(patch, (await readFile(patch, 'utf8')) + "- id: session-query-sqlite\n  config:\n    path: ':memory:'\n- id: ui-settings-general\n  config:\n    welcomeNoticeVersion: '2026-09-28.1'\n")
     if (officialMode) {
       // macOS Unix socket paths cannot fit the deep worktree fixture directory.
       // Keep all state in the fixture, accessed through a short repository-owned alias.

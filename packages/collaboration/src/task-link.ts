@@ -6,6 +6,7 @@ import { TaskMailbox, type Exchange, type MachineTask, type MachineOffer } from 
 import { grantAction, grantWire, outgoingStatus, receiveGrant, validWire, type GrantRecord } from './task-grants.ts'
 import type { Machine, MachineRegistry } from './registry.ts'
 import type { TargetAccess } from './target-access.ts'
+import { mainWorkspaceDirectory } from './workspace-directory.ts'
 
 const peerPath = '/collaboration/task-exchange'
 const pairPath = '/api/collaboration.task-pair'
@@ -113,6 +114,7 @@ export function installTaskLink(
   function workspaceOf(row?: GrantRecord) {
     return row?.taskWorkspaceId ? scope.get('workspaceRegistry')?.get(row.taskWorkspaceId) : undefined
   }
+  const workspacePath = (workspace: any) => mainWorkspaceDirectory(scope.get('workspaceRegistry'), workspace)
   async function change(id: string, update: (row: Peer | Machine) => boolean) {
     return configChange(async () => {
       const reverse = await readPeer(id)
@@ -124,14 +126,15 @@ export function installTaskLink(
     const row = await record(id)
     const batch = await mailbox.send(id, await offer(id))
     const ws = workspaceOf(row)
-    if (row) batch.grants = grantWire(row, ws?.name ?? ws?.title ?? ws?.path)
+    if (row) batch.grants = grantWire(row, ws?.name ?? ws?.title ?? workspacePath(ws))
     return batch
   }
   let cachedCatalog: { until: number; value: Promise<MachineOffer['catalog']> } | undefined
   async function offer(id: string): Promise<MachineOffer | null> {
     const ws = workspaceOf(await record(id))
+    const path = workspacePath(ws)
     const room = scope.get('room')
-    if (!ws?.path || !room?.listProviders) return null
+    if (!path || !room?.listProviders) return null
     if (!cachedCatalog || cachedCatalog.until <= Date.now()) {
       const load = async () => {
         const { providers, presets }: NonNullable<MachineOffer['catalog']> = await room.listProviders({})
@@ -150,7 +153,7 @@ export function installTaskLink(
       cachedCatalog = { until: Date.now() + 30_000, value: load() }
     }
     const catalog = await cachedCatalog.value
-    return { ...(room.receiveMachineMember && room.receiveMachineHelp && scope.get('sessionController') ? { roomHelp: true as const } : {}), workspaceId: ws.id, cwd: ws.path, workspace: ws.name ?? ws.title ?? ws.path, providers: [], ...(catalog ? { catalog } : {}) }
+    return { ...(room.receiveMachineMember && room.receiveMachineHelp && scope.get('sessionController') ? { roomHelp: true as const } : {}), workspaceId: ws.id, cwd: path, workspace: ws.name ?? ws.title ?? path, providers: [], ...(catalog ? { catalog } : {}) }
   }
   async function accept(id: string, name: string, body: Exchange) {
     if (!validOffer(body?.offer)) throw Error('无效的开发机能力。')
@@ -174,7 +177,9 @@ export function installTaskLink(
       if (task.operation !== 'help') {
         const local = await offer(id)
         if (!local?.catalog?.providers.some(p => p.provider === task.provider && p.authenticated)) throw Error('执行 Provider 不可用。')
-        const rootPath = await realpath(ws.path)
+        const root = workspacePath(ws)
+        if (!root) throw Error('本机工作区目录不可用。')
+        const rootPath = await realpath(root)
         cwd = await realpath(resolve(rootPath, task.cwd || '.'))
         const fromRoot = relative(rootPath, cwd)
         if (fromRoot === '..' || fromRoot.startsWith('..' + sep) || isAbsolute(fromRoot)) throw Error('工作目录应位于所选工作区内。')
@@ -487,7 +492,7 @@ export function installTaskLink(
           })
         } else {
           if (!['request', 'release', 'allow', 'deny', 'revoke'].includes(method)) throw Error('不支持的操作。')
-          if (method === 'allow' && (typeof workspaceId !== 'string' || !scope.get('workspaceRegistry')?.get(workspaceId)?.path)) throw Error('请选择有效的本机工作区。')
+          if (method === 'allow' && (typeof workspaceId !== 'string' || !mainWorkspaceDirectory(scope.get('workspaceRegistry'), scope.get('workspaceRegistry')?.get(workspaceId)))) throw Error('请选择有效的本机工作区。')
           await change(id, row => {
             if (method === 'release' && remoteTerm !== undefined && remoteTerm !== row.grants?.remote?.term) throw Error('对端授权已变化，请刷新。')
             if (term !== undefined && term !== (row.grants?.term ?? 0)) throw Error('授权已变化，请刷新。')

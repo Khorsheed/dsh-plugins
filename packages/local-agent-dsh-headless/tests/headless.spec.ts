@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
-import type { Agent, AgentHandle, CreateAgentOptions, Inbox, ResumeAgentOptions } from '@deepseek-ai/dsh-agent'
+import type { Agent, AgentHandle, AgentStartRequest, CreateAgentOptions, Inbox, ResumeAgentOptions } from '@deepseek-ai/dsh-agent'
 import AgentDefaultModelConfig from '@deepseek-ai/dsh-agent-default-model'
 import { createAssistantMessage } from '@deepseek-ai/dsh-llm'
 
@@ -88,13 +88,16 @@ async function bench(script: Script): Promise<{
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(AgentDefaultModelConfig, { provider: 'test-provider', model: 'test-model' })
   ctx.agents.setFactory({
-    async createAgent(ownerCtx: Context, options: CreateAgentOptions): Promise<AgentHandle> {
-      trace.creates.push({ sessionId: options.sessionId, cwd: options.meta?.cwd })
-      return makeHandle(ctx, options.sessionId, options, script)
-    },
-    async resume(ownerCtx: Context, options: ResumeAgentOptions): Promise<AgentHandle> {
-      trace.resumes.push(options.resumeSessionId)
-      return makeHandle(ctx, options.resumeSessionId, options, script)
+    async start(_ownerCtx: Context, request: AgentStartRequest): Promise<AgentHandle> {
+      if (request.kind === 'create') {
+        trace.creates.push({ sessionId: request.sessionId, cwd: request.meta?.cwd })
+        return makeHandle(ctx, request.sessionId, request, script)
+      }
+      if (request.kind === 'resume') {
+        trace.resumes.push(request.sessionId)
+        return makeHandle(ctx, request.sessionId, { ...request, resumeSessionId: request.sessionId }, script)
+      }
+      throw new Error('unexpected data start')
     },
   })
   return {
@@ -150,7 +153,8 @@ async function makeHandle(
   } satisfies Partial<Agent>)
   await options.setup?.(agentCtx, agent)
   script.before?.(session)
-  ctx.agents.register(agent)
+  ctx.agents.enter(agent)
+  await ctx.agents.announce(agent, 'startup')
   return { agent, dispose: () => Promise.resolve() }
 }
 

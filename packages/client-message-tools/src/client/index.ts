@@ -36,7 +36,7 @@ import messageToolsRemote from '@khorsheed/dsh-client-message-tools/remote'
 import type { TypertRemoteNamespaceMap } from '@deepseek-ai/dsh-typert-protocol'
 import { installDomHider } from './dom-hider.ts'
 import { mergedDraft } from './backfill.ts'
-import { chatSourceOf } from './chat-hook.ts'
+import { chatSourceOf, runningCallsOf } from './chat-hook.ts'
 import { editInPlace, waitForTurnSettled, withdrawInPlace, type TurnSettleSnapshot } from './edit-in-place.ts'
 import { en, zh } from './locales.ts'
 import {
@@ -116,7 +116,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     // unmounted namespace with a typed RPC error, surfaced inline).
     ctx.logger.error(error)
   }
-  const remote = ctx.get('remote.messageTools') as MessageToolsRemote
+  const remote = ctx.get('remote:messageTools') as MessageToolsRemote
   const restore = async (sessionId: Parameters<MessageToolsRemote['restore']>[0]['sessionId'], targetSeq: number): Promise<void> => {
     const carried = await remote.restore({ sessionId, targetSeq })
     if (!carried.ok) throw new Error(`messageTools.restore transport: ${carried.error.code}`)
@@ -196,9 +196,8 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     // turn/end last); a replacement's span must cover all of it, so wait
     // for the turn to actually close. Bounded: a turn that never settles
     // rejects instead of letting the edit/withdraw race the stragglers.
-    // `running` rides the Session snapshot; the chat slice (timeline, and
-    // runningCalls under `legacy`) rides the conversation binding's chat
-    // target (host 0.1.2's split, see chat-hook.ts).
+    // `running` rides the Session snapshot; the timeline and unsettled tools
+    // ride the conversation binding's chat target (see chat-hook.ts).
     const settleSnapshot = (): TurnSettleSnapshot | undefined => {
       const session = ctx.sessions.binding(sessionId)?.session.getSnapshot()
       if (session === undefined) return undefined
@@ -206,7 +205,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       if (chat === undefined) return undefined
       return {
         running: session.running,
-        runningCalls: chat.legacy.runningCalls,
+        runningCalls: runningCallsOf(chat),
         chat,
       } as TurnSettleSnapshot
     }

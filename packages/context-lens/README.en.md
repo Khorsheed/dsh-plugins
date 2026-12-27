@@ -52,7 +52,7 @@ The context lens comes with the Dev Suite, and with 「多Agent协作」 (multi-
 
 ## Compatibility
 
-Needs DSH 0.2.0-rc.1 or later; verified on 0.3.0-rc.5. Official whole-log totals appear when their projections are available. The session-panel context card requires 0.3.0-rc.2; older hosts omit the card while the other entries remain available. Messages search facts require 0.2.2-rc.5; older hosts without the event do not show this section.
+Needs DSH 0.2.0-rc.1 or later; verified on 0.4.0-rc.1. Official whole-log totals appear when their projections are available. The session-panel context card requires 0.3.0-rc.2; older hosts omit the card while the other entries remain available. Messages search facts require 0.2.2-rc.5; older hosts without the event do not show this section.
 
 ## For developers
 

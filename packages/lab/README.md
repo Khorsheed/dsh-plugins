@@ -39,7 +39,7 @@
 
 ## Compatibility
 
-需要 DSH 0.2.0-rc.2 或更新版本，已在 0.3.0-rc.5 上验证；没有任务账本时的降级行为，见[参考文档](https://github.com/Khorsheed/dsh-plugins/blob/main/packages/lab/docs/reference.md)。`verify.host` 可不经过 Docker，直接使用官方执行主机并记录真实主机、沙箱与取消结果；没有受支持 runner 的宿主（包括本机 macOS）会拒绝受限命令，不会偷偷放开执行。
+需要 DSH 0.2.0-rc.2 或更新版本，已在 0.4.0-rc.1 上验证；没有任务账本时的降级行为，见[参考文档](https://github.com/Khorsheed/dsh-plugins/blob/main/packages/lab/docs/reference.md)。`verify.host` 可不经过 Docker，直接使用官方执行主机并记录真实主机、沙箱与取消结果；没有受支持 runner 的宿主（包括本机 macOS）会拒绝受限命令，不会偷偷放开执行。
 
 ## 给开发者
 

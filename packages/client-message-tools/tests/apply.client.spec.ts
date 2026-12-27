@@ -57,7 +57,7 @@ async function bench(options: BenchOptions = {}) {
   }
   ctx.provide('remote', remoteService as never)
   const remote = remoteStub()
-  ctx.provide('remote.messageTools', remote as never)
+  ctx.provide('remote:messageTools', remote as never)
   const settle = createSnapshotStore<SettleState>({
     running: options.running === true,
     runningCalls: options.running === true ? [{ call: 1 }] : [],
@@ -67,17 +67,19 @@ async function bench(options: BenchOptions = {}) {
     },
   })
   const conversationEvents = { register: vi.fn(() => () => {}) }
-  // Host 0.1.2 seats: the event-Definition registry lives at
-  // uiConversation.events, and the settle probe's chat slice (timeline +
-  // legacy.runningCalls) rides the conversation binding's chat target while
-  // `running` stays on the Session snapshot.
+  // The event-Definition registry lives at uiConversation.events; the settle
+  // probe reads the current Chat nodes and timeline from the binding target.
   ctx.provide('uiConversation', {
     events: conversationEvents,
     binding: () => ({
       target: () => ({
         getSnapshot: () => ({
           timeline: settle.getSnapshot().timeline,
-          legacy: { runningCalls: settle.getSnapshot().runningCalls },
+          nodes: {
+            values: () => settle.getSnapshot().runningCalls.map(call => ({
+              visibility: 'visible', kind: 'tool-call', data: { root: call },
+            })),
+          },
         }),
         subscribe: () => () => {},
       }),
@@ -172,7 +174,7 @@ describe('message-tools client apply', () => {
     await ctx.plugin(SlotRegistry).await()
     ctx.provide('locale', new LocaleRuntime(ctx))
     ctx.provide('remote', { $mount: vi.fn(async (): Promise<() => Promise<void>> => async () => {}) } as never)
-    ctx.provide('remote.messageTools', remoteStub() as never)
+    ctx.provide('remote:messageTools', remoteStub() as never)
     ctx.provide('sessions', {
       list: createSnapshotStore<{ current?: string }>({}),
       scope: () => undefined,

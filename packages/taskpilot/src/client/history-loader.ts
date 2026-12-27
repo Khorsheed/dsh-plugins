@@ -101,7 +101,7 @@ async function followTail(
 
 /**
  * Build the detail tab's history loader for the host face actually mounted.
- * @param sessionRemote - `ctx.get('remote.session')` (hosts with the generated
+ * @param sessionRemote - `ctx.get('remote:session')` (hosts with the generated
  *   session remote mount follow/page; older ones resolve undefined).
  * @param connection - `ctx.get('connection')` (either face; the legacy line carries `api`).
  * @returns the loader; with neither face present it resolves undefined.

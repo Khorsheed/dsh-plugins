@@ -151,7 +151,7 @@ interface CardSettingsGateway {
 export function bindCardSettingsScope<T>(ctx: Context, harness: string, entryId: string): SettingsScope<T> {
   const row = bindSettingsScope<T>(ctx, entryId)
   const gateway = (): CardSettingsGateway | undefined => {
-    const remote = ctx.get('remote.localAgentGateway') as Partial<CardSettingsGateway> | undefined
+    const remote = ctx.get('remote:localAgentGateway') as Partial<CardSettingsGateway> | undefined
     return typeof remote?.cardSettings === 'function' && typeof remote.setCardSettings === 'function' ? remote as CardSettingsGateway : undefined
   }
   const listeners = new Set<() => void>()

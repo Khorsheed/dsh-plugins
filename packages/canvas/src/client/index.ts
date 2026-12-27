@@ -205,7 +205,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   // yields undefined, and the view reports that instead of the plugin
   // pending forever on an inject it cannot satisfy.
   const requireRemote = (): CanvasRemote => {
-    const mounted = ctx.get('remote.canvas') as CanvasRemote | undefined
+    const mounted = ctx.get('remote:canvas') as CanvasRemote | undefined
     if (mounted === undefined) throw new Error('canvas: the host half is not installed')
     return mounted
   }
@@ -372,7 +372,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   // NOT registered: the guide enumerates the registry, opened tabs are stored
   // per session, and an unregistered kind renders the host's tab.unavailable
   // fallback.
-  const pluginInventory = ctx.get('remote.pluginInventory') as {
+  const pluginInventory = ctx.get('remote:pluginInventory') as {
     list: () => Promise<RemoteResult<CanvasPluginInventorySnapshot>>
   } | undefined
   const tabVisibility = new CanvasTabVisibility(ctx, pluginInventory)
@@ -387,7 +387,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   }, 'canvas: tab type visibility')
 
   const memberView = !!(globalThis as { __DSH_COLLABORATION_MEMBER__?: unknown }).__DSH_COLLABORATION_MEMBER__
-  const sharedRemote = ctx.get('remote.canvas') as CanvasRemote | undefined
+  const sharedRemote = ctx.get('remote:canvas') as CanvasRemote | undefined
   const sharedApi = sharedRemote === undefined ? undefined : withSharedBoardFollow(
     sharedRemote,
     (sessionId: SessionId, signal: AbortSignal) => followRemote(

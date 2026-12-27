@@ -19,7 +19,7 @@ describe('bindCardSettingsScope', () => {
     const rowSnapshot = { status: 'ready', value: { live: true, model: 'row' }, base: undefined, user: undefined, revision: 1, writable: false, mode: 'host' }
     const form = { getSnapshot: () => rowSnapshot, subscribe: () => () => {}, set: vi.fn(async () => false), unset: vi.fn(async () => false) }
     const ctx = {
-      get: (name: string) => name === 'remote.localAgentGateway' ? gateway : undefined,
+      get: (name: string) => name === 'remote:localAgentGateway' ? gateway : undefined,
       inject: (deps: string[], callback: (ctx: unknown) => void) => {
         if (deps[0] === 'configForms') callback({ get: () => ({ get: () => form }) })
       },

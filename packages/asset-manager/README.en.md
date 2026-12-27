@@ -47,7 +47,7 @@ Create a new session in **Asset Management**. Opening a draft automatically quer
 
 ## Compatibility
 
-Requires DSH 0.1.7-rc.1 or newer; verified on 0.3.0-rc.5. Missing storage or attachment capabilities degrade explicitly without preventing host startup. If session activity is unavailable, only the activity indicator is hidden; asset tracking remains available. Existing ledgers load without migration, with edit events appended incrementally. Stock credentials resolve through the host reference `ASSET_MANAGER_ALPHA_VANTAGE_API_KEY`, with paste-and-verify and removal in the sidebar plus a same-named environment fallback. Screenshots and FX conversion still work without it. Daily automatic valuation is off by default.
+Requires DSH 0.1.7-rc.1 or newer; verified on 0.4.0-rc.1. Missing storage or attachment capabilities degrade explicitly without preventing host startup. If session activity is unavailable, only the activity indicator is hidden; asset tracking remains available. Existing ledgers load without migration, with edit events appended incrementally. Stock credentials resolve through the host reference `ASSET_MANAGER_ALPHA_VANTAGE_API_KEY`, with paste-and-verify and removal in the sidebar plus a same-named environment fallback. Screenshots and FX conversion still work without it. Daily automatic valuation is off by default.
 
 ## Changelog
 

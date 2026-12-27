@@ -191,7 +191,7 @@ interface EvalProjectionRemote {
  * @returns the namespace, or undefined.
  */
 function evalRemoteOf(ctx: Context): EvalProjectionRemote | undefined {
-  return ctx.get('remote.dshEval') as EvalProjectionRemote | undefined
+  return ctx.get('remote:dshEval') as EvalProjectionRemote | undefined
 }
 
 /**
@@ -301,7 +301,7 @@ function organizingDoors(ctx: Context): {
   }
   const selectPreset = async (sid: SessionId, preset: string): Promise<void> => {
     if (preset === '') return
-    const presets = getService('remote.agentPresets') as {
+    const presets = getService('remote:agentPresets') as {
       list?: () => Promise<{ ok: boolean; value?: { presets: Array<{ id: string; broken?: unknown }> } }>
       select?: (sessionId: SessionId, presetId: string) => Promise<unknown>
     } | undefined
@@ -356,12 +356,12 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   // store once the mount has settled (a lazy `ctx.remote.datasets` read would
   // trip the property proxy — the namespace lives in the sibling fiber $mount
   // spawned).
-  const remote = ctx.get('remote.datasets') as DatasetsRemote
+  const remote = ctx.get('remote:datasets') as DatasetsRemote
   const connection = ctx.get('connection') as ConnectionHandle
   // One host-facts source per mount (the probe's answer is shared by every
   // session's view). `remote.desktopFiles` is read at call time, never injected.
   const hostDescription = hostDescriptionSourceOf(connection, async () => {
-    const desktopFiles = (ctx.get.bind(ctx) as (name: string) => unknown)('remote.desktopFiles') as {
+    const desktopFiles = (ctx.get.bind(ctx) as (name: string) => unknown)('remote:desktopFiles') as {
       canOpen?: () => Promise<{ ok: boolean; value?: unknown }>
     } | undefined
     if (desktopFiles?.canOpen === undefined) return undefined

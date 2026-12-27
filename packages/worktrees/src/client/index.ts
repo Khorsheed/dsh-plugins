@@ -126,18 +126,18 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   }
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'worktrees: dictionaries')
   const t = ctx.locale.bind(NS)
-  const remote = ctx.get('remote.worktrees') as WorktreesRemote
+  const remote = ctx.get('remote:worktrees') as WorktreesRemote
   const forgeAvailability = {
     subscribe: (listener: () => void) => ctx.sidebarRightTabs.subscribe(listener),
     getSnapshot: () => ctx.sidebarRightTabs.get('forge-panel') !== undefined,
   }
   // The OFFICIAL pluginInventory namespace, probed the taskpilot way: through
-  // ctx.get, not the ctx.remote proxy — declaring 'remote.pluginInventory' in
+  // ctx.get, not the ctx.remote proxy — declaring 'remote:pluginInventory' in
   // inject would pend the whole client on a host without it, and the badge's
   // composition criterion must degrade to fail-open there instead. Undefined
   // on such hosts (and on every pre-0.1.5 line); the badge skips the fetch
   // and keeps its visiblePresets/fail-open semantics.
-  const pluginInventory = ctx.get('remote.pluginInventory') as {
+  const pluginInventory = ctx.get('remote:pluginInventory') as {
     list: () => Promise<RemoteResult<PluginInventorySnapshot>>
   } | undefined
   // The once-per-page open-in-app probe; kicks off at apply and publishes

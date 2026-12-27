@@ -69,7 +69,8 @@ async function harnessMount(config: localAgent.Config): Promise<{ ctx: Context; 
     runMaintenance: task => task(new AbortController().signal),
     whenIdle: () => Promise.resolve(),
   }
-  ctx.agents.register(agent)
+  ctx.agents.enter(agent)
+  await ctx.agents.announce(agent, 'startup')
   return { ctx, agent, session }
 }
 

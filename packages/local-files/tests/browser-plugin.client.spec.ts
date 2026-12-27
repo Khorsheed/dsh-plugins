@@ -26,7 +26,7 @@ async function bench() {
   new RemoteService(ctx)
   const mount = vi.fn(async () => () => {})
   Object.assign(ctx.remote, { $mount: mount })
-  ctx.provide('remote.localFiles', {
+  ctx.provide('remote:localFiles', {
     listDirectory: vi.fn(),
     readFile: vi.fn(),
   })

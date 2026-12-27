@@ -119,7 +119,7 @@ export function createEvalSessionDoors(ctx: Context, deps: EvalSessionDoorsDeps)
   // the eval tool row (or when nothing can be read), else the first listed,
   // unbroken preset that does.
   const selectEvalPreset = async (sid: SessionId): Promise<void> => {
-    const presets = getService('remote.agentPresets') as {
+    const presets = getService('remote:agentPresets') as {
       list?: () => Promise<{ ok: boolean; value?: { presets: Array<{ id: string; isDefault?: boolean; broken?: unknown }> } }>
       select?: (sessionId: SessionId, presetId: string) => Promise<unknown>
     } | undefined

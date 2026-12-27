@@ -8,6 +8,7 @@ import type { MachineRegistry } from '../registry.ts'
 import type { CollaborationMembers } from './service.ts'
 import { workspacePreview, isWorkspacePreview } from './workspace-preview.ts'
 import { MemberStreams } from './stream.ts'
+import { mainWorkspaceDirectory } from '../workspace-directory.ts'
 
 export const HOST_PREFIX = '/collaboration/host'
 /** Supplied by a deployment's account integration. Production ships no hostname/header-based identity fallback. */
@@ -122,7 +123,10 @@ export function installMemberHost(ctx: any, registry: MachineRegistry): void {
                 : { ok: false, error: { code: 'session/attachment-invalid', message: '此会话中没有这张图片。', details: {} } } })
             } else response = new Response(null, { status: 403 })
           } else {
-            const roots = workspaces.filter(w => w?.path && scope.get('fs')?.processPathFromHostPath?.(w.path) === w.path)
+            const roots = workspaces.flatMap(w => {
+              const path = mainWorkspaceDirectory(scope.get('workspaceRegistry'), w)
+              return path && scope.get('fs')?.processPathFromHostPath?.(path) === path ? [{ ...w, path }] : []
+            })
             response = await workspacePreview(request, roots)
             // A session guest receives the saved attachment even if its original path has changed.
             const path = url.pathname === '/api/file' && req.method === 'GET' && url.searchParams.get('path')

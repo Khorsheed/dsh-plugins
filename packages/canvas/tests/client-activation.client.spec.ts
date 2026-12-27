@@ -49,7 +49,7 @@ function fixture(remote: CanvasRemote, options: {
     sidebarRightTabs: { register: () => () => {} },
     provide: () => {},
     get: (key: string) => {
-      if (key === 'remote.canvas') return remote
+      if (key === 'remote:canvas') return remote
       if (key === 'sessions') return sessions
       if (key === 'quoteActions') return {
         registerAction: (action: RegisteredQuoteAction) => {
@@ -57,7 +57,7 @@ function fixture(remote: CanvasRemote, options: {
           return () => {}
         },
       }
-      if (key === 'remote.pluginInventory') return options.composition === undefined ? undefined : {
+      if (key === 'remote:pluginInventory') return options.composition === undefined ? undefined : {
         list: async () => ({ ok: true, value: options.composition }),
       }
       return undefined
@@ -94,7 +94,7 @@ describe('Canvas client activation', () => {
     const registration = registrations.find(entry => entry.name === 'sidebar.right.pane.tab' && entry.key === '@khorsheed/dsh-canvas')
     const face = registration?.inject?.('s1')
     expect(face?.sharedApi).toBeDefined()
-    expect(face?.sharedApi?.followSharedBoard).not.toBe((ctx.get('remote.canvas') as CanvasRemote).followSharedBoard)
+    expect(face?.sharedApi?.followSharedBoard).not.toBe((ctx.get('remote:canvas') as CanvasRemote).followSharedBoard)
     await dispose()
   })
 

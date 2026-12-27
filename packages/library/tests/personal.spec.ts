@@ -38,7 +38,7 @@ it('offers the written paper and rejects an obsolete, replaced or unrelated pape
     async getAssessment() { return { ok: true, value: { ok: true, assessment: data } } },
   }
   const ctx = {
-    get: (name: string) => name === 'remote.library' ? remote : { register: (p: Provider) => { provider = p } },
+    get: (name: string) => name === 'remote:library' ? remote : { register: (p: Provider) => { provider = p } },
     slots: { registerFactory() {} },
     inject(_: unknown, run: (scope: unknown) => void) { run(ctx) },
     effect(run: () => void) { run() },

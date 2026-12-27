@@ -31,11 +31,12 @@ export function sameAddress(a: LibraryBoundProject, b?: LibraryBoundProject): bo
 }
 
 export function contribute(ctx: Context, visibility: LibraryTabVisibility, t: TranslateNS<'library'>, panel: { options: object, component: unknown }) {
-  const remote = ctx.get('remote.library')
+  const remote = ctx.get('remote:library')
   if (!remote) return
+  const api = remote as NonNullable<typeof remote>
   const allowed = (id: string) => visibility.show(id as SessionId)
   async function lookup(sessionIds: string[]): Promise<LibraryBoundProject[]> {
-    const result = await remote.boundProjects({ sessionIds })
+    const result = await api.boundProjects({ sessionIds })
     if (!result.ok) throw new Error('library: unavailable')
     return result.value.projects
   }
@@ -50,7 +51,7 @@ export function contribute(ctx: Context, visibility: LibraryTabVisibility, t: Tr
           ? { view: 'project', projectId } : { view: 'book', projectId, resourceId }
         const [current, quiz] = await Promise.all([
           lookup([sessionId]),
-          paper ? remote.getAssessment({ projectId, assessmentId: paper }) : undefined,
+          paper ? api.getAssessment({ projectId, assessmentId: paper }) : undefined,
         ])
         if (signal.aborted || !allowed(sessionId) || !sameAddress(row, current[0])) return null
         if (!paper) return destination
@@ -70,7 +71,7 @@ export function contribute(ctx: Context, visibility: LibraryTabVisibility, t: Tr
       sessionId, title: projectName,
       subtitle: resourceTitle === projectName ? undefined : resourceTitle,
       async bind(id) {
-        const result = await remote.bindTarget(id as SessionId, { binding: { projectId, ...(resourceId && { resourceId }) } })
+        const result = await api.bindTarget(id as SessionId, { binding: { projectId, ...(resourceId && { resourceId }) } })
         if (!result.ok || !result.value.ok) throw Error('library: could not bind')
       },
       result(tool, content) {
@@ -84,7 +85,7 @@ export function contribute(ctx: Context, visibility: LibraryTabVisibility, t: Tr
       watchFocus: refresh => watchReading(sessionId, refresh),
       async context(signal: AbortSignal) {
         if (!resourceId || signal.aborted || !allowed(sessionId)) return
-        const result = await remote.getResource({ projectId, resourceId })
+        const result = await api.getResource({ projectId, resourceId })
         if (signal.aborted || !allowed(sessionId) || !result.ok || !result.value.ok ||
           result.value.resource.title !== resourceTitle) throw Error('library: unavailable')
         return result.value.resource.toc?.map((entry: LibraryTocEntry) => entry.n + ' · ' + entry.title)
@@ -97,7 +98,7 @@ export function contribute(ctx: Context, visibility: LibraryTabVisibility, t: Tr
     title: () => t('workbench.title'),
     async list(ids, signal) {
       const eligible = ids.filter(allowed)
-      const [shelf, linked] = await Promise.all([remote.listProjects(), eligible.length ? lookup(eligible) : []])
+      const [shelf, linked] = await Promise.all([api.listProjects(), eligible.length ? lookup(eligible) : []])
       if (!shelf.ok) throw Error('library: unavailable')
       if (signal.aborted) return []
       const rows: Project[] = []

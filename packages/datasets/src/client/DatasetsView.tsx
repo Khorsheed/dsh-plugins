@@ -465,7 +465,7 @@ export function DatasetsView(props: DatasetsViewProps) {
   if (review !== null) {
     const target = review
     return (
-      <div className={css.view} data-conversation-composer-overlay="">
+      <div className={css.view}>
         {target.kind === 'proposal'
           ? (
             <ReviewPage
@@ -501,7 +501,7 @@ export function DatasetsView(props: DatasetsViewProps) {
   }
 
   return (
-    <div className={css.view} data-conversation-composer-overlay="">
+    <div className={css.view}>
       {/* T83 · datasets: on the list page the bar is the page's own header,
           so it sits in the content column (版心) above the table — title,
           register, and the register form itself — instead of spanning the

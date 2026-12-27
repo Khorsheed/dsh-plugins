@@ -79,7 +79,7 @@ async function bench(options: {
   }
   ctx.provide('remote', remoteService as never)
   const remote = remoteStub()
-  ctx.provide('remote.datasets', remote as never)
+  ctx.provide('remote:datasets', remote as never)
   const workspaces = { pickDirectory: vi.fn(async () => '/picked') }
   ctx.provide('workspaces', workspaces as never)
   ctx.provide('connection', options.connectionSeat === 'alpha'
@@ -112,10 +112,10 @@ async function bench(options: {
       })
   ctx.provide('sessions', { list } as never)
   if (options.canOpen !== undefined) {
-    ctx.provide('remote.desktopFiles', { canOpen: options.canOpen } as never)
+    ctx.provide('remote:desktopFiles', { canOpen: options.canOpen } as never)
   }
   if (options.composition !== undefined) {
-    ctx.provide('remote.pluginInventory', {
+    ctx.provide('remote:pluginInventory', {
       list: async () => ({ ok: true as const, value: options.composition }),
     } as never)
   }

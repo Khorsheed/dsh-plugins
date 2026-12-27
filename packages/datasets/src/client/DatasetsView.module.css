@@ -9,15 +9,16 @@
 .view {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  z-index: 1;
+  flex: 1 1 0;
   min-height: 0;
+  margin-block: 1px calc(-1 * var(--dsh-composer-height, 152px));
   overflow: hidden;
   /* The detail page's narrow layout keys off the VIEW's width, not the
      window's: the tab may sit in a split pane on a wide screen. */
   container: datasets-view / inline-size;
-  /* The view marks data-conversation-composer-overlay, so the composer floats
-     over its bottom edge; scrollable panes pad their bottoms by this
-     clearance (the trajectory ledger's pattern). */
+  /* The negative bottom margin carries the view under the composer;
+     scrollable panes pad their bottoms by this clearance. */
   --dsh-datasets-bottom-clearance: calc(var(--dsh-composer-height, 152px) + 16px);
   /* T83: body 13px (v5); notes, meta and table heads stay 12px. Supersedes
      T35a's 12px. The two surface/ink locals are the 实验室 tab's, by hand. */

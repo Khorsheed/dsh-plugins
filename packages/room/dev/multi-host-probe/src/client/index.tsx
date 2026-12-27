@@ -57,8 +57,8 @@ async function connect(host: any, actor: any, modules: any[], nativeMode = false
   await ctx.remote.$mount(roomRemote)
   await ctx.remote.$mount(gameRemote)
   if (nativeMode) await ctx.remote.$mount(sessionRemote)
-  const remote = ctx.get('remote.game') as any
-  const room = ctx.get('remote.room') as any
+  const remote = ctx.get('remote:game') as any
+  const room = ctx.get('remote:room') as any
   let notifications = 0
   const notify = () => { notifications++; for (const listener of listeners) listener(sessionId) }
   const api: any = {

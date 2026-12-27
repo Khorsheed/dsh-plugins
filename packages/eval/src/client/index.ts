@@ -146,7 +146,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   // store once the mount has settled (a lazy `ctx.remote.dshEval` read would
   // trip the property proxy — the namespace lives in the sibling fiber $mount
   // spawned).
-  const remote = ctx.get('remote.dshEval') as EvalRemote
+  const remote = ctx.get('remote:dshEval') as EvalRemote
 
   // The self-hide criterion for the 实验室 tab: the official preset
   // composition data, fail-open on every unreadable path. Hidden means NO
