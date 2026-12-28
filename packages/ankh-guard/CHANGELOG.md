@@ -1,6 +1,6 @@
 # 变更记录
 
-## 未发布
+## 0.4.6（2026-12-28）
 
 - 原标签页浏览器交接的默认确认窗口从 8 秒延长到 60 秒，避免高负载下页面尚未加载完成就被判失败；`WD_BROWSER_HANDOFF_TIMEOUT_SECONDS` 仍可覆盖。
 - 浏览器交接通过 `webserver/request` 中间件支持 POST，兼容当前宿主的 `Connection.admit` 与 Token `webserver/entry-url`，保留旧 `requestRejection` / `authenticatedUrl` 路径；从声明 `connection` 与 `connection.authentication` 的作用域调用新版准入，不再通过可选代理读取嵌套认证属性。认证服务返回 503 时明确等待恢复，路由异常会记录并结束响应，不再挂起请求。

@@ -1,7 +1,7 @@
 {
   "name": "@khorsheed/dsh-quote",
   "description": "Quote anything through one community selection menu for Chat and arbitrary text: quote into the current session, copy, or fork an official Side conversation with the same attributed reference chip; third-party actions use ctx.quoteActions",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "publishConfig": {
     "access": "public"
   },

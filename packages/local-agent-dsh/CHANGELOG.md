@@ -1,6 +1,6 @@
 # 变更记录
 
-## 未发布
+## 0.2.4（2026-12-28）
 
 - 修复发布产物加载 provider 时误读 token-meter TypeScript 源码的问题，官方上下文压力投影现随包内联，token-meter 可用或缺席都不影响入口加载。
 - 修复 Desktop 把 Electron 入口误当成 DSH CLI 的问题，版本检测与委派启动改用 Desktop 自带的官方 CLI。

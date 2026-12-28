@@ -2,6 +2,14 @@
 
 monorepo 级别的发布摘要；各包的完整变更见 `packages/<包>/CHANGELOG.md`。
 
+## 2026-12-28 发布波：宿主 0.4.0-rc.1 兼容与多 Agent 体验更新
+
+- **范围**：33 个已有包按 PATCH 前移。11 个未首发包继续单独审核，Mobile 待真机复验后单独发布。
+- **宿主兼容**：完成 0.4.0-rc.1 的依赖、接口、组合与打包验证；移除已下架的 Workflow/Ralph 组合行，继续保留各包的最低宿主版本和独立验收边界。
+- **协作与设置**：local-agent 家族六包同版 0.2.4，完善模型推理强度、委派恢复与成员能力；委派、压缩提醒和开发机连接的设置归入所属包或组件，不再重复单列。
+- **体验更新**：能力目录接入官方连接器发现，上下文透镜补充会话上下文与成员执行视图，Worktrees 支持项目发现和后台会话；补充个人工作台的 Web 与手机端文档截图。
+- **版本清单**：ankh-guard 0.4.6、basic 0.1.3、bundle-local-agent 0.3.4、capability-catalog 0.2.2、capture 0.1.5、client-message-tools 0.3.7、client-session-title-edit 0.2.9、context-guard 0.2.9、context-lens 0.1.3、dev-suite 0.1.3、file-preview 0.4.6、game 0.1.3、gamedev-suite 0.1.4、inline-html-render 0.1.19、learning-suite 0.1.3、library 0.1.3、local-agent 家族六包 0.2.4、local-files 0.1.6、quote 0.1.7、reader 0.3.4、room 0.2.7、taskpilot 0.3.8、transcribe 0.1.2、typesafe 0.1.7、video-studio 0.1.2、video-suite 0.1.3、whalesong 0.2.8、worktrees 0.3.5。
+
 ## 2026-11-14 发布波：宿主 0.2.2-rc.2 / rc.3 双线兼容与协作体验修复
 
 - **兼容与安装**：35 个已发布包按 PATCH 前移，完成 rc.2 / rc.3 的构建、组合与安装验证。canvas、canvas-novel、datasets、eval、eval-suite、lab、sidechat、writing-suite 八个未首发包继续 deferred，不混入本波。
