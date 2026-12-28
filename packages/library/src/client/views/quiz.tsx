@@ -248,6 +248,7 @@ function QuizPaper({ p, projectId, resourceId, quizId, redoFrom, storage, loaded
     draftOpen.current = true
     const onVisibilityChange = (): void => {
       if (document.visibilityState === 'hidden') flushOnExit()
+      else scheduleDraftSave()
     }
     document.addEventListener('visibilitychange', onVisibilityChange)
     window.addEventListener('pagehide', flushOnExit)
@@ -257,7 +258,7 @@ function QuizPaper({ p, projectId, resourceId, quizId, redoFrom, storage, loaded
       document.removeEventListener('visibilitychange', onVisibilityChange)
       window.removeEventListener('pagehide', flushOnExit)
     }
-  }, [flushOnExit])
+  }, [flushOnExit, scheduleDraftSave])
 
   // Opening the handwriting editor can store a blank document for its mode and paper settings.
   const editing = useRef(new Set([

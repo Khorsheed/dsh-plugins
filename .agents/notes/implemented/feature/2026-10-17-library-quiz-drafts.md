@@ -33,3 +33,5 @@ The client retries an unsuccessful IndexedDB open or read once before using the 
 ## Testing
 
 `tests/quiz-pending.client.spec.tsx` covers handwriting during deferred writes, draft restoration, write failure and retry, the station's awaiting-grading card, and a newer attempt superseding local handover.
+
+An open paper outlived its IndexedDB connection on iPad. Each transaction now obtains the current handle and retries a transient failure once with a new connection. A per-paper queue prevents a reopened write from overtaking another edit or reviving a discarded paper. Failed question rows stay dirty and use the exit backup when local storage allows. Foregrounding schedules a retry after pen input settles. The draft tests cover closure with and without notification, write order, discard and backup recovery.

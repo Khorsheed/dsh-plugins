@@ -197,18 +197,46 @@ function openDatabase(): Promise<IDBDatabase | undefined> {
   return attempt
 }
 
-async function readDraft<T>(read: (database: IDBDatabase) => Promise<T>): Promise<{ database: IDBDatabase; value: T } | undefined> {
-  // A resumed browser can reject the first open or transaction while its storage is available on retry.
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    const database = await openDatabase()
-    if (database === undefined) continue
+// WebKit can close the handle during suspension, even before onclose fires.
+// Each operation borrows the current handle. An old failure must not evict a
+// replacement already opened by another paper.
+async function withDatabase<T>(operation: (database: IDBDatabase) => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    const opening = openDatabase()
+    const database = await opening
+    if (!database) {
+      if (!attempt) continue
+      throw new Error('Draft database unavailable')
+    }
     try {
-      return { database, value: await read(database) }
-    } catch {
-      // Retry the read before falling back to the older storage.
+      return await operation(database)
+    } catch (error) {
+      const name = error instanceof Error ? error.name : ''
+      if (name === 'QuotaExceededError' || name === 'DataCloneError') throw error
+      if (connection === opening) {
+        connection = undefined
+        database.close()
+      }
+      if (attempt) throw error
     }
   }
-  return undefined
+}
+
+async function readDraft<T>(read: (database: IDBDatabase) => Promise<T>): Promise<{ value: T } | undefined> {
+  try { return { value: await withDatabase(read) } }
+  catch { return undefined }
+}
+
+// Reopening is asynchronous. Keep writes and discards in issue order even
+// across a rapid unmount/remount of the same paper.
+const pending = new Map<string, Promise<void>>()
+function enqueue<T>(quizId: string, operation: () => Promise<T>): Promise<T> {
+  const previous = pending.get(quizId)
+  const result = previous ? previous.then(operation) : operation()
+  const done = result.then(() => {}, () => {})
+  pending.set(quizId, done)
+  void done.then(() => { if (pending.get(quizId) === done) pending.delete(quizId) })
+  return result
 }
 
 function requested<T>(request: IDBRequest<T>): Promise<T> {
@@ -275,6 +303,7 @@ function deletePaper(database: IDBDatabase, quizId: string): Promise<void> {
 
 /** The station only needs handover status and can leave the ink on disk. */
 export async function loadQuizDraftStatus(quizId: string): Promise<QuizDraftStatus | undefined> {
+  await pending.get(quizId)
   const stored = await readDraft(database =>
     requested<DraftPaper | undefined>(database.transaction(PAPERS).objectStore(PAPERS).get(quizId)))
   const recovery = parseRecovery(readLocal(recoveryKey(quizId)), quizId)?.paper
@@ -286,11 +315,12 @@ export async function loadQuizDraftStatus(quizId: string): Promise<QuizDraftStat
 }
 
 export async function openQuizDraft(quizId: string): Promise<QuizDraftStore> {
+  await pending.get(quizId)
   const stored = await readDraft(database => readPaper(database, quizId))
   const rawRecovery = readLocal(recoveryKey(quizId))
   const recovery = parseRecovery(rawRecovery, quizId)
   if (stored !== undefined) {
-    const { database, value } = stored
+    const { value } = stored
     try {
       let initial = value
       const uncommittedRecovery = new Set<string>()
@@ -299,16 +329,16 @@ export async function openQuizDraft(quizId: string): Promise<QuizDraftStore> {
         const legacy = parseLegacy(raw)
         if (legacy !== undefined) {
           const ids = new Set([...Object.keys(legacy.answers), ...Object.keys(legacy.drafts ?? {}), ...Object.keys(legacy.handwritings ?? {})])
-          await writePaper(database, snapshot(quizId, legacy, ids), true)
+          await withDatabase(db => writePaper(db, snapshot(quizId, legacy, ids), true))
           removeLocal(keyOf(quizId), raw)
-          initial = await readPaper(database, quizId)
+          initial = await withDatabase(db => readPaper(db, quizId))
         }
       }
       if (recovery !== undefined) {
         if (initial === undefined || recovery.paper.at >= initial.at) {
           initial = restorePaper(recovery, initial)
           try {
-            await writePaper(database, recovery)
+            await withDatabase(db => writePaper(db, recovery))
             removeLocal(recoveryKey(quizId), rawRecovery)
           } catch {
             // Retain the exit copy when the database rejects its write.
@@ -316,30 +346,43 @@ export async function openQuizDraft(quizId: string): Promise<QuizDraftStore> {
           }
         } else removeLocal(recoveryKey(quizId), rawRecovery)
       }
+      let backup = uncommittedRecovery.size ? rawRecovery : null
+      let protectedDraft: QuizDraft | undefined
+      function protect(draft: QuizDraft, ids: ReadonlySet<string>): void {
+        try {
+          const raw = JSON.stringify(snapshot(quizId, draft, new Set([...uncommittedRecovery, ...ids])))
+          localStorage.setItem(recoveryKey(quizId), raw)
+          protectedDraft = draft
+          backup = raw
+        } catch {
+          // Keep the previous copy and the dirty flag if storage is full.
+        }
+      }
       return {
         initial,
-        async save(draft, changedQuestions) {
-          try {
-            const ids = uncommittedRecovery.size === 0 ? changedQuestions : new Set([...uncommittedRecovery, ...changedQuestions])
-            await writePaper(database, snapshot(quizId, draft, ids))
-            if (uncommittedRecovery.size > 0) {
+        save(draft, changedQuestions) {
+          return enqueue(quizId, async () => {
+            const ids = new Set([...uncommittedRecovery, ...changedQuestions])
+            const batch = snapshot(quizId, draft, ids)
+            try {
+              await withDatabase(db => writePaper(db, batch))
               uncommittedRecovery.clear()
-              removeLocal(recoveryKey(quizId), rawRecovery)
+              if (backup && (!protectedDraft || protectedDraft === draft || protectedDraft.at < draft.at)) {
+                removeLocal(recoveryKey(quizId), backup)
+                backup = null
+                protectedDraft = undefined
+              }
+              return true
+            } catch {
+              for (const id of ids) uncommittedRecovery.add(id)
+              if (!protectedDraft || protectedDraft.at < draft.at) protect(draft, ids)
+              return false
             }
-            return true
-          } catch {
-            return false
-          }
+          })
         },
-        protectOnExit(draft, changedQuestions) {
-          try {
-            localStorage.setItem(recoveryKey(quizId), JSON.stringify(snapshot(quizId, draft, changedQuestions)))
-          } catch {
-            // The IndexedDB flush still runs.
-          }
-        },
+        protectOnExit: protect,
         async clear() {
-          await deletePaper(database, quizId)
+          await enqueue(quizId, () => withDatabase(db => deletePaper(db, quizId)))
           removeLocal(keyOf(quizId))
           removeLocal(recoveryKey(quizId))
         },
