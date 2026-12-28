@@ -2,5 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-12-28-cordis-public-module-resolution.md
-.agents/notes/implemented/bug-fix/2026-12-28-cordis-public-module-resolution.md: 1613e224466a4e39aa535ae06219c514662c0447
-.agents/notes/implemented/bug-fix/2026-12-28-cordis-public-module-resolution.zh.md: 66dbf4797736867b43053a6a625567779ce4a138
+.agents/notes/implemented/bug-fix/2026-12-28-cordis-public-module-resolution.md: 651c19eb0a9e729ca40f657ccd519a5aef50adcb
+.agents/notes/implemented/bug-fix/2026-12-28-cordis-public-module-resolution.zh.md: df478556075071a1f35a3957416757abc8730189

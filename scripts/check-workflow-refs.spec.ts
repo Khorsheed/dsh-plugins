@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { checkHarnessPinLockstep, checkWorkflow, runBlocks } from './check-workflow-refs.ts'
 
 // The regression this checker exists for, verbatim: the step cc31c1a left
@@ -62,6 +63,11 @@ describe('checkWorkflow', () => {
     expect(checkWorkflow('ci.yml', yaml, new Set(['verify-agent-note-format']))).toMatchObject([
       { reference: 'verify-translation-pairing' },
     ])
+  })
+
+  it('provides the harness checkout to script tests', () => {
+    const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')
+    expect(ci).toContain('run: pnpm run test:scripts\n        env:\n          DSH_HARNESS: ${{ github.workspace }}/deepseek-harness')
   })
 })
 

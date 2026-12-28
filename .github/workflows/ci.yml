@@ -75,6 +75,8 @@ jobs:
 
       - name: Script tests (checkers' own specs)
         run: pnpm run test:scripts
+        env:
+          DSH_HARNESS: ${{ github.workspace }}/deepseek-harness
 
       - name: Suite mirror check (dsh-basic)
         run: pnpm run sync:mirror package basic --check
