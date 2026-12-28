@@ -389,7 +389,9 @@ describe('RoomComposer', () => {
     ], deliveries: [{ ...STATE.deliveries!.find(row => row.id === '4:bill')!, status: 'cancelled', endedBy: 'restart' }] } })
     fireEvent.click(screen.getByRole('button', { name: 'composer.continueAll' }))
     await waitFor(() => { expect(restart.continue).toHaveBeenCalledWith(['4:bill'], false) })
-    fireEvent.click(screen.getByRole('button', { name: 'composer.stopInterrupted' }))
+    const stopButton = screen.getByRole('button', { name: 'composer.stopInterrupted' }) as HTMLButtonElement
+    await waitFor(() => { expect(stopButton.disabled).toBe(false) })
+    fireEvent.click(stopButton)
     await waitFor(() => { expect(restart.stop).toHaveBeenCalledWith(['4:bill'], false) })
     expect(document.body.textContent).not.toContain('reconcile')
   })
