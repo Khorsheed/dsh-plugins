@@ -65,7 +65,7 @@ async function zstd(harness: string): Promise<Zstd> {
 }
 
 async function mount(root: string, compression: Compression, harness: string): Promise<{ ctx: Context; dispose(): Promise<void> }> {
-  const { Context: ContextClass } = require(join(harness, 'vendor/cordis/lib/index.js')) as { Context: new () => Context }
+  const { Context: ContextClass } = require('@deepseek-ai/cordis') as { Context: new () => Context }
   const ctx = new ContextClass()
   const fiber = ctx.plugin(await plugin(harness), { root, compression })
   await fiber.await()

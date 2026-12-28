@@ -15,7 +15,7 @@ import { migratePluginSessionLogs } from './migrate-plugin-session-records.ts'
 const require = createRequire(import.meta.url)
 const harness = process.env.DSH_HARNESS
 const home = harness ?? join(process.env.HOME ?? '', 'code/deepseek-harness')
-const { Context: ContextClass } = require(join(home, 'vendor/cordis/lib/index.js')) as { Context: new () => Context }
+const { Context: ContextClass } = require('@deepseek-ai/cordis') as { Context: new () => Context }
 const { default: SessionStore } = require(join(home, 'packages/core/session-store/lib/index.js')) as typeof import('@deepseek/dsh-session-store')
 const { SessionId, buildSessionHeader } = require(join(home, 'packages/core/session/lib/index.js')) as typeof import('@deepseek/dsh-session')
 const { default: PersistedSessionDataService } = require(join(home, 'packages/session/session-data-persisted/lib/index.js')) as typeof import('@deepseek/dsh-session-data-persisted')
