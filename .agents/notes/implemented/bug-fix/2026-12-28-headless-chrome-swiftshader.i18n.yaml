@@ -2,3 +2,5 @@
 # last confirmed-consistent state. Both languages carry equal authority; after
 # editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-12-28-headless-chrome-swiftshader.md
+.agents/notes/implemented/bug-fix/2026-12-28-headless-chrome-swiftshader.md: 065cda9a467b84b7e5b198ab6086e91e543dc67f
+.agents/notes/implemented/bug-fix/2026-12-28-headless-chrome-swiftshader.zh.md: f7465257ad2b8adb48e8b7ff5c501d09cbc69ee3
