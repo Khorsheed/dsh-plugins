@@ -15,7 +15,7 @@ import { join } from 'node:path'
 import { ReaderStore, ReaderStoreError, boundAnnotations, boundPayloads, emptyStateDoc, normalizeStateDoc, serializeStateDoc } from '../src/store.ts'
 import { delayUntilNext, isCatchUpDue, nextOccurrence, parseTimeOfDay, previousOccurrence } from '../src/schedule.ts'
 import { formatReaderRef, mergedDraft, provenanceOf, relativeWhen, absoluteDate } from '../src/client/quote.ts'
-import { isCookieHandshake, MAX_BODY_CHARS_PER_SOURCE } from '../src/types.ts'
+import { isCookieHandshake, MAX_BODY_CHARS_PER_SOURCE, TRANSLATION_STORAGE_VERSION } from '../src/types.ts'
 
 describe('schedule', () => {
   it('parses HH:MM and falls back on anything unusable', () => {
@@ -276,6 +276,31 @@ describe('state document', () => {
     expect(evicted?.body).toBeUndefined()
     expect(evicted?.title).toBe('最早的论文')
     expect(evicted?.excerpt).toBe('它的摘要')
+  })
+
+  it('keeps the later body when fetchedAt timestamps tie', () => {
+    const fetchedAt = '2026-12-28T00:00:00.000Z'
+    const body = { html: '<p>x</p>', fetchedAt, expiresAt: '2027-01-01T00:00:00.000Z', url: 'https://example.com' }
+    const bounded = boundAnnotations({
+      ...emptyStateDoc(),
+      cache: { ttlHours: 24, maxEntries: 1 },
+      annotations: {
+        e1: {
+          body,
+          translation: {
+            version: TRANSLATION_STORAGE_VERSION,
+            pair: 'en→zh',
+            bodyHash: 'body-1',
+            segments: { h1: '条目一的一句。' },
+            lastUsedAt: fetchedAt,
+          },
+        },
+        e2: { body },
+      },
+    })
+    expect(bounded.doc.annotations?.e1?.body).toBeUndefined()
+    expect(bounded.doc.annotations?.e1?.translation).toBeUndefined()
+    expect(bounded.doc.annotations?.e2?.body).toBeDefined()
   })
 
   it('bounds a single oversize payload and flags it', () => {

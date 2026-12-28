@@ -844,7 +844,9 @@ function errorMessage(error: unknown): string {
 export function boundAnnotations(doc: ReaderStateDoc): { doc: ReaderStateDoc; changed: boolean } {
   const annotations = doc.annotations
   if (annotations === undefined) return { doc, changed: false }
-  const withBody = Object.entries(annotations).filter(([, entry]) => entry.body !== undefined)
+  // Stable sorting preserves insertion order on equal timestamps, so reverse it
+  // to keep the later write when a burst shares one millisecond.
+  const withBody = Object.entries(annotations).filter(([, entry]) => entry.body !== undefined).reverse()
   const limit = Math.max(1, doc.cache?.maxEntries ?? MAX_CACHED_BODIES)
   if (withBody.length <= limit) return { doc, changed: false }
   const keep = new Set(
