@@ -195,7 +195,16 @@ export class ChromeChecker implements BrowserChecker {
       headless: true,
       pipe: true,
       userDataDir: this.profile,
-      args: ['--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--mute-audio'],
+      // Display-less Chromium needs an explicit opt-in for software WebGL.
+      args: [
+        '--no-first-run',
+        '--no-default-browser-check',
+        '--disable-background-networking',
+        '--mute-audio',
+        '--use-gl=angle',
+        '--use-angle=swiftshader',
+        '--enable-unsafe-swiftshader',
+      ],
       timeout: 30_000,
     })
     browser.on('disconnected', () => { this.browser = undefined })
@@ -224,7 +233,7 @@ export class ChromeChecker implements BrowserChecker {
     await page.setViewport(VIEWPORT)
     await page.evaluateOnNewDocument(`window.__VFS_FILES__ = ${JSON.stringify(files)};`)
     const shell = shellHtml('<script>window.__GAMEDEV_TEST__=true</script>')
-    await page.goto(`data:text/html;base64,${Buffer.from(shell).toString('base64')}`, { waitUntil: 'load', timeout: 10_000 })
+    await page.goto(`data:text/html;base64,${Buffer.from(shell).toString('base64')}`, { waitUntil: 'load', timeout: 30_000 })
     const ready = await page.evaluate(WAIT_READY) as boolean
     return { page, ready }
   }
