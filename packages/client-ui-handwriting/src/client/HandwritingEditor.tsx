@@ -51,6 +51,8 @@ export interface HandwritingEditorProps {
   readonly readOnly?: boolean
   /** Cache finished ink on large papers. The document and exports stay vector-based. */
   readonly cacheInk?: boolean
+  /** The caller owns the paper choice even when the sheet is empty. */
+  readonly preservePaper?: boolean
   readonly onStrokeActivityChange?: (active: boolean) => void
   readonly onInsertImage?: () => Promise<HandwritingImage | undefined>
   readonly resolveImage?: (src: string) => string | undefined
@@ -179,6 +181,30 @@ function InkBacking({ document, fallback }: { document: HandwritingDocument; fal
       fallback()
     }
   }, [document, fallback, height, strokes, width])
+  // A lost GPU surface may still report the requested fillStyle. Check one
+  // opaque white-pen sample after a pause, at most once per backing. A bad
+  // raster falls back to the original vectors without changing the answer.
+  const checked = useRef(false)
+  useEffect(() => {
+    if (checked.current || document.paperColor !== DARK_PAPER_COLOR) return
+    const stroke = strokes.at(-1)
+    if (stroke?.rendering !== 'direct' || stroke.tool !== 'pen' || inkOpacity(stroke) < 0.9
+      || !['#f5f5f5', '#ffffff'].includes(stroke.color.toLowerCase())) return
+    const point = stroke.points[Math.floor(stroke.points.length / 2)]
+    if (!point || point.x < 0 || point.y < 0 || point.x >= width || point.y >= height) return
+    const timer = window.setTimeout(() => {
+      const node = canvas.current
+      if (!node || painted.current !== document || window.document.hidden) return
+      checked.current = true
+      try {
+        const ctx = node.getContext('2d')
+        if (!ctx) return
+        const pixel = ctx.getImageData(Math.floor(point.x * node.width / width), Math.floor(point.y * node.height / height), 1, 1).data
+        if (pixel[3]! > 220 && Math.max(pixel[0]!, pixel[1]!, pixel[2]!) < 80) fallback()
+      } catch { /* A browser may disallow canvas readback. */ }
+    }, 400)
+    return () => window.clearTimeout(timer)
+  }, [document, fallback, height, strokes, width])
   return <canvas ref={canvas} aria-hidden="true" className={css.backing} width={Math.floor(width * scale)} height={Math.floor(height * scale)} />
 }
 
@@ -186,6 +212,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
   const labels = { ...DEFAULT_LABELS, ...props.labels }
   const [initial] = useState(loadHandwritingPreferences)
   const [document, setDocument] = useState(props.document)
+  const [surfaceVersion, setSurfaceVersion] = useState(0)
   const [canvasFailed, setCanvasFailed] = useState(false)
   const showSvg = useCallback(() => { setCanvasFailed(true) }, [])
   const cached = props.cacheInk === true && !canvasFailed && document.images.length === 0 && typeof Path2D === 'function'
@@ -352,6 +379,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
   }, [])
 
   useEffect(() => {
+    if (props.preservePaper) return
     const preferences = loadHandwritingPreferences()
     if (document.strokes.length === 0 && document.images.length === 0 && (document.background !== preferences.background || document.paperColor !== preferences.paperColor)) {
       const next = { ...document, background: preferences.background, paperColor: preferences.paperColor }
@@ -604,7 +632,7 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     if (!canvas) return
     canvas.addEventListener('contextlost', fallbackLive)
     return () => { canvas.removeEventListener('contextlost', fallbackLive) }
-  }, [cached, fallbackLive])
+  }, [cached, fallbackLive, surfaceVersion])
 
   const flushPending = (publish = true): void => {
     const pending = pendingPointsRef.current
@@ -695,7 +723,8 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     }
     livePointsRef.current = [point]
     const nib = settings[pointerTool]
-    const color = defaultInkForPaper(documentRef.current.paperColor, nib.colors[nib.slot]!)
+    // Freeze the displayed swatch for the stroke, including the Pencil handoff.
+    const color = pointerTool === activeKind ? activeColor : defaultInkForPaper(document.paperColor, nib.colors[nib.slot]!)
     const stroke: HandwritingStroke = {
       id: nextHandwritingId('s'), tool: pointerTool, color, size: nib.size,
       penStyle: nib.penStyle, points: livePointsRef.current,
@@ -822,15 +851,30 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
     }
   })
   useLayoutEffect(() => {
-    const finish = () => interrupted.current()
-    const hidden = () => { if (window.document.hidden) finish() }
-    window.addEventListener('pagehide', finish, true)
-    window.document.addEventListener('visibilitychange', hidden, true)
-    return () => {
-      window.removeEventListener('pagehide', finish, true)
-      window.document.removeEventListener('visibilitychange', hidden, true)
+    // A suspended WebView can lose its backing pixels without contextlost.
+    // Rebuild both raster layers once from vector ink, preserving undo and the input SVG.
+    let suspended = false
+    const suspend = () => {
+      suspended = true
+      interrupted.current()
     }
-  }, [])
+    const resume = () => {
+      if (!suspended || window.document.hidden) return
+      suspended = false
+      if (!cached || pointerRef.current !== undefined) return
+      preview.current = undefined
+      setSurfaceVersion(version => version + 1)
+    }
+    const visibility = () => { if (window.document.hidden) suspend(); else resume() }
+    window.addEventListener('pagehide', suspend, true)
+    window.addEventListener('pageshow', resume, true)
+    window.document.addEventListener('visibilitychange', visibility, true)
+    return () => {
+      window.removeEventListener('pagehide', suspend, true)
+      window.removeEventListener('pageshow', resume, true)
+      window.document.removeEventListener('visibilitychange', visibility, true)
+    }
+  }, [cached])
 
   const undo = (): void => {
     const previous = past.current.at(-1)
@@ -986,8 +1030,8 @@ export function HandwritingEditor(props: HandwritingEditorProps): ReactNode {
       <div className={css.scroller} ref={scrollerRef} onScroll={hideCursor}>
         <div className={css.paper} data-background={document.background} data-paper-color={document.paperColor} style={{ width: `${zoom * 100}%`, backgroundColor: document.paperColor }}>
           {cached && <>
-            <InkBacking document={document} fallback={fallbackLive} />
-            <canvas ref={liveCanvas} aria-hidden="true" data-live-ink="" className={css.backing}
+            <InkBacking key={surfaceVersion} document={document} fallback={fallbackLive} />
+            <canvas key={`live-${surfaceVersion}`} ref={liveCanvas} aria-hidden="true" data-live-ink="" className={css.backing}
               width={Math.floor(document.width * liveScale)} height={Math.floor(document.height * liveScale)}
               style={{ opacity: inkOpacityFor(activeKind, active.penStyle) }} />
           </>}

@@ -670,6 +670,26 @@ describe('QuizView handwriting answers', () => {
     expect(fireEvent(second, gesture('touchmove', 2))).toBe(true)
   })
 
+  it('uses the chosen paper for a new answer and retains a different empty saved sheet', async () => {
+    saveHandwritingPreferences({ paperColor: '#20242b', background: 'ruled' })
+    saveQuizDraft('quiz-1', {
+      at: '2026-01-01T00:00:00Z', answers: {}, drafts: {},
+      handwritings: { q2: normalizeHandwritingDocument({ paperColor: '#ffffff', background: 'grid' }) },
+    })
+    mount([QUESTIONS[1]!, QUESTIONS[2]!])
+    await screen.findByText('q2 的题干')
+    const saved = document.querySelector('[data-question="q2"]')!
+    const fresh = document.querySelector('[data-question="q3"]')!
+    fireEvent.click(within(fresh).getByRole('button', { name: '手写' }))
+    for (const [card, paper, ink, pattern] of [[fresh, '#20242b', '#f5f5f5', 'ruled'], [saved, '#ffffff', '#252a33', 'grid']] as const) {
+      expect(card.querySelector('[data-paper-color]')?.getAttribute('data-paper-color')).toBe(paper)
+      expect(card.querySelector('[data-background]')?.getAttribute('data-background')).toBe(pattern)
+      const svg = within(card).getByRole('img', { name: '手写区域' }) as SVGSVGElement
+      draw(svg)
+      expect(svg.querySelector('path')?.getAttribute('fill')).toBe(ink)
+    }
+  })
+
   it('releases the palm guard on submission and restores it when the answer reopens', async () => {
     mount([QUESTIONS[1]!])
     await screen.findByText('q2 的题干')

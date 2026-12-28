@@ -463,6 +463,72 @@ describe('HandwritingEditor', () => {
     expect(screen.getByRole('button', { name: '笔画粗细 12 px', pressed: false })).not.toBeNull()
   })
 
+  it('recreates suspended canvases from the original white strokes and retains undo', () => {
+    const fills: string[] = []
+    const contexts = new WeakMap<HTMLCanvasElement, CanvasRenderingContext2D>()
+    vi.stubGlobal('Path2D', class { addPath() {} })
+    const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+      if (!contexts.has(this)) {
+        const context = {
+          canvas: this, fillStyle: '#000000', setTransform() {}, clearRect() {},
+          fill() { fills.push(this.fillStyle) },
+        }
+        contexts.set(this, context as unknown as CanvasRenderingContext2D)
+      }
+      return contexts.get(this)!
+    })
+    try {
+      const change = vi.fn()
+      const view = render(<HandwritingEditor preservePaper cacheInk document={createHandwritingDocument({ paperColor: DARK_PAPER_COLOR })} onChange={change} />)
+      const svg = screen.getByRole('img', { name: '手写区域' })
+      vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 960, 600))
+      const [oldBacking, oldLive] = view.container.querySelectorAll('canvas')
+      fireEvent.pointerDown(svg, { pointerType: 'pen', pointerId: 1, button: 0, clientX: 20, clientY: 30 })
+      fireEvent.pointerUp(svg, { pointerId: 1, clientX: 25, clientY: 35 })
+      expect(change.mock.calls[0]![0].strokes[0].color).toBe('#f5f5f5')
+      expect(new Set(fills)).toEqual(new Set(['#f5f5f5']))
+      fills.length = 0
+      fireEvent(window, new Event('pagehide'))
+      fireEvent(window, new Event('pageshow'))
+      fireEvent(document, new Event('visibilitychange'))
+      const [backing, live] = view.container.querySelectorAll('canvas')
+      expect(backing).not.toBe(oldBacking)
+      expect(live).not.toBe(oldLive)
+      expect(fills).toEqual(['#f5f5f5'])
+      expect(change).toHaveBeenCalledOnce()
+      expect(screen.getByRole('img', { name: '手写区域' })).toBe(svg)
+      fireEvent.click(screen.getByRole('button', { name: '撤销' }))
+      expect(change.mock.calls[1]![0].strokes).toHaveLength(0)
+    } finally {
+      getContext.mockRestore()
+    }
+  })
+
+  it('falls back to white vectors if a dark sheet silently paints black', () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('Path2D', class {})
+    const getImageData = vi.fn(() => ({ data: new Uint8ClampedArray([0, 0, 0, 239]) }))
+    const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      fill: vi.fn(), clearRect: vi.fn(), setTransform: vi.fn(), getImageData,
+    } as unknown as CanvasRenderingContext2D)
+    try {
+      const change = vi.fn()
+      const sheet = createHandwritingDocument({ paperColor: DARK_PAPER_COLOR, strokes: [{
+        id: 's1', color: '#f5f5f5', tool: 'pen', rendering: 'direct', size: 3,
+        points: [{ x: 30, y: 20, pressure: 0.7 }],
+      }] })
+      const view = render(<HandwritingEditor cacheInk document={sheet} onChange={change} />)
+      expect(getImageData).not.toHaveBeenCalled()
+      act(() => { vi.advanceTimersByTime(500) })
+      expect(getImageData).toHaveBeenCalledWith(60, 40, 1, 1)
+      expect(view.container.querySelector('canvas')).toBeNull()
+      expect(screen.getByRole('img', { name: '手写区域' }).querySelector('path')?.getAttribute('fill')).toBe('#f5f5f5')
+      expect(change).not.toHaveBeenCalled()
+    } finally {
+      getContext.mockRestore()
+    }
+  })
+
   it('paints only appended ink on a long paper, rebuilds on undo and preserves ink after context loss', () => {
     const context = { fill: vi.fn(), setTransform: vi.fn(), clearRect: vi.fn() }
     const live = { ...context, fill: vi.fn(), clearRect: vi.fn(), canvas: { width: 960, height: 600 } }

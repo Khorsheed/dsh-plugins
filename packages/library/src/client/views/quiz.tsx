@@ -16,6 +16,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { PanelHeader } from '@khorsheed/dsh-client-ui-panel-kit/src/client/index.ts'
 import { HandwritingEditor } from '@khorsheed/dsh-client-ui-handwriting/src/client/HandwritingEditor.tsx'
+import { loadHandwritingPreferences } from '@khorsheed/dsh-client-ui-handwriting/src/preferences.ts'
 import { createHandwritingDocument, normalizeHandwritingDocument, type HandwritingDocument } from '@khorsheed/dsh-client-ui-handwriting/src/model.ts'
 import { LEITNER_INTERVAL_DAYS, type LibraryAssessResult, type LibraryAssessment, type LibraryAttempt, type LibraryCard, type LibraryCardQuery, type LibraryQuizQuestion, type LibraryReviewRating, type LibrarySitting, type LibrarySittingAnswer, type LibraryVerdict } from '../../types.ts'
 import { choiceIndex, judgeFill } from '../judge.ts'
@@ -867,7 +868,10 @@ function QuestionCard({ p, profile, question, number, answered, draft, getHandwr
   const selectMode = (next: 'keyboard' | 'handwriting'): void => {
     void voice?.cancel()
     setVoiceInserted(false)
-    if (next === 'handwriting' && handwritingDraft === undefined) onHandwritingDraft(editingDocument)
+    if (next === 'handwriting' && getHandwritingDraft() === undefined) {
+      const { background, paperColor } = loadHandwritingPreferences()
+      onHandwritingDraft(createHandwritingDocument({ background, paperColor }))
+    }
     setMode(next)
   }
   const runSubmission = (operation: () => Promise<void>): void => {
@@ -975,6 +979,7 @@ function QuestionCard({ p, profile, question, number, answered, draft, getHandwr
         <>
           <HandwritingEditor
             cacheInk
+            preservePaper
             document={editingDocument}
             readOnly={submitting}
             onChange={value => {
